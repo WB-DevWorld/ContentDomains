@@ -3,7 +3,7 @@
 ## Objective and authority
 
 The owner has authorized starting implementation now and targeting a live
-production login release by 11 December 2026, Africa/Accra. The earlier research-only
+production login release by 11 December 2026, UTC. The earlier research-only
 restriction has been superseded. Continue routine code, configuration, isolated
 deployment and verification work; do not ask again whether to start.
 
@@ -12,9 +12,11 @@ feat/production-foundation. Read AGENTS.md, LAUNCH-STATUS.md, API-CONTRACT.md,
 ARCHITECTURE.md and OPERATIONS.md before changing code.
 
 This is a production foundation derived from the supplied v4 frontend. The
-owner's 9 December report now records an isolated staging deployment of bddf1a9,
-with public HTTPS, identity and media still blocked. Start with
-STAGING-NEXT-STEPS.md; do not repeat a first deployment over its existing volume.
+owner's latest 9 December report records a working private routing repair
+(web b9b44bf, unchanged API/worker bddf1a9) and an active Matlao staging
+AccessLobby application. Public HTTPS still blocks the actual callback/session;
+private B2 media is not provisioned. Start with STAGING-NEXT-STEPS.md. Preserve
+the existing deployment and database; do not repeat completed activation work.
 Preserve the original Matlao visual design and other host workloads.
 
 ## Latest frontend reference: v7
@@ -27,6 +29,11 @@ browser-local actor and storage simulations cannot replace the connected
 session, API or deployment configuration. Preserve the b9b44bf routing repair
 and carry each v7 behaviour onto a real connected contract.
 
+The reference was committed at 6a742d76fc5a90dff017ea19e92d6e2a9af81775.
+The owner explicitly has not run the v7 connected-frontend task. Fetch the
+current branch, preserve local changes and confirm this reference commit is
+present; do not interpret the import or its green CI as a completed UI port.
+
 ## Existing access
 
 | Purpose | Target |
@@ -38,38 +45,48 @@ and carry each v7 behaviour onto a real connected contract.
 | Staging shop, when qualified | https://staging-headless.matlao.com |
 | Production shop, when qualified | https://headless.matlao.com |
 
-The subsequent host inspection supersedes the earlier client-availability
-assumption: Matlao's staging client and registry row are absent. Complete the
-current AccessLobby owner request, live DNS proof, independent review and private
-provisioning workflow. Do not create an IAM-only client or edit legacy allowlists
-as a substitute. Production needs its own approved identity configuration and
+AccessLobby staging activation is now reported complete. Registry application
+5ce18982-9c43-4a08-ac8f-0b070cedbd87 / client matlao-staging is active following
+DNS proof, independent review MATLAO-STAGING-20261209 and activation job
+93d702ae-1948-44b7-b79f-17d80a4cf695 at 15:40:25 UTC. The approved public PKCE
+client has no client secret. Login initiation returns 303; a real callback,
+verified email and Matlao session have not passed. Preserve this client and its
+exact URLs. Production still needs its own approved identity configuration and
 operational acceptance; do not repurpose the staging issuer silently.
 
 Backblaze still requires provisioning. Use WINDOWS-SSH.md to help the owner
 unlock their existing key with the Windows OpenSSH Authentication Agent service.
 No secrets in chat or source control.
 
-## First two hours: establish evidence
+## Next work from the current evidence
 
 For the already running staging stack, use STAGING-NEXT-STEPS.md to continue from
 the reported evidence. The original discovery sequence below remains a checklist
 for facts not yet established, not an instruction to recreate accepted resources.
 
-1. Fetch the branch, inspect its current diff and run the root verification.
-2. Run scripts/host-preflight.sh over the existing SSH access on each host.
-   Inspect current Dokploy applications, routes, free memory/disk and database
-   backups. Preserve other workloads. Create isolated Matlao projects if no
-   assigned projects exist.
-3. Confirm DNS and HTTPS route ownership for the two app domains. Only the web
-   service is publicly routed. PostgreSQL and the Nest API have no public ports.
-4. Register and activate Matlao through the current approved AccessLobby process,
-   then confirm issuer, API base, client ID, authentication method,
-   verified-email requirement, admission and exact callback on each environment:
-   APP_ORIGIN/api/auth/callback. Sign-out returns to APP_ORIGIN/.
-5. Provision independent private B2 buckets and restricted application keys,
-   configure exact-origin CORS, then store settings in each protected environment.
-6. Record the exact source revision and dependency/image digests. Keep an
-   evidence note containing no secrets.
+1. Fetch the branch and inspect the diff without overwriting local work. Read the
+   existing exact-head CI evidence; run meaningful verification for new changes.
+2. Preserve the accepted private alias matlao-api and existing isolated project.
+   Keep per-component artifact identities: a newer web/docs commit does not
+   change the unchanged API binary's reported source revision.
+3. Resolve staging HTTPS and tester access using STAGING-NEXT-STEPS.md. Inspect
+   the stored Cloudflare origin record and actual router before selecting the
+   certificate repair. PostgreSQL and the API keep no public host ports.
+4. Continue the activated staging client's real verified signup/login journey.
+   Do not request, review or provision that client again. Treat future production
+   registration as a distinct environment task under AccessLobby's process.
+5. Provision the private staging B2 bucket and restricted runtime key. Use
+   ops/b2-cors.staging.json through the S3 configuration interface. Prepare
+   separate production storage when needed; it need not delay staging acceptance.
+6. Port v7 in a bounded worktree while external access is being arranged. Keep
+   one integration owner; do not overwrite connected authority or deploy a
+   partially qualified port as a complete v7 release.
+7. Record exact source revisions, image digests and live evidence without secrets.
+
+Existing authorization covers routine Matlao staging setup. If Cloudflare or B2
+access is unavailable, request that specific signed-in account or protected
+credential handoff, not another generic approval to begin. Keep preparing and
+verifying independent work while that access is arranged.
 
 ## Application work that remains a real gate
 

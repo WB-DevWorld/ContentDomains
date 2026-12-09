@@ -8,14 +8,23 @@ The owner supplied Matlao-Next-PWA-v7.zip and its cumulative v4-v7 comparison on
 The production foundation was originally built from v4. The last verified code
 revision before this reference adoption was
 b9b44bf5c1d672ef138a686cdf19575140984f56, whose CI includes the private API routing
-repair. The owner's most recent host report still identified bddf1a9 as the
-running staging source. Neither observation proves a v7 frontend deployment.
+repair. The owner's later host report identifies b9b44bf as the running web
+source, with the unchanged API/worker still at bddf1a9. AccessLobby staging
+activation is also reported complete; see STAGING-NEXT-STEPS.md. None of this
+establishes a v7 frontend deployment. The owner explicitly has not run the
+v7 connected-frontend task.
 
 This change retains the exact v7 source and updates the handoff. It does not
 replace apps/web, upgrade its preview components or claim that v7 behaviours
 have been connected to the backend. Existing identity, HTTPS, B2 and recovery
 work should continue under STAGING-NEXT-STEPS.md while frontend ports proceed
 in bounded changes.
+
+Reference adoption commit: 6a742d76fc5a90dff017ea19e92d6e2a9af81775.
+[CI run 48337133430](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48337133430)
+passed verification and both container jobs; registry publication was skipped.
+Fetch the latest integration branch, preserving local changes, instead of
+reimporting the ZIP or rebuilding unchanged artifacts just for this reference.
 
 ## Exact source provenance
 

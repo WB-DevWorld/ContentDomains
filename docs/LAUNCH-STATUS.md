@@ -3,20 +3,23 @@
 ## Decision
 
 The repository is a connected production foundation under integration.
-The owner's Cursor report records an isolated staging stack at source
-bddf1a900a6121f10f6a39c6b44415061f20fcfc on 9 December 2026 at 14:39 UTC.
-It records internal HTTP/database checks and an empty-schema disposable restore;
-these host observations were supplied by the operator, not repeated by this
-repository change. **Public HTTPS, real login, B2 publishing, populated recovery
-and production acceptance remain blocked or unverified.**
+The owner's latest Cursor report records the private-network routing repair on
+the existing staging stack: web b9b44bf5c1d672ef138a686cdf19575140984f56, with
+unchanged API/worker bddf1a900a6121f10f6a39c6b44415061f20fcfc. It also records
+Matlao staging AccessLobby activation at 15:40:25 UTC on 9 December 2026 and
+successful login initiation (303). The earlier empty-schema restore remains
+the only recovery evidence. These host observations were supplied by the
+operator, not repeated by this repository change. **Public HTTPS, completed
+login, B2 publishing, populated recovery and production acceptance remain
+blocked or unverified.**
 
-That report supersedes the earlier assumption that Matlao's AccessLobby clients
-already existed: the staging client and application registry row are absent,
-and a production-approved identity environment has not been established.
-Backblaze still requires provisioning. Follow the evidence and next actions in
-[STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md).
+Staging application 5ce18982-9c43-4a08-ac8f-0b070cedbd87 / client matlao-staging
+is now active. Do not repeat its request, DNS proof, independent review or private
+activation. A production-approved identity environment has not been established.
+Backblaze still requires provisioning. Follow the current evidence and next
+actions in [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md).
 
-The goal is a controlled release by 11 December 2026, Africa/Accra. A real login
+The goal is a controlled release by 11 December 2026, UTC. A real login
 release and the complete commercial/social Matlao specification are different
 acceptance milestones. Do not label a landing page or working callback the
 completed product.
@@ -43,6 +46,10 @@ fc054219d8da33378d2acf6dcd0f6ebd65a1d147c0292b06f7ba1c01d4995d78.
 See PROTOTYPE-V7-INTEGRATION.md for verified contents and the connected port map.
 This reference adoption does not replace apps/web, upgrade the existing preview
 mode or change the deployed v4-derived frontend by itself.
+The owner explicitly reports that the v7 connected-frontend task has not run.
+Reference commit 6a742d76fc5a90dff017ea19e92d6e2a9af81775 passed
+[CI run 48337133430](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48337133430);
+publication was skipped and the reference was not deployed.
 
 The supplied seed planner is a planner; it is not 60 real production logins or
 720 approved posts. No production accounts, passwords or synthetic portfolios
@@ -76,11 +83,11 @@ implemented functions is not evidence of successful deployment.
 
 ## Blocking gates before public login
 
-1. Staging and production host/Dokploy assignment verified by SSH; isolated
-   projects, DNS and HTTPS routing to the intended web service.
-2. Matlao application requested, DNS control proved, independently reviewed and
-   privately provisioned through AccessLobby in each approved environment;
-   exact client/issuer/API/callback and admission verified by readback.
+1. Trusted staging HTTPS and tester restriction, followed by qualified production
+   routing. Staging host assignment and private API routing are reported accepted.
+2. Preserve the completed staging AccessLobby registration/activation and verify
+   actual session admission. Production requires its separate approved identity
+   environment and application registration/readback.
 3. Actual new signup, verified-email completion, existing-person login, denial,
    revocation and logout through the deployed proxy. Session durability after
    API restart and isolation between independent users.

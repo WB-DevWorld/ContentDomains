@@ -6,14 +6,17 @@ a local-owner bypass.
 
 ## Configuration for Cursor
 
-The owner's 9 December staging report supersedes the earlier assumption that
-Matlao client configurations were ready: no staging Matlao client or application
-registry row exists. Complete AccessLobby's owner request, DNS proof, independent
-first-party review and private activation/readback before mapping the approved
-values. The default current provisioner creates a public PKCE client without a
-client secret. Do not create an IAM-only replacement, alter legacy allowlists,
+The owner's latest 9 December staging report records completed AccessLobby
+activation at 15:40:25 UTC. Registry application
+5ce18982-9c43-4a08-ac8f-0b070cedbd87 / client matlao-staging is active, with a
+public authorization-code/PKCE S256 profile and no client secret. The approved
+client ID is in the protected staging environment and login initiation returns
+303. Public HTTPS still blocks actual callback/session and verified-email
+acceptance. Preserve the activated client; do not repeat request, DNS proof,
+independent review or provisioning. Production remains a separate unqualified
+environment. Do not create an IAM-only replacement, alter legacy allowlists,
 weaken issuer gates or put secrets into source control. See
-../../../../docs/STAGING-NEXT-STEPS.md for the activation and verification gates.
+../../../../docs/STAGING-NEXT-STEPS.md for current evidence and next steps.
 
 Required server settings:
 
