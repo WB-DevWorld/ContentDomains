@@ -1,0 +1,226 @@
+.sf-lightbox {
+  border: none;
+  border-radius: 14px;
+  max-width: min(92vw, 900px);
+  max-height: 93dvh;
+  padding: 14px;
+  background: #201b1e;
+  color: white;
+  overflow: auto;
+}
+.sf-lightbox::backdrop {
+  background: #130d11d9;
+}
+.sf-lightbox-head,
+.sf-lightbox-buttons {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+}
+.sf-lightbox-head {
+  padding: 0 0 10px;
+  font-size: 0.9rem;
+}
+.sf-lightbox button {
+  border: 1px solid #696268;
+  color: white;
+  border-radius: 26px;
+  min-height: 40px;
+  padding: 0 12px;
+}
+.sf-lightbox-head button {
+  display: grid;
+  place-items: center;
+}
+.sf-full-photo {
+  max-width: 100%;
+  height: min(70dvh, 700px);
+  object-fit: contain;
+  margin: auto;
+}
+.sf-lightbox-buttons {
+  justify-content: center;
+  margin-top: 10px;
+}
+.sf-movie video {
+  width: 100%;
+  max-height: 510px;
+  display: block;
+  background: #211c1e;
+  aspect-ratio: 1.35;
+  object-fit: contain;
+}
+.sf-movie figcaption {
+  font-size: 0.78rem;
+  padding: 8px 12px;
+  color: #50424a;
+  background: #f4f0ef;
+}
+
+.sf-media-voice {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  isolation: isolate;
+}
+.sf-media-voice > .sf-media {
+  grid-area: 1 / 1;
+}
+.sf-media,
+.sf-movie {
+  position: relative;
+  margin: 0;
+  border-radius: 18px;
+  background: #efeae7;
+  overflow: hidden;
+  isolation: isolate;
+}
+.sf-media-panels {
+  position: relative;
+  aspect-ratio: 1.26;
+  touch-action: pan-y pinch-zoom;
+}
+.sf-photo-main {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: none;
+  padding: 0;
+  cursor: zoom-in;
+}
+.sf-photo-main img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 33%;
+}
+.sf-carousel [data-frame="0"] img {
+  object-position: center top;
+}
+.sf-single .sf-media-panels {
+  aspect-ratio: 1.12;
+}
+.sf-single .sf-photo-main img {
+  object-position: center 10%;
+}
+.sf-count {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  color: #fff;
+  background: #171015a6;
+  border-radius: 25px;
+  padding: 5px 11px;
+  font: 640 0.77rem var(--sans);
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+.sf-image-controls {
+  display: flex;
+  justify-content: space-between;
+  inset: 50% 10px auto;
+  transform: translateY(-50%);
+  position: absolute;
+  pointer-events: none;
+}
+.sf-image-controls button {
+  position: relative;
+  border: 0;
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  background: transparent;
+  padding: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  isolation: isolate;
+}
+.sf-image-controls button::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  background: #ffffffeb;
+  box-shadow: 0 1px 8px #1e0a141a;
+  z-index: -1;
+  border-radius: 50%;
+  transition: transform 0.18s;
+}
+.sf-image-controls button:hover::before {
+  transform: scale(1.09);
+  background: white;
+}
+.sf-image-controls button:active::before {
+  transform: scale(0.94);
+}
+.sf-media .sf-photo-main:focus-visible {
+  outline-offset: -5px;
+}
+.sf-full-photo {
+  touch-action: pan-y pinch-zoom;
+}
+.sf-dots {
+  position: absolute;
+  bottom: 24px;
+  right: 18px;
+  display: flex;
+  gap: 5px;
+  pointer-events: none;
+  padding: 5px;
+  align-items: center;
+}
+.sf-dots i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  background: #ffffff8f;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #2c122688;
+}
+.sf-dots i[data-on="true"] {
+  background: white;
+  width: 8px;
+  height: 8px;
+}
+body:has(.sf-lightbox[open]) {
+  overflow: hidden;
+}
+@media (max-width: 1000px) {
+  .sf-media-panels,
+  .sf-single .sf-media-panels {
+    aspect-ratio: 1.05;
+  }
+}
+@media (max-width: 650px) {
+  .sf-media-panels,
+  .sf-single .sf-media-panels {
+    aspect-ratio: 0.91;
+  }
+  .sf-media,
+  .sf-movie {
+    border-radius: 14px;
+  }
+  .sf-count {
+    right: 11px;
+    top: 11px;
+    font-size: 0.72rem;
+  }
+  .sf-image-controls {
+    inset-inline: 2px;
+  }
+  .sf-image-controls button::before {
+    inset: 7px;
+  }
+  .sf-image-controls button svg {
+    width: 17px;
+  }
+  .sf-dots {
+    bottom: 20px;
+    right: 12px;
+  }
+}

@@ -19,20 +19,28 @@ private B2 media is not provisioned. Start with STAGING-NEXT-STEPS.md. Preserve
 the existing deployment and database; do not repeat completed activation work.
 Preserve the original Matlao visual design and other host workloads.
 
-## Latest frontend reference: v7
+## Latest frontend reference: v8
 
-The owner has now supplied Matlao-Next-PWA-v7.zip and identified it as the latest
-cumulative prototype. Use references/prototypes/v7 and
-PROTOTYPE-V7-INTEGRATION.md for new frontend work. The reference copy is exact;
-it has not replaced apps/web or either deployed image. Its static export,
-browser-local actor and storage simulations cannot replace the connected
-session, API or deployment configuration. Preserve the b9b44bf routing repair
-and carry each v7 behaviour onto a real connected contract.
+The owner has supplied Matlao-Next-PWA-v8.zip as the latest cumulative prototype.
+Use references/prototypes/v8 and PROTOTYPE-V8-INTEGRATION.md for new frontend
+work. The exact reference does not replace apps/web or a deployed artifact.
+Its static export, browser-local actor and simulated records cannot replace
+connected sessions, APIs or deployment configuration. Preserve the b9b44bf
+routing repair and carry each v8 behaviour, including inherited v7 work, onto
+a real connected contract.
 
-The reference was committed at 6a742d76fc5a90dff017ea19e92d6e2a9af81775.
-The owner explicitly has not run the v7 connected-frontend task. Fetch the
-current branch, preserve local changes and confirm this reference commit is
-present; do not interpret the import or its green CI as a completed UI port.
+Port shared shell styles and connected markup together: copying v8 CSS alone
+would hide current connected sign-in/profile controls. Use real identity and
+media metadata instead of fixture portraits, handles or guessed filenames.
+
+V7 was retained at 6a742d76fc5a90dff017ea19e92d6e2a9af81775 and remains historical.
+The owner explicitly has not given Cursor the previous combined staging-plus-v7
+prompt. Continue directly with v8; no intermediate v7 UI release is required.
+Fetch the current branch, preserve local changes and confirm v8-manifest.json
+matches the supplied archive. Do not interpret reference import or green CI as
+a completed UI port. The supplied assessment is retained separately as
+references/prototypes/v8-supplied-review.md; its claims and recommendations are
+reconciled in the current integration map.
 
 ## Existing access
 
@@ -78,9 +86,9 @@ for facts not yet established, not an instruction to recreate accepted resources
 5. Provision the private staging B2 bucket and restricted runtime key. Use
    ops/b2-cors.staging.json through the S3 configuration interface. Prepare
    separate production storage when needed; it need not delay staging acceptance.
-6. Port v7 in a bounded worktree while external access is being arranged. Keep
+6. Port v8 in a bounded worktree while external access is being arranged. Keep
    one integration owner; do not overwrite connected authority or deploy a
-   partially qualified port as a complete v7 release.
+   partially qualified port as a complete v8 release.
 7. Record exact source revisions, image digests and live evidence without secrets.
 
 Existing authorization covers routine Matlao staging setup. If Cloudflare or B2

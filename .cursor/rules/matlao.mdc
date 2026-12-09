@@ -3,7 +3,7 @@ description: Matlao ownership, continuity and release rules
 alwaysApply: true
 ---
 Read AGENTS.md, docs/LAUNCH-STATUS.md, docs/API-CONTRACT.md and docs/CURSOR-HANDOFF.md first.
-Read docs/PROTOTYPE-V7-INTEGRATION.md before frontend work. The exact latest reference is references/prototypes/v7; v4 is historical. Reference import does not mean the connected screens or live deployment have adopted v7.
+Read docs/PROTOTYPE-V8-INTEGRATION.md before frontend work. The exact latest reference is references/prototypes/v8; v7 is retained as history. The owner has not run the earlier staging-plus-v7 prompt. Reference import does not mean the connected screens or live deployment have adopted v8. Port connected shell markup and styles together; keep real sign-in visible and use actual profile/media contracts instead of fixture identities or filenames.
 Preserve the existing social frontend. Move authority to server APIs; never turn the demo account chooser into authentication.
 Keep connected and preview modes distinct. Do not enable payments, promotions or cleanup jobs until their live prerequisites and approved terms exist.
 Use an isolated worktree. Report commit, tests, staging evidence and blockers. Do not edit another lane's files or hide failed checks.

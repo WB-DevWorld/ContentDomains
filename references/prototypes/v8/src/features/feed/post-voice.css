@@ -1,0 +1,205 @@
+.mv-inline {
+  min-width: 0;
+  margin-block: 12px;
+  container-type: inline-size;
+}
+.mv-player {
+  --mv-play: var(--plum, #8b2352);
+  --mv-ink: #fff;
+  --mv-rail: #c8b9c1;
+  --mv-progress-ink: var(--mv-play);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--panel, #f8f4f6);
+  color: var(--ink);
+  padding: 0 6px 0 2px;
+  min-width: 0;
+  min-height: 46px;
+  border-radius: 999px;
+}
+.mv-player.mv-overlay {
+  --mv-play: white;
+  --mv-ink: #211c1f;
+  --mv-rail: #ffffffb8;
+  --mv-progress-ink: white;
+  grid-area: 1 / 1;
+  align-self: end;
+  justify-self: start;
+  position: relative;
+  z-index: 2;
+  color: white;
+  background: rgb(21 16 18 / 74%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    inset 0 0 0 1px #ffffff24,
+    0 2px 8px #0002;
+  width: min(222px, 100% - 28px);
+  margin: 14px;
+  padding: 0 2px 0 1px;
+  gap: 5px;
+}
+.mv-player .mv-play,
+.mv-player .mv-read {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  position: relative;
+  color: inherit;
+  border: 0;
+  border-radius: 30px;
+  background: transparent;
+  min-width: 44px;
+  min-height: 44px;
+  font: 650 0.81rem var(--sans);
+  padding: 0 7px;
+}
+.mv-player .mv-play {
+  isolation: isolate;
+  color: var(--mv-ink);
+}
+.mv-play::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: var(--mv-play);
+  z-index: -1;
+}
+.mv-read[aria-expanded="true"] svg {
+  fill: currentColor;
+}
+.mv-read[aria-expanded="true"] path {
+  stroke: var(--mv-ink);
+}
+.mv-overlay .mv-read::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 16px;
+  width: 1px;
+  background: #ffffff52;
+}
+.mv-player .mv-scrub {
+  position: relative;
+  height: 44px;
+  flex: 1;
+  display: grid;
+  align-items: center;
+  min-width: 0;
+}
+.mv-scrub input[type="range"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.mv-wave {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.mv-wave i {
+  width: clamp(1.5px, 2.2%, 3px);
+  background: var(--mv-rail);
+  border-radius: 2px;
+}
+.mv-wave i.mv-passed {
+  background: var(--mv-progress-ink);
+}
+.mv-track {
+  border-radius: 3px;
+  height: 4px;
+  background: linear-gradient(
+    to right,
+    var(--mv-progress-ink) var(--mv-progress),
+    var(--mv-rail) var(--mv-progress)
+  );
+}
+.mv-scrub::after {
+  content: "";
+  position: absolute;
+  left: var(--mv-progress);
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mv-progress-ink);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+.mv-scrub:has(.mv-wave)::after {
+  box-shadow: 0 0 0 1px #0002;
+  opacity: 0;
+}
+.mv-scrub[data-active="true"]::after,
+.mv-scrub:focus-within::after,
+.mv-scrub:hover::after {
+  opacity: 1;
+}
+.mv-time {
+  text-align: center;
+  min-width: 3.3em;
+  font: 650 0.78rem/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.mv-overlay button:focus-visible,
+.mv-scrub:has(input:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+  border-radius: 10px;
+}
+.mv-notes {
+  grid-column: 1;
+  grid-row: 2;
+  padding: 8px 4px 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.mv-notes p {
+  margin: 4px 0;
+  line-height: 1.6;
+  font-size: 0.95rem;
+  white-space: pre-wrap;
+}
+.mv-notes small {
+  color: var(--muted);
+  font: 500 0.78rem/1.4 var(--sans);
+}
+@container (max-width: 340px) {
+  .mv-player .mv-read span {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .mv-player.mv-overlay {
+    margin: 10px;
+    width: min(201px, 100% - 20px);
+  }
+}
+@media (max-width: 350px) {
+  .mv-player.mv-overlay {
+    width: min(180px, 100% - 20px);
+    gap: 1px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mv-play::before {
+    transition: transform 160ms ease;
+  }
+  .mv-play:hover::before {
+    transform: scale(1.06);
+  }
+  .mv-play:active::before {
+    transform: scale(0.92);
+  }
+}

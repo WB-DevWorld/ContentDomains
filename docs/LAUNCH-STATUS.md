@@ -39,17 +39,27 @@ not authentication, durable storage, real billing or live publication.
 
 Original preview behaviour remains explicitly separated from connected mode.
 
-The owner subsequently supplied the cumulative v7 prototype. It is now the
-definitive frontend reference, retained unchanged at references/prototypes/v7.
-Archive SHA256:
+The owner subsequently supplied v7, retained unchanged as historical evidence at
+references/prototypes/v7. Its archive SHA256 is:
 fc054219d8da33378d2acf6dcd0f6ebd65a1d147c0292b06f7ba1c01d4995d78.
-See PROTOTYPE-V7-INTEGRATION.md for verified contents and the connected port map.
-This reference adoption does not replace apps/web, upgrade the existing preview
-mode or change the deployed v4-derived frontend by itself.
-The owner explicitly reports that the v7 connected-frontend task has not run.
 Reference commit 6a742d76fc5a90dff017ea19e92d6e2a9af81775 passed
 [CI run 48337133430](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48337133430);
-publication was skipped and the reference was not deployed.
+publication was skipped and the reference was not deployed. Its historical
+integration map remains available as PROTOTYPE-V7-INTEGRATION.md.
+
+The latest owner-supplied archive is now Matlao-Next-PWA-v8.zip, retained exactly
+under references/prototypes/v8. Archive SHA256:
+84c5c41e6132de2e19fd511622d06946f14f5d13d9d4dc23c55ff4485b6802be.
+Independent extraction passed 109 tests, the static build, TypeScript and export
+verification (43 HTML entry points, 169 linked paths and 12 narration examples).
+All 283 archive files remained byte-identical after validation. See
+PROTOTYPE-V8-INTEGRATION.md for the current source audit and connected port map.
+
+The owner explicitly has not run the previous combined staging-plus-v7 prompt.
+V8 reference adoption does not replace apps/web, upgrade the existing preview
+mode or change the deployed v4-derived frontend by itself. V8 is now the active
+reference; proceed directly to its connected port without an intermediate v7
+release. The latest staging observations remain the earlier operator report.
 
 The supplied seed planner is a planner; it is not 60 real production logins or
 720 approved posts. No production accounts, passwords or synthetic portfolios

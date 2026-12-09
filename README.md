@@ -3,15 +3,16 @@
 Matlao connects visual inspiration, local context and member enquiries. The first
 content domain is Hair; the product language is inclusive of every person.
 
-This repository converts the reviewed Next.js v4 prototype into a connected
-application. **It is an integration candidate, not evidence of a live production
+The connected foundation originated from the reviewed Next.js v4 prototype.
+The latest cumulative frontend reference is v8; its connected port remains
+pending. **This is an integration candidate, not evidence of a live production
 deployment.** The production gate is documented in [Launch status](docs/LAUNCH-STATUS.md).
 
 ## Start here
 
 - [Cursor deployment handoff](docs/CURSOR-HANDOFF.md)
-- [Continue from the first staging report](docs/STAGING-NEXT-STEPS.md)
-- [Latest v7 prototype and connected integration map](docs/PROTOTYPE-V7-INTEGRATION.md)
+- [Continue from the current staging state](docs/STAGING-NEXT-STEPS.md)
+- [Latest v8 prototype and connected integration map](docs/PROTOTYPE-V8-INTEGRATION.md)
 - [API contract](docs/API-CONTRACT.md)
 - [Architecture and scope](docs/ARCHITECTURE.md)
 - [Validation evidence and limits](docs/VALIDATION.md)

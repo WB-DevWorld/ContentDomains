@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Responsive views | Matlao</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f7f5f7;
+        color: #2a2026;
+        font-family: system-ui, sans-serif;
+      }
+      .bar {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        background: #fff;
+        border-bottom: 1px solid #dacfd3;
+        padding: 12px clamp(12px, 3vw, 44px);
+      }
+      h1 {
+        font:
+          790 1.2rem system-ui,
+          sans-serif;
+        letter-spacing: -0.05em;
+        margin: 0;
+      }
+      nav {
+        display: flex;
+        gap: 4px;
+      }
+      button,
+      a {
+        font: 600 0.83rem system-ui;
+        color: #211a22;
+      }
+      button {
+        min-height: 40px;
+        border: 1px solid #d6c8ce;
+        background: transparent;
+        padding: 0 13px;
+        border-radius: 30px;
+        cursor: pointer;
+      }
+      button[aria-pressed="true"] {
+        color: white;
+        background: #bf1a55;
+        border-color: #bf1a55;
+      }
+      a {
+        padding: 7px 0;
+        text-underline-offset: 3px;
+      }
+      .stage {
+        width: min(100% - 24px, 1550px);
+        margin: 18px auto;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+      .frame {
+        position: relative;
+        overflow: hidden;
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 6px 26px #38203221;
+        outline: 1px solid #d4c9ca;
+      }
+      iframe {
+        border: 0;
+        transform-origin: top left;
+      }
+      p {
+        margin: 0;
+        color: #655760;
+        font-size: 0.82rem;
+      }
+      .stage:focus-visible,
+      a:focus-visible,
+      button:focus-visible {
+        outline: 3px solid #ad667e;
+        outline-offset: 3px;
+      }
+      @media (max-width: 650px) {
+        .bar {
+          gap: 5px 9px;
+        }
+        .bar nav {
+          order: 3;
+          flex-basis: 100%;
+          margin-top: 4px;
+        }
+        .stage {
+          margin: 12px auto;
+        }
+        .bar h1 {
+          font-size: 1.05rem;
+        }
+      }
+      .review-files {
+        margin: 12px 0 24px;
+        padding: 14px;
+        background: #fff;
+        border: 1px solid #e6dae1;
+        border-radius: 12px;
+        max-width: 530px;
+        font: 500 0.86rem system-ui;
+      }
+      .review-files summary {
+        cursor: pointer;
+      }
+      .review-files p {
+        margin-top: 10px;
+      }
+      .review-files nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 15px;
+        margin-top: 8px;
+      }
+      .screen-choice {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: #4e3443;
+        font: 600 0.82rem system-ui;
+      }
+      .screen-choice select {
+        color: inherit;
+        background: white;
+        border: 1px solid #d9c6d1;
+        border-radius: 22px;
+        min-height: 38px;
+        padding: 5px 10px;
+        font: inherit;
+      }
+      @media (max-width: 650px) {
+        .bar nav {
+          flex-basis: auto;
+        }
+        .bar {
+          row-gap: 6px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="bar">
+      <h1>Matlao · v8</h1>
+      <nav aria-label="Choose viewport">
+        <button data-view="desktop" aria-pressed="true">Desktop</button
+        ><button data-view="tablet" aria-pressed="false">Tablet</button
+        ><button data-view="mobile" aria-pressed="false">Mobile</button>
+      </nav>
+      <label class="screen-choice"
+        >Screen
+        <select id="screen">
+          <option value="/">Feed</option>
+          <option value="/explore/">Explore</option>
+          <option value="/domains/">Content domains</option>
+          <option value="/look/soft-knotless-braids/#services">
+            Post and services
+          </option>
+          <option value="/maker/naa-adjei/">Creator</option>
+          <option value="/studio/">Create a post</option>
+          <option value="/library/">Your library</option>
+          <option value="/saved/">Saved looks</option>
+          <option value="/community/">Community</option>
+          <option value="/shop/">Official shop</option>
+          <option value="/plans/">Plans</option>
+          <option value="/activity/">Activity</option>
+        </select></label
+      ><a id="open-screen" href="/" target="_top">Open full app</a>
+    </header>
+    <main class="stage">
+      <div class="frame">
+        <iframe
+          title="Interactive Matlao application"
+          src="/"
+          allow="microphone 'self'; camera 'self'; geolocation 'self'"
+        ></iframe>
+      </div>
+      <p id="dimension" role="status"></p>
+      <details class="review-files">
+        <summary>Sample files for trying Create</summary>
+        <p>
+          Use these fictional inputs to test the same upload and narration
+          checks as a creator.
+        </p>
+        <nav aria-label="Example publishing files">
+          <a
+            href="/media/social/braid-process-1.webp"
+            download="Matlao-braids-reference.webp"
+            >Reference photo</a
+          ><a href="/review/creator-explanation.mp3" download
+            >Spoken explanation</a
+          ><a href="/review/creator-explanation.txt" download
+            >Matching transcript</a
+          >
+        </nav>
+      </details>
+    </main>
+    <script>
+      const sizes = {
+        desktop: [1440, 900],
+        tablet: [834, 1112],
+        mobile: [390, 844],
+      };
+      const buttons = [...document.querySelectorAll("button[data-view]")];
+      const stage = document.querySelector(".stage"),
+        box = document.querySelector(".frame"),
+        frame = box.firstElementChild;
+      const screen = document.getElementById("screen"),
+        openScreen = document.getElementById("open-screen");
+      const requested = new URLSearchParams(location.search).get("screen");
+      if (
+        Array.from(screen.options).some((option) => option.value === requested)
+      ) {
+        screen.value = requested;
+        frame.src = requested;
+        openScreen.href = requested;
+      }
+      screen.addEventListener("change", () => {
+        frame.src = screen.value;
+        openScreen.href = screen.value;
+        const url = new URL(location.href);
+        url.searchParams.set("screen", screen.value);
+        history.replaceState(null, "", url);
+      });
+      let view = "desktop";
+      function render() {
+        view = Object.hasOwn(sizes, location.hash.slice(1))
+          ? location.hash.slice(1)
+          : "desktop";
+        const [width, height] = sizes[view];
+        const scale = Math.min(
+          1,
+          stage.clientWidth / width,
+          Math.max(
+            0.55,
+            (innerHeight - document.querySelector(".bar").offsetHeight - 55) /
+              height,
+          ),
+        );
+        frame.style.width = width + "px";
+        frame.style.height = height + "px";
+        frame.style.transform = "scale(" + scale + ")";
+        box.style.width = width * scale + "px";
+        box.style.height = height * scale + "px";
+        for (const button of buttons)
+          button.setAttribute(
+            "aria-pressed",
+            String(button.dataset.view === view),
+          );
+        document.getElementById("dimension").textContent =
+          width + " × " + height + " CSS pixels";
+      }
+      for (const button of buttons)
+        button.addEventListener("click", () => {
+          location.hash = button.dataset.view;
+        });
+      addEventListener("resize", render);
+      new ResizeObserver(render).observe(stage);
+      addEventListener("hashchange", render);
+      render();
+    </script>
+  </body>
+</html>

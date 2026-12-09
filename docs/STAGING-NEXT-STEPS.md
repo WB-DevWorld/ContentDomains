@@ -27,7 +27,7 @@ the earlier paragraphs saying that Matlao has no registered client.
 | Login initiation | 303 to AccessLobby with client matlao-staging and PKCE S256 |
 | Actual signup/callback/session | NOT RUN successfully through staging; HTTPS still blocks completion |
 | B2/media journeys | BLOCKED: private storage not provisioned |
-| v7 connected frontend | NOT RUN; exact reference is retained in Git, not ported or deployed |
+| Frontend update | NOT RUN; the owner has not given Cursor the previous staging-plus-v7 prompt and has now supplied v8 |
 | Production | 49.13.152.39 inspected only; no Matlao deployment or qualified production identity environment |
 | Neighboring applications | AccessLobby API and staging-headless.matlao.com still answer 200; shops unchanged |
 
@@ -39,6 +39,12 @@ The branch subsequently advanced to v7 reference adoption commit
 Both runs skipped registry publication. The retained prototype reference does
 not update apps/web or replace a running artifact. Fetch the latest branch and
 preserve local changes; do not assume the earlier report's branch head is current.
+
+The subsequent handoff/CORS correction at 2672ca0586cb75c1dc1b1141c4c9a88584ce3795
+also passed [run 48343666858](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48343666858).
+V8 now supersedes v7 as the frontend reference. Read PROTOTYPE-V8-INTEGRATION.md
+and use references/prototypes/v8. This updates the implementation target, not
+the reported staging artifacts or completed AccessLobby activation.
 
 ### Existing recovery evidence
 
@@ -237,7 +243,7 @@ publishing requirement. Then record:
   and submits a post with an approved fine locality and private context.
 - User B cannot read/complete A's private media, alter A's post or become staff.
 - A reviewer accesses only authorized sources, supplies an accurate transcript
-  and at least300 grounded article words, publishes, and A receives notification.
+  and at least 300 grounded article words, publishes, and A receives notification.
 - The page works on another device; transcript matches public narration; private
   context/audio stay private. Deliberate public reuse requires explicit consent.
 - An eligible illustrated offering receives a persisted participant enquiry and
@@ -256,22 +262,25 @@ media and restricted database roles. The current restore-check script uses
 protected backup destination and measured restore duration. Never restore the
 old empty dump over these records.
 
-## 7. Port v7 without confusing reference and release
+## 7. Port v8 without confusing reference and release
 
-The owner has not run the frontend update task. Read
-[PROTOTYPE-V7-INTEGRATION.md](PROTOTYPE-V7-INTEGRATION.md) and use the exact
-references/prototypes/v7 source already present from6a742d76. No ZIP reimport or
-manual merge of v4-v6 is needed.
+The owner has not run the earlier combined staging-plus-v7 prompt. Read
+[PROTOTYPE-V8-INTEGRATION.md](PROTOTYPE-V8-INTEGRATION.md) and use the exact
+references/prototypes/v8 source. V8 is cumulative; no intermediate v7 release,
+ZIP reimport or manual merge of v4-v7 is needed.
 
 HTTPS and B2 setup can proceed while bounded frontend work uses an isolated
 worktree. One integration owner controls shared contracts/migrations. Start
-with capture into real uploads, applicable collection/consent/offering UI and
-the domain catalogue, then complete backend/UI slices for durable library
-metadata, attribution, portfolios, saved records and shortlist preferences.
-Retain connected sessions, CSRF, ownership, private alias and server mode. Do not
-replace them with v7's static export or browser-local actor/storage simulation.
+with the connected shell and compatible styles together, followed by a real
+media-array renderer, public narration and feed/detail presentation. Keep Sign
+in/Profile/Create visible at every supported width. Add capture into real
+uploads and applicable collection/consent/offering UI. Then complete backend/UI
+slices for profiles, responsive media, discovery, library metadata, attribution,
+portfolios, saved records and shortlist preferences.
 
-Hair remains the only publishing domain. The other nineteen are discovery
+Retain connected sessions, CSRF, ownership, private alias and server mode. Do not
+replace them with v8's static export or browser-local actor/storage simulation.
+Hair remains the only publishing domain; the other nineteen are discovery
 proposals. Reference adoption, preview refresh, connected port, staging acceptance
 and production deployment each require their own accurate status.
 

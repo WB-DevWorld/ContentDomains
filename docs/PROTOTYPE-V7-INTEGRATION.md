@@ -1,9 +1,15 @@
 # V7 prototype baseline and connected integration map
 
+**Historical reference:** v8 now supersedes v7 as the active frontend baseline.
+Read [PROTOTYPE-V8-INTEGRATION.md](PROTOTYPE-V8-INTEGRATION.md) first. This document
+retains the v7 provenance and inherited integration requirements; its original
+test/build results describe v7 and have not been relabeled as v8 evidence.
+
 ## Decision and current state
 
 The owner supplied Matlao-Next-PWA-v7.zip and its cumulative v4-v7 comparison on
-9 December 2026. **Use v7 as the definitive prototype and interaction reference.**
+9 December 2026. V7 became the reference at that point and has since been
+superseded by the supplied cumulative v8 archive.
 
 The production foundation was originally built from v4. The last verified code
 revision before this reference adoption was
