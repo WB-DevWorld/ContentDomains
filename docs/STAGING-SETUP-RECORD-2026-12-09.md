@@ -71,13 +71,13 @@ automatically available on production. Preserve service-name routing across rest
 
 | Resource | Latest operator-reported value |
 | --- | --- |
-| Connector | `cloudflared 2026.12.0`; only Matlao's private network |
+| Connector | `cloudflared 2026.12.0`; image `cloudflare/cloudflared@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254`; only `matlao_internal`; restart unless stopped |
 | Tunnel | `7ae28ebe-d45f-4ae0-aada-2c169b7ee6eb` |
 | Access application | `a7da0658-dc5e-41c4-acdb-9a4301634ab7` |
 | Access policy | `59763e30-4309-452e-8cba-065da2bd83d8` |
 | Team | `tight-boat-a90d`; previously activated Zero Trust Free plan |
 | Approved testers | Exactly one; identity retained only in the protected operator record |
-| DNS record | `82c5e4c58d882bd27e1d995e471169a2`; proxied CNAME to the dedicated tunnel |
+| DNS record | `82c5e4c58d882bd27e1d995e471169a2`; proxied CNAME `7ae28ebe-d45f-4ae0-aada-2c169b7ee6eb.cfargotunnel.com` |
 | Origin enforcement | Access required, exact team and application AUD configured on connector |
 | Shared Traefik | `3.6.7`; no verifier plugin installed; other routes preserved |
 
@@ -92,8 +92,8 @@ A forged assertion sent through Cloudflare does not prove direct connector rejec
 the edge may replace it. Missing, forged, expired and wrong-audience JWT tests at the
 connector boundary remain unreported. Record those separately from public 302 results.
 
-- [ ] Record exact connector image digest, configuration/credential paths and restart policy.
-- [ ] Capture exact CNAME target and effective Access-required/team/AUD readback safely.
+- [x] Record exact connector image digest, configuration/credential paths and restart policy. Credential file: `/etc/matlao/cloudflared.env` mode 600. Compose: `/opt/matlao/staging/compose.tunnel.yml`, project `matlao-tunnel`.
+- [x] Capture exact CNAME target and effective Access-required/team/AUD readback safely. Read back at 18:27 UTC: `access.required=true`, team `tight-boat-a90d`, application AUD `65c414e4f9e7acbb01e3db2876111b0e76c1aed78d4f2fcdd04d5f81a7b2a5dd`.
 - [ ] Record direct connector negative-token evidence without exposing JWTs or credentials.
 - [ ] Complete the real callback and check recovery after Access authorization expires.
 - [ ] Snapshot the current tunnel, route, policy and DNS configuration for rollback.
@@ -127,8 +127,13 @@ These activation/readback facts were supplied by the operator. Preserve the exis
 | Token audience | `accesslobby-api` |
 | Backchannel logout | Not configured; no qualified Matlao endpoint |
 
-Internal login initiation returned 303. The owner password step now awaits the user
-in Cursor's AccessLobby browser. Completed sign-in and a local session are not accepted.
+At about 19:00 UTC the existing identity session completed two public callbacks for
+`matlao-staging`. Both returned `AccessLobby did not admit this sign-in`. A separate
+unused authorization code was exchanged only to read claim names: audience and
+authorized party were `matlao-staging`, the nonce matched, and `email_verified` was
+false. No local account, identity, session or flow remained. The shared realm and
+Matlao's verified-email check were not changed. The account console offered no
+verification action. The mailbox identity stays in the protected operator record.
 Do not repeat application request, DNS proof, review or private activation.
 
 - [ ] Existing verified user: real callback, peer receipt, admission and local Free account.
@@ -152,7 +157,7 @@ Production still needs a qualified identity environment and separate application
 | Region | `eu-central-003` |
 | Encryption / Object Lock | Encryption enabled; Object Lock disabled |
 | Runtime key name | `matlao-staging-runtime`, restricted to this bucket |
-| Key scope / expiry | Exact staging bucket only; no expiry reported; full capability list not supplied |
+| Key ID / scope / expiry | `003cee1cdb2979e0000000007`; bucket `ec3ebe41ccfd5bb2a927091e`; no name prefix; no expiry |
 | Compatibility option | `listAllBucketNames` not enabled, as reported |
 | Environment | Five `B2_*` values installed in `/etc/matlao/staging.env` |
 | Previous environment | `/etc/matlao/staging.env.pre-b2-20261209` |
@@ -166,8 +171,8 @@ and `B2_SECRET_ACCESS_KEY`. Never add their secret values to this record.
 Existing `cetech` buckets were reported unchanged. A production bucket is not required
 to qualify staging. Do not infer bucket-administration permission from a console label.
 
-- [ ] Record bucket ID, exact S3 endpoint, key ID and full capability list safely.
-- [ ] Retain existing object-check evidence; verify exact diagnostic version cleanup.
+- [x] Record bucket ID, exact S3 endpoint, key ID and full capability list safely. Endpoint host `s3.eu-central-003.backblazeb2.com`. Capabilities read at 18:31 UTC: `deleteFiles`, `listBuckets`, `listFiles`, `readBucketEncryption`, `readBucketLifecycleRules`, `readBucketLogging`, `readBucketNotifications`, `readBucketReplications`, `readBuckets`, `readFiles`, `shareFiles`, `writeBucketEncryption`, `writeBucketLifecycleRules`, `writeBucketLogging`, `writeBucketNotifications`, `writeBucketReplications`, `writeBuckets`, `writeFiles`. `listAllBucketNames` was absent. `writeBuckets` is present on this bucket-scoped key.
+- [x] Object Put, Head, Copy, Get and Delete passed from the API container, then HEAD returned `NotFound`. CORS read back as origin `https://staging.matlao.com`, methods HEAD/GET/PUT, header `content-type`, max age 600. Anonymous HEAD returned 401. Version-history cleanup beyond that delete was not inspected.
 - [ ] Verify real browser preflight/PUT from staging; this is not covered by SDK smoke checks.
 - [ ] Complete image and narration processing to safe renditions; qualify enabled video use.
 - [ ] Reuse an owned library asset; refuse foreign completion/private-media access.
