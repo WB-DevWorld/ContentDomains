@@ -2,43 +2,44 @@
 
 ## Decision
 
-The current task is **infrastructure and operational acceptance; frontend work is
-paused by the owner's latest instruction**. The repository is a connected
-foundation under integration. Before this documentation update, GitHub independently
-confirmed head 890802bbf6e42adb9eb208d1a4b98c655c6846df and successful
-[CI 48356794656](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48356794656).
-Publication was skipped; the shell change was not deployed.
+The owner clarified that frontend exclusion applied only to the preceding
+infrastructure prompt. **Bounded connected frontend work may now continue using
+v10, alongside the remaining identity, media, publishing and recovery acceptance.**
+V10 is the latest supplied prototype; it does not establish final visual approval
+or authorize substituting browser-local simulations for server-owned records.
 
-The latest operator report records the existing staging web b9b44bf and API/worker
-bddf1a9, active AccessLobby client matlao-staging and successful login initiation 303.
-B2 is now provisioned: private matlao-staging-media, eu-central-003, protected runtime
-configuration loaded and CORS set. Actual key capabilities, object operations and
-browser media processing remain unaccepted.
+The latest operator report records working protected staging ingress: a dedicated
+cloudflared tunnel, exact-host Access policy, trusted public HTTPS and an approved
+tester reaching the feed. Direct-origin requests returned 404 after retiring the
+old public route. The active AccessLobby client remains matlao-staging; the owner
+password step is pending. Completed callback, actual signup and sessions are not
+accepted yet. Staging had zero accounts, posts and jobs in that report.
 
-Cloudflare's stored staging record still targets 164.132.87.74 instead of the intended
-49.12.212.170. The zone is Full, and Zero Trust Free has already been activated with
-authorization (team tight-boat-a90d). No Access application is yet recorded. Public
-HTTPS/gated callback, actual signup/session, publishing and populated recovery remain
-blocked or not run. The latest supplied origin observation showed the default
-Traefik certificate; preparing a CSR does not establish issuance/installation.
+B2 is provisioned and server object operations passed, with the key restricted to
+matlao-staging-media and no expiry. Browser uploads, worker processing, library
+reuse, independent-user privacy and real publication remain unaccepted. The old
+empty-schema restore is still the only recovery evidence. Production is unchanged.
+These live facts are operator-supplied, not repeated by the reference-adoption work.
 
-These host/provider facts are operator-supplied, not live checks performed by this
-repository update. The initial empty-schema restore remains the only recorded
-recovery evidence. Production is unchanged and lacks a qualified identity environment.
+Running staging remains web b9b44bf and API/worker bddf1a9. The shell at 890802 and
+infrastructure documentation at 97f3dd3 passed their respective CI runs; neither
+changed the reported running web image. The v10 adoption retains source/reference
+material and updates instructions, not application code or deployment.
 
-Follow [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md) and maintain the nonsecret
-[setup record](STAGING-SETUP-RECORD-2026-12-09.md). Reuse completed AccessLobby/B2/Zero
-Trust provisioning. Start identity acceptance as soon as protected HTTPS works;
-it does not need to wait for storage acceptance.
+Follow [CURSOR-HANDOFF.md](CURSOR-HANDOFF.md) and
+[STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md), and maintain the nonsecret
+[setup record](STAGING-SETUP-RECORD-2026-12-09.md). Continue from the completed tunnel,
+AccessLobby registration and B2 setup. Do not repeat DNS/certificate/key provisioning
+or interpret the owner login step as a missing infrastructure connection.
 
-The goal is a controlled release by 11 December 2026, UTC. Qualify each real behavior
-before revising that forecast or opening it to users. A landing page, working
-callback and complete commercial Matlao release are distinct milestones.
+The original goal is a controlled release by 11 December 2026, UTC. Reforecast from
+actual remaining dependencies. Reference adoption, connected frontend integration,
+staging user acceptance and public production release are distinct milestones.
 
 ## Source baseline
 
 The supplied project plans, exported chats, commercial design, transcript,
-release reviews, ecosystem audit and both frontend archives were reviewed.
+release reviews, ecosystem audit and supplied frontend archives were reviewed.
 Duplicate Markdown/JSON exports were treated as the same underlying discussion.
 The user's latest explicit corrections take precedence over older proposals.
 
@@ -58,19 +59,28 @@ Reference commit 6a742d76fc5a90dff017ea19e92d6e2a9af81775 passed
 publication was skipped and the reference was not deployed. Its historical
 integration map remains available as PROTOTYPE-V7-INTEGRATION.md.
 
-The latest owner-supplied archive is now Matlao-Next-PWA-v8.zip, retained exactly
+The earlier Matlao-Next-PWA-v8.zip remains retained exactly
 under references/prototypes/v8. Archive SHA256:
 84c5c41e6132de2e19fd511622d06946f14f5d13d9d4dc23c55ff4485b6802be.
 Independent extraction passed 109 tests, the static build, TypeScript and export
 verification (43 HTML entry points, 169 linked paths and 12 narration examples).
 All 283 archive files remained byte-identical after validation. See
-PROTOTYPE-V8-INTEGRATION.md for the current source audit and connected port map.
+PROTOTYPE-V8-INTEGRATION.md for its historical source audit and connected port map.
 
-The v8 shell adaptation was subsequently committed at 890802bbf6e42adb9eb208d1a4b98c655c6846df
-and its CI passed, but the running staging web remains b9b44bf. The owner has now
-excluded further frontend work from the current task. Preserve the reference and
-existing shell code; do not use infrastructure acceptance to restart the port or
-redeploy its frontend. Current host facts are in the setup record.
+The v8 shell adaptation was committed at 890802bbf6e42adb9eb208d1a4b98c655c6846df
+and CI passed. Running staging still uses b9b44bf. The owner's latest prototype
+is now **Matlao-Next-PWA-v10.zip**, retained at references/prototypes/v10 with all
+294 source files unchanged. Its archive SHA256 is:
+10492fce981ba712e4e98f52af25b726c6590d13e54b7ac65aa001c54d3b91c5.
+
+Independent frozen offline validation passed 118 tests, the build, TypeScript and
+export verification: 43 HTML entry points, 172 linked paths and 12 narration examples.
+Compared with v8, 11 files were added, 66 changed, 217 retained and none removed;
+dependency declarations and lockfile are unchanged. The actual v7 mark and all five
+icons are restored. See [PROTOTYPE-V10-INTEGRATION.md](PROTOTYPE-V10-INTEGRATION.md)
+for current source findings and connected work order. The earlier frontend exclusion
+was prompt-specific; it is not an ongoing pause. Browser/device results in the
+supplied review were not independently repeated during source adoption.
 
 The supplied seed planner is a planner; it is not 60 real production logins or
 720 approved posts. No production accounts, passwords or synthetic portfolios
@@ -104,8 +114,9 @@ implemented functions is not evidence of successful deployment.
 
 ## Blocking gates before public login
 
-1. Trusted staging HTTPS and tester restriction, followed by qualified production
-   routing. Staging host assignment and private API routing are reported accepted.
+1. Preserve reported accepted staging HTTPS, tunnel/tester restriction and private
+   API routing. Confirm the actual callback/session and separately qualify production
+   ingress; do not recreate the completed staging gate.
 2. Preserve the completed staging AccessLobby registration/activation and verify
    actual session admission. Production requires its separate approved identity
    environment and application registration/readback.

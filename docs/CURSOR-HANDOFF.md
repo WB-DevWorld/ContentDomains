@@ -1,143 +1,175 @@
-# Cursor: qualify Matlao staging infrastructure
+# Cursor: continue Matlao from protected staging and the v10 reference
 
-## Current instruction and authority
+## Current scope and authority
 
-The owner's latest instruction is: **skip frontend work and focus on everything
-else required to qualify staging.** Complete the already authorized infrastructure,
-identity, private storage, publishing/review, enquiry and recovery work. Do not ask
-for generic permission to start or reactivate an already approved subscription.
+The owner clarified on 9 December 2026 that excluding frontend work applied only
+to the preceding infrastructure prompt. **Bounded frontend integration may now
+continue alongside identity, media, publishing and recovery acceptance.** V10 is
+the latest supplied prototype reference. This is not a request to repeat earlier
+infrastructure work, copy the prototype wholesale or declare every visual and
+commercial proposal finally approved.
 
 Repository: WB-DevWorld/ContentDomains. Branch: feat/production-foundation.
-Staging: ubuntu@49.12.212.170. Production 49.13.152.39 is a separate later acceptance.
+Read AGENTS.md, PROTOTYPE-V10-INTEGRATION.md, STAGING-SETUP-RECORD-2026-12-09.md,
+STAGING-NEXT-STEPS.md, LAUNCH-STATUS.md, API-CONTRACT.md and OPERATIONS.md.
+Fetch the current branch without overwriting local work; coordinate one integration
+owner for shared contracts, migrations and release configuration.
 
-Read AGENTS.md, STAGING-SETUP-RECORD-2026-12-09.md, STAGING-NEXT-STEPS.md,
-LAUNCH-STATUS.md, API-CONTRACT.md and OPERATIONS.md. The current user instruction
-overrides older requests in these files to continue the v8 frontend port.
+The retained reference is references/prototypes/v10. All 294 original files are
+unchanged, with archive/per-file hashes in v10-manifest.json. Isolated validation
+passed 118 tests, build, TypeScript and export checks (43 HTML entry points,
+172 linked paths, 12 narration examples). These are prototype checks, not live
+multi-user or visual acceptance. No intermediate v7/v8/v9 deployment is required.
 
-The shell commit 890802bbf6e42adb9eb208d1a4b98c655c6846df passed
-[CI 48356794656](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48356794656),
-with publication skipped. Fetch current branch state without overwriting local
-work. Do not redeploy that frontend as part of this task.
+## Preserve the accepted running environment
 
-## Preserve the accepted deployment
+Staging: ubuntu@49.12.212.170, project matlao. Production 49.13.152.39 is separate.
 
-Running web: b9b44bf, manifest
-127.0.0.1:5000/matlao-web@sha256:927eadbd0e20d3ac4d02bd414ab2311f7b5953a6c8d7a6417735b5a6aba36287.
+| Component | Current reported immutable reference |
+| --- | --- |
+| Web, source b9b44bf | 127.0.0.1:5000/matlao-web@sha256:927eadbd0e20d3ac4d02bd414ab2311f7b5953a6c8d7a6417735b5a6aba36287 |
+| API/worker, source bddf1a9 | 127.0.0.1:5000/matlao-api@sha256:e647224beb1df0404566a31ef53465ac6a93e3e5dd0dbb7765bea29228021032 |
 
-Running API/worker: bddf1a9, manifest
-127.0.0.1:5000/matlao-api@sha256:e647224beb1df0404566a31ef53465ac6a93e3e5dd0dbb7765bea29228021032.
+Preserve matlao_postgres_data, private matlao-api routing, current authentication
+encryption key, restricted DB roles and the working tunnel/gate configuration.
+Keep PostgreSQL/API without public host ports. Headless shops and AccessLobby are
+neighboring applications; preserve their routes and behavior.
 
-Preserve project matlao, volume matlao_postgres_data, private matlao-api alias,
-current authentication encryption key and restricted database roles. Keep API and
-PostgreSQL without public host ports. Existing headless shops and AccessLobby are
-neighboring applications, not resources to reconfigure for this task.
+The v8 shell commit 890802bbf6e42adb9eb208d1a4b98c655c6846df and infrastructure handoff
+commit 97f3dd3c278606a3bf5c14f1b99d0947b81eccd6 passed their respective CI runs.
+Neither report established a deployment of the committed shell. A reference import
+or CI run never changes a deployed image identity by itself.
 
-The active AccessLobby application/client is
-5ce18982-9c43-4a08-ac8f-0b070cedbd87 / matlao-staging. Public AuthCode + PKCE S256,
-no secret; callback https://staging.matlao.com/api/auth/callback and logout
-https://staging.matlao.com/. Do not repeat its request, proof, review or activation.
+## Completed infrastructure: continue from this evidence
 
-## Work in this order
+The latest facts below are operator-reported, not live checks repeated by the
+reference-adoption change:
 
-1. **Refresh and preserve the operational record.** Take protected timestamped
-   snapshots of the current environment/Compose/router settings before mutation.
-   Keep all resource/configuration identities, public certificate metadata, test
-   results and rollback references in STAGING-SETUP-RECORD-2026-12-09.md. The existing
-   Windows Markdown and b2-staging.env reportedly both contain the B2 secret.
-   Preserve the secret only in protected storage and redact the readable record.
-   Do not paste, upload or commit those original secret-bearing files.
+- Trusted https://staging.matlao.com reaches the existing web service through an
+  isolated cloudflared 2026.12.0 tunnel on Matlao's private network.
+- Tunnel 7ae28ebe-d45f-4ae0-aada-2c169b7ee6eb requires Access for team tight-boat-a90d
+  and application a7da0658-dc5e-41c4-acdb-9a4301634ab7. One approved tester is admitted.
+  Keep the actual email in the protected operator record, not public source.
+- The staging DNS record is now the proxied tunnel CNAME. Other zone records were
+  unchanged. Direct Matlao-origin requests returned Traefik 404; the old public
+  Matlao route was retired. Do not recreate an A-record/certificate path.
+- An approved browser reached the feed. Unapproved requests were challenged and
+  callback queries preserved. That proves the gate path, not completed OIDC login.
+- B2 runtime scope/no-expiry and object Put/Head/Copy/Get/Delete were accepted.
+  Unsigned object access returned 401. Exact capability metadata and version-cleanup
+  evidence should be retained from the probe; do not repeat it merely to make a
+  new report. Browser upload/processing/ownership acceptance remains outstanding.
+- Windows readable notes were redacted. Keep future records nonsecret.
+- Staging had zero accounts, posts and jobs at the latest report. Production was
+  not changed. The unrelated shop.matlao.com 525 remains outside this repair.
 
-2. **Finish protected staging ingress.** Cloudflare is already signed in in your
-   reported browser, and Zero Trust Free was explicitly approved and activated:
-   team tight-boat-a90d. Create the exact-host Access application for known intended
-   testers and all paths. AccessLobby remains app login. Test compatible Access
-   cookies and preserve the full callback; do not add a public callback bypass.
+Do not recreate the Access application, tunnel, client, B2 bucket or runtime key.
+Do not ask to activate the approved Zero Trust plan again. Use the exact record
+for IDs, paths, prior values and evidence limits.
 
-   Follow section 3 of STAGING-NEXT-STEPS.md. Reuse an established, maintained origin
-   JWT verifier scoped only to Matlao if one exists. Otherwise use an isolated
-   cloudflared tunnel with Protect with Access, required=true, the exact team/AUD,
-   and the old direct Matlao route disabled. Do not assume ordinary Traefik has its
-   Hub-only JWT feature, or improvise a header-presence/IP-spoofable gate. Choose one
-   supported ingress model, document it and continue; do not ask the owner to repeat
-   the general staging authorization.
+## Track A: finish real identity and user journeys
 
-   If keeping public Traefik ingress, the stored staging DNS target 164.132.87.74
-   must become the intended 49.12.212.170 after protection is established. Inspect
-   A/AAAA/CNAME and origin overrides. Verify/issue the exact-host certificate using
-   the existing server-held key/CSR; issuance is not yet proved. Use a hostname
-   Configuration Rule for Full (strict), preserving the zone's current Full mode
-   for other hosts. If using Tunnel, publish its CNAME instead and record why the
-   prepared origin certificate is not needed for its private hop. Do not implement
-   both paths or change a shared-host firewall/trust policy as a shortcut.
+1. **Owner sign-in.** The owner's Cursor browser is reported open at the AccessLobby
+   password form for matlao-staging. Let the owner complete that manual step or
+   register if necessary; never request the password in chat. Inspect the actual
+   page before acting. If the attempt expired, start a fresh login with the existing
+   Matlao client; do not reuse an expired authorization code or recreate the client.
+   Continue independent frontend work while the owner signs in.
 
-   Verify authorized/unapproved access and callback continuity through the hostname.
-   Test invalid assertions/forged IP headers at the origin verifier or local tunnel
-   connector separately; an edge rejection does not prove origin enforcement.
-   Confirm the old direct-origin route cannot bypass the gate and neighbors still work.
+2. **Identity acceptance.** Complete the exact public callback, signed verified-email
+   exchange, peer receipt/application admission, local personal Free account and
+   authenticated /api/auth/me. Test new registration and real email verification,
+   repeated-login identity stability, CSRF, logout, expiry/revocation and API restart
+   with the same database/encryption key. A 303 login start is not acceptance. Keep
+   AccessLobby's approved contract; no fabricated verification or shared-realm shortcut.
 
-3. **Run real identity acceptance immediately.** It does not require B2. Complete
-   verified-person sign-in, callback, application admission, personal Free account,
-   /api/auth/me, CSRF-protected mutation, second-user isolation, repeated-login
-   identity stability, local logout, expiry/revocation and API-restart persistence.
-   Then test new registration and actual inbox verification through AccessLobby.
-   Preserve email_verified=true. Do not toggle the shared realm or manufacture a
-   verified claim. Label assisted verification as a supervised beta if self-service
-   registration is still blocked; record and address that exact gap.
+3. **Independent accounts.** The current Access policy admits one tester. Use a
+   second owner-approved tester identity, and an unrelated third identity where
+   needed for enquiry privacy. If their exact addresses are missing, ask only for
+   those identities, then narrowly update the gate; never substitute Everyone.
+   Distinct browser tabs using one local account are not independent-user isolation.
 
-4. **Qualify B2 already provisioned.** Reuse private bucket matlao-staging-media,
-   eu-central-003, runtime key matlao-staging-runtime and the five B2 values already
-   loaded in /etc/matlao/staging.env. Do not recreate the bucket or demand the master
-   key. Read the v4 authorization capability metadata safely inside the API container;
-   print no credentials or authorization token. Bucket-only and Read and Write do
-   not determine exact administrative permissions. Newer official docs supersede
-   the old categorical claim that a bucket-only key cannot have writeBuckets.
+4. **Browser storage and processing.** Use the already qualified bucket/key and
+   exact-origin CORS. Exercise actual image and qualifying audio upload, completion,
+   original copy, worker rendition, authorized read and library reuse. Test foreign
+   completion/private access, invalid media, byte mismatch and interrupted/expired
+   uploads. Browser JavaScript does not set Content-Length. Readiness/configuration
+   flags do not replace these checks. Inspect any blocked jobs and retry only reviewed
+   work, rather than resetting all job states.
 
-   Current application code uses object Put/Head/Copy/Get/Delete, not ListBuckets.
-   Missing listAllBucketNames alone is not a blocker or reason to broaden the key.
-   If actual unnecessary administration is present, verify a narrower replacement
-   before switching and revoking the old key. Use a separate protected operator
-   credential for bucket settings. Read back CORS/privacy/encryption/lifecycle.
+5. **Publishing and operations.** Grant the intended verified reviewer through the
+   audited operator script, approve a small real fine-locality set, and complete a
+   grounded human-reviewed publication. Confirm public transcript, >=300 useful
+   article words, notification, second-device viewing, private-context/audio exclusion,
+   a legitimate offering enquiry/reply and a report resolved in the staff queue.
+   Preserve actual ownership, rights and plan restrictions.
 
-   Exercise the running SDK's actual operations on unique disposable objects and
-   clean up exact versions. Then test browser image/audio upload, completion,
-   original copy, worker processing, private read and library reuse. Retain the
-   exact-origin PUT/GET/HEAD/content-type CORS rule. Browser JS must not set
-   Content-Length. Test ownership/unsigned-read/CORS failures. Check for blocked
-   jobs; restarting the worker does not automatically retry them.
+6. **Populated recovery.** After those records exist, take an encrypted off-host DB
+   backup, retrieve and restore separately. Verify relationships, roles, referenced
+   media, authentication-key custody and route/configuration recovery. The old empty
+   dump is not this evidence. Record retention, responsible operator and recovery time.
 
-5. **Complete the existing publishing/enquiry path.** Grant the intended verified
-   local reviewer with the audited operator script. Approve a small genuine fine
-   locality set. Publish one image/narration post through grounded human review;
-   confirm transcript, >=300 useful article words, owner notification, second-device
-   visibility and private-source exclusion. Test an illustrated offering, durable
-   enquiry/reply, unrelated-user denial and a report reaching/resolving in staff
-   review. Do not enable unimplemented commercial benefits or simulated records.
+## Track B: integrate v10 through real connected contracts
 
-6. **Prove populated recovery and report.** Produce an encrypted off-host populated
-   DB backup; retrieve and restore separately. Check sample relationships and
-   separately verify roles, encryption-key recovery, media availability/recovery
-   and configuration. The old empty-schema restore is not this evidence. Preserve
-   the current artifact/configuration rollback pair and database; no compose down
-   -v and no old empty dump restored over new records.
+Start from the existing connected application and the current API. Preserve session,
+CSRF, permissions, durable records, media custody, private routing and server mode.
+V10's static export and browser-local actor/payment stores must remain reference code.
+Keep root dependencies/lockfile; v10 requires no dependency upgrade.
 
-## Completion and dependencies
+Implement and review small complete changes in this order:
 
-Use the owner's existing Cursor browser sessions for provider work; do not assume
-sessions from another agent or browser are shared. If an account expires or a tester
-identity is missing, ask only for that exact manual input and continue independent
-work. No repeated request to activate the approved Free plan is needed.
+1. **Identity and navigation:** restore the actual v7 mark/icons and v10 warm tokens;
+   adapt connected shell markup/styles together. Preserve visible real Sign in,
+   Profile and Create at phone/tablet/desktop widths. Use supported destinations and
+   the actual acting account; no fictional portrait, fabricated handle or demo chooser.
+2. **Real media and sharing:** adapt neutral photo controls and a shared renderer to
+   actual Post.media[] asset IDs/order. Use the connected postPath() permalink, with
+   selected-photo state if implemented. Preserve query compatibility where applicable,
+   private authorization and error states. Never construct catalogue media filenames
+   or label every real photo an AI concept. Optional share notes stay out of URLs.
+3. **Social feed and post presentation:** people, media, narration and conversation
+   dominate; article and offering detail remain secondary. Preserve working comments,
+   reporting and member offering indicators. Use real public narration/transcripts.
+   Keep “Latest” truthful until following/personalized modes have server contracts;
+   do not make a decorative control pretend to filter or populate fake conversations.
+4. **Creation/library continuity:** keep mandatory separate narration, collection,
+   domain, fine locality, private context and per-use privacy consent. Use inclusive
+   copy and optional credit distinct from posting identity. Preserve drafts, ownership,
+   upload failure recovery and reuse by asset ID.
+5. **Later capability slices:** add real profile metadata, collections/discovery,
+   following, account contexts and commerce only with their server and operational
+   acceptance. Prototype behavior is not evidence these capabilities already exist.
 
-If a backend/operations defect blocks acceptance, make a bounded fix with meaningful
-verification and record exactly which component image changed. No frontend port,
-new theme, prototype import or routine frontend redeployment belongs to this task.
+The every-twelve-post shopping cadence and hiding commerce in certain feed modes
+remain prototype proposals. They do not silently override country/domain gating,
+FLAIROC labeling/no-price rules, shop taxonomy access or the original commercial
+requirements. Preserve supported benefits; leave unimplemented features unavailable.
 
-Return PASS/FAIL/BLOCKED/NOT RUN for ingress, identity/signup, B2 capabilities and
-browser processing, publication/privacy/enquiry/reporting and recovery. Include
-source/image/configuration identities, timestamps, record link and exact rollback.
-A healthy container or 303 login start is not a completed user journey.
+Verify changed behavior with meaningful contract/privacy tests and browser checks
+at the affected widths, including empty/loading/error states and real account paths.
+Prototype tests alone cannot establish connected UI acceptance. Commit each bounded
+slice and report its exact CI result before packaging. Coordinate staging cutover
+with the in-progress login; retain current images and compatible configuration,
+then recheck callback/media paths after a new web release. Never reset the database
+or recreate completed infrastructure to accommodate a presentation change.
 
-Finish qualified staging before forecasting public production. Production still
-needs an approved identity environment and separate configuration/storage/recovery.
-Do not use the staging issuer silently or call personal-login acceptance the full
-commercial Matlao launch. The 11 December target remains a goal subject to this
-actual evidence.
+## Record, rollback and completion
+
+Keep STAGING-SETUP-RECORD-2026-12-09.md current with resource/configuration identifiers,
+component revisions/digests, actual outcomes, evidence and protected snapshot paths.
+Keep passwords, keys, session tokens, raw recordings and signed URLs out of it.
+
+The current protected tunnel configuration belongs to the immediate rollback pair.
+The pre-tunnel Compose override is historical: restoring it alone can restore a
+public bypass. Never use compose down -v or restore the empty dump over new records.
+
+Report frontend reference retained, connected changes implemented, image deployed
+and user journeys accepted as separate states. Use PASS/FAIL/BLOCKED/NOT RUN for
+identity, media, publication/privacy/enquiry/reporting and recovery. The hosted
+prototype and connected staging have independent release histories.
+
+Production still needs an approved identity environment and separate application,
+storage/configuration/recovery acceptance. Preserve 49.13.152.39 until those conditions
+are satisfied. Do not silently reuse the staging issuer or call a working callback
+the complete commercial launch. Continue from evidence and reforecast the original
+11 December target from remaining dependencies.

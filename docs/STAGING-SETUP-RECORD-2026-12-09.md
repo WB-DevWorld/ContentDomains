@@ -7,8 +7,10 @@ The date identifies this record; no additional live observation time is asserted
 
 ## 1. Scope and evidence
 
-- Current instruction: complete infrastructure, authentication, storage and operations.
-- No frontend work, production deployment or live configuration change is made by this record.
+- Current instruction: continue from the reported protected-ingress and B2 object-check results.
+- Frontend exclusion applied only to the earlier task. Bounded v10 integration may proceed
+  in parallel under [PROTOTYPE-V10-INTEGRATION.md](PROTOTYPE-V10-INTEGRATION.md).
+- This record itself makes no application, production or live configuration changes.
 - **Repository verified:** source/CI facts checked through GitHub and the local checkout.
 - **Operator reported:** server, provider-console and browser observations supplied by Cursor.
 - **Pending:** not yet accepted through the deployed environment; configuration presence is insufficient.
@@ -19,8 +21,9 @@ The date identifies this record; no additional live observation time is asserted
 | Repository | `WB-DevWorld/ContentDomains` | Repository verified |
 | Branch | `feat/production-foundation` | Repository verified |
 | PR | [#1](https://github.com/WB-DevWorld/ContentDomains/pull/1) | Repository verified |
-| Verified input commit, before this record | `890802bbf6e42adb9eb208d1a4b98c655c6846df` | Repository verified |
-| CI | [48356794656](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48356794656) | Verify and container jobs succeeded; publish skipped |
+| Verified input commit, before this update | `97f3dd3c278606a3bf5c14f1b99d0947b81eccd6` | Repository verified |
+| CI | [48365935382](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48365935382) | Verify and container jobs succeeded; publish skipped |
+| Documentation baseline for this update | `97f3dd3c278606a3bf5c14f1b99d0947b81eccd6` | Local checkout verified; not a deployed artifact |
 | Staging host | `ubuntu@49.12.212.170` | Owner assignment / operator report |
 | Production host | `ubuntu@49.13.152.39` | Owner assignment; no qualified Matlao deployment reported |
 | Staging hostname | `staging.matlao.com` | Intended application origin |
@@ -32,7 +35,7 @@ Do not substitute the repository head for either deployed component's source rev
 
 ## 2. Running release and routing
 
-All host values in this section are operator reported and await current readback.
+All host values in this section are operator reported; this update did not inspect the host.
 
 | Component | Source | Immutable manifest |
 | --- | --- | --- |
@@ -46,48 +49,55 @@ All host values in this section are operator reported and await current readback
 - Protected environment: `/etc/matlao/staging.env`; database volume: `matlao_postgres_data`.
 - Web uses `http://matlao-api:3001`; the alias belongs to Matlao's private network.
 - Last reported private API address: `172.31.250.4`; this is an observation, not a fixed dependency.
-- Only web joins `dokploy-network`; API and PostgreSQL have no host port publication.
+- Connector joins only Matlao's private network; API and PostgreSQL have no host port publication.
+- The old direct public Matlao Traefik route is disabled; direct Host/SNI probes returned 404.
 - API and worker were recreated for B2 settings; their artifact identity and database were retained.
 - Readiness reported HTTP 200 and API revision `bddf1a9`; this endpoint checks database/migrations only.
 - Prior reported migrations: `0001_foundation` through `0005_review`; record exact current readback.
+- Latest reported database counts: zero accounts, zero posts and zero jobs.
 
 The local registry binds to `127.0.0.1:5000`. Its staging image references are not
 automatically available on production. Preserve service-name routing across restarts.
 
-## 3. Cloudflare, TLS and tester access
+## 3. Protected tunnel ingress — reported accepted
 
-| Setting | Latest operator-reported state | Acceptance still needed |
-| --- | --- | --- |
-| Stored staging DNS target | `164.132.87.74` | Confirm record type/ID/proxy status; use `49.12.212.170` for retained Traefik ingress, or the dedicated CNAME if Tunnel is selected |
-| Zone SSL mode | **Full** | Preserve unrelated hosts; record any exact-host TLS rule |
-| Public staging | Previously HTTP 525 | Current browser and origin checks after controlled repair |
-| Origin certificate | Traefik default self-signed certificate | For retained Traefik ingress, install/read back the exact-host certificate; record non-use if moving to a private tunnel hop |
-| ACME | Existing HTTP-01; no DNS-01 resolver reported | Do not infer successful issuance from resolver configuration |
-| Zero Trust | Free plan activated, team `tight-boat-a90d`; $0 at activation, 50 users reported | Subscription activation is not a tester gate |
-| Access application | None configured for staging | Record chosen hostname-only gate and actual enforcement |
+| Resource | Latest operator-reported value |
+| --- | --- |
+| Connector | `cloudflared 2026.12.0`; only Matlao's private network |
+| Tunnel | `7ae28ebe-d45f-4ae0-aada-2c169b7ee6eb` |
+| Access application | `a7da0658-dc5e-41c4-acdb-9a4301634ab7` |
+| Access policy | `59763e30-4309-452e-8cba-065da2bd83d8` |
+| Team | `tight-boat-a90d`; previously activated Zero Trust Free plan |
+| Approved testers | Exactly one; identity retained only in the protected operator record |
+| DNS record | `82c5e4c58d882bd27e1d995e471169a2`; proxied CNAME to the dedicated tunnel |
+| Origin enforcement | Access required, exact team and application AUD configured on connector |
+| Shared Traefik | `3.6.7`; no verifier plugin installed; other routes preserved |
 
-CSR/key preparation is reported. **Issued certificate existence is unverified.**
-Private key location: `/etc/matlao/origin-tls/staging.matlao.com.key` (mode 600 reported).
-Expected certificate location: `/etc/matlao/origin-tls/staging.matlao.com.crt`.
-The public CSR pasted in the conversation was independently parsed with OpenSSL:
-EC public key; CN and sole DNS SAN are `staging.matlao.com`; request verification
-returned success. This does not verify issuance or a match to the server-held key.
-Do not put the private key into this record, chat, Git or a diagnostic transcript.
+Reported browser/ingress results: trusted public HTTPS; approved tester reached the
+feed; unauthenticated and forged-assertion public requests redirected to Access (302).
+The callback gate preserved the query; **the actual AccessLobby callback/session is
+not complete**. Direct Host/SNI requests returned 404. Both headless shops and
+AccessLobby discovery returned 200. Unrelated `shop.matlao.com` remained 525 and is
+outside this task; do not alter it to make the staging record appear uniformly green.
 
-- [ ] Read back stored DNS target, record ID/type, proxy state and prior value.
-- [ ] Record gate type, exact hostname, policy/rule IDs and approved tester reference.
-- [ ] Preserve a tester's return to `/api/auth/callback` without bypassing authentication.
-- [ ] Read certificate SAN, issuer, fingerprint, expiry and safe key-match result.
-- [ ] Record certificate mount/provider configuration and renewal owner if used.
-- [ ] If Tunnel is chosen, record tunnel/image/configuration IDs, Access team/AUD,
-  DNS CNAME and proof the old direct Matlao route no longer serves the app.
-- [ ] Validate trusted browser TLS and the intended Cloudflare-to-origin validation.
-- [ ] Deny unauthorized requests through both the proxied hostname and direct origin.
-- [ ] Confirm AccessLobby and both headless shops remain available.
+A forged assertion sent through Cloudflare does not prove direct connector rejection:
+the edge may replace it. Missing, forged, expired and wrong-audience JWT tests at the
+connector boundary remain unreported. Record those separately from public 302 results.
 
-Do not change the entire zone to Full (strict) without qualifying the other origins.
-Do not assume a forwarded client-IP header is trustworthy merely because it is present.
-Do not make shared firewall/proxy changes to solve a Matlao-only staging gate.
+- [ ] Record exact connector image digest, configuration/credential paths and restart policy.
+- [ ] Capture exact CNAME target and effective Access-required/team/AUD readback safely.
+- [ ] Record direct connector negative-token evidence without exposing JWTs or credentials.
+- [ ] Complete the real callback and check recovery after Access authorization expires.
+- [ ] Snapshot the current tunnel, route, policy and DNS configuration for rollback.
+
+Historical configuration: the staging record previously targeted `164.132.87.74`,
+the zone used Full, and the host served Traefik's default certificate. The tunnel
+replaced that ingress path. Do not return to A-record/Origin CA repair as a prerequisite.
+Prepared key: `/etc/matlao/origin-tls/staging.matlao.com.key`; expected certificate:
+`/etc/matlao/origin-tls/staging.matlao.com.crt`. Issuance remains unverified and is not
+required for the selected private tunnel hop. The public EC CSR was independently
+parsed successfully with only `staging.matlao.com` as CN/SAN; the private key was not read.
+Preserve unrelated DNS, zone SSL settings, shared proxy and firewall configuration.
 
 ## 4. Active AccessLobby staging application
 
@@ -109,7 +119,8 @@ These activation/readback facts were supplied by the operator. Preserve the exis
 | Token audience | `accesslobby-api` |
 | Backchannel logout | Not configured; no qualified Matlao endpoint |
 
-Internal login initiation returned 303. Completed public sign-in is not accepted.
+Internal login initiation returned 303. The owner password step now awaits the user
+in Cursor's AccessLobby browser. Completed sign-in and a local session are not accepted.
 Do not repeat application request, DNS proof, review or private activation.
 
 - [ ] Existing verified user: real callback, peer receipt, admission and local Free account.
@@ -119,7 +130,8 @@ Do not repeat application request, DNS proof, review or private activation.
 - [ ] Logout, provider denial/revocation and bounded session expiry.
 - [ ] Record any assisted verification honestly; do not manufacture a verified-email flag.
 
-Auth does not require B2. Begin these checks once HTTPS/tester access works.
+Auth does not require B2. Continue these checks through the now-working protected origin.
+Keep the one-tester Access policy; do not silently expand it for multi-person testing.
 Sessions currently last at most one hour or the shorter provider capability lifetime.
 Preserve the current authentication encryption key; key rotation is separate planned work.
 Production still needs a qualified identity environment and separate application onboarding.
@@ -132,25 +144,27 @@ Production still needs a qualified identity environment and separate application
 | Region | `eu-central-003` |
 | Encryption / Object Lock | Encryption enabled; Object Lock disabled |
 | Runtime key name | `matlao-staging-runtime`, restricted to this bucket |
-| Key capabilities | Unverified; console Read/Write was reported; record exact capability readback |
+| Key scope / expiry | Exact staging bucket only; no expiry reported; full capability list not supplied |
 | Compatibility option | `listAllBucketNames` not enabled, as reported |
 | Environment | Five `B2_*` values installed in `/etc/matlao/staging.env` |
 | Previous environment | `/etc/matlao/staging.env.pre-b2-20261209` |
 | Browser CORS | Origin `https://staging.matlao.com`; PUT/GET/HEAD; header `content-type` |
 | CORS source | `ops/b2-cors.staging.json`; actual provider rule must be read back |
+| Object smoke checks | Put, Head, Copy, Get and Delete passed; unsigned read returned 401 |
+| Probe cleanup | Probe removal reported; exact version deletion evidence not supplied |
 
 The five names are `B2_ENDPOINT`, `B2_REGION`, `B2_BUCKET`, `B2_ACCESS_KEY_ID`
 and `B2_SECRET_ACCESS_KEY`. Never add their secret values to this record.
 Existing `cetech` buckets were reported unchanged. A production bucket is not required
 to qualify staging. Do not infer bucket-administration permission from a console label.
 
-- [ ] Record bucket ID, exact S3 endpoint, key ID, scope, capabilities and expiry if any.
-- [ ] Verify private anonymous denial and real browser preflight/PUT from staging.
-- [ ] Qualify HEAD, server COPY, worker GET/PUT and cleanup DELETE with the runtime key.
+- [ ] Record bucket ID, exact S3 endpoint, key ID and full capability list safely.
+- [ ] Retain existing object-check evidence; verify exact diagnostic version cleanup.
+- [ ] Verify real browser preflight/PUT from staging; this is not covered by SDK smoke checks.
 - [ ] Complete image and narration processing to safe renditions; qualify enabled video use.
 - [ ] Reuse an owned library asset; refuse foreign completion/private-media access.
 - [ ] Check interrupted/expired uploads, invalid media and worker restart behavior.
-- [ ] Inspect blocked job counts; provisioning alone does not retry `blocked` jobs.
+- [ ] Recheck job state when publishing begins; the latest reported count was zero.
 - [ ] Record incoming-prefix cleanup, version retention, storage alerts and media recovery policy.
 
 Storage capability/readiness flags do not contact B2. Current operating limits are
@@ -171,6 +185,7 @@ using an abandoned-upload lifecycle rule intended only for `incoming/`.
 - [ ] Offering enquiry/reply persists; an unrelated user is denied; report reaches review.
 - [ ] Restart preserves records and resumes eligible bounded work without duplication.
 
+Browser media, publication, enquiry and populated recovery remain **NOT RUN**.
 This release uses human editorial review. Automatic transcription/AI publication,
 public SEO qualification, paid plans, official checkout and organization publishing
 are not accepted through these checks. See [LAUNCH-STATUS.md](LAUNCH-STATUS.md) for scope limits.
@@ -192,9 +207,12 @@ That evidence contains no user data/media and is not an encrypted off-host recov
 network-isolated disposable database and `--no-owner --no-acl`; it does not restore
 restricted roles, media or encryption keys. Never restore the empty dump over new records.
 
-Immediate application rollback uses the current web/API digests in section 2 together
-with `/opt/matlao/staging/compose.routing.yml` and a protected snapshot of the current
-`/etc/matlao/staging.env`. Record the exact snapshot path before each mutation.
+Immediate rollback must preserve the current protected tunnel ingress, current web/API
+digests and compatible protected environment. Capture its exact configuration snapshot
+and file paths before the next mutation; that snapshot is still to be recorded here.
+Pre-tunnel route backup: `/opt/matlao/rollback/pre-tunnel-20261209T1826Z/compose.routing.yml`.
+It is historical evidence, not a complete safe rollback: restoring that route alone
+could reintroduce public-origin bypass. Preserve Access enforcement and DNS consistency.
 Older fallback: web `127.0.0.1:5000/matlao-web@sha256:86724e0627c74798ff39dd21ca724fe71590acd837d269d203705b0278c6045c`,
 override `/opt/matlao/rollback/bddf1a9/compose.routing.yml`, environment `/etc/matlao/staging.env.bddf1a9`.
 That older pair predates later auth/storage settings and retains fixed-address routing;
@@ -205,11 +223,11 @@ the current authentication key. Never use `compose down -v` or automatic databas
 
 Cursor reported these workstation files outside Git:
 `C:\Users\Jane\Desktop\Learning 2026\Cursor\matlao-staging-records\2026-12-09-staging-setup.md`
-and `b2-staging.env` in the same folder. Both reportedly currently contain the new key.
-Keep an accessible nonsecret Markdown copy; remove secret values from that copy.
-Keep necessary secrets only in a separately protected environment/vault file with
+and `b2-staging.env` in the same folder. The readable Markdown has now been redacted,
+as reported; secrets remain protected. Keep necessary secrets in the environment/vault with
 restricted ACLs and an appropriate encrypted backup; record locations and owners here.
-Do not copy those files into Git/chat. Assess actual exposure before deciding rotation.
+Do not copy secret-bearing files or the approved tester's personal email into Git/chat.
+Assess actual exposure before deciding rotation.
 
 - [ ] Record owner/permissions and secret-file location without reading secrets into logs.
 - [ ] Assign support, moderation, backup, certificate and secret-rotation owners.

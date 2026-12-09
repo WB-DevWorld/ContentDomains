@@ -1,33 +1,33 @@
 # Matlao prototype sources
 
-The owner supplied Matlao-Next-PWA-v8.zip on 9 December 2026 as the latest cumulative
-prototype. **V8 is the active product, visual and interaction reference for
-subsequent frontend work.** The owner has not run the previous combined staging
-and v7 integration prompt; proceed directly with v8 and its inherited behaviours.
+The owner supplied Matlao-Next-PWA-v10.zip on 9 December 2026 and identified it
+as the latest version. **V10 is the current supplied prototype reference for
+connected frontend work.** The owner subsequently clarified that the earlier
+frontend exclusion applied only to that particular infrastructure prompt.
+Bounded frontend integration may proceed alongside remaining acceptance work.
 
-All 283 files from the archive's matlao/ directory are retained unchanged under
-v8/. The adjacent v8-manifest.json records archive identity, per-file hashes,
-the exact comparison with v7 and the separately supplied assessment identity.
-No build output, dependencies or inspection edits are included in the snapshot.
+All 294 files from the archive's matlao/ directory are retained unchanged under
+v10/. The adjacent v10-manifest.json records archive identity, per-file SHA256,
+the exact comparison with retained v8 and the supplied review identity.
 
 Archive SHA256:
-84c5c41e6132de2e19fd511622d06946f14f5d13d9d4dc23c55ff4485b6802be.
+10492fce981ba712e4e98f52af25b726c6590d13e54b7ac65aa001c54d3b91c5.
 
-The supplied v8-design assessment is retained byte-for-byte as
-v8-supplied-review.md. Treat it as supplied release evidence and recommendations;
-read docs/PROTOTYPE-V8-INTEGRATION.md for independently repeated checks, current
-contract gaps and reconciliation with explicit product requirements. Its old
-repository inspection and private-site/browser claims are not fresh host checks.
+Compared with v8: 11 added, 66 changed, 217 unchanged and zero removed files.
+Dependency declarations and the prototype lockfile are unchanged. V10 includes
+historical v9 review material; no separate v9 archive was supplied for comparison.
+V7 and v8 snapshots/manifests remain historical and unchanged.
 
-V7 and v7-manifest.json remain historical, with all 276 source files unchanged.
-The v8 archive adds 7 files, changes 41, retains 235 unchanged and removes none.
-Its dependency declarations and lockfile are unchanged from v7.
+The supplied design review is retained as v10-supplied-review.md and also matches
+the archive's docs/REVIEW-v10.md byte-for-byte. Read the
+[current integration map](../../docs/PROTOTYPE-V10-INTEGRATION.md) for repeated
+source/build checks, actual contract gaps and reconciliation with explicit user
+requirements. Private preview/browser claims remain attributed to the supplied
+review. Latest-version identification is not final visual or user acceptance.
 
-These browser-local references are outside the root pnpm apps/* workspace and
-excluded from production Docker build contexts. Importing a reference does not
-replace apps/web, upgrade the existing preview or deploy the connected frontend.
-
-Read the [current integration map](../../docs/PROTOTYPE-V8-INTEGRATION.md).
-Preserve real sessions, ownership, private media, database records and runtime
-configuration. Use presentation components through actual contracts rather than
-copying static-export configuration, fixture identities or local stores.
+These browser-local references are outside the root apps/* workspace and excluded
+from production Docker contexts. Reference adoption does not change apps/web,
+its connected/preview builds, database, runtime dependencies or deployed images.
+Preserve real sessions, permissions, media custody, ownership and recovery while
+adapting presentation. Do not copy static-export configuration, sample actors,
+fictional activity, payment simulations or fixture identities into connected mode.

@@ -1,5 +1,10 @@
 # V8 prototype reference and connected integration map
 
+> Historical review: v10 is now the latest supplied reference. Read
+> [PROTOTYPE-V10-INTEGRATION.md](PROTOTYPE-V10-INTEGRATION.md) for the current
+> source assessment and the owner’s clarified scope. Statements below describe
+> the earlier v8 adoption, not the latest staging or frontend-work status.
+
 ## Decision and current state
 
 On 9 December 2026 the owner supplied Matlao-Next-PWA-v8.zip, the associated

@@ -1,18 +1,19 @@
 # Matlao — production foundation
 
-Matlao connects visual inspiration, local context and member enquiries. The first
-content domain is Hair; the product language is inclusive of every person.
+Matlao is a social PWA for sharing visual inspiration, conversation and local
+discovery. Anyone can participate. Hair is the first content domain.
 
 The connected foundation originated from the reviewed Next.js v4 prototype.
-The latest cumulative frontend reference is v8; its connected port remains
-pending. **This is an integration candidate, not evidence of a live production
+The latest cumulative frontend reference is v10. The v8 shell was committed
+earlier; v10 is retained for bounded connected integration. The owner clarified
+that the previous frontend exclusion was limited to that earlier prompt. **This is an integration candidate, not evidence of a live production
 deployment.** The production gate is documented in [Launch status](docs/LAUNCH-STATUS.md).
 
 ## Start here
 
 - [Cursor deployment handoff](docs/CURSOR-HANDOFF.md)
 - [Continue from the current staging state](docs/STAGING-NEXT-STEPS.md)
-- [Latest v8 prototype and connected integration map](docs/PROTOTYPE-V8-INTEGRATION.md)
+- [Latest v10 prototype and connected integration map](docs/PROTOTYPE-V10-INTEGRATION.md)
 - [API contract](docs/API-CONTRACT.md)
 - [Architecture and scope](docs/ARCHITECTURE.md)
 - [Validation evidence and limits](docs/VALIDATION.md)
