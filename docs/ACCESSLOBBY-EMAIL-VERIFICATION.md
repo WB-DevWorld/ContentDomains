@@ -47,6 +47,25 @@ to administer IAM users. Never give the public Matlao client that authority.
 
 ## Targeted procedure for this existing identity
 
+### Current handoff: administrator sign-in pending
+
+The operator's later report records private-console HTTP 200 at 19:30 UTC on
+9 December 2026. A dedicated Cursor-controlled Chrome window is at the master-realm
+IAM administrator sign-in. There is no administrator session; the exact-user check
+and verification action remain NOT RUN. No message has been sent.
+
+The owner signs in there with the existing IAM administrator identity. Once
+authenticated, confirm authority and select accesslobby-first-party as the realm
+being managed before opening its Users list. Master is the operator's authentication
+realm here, not the member's realm. Do not create another member in master or infer
+that the ordinary member, Cloudflare tester or application reviewer can administer IAM.
+
+If the owner does not know those administrator credentials, use the established
+protected credential/recovery arrangement. Do not guess a default login, read secrets
+into chat, replace the IAM database or perform an unreviewed administrator reset.
+Record an unavailable operator credential as the precise blocker while continuing
+independent frontend work.
+
 ### 1. Inspect the exact account and established mail route
 
 Through the already authorized private AccessLobby operator route, confirm the

@@ -87,6 +87,12 @@ for IDs, paths, prior values and evidence limits.
 
 ## Track A: finish real identity and user journeys
 
+Current manual step: Cursor reports a dedicated private-console Chrome window at
+the master-realm IAM administrator sign-in, reached through loopback at 19:30 UTC.
+The owner must authenticate with the existing authorized administrator identity.
+Then select the managed realm accesslobby-first-party before checking the member.
+No administrator session, exact-user check or verification send is reported yet.
+
 1. **Genuine email verification.** The owner has already passed the password step;
    Matlao correctly refused an unverified identity. Follow
    [ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md). The account
@@ -141,6 +147,28 @@ Keep root dependencies/lockfile; v10 requires no dependency upgrade.
 
 The first slice is implemented and CI-checked, with responsive browser observations
 reported by Cursor; it is not deployed. Continue from the next complete slice:
+
+Cursor now reports the media-array slice locally implemented, with 70 web tests and
+TypeScript passing, no supplied commit identity, not browser-exercised and not deployed. Retain
+that work; do not reimplement it from this older shared checkout. Browser-check the
+local connected components with controlled test API/media fixtures, then commit
+the bounded slice and obtain its own CI result. Empty live staging does not prevent
+local interaction testing. Fixtures must stay in test tooling and must not bypass
+production authentication or enter the staging database as genuine member content.
+
+For that browser check, cover visual ordering, image/video controls, query selection
+and safe first-item fallback, Back/Forward, mobile/tablet/desktop and keyboard focus.
+Use neutral type-correct item labels. Audio exclusion applies to the visual gallery;
+preserve the separate public narration player/transcript and private-source exclusion.
+Record these as local presentation checks, not live ownership or publishing acceptance.
+
+A feasible bounded harness is a temporary read-only API bound to loopback. Return
+401 from /api/auth/me, contract-shaped published fixtures from /api/posts and the
+selected post endpoint, empty related collections, and owned test media. Point
+the existing connected-mode dev server's INTERNAL_API_ORIGIN at it for that test
+process only. Keep NEXT_PUBLIC_MATLAO_MODE=connected. This is proposed test tooling,
+not an existing browser suite or a claim that the reported 70 tests cover a browser.
+Use the actual DTOs/routes, reject mutations, and stop the fixture service afterward.
 
 1. **Identity and navigation, retained:** preserve the restored v7 mark and v10 warm
    tokens from 06d3821. Preserve visible real Sign in,

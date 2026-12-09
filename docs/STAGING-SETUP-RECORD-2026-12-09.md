@@ -24,7 +24,7 @@ The date identifies this record; no additional live observation time is asserted
 | Verified input commit, before this update | `538dedc001b0b91cf0856e081952856a99084c5a` | Repository verified; latest operator evidence commit |
 | CI | [48382404831](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48382404831) | Runs on `538dedc`; verify and container jobs succeeded; publish skipped |
 | Connected shell slice | `06d3821e7ef9e94c670483bba24d3207f937f6b2` | Included in that CI head; v7 mark/v10 colours; not deployed |
-| Documentation baseline for this update | `538dedc001b0b91cf0856e081952856a99084c5a` | Local checkout verified; not a deployed artifact |
+| Documentation baseline for this update | `39b92489d6b0d61c66b6178724135e2a2177d948` | Local checkout verified; not a deployed artifact |
 | Staging SSH | `ssh -i ~/.ssh/hetzner-FLAIROC root@49.12.212.170` | Owner correction, 9 December 2026; connection not re-tested for this documentation update |
 | Production SSH | `ssh -i ~/.ssh/prod-hetzner-server root@49.13.152.39` | Owner correction, 9 December 2026; no qualified Matlao deployment reported |
 | Staging hostname | `staging.matlao.com` | Intended application origin |
@@ -33,6 +33,21 @@ The date identifies this record; no additional live observation time is asserted
 
 Successful CI did not publish a registry image or replace the running staging images.
 Do not substitute the repository head for either deployed component's source revision.
+
+### Local media slice reported after the shell change
+
+Cursor reports a local connected media-array slice: feed/detail render actual
+image and video items in order, exclude audio from the visual gallery, and offer
+numbered item links. The photo query and legacy angle query select an item; repeated
+or conflicting values fall back to the first. Reported checks: 70 web tests passed
+and TypeScript passed. No commit identity was supplied. Browser interaction was
+not exercised and no image deployed.
+
+The shared branch still contained no media-slice commit when this record was updated.
+These are operator-reported local changes, not independently inspected source or CI
+evidence. Preserve public narration separately from gallery filtering. Use controlled
+local connected-browser fixtures to check the controls while live login is pending;
+real server authorization and publication remain separate staging acceptance.
 
 ### SSH access correction — 9 December 2026
 
@@ -138,6 +153,18 @@ false. No local account, identity, session or flow remained. The shared realm an
 Matlao's verified-email check were not changed. The account console offered no
 verification action. The mailbox identity stays in the protected operator record.
 Do not repeat application request, DNS proof, review or private activation.
+
+At 19:30 UTC on 9 December 2026, Cursor reports that the private console answered
+HTTP 200 through its loopback proxy. A dedicated Chrome window is at the master-realm
+IAM administrator sign-in. There is no authenticated administrator session yet.
+Exact-user inspection and Verify Email have not run; no verification message was
+sent. This is a separate operator sign-in from the member and Cloudflare sessions.
+
+After the owner authenticates using the existing authorized IAM administrator
+account, confirm management access to accesslobby-first-party and select that realm
+before selecting the member. Do not search for or create that member in master.
+If the admin identity lacks the needed realm permission, use the existing authorized
+operator route rather than changing roles or the shared realm to force access.
 
 Source review clarifies the boundary: AccessLobbyClient.validateTokens checks
 email_verified before AuthService calls resolveAndAdmit. A false claim is refused
