@@ -48,10 +48,11 @@ encryption key, restricted DB roles and the working tunnel/gate configuration.
 Keep PostgreSQL/API without public host ports. Headless shops and AccessLobby are
 neighboring applications; preserve their routes and behavior.
 
-The v8 shell commit 890802bbf6e42adb9eb208d1a4b98c655c6846df and infrastructure handoff
-commit 97f3dd3c278606a3bf5c14f1b99d0947b81eccd6 passed their respective CI runs.
-Neither report established a deployment of the committed shell. A reference import
-or CI run never changes a deployed image identity by itself.
+The connected v10 shell is implemented at 06d3821e7ef9e94c670483bba24d3207f937f6b2.
+CI run 48382404831 passed on its descendant evidence commit
+538dedc001b0b91cf0856e081952856a99084c5a: verify and both containers passed, publish
+skipped. The shell is not deployed. Do not repeat its completed mark/token change.
+A reference import or CI run never changes a deployed image identity by itself.
 
 ## Completed infrastructure: continue from this evidence
 
@@ -66,28 +67,36 @@ reference-adoption change:
 - The staging DNS record is now the proxied tunnel CNAME. Other zone records were
   unchanged. Direct Matlao-origin requests returned Traefik 404; the old public
   Matlao route was retired. Do not recreate an A-record/certificate path.
-- An approved browser reached the feed. Unapproved requests were challenged and
-  callback queries preserved. That proves the gate path, not completed OIDC login.
+- An approved browser reached the feed. The later public OIDC callback reached
+  Matlao and was refused for email_verified=false; no local account/session resulted.
+  The verified-email check precedes /v1/me and application admission in the code.
+  A successful receipt/admission/session remains unaccepted.
 - B2 runtime scope/no-expiry and object Put/Head/Copy/Get/Delete were accepted.
-  Unsigned object access returned 401. Exact capability metadata and version-cleanup
-  evidence should be retained from the probe; do not repeat it merely to make a
-  new report. Browser upload/processing/ownership acceptance remains outstanding.
+  Unsigned object access returned 401. The setup record now includes full capability
+  readback, including writeBuckets. Prepare the narrower runtime key as a bounded
+  replacement; validate before switching/revoking the working key. Version cleanup
+  and browser upload/processing/ownership acceptance remain outstanding.
 - Windows readable notes were redacted. Keep future records nonsecret.
 - Staging had zero accounts, posts and jobs at the latest report. Production was
   not changed. The unrelated shop.matlao.com 525 remains outside this repair.
 
-Do not recreate the Access application, tunnel, client, B2 bucket or runtime key.
+Do not recreate the Access application, tunnel, client or B2 bucket. Runtime key
+replacement addresses the observed excess capabilities, not missing provisioning.
 Do not ask to activate the approved Zero Trust plan again. Use the exact record
 for IDs, paths, prior values and evidence limits.
 
 ## Track A: finish real identity and user journeys
 
-1. **Owner sign-in.** The owner's Cursor browser is reported open at the AccessLobby
-   password form for matlao-staging. Let the owner complete that manual step or
-   register if necessary; never request the password in chat. Inspect the actual
-   page before acting. If the attempt expired, start a fresh login with the existing
-   Matlao client; do not reuse an expired authorization code or recreate the client.
-   Continue independent frontend work while the owner signs in.
+1. **Genuine email verification.** The owner has already passed the password step;
+   Matlao correctly refused an unverified identity. Follow
+   [ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md). The account
+   console has no verification action, but AccessLobby has historical evidence of
+   a protected targeted-send workflow. Use the authorized operator route for the
+   exact intended existing account and real mailbox; then let its owner complete
+   the real email action. Preserve the shared realm policy. Do not weaken fixture
+   helper guards, invent a public resend endpoint or manually set verified=true.
+   After verification, start a fresh Matlao login rather than replaying the rejected
+   callback. Report the exact missing prerequisite if that bounded route is blocked.
 
 2. **Identity acceptance.** Complete the exact public callback, signed verified-email
    exchange, peer receipt/application admission, local personal Free account and
@@ -96,11 +105,12 @@ for IDs, paths, prior values and evidence limits.
    with the same database/encryption key. A 303 login start is not acceptance. Keep
    AccessLobby's approved contract; no fabricated verification or shared-realm shortcut.
 
-3. **Independent accounts.** The current Access policy admits one tester. Use a
-   second owner-approved tester identity, and an unrelated third identity where
-   needed for enquiry privacy. If their exact addresses are missing, ask only for
-   those identities, then narrowly update the gate; never substitute Everyone.
-   Distinct browser tabs using one local account are not independent-user isolation.
+3. **Independent accounts.** Begin first-user session/upload checks as soon as that
+   account is admitted. Use separate authorized AccessLobby identities for ownership
+   and unrelated-user enquiry tests. Cloudflare tester permission is a separate
+   boundary; update the gate only when an additional approved person's browser
+   needs access. Ask for the exact missing test identity at that step. Distinct
+   tabs sharing one local account are not independent-user isolation.
 
 4. **Browser storage and processing.** Use the already qualified bucket/key and
    exact-origin CORS. Exercise actual image and qualifying audio upload, completion,
@@ -129,10 +139,11 @@ CSRF, permissions, durable records, media custody, private routing and server mo
 V10's static export and browser-local actor/payment stores must remain reference code.
 Keep root dependencies/lockfile; v10 requires no dependency upgrade.
 
-Implement and review small complete changes in this order:
+The first slice is implemented and CI-checked, with responsive browser observations
+reported by Cursor; it is not deployed. Continue from the next complete slice:
 
-1. **Identity and navigation:** restore the actual v7 mark/icons and v10 warm tokens;
-   adapt connected shell markup/styles together. Preserve visible real Sign in,
+1. **Identity and navigation, retained:** preserve the restored v7 mark and v10 warm
+   tokens from 06d3821. Preserve visible real Sign in,
    Profile and Create at phone/tablet/desktop widths. Use supported destinations and
    the actual acting account; no fictional portrait, fabricated handle or demo chooser.
 2. **Real media and sharing:** adapt neutral photo controls and a shared renderer to
@@ -162,7 +173,7 @@ Verify changed behavior with meaningful contract/privacy tests and browser check
 at the affected widths, including empty/loading/error states and real account paths.
 Prototype tests alone cannot establish connected UI acceptance. Commit each bounded
 slice and report its exact CI result before packaging. Coordinate staging cutover
-with the in-progress login; retain current images and compatible configuration,
+with the real login/verification work; retain current images and compatible configuration,
 then recheck callback/media paths after a new web release. Never reset the database
 or recreate completed infrastructure to accommodate a presentation change.
 

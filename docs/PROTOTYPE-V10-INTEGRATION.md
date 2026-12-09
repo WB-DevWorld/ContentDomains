@@ -63,10 +63,12 @@ public/icons are byte-identical to v7. The mark retains #5D2748 with #FFE4C6 str
 V10 tokens include paper #FBFAF7, panel #F6F4EF, ink #2A2026 and plum #65324F.
 This is an actual source restoration, not a new raspberry recolour.
 
-The current connected Shell.tsx still contains the v8 raspberry mark and imports
-v8-shell.css. Recording v10 as the reference does not change those files. Port the
-mark, tokens, shell markup and compatible styles together while preserving usable
-Sign in and Create controls at desktop, tablet and phone widths.
+The connected shell restored the shared v7 mark and v10 warm tokens at
+06d3821e7ef9e94c670483bba24d3207f937f6b2. The stylesheet filename v8-shell.css
+remains, but its relevant controls use the warm tokens. Sign in, Profile and Create
+retain real routes. CI run 48382404831 passed on descendant 538dedc; Cursor reported
+responsive browser checks. This first slice is implemented but not deployed.
+Continue with real media/feed integration rather than repeating the mark change.
 
 ### Social behavior reflected in the source
 
@@ -174,7 +176,7 @@ and automated enrichment remain separate acceptance slices.
 
 | Order | Connected change | Acceptance |
 | --- | --- | --- |
-| 1 | Restore v7 mark and v10 tokens; adapt shell/styles | Real Sign in/Create/Profile remain usable; no demo account chooser or dead destinations |
+| 1, implemented | Restore v7 mark and v10 tokens; adapt shell/styles | 06d3821 included in successful CI at 538dedc; real routes preserved; not deployed |
 | 2 | Shared media-array renderer and public narration | Real feed/detail records, neutral controls, keyboard/touch use and private-source exclusion |
 | 3 | Social feed/detail composition and composer copy | Inclusive publishing, consistent member cards, optional credit only with a real contract |
 | 4 | Authorized profiles, metadata and sharing | Genuine identity/provenance, stable post/photo links, neutral missing-data fallbacks |

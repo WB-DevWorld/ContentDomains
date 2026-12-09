@@ -10,9 +10,13 @@ The owner's latest 9 December staging report records completed AccessLobby
 activation at 15:40:25 UTC. Registry application
 5ce18982-9c43-4a08-ac8f-0b070cedbd87 / client matlao-staging is active, with a
 public authorization-code/PKCE S256 profile and no client secret. The approved
-client ID is in the protected staging environment and login initiation returns
-303. Public HTTPS still blocks actual callback/session and verified-email
-acceptance. Preserve the activated client; do not repeat request, DNS proof,
+client ID is in the protected staging environment. Protected public HTTPS now works;
+the latest callback reached Matlao and was refused for email_verified=false with
+no local account/session creation. Successful /v1/me receipt, application admission
+and session remain unaccepted: validateTokens rejects before resolveAndAdmit.
+Follow ../../../../docs/ACCESSLOBBY-EMAIL-VERIFICATION.md for the genuine targeted
+AccessLobby operator path, then use a fresh Matlao login. Preserve the activated
+client; do not repeat request, DNS proof,
 independent review or provisioning. Production remains a separate unqualified
 environment. Do not create an IAM-only replacement, alter legacy allowlists,
 weaken issuer gates or put secrets into source control. See

@@ -21,9 +21,10 @@ The date identifies this record; no additional live observation time is asserted
 | Repository | `WB-DevWorld/ContentDomains` | Repository verified |
 | Branch | `feat/production-foundation` | Repository verified |
 | PR | [#1](https://github.com/WB-DevWorld/ContentDomains/pull/1) | Repository verified |
-| Verified input commit, before this update | `97f3dd3c278606a3bf5c14f1b99d0947b81eccd6` | Repository verified |
-| CI | [48365935382](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48365935382) | Verify and container jobs succeeded; publish skipped |
-| Documentation baseline for this update | `97f3dd3c278606a3bf5c14f1b99d0947b81eccd6` | Local checkout verified; not a deployed artifact |
+| Verified input commit, before this update | `538dedc001b0b91cf0856e081952856a99084c5a` | Repository verified; latest operator evidence commit |
+| CI | [48382404831](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48382404831) | Runs on `538dedc`; verify and container jobs succeeded; publish skipped |
+| Connected shell slice | `06d3821e7ef9e94c670483bba24d3207f937f6b2` | Included in that CI head; v7 mark/v10 colours; not deployed |
+| Documentation baseline for this update | `538dedc001b0b91cf0856e081952856a99084c5a` | Local checkout verified; not a deployed artifact |
 | Staging SSH | `ssh -i ~/.ssh/hetzner-FLAIROC root@49.12.212.170` | Owner correction, 9 December 2026; connection not re-tested for this documentation update |
 | Production SSH | `ssh -i ~/.ssh/prod-hetzner-server root@49.13.152.39` | Owner correction, 9 December 2026; no qualified Matlao deployment reported |
 | Staging hostname | `staging.matlao.com` | Intended application origin |
@@ -83,8 +84,9 @@ automatically available on production. Preserve service-name routing across rest
 
 Reported browser/ingress results: trusted public HTTPS; approved tester reached the
 feed; unauthenticated and forged-assertion public requests redirected to Access (302).
-The callback gate preserved the query; **the actual AccessLobby callback/session is
-not complete**. Direct Host/SNI requests returned 404. Both headless shops and
+The callback gate preserved the query. A later callback reached Matlao and correctly
+refused an unverified identity; **successful AccessLobby admission/session is not
+yet accepted**. Direct Host/SNI requests returned 404. Both headless shops and
 AccessLobby discovery returned 200. Unrelated `shop.matlao.com` remained 525 and is
 outside this task; do not alter it to make the staging record appear uniformly green.
 
@@ -95,7 +97,8 @@ connector boundary remain unreported. Record those separately from public 302 re
 - [x] Record exact connector image digest, configuration/credential paths and restart policy. Credential file: `/etc/matlao/cloudflared.env` mode 600. Compose: `/opt/matlao/staging/compose.tunnel.yml`, project `matlao-tunnel`.
 - [x] Capture exact CNAME target and effective Access-required/team/AUD readback safely. Read back at 18:27 UTC: `access.required=true`, team `tight-boat-a90d`, application AUD `65c414e4f9e7acbb01e3db2876111b0e76c1aed78d4f2fcdd04d5f81a7b2a5dd`.
 - [ ] Record direct connector negative-token evidence without exposing JWTs or credentials.
-- [ ] Complete the real callback and check recovery after Access authorization expires.
+- [x] Observe a real callback refusing an unverified identity without local creation.
+- [ ] Complete a verified callback/admission/session and recovery after Access authorization expires.
 - [ ] Snapshot the current tunnel, route, policy and DNS configuration for rollback.
 
 Historical configuration: the staging record previously targeted `164.132.87.74`,
@@ -136,6 +139,18 @@ Matlao's verified-email check were not changed. The account console offered no
 verification action. The mailbox identity stays in the protected operator record.
 Do not repeat application request, DNS proof, review or private activation.
 
+Source review clarifies the boundary: AccessLobbyClient.validateTokens checks
+email_verified before AuthService calls resolveAndAdmit. A false claim is refused
+before /v1/me receipt and /v1/application-entry. The generic refusal message does
+not establish that downstream application admission ran or passed. Preserve the
+negative result; successful admission remains pending.
+
+Follow [ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md) for the
+existing protected per-user verification path, real mailbox completion and a fresh
+Matlao transaction. AccessLobby's historical targeted sends are useful precedent,
+not a current delivery claim. No message was sent by this documentation change.
+
+- [x] Unverified identity refused without a local account or session, operator reported.
 - [ ] Existing verified user: real callback, peer receipt, admission and local Free account.
 - [ ] New user: actual signup and inbox verification, including an existing unverified identity.
 - [ ] Separate users: distinct account ownership, no cross-account access or staff escalation.
@@ -144,7 +159,9 @@ Do not repeat application request, DNS proof, review or private activation.
 - [ ] Record any assisted verification honestly; do not manufacture a verified-email flag.
 
 Auth does not require B2. Continue these checks through the now-working protected origin.
-Keep the one-tester Access policy; do not silently expand it for multi-person testing.
+First-user checks do not require all later tester accounts. Keep the one-tester
+Access policy; additional AccessLobby identities and additional gate users are
+separate needs. Do not silently expand the policy for multi-person testing.
 Sessions currently last at most one hour or the shorter provider capability lifetime.
 Preserve the current authentication encryption key; key rotation is separate planned work.
 Production still needs a qualified identity environment and separate application onboarding.
@@ -173,6 +190,7 @@ to qualify staging. Do not infer bucket-administration permission from a console
 
 - [x] Record bucket ID, exact S3 endpoint, key ID and full capability list safely. Endpoint host `s3.eu-central-003.backblazeb2.com`. Capabilities read at 18:31 UTC: `deleteFiles`, `listBuckets`, `listFiles`, `readBucketEncryption`, `readBucketLifecycleRules`, `readBucketLogging`, `readBucketNotifications`, `readBucketReplications`, `readBuckets`, `readFiles`, `shareFiles`, `writeBucketEncryption`, `writeBucketLifecycleRules`, `writeBucketLogging`, `writeBucketNotifications`, `writeBucketReplications`, `writeBuckets`, `writeFiles`. `listAllBucketNames` was absent. `writeBuckets` is present on this bucket-scoped key.
 - [x] Object Put, Head, Copy, Get and Delete passed from the API container, then HEAD returned `NotFound`. CORS read back as origin `https://staging.matlao.com`, methods HEAD/GET/PUT, header `content-type`, max age 600. Anonymous HEAD returned 401. Version-history cleanup beyond that delete was not inspected.
+- [ ] Replace the runtime key's observed bucket-administration capabilities with a workload-scoped key through the authorized operator path; validate the replacement before switching/revoking the old key. Bucket provisioning is complete; this is a separate hardening change.
 - [ ] Verify real browser preflight/PUT from staging; this is not covered by SDK smoke checks.
 - [ ] Complete image and narration processing to safe renditions; qualify enabled video use.
 - [ ] Reuse an owned library asset; refuse foreign completion/private-media access.

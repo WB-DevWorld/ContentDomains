@@ -2,8 +2,10 @@
 
 Updated 9 December 2026 after the owner's latest Cursor report. Protected tunnel
 access and B2 object smoke checks are now reported successful. Continue from those
-results rather than repeating their setup. The next user-dependent step is the
-AccessLobby owner password entry in Cursor's browser; actual Matlao login is unaccepted.
+results rather than repeating their setup. The later callback reached Matlao and
+was correctly refused for email_verified=false. The next identity step is genuine
+mailbox verification through AccessLobby's protected operator workflow, followed
+by fresh Matlao entry. The password step is no longer the reported blocker.
 
 The earlier frontend exclusion applied only to that prompt. Bounded v10 connected
 frontend integration may proceed in parallel under
@@ -16,11 +18,11 @@ Read [the setup record](STAGING-SETUP-RECORD-2026-12-09.md) for exact resources,
 protected file locations, evidence limits and rollback references. Read
 [CURSOR-HANDOFF.md](CURSOR-HANDOFF.md) for the execution instruction.
 
-Previously verified source was 890802bbf6e42adb9eb208d1a4b98c655c6846df; its
-[CI run 48356794656](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48356794656)
-passed verify and both container jobs, with publication skipped. The local baseline
-for this documentation update is 97f3dd3c278606a3bf5c14f1b99d0947b81eccd6.
-Neither source reference identifies a newly deployed web or API image.
+The connected shell slice is 06d3821e7ef9e94c670483bba24d3207f937f6b2. Its descendant
+evidence commit 538dedc001b0b91cf0856e081952856a99084c5a is the head checked by
+[CI run 48382404831](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48382404831):
+verify and both container jobs passed, publication skipped. That is the local
+baseline for this documentation update, not a deployed web or API image.
 
 The following host/provider observations are **operator-reported**, not live checks
 performed by this documentation update:
@@ -28,10 +30,10 @@ performed by this documentation update:
 | Area | Latest result | Still unaccepted |
 | --- | --- | --- |
 | Running stack | Staging 49.12.212.170; project matlao; unchanged web b9b44bf and API/worker bddf1a9; private matlao-api routing | New frontend deployment is not asserted |
-| Protected HTTPS | cloudflared 2026.12.0 tunnel; approved tester reached feed; unauthorized public requests redirected to Access | Direct connector negative-token evidence and full AccessLobby callback |
+| Protected HTTPS | cloudflared 2026.12.0 tunnel; approved tester reached feed and real callback; unauthorized public requests redirected to Access | Direct connector negative-token evidence and successful verified session |
 | Public origin bypass | Direct Host/SNI requests returned 404 after disabling the Matlao Traefik route | Do not confuse 404 with a JWT-verifier test |
-| AccessLobby | Existing matlao-staging client remains active; owner password entry awaits user | Local Free account, verified session and new signup |
-| B2 | Existing private bucket; bucket-only key without expiry; Put/Head/Copy/Get/Delete passed; unsigned read 401 | Exact capability list, diagnostic version cleanup and browser/worker flow |
+| AccessLobby | Active matlao-staging; callback refused email_verified=false with no local creation | Genuine verification, receipt/admission, local Free account, session and new signup |
+| B2 | Private bucket; no-expiry bucket-scoped key; full readback includes writeBuckets; object operations passed; unsigned read 401 | Narrower runtime key, diagnostic version cleanup and browser/worker flow |
 | Data | Zero accounts, zero posts and zero jobs | Publication, participant checks and populated recovery |
 | Neighbors | Both headless shops and AccessLobby discovery returned 200 | Unrelated shop.matlao.com remains 525, unchanged and out of scope |
 | Production | Unchanged | Separate identity, release and operational qualification |
@@ -110,14 +112,21 @@ identity only when an additional person's gate access is actually needed.
 Do not repeat successful DNS/tunnel provisioning or diagnose unrelated
 shop.matlao.com in this task. Record a new regression only if current evidence shows it.
 
-## 4. Complete the real AccessLobby sign-in now
+## 4. Complete genuine email verification and fresh Matlao sign-in
 
 Authentication does not depend on B2. Preserve the active client and its exact
 callback/logout URLs from the setup record; do not repeat request, DNS proof,
 review or activation. Public AuthCode + PKCE S256 requires no client secret.
-The user must complete the password step in the existing Cursor browser; do not
-request the password in chat. After that interaction, inspect the resulting live
-state and continue callback/session acceptance without a new provisioning cycle.
+The password/callback path has already run and refused an unverified identity.
+Use [ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md): inspect
+the exact existing account through the approved private operator route, use the
+established genuine verification-mail action, let the mailbox owner complete it,
+then start a fresh Matlao Code+PKCE transaction. No account-console button exists
+in the inspected AccessLobby source. Do not wait for it, invent an endpoint or
+weaken the synthetic helpers' target guards. Preserve shared realm settings.
+
+The false-claim check occurs before /v1/me and /v1/application-entry, so the
+negative callback does not establish downstream admission. Record that boundary.
 
 Through https://staging.matlao.com, demonstrate:
 
@@ -134,41 +143,28 @@ Through https://staging.matlao.com, demonstrate:
 5. A genuinely new person registers from Matlao and proves email control through the
    supported AccessLobby flow, then completes a fresh code exchange and local admission.
 
-The earlier realm had verification disabled. Activation does not prove registration,
-SMTP or verification works. Do not set email_verified manually, weaken Matlao's check,
+The earlier realm had verification disabled. Historical AccessLobby evidence records
+targeted genuine verification with that policy unchanged, but current delivery and
+self-service registration remain unaccepted. Do not set email_verified manually, weaken Matlao's check,
 or toggle shared realm behavior as a shortcut. Resolve missing capability through
 AccessLobby's approved contract and regression checks. Operator-assisted genuine
 verification may qualify an explicitly supervised staff beta; it is not self-service
-signup acceptance. Record that distinction instead of blocking independent tests.
+signup acceptance. One admitted account can begin its session/media checks while
+later independent-user fixtures are arranged. Record that distinction.
 
 ## 5. Qualify the existing B2 configuration
 
-### Preserve successful object checks and finish capability evidence
+### Preserve successful object checks and narrow the observed runtime scope
 
 The key is now reported restricted to the exact staging bucket with no expiry and
 without listAllBucketNames. Put, Head, Copy, Get and Delete passed, unsigned reads
 returned 401, and the disposable probe was reported removed. Preserve those results;
-do not recreate the bucket/key or require a production bucket to continue.
+do not recreate the bucket or require a production bucket to continue.
 
-The report does not include the full capability list or exact diagnostic version
-cleanup evidence. Bucket restriction alone does not establish the absence of
-bucket-administration capabilities. Official
-Backblaze pages differ: older S3 guidance says writeBuckets cannot be bucket-scoped,
-while newer application-key/v4 documentation permits or illustrates it. Inspect the
-live capability list safely instead of asserting either interpretation.
-
-Inside the existing API container, read its current credentials in memory and call
-GET https://api.backblazeb2.com/b2api/v4/b2_authorize_account. Print only:
-
-- apiInfo.storageApi.allowed.buckets
-- apiInfo.storageApi.allowed.capabilities
-- apiInfo.storageApi.allowed.namePrefix
-- applicationKeyExpirationTimestamp
-- apiInfo.storageApi.s3ApiUrl
-
-Never print the full authorization response: it contains a bearer token. Avoid
-request/error-object logging and shell-expanded credentials. Record whether the
-restriction is exactly the intended bucket, with no unexpected prefix or expiry.
+The latest setup record includes full capability readback at 18:31 UTC and confirms
+writeBuckets and other bucket-administration capabilities. The key is bucket-scoped
+but broader than this application's object workload. Retain that evidence instead
+of repeating discovery merely to refresh a report. Version cleanup remains unproven.
 
 Matlao currently performs object Put/Head/Copy/Get/Delete and does not list buckets.
 The successful object checks demonstrate that missing listAllBucketNames is not
@@ -176,8 +172,7 @@ a blocker for those operations. Do not broaden visibility for a ListBuckets test
 The current name-based object paths need readFiles/writeFiles; permanent version
 cleanup additionally needs deleteFiles on the credential assigned to cleanup.
 Grant only capabilities justified by the accepted application/cleanup workload.
-If unnecessary bucket/key administration is present,
-create a narrower key through the supported capability API, verify it, switch the
+Create a narrower key through the supported capability API, verify it, switch the
 protected environment, then revoke the old key. Keep an explicit replacement and
 rollback sequence; do not revoke the working credential first.
 

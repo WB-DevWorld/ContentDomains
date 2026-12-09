@@ -11,26 +11,33 @@ or authorize substituting browser-local simulations for server-owned records.
 The latest operator report records working protected staging ingress: a dedicated
 cloudflared tunnel, exact-host Access policy, trusted public HTTPS and an approved
 tester reaching the feed. Direct-origin requests returned 404 after retiring the
-old public route. The active AccessLobby client remains matlao-staging; the owner
-password step is pending. Completed callback, actual signup and sessions are not
-accepted yet. Staging had zero accounts, posts and jobs in that report.
+old public route. The active AccessLobby client remains matlao-staging. A later
+callback reached Matlao and was correctly refused for email_verified=false; no
+local account/session was created. Source ordering places that refusal before
+peer receipt/application admission. Genuine verification and successful entry,
+actual signup and sessions remain unaccepted. Staging still has zero accounts,
+posts and jobs in the latest report.
 
 B2 is provisioned and server object operations passed, with the key restricted to
 matlao-staging-media and no expiry. Browser uploads, worker processing, library
 reuse, independent-user privacy and real publication remain unaccepted. The old
 empty-schema restore is still the only recovery evidence. Production is unchanged.
-These live facts are operator-supplied, not repeated by the reference-adoption work.
+These live facts are operator-supplied, not repeated by this documentation work.
 
-Running staging remains web b9b44bf and API/worker bddf1a9. The shell at 890802 and
-infrastructure documentation at 97f3dd3 passed their respective CI runs; neither
-changed the reported running web image. The v10 adoption retains source/reference
-material and updates instructions, not application code or deployment.
+Running staging remains web b9b44bf and API/worker bddf1a9. The connected v10 shell
+at 06d3821e7ef9e94c670483bba24d3207f937f6b2 restores the shared v7 mark and warm
+tokens. CI run 48382404831 passed on descendant evidence commit
+538dedc001b0b91cf0856e081952856a99084c5a; verify and both container jobs passed,
+publish skipped. That shell is implemented but not deployed.
 
 Follow [CURSOR-HANDOFF.md](CURSOR-HANDOFF.md) and
 [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md), and maintain the nonsecret
 [setup record](STAGING-SETUP-RECORD-2026-12-09.md). Continue from the completed tunnel,
 AccessLobby registration and B2 setup. Do not repeat DNS/certificate/key provisioning
-or interpret the owner login step as a missing infrastructure connection.
+or interpret the rejected unverified-email callback as missing infrastructure.
+Follow [the targeted verification handoff](ACCESSLOBBY-EMAIL-VERIFICATION.md).
+The existing protected AccessLobby operator path can qualify one genuine mailbox;
+unassisted public verification/signup remains a separate acceptance requirement.
 
 The original goal is a controlled release by 11 December 2026, UTC. Reforecast from
 actual remaining dependencies. Reference adoption, connected frontend integration,
@@ -68,7 +75,8 @@ All 283 archive files remained byte-identical after validation. See
 PROTOTYPE-V8-INTEGRATION.md for its historical source audit and connected port map.
 
 The v8 shell adaptation was committed at 890802bbf6e42adb9eb208d1a4b98c655c6846df
-and CI passed. Running staging still uses b9b44bf. The owner's latest prototype
+and later superseded in source by the v10 mark/token slice at 06d3821. Running
+staging still uses b9b44bf. The owner's latest prototype
 is now **Matlao-Next-PWA-v10.zip**, retained at references/prototypes/v10 with all
 294 source files unchanged. Its archive SHA256 is:
 10492fce981ba712e4e98f52af25b726c6590d13e54b7ac65aa001c54d3b91c5.
