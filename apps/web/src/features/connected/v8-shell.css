@@ -97,14 +97,14 @@
 .mn-nav-item.current,
 .mn-saving[aria-checked="true"] {
   color: var(--plum);
-  background: #ffedf3;
+  background: var(--soft-plum);
   font-weight: 740;
 }
 .mn-post-link {
   gap: 8px;
   justify-content: center;
   color: white;
-  background: #cf1d59;
+  background: var(--plum);
   min-height: 49px;
   font: 710 1rem var(--sans);
   letter-spacing: -0.02em;
@@ -118,7 +118,7 @@
   margin-top: 19px;
 }
 .mn-post-link:hover {
-  background: #b5144c;
+  background: var(--plum-dark);
   transform: translateY(-1px);
 }
 .mn-post-link:active {
@@ -245,7 +245,7 @@
 }
 .mn-social-shell
   :where(a, button, summary, input, textarea, select):focus-visible {
-  outline: 3px solid #b82157;
+  outline: 3px solid var(--plum);
   outline-offset: 3px;
 }
 .mn-social-shell :where(section[id], h2[id], article[id]) {
@@ -412,7 +412,7 @@
   .mn-mobile-nav .compose .mn-nav-glyph {
     width: 44px;
     height: 34px;
-    background: #cf1d59;
+    background: var(--plum);
     border-radius: 13px;
     color: white;
     margin-top: -6px;

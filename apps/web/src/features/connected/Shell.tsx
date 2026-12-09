@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import Icon, { type IconName } from "@/components/Icon";
+import Icon, { BrandMark, type IconName } from "@/components/Icon";
 import { signInPath } from "./mode";
 import { useSession } from "./session";
 import "./v8-shell.css";
@@ -15,17 +15,6 @@ const links: { href: string; label: string; icon: IconName }[] = [
   { href: "/activity/", label: "Activity", icon: "activity" },
   { href: "/me/", label: "Profile", icon: "user" },
 ];
-
-function BrandMark() {
-  return <svg className="brand-mark" viewBox="0 0 44 44" width="38" height="38" fill="none" aria-hidden="true">
-    <rect width="44" height="44" rx="14" fill="#ce1e5b" />
-    <g stroke="#fff" strokeWidth="2.2" strokeLinecap="round">
-      <path d="M7 28c5-1 3-16 10-16s2 20 9 20 4-18 12-19" />
-      <path d="M7 32c8-1 6-15 10-15s1 19 10 19" />
-      <path d="M18 8c10-2 5 18 10 18 3 0 4-13 9-16" />
-    </g>
-  </svg>;
-}
 
 function HomeGlyph({ active }: { active: boolean }) {
   return <svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill={active ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.65" strokeLinejoin="round"><path d="M3.2 10.5 12 3.3l8.8 7.2v9.2c0 .7-.6 1.3-1.3 1.3h-4.8v-6.4H9.3V21H4.5c-.7 0-1.3-.6-1.3-1.3z" /></svg>;

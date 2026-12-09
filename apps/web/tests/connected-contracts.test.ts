@@ -10,9 +10,19 @@ import { fileKind, uploadFile, validateUploadTarget, type UploadReservation } fr
 test("connected shell keeps sign-in and create outside the hidden prototype destinations", () => {
   const shell = readFileSync(new URL("../src/features/connected/Shell.tsx", import.meta.url), "utf8");
   const styles = readFileSync(new URL("../src/features/connected/v8-shell.css", import.meta.url), "utf8");
+  const icon = readFileSync(new URL("../src/components/Icon.tsx", import.meta.url), "utf8");
+  const tokens = readFileSync(new URL("../src/features/connected/connected.css", import.meta.url), "utf8");
+  const layout = readFileSync(new URL("../src/app/layout.tsx", import.meta.url), "utf8");
   assert.match(shell, /className="mn-account"/);
   assert.match(shell, /className=\{"mn-post-link"/);
   assert.match(shell, /signInPath\(pathname\)/);
+  assert.match(shell, /import Icon, \{ BrandMark/);
+  assert.match(icon, /fill="#5d2748"/);
+  assert.match(icon, /stroke="#ffe4c6"/);
+  assert.match(layout, /#fbfaf7/);
+  assert.doesNotMatch(shell, /#ce1e5b|#bf1a55/);
+  assert.doesNotMatch(styles, /#cf1d59|#b5144c|#ffedf3|#b82157/);
+  assert.doesNotMatch(tokens, /#bf1a55|#ce1e5b|#fff1f5/);
   assert.doesNotMatch(shell, /\/explore\/|\/shop\/|AccountChooser|sena\.webp/);
   assert.match(styles, /\.mn-mast-actions,\s*\.mn-search \{\s*display: none;/);
 });

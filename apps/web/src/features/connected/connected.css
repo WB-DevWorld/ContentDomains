@@ -1,12 +1,4 @@
 body.ct-app {
-  --paper: #ffffff;
-  --panel: #f7f5f7;
-  --ink: #211a22;
-  --muted: #69636b;
-  --plum: #bf1a55;
-  --plum-dark: #981143;
-  --soft-plum: #fff1f5;
-  --line: #eee9ed;
   background: var(--paper);
   color: var(--ink);
 }
