@@ -90,7 +90,28 @@ Create independent **private** B2 buckets for staging and production. Use
 separate restricted application keys; the B2 master key is not supported by the
 S3-compatible API. Match region and the exact S3 endpoint returned by Backblaze.
 The S3 access key ID is the B2 application key ID; the secret is the application
-key. Bucket-restricted keys may need listAllBucketNames for SDK compatibility.
+key. Read the running key's actual capabilities and bucket/prefix restrictions
+with [v4 b2_authorize_account](https://www.backblaze.com/apidocs/b2-authorize-account)
+using its protected environment. Record only allowed restrictions/capabilities,
+expiry and endpoint; never print credentials, the full response or its token.
+The console's Read and Write label is not a complete permission readback.
+
+The API uses PutObject, HeadObject, CopyObject, GetObject and DeleteObject; the
+worker uses GetObject, PutObject and DeleteObject. Neither path lists buckets.
+These object paths need readFiles/writeFiles; permanent version deletion also
+needs deleteFiles. They do not need bucket-administration capabilities.
+Test those actual operations before adding permissions: listAllBucketNames is
+needed when a restricted key uses S3 List Buckets, and some tools request it
+during setup; it is not an automatic requirement for these direct object paths.
+See [Backblaze's access-control mapping](https://www.backblaze.com/docs/cloud-storage-map-iam-policies-and-s3-acls-to-backblaze-b2-access-controls).
+
+Use a separate operator credential for bucket CORS and lifecycle administration.
+Bucket-only scope does not prove that a key lacks bucket-administration
+capabilities: Backblaze's [current application-key guide](https://www.backblaze.com/docs/cloud-storage-application-keys)
+and older S3 capability guidance differ on writeBuckets. Inspect actual granted
+capabilities; if unnecessary administration is present, verify a narrower
+replacement before retiring the old key. Do not change bucket settings merely
+to test whether the runtime key can do so.
 
 The bucket must stay private because B2 does not provide independent per-object
 public/private ACLs. Matlao issues short-lived signed URLs after checking actual
@@ -104,9 +125,15 @@ Validate the browser's preflight and the actual PUT from the staged domain.
 
 An incoming/ prefix lifecycle may expire abandoned temporary uploads after the
 reservation window plus a generous buffer (for example one day). Do not apply
-that rule to originals/ or rendered/. Decide B2 hidden-version retention and
-backup policy explicitly. Object versions and generated renditions incur provider
-storage even when the user quota charges a single original.
+that rule to originals/ or rendered/. Read back the effective rule; the code's
+cleanup comment does not establish that it exists. Current DeleteObject calls
+omit VersionId, which [inserts a delete marker](https://www.backblaze.com/apidocs/s3-delete-object)
+rather than removing retained bytes. Decide hidden-version retention and backup
+policy explicitly. For disposable acceptance objects, record keys and returned
+version IDs and clean up only those exact test versions with an appropriate
+credential. A successful delete or subsequent 404 does not prove reclamation.
+Object versions and generated renditions incur provider storage even when the
+user quota charges a single original.
 
 Completed uploads are copied to server-only original keys, decoded in a worker,
 and served through safe renditions. The browser cannot overwrite the original

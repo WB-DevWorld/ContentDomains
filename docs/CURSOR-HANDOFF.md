@@ -1,160 +1,143 @@
-# Cursor: execute the Matlao launch
+# Cursor: qualify Matlao staging infrastructure
 
-## Objective and authority
+## Current instruction and authority
 
-The owner has authorized starting implementation now and targeting a live
-production login release by 11 December 2026, UTC. The earlier research-only
-restriction has been superseded. Continue routine code, configuration, isolated
-deployment and verification work; do not ask again whether to start.
+The owner's latest instruction is: **skip frontend work and focus on everything
+else required to qualify staging.** Complete the already authorized infrastructure,
+identity, private storage, publishing/review, enquiry and recovery work. Do not ask
+for generic permission to start or reactivate an already approved subscription.
 
-Repository: WB-DevWorld/ContentDomains. Integration branch:
-feat/production-foundation. Read AGENTS.md, LAUNCH-STATUS.md, API-CONTRACT.md,
-ARCHITECTURE.md and OPERATIONS.md before changing code.
+Repository: WB-DevWorld/ContentDomains. Branch: feat/production-foundation.
+Staging: ubuntu@49.12.212.170. Production 49.13.152.39 is a separate later acceptance.
 
-This is a production foundation derived from the supplied v4 frontend. The
-owner's latest 9 December report records a working private routing repair
-(web b9b44bf, unchanged API/worker bddf1a9) and an active Matlao staging
-AccessLobby application. Public HTTPS still blocks the actual callback/session;
-private B2 media is not provisioned. Start with STAGING-NEXT-STEPS.md. Preserve
-the existing deployment and database; do not repeat completed activation work.
-Preserve the original Matlao visual design and other host workloads.
+Read AGENTS.md, STAGING-SETUP-RECORD-2026-12-09.md, STAGING-NEXT-STEPS.md,
+LAUNCH-STATUS.md, API-CONTRACT.md and OPERATIONS.md. The current user instruction
+overrides older requests in these files to continue the v8 frontend port.
 
-## Latest frontend reference: v8
+The shell commit 890802bbf6e42adb9eb208d1a4b98c655c6846df passed
+[CI 48356794656](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48356794656),
+with publication skipped. Fetch current branch state without overwriting local
+work. Do not redeploy that frontend as part of this task.
 
-The owner has supplied Matlao-Next-PWA-v8.zip as the latest cumulative prototype.
-Use references/prototypes/v8 and PROTOTYPE-V8-INTEGRATION.md for new frontend
-work. The exact reference does not replace apps/web or a deployed artifact.
-Its static export, browser-local actor and simulated records cannot replace
-connected sessions, APIs or deployment configuration. Preserve the b9b44bf
-routing repair and carry each v8 behaviour, including inherited v7 work, onto
-a real connected contract.
+## Preserve the accepted deployment
 
-Port shared shell styles and connected markup together: copying v8 CSS alone
-would hide current connected sign-in/profile controls. Use real identity and
-media metadata instead of fixture portraits, handles or guessed filenames.
+Running web: b9b44bf, manifest
+127.0.0.1:5000/matlao-web@sha256:927eadbd0e20d3ac4d02bd414ab2311f7b5953a6c8d7a6417735b5a6aba36287.
 
-V7 was retained at 6a742d76fc5a90dff017ea19e92d6e2a9af81775 and remains historical.
-The owner explicitly has not given Cursor the previous combined staging-plus-v7
-prompt. Continue directly with v8; no intermediate v7 UI release is required.
-Fetch the current branch, preserve local changes and confirm v8-manifest.json
-matches the supplied archive. Do not interpret reference import or green CI as
-a completed UI port. The supplied assessment is retained separately as
-references/prototypes/v8-supplied-review.md; its claims and recommendations are
-reconciled in the current integration map.
+Running API/worker: bddf1a9, manifest
+127.0.0.1:5000/matlao-api@sha256:e647224beb1df0404566a31ef53465ac6a93e3e5dd0dbb7765bea29228021032.
 
-## Existing access
+Preserve project matlao, volume matlao_postgres_data, private matlao-api alias,
+current authentication encryption key and restricted database roles. Keep API and
+PostgreSQL without public host ports. Existing headless shops and AccessLobby are
+neighboring applications, not resources to reconfigure for this task.
 
-| Purpose | Target |
-| --- | --- |
-| Staging server | ubuntu@49.12.212.170 |
-| Production server | ubuntu@49.13.152.39 |
-| Staging application | https://staging.matlao.com |
-| Production application | https://matlao.com |
-| Staging shop, when qualified | https://staging-headless.matlao.com |
-| Production shop, when qualified | https://headless.matlao.com |
+The active AccessLobby application/client is
+5ce18982-9c43-4a08-ac8f-0b070cedbd87 / matlao-staging. Public AuthCode + PKCE S256,
+no secret; callback https://staging.matlao.com/api/auth/callback and logout
+https://staging.matlao.com/. Do not repeat its request, proof, review or activation.
 
-AccessLobby staging activation is now reported complete. Registry application
-5ce18982-9c43-4a08-ac8f-0b070cedbd87 / client matlao-staging is active following
-DNS proof, independent review MATLAO-STAGING-20261209 and activation job
-93d702ae-1948-44b7-b79f-17d80a4cf695 at 15:40:25 UTC. The approved public PKCE
-client has no client secret. Login initiation returns 303; a real callback,
-verified email and Matlao session have not passed. Preserve this client and its
-exact URLs. Production still needs its own approved identity configuration and
-operational acceptance; do not repurpose the staging issuer silently.
+## Work in this order
 
-Backblaze still requires provisioning. Use WINDOWS-SSH.md to help the owner
-unlock their existing key with the Windows OpenSSH Authentication Agent service.
-No secrets in chat or source control.
+1. **Refresh and preserve the operational record.** Take protected timestamped
+   snapshots of the current environment/Compose/router settings before mutation.
+   Keep all resource/configuration identities, public certificate metadata, test
+   results and rollback references in STAGING-SETUP-RECORD-2026-12-09.md. The existing
+   Windows Markdown and b2-staging.env reportedly both contain the B2 secret.
+   Preserve the secret only in protected storage and redact the readable record.
+   Do not paste, upload or commit those original secret-bearing files.
 
-## Next work from the current evidence
+2. **Finish protected staging ingress.** Cloudflare is already signed in in your
+   reported browser, and Zero Trust Free was explicitly approved and activated:
+   team tight-boat-a90d. Create the exact-host Access application for known intended
+   testers and all paths. AccessLobby remains app login. Test compatible Access
+   cookies and preserve the full callback; do not add a public callback bypass.
 
-For the already running staging stack, use STAGING-NEXT-STEPS.md to continue from
-the reported evidence. The original discovery sequence below remains a checklist
-for facts not yet established, not an instruction to recreate accepted resources.
+   Follow section 3 of STAGING-NEXT-STEPS.md. Reuse an established, maintained origin
+   JWT verifier scoped only to Matlao if one exists. Otherwise use an isolated
+   cloudflared tunnel with Protect with Access, required=true, the exact team/AUD,
+   and the old direct Matlao route disabled. Do not assume ordinary Traefik has its
+   Hub-only JWT feature, or improvise a header-presence/IP-spoofable gate. Choose one
+   supported ingress model, document it and continue; do not ask the owner to repeat
+   the general staging authorization.
 
-1. Fetch the branch and inspect the diff without overwriting local work. Read the
-   existing exact-head CI evidence; run meaningful verification for new changes.
-2. Preserve the accepted private alias matlao-api and existing isolated project.
-   Keep per-component artifact identities: a newer web/docs commit does not
-   change the unchanged API binary's reported source revision.
-3. Resolve staging HTTPS and tester access using STAGING-NEXT-STEPS.md. Inspect
-   the stored Cloudflare origin record and actual router before selecting the
-   certificate repair. PostgreSQL and the API keep no public host ports.
-4. Continue the activated staging client's real verified signup/login journey.
-   Do not request, review or provision that client again. Treat future production
-   registration as a distinct environment task under AccessLobby's process.
-5. Provision the private staging B2 bucket and restricted runtime key. Use
-   ops/b2-cors.staging.json through the S3 configuration interface. Prepare
-   separate production storage when needed; it need not delay staging acceptance.
-6. Port v8 in a bounded worktree while external access is being arranged. Keep
-   one integration owner; do not overwrite connected authority or deploy a
-   partially qualified port as a complete v8 release.
-7. Record exact source revisions, image digests and live evidence without secrets.
+   If keeping public Traefik ingress, the stored staging DNS target 164.132.87.74
+   must become the intended 49.12.212.170 after protection is established. Inspect
+   A/AAAA/CNAME and origin overrides. Verify/issue the exact-host certificate using
+   the existing server-held key/CSR; issuance is not yet proved. Use a hostname
+   Configuration Rule for Full (strict), preserving the zone's current Full mode
+   for other hosts. If using Tunnel, publish its CNAME instead and record why the
+   prepared origin certificate is not needed for its private hop. Do not implement
+   both paths or change a shared-host firewall/trust policy as a shortcut.
 
-Existing authorization covers routine Matlao staging setup. If Cloudflare or B2
-access is unavailable, request that specific signed-in account or protected
-credential handoff, not another generic approval to begin. Keep preparing and
-verifying independent work while that access is arranged.
+   Verify authorized/unapproved access and callback continuity through the hostname.
+   Test invalid assertions/forged IP headers at the origin verifier or local tunnel
+   connector separately; an edge rejection does not prove origin enforcement.
+   Confirm the old direct-origin route cannot bypass the gate and neighbors still work.
 
-## Application work that remains a real gate
+3. **Run real identity acceptance immediately.** It does not require B2. Complete
+   verified-person sign-in, callback, application admission, personal Free account,
+   /api/auth/me, CSRF-protected mutation, second-user isolation, repeated-login
+   identity stability, local logout, expiry/revocation and API-restart persistence.
+   Then test new registration and actual inbox verification through AccessLobby.
+   Preserve email_verified=true. Do not toggle the shared realm or manufacture a
+   verified claim. Label assisted verification as a supervised beta if self-service
+   registration is still blocked; record and address that exact gap.
 
-- Complete and verify any outstanding items in LAUNCH-STATUS.md.
-- Import a reviewed set of genuine fine localities; do not approve all cities as
-  valid suburbs or use unknown location as different-location eligibility.
-- Assign the owner's verified identity its initial staff grant through an
-  audited operator action. No account-plan or email-string admin shortcut.
-- Qualify the manual review workflow with actual staff and two independent users.
-  Transcription/keyword/AI generation needs a provider integration and source
-  grounding before automated publication is advertised.
-- Verify signup from an unregistered person, existing-person login, verified
-  email, denial, revocation and local logout through the actual domain/proxy.
-- Verify one person's upload cannot be completed or read by another person.
-  Test public narration, private narration and deliberate reuse consent.
-- Verify one publishable post from upload through staff approval to a second
-  device's public URL. Confirm accurate public transcript and >=300 useful
-  grounded article words. Owner context remains private.
-- Verify stored enquiries from person A to an eligible offering owned by B,
-  reply by B and denial for unrelated person C.
-- Verify reports reach the real staff queue; unauthorized users cannot open it.
+4. **Qualify B2 already provisioned.** Reuse private bucket matlao-staging-media,
+   eu-central-003, runtime key matlao-staging-runtime and the five B2 values already
+   loaded in /etc/matlao/staging.env. Do not recreate the bucket or demand the master
+   key. Read the v4 authorization capability metadata safely inside the API container;
+   print no credentials or authorization token. Bucket-only and Read and Write do
+   not determine exact administrative permissions. Newer official docs supersede
+   the old categorical claim that a bucket-only key cannot have writeBuckets.
 
-Organization accounts, following eligibility, automated enrichment, paid plans,
-official commerce and paid discovery require their separate acceptance. Do not
-silently call personal-login acceptance completion of the full Matlao specification.
+   Current application code uses object Put/Head/Copy/Get/Delete, not ListBuckets.
+   Missing listAllBucketNames alone is not a blocker or reason to broaden the key.
+   If actual unnecessary administration is present, verify a narrower replacement
+   before switching and revoking the old key. Use a separate protected operator
+   credential for bucket settings. Read back CORS/privacy/encryption/lifecycle.
 
-## Deployment order
+   Exercise the running SDK's actual operations on unique disposable objects and
+   clean up exact versions. Then test browser image/audio upload, completion,
+   original copy, worker processing, private read and library reuse. Retain the
+   exact-origin PUT/GET/HEAD/content-type CORS rule. Browser JS must not set
+   Content-Length. Test ownership/unsigned-read/CORS failures. Check for blocked
+   jobs; restarting the worker does not automatically retry them.
 
-Deploy staging first from immutable image references. Run migrations as a
-separate one-shot job. Verify DB persistence and a backup restored into a
-disposable database before production. Reuse the same tested application images
-in production; environment credentials and buckets must be distinct.
+5. **Complete the existing publishing/enquiry path.** Grant the intended verified
+   local reviewer with the audited operator script. Approve a small genuine fine
+   locality set. Publish one image/narration post through grounded human review;
+   confirm transcript, >=300 useful article words, owner notification, second-device
+   visibility and private-source exclusion. Test an illustrated offering, durable
+   enquiry/reply, unrelated-user denial and a report reaching/resolving in staff
+   review. Do not enable unimplemented commercial benefits or simulated records.
 
-The initial deployment may use the existing Dokploy operator flow. After it
-passes, wire staging rollout to accepted main revisions and production promotion
-to recorded acceptance plus health monitoring. Do not create a green workflow
-whose critical install/readback steps are skipped.
+6. **Prove populated recovery and report.** Produce an encrypted off-host populated
+   DB backup; retrieve and restore separately. Check sample relationships and
+   separately verify roles, encryption-key recovery, media availability/recovery
+   and configuration. The old empty-schema restore is not this evidence. Preserve
+   the current artifact/configuration rollback pair and database; no compose down
+   -v and no old empty dump restored over new records.
 
-Keep shop, FLAIROC, billing, promotion, organization publishing and every other
-unfinished feature unavailable in connected mode. Never route the preview
-simulation onto matlao.com.
+## Completion and dependencies
 
-## Suggested 48-hour allocation
+Use the owner's existing Cursor browser sessions for provider work; do not assume
+sessions from another agent or browser are shared. If an account expires or a tester
+identity is missing, ask only for that exact manual input and continue independent
+work. No repeated request to activate the approved Free plan is needed.
 
-| Window from start | Deliverable |
-| --- | --- |
-| 0–4h | Host/DNS inventory, protected configuration, B2 provisioning, staging login |
-| 4–14h | Durable library, validated media, fine-place data, publishing/review and two-user flow |
-| 14–24h | Permission/privateness/error/restart checks; fix blockers; staff trial |
-| 24–34h | Restore drill, immutable release, production configuration and limited cohort |
-| 34–44h | Actual production signup/login/media/review/enquiry checks and operational monitoring |
-| 44–48h | Resolve defects, record evidence, widen access only for accepted behaviours |
+If a backend/operations defect blocks acceptance, make a bounded fix with meaningful
+verification and record exactly which component image changed. No frontend port,
+new theme, prototype import or routine frontend redeployment belongs to this task.
 
-Reforecast from evidence at the first failed critical dependency. Do not trade
-identity, ownership, data durability or refund integrity for a promised clock time.
+Return PASS/FAIL/BLOCKED/NOT RUN for ingress, identity/signup, B2 capabilities and
+browser processing, publication/privacy/enquiry/reporting and recovery. Include
+source/image/configuration identities, timestamps, record link and exact rollback.
+A healthy container or 303 login start is not a completed user journey.
 
-## Required final report
-
-Report source SHA, web/API image digests, migration set, live URLs, deployment
-time, actual user journeys tested, backup destination and restore result, known
-limits, disabled features and exact rollback action. Say explicitly which tests
-were local, staging or production. Never include secrets or full user recordings.
-
+Finish qualified staging before forecasting public production. Production still
+needs an approved identity environment and separate configuration/storage/recovery.
+Do not use the staging issuer silently or call personal-login acceptance the full
+commercial Matlao launch. The 11 December target remains a goal subject to this
+actual evidence.

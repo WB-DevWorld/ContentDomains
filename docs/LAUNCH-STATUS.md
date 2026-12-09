@@ -2,27 +2,38 @@
 
 ## Decision
 
-The repository is a connected production foundation under integration.
-The owner's latest Cursor report records the private-network routing repair on
-the existing staging stack: web b9b44bf5c1d672ef138a686cdf19575140984f56, with
-unchanged API/worker bddf1a900a6121f10f6a39c6b44415061f20fcfc. It also records
-Matlao staging AccessLobby activation at 15:40:25 UTC on 9 December 2026 and
-successful login initiation (303). The earlier empty-schema restore remains
-the only recovery evidence. These host observations were supplied by the
-operator, not repeated by this repository change. **Public HTTPS, completed
-login, B2 publishing, populated recovery and production acceptance remain
-blocked or unverified.**
+The current task is **infrastructure and operational acceptance; frontend work is
+paused by the owner's latest instruction**. The repository is a connected
+foundation under integration. Before this documentation update, GitHub independently
+confirmed head 890802bbf6e42adb9eb208d1a4b98c655c6846df and successful
+[CI 48356794656](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48356794656).
+Publication was skipped; the shell change was not deployed.
 
-Staging application 5ce18982-9c43-4a08-ac8f-0b070cedbd87 / client matlao-staging
-is now active. Do not repeat its request, DNS proof, independent review or private
-activation. A production-approved identity environment has not been established.
-Backblaze still requires provisioning. Follow the current evidence and next
-actions in [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md).
+The latest operator report records the existing staging web b9b44bf and API/worker
+bddf1a9, active AccessLobby client matlao-staging and successful login initiation 303.
+B2 is now provisioned: private matlao-staging-media, eu-central-003, protected runtime
+configuration loaded and CORS set. Actual key capabilities, object operations and
+browser media processing remain unaccepted.
 
-The goal is a controlled release by 11 December 2026, UTC. A real login
-release and the complete commercial/social Matlao specification are different
-acceptance milestones. Do not label a landing page or working callback the
-completed product.
+Cloudflare's stored staging record still targets 164.132.87.74 instead of the intended
+49.12.212.170. The zone is Full, and Zero Trust Free has already been activated with
+authorization (team tight-boat-a90d). No Access application is yet recorded. Public
+HTTPS/gated callback, actual signup/session, publishing and populated recovery remain
+blocked or not run. The latest supplied origin observation showed the default
+Traefik certificate; preparing a CSR does not establish issuance/installation.
+
+These host/provider facts are operator-supplied, not live checks performed by this
+repository update. The initial empty-schema restore remains the only recorded
+recovery evidence. Production is unchanged and lacks a qualified identity environment.
+
+Follow [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md) and maintain the nonsecret
+[setup record](STAGING-SETUP-RECORD-2026-12-09.md). Reuse completed AccessLobby/B2/Zero
+Trust provisioning. Start identity acceptance as soon as protected HTTPS works;
+it does not need to wait for storage acceptance.
+
+The goal is a controlled release by 11 December 2026, UTC. Qualify each real behavior
+before revising that forecast or opening it to users. A landing page, working
+callback and complete commercial Matlao release are distinct milestones.
 
 ## Source baseline
 
@@ -55,11 +66,11 @@ verification (43 HTML entry points, 169 linked paths and 12 narration examples).
 All 283 archive files remained byte-identical after validation. See
 PROTOTYPE-V8-INTEGRATION.md for the current source audit and connected port map.
 
-The owner explicitly has not run the previous combined staging-plus-v7 prompt.
-V8 reference adoption does not replace apps/web, upgrade the existing preview
-mode or change the deployed v4-derived frontend by itself. V8 is now the active
-reference; proceed directly to its connected port without an intermediate v7
-release. The latest staging observations remain the earlier operator report.
+The v8 shell adaptation was subsequently committed at 890802bbf6e42adb9eb208d1a4b98c655c6846df
+and its CI passed, but the running staging web remains b9b44bf. The owner has now
+excluded further frontend work from the current task. Preserve the reference and
+existing shell code; do not use infrastructure acceptance to restart the port or
+redeploy its frontend. Current host facts are in the setup record.
 
 The supplied seed planner is a planner; it is not 60 real production logins or
 720 approved posts. No production accounts, passwords or synthetic portfolios
@@ -107,8 +118,9 @@ implemented functions is not evidence of successful deployment.
 
 ## Additional gates before opening publishing
 
-- Private B2 buckets, restricted keys, exact-origin browser CORS and successful
-  real upload/completion/worker/rendition from the staged app.
+- Qualify the already provisioned private staging B2 bucket/key and exact-origin
+  CORS through actual upload/completion/worker/rendition and ownership checks.
+  Provision separate production storage when the production environment is ready.
 - Reviewed fine-locality catalogue; requests can be reviewed, but an empty place
   table is not launch-ready publishing.
 - One real post from a user's device through validated media and human review
