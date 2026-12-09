@@ -13,9 +13,10 @@ interface, replace apps/web, refresh preview mode or deploy a release. Identifyi
 a prototype as latest also does not approve every illustrated commercial rule.
 
 The latest supplied Cursor report records an Access-protected staging Tunnel,
-direct-origin denial and successful B2 object probes. The real AccessLobby callback
-is still awaiting the owner's password entry. Those are operator-reported results,
-not browser/provider checks repeated by this source review. Follow
+direct-origin denial and successful B2 object probes. The member callback reached
+Matlao and was refused for email_verified=false. Its targeted verification awaits
+administrator sign-in in the restored private IAM console. Those are operator-reported
+results, not browser/provider checks repeated by this source review. Follow
 [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md) and the
 [setup record](STAGING-SETUP-RECORD-2026-12-09.md) for current operational evidence.
 Do not restart completed provisioning or make a frontend port a dependency of login.
@@ -68,7 +69,9 @@ The connected shell restored the shared v7 mark and v10 warm tokens at
 remains, but its relevant controls use the warm tokens. Sign in, Profile and Create
 retain real routes. CI run 48382404831 passed on descendant 538dedc; Cursor reported
 responsive browser checks. This first slice is implemented but not deployed.
-Continue with real media/feed integration rather than repeating the mark change.
+The media navigation slice is now committed at 3dff8641a62d9d7aca40483ed0fcf151449a677d
+with successful exact-commit CI run 48424822399 and operator-reported local browser
+checks. Neither slice has been deployed. Continue with social feed/post composition.
 
 ### Social behavior reflected in the source
 
@@ -113,16 +116,20 @@ boundary. Prototype static-export/offline configuration must not replace them.
 
 ### 2. Render actual media and share actual posts
 
-Connected contracts.ts already exposes Post.media[] with stable media IDs and
-image/video/audio kinds. Feed.tsx currently displays its first item; Post.tsx renders
-the array. Adapt v10's navigation and viewer into one renderer over those real records.
+Connected contracts.ts exposes Post.media[] with stable media IDs and image/video/audio
+kinds. Commit 3dff8641 adds shared visualMedia filtering, PostFrame/PostMedia rendering,
+neutral Photo/Video labels, query-selected detail media and selected-item copy links.
+Feed.tsx renders the first visual item; the detail gallery uses the same visual order.
+Audio remains outside that gallery and public narration stays in its own player.
+One photo or legacy angle value selects an item; repeated/multiple/invalid/out-of-range
+values fall back to the first. Type-correct numbered controls wrap on small screens.
 
 Prototype framesFor() still hard-codes multiple photographs for a sample slug.
-Its new share panel applies to catalogue posts; device/editorial posts use a generic
-sharePath branch instead. Do not describe selected-photo sharing as implemented for
-all real content. Preserve public post IDs, permission checks and published status,
-then add validated selection to the existing post URL. Preserve relevant old links
-when introducing the new route behavior.
+Its prototype share panel applies to catalogue posts; device/editorial posts use a
+generic sharePath branch instead. Connected Post.copy now uses postPhotoPath and the
+same selected visual index for real published post IDs. Keep that distinction between
+prototype and connected behavior, preserve authorization, and qualify further sharing
+interactions against the actual implemented route rather than copying sample slugs.
 
 photoShare() always labels catalogue content an AI-generated concept. Real sharing
 needs explicit provenance from the public post projection. Never label genuine work
@@ -177,7 +184,7 @@ and automated enrichment remain separate acceptance slices.
 | Order | Connected change | Acceptance |
 | --- | --- | --- |
 | 1, implemented | Restore v7 mark and v10 tokens; adapt shell/styles | 06d3821 included in successful CI at 538dedc; real routes preserved; not deployed |
-| 2 | Shared media-array renderer and public narration | Real feed/detail records, neutral controls, keyboard/touch use and private-source exclusion |
+| 2, implemented | Shared media-array renderer and public narration | 3dff8641; exact-commit CI passed; local guest browser checks reported; live media/ownership acceptance pending |
 | 3 | Social feed/detail composition and composer copy | Inclusive publishing, consistent member cards, optional credit only with a real contract |
 | 4 | Authorized profiles, metadata and sharing | Genuine identity/provenance, stable post/photo links, neutral missing-data fallbacks |
 | 5 | Complete discovery/social contracts and views | Durable accounts, real counts, visibility, blocking and pagination across devices |

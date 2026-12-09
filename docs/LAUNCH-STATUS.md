@@ -26,9 +26,17 @@ These live facts are operator-supplied, not repeated by this documentation work.
 
 Running staging remains web b9b44bf and API/worker bddf1a9. The connected v10 shell
 at 06d3821e7ef9e94c670483bba24d3207f937f6b2 restores the shared v7 mark and warm
-tokens. CI run 48382404831 passed on descendant evidence commit
-538dedc001b0b91cf0856e081952856a99084c5a; verify and both container jobs passed,
-publish skipped. That shell is implemented but not deployed.
+tokens. The subsequent media slice is committed at
+3dff8641a62d9d7aca40483ed0fcf151449a677d. Exact-commit CI run 48424822399 passed
+verify and both container jobs; publish skipped. Cursor's local guest browser
+exercise covered gallery selection/history, video, narration separation, keyboard
+and responsive controls. Source/CI are independently checked; browser results are
+operator-reported. These frontend slices are implemented but not deployed.
+
+The private IAM-console SSH forward reset and was restored, according to Cursor.
+It remains at administrator sign-in, without an admin session or a verification
+send. The restored operator route does not itself verify the member. Continue the
+existing targeted-verification procedure after the owner completes that sign-in.
 
 Follow [CURSOR-HANDOFF.md](CURSOR-HANDOFF.md) and
 [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md), and maintain the nonsecret

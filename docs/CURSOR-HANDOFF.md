@@ -49,9 +49,10 @@ Keep PostgreSQL/API without public host ports. Headless shops and AccessLobby ar
 neighboring applications; preserve their routes and behavior.
 
 The connected v10 shell is implemented at 06d3821e7ef9e94c670483bba24d3207f937f6b2.
-CI run 48382404831 passed on its descendant evidence commit
-538dedc001b0b91cf0856e081952856a99084c5a: verify and both containers passed, publish
-skipped. The shell is not deployed. Do not repeat its completed mark/token change.
+The media slice is committed at 3dff8641a62d9d7aca40483ed0fcf151449a677d. CI run
+48424822399 passed on that exact commit: verify and both containers passed,
+publish skipped. The reported local connected-browser fixture checks are complete.
+Neither slice is deployed. Retain them and continue from the next complete slice.
 A reference import or CI run never changes a deployed image identity by itself.
 
 ## Completed infrastructure: continue from this evidence
@@ -87,8 +88,10 @@ for IDs, paths, prior values and evidence limits.
 
 ## Track A: finish real identity and user journeys
 
-Current manual step: Cursor reports a dedicated private-console Chrome window at
-the master-realm IAM administrator sign-in, reached through loopback at 19:30 UTC.
+Current manual step: the private-console SSH forward dropped after approximately
+three hours and was restored, according to Cursor. Its dedicated Chrome window is
+at the master-realm security-admin-console sign-in; reload if a stale connection
+error remains. The earlier loopback HTTP 200 was recorded at 19:30 UTC.
 The owner must authenticate with the existing authorized administrator identity.
 Then select the managed realm accesslobby-first-party before checking the member.
 No administrator session, exact-user check or verification send is reported yet.
@@ -145,40 +148,38 @@ CSRF, permissions, durable records, media custody, private routing and server mo
 V10's static export and browser-local actor/payment stores must remain reference code.
 Keep root dependencies/lockfile; v10 requires no dependency upgrade.
 
-The first slice is implemented and CI-checked, with responsive browser observations
-reported by Cursor; it is not deployed. Continue from the next complete slice:
+The shell and media slices are implemented and included in successful CI at
+3dff8641. Cursor completed local guest presentation checks with a temporary
+read-only API at 127.0.0.1:4011: /api/auth/me returned 401 and mutations returned 405.
+The fixture service has been stopped. These checks do not establish live upload,
+ownership or publication acceptance; do not repeat them just to refresh a report.
 
-Cursor now reports the media-array slice locally implemented, with 70 web tests and
-TypeScript passing, no supplied commit identity, not browser-exercised and not deployed. Retain
-that work; do not reimplement it from this older shared checkout. Browser-check the
-local connected components with controlled test API/media fixtures, then commit
-the bounded slice and obtain its own CI result. Empty live staging does not prevent
-local interaction testing. Fixtures must stay in test tooling and must not bypass
-production authentication or enter the staging database as genuine member content.
+Accepted operator-reported UI evidence covers visual ordering with audio excluded,
+Photo/Video labels, preparation placeholder, photo/angle selection and first-item
+fallback, Back/Forward, Tab/Enter, public transcript, absent private-narration player,
+and available controls at 1280/900/390 widths with 44px targets. Source/CI were checked
+independently; the browser exercise was not repeated by the handoff update.
 
-For that browser check, cover visual ordering, image/video controls, query selection
-and safe first-item fallback, Back/Forward, mobile/tablet/desktop and keyboard focus.
-Use neutral type-correct item labels. Audio exclusion applies to the visual gallery;
-preserve the separate public narration player/transcript and private-source exclusion.
-Record these as local presentation checks, not live ownership or publishing acceptance.
 
-A feasible bounded harness is a temporary read-only API bound to loopback. Return
-401 from /api/auth/me, contract-shaped published fixtures from /api/posts and the
-selected post endpoint, empty related collections, and owned test media. Point
-the existing connected-mode dev server's INTERNAL_API_ORIGIN at it for that test
-process only. Keep NEXT_PUBLIC_MATLAO_MODE=connected. This is proposed test tooling,
-not an existing browser suite or a claim that the reported 70 tests cover a browser.
-Use the actual DTOs/routes, reject mutations, and stop the fixture service afterward.
+Scoped source review found no blocking regression in this slice. One inherited
+presentation follow-up remains: PostFrame labels a known failed item as still being
+prepared. Give failed/unavailable media truthful copy when touching this component;
+this is not a reason to repeat the completed gallery exercise or delay identity work.
+
+Preserve the separate narration/privacy controls and selected-item sharing. Proceed
+to the social feed/post composition and inclusive creation/library work below.
+Browser-test only changed behavior or a concrete remaining risk. Test fixtures
+remain outside production data and cannot substitute for the live ownership tests.
 
 1. **Identity and navigation, retained:** preserve the restored v7 mark and v10 warm
    tokens from 06d3821. Preserve visible real Sign in,
    Profile and Create at phone/tablet/desktop widths. Use supported destinations and
    the actual acting account; no fictional portrait, fabricated handle or demo chooser.
-2. **Real media and sharing:** adapt neutral photo controls and a shared renderer to
-   actual Post.media[] asset IDs/order. Use the connected postPath() permalink, with
-   selected-photo state if implemented. Preserve query compatibility where applicable,
-   private authorization and error states. Never construct catalogue media filenames
-   or label every real photo an AI concept. Optional share notes stay out of URLs.
+2. **Real media and sharing, retained:** preserve the shared visualMedia ordering,
+   PostFrame/PostMedia renderer, photo/angle reading and selected-item postPhotoPath
+   links introduced in 3dff8641. Keep real post IDs, private authorization and separate
+   narration. Never construct catalogue filenames or label every real photo an AI
+   concept. Optional share notes stay out of URLs.
 3. **Social feed and post presentation:** people, media, narration and conversation
    dominate; article and offering detail remain secondary. Preserve working comments,
    reporting and member offering indicators. Use real public narration/transcripts.
