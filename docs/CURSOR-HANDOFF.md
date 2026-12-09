@@ -17,6 +17,16 @@ with public HTTPS, identity and media still blocked. Start with
 STAGING-NEXT-STEPS.md; do not repeat a first deployment over its existing volume.
 Preserve the original Matlao visual design and other host workloads.
 
+## Latest frontend reference: v7
+
+The owner has now supplied Matlao-Next-PWA-v7.zip and identified it as the latest
+cumulative prototype. Use references/prototypes/v7 and
+PROTOTYPE-V7-INTEGRATION.md for new frontend work. The reference copy is exact;
+it has not replaced apps/web or either deployed image. Its static export,
+browser-local actor and storage simulations cannot replace the connected
+session, API or deployment configuration. Preserve the b9b44bf routing repair
+and carry each v7 behaviour onto a real connected contract.
+
 ## Existing access
 
 | Purpose | Target |

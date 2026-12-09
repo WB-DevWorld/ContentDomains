@@ -21,4 +21,5 @@
 **/id_ed25519
 **/*.log
 backups
+references/prototypes
 

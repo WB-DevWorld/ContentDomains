@@ -11,6 +11,7 @@ deployment.** The production gate is documented in [Launch status](docs/LAUNCH-S
 
 - [Cursor deployment handoff](docs/CURSOR-HANDOFF.md)
 - [Continue from the first staging report](docs/STAGING-NEXT-STEPS.md)
+- [Latest v7 prototype and connected integration map](docs/PROTOTYPE-V7-INTEGRATION.md)
 - [API contract](docs/API-CONTRACT.md)
 - [Architecture and scope](docs/ARCHITECTURE.md)
 - [Validation evidence and limits](docs/VALIDATION.md)

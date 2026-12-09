@@ -5,7 +5,7 @@ This repository belongs to Eco MVP of Peers Apps. Matlao is an inclusive, social
 ## Authority and scope
 - Latest explicit user decisions override historical proposals. Prices, quotas and cleanup/advertising terms in the December8 blueprint remain proposals until approved.
 - AccessLobby is the only production identity authority. Authenticate centrally and authorize every resource locally. Never accept browser actor/plan/staff overrides in connected mode.
-- Preserve the existing v4 visual experience. Browser-local simulations belong only in explicitly selected preview mode.
+- Use v7 as the definitive prototype and interaction reference; see docs/PROTOTYPE-V7-INTEGRATION.md. The current connected frontend was derived from v4 and still needs the mapped v7 ports. Preserve real server authority and deployment controls when adapting the design. Browser-local simulations belong only in explicitly selected preview mode.
 - Keep personal and organization ownership distinct. Public content must exclude private narration, source transcripts and extra context.
 - Posts require separate narration, collection, domain and a fine locality. Minimum narration60seconds; Ultra30. Articles require300 grounded useful words. Do not invent missing facts.
 - One own product/service per post. Products never attach to someone else's post. Geography exemption never overrides blocks/moderation.

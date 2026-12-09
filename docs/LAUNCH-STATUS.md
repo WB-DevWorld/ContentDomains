@@ -35,6 +35,15 @@ and 42-entry-point export verification. That established prototype quality,
 not authentication, durable storage, real billing or live publication.
 
 Original preview behaviour remains explicitly separated from connected mode.
+
+The owner subsequently supplied the cumulative v7 prototype. It is now the
+definitive frontend reference, retained unchanged at references/prototypes/v7.
+Archive SHA256:
+fc054219d8da33378d2acf6dcd0f6ebd65a1d147c0292b06f7ba1c01d4995d78.
+See PROTOTYPE-V7-INTEGRATION.md for verified contents and the connected port map.
+This reference adoption does not replace apps/web, upgrade the existing preview
+mode or change the deployed v4-derived frontend by itself.
+
 The supplied seed planner is a planner; it is not 60 real production logins or
 720 approved posts. No production accounts, passwords or synthetic portfolios
 were silently created.
