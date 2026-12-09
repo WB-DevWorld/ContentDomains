@@ -7,7 +7,7 @@ Never trust browser-local profile, tier, staff, storage or payment values.
 ## Authentication and errors
 
 GET /auth/login?returnTo=/ and /auth/signup?returnTo=/ redirect through the
-existing AccessLobby client. GET /auth/callback completes the browser-bound flow.
+activated AccessLobby client. GET /auth/callback completes the browser-bound flow.
 GET /auth/me returns 401 for anonymous requests, or:
 
 ```json

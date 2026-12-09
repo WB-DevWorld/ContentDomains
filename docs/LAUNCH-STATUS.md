@@ -3,10 +3,18 @@
 ## Decision
 
 The repository is a connected production foundation under integration.
-**No live production login, deployed server, live B2 transaction, production
-backup/restore or public-user acceptance is claimed.** Cursor has the approved
-server access and existing AccessLobby client configuration; Backblaze still
-requires provisioning.
+The owner's Cursor report records an isolated staging stack at source
+bddf1a900a6121f10f6a39c6b44415061f20fcfc on 9 December 2026 at 14:39 UTC.
+It records internal HTTP/database checks and an empty-schema disposable restore;
+these host observations were supplied by the operator, not repeated by this
+repository change. **Public HTTPS, real login, B2 publishing, populated recovery
+and production acceptance remain blocked or unverified.**
+
+That report supersedes the earlier assumption that Matlao's AccessLobby clients
+already existed: the staging client and application registry row are absent,
+and a production-approved identity environment has not been established.
+Backblaze still requires provisioning. Follow the evidence and next actions in
+[STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md).
 
 The goal is a controlled release by 11 December 2026, Africa/Accra. A real login
 release and the complete commercial/social Matlao specification are different
@@ -61,8 +69,9 @@ implemented functions is not evidence of successful deployment.
 
 1. Staging and production host/Dokploy assignment verified by SSH; isolated
    projects, DNS and HTTPS routing to the intended web service.
-2. Exact existing AccessLobby client/issuer/API/callback configuration mapped
-   separately in each environment, with public-user admission as approved.
+2. Matlao application requested, DNS control proved, independently reviewed and
+   privately provisioned through AccessLobby in each approved environment;
+   exact client/issuer/API/callback and admission verified by readback.
 3. Actual new signup, verified-email completion, existing-person login, denial,
    revocation and logout through the deployed proxy. Session durability after
    API restart and isolation between independent users.

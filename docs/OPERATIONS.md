@@ -17,10 +17,21 @@ ops/compose.yml publishes no host ports. Route the web service at container port
 Attach it to the existing dokploy-network. Only the web service is on that
 routing network; API and PostgreSQL stay on their project network.
 
-The Next.js image builds its same-origin /api rewrite to http://api:3001.
+The Next.js image builds its same-origin /api rewrite to http://matlao-api:3001.
 Changing INTERNAL_API_ORIGIN after that image is built does not change a
-build-time rewrite; rebuild if service naming changes. The supplied stack keeps
-the same api service name in both environments.
+build-time rewrite; rebuild if service naming changes. The API service retains
+the Compose name api but advertises the distinct matlao-api alias only on its
+private project network. The web service must resolve that alias there; it must
+not resolve a generic api service on the shared dokploy-network.
+
+For the reported first staging deployment, preserve the old image and
+compose.routing.yml together as the rollback configuration. Read that override
+before retiring it: preserve any required router labels, access controls and
+other unrelated settings in the normal deployment definition. Replace only its
+fixed-IP/extra_hosts workaround after the new web image and network alias are
+verified. A container restart is not sufficient evidence: recreate the API and
+verify the same web container still reaches Matlao at the new address. See
+[staging continuation](STAGING-NEXT-STEPS.md).
 
 Check the existing host's routing network, resources and applications with
 scripts/host-preflight.sh. Do not replace the shared reverse proxy or reuse
@@ -191,6 +202,7 @@ Money services stay disabled until their payment and refund state machines,
 idempotent callbacks and reconciliation have their own evidence.
 
 Sources:
+[Docker network aliases](https://docs.docker.com/reference/compose-file/services/#aliases),
 [Dokploy Compose](https://docs.dokploy.com/docs/core/docker-compose),
 [Backblaze S3 API](https://www.backblaze.com/docs/cloud-storage-s3-compatible-api),
 [Backblaze application keys](https://www.backblaze.com/docs/cloud-storage-s3-compatible-app-keys),

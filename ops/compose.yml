@@ -52,6 +52,12 @@ services:
       postgres: {condition: service_healthy}
   api:
     <<: *app
+    # The web service also joins Dokploy's shared network, where other apps can
+    # publish the generic service name `api`. Use this alias only on our own
+    # project network so service discovery survives container/IP replacement.
+    networks:
+      internal:
+        aliases: [matlao-api]
     command: ["sh", "-ec", "node /app/ops/check-database-roles.mjs --startup && exec node dist/main.js"]
     environment:
       <<: *runtime-env
@@ -101,7 +107,8 @@ services:
     environment:
       NODE_ENV: production
       NEXT_PUBLIC_MATLAO_MODE: connected
-      INTERNAL_API_ORIGIN: http://api:3001
+      # The matching rewrite is baked into Dockerfile.web at build time.
+      INTERNAL_API_ORIGIN: http://matlao-api:3001
     depends_on:
       api: {condition: service_healthy}
     networks: [internal, dokploy-network]

@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 const mode = process.env.NEXT_PUBLIC_MATLAO_MODE ?? "connected";
 if (!["connected", "preview"].includes(mode)) throw new Error("NEXT_PUBLIC_MATLAO_MODE must be connected or preview.");
 const preview = mode === "preview";
-const apiOrigin = new URL(process.env.INTERNAL_API_ORIGIN ?? "http://api:3001");
+const apiOrigin = new URL(process.env.INTERNAL_API_ORIGIN ?? "http://matlao-api:3001");
 if (!["http:", "https:"].includes(apiOrigin.protocol) || apiOrigin.username || apiOrigin.password || apiOrigin.search || apiOrigin.hash || apiOrigin.pathname !== "/") throw new Error("INTERNAL_API_ORIGIN must be an HTTP origin without credentials or a path.");
 const config: NextConfig = {
   output: preview ? "export" : "standalone",

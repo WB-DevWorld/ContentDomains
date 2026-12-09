@@ -6,10 +6,14 @@ a local-owner bypass.
 
 ## Configuration for Cursor
 
-The owner confirms that production and staging AccessLobby client configurations
-already exist and are available to Cursor. Map those existing, approved values
-into each Matlao environment. Do not create replacement clients, weaken issuer
-gates or put secrets into source control.
+The owner's 9 December staging report supersedes the earlier assumption that
+Matlao client configurations were ready: no staging Matlao client or application
+registry row exists. Complete AccessLobby's owner request, DNS proof, independent
+first-party review and private activation/readback before mapping the approved
+values. The default current provisioner creates a public PKCE client without a
+client secret. Do not create an IAM-only replacement, alter legacy allowlists,
+weaken issuer gates or put secrets into source control. See
+../../../../docs/STAGING-NEXT-STEPS.md for the activation and verification gates.
 
 Required server settings:
 
@@ -18,7 +22,7 @@ Required server settings:
 - APP_ORIGIN: exact HTTPS Matlao origin, independently set for staging/production.
 - ACCESSLOBBY_ISSUER: exact approved issuer, including its realm path.
 - ACCESSLOBBY_API_URL: approved versioned identity API base; distinct from issuer.
-- ACCESSLOBBY_CLIENT_ID: that environment's existing client ID.
+- ACCESSLOBBY_CLIENT_ID: that environment's activated, approved client ID.
 - ACCESSLOBBY_CLIENT_SECRET: only if the registered client uses client_secret_basic.
   The supported public-client method uses PKCE and no secret.
 - AUTH_ENCRYPTION_KEY: 32 cryptographically random bytes encoded as canonical
@@ -93,7 +97,7 @@ PostgreSQL engine, never production identities or credentials. They exercise
 admission denial, required receipts, one-time browser binding, token substitution,
 email non-linking, encryption, CSRF/Origin, revocation and outage behavior.
 
-Before claiming production login: verify the existing client/redirect settings,
+Before claiming production login: verify the activated client/redirect settings,
 actual signup and verified-email completion, an existing-person login, local and
 shared logout, denial/revocation, cookie handling through the deployed proxy,
 database persistence after restart, and approved AccessLobby operational status.

@@ -29,6 +29,7 @@ jobs:
       DATABASE_URL: postgresql://matlao_runtime:test-only-runtime-password-00000001@127.0.0.1:5432/matlao_test
       MIGRATION_DATABASE_URL: postgresql://matlao_migrator:test-only-migrator-password-0000001@127.0.0.1:5432/matlao_test
       APP_ORIGIN: http://localhost:3001
+      APP_REVISION: ${{ github.sha }}
       AUTH_MODE: disabled
       NEXT_PUBLIC_MATLAO_MODE: connected
     steps:
@@ -90,7 +91,7 @@ jobs:
             task_show_api_log
             exit 1
           fi
-          if ! node scripts/smoke.mjs http://localhost:3001 --api-only; then
+          if ! node scripts/smoke.mjs http://localhost:3001 --api-only --expect-revision "$GITHUB_SHA"; then
             task_show_api_log
             exit 1
           fi
@@ -110,9 +111,13 @@ jobs:
           context: .
           file: ops/Dockerfile.${{ matrix.component }}
           push: false
+          load: ${{ matrix.component == 'web' }}
           tags: matlao-${{ matrix.component }}:verification
           cache-from: type=gha,scope=${{ matrix.component }}
           cache-to: type=gha,mode=max,scope=${{ matrix.component }}
+      - name: Verify web routing with a competing API and a replacement container
+        if: matrix.component == 'web'
+        run: bash scripts/check-container-routing.sh matlao-web:verification
   publish:
     needs: [verify, containers]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

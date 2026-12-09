@@ -13,7 +13,7 @@ pnpm --filter matlao-social-pwa build
 pnpm --filter matlao-social-pwa typecheck
 ```
 
-For local development, set `INTERNAL_API_ORIGIN=http://127.0.0.1:3001` before starting this package's `dev` command. In Compose, the default origin is `http://api:3001`. This is a server-only setting. The browser uses same-origin `/api/` requests.
+For local development, set `INTERNAL_API_ORIGIN=http://127.0.0.1:3001` before starting this package's `dev` command. In Compose, the default origin is `http://matlao-api:3001`, using an alias attached only to Matlao's private project network. This is a server-only, build-time setting. The browser uses same-origin `/api/` requests. Rebuild the web image when changing this origin; a runtime environment edit cannot change an existing rewrite. Do not use the generic `api` hostname on a shared proxy network or pin a container IP in a hosts override.
 
 The default build uses Next standalone output. In this monorepo its entry point is `apps/web/.next/standalone/apps/web/server.js`. The deployed standalone tree also needs `public/` and `.next/static/` copied into its `apps/web` directory. The workspace Dockerfile owns that packaging.
 

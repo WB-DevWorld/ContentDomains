@@ -11,9 +11,11 @@ Repository: WB-DevWorld/ContentDomains. Integration branch:
 feat/production-foundation. Read AGENTS.md, LAUNCH-STATUS.md, API-CONTRACT.md,
 ARCHITECTURE.md and OPERATIONS.md before changing code.
 
-This is a production foundation derived from the supplied v4 frontend. It is not
-already deployed, and its local tests are not live acceptance evidence.
-Preserve the original Matlao visual design.
+This is a production foundation derived from the supplied v4 frontend. The
+owner's 9 December report now records an isolated staging deployment of bddf1a9,
+with public HTTPS, identity and media still blocked. Start with
+STAGING-NEXT-STEPS.md; do not repeat a first deployment over its existing volume.
+Preserve the original Matlao visual design and other host workloads.
 
 ## Existing access
 
@@ -26,15 +28,22 @@ Preserve the original Matlao visual design.
 | Staging shop, when qualified | https://staging-headless.matlao.com |
 | Production shop, when qualified | https://headless.matlao.com |
 
-The owner confirms that Cursor already has the existing staging and production
-AccessLobby client configurations. Map these approved values; do not make
-replacement identity clients or change issuer controls speculatively.
+The subsequent host inspection supersedes the earlier client-availability
+assumption: Matlao's staging client and registry row are absent. Complete the
+current AccessLobby owner request, live DNS proof, independent review and private
+provisioning workflow. Do not create an IAM-only client or edit legacy allowlists
+as a substitute. Production needs its own approved identity configuration and
+operational acceptance; do not repurpose the staging issuer silently.
 
 Backblaze still requires provisioning. Use WINDOWS-SSH.md to help the owner
 unlock their existing key with the Windows OpenSSH Authentication Agent service.
 No secrets in chat or source control.
 
 ## First two hours: establish evidence
+
+For the already running staging stack, use STAGING-NEXT-STEPS.md to continue from
+the reported evidence. The original discovery sequence below remains a checklist
+for facts not yet established, not an instruction to recreate accepted resources.
 
 1. Fetch the branch, inspect its current diff and run the root verification.
 2. Run scripts/host-preflight.sh over the existing SSH access on each host.
@@ -43,7 +52,8 @@ No secrets in chat or source control.
    assigned projects exist.
 3. Confirm DNS and HTTPS route ownership for the two app domains. Only the web
    service is publicly routed. PostgreSQL and the Nest API have no public ports.
-4. Confirm AccessLobby issuer, API base, client ID, authentication method,
+4. Register and activate Matlao through the current approved AccessLobby process,
+   then confirm issuer, API base, client ID, authentication method,
    verified-email requirement, admission and exact callback on each environment:
    APP_ORIGIN/api/auth/callback. Sign-out returns to APP_ORIGIN/.
 5. Provision independent private B2 buckets and restricted application keys,

@@ -7,7 +7,8 @@ COPY apps/web/package.json apps/web/package.json
 RUN corepack pnpm install --frozen-lockfile --filter matlao-social-pwa...
 COPY apps/web apps/web
 ENV NEXT_PUBLIC_MATLAO_MODE=connected
-ENV INTERNAL_API_ORIGIN=http://api:3001
+# Match the private Matlao API alias; `api` can collide on dokploy-network.
+ENV INTERNAL_API_ORIGIN=http://matlao-api:3001
 RUN corepack pnpm --filter matlao-social-pwa build
 
 FROM node:24-bookworm-slim AS runtime
