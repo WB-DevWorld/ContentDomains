@@ -1,7 +1,10 @@
 # Operations and release runbook
 
 This runbook is configuration work for the approved hosts, not a record that
-those hosts were already changed. Cursor has the owner's SSH access. Never run
+those hosts were already changed. The owner reports that Cursor has SSH access;
+use the corrected root accounts and per-host keys in [WINDOWS-SSH.md](WINDOWS-SSH.md).
+The current [staging setup record](STAGING-SETUP-RECORD-2026-12-09.md) takes
+precedence over the initial routing recipe below. Never run
 destructive reset, volume removal, a blanket Docker prune, or a database restore
 over the application database as part of a routine deployment.
 

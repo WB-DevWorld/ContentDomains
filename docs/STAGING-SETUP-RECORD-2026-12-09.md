@@ -24,14 +24,22 @@ The date identifies this record; no additional live observation time is asserted
 | Verified input commit, before this update | `97f3dd3c278606a3bf5c14f1b99d0947b81eccd6` | Repository verified |
 | CI | [48365935382](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48365935382) | Verify and container jobs succeeded; publish skipped |
 | Documentation baseline for this update | `97f3dd3c278606a3bf5c14f1b99d0947b81eccd6` | Local checkout verified; not a deployed artifact |
-| Staging host | `ubuntu@49.12.212.170` | Owner assignment / operator report |
-| Production host | `ubuntu@49.13.152.39` | Owner assignment; no qualified Matlao deployment reported |
+| Staging SSH | `ssh -i ~/.ssh/hetzner-FLAIROC root@49.12.212.170` | Owner correction, 9 December 2026; connection not re-tested for this documentation update |
+| Production SSH | `ssh -i ~/.ssh/prod-hetzner-server root@49.13.152.39` | Owner correction, 9 December 2026; no qualified Matlao deployment reported |
 | Staging hostname | `staging.matlao.com` | Intended application origin |
 | Staging shop | `staging-headless.matlao.com` | Existing service; preserve |
 | Production shop | `headless.matlao.com` | Existing service; preserve |
 
 Successful CI did not publish a registry image or replace the running staging images.
 Do not substitute the repository head for either deployed component's source revision.
+
+### SSH access correction — 9 December 2026
+
+The owner corrected both SSH users to root and supplied the distinct existing keys
+shown above. This supersedes the earlier ubuntu targets and generic key examples.
+The key paths refer to the operator's local device. No private-key contents were
+read or copied, and neither host was accessed for this documentation correction.
+Use [WINDOWS-SSH.md](WINDOWS-SSH.md) for the corresponding agent and alias setup.
 
 ## 2. Running release and routing
 

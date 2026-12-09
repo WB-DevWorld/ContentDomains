@@ -23,7 +23,20 @@ multi-user or visual acceptance. No intermediate v7/v8/v9 deployment is required
 
 ## Preserve the accepted running environment
 
-Staging: ubuntu@49.12.212.170, project matlao. Production 49.13.152.39 is separate.
+Use the owner's corrected SSH commands, supplied on 9 December 2026:
+
+```bash
+# Staging, project matlao
+ssh -i ~/.ssh/hetzner-FLAIROC root@49.12.212.170
+
+# Production, a separate environment
+ssh -i ~/.ssh/prod-hetzner-server root@49.13.152.39
+```
+
+Both hosts use root with a different existing private key. These commands supersede
+the earlier ubuntu instructions. Key paths are on the operator's device; this record
+does not establish key availability or a successful connection in another environment.
+See [WINDOWS-SSH.md](WINDOWS-SSH.md) for the matching Windows agent and host aliases.
 
 | Component | Current reported immutable reference |
 | --- | --- |
