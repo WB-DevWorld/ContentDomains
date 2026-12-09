@@ -85,6 +85,25 @@ an otherwise valid ready URL is not covered by this change. Cursor's reported
 local browser check confirms the changed order/copy, not live storage, ownership
 or publication. Staging images were not replaced.
 
+### Studio submission copy, local check
+
+The connected Studio footer now says “Your post becomes public after our team
+reviews and approves it.” It no longer says a post appears publicly once media
+and narration checks finish. The worker still moves a validated submission to
+needs_review; the processing and waiting-for-review messages are unchanged.
+Upload, stop/retry, library reuse, separate narration, collection, fine locality,
+private context and rights confirmation were not rebuilt.
+
+A local connected check used a temporary read-only API on 127.0.0.1:4012 and
+Next on 127.0.0.1:3013. The fixture returned one contract-shaped local session
+and empty library and collection pages. GET /api/auth/me returned 200 from that
+fixture; POST returned 405. Desktop and a 390-wide viewport both showed the new
+sentence, the existing upload panel, a disabled submit control until the required
+choices exist, and the library link. Opening the library kept the upload panel,
+the empty-library state and the link back to create. This is local presentation
+evidence for a fixture account, not staging admission, upload or publication.
+Staging images were not replaced.
+
 ### SSH access correction — 9 December 2026
 
 The owner corrected both SSH users to root and supplied the distinct existing keys
@@ -210,6 +229,9 @@ current identity handoff: complete that message, then begin a new Matlao login.
 The administrator sign-in and send are complete; do not repeat them because older
 instructions request it. An actual delivery failure or expiry may require a new
 authorized per-user message. No precise issue/expiry timestamp is inferred here.
+A later read of the same member settings, shortly before 23:35 UTC, still showed
+Email verified off and no required-action chip. Mailbox completion remains
+unobserved, so no fresh Matlao login was started.
 
 Source review clarifies the boundary: AccessLobbyClient.validateTokens checks
 email_verified before AuthService calls resolveAndAdmit. A false claim is refused

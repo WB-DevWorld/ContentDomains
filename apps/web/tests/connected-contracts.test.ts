@@ -116,6 +116,23 @@ test("pending files and pending posts are never presented as ready or published"
   assert.doesNotMatch(renderer + feed, /AI concept|sena\.webp|framesFor|front angle|back angle/);
 });
 
+test("studio submission waits for human editorial approval and keeps the owned upload path", () => {
+  const studio = readFileSync(new URL("../src/features/connected/Studio.tsx", import.meta.url), "utf8");
+  const library = readFileSync(new URL("../src/features/connected/Library.tsx", import.meta.url), "utf8");
+  const upload = readFileSync(new URL("../src/features/connected/upload.ts", import.meta.url), "utf8");
+  assert.match(studio, /Your post becomes public after our team reviews and approves it\./);
+  assert.doesNotMatch(studio, /appear publicly after its media and narration checks/);
+  assert.match(studio, /<UploadPanel/);
+  assert.match(studio, /Choose an audio recording/);
+  assert.match(studio, /Open your library/);
+  assert.match(studio, /rightsConfirmed: true/);
+  assert.match(library, /uploadFile\(/);
+  assert.match(upload, /export async function uploadFile/);
+  assert.match(publicationMessage("processing"), /being checked before publication/);
+  assert.match(publicationMessage("needs_review"), /waiting for review/);
+  assert.doesNotMatch(publicationMessage("needs_review"), /is live/);
+});
+
 test("media and return destinations reject executable or external authority changes", () => {
   for (const input of ["https://evil.example/", "//evil.example/", "/\\evil.example/", "/\nLocation:evil", "/api/auth/login"]) assert.equal(safeReturnTo(input), "/");
   assert.equal(safeReturnTo("/post/?id=123"), "/post/?id=123");
