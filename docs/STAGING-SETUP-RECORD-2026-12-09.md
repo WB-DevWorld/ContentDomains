@@ -65,6 +65,11 @@ row wrapped and each target was at least 44px. Sign in stayed visible. This is
 local presentation evidence only. Staging web remains `b9b44bf`. No live upload,
 ownership, or publication check was run.
 
+A later local connected check, after 23:15 UTC the same day, covered only the
+social follow-up. A failed item now says “This file is unavailable.” The public
+narration and conversation stay ahead of the article. The feed still says Latest
+posts and links to the real conversation. Staging images were not replaced.
+
 ### SSH access correction — 9 December 2026
 
 The owner corrected both SSH users to root and supplied the distinct existing keys
@@ -188,6 +193,16 @@ account, confirm management access to accesslobby-first-party and select that re
 before selecting the member. Do not search for or create that member in master.
 If the admin identity lacks the needed realm permission, use the existing authorized
 operator route rather than changing roles or the shared realm to force access.
+
+By 23:15 UTC on 9 December 2026 the owner completed the master-realm administrator
+sign-in in the dedicated proxied window. The managed realm was then switched to
+`accesslobby-first-party` before the member was opened. The single matching user
+agreed with the protected operator record: enabled, and `email_verified` still false.
+Only Verify Email was selected in the credential action. Its expiry was 12 hours.
+The console reported “Email sent to user.” The password credential was not reset,
+the shared realm policy was not changed, and the verified-email control was left
+off. Mailbox completion and a fresh Matlao login have not happened. The verification
+message stays in the intended mailbox; its link is not recorded here.
 
 Source review clarifies the boundary: AccessLobbyClient.validateTokens checks
 email_verified before AuthService calls resolveAndAdmit. A false claim is refused

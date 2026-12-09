@@ -149,6 +149,8 @@ body.ct-app {
 .ct-photo-controls { display: flex; flex-wrap: wrap; gap: 8px; }
 .ct-photo-controls a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid var(--line); border-radius: 99px; color: var(--ink); background: var(--paper); }
 .ct-photo-controls a[aria-current="true"] { color: var(--plum); border-color: var(--plum); font-weight: 700; }
+.ct-post-links { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.ct-secondary-detail { margin-top: 28px; padding-top: 8px; border-top: 1px solid var(--line); }
 .ct-media-wait { padding: 80px 24px; text-align: center; background: #f1ebe8; color: var(--muted); border-radius: 10px; }
 .ct-detail-copy { max-width: 720px; margin: 28px auto; }
 .ct-caption-large { font-size: 1.05rem; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }

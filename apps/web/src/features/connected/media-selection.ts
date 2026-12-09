@@ -30,6 +30,10 @@ export function visualCountLabel(items: readonly { kind: string }[]): string {
   return "";
 }
 
+export function mediaWaitCopy(status: string): string {
+  return status === "failed" || status === "ready" ? "This file is unavailable." : "This file is being prepared.";
+}
+
 export function postPhotoPath(id: string, index: number): string {
   const path = postPath(id);
   return index > 0 ? path + "&photo=" + String(index + 1) : path;

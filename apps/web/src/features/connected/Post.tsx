@@ -42,11 +42,13 @@ export default function ConnectedPost() {
       <PostMedia postId={post.id} items={post.media} authorName={post.author.displayName} caption={post.caption} query={query} />
       <div className="ct-detail-copy">{post.collection && <span className="ct-eyebrow">{post.collection.name}</span>}{post.caption && <p className="ct-caption-large">{post.caption}</p>}<PublicNarration post={post} />
         {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" />{post.narration?.transcript && <details><summary>Your source transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}</section>}
-        {post.article && <section className="ct-article"><h2>About this post</h2>{post.articleOrigin === "human_reviewed" && <span className="ct-eyebrow">Reviewed article</span>}<RichView value={post.article} /></section>}
         {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}
-        {post.status === "published" && <PostOfferings post={post} />}
         <ReportPost postId={post.id} />
         {post.status === "published" && <Discussion postId={post.id} />}
+        <div className="ct-secondary-detail">
+          {post.article && <section className="ct-article"><h2>About this post</h2>{post.articleOrigin === "human_reviewed" && <span className="ct-eyebrow">Reviewed article</span>}<RichView value={post.article} /></section>}
+          {post.status === "published" && <PostOfferings post={post} />}
+        </div>
       </div>
     </article> : null}
   </div>;

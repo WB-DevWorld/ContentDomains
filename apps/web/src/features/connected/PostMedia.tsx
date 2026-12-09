@@ -1,11 +1,11 @@
 import Link from "next/link";
 import type { MediaItem } from "./contracts";
-import { postPhotoPath, selectedVisualIndex, visualItemLabel, visualMedia } from "./media-selection";
+import { mediaWaitCopy, postPhotoPath, selectedVisualIndex, visualItemLabel, visualMedia } from "./media-selection";
 import { safeMediaUrl } from "./mode";
 
 export function PostFrame({ item, label, preview = false }: { item: MediaItem; label: string; preview?: boolean }) {
   const source = safeMediaUrl(item.url);
-  if (!source || item.status === "failed") return <div className="ct-media-wait">This file is being prepared.</div>;
+  if (!source || item.status === "failed") return <div className="ct-media-wait">{mediaWaitCopy(item.status)}</div>;
   if (item.kind === "video") return <video src={source} controls={!preview} muted={preview} playsInline preload="metadata" aria-label={label} />;
   return <img src={source} alt={label} loading={preview ? "lazy" : "eager"} />;
 }
