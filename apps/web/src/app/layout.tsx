@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#271824",
+  themeColor: isPreview ? "#271824" : "#ffffff",
 };
 export default function RootLayout({
   children,
@@ -26,7 +26,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en-GH">
-      <body>
+      <body className={isPreview ? undefined : "ct-app"}>
         {isPreview ? <><Shell>{children}</Shell><PwaState /><EnrichmentRunner /></> : <SessionProvider><ConnectedShell>{children}</ConnectedShell></SessionProvider>}
       </body>
     </html>

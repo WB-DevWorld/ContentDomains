@@ -33,7 +33,10 @@ export async function uploadFile(file: File, csrfToken: string, progress: (perce
     const clean = () => signal.removeEventListener("abort", abort);
     request.open("PUT", destination);
     request.withCredentials = false;
-    for (const [key, value] of Object.entries(signed.headers)) request.setRequestHeader(key, value);
+    for (const [key, value] of Object.entries(signed.headers)) {
+      if (key.toLowerCase() === "content-length") continue;
+      request.setRequestHeader(key, value);
+    }
     request.upload.onprogress = event => { if (event.lengthComputable) progress(Math.round(event.loaded / event.total * 100)); };
     request.onload = () => { clean(); if (request.status >= 200 && request.status < 300) { signed.uploaded = true; resolve(); } else { if (request.status === 403) resume.current = null; reject(new ApiError("The file could not be uploaded. Please try again.", request.status)); } };
     request.onerror = () => { clean(); reject(new ApiError("The upload was interrupted. Check your connection and try again.", 0)); };

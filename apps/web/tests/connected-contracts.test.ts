@@ -1,10 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { api, ApiError } from "../src/features/connected/api.ts";
 import { parseSession } from "../src/features/connected/contracts.ts";
 import { isUsableUpload, postPath, publicationMessage, safeMediaUrl, safeReturnTo } from "../src/features/connected/mode.ts";
 import { orderComments, type Comment } from "../src/features/connected/comment-model.ts";
 import { fileKind, uploadFile, validateUploadTarget, type UploadReservation } from "../src/features/connected/upload.ts";
+
+test("connected shell keeps sign-in and create outside the hidden prototype destinations", () => {
+  const shell = readFileSync(new URL("../src/features/connected/Shell.tsx", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../src/features/connected/v8-shell.css", import.meta.url), "utf8");
+  assert.match(shell, /className="mn-account"/);
+  assert.match(shell, /className=\{"mn-post-link"/);
+  assert.match(shell, /signInPath\(pathname\)/);
+  assert.doesNotMatch(shell, /\/explore\/|\/shop\/|AccountChooser|sena\.webp/);
+  assert.match(styles, /\.mn-mast-actions,\s*\.mn-search \{\s*display: none;/);
+});
 
 test("connected API mutations fail before transport when no CSRF token is available", async () => {
   const previous = globalThis.fetch;
@@ -93,14 +104,15 @@ test("a lost upload completion response retries the same reservation without reu
   const originalFetch = globalThis.fetch;
   const originalXHR = globalThis.XMLHttpRequest;
   let begins = 0, puts = 0, completions = 0;
+  const sentHeaders: string[] = [];
   class MockRequest {
     status = 200; withCredentials = false; upload = {}; onload: (() => void) | null = null;
-    open() {} setRequestHeader() {} abort() {}
+    open() {} setRequestHeader(key: string) { sentHeaders.push(key.toLowerCase()); } abort() {}
     send() { puts++; assert.equal(this.withCredentials, false); queueMicrotask(() => this.onload?.()); }
   }
   globalThis.XMLHttpRequest = MockRequest as unknown as typeof XMLHttpRequest;
   globalThis.fetch = async input => {
-    if (String(input).endsWith("/uploads")) { begins++; return Response.json({ id: "asset-one", uploadUrl: "https://storage.example/upload", headers: { "Content-Type": "image/jpeg" } }); }
+    if (String(input).endsWith("/uploads")) { begins++; return Response.json({ id: "asset-one", uploadUrl: "https://storage.example/upload", headers: { "Content-Type": "image/jpeg", "Content-Length": "3" } }); }
     completions++;
     if (completions === 1) throw new TypeError("Connection lost after the server accepted the file");
     return Response.json({ media: { id: "asset-one", kind: "image", status: "uploaded" } });
@@ -112,6 +124,7 @@ test("a lost upload completion response retries the same reservation without reu
     const result = await uploadFile(file, "csrf", () => {}, new AbortController().signal, resume);
     assert.equal(result.id, "asset-one");
     assert.equal(begins, 1); assert.equal(puts, 1); assert.equal(completions, 2);
+    assert.deepEqual(sentHeaders, ["content-type"]);
     assert.equal(resume.current, null);
   } finally { globalThis.fetch = originalFetch; globalThis.XMLHttpRequest = originalXHR; }
 });
