@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { api, ApiError } from "../src/features/connected/api.ts";
 import { parseSession } from "../src/features/connected/contracts.ts";
+import { postPhotoPath, selectedVisualIndex, visualCountLabel, visualItemLabel, visualMedia } from "../src/features/connected/media-selection.ts";
 import { isUsableUpload, postPath, publicationMessage, safeMediaUrl, safeReturnTo } from "../src/features/connected/mode.ts";
 import { orderComments, type Comment } from "../src/features/connected/comment-model.ts";
 import { fileKind, uploadFile, validateUploadTarget, type UploadReservation } from "../src/features/connected/upload.ts";
@@ -87,6 +88,24 @@ test("pending files and pending posts are never presented as ready or published"
   assert.doesNotMatch(publicationMessage("failed"), /is live/);
   assert.match(publicationMessage("published"), /is live/);
   assert.equal(postPath("id/with?characters"), "/post/?id=id%2Fwith%3Fcharacters");
+  const items = [{ kind: "audio" }, { kind: "image" }, { kind: "video" }];
+  assert.deepEqual(visualMedia(items).map(item => item.kind), ["image", "video"]);
+  assert.equal(selectedVisualIndex("photo=2", 2), 1);
+  assert.equal(selectedVisualIndex("angle=2", 2), 1);
+  assert.equal(selectedVisualIndex("photo=2&angle=1", 2), 0);
+  assert.equal(selectedVisualIndex("photo=2&photo=3", 2), 0);
+  assert.equal(selectedVisualIndex("photo=9", 2), 0);
+  assert.equal(postPhotoPath("post", 0), "/post/?id=post");
+  assert.equal(postPhotoPath("post", 1), "/post/?id=post&photo=2");
+  assert.equal(visualItemLabel("image", 0), "Photo 1");
+  assert.equal(visualItemLabel("video", 2), "Video 3");
+  assert.equal(visualCountLabel([{ kind: "image" }, { kind: "video" }]), "2 photos and clips");
+  assert.equal(visualCountLabel([{ kind: "image" }]), "");
+  const renderer = readFileSync(new URL("../src/features/connected/PostMedia.tsx", import.meta.url), "utf8");
+  const feed = readFileSync(new URL("../src/features/connected/Feed.tsx", import.meta.url), "utf8");
+  assert.match(renderer, /visualItemLabel/);
+  assert.match(feed, /PublicNarration/);
+  assert.doesNotMatch(renderer + feed, /AI concept|sena\.webp|framesFor|front angle|back angle/);
 });
 
 test("media and return destinations reject executable or external authority changes", () => {

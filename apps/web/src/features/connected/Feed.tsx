@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Icon from "@/components/Icon";
 import { api, errorText } from "./api";
 import type { Page, Post } from "./contracts";
+import { visualCountLabel, visualItemLabel, visualMedia } from "./media-selection";
+import { PostFrame } from "./PostMedia";
 import { postPath, safeMediaUrl } from "./mode";
 import { useResource } from "./resource";
 import { useSession } from "./session";
@@ -44,10 +46,11 @@ function FeedContent() {
 }
 
 export function PostCard({ post }: { post: Post }) {
-  const media = post.media?.[0];
-  const source = safeMediaUrl(media?.url);
+  const visual = visualMedia(post.media ?? []);
+  const media = visual[0];
+  const count = visualCountLabel(visual);
   return <article className="ct-post-card"><header className="ct-post-byline"><span className="ct-avatar" aria-hidden="true">{initials(post.author.displayName)}</span><div><strong>{post.author.displayName}</strong><p>{post.place ? [post.place.name, post.place.parentName].filter(Boolean).join(" · ") : ""}</p></div><span className="ct-post-domain">Hair</span></header>
-    {source && <Link className="ct-post-visual" href={postPath(post.id)} aria-label={"Open post by " + post.author.displayName}>{media?.kind === "video" ? <video src={source} muted playsInline preload="metadata" aria-label="Video preview" /> : <img src={source} alt={post.caption || "Hair inspiration shared by " + post.author.displayName} loading="lazy" />}{media?.kind === "video" && <span className="ct-video-label">Watch video</span>}{post.media.length > 1 && <span className="ct-media-count">{post.media.length} photos & clips</span>}</Link>}
+    {media && <Link className="ct-post-visual" href={postPath(post.id)} aria-label={"Open post by " + post.author.displayName}><PostFrame item={media} preview label={visualItemLabel(media.kind, 0) + " shared by " + post.author.displayName + (post.caption ? ". " + post.caption : "")} />{media.kind === "video" && <span className="ct-video-label">Watch video</span>}{count && <span className="ct-media-count">{count}</span>}</Link>}
     <div className="ct-post-caption">{post.caption && <p>{post.caption}</p>}{post.ownOfferingKind && <Link href={postPath(post.id)} className="ct-attached-indicator"><Icon name="bag" size={15} />{post.ownOfferingKind === "product" ? "Product attached" : "Service available"}</Link>}<PublicNarration post={post} compact /><Link className="ct-text-link" href={postPath(post.id)}>Open post <span aria-hidden="true">↗</span></Link></div>
   </article>;
 }

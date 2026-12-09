@@ -34,20 +34,29 @@ The date identifies this record; no additional live observation time is asserted
 Successful CI did not publish a registry image or replace the running staging images.
 Do not substitute the repository head for either deployed component's source revision.
 
-### Local media slice reported after the shell change
+### Local media slice
 
-Cursor reports a local connected media-array slice: feed/detail render actual
-image and video items in order, exclude audio from the visual gallery, and offer
-numbered item links. The photo query and legacy angle query select an item; repeated
-or conflicting values fall back to the first. Reported checks: 70 web tests passed
-and TypeScript passed. No commit identity was supplied. Browser interaction was
-not exercised and no image deployed.
+The connected feed and post page render image and video items in stored order.
+Audio attached in the media array stays out of the visual gallery. Numbered links
+say Photo or Video and share one visual index. One `photo` or legacy `angle` value
+selects an item. A missing, repeated, or conflicting value stays on the first item.
+Public narration stays a separate player and transcript. A guest projection does
+not include a private narration or private context.
 
-The shared branch still contained no media-slice commit when this record was updated.
-These are operator-reported local changes, not independently inspected source or CI
-evidence. Preserve public narration separately from gallery filtering. Use controlled
-local connected-browser fixtures to check the controls while live login is pending;
-real server authorization and publication remain separate staging acceptance.
+After 22:45 UTC on 9 December 2026 this was checked in a local connected dev server.
+A temporary read-only API on 127.0.0.1:4011 returned 401 from `/api/auth/me`,
+contract-shaped published posts, empty comments and attachments, and local test
+media. Other methods returned 405. Nothing was written to the staging database.
+
+The first gallery image was the first visual item. Photo 2 showed the second image.
+Video 3 played through its controls. Photo 4 showed the unavailable-file state.
+Conflicting and out-of-range queries returned to Photo 1. Back and Forward restored
+Photo 2 and then Photo 1. Tab and Enter selected Video 3. The public transcript
+opened beside its own player, and the private-narration post had no player.
+Desktop 1280, tablet 900, and phone 390 kept the controls available. At 390 the
+row wrapped and each target was at least 44px. Sign in stayed visible. This is
+local presentation evidence only. Staging web remains `b9b44bf`. No live upload,
+ownership, or publication check was run.
 
 ### SSH access correction — 9 December 2026
 
