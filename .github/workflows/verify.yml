@@ -62,12 +62,38 @@ jobs:
         run: |
           node apps/api/dist/main.js > /tmp/matlao-api.log 2>&1 &
           task_api_pid=$!
-          trap 'kill "$task_api_pid" || true' EXIT
+          task_cleanup_api() {
+            kill "$task_api_pid" 2>/dev/null || true
+            wait "$task_api_pid" 2>/dev/null || true
+          }
+          task_show_api_log() {
+            # This process uses disposable CI fixtures. Bound and redact output
+            # anyway; never print environment contents or deployment logs.
+            node -e 'const fs=require("node:fs"); const path="/tmp/matlao-api.log"; let text=fs.existsSync(path)?fs.readFileSync(path,"utf8").slice(-16384):"No startup log was created."; for(const [key,value] of Object.entries(process.env)){ if(/PASSWORD|SECRET|TOKEN|DATABASE_URL|ENCRYPTION_KEY|ACCESS_KEY/.test(key)&&value&&value.length>=6) text=text.split(value).join("[redacted "+key+"]"); } text=text.replace(/\bpostgres(?:ql)?:\/\/[^\s]+/gi,"[redacted database URL]"); process.stderr.write("Bounded API fixture startup log:\n"+text+"\n");'
+          }
+          trap task_cleanup_api EXIT
+          task_api_ready=false
           for task_attempt in {1..20}; do
-            if curl --fail --silent http://localhost:3001/api/health/ready >/dev/null; then break; fi
+            if ! kill -0 "$task_api_pid" 2>/dev/null; then
+              printf '%s\n' 'The API process exited before readiness.' >&2
+              task_show_api_log
+              exit 1
+            fi
+            if curl --fail --silent http://localhost:3001/api/health/ready >/dev/null; then
+              task_api_ready=true
+              break
+            fi
             sleep 1
           done
-          node scripts/smoke.mjs http://localhost:3001 --api-only
+          if [ "$task_api_ready" != true ]; then
+            printf '%s\n' 'The API did not become ready before the smoke deadline.' >&2
+            task_show_api_log
+            exit 1
+          fi
+          if ! node scripts/smoke.mjs http://localhost:3001 --api-only; then
+            task_show_api_log
+            exit 1
+          fi
   containers:
     needs: verify
     runs-on: ubuntu-24.04
