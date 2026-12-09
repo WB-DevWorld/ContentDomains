@@ -3,9 +3,10 @@
 Updated 9 December 2026 after the owner's latest Cursor report. Protected tunnel
 access and B2 object smoke checks are now reported successful. Continue from those
 results rather than repeating their setup. The later callback reached Matlao and
-was correctly refused for email_verified=false. The next identity step is genuine
-mailbox verification through AccessLobby's protected operator workflow, followed
-by fresh Matlao entry. The password step is no longer the reported blocker.
+was correctly refused for email_verified=false. The authorized IAM administrator
+has since checked the exact member and sent only Verify Email with a 12-hour expiry.
+The next identity step is completion of that message in the intended mailbox,
+followed by fresh Matlao entry. Administrator sign-in and the send are complete.
 
 The earlier frontend exclusion applied only to that prompt. Bounded v10 connected
 frontend integration may proceed in parallel under
@@ -18,11 +19,11 @@ Read [the setup record](STAGING-SETUP-RECORD-2026-12-09.md) for exact resources,
 protected file locations, evidence limits and rollback references. Read
 [CURSOR-HANDOFF.md](CURSOR-HANDOFF.md) for the execution instruction.
 
-The connected shell slice is 06d3821e7ef9e94c670483bba24d3207f937f6b2. Its descendant
-evidence commit 538dedc001b0b91cf0856e081952856a99084c5a is the head checked by
-[CI run 48382404831](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48382404831):
-verify and both container jobs passed, publication skipped. That is the local
-baseline for this documentation update, not a deployed web or API image.
+The connected shell slice is 06d3821, the media slice is 3dff8641, and the social
+presentation slice is a23c5ae1adccd20d19ab053ac176f56c0e1c5179. The latter is the
+exact source checked by [CI run 48428997653](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48428997653):
+verify and both containers passed, publication skipped. This establishes the
+source baseline, not a deployed web or API image.
 
 The following host/provider observations are **operator-reported**, not live checks
 performed by this documentation update:
@@ -32,7 +33,7 @@ performed by this documentation update:
 | Running stack | Staging 49.12.212.170; project matlao; unchanged web b9b44bf and API/worker bddf1a9; private matlao-api routing | New frontend deployment is not asserted |
 | Protected HTTPS | cloudflared 2026.12.0 tunnel; approved tester reached feed and real callback; unauthorized public requests redirected to Access | Direct connector negative-token evidence and successful verified session |
 | Public origin bypass | Direct Host/SNI requests returned 404 after disabling the Matlao Traefik route | Do not confuse 404 with a JWT-verifier test |
-| AccessLobby | Active matlao-staging; callback refused email_verified=false with no local creation | Genuine verification, receipt/admission, local Free account, session and new signup |
+| AccessLobby | Active matlao-staging; unverified callback correctly refused; exact-member Verify Email message sent, 12-hour expiry | Mailbox completion, fresh verified claim, receipt/admission, local Free account, session and new signup |
 | B2 | Private bucket; no-expiry bucket-scoped key; full readback includes writeBuckets; object operations passed; unsigned read 401 | Narrower runtime key, diagnostic version cleanup and browser/worker flow |
 | Data | Zero accounts, zero posts and zero jobs | Publication, participant checks and populated recovery |
 | Neighbors | Both headless shops and AccessLobby discovery returned 200 | Unrelated shop.matlao.com remains 525, unchanged and out of scope |
@@ -118,12 +119,13 @@ Authentication does not depend on B2. Preserve the active client and its exact
 callback/logout URLs from the setup record; do not repeat request, DNS proof,
 review or activation. Public AuthCode + PKCE S256 requires no client secret.
 The password/callback path has already run and refused an unverified identity.
-Use [ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md): inspect
-the exact existing account through the approved private operator route, use the
-established genuine verification-mail action, let the mailbox owner complete it,
-then start a fresh Matlao Code+PKCE transaction. No account-console button exists
-in the inspected AccessLobby source. Do not wait for it, invent an endpoint or
-weaken the synthetic helpers' target guards. Preserve shared realm settings.
+The authorized operator has completed exact-user inspection in accesslobby-first-party
+and sent only Verify Email, with a 12-hour expiry. The console confirmed the send.
+Use [ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md), starting
+at mailbox completion. After the owner completes that real message, start a fresh
+Matlao Code+PKCE transaction. The refused callback cannot be reused. Request another
+message only for an observed delivery failure or expiry, through the same authorized
+route. Preserve shared realm settings and Matlao's verified-email requirement.
 
 The false-claim check occurs before /v1/me and /v1/application-entry, so the
 negative callback does not establish downstream admission. Record that boundary.
@@ -143,9 +145,9 @@ Through https://staging.matlao.com, demonstrate:
 5. A genuinely new person registers from Matlao and proves email control through the
    supported AccessLobby flow, then completes a fresh code exchange and local admission.
 
-The earlier realm had verification disabled. Historical AccessLobby evidence records
-targeted genuine verification with that policy unchanged, but current delivery and
-self-service registration remain unaccepted. Do not set email_verified manually, weaken Matlao's check,
+The realm-wide verification policy remains unchanged. This existing member's
+targeted send is now reported successful; delivery, completion and self-service
+registration remain unaccepted. Do not set email_verified manually, weaken Matlao's check,
 or toggle shared realm behavior as a shortcut. Resolve missing capability through
 AccessLobby's approved contract and regression checks. Operator-assisted genuine
 verification may qualify an explicitly supervised staff beta; it is not self-service
@@ -283,6 +285,13 @@ for the current reference and bounded connected changes. Preserve actual AccessL
 authentication, API contracts, account ownership, durable library/publishing state,
 private media and the accepted tunnel. Keep browser-local simulation out of connected
 production behavior. Do not turn a v10 reference import into a whole-app overwrite.
+
+The shell, media and social presentation slices are already committed and locally
+checked, with exact-source CI through a23c5ae1. Preserve them. The next small
+presentation task is to make the existing creation flow explain submission,
+media processing and required human editorial review accurately. Its connected
+upload/retry, owned-media reuse, collection/locality and narration controls already
+exist; assess and fix observed gaps without rebuilding those contracts.
 
 Record reference adoption, implemented connected behavior, tests, built artifacts
 and deployed artifacts separately. The running web digest remains the accepted

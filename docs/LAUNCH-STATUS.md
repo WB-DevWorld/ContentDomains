@@ -25,18 +25,22 @@ empty-schema restore is still the only recovery evidence. Production is unchange
 These live facts are operator-supplied, not repeated by this documentation work.
 
 Running staging remains web b9b44bf and API/worker bddf1a9. The connected v10 shell
-at 06d3821e7ef9e94c670483bba24d3207f937f6b2 restores the shared v7 mark and warm
-tokens. The subsequent media slice is committed at
-3dff8641a62d9d7aca40483ed0fcf151449a677d. Exact-commit CI run 48424822399 passed
-verify and both container jobs; publish skipped. Cursor's local guest browser
-exercise covered gallery selection/history, video, narration separation, keyboard
-and responsive controls. Source/CI are independently checked; browser results are
-operator-reported. These frontend slices are implemented but not deployed.
+at 06d3821 restores the shared v7 mark and warm tokens; the media slice at 3dff8641
+adds real gallery navigation. Social presentation at
+a23c5ae1adccd20d19ab053ac176f56c0e1c5179 puts public narration, reporting and
+conversation before the article and offerings, with distinct failed/preparing media
+copy. Exact-commit CI run 48428997653 passed verify and both containers; publish
+skipped. Source/CI were independently checked. Cursor's local browser checks of
+gallery behavior and the later social ordering/copy are operator-reported.
+These frontend slices are implemented but not deployed.
 
-The private IAM-console SSH forward reset and was restored, according to Cursor.
-It remains at administrator sign-in, without an admin session or a verification
-send. The restored operator route does not itself verify the member. Continue the
-existing targeted-verification procedure after the owner completes that sign-in.
+The owner has completed private IAM administrator sign-in. Cursor reports that
+the exact existing member was checked in accesslobby-first-party and only Verify
+Email was sent with a 12-hour expiry. The console confirmed “Email sent to user.”
+The shared realm policy, password and unverified flag were not manually changed.
+**The current identity step is mailbox completion, then a fresh Matlao login.**
+Receipt, completion, a new verified claim and successful local session remain
+unaccepted; do not repeat the completed administrator/send handoff.
 
 Follow [CURSOR-HANDOFF.md](CURSOR-HANDOFF.md) and
 [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md), and maintain the nonsecret

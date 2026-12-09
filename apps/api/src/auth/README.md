@@ -14,9 +14,11 @@ client ID is in the protected staging environment. Protected public HTTPS now wo
 the latest callback reached Matlao and was refused for email_verified=false with
 no local account/session creation. Successful /v1/me receipt, application admission
 and session remain unaccepted: validateTokens rejects before resolveAndAdmit.
-Follow ../../../../docs/ACCESSLOBBY-EMAIL-VERIFICATION.md for the genuine targeted
-AccessLobby operator path, then use a fresh Matlao login. Preserve the activated
-client; do not repeat request, DNS proof,
+Cursor now reports that the authorized operator sent the exact member's Verify
+Email action with a 12-hour expiry. Mailbox completion remains pending. Follow
+../../../../docs/ACCESSLOBBY-EMAIL-VERIFICATION.md from mailbox completion, then
+use a fresh Matlao login; the refused callback cannot be replayed. Preserve the
+activated client; do not repeat request, DNS proof,
 independent review or provisioning. Production remains a separate unqualified
 environment. Do not create an IAM-only replacement, alter legacy allowlists,
 weaken issuer gates or put secrets into source control. See

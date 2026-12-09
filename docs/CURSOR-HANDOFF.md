@@ -48,11 +48,12 @@ encryption key, restricted DB roles and the working tunnel/gate configuration.
 Keep PostgreSQL/API without public host ports. Headless shops and AccessLobby are
 neighboring applications; preserve their routes and behavior.
 
-The connected v10 shell is implemented at 06d3821e7ef9e94c670483bba24d3207f937f6b2.
-The media slice is committed at 3dff8641a62d9d7aca40483ed0fcf151449a677d. CI run
-48424822399 passed on that exact commit: verify and both containers passed,
-publish skipped. The reported local connected-browser fixture checks are complete.
-Neither slice is deployed. Retain them and continue from the next complete slice.
+The connected v10 shell is implemented at 06d3821e7ef9e94c670483bba24d3207f937f6b2;
+the media slice at 3dff8641a62d9d7aca40483ed0fcf151449a677d; and social presentation at
+a23c5ae1adccd20d19ab053ac176f56c0e1c5179. Exact-commit CI run 48428997653 passed
+verify and both containers, with publish skipped. Cursor reports focused local
+connected-browser checks of each slice. None is deployed. Preserve these changes
+and continue with the next unaccepted user behavior.
 A reference import or CI run never changes a deployed image identity by itself.
 
 ## Completed infrastructure: continue from this evidence
@@ -88,24 +89,20 @@ for IDs, paths, prior values and evidence limits.
 
 ## Track A: finish real identity and user journeys
 
-Current manual step: the private-console SSH forward dropped after approximately
-three hours and was restored, according to Cursor. Its dedicated Chrome window is
-at the master-realm security-admin-console sign-in; reload if a stale connection
-error remains. The earlier loopback HTTP 200 was recorded at 19:30 UTC.
-The owner must authenticate with the existing authorized administrator identity.
-Then select the managed realm accesslobby-first-party before checking the member.
-No administrator session, exact-user check or verification send is reported yet.
+Current manual step: the mailbox owner completes the genuine Verify Email message
+already sent through the authorized AccessLobby operator session. Cursor reports
+that the exact existing enabled member was checked in accesslobby-first-party,
+only Verify Email was selected with a 12-hour expiry, and the console confirmed
+“Email sent to user.” Administrator sign-in and the targeted send are complete.
+Mailbox completion and a fresh successful Matlao session remain pending.
 
-1. **Genuine email verification.** The owner has already passed the password step;
-   Matlao correctly refused an unverified identity. Follow
-   [ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md). The account
-   console has no verification action, but AccessLobby has historical evidence of
-   a protected targeted-send workflow. Use the authorized operator route for the
-   exact intended existing account and real mailbox; then let its owner complete
-   the real email action. Preserve the shared realm policy. Do not weaken fixture
-   helper guards, invent a public resend endpoint or manually set verified=true.
-   After verification, start a fresh Matlao login rather than replaying the rejected
-   callback. Report the exact missing prerequisite if that bounded route is blocked.
+1. **Complete the message, then start fresh.** Follow
+   [ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md), starting at
+   mailbox completion. Keep the link in the intended mailbox. Do not repeat the
+   administrator handoff or send another message merely because an older note
+   requests it. Reissue only for an observed delivery failure or expired action.
+   Preserve the shared realm policy and verified-email check. After completion,
+   begin a new Matlao login; the earlier refused callback cannot be replayed.
 
 2. **Identity acceptance.** Complete the exact public callback, signed verified-email
    exchange, peer receipt/application admission, local personal Free account and
@@ -148,28 +145,27 @@ CSRF, permissions, durable records, media custody, private routing and server mo
 V10's static export and browser-local actor/payment stores must remain reference code.
 Keep root dependencies/lockfile; v10 requires no dependency upgrade.
 
-The shell and media slices are implemented and included in successful CI at
-3dff8641. Cursor completed local guest presentation checks with a temporary
-read-only API at 127.0.0.1:4011: /api/auth/me returned 401 and mutations returned 405.
-The fixture service has been stopped. These checks do not establish live upload,
-ownership or publication acceptance; do not repeat them just to refresh a report.
+The shell, media and social presentation slices are implemented and included in
+successful CI at a23c5ae1. Cursor's earlier temporary read-only API at 127.0.0.1:4011
+supported the completed gallery check; it returned 401 for /api/auth/me and 405
+for mutations and has been stopped. Those checks covered visual ordering, neutral
+Photo/Video labels, query fallback/history, keyboard controls, separate narration
+and responsive targets. Do not repeat the completed exercise merely to refresh a report.
 
-Accepted operator-reported UI evidence covers visual ordering with audio excluded,
-Photo/Video labels, preparation placeholder, photo/angle selection and first-item
-fallback, Back/Forward, Tab/Enter, public transcript, absent private-narration player,
-and available controls at 1280/900/390 widths with 44px targets. Source/CI were checked
-independently; the browser exercise was not repeated by the handoff update.
+The social follow-up puts public narration, reporting and the real conversation
+before the article and offering details. Latest posts remains truthful. Known failed
+media and ready assets without a usable source show “This file is unavailable.”;
+pending/processing assets show “This file is being prepared.” This resolves the
+earlier failed-item copy follow-up. It does not add handling for every possible
+network or decoder failure after rendering a valid media URL.
 
-
-Scoped source review found no blocking regression in this slice. One inherited
-presentation follow-up remains: PostFrame labels a known failed item as still being
-prepared. Give failed/unavailable media truthful copy when touching this component;
-this is not a reason to repeat the completed gallery exercise or delay identity work.
-
-Preserve the separate narration/privacy controls and selected-item sharing. Proceed
-to the social feed/post composition and inclusive creation/library work below.
-Browser-test only changed behavior or a concrete remaining risk. Test fixtures
-remain outside production data and cannot substitute for the live ownership tests.
+Source and exact CI were independently checked. Cursor reports a targeted local
+browser check of the new order and failure copy; that is presentation evidence,
+not live upload, ownership, session or publication acceptance. Preserve separate
+narration/privacy controls and selected-item sharing. Continue with the existing
+connected creation/library journey, fixing an observed gap rather than rebuilding it.
+Browser-test changed behavior or a concrete remaining risk; fixtures stay outside
+production data.
 
 1. **Identity and navigation, retained:** preserve the restored v7 mark and v10 warm
    tokens from 06d3821. Preserve visible real Sign in,
@@ -180,15 +176,20 @@ remain outside production data and cannot substitute for the live ownership test
    links introduced in 3dff8641. Keep real post IDs, private authorization and separate
    narration. Never construct catalogue filenames or label every real photo an AI
    concept. Optional share notes stay out of URLs.
-3. **Social feed and post presentation:** people, media, narration and conversation
-   dominate; article and offering detail remain secondary. Preserve working comments,
-   reporting and member offering indicators. Use real public narration/transcripts.
-   Keep “Latest” truthful until following/personalized modes have server contracts;
-   do not make a decorative control pretend to filter or populate fake conversations.
-4. **Creation/library continuity:** keep mandatory separate narration, collection,
-   domain, fine locality, private context and per-use privacy consent. Use inclusive
-   copy and optional credit distinct from posting identity. Preserve drafts, ownership,
-   upload failure recovery and reuse by asset ID.
+3. **Social feed and post presentation, retained:** preserve a23c5ae1's person,
+   media, narration, report and conversation order, with article/offering detail
+   secondary. Preserve real comments, public transcripts and member offering indicators.
+   Keep Latest posts until following/personalized modes have server contracts.
+4. **Existing creation/library journey:** retain own-account media loading, upload
+   progress/stop/retry, reuse by asset ID, separate narration and per-use privacy consent,
+   collection, domain, fine locality, private context and rights confirmation.
+   Correct the footer in apps/web/src/features/connected/Studio.tsx: publication
+   also requires human editorial review after media processing. Suggested copy:
+   “Your post becomes public after our team reviews and approves it.”
+   Validate the changed submission/review states against the real contracts.
+   Completed uploads, created collections and submitted posts persist; unsent form
+   values do not survive a full reload. Preserve that honest distinction and do not
+   import a prototype autosave promise. Optional creator credit needs a real contract.
 5. **Later capability slices:** add real profile metadata, collections/discovery,
    following, account contexts and commerce only with their server and operational
    acceptance. Prototype behavior is not evidence these capabilities already exist.

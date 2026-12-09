@@ -1,9 +1,10 @@
 # Matlao: unblock the existing account's genuine email verification
 
-Prepared 9 December 2026 after the reported rejected staging callback. This is an
-operator handoff, not a claim that an email was sent or a user was verified by this
-documentation change. Preserve the accepted tunnel, Access policy, active client,
-current images, database and authentication key.
+Updated 9 December 2026 after Cursor reported the targeted Verify Email message
+sent with a 12-hour expiry. Mailbox completion and fresh Matlao admission remain
+pending. These are operator-reported events; this documentation update did not
+send a message or verify an identity. Preserve the accepted tunnel, Access policy,
+active client, current images, database and authentication key.
 
 ## What the latest result establishes
 
@@ -47,24 +48,25 @@ to administer IAM users. Never give the public Matlao client that authority.
 
 ## Targeted procedure for this existing identity
 
-### Current handoff: administrator sign-in pending
+### Current handoff: message sent; mailbox completion pending
 
-The operator's later report records private-console HTTP 200 at 19:30 UTC on
-9 December 2026. A dedicated Cursor-controlled Chrome window is at the master-realm
-IAM administrator sign-in. There is no administrator session; the exact-user check
-and verification action remain NOT RUN. No message has been sent.
+Cursor reports that the owner completed the private IAM administrator sign-in and
+selected accesslobby-first-party before opening the exact existing member. The
+enabled user matched the protected record and remained unverified. Only Verify
+Email was selected, with a 12-hour expiry, and the console reported “Email sent
+to user.” No password reset, manual verified flag or shared-realm policy change
+was made.
 
-The owner signs in there with the existing IAM administrator identity. Once
-authenticated, confirm authority and select accesslobby-first-party as the realm
-being managed before opening its Users list. Master is the operator's authentication
-realm here, not the member's realm. Do not create another member in master or infer
-that the ordinary member, Cloudflare tester or application reviewer can administer IAM.
+**Continue at step 3 below.** Administrator access, exact-user inspection and the
+targeted send are complete. Do not repeat those actions because an earlier handoff
+said they were missing. The sent status does not establish delivery, completion,
+a newly verified claim, application admission or a local account/session.
+Keep the action link in its mailbox. The precise issue time was not supplied here,
+so do not infer an expiry timestamp from the time of a progress report.
 
-If the owner does not know those administrator credentials, use the established
-protected credential/recovery arrangement. Do not guess a default login, read secrets
-into chat, replace the IAM database or perform an unreviewed administrator reset.
-Record an unavailable operator credential as the precise blocker while continuing
-independent frontend work.
+Steps 1–2 remain the operating procedure only if a fresh action is actually needed
+because delivery fails or the current action expires. Use the same authorized
+per-user route; do not change shared policy or manually mark the member verified.
 
 ### 1. Inspect the exact account and established mail route
 
@@ -154,9 +156,10 @@ Do not replace signature/issuer/audience/session checks with decoded claims.
 - Operator-assisted verification can qualify a supervised cohort. Unassisted
   new registration, verification initiation/resend, expiry and return to Matlao
   remain a separate AccessLobby acceptance gap before open self-service signup.
-- The v10 shell at 06d3821 is implemented and included in successful CI at 538dedc,
-  but not deployed. Continue the media/feed slice independently. A web cutover is
-  a separately coordinated release; the email claim is not changed by that image.
+- The shell, media and social presentation slices are implemented through a23c5ae1,
+  with exact-commit CI run 48428997653 successful, but are not deployed. Continue
+  the existing creation/library journey's submission and human-review presentation
+  independently. A web cutover is a coordinated release; it cannot verify an email.
 - Begin populated recovery after qualifying records exist. Preserve the empty
   dump as historical evidence and never restore it over those records.
 
@@ -172,8 +175,9 @@ Update [the setup record](STAGING-SETUP-RECORD-2026-12-09.md) and
 [the staging continuation](STAGING-NEXT-STEPS.md). Correct source references:
 
 - Shell commit: 06d3821e7ef9e94c670483bba24d3207f937f6b2.
-- Subsequent evidence commit / CI head: 538dedc001b0b91cf0856e081952856a99084c5a.
-- CI run 48382404831: verify and both containers passed; publish skipped.
+- Media commit: 3dff8641a62d9d7aca40483ed0fcf151449a677d.
+- Social presentation commit / current verified CI head: a23c5ae1adccd20d19ab053ac176f56c0e1c5179.
+- CI run 48428997653: verify and both containers passed; publish skipped.
 - Reported running sources remain web b9b44bf and API/worker bddf1a9.
 
 ## Primary evidence

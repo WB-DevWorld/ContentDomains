@@ -14,9 +14,10 @@ a prototype as latest also does not approve every illustrated commercial rule.
 
 The latest supplied Cursor report records an Access-protected staging Tunnel,
 direct-origin denial and successful B2 object probes. The member callback reached
-Matlao and was refused for email_verified=false. Its targeted verification awaits
-administrator sign-in in the restored private IAM console. Those are operator-reported
-results, not browser/provider checks repeated by this source review. Follow
+Matlao and was refused for email_verified=false. The owner subsequently signed in
+to the private IAM console, and the exact member's Verify Email message was sent
+with a 12-hour expiry. Mailbox completion and a fresh Matlao session remain pending.
+Those are operator-reported results, not browser/provider checks repeated here. Follow
 [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md) and the
 [setup record](STAGING-SETUP-RECORD-2026-12-09.md) for current operational evidence.
 Do not restart completed provisioning or make a frontend port a dependency of login.
@@ -69,9 +70,13 @@ The connected shell restored the shared v7 mark and v10 warm tokens at
 remains, but its relevant controls use the warm tokens. Sign in, Profile and Create
 retain real routes. CI run 48382404831 passed on descendant 538dedc; Cursor reported
 responsive browser checks. This first slice is implemented but not deployed.
-The media navigation slice is now committed at 3dff8641a62d9d7aca40483ed0fcf151449a677d
+The media navigation slice is committed at 3dff8641a62d9d7aca40483ed0fcf151449a677d
 with successful exact-commit CI run 48424822399 and operator-reported local browser
-checks. Neither slice has been deployed. Continue with social feed/post composition.
+checks. Social presentation is committed at a23c5ae1adccd20d19ab053ac176f56c0e1c5179;
+exact-commit CI run 48428997653 passed. Cursor reports a focused local browser check
+of the new post order and failed-media copy. None of these slices is deployed.
+Continue with truthful submission/review presentation in the existing connected
+creation/library journey; do not rebuild its already connected media controls.
 
 ### Social behavior reflected in the source
 
@@ -185,10 +190,21 @@ and automated enrichment remain separate acceptance slices.
 | --- | --- | --- |
 | 1, implemented | Restore v7 mark and v10 tokens; adapt shell/styles | 06d3821 included in successful CI at 538dedc; real routes preserved; not deployed |
 | 2, implemented | Shared media-array renderer and public narration | 3dff8641; exact-commit CI passed; local guest browser checks reported; live media/ownership acceptance pending |
-| 3 | Social feed/detail composition and composer copy | Inclusive publishing, consistent member cards, optional credit only with a real contract |
-| 4 | Authorized profiles, metadata and sharing | Genuine identity/provenance, stable post/photo links, neutral missing-data fallbacks |
-| 5 | Complete discovery/social contracts and views | Durable accounts, real counts, visibility, blocking and pagination across devices |
-| 6 | Additional organization/commercial capabilities | Server entitlement, consent, money and operational acceptance for each enabled behavior |
+| 3, implemented | Social feed/detail composition and truthful failed-media copy | a23c5ae1; exact-commit CI passed; targeted local browser check reported; not deployed |
+| 4 | Existing creation/library journey: submission and human-review presentation | Preserve current owned upload/reuse, narration, locality and collection contracts; explain pending editorial review; verify changed states and actual draft recovery |
+| 5 | Authorized profiles, metadata and additional sharing needs | Genuine identity/provenance and neutral missing-data fallbacks; retain the completed post/photo links |
+| 6 | Complete discovery/social contracts and views | Durable accounts, real counts, visibility, blocking and pagination across devices |
+| 7 | Additional organization/commercial capabilities | Server entitlement, consent, money and operational acceptance for each enabled behavior |
+
+The existing connected Studio footer says that a post appears publicly after media
+and narration checks. Correct that sentence to include human editorial approval;
+the worker actually moves validated submissions to needs_review. Keep the existing
+owned-media uploader/retry and composer controls. Completed uploads, created
+collections and submitted posts persist, but unsent form values and upload
+reservations are held in component memory and do not survive a full reload.
+Do not claim draft autosave, persistent resumable upload or cross-reload submission
+idempotency. Existing tests cover processing/review/publication semantics; exercise
+the changed presentation without repeating the completed gallery checks.
 
 One integration owner manages shared contracts/migrations. Use complete bounded
 changes with meaningful ownership, privacy, navigation and recovery checks. Keep

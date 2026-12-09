@@ -11,7 +11,7 @@ The date identifies this record; no additional live observation time is asserted
 - Frontend exclusion applied only to the earlier task. Bounded v10 integration may proceed
   in parallel under [PROTOTYPE-V10-INTEGRATION.md](PROTOTYPE-V10-INTEGRATION.md).
 - This record itself makes no application, production or live configuration changes.
-- **Repository verified:** source/CI facts checked through GitHub and the local checkout.
+- **Repository verified:** latest source/CI facts checked through GitHub; no live server/browser recheck is implied.
 - **Operator reported:** server, provider-console and browser observations supplied by Cursor.
 - **Pending:** not yet accepted through the deployed environment; configuration presence is insufficient.
 - Record actual UTC observation times and evidence references when Cursor completes each check.
@@ -21,10 +21,10 @@ The date identifies this record; no additional live observation time is asserted
 | Repository | `WB-DevWorld/ContentDomains` | Repository verified |
 | Branch | `feat/production-foundation` | Repository verified |
 | PR | [#1](https://github.com/WB-DevWorld/ContentDomains/pull/1) | Repository verified |
-| Verified input commit, before this update | `3dff8641a62d9d7aca40483ed0fcf151449a677d` | Repository verified; committed connected-media slice |
-| CI | [48424822399](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48424822399) | Runs on exact commit `3dff8641`; verify and both container jobs succeeded; publish skipped |
+| Verified input commit, before this update | `a23c5ae1adccd20d19ab053ac176f56c0e1c5179` | Repository verified; committed social-presentation slice |
+| CI | [48428997653](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48428997653) | Runs on exact commit `a23c5ae1`; verify and both container jobs succeeded; publish skipped |
 | Connected shell slice | `06d3821e7ef9e94c670483bba24d3207f937f6b2` | Included in that CI head; v7 mark/v10 colours; not deployed |
-| Documentation baseline for this update | `3dff8641a62d9d7aca40483ed0fcf151449a677d` | Verified through GitHub; not a deployed artifact |
+| Documentation baseline for this update | `a23c5ae1adccd20d19ab053ac176f56c0e1c5179` | Verified through GitHub; not a deployed artifact |
 | Staging SSH | `ssh -i ~/.ssh/hetzner-FLAIROC root@49.12.212.170` | Owner correction, 9 December 2026; connection not re-tested for this documentation update |
 | Production SSH | `ssh -i ~/.ssh/prod-hetzner-server root@49.13.152.39` | Owner correction, 9 December 2026; no qualified Matlao deployment reported |
 | Staging hostname | `staging.matlao.com` | Intended application origin |
@@ -37,8 +37,8 @@ Do not substitute the repository head for either deployed component's source rev
 ### Committed media slice and local browser evidence
 
 The media slice is committed at 3dff8641a62d9d7aca40483ed0fcf151449a677d on PR #1.
-The exact source and successful CI run above were independently checked through
-GitHub. Browser observations below are operator-reported and were not repeated by
+The exact source and its successful CI run 48424822399 were independently checked
+through GitHub. Browser observations below are operator-reported and were not repeated by
 this documentation update. No new web image has been deployed.
 
 The feed renders the first visual item; the post gallery selects among image and
@@ -56,7 +56,7 @@ media. Other methods returned 405. Nothing was written to the staging database.
 The operator reports that the temporary fixture service has been stopped.
 
 The first gallery image was the first visual item. Photo 2 showed the second image.
-Video 3 played through its controls. Photo 4 showed the unavailable-file state.
+Video 3 played through its controls. Photo 4 showed the preparation placeholder.
 Conflicting and out-of-range queries returned to Photo 1. Back and Forward restored
 Photo 2 and then Photo 1. Tab and Enter selected Video 3. The public transcript
 opened beside its own player, and the private-narration post had no player.
@@ -65,10 +65,25 @@ row wrapped and each target was at least 44px. Sign in stayed visible. This is
 local presentation evidence only. Staging web remains `b9b44bf`. No live upload,
 ownership, or publication check was run.
 
-A later local connected check, after 23:15 UTC the same day, covered only the
-social follow-up. A failed item now says “This file is unavailable.” The public
-narration and conversation stay ahead of the article. The feed still says Latest
-posts and links to the real conversation. Staging images were not replaced.
+### Committed social presentation and targeted local evidence
+
+Social presentation is committed at a23c5ae1adccd20d19ab053ac176f56c0e1c5179. The
+exact source and CI run 48428997653 were independently checked through GitHub.
+Verify and both container jobs succeeded; publish skipped. No material regression
+was found in the bounded source review; this is not independent browser acceptance.
+
+Cursor reports a local connected check after 23:15 UTC the same day, covering only
+the social follow-up. A known failed item now says “This file is unavailable.”;
+pending/processing files still say “This file is being prepared.” The person,
+media, public narration, report and conversation precede the article and offering
+detail. The feed still says Latest posts. Its conversation link opens the real
+post page; it does not jump to a dedicated comment fragment.
+
+Private narration/context ownership guards remain unchanged. The fallback copy
+handles known failure or missing/rejected sources; a later HTTP/decode failure on
+an otherwise valid ready URL is not covered by this change. Cursor's reported
+local browser check confirms the changed order/copy, not live storage, ownership
+or publication. Staging images were not replaced.
 
 ### SSH access correction — 9 December 2026
 
@@ -175,24 +190,12 @@ Matlao's verified-email check were not changed. The account console offered no
 verification action. The mailbox identity stays in the protected operator record.
 Do not repeat application request, DNS proof, review or private activation.
 
-At 19:30 UTC on 9 December 2026, Cursor reports that the private console answered
-HTTP 200 through its loopback proxy. A dedicated Chrome window is at the master-realm
-IAM administrator sign-in. There is no authenticated administrator session yet.
-Exact-user inspection and Verify Email have not run; no verification message was
-sent. This is a separate operator sign-in from the member and Cloudflare sessions.
-
-A later operator update reports that this private-console SSH forward reset after
-about three hours and was restored. No exact restoration time was supplied. The
-console again shows Sign in to Keycloak for master / security-admin-console, still
-without an administrator session. Reload the dedicated Cursor Chrome window if it
-retains the connection error. This report does not establish a staging application
-outage or a new deployment. Verification has not been requested or completed.
-
-After the owner authenticates using the existing authorized IAM administrator
-account, confirm management access to accesslobby-first-party and select that realm
-before selecting the member. Do not search for or create that member in master.
-If the admin identity lacks the needed realm permission, use the existing authorized
-operator route rather than changing roles or the shared realm to force access.
+Earlier operator history: the private console answered HTTP 200 through its
+loopback proxy at 19:30 UTC on 9 December 2026. Administrator sign-in was then
+pending. The private-console SSH forward later reset after about three hours and
+was restored; no exact restoration time was supplied. This forward is separate
+from the working Matlao tunnel and did not establish an application outage or
+deployment. The subsequent administrator sign-in and send are recorded below.
 
 By 23:15 UTC on 9 December 2026 the owner completed the master-realm administrator
 sign-in in the dedicated proxied window. The managed realm was then switched to
@@ -201,8 +204,12 @@ agreed with the protected operator record: enabled, and `email_verified` still f
 Only Verify Email was selected in the credential action. Its expiry was 12 hours.
 The console reported “Email sent to user.” The password credential was not reset,
 the shared realm policy was not changed, and the verified-email control was left
-off. Mailbox completion and a fresh Matlao login have not happened. The verification
-message stays in the intended mailbox; its link is not recorded here.
+off. Mailbox completion and a fresh Matlao login have not been reported. The verification
+message stays in the intended mailbox; its link is not recorded here. This is the
+current identity handoff: complete that message, then begin a new Matlao login.
+The administrator sign-in and send are complete; do not repeat them because older
+instructions request it. An actual delivery failure or expiry may require a new
+authorized per-user message. No precise issue/expiry timestamp is inferred here.
 
 Source review clarifies the boundary: AccessLobbyClient.validateTokens checks
 email_verified before AuthService calls resolveAndAdmit. A false claim is refused
@@ -211,11 +218,13 @@ not establish that downstream application admission ran or passed. Preserve the
 negative result; successful admission remains pending.
 
 Follow [ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md) for the
-existing protected per-user verification path, real mailbox completion and a fresh
-Matlao transaction. AccessLobby's historical targeted sends are useful precedent,
-not a current delivery claim. No message was sent by this documentation change.
+operating procedure, starting at real mailbox completion and a fresh Matlao
+transaction. The operator-reported send is not proof of delivery, completion or
+a new verified claim. No message was sent by this documentation change.
 
 - [x] Unverified identity refused without a local account or session, operator reported.
+- [x] Authorized exact-user check and Verify Email send, 12-hour expiry, operator reported.
+- [ ] Genuine mailbox action completed; fresh signed verified-email claim accepted.
 - [ ] Existing verified user: real callback, peer receipt, admission and local Free account.
 - [ ] New user: actual signup and inbox verification, including an existing unverified identity.
 - [ ] Separate users: distinct account ownership, no cross-account access or staff escalation.
