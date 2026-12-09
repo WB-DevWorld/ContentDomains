@@ -1,0 +1,136 @@
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import RichText from "@/features/studio/RichText";
+import { api, ApiError, errorText } from "./api";
+import type { Collection, MediaItem, Page, Place, Post } from "./contracts";
+import { UploadPanel, mediaStatus } from "./Library";
+import { isUsableUpload, postPath } from "./mode";
+import { useResource } from "./resource";
+import { AccountRequired, useSession } from "./session";
+import { Loading, Problem } from "./Shell";
+
+const countryCodes = "AF AL DZ AS AD AO AI AQ AG AR AM AW AU AT AZ BS BH BD BB BY BE BZ BJ BM BT BO BQ BA BW BV BR IO BN BG BF BI CV KH CM CA KY CF TD CL CN CX CC CO KM CG CD CK CR CI HR CU CW CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FK FO FJ FI FR GF PF TF GA GM GE DE GH GI GR GL GD GP GU GT GG GN GW GY HT HM VA HN HK HU IS IN ID IR IQ IE IM IL IT JM JP JE JO KZ KE KI KP KR KW KG LA LV LB LS LR LY LI LT LU MO MG MW MY MV ML MT MH MQ MR MU YT MX FM MD MC MN ME MS MA MZ MM NA NR NP NL NC NZ NI NE NG NU NF MK MP NO OM PK PW PS PA PG PY PE PH PN PL PT PR QA RE RO RU RW BL SH KN LC MF PM VC WS SM ST SA SN RS SC SL SG SX SK SI SB SO ZA GS SS ES LK SD SR SJ SE CH SY TW TJ TZ TH TL TG TK TO TT TN TR TM TC TV UG UA AE GB US UM UY UZ VU VE VN VG VI WF EH YE ZM ZW".split(" ");
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+const countries = countryCodes.map(code => ({ code, name: regionNames.of(code) || code })).sort((a, b) => a.name.localeCompare(b.name));
+
+export default function ConnectedStudio() { return <AccountRequired><StudioContent /></AccountRequired>; }
+
+function StudioContent() {
+  const { session } = useSession();
+  const account = session!.account;
+  const router = useRouter();
+  const library = useResource<Page<MediaItem>>("/api/media", account.id);
+  const collections = useResource<Page<Collection>>("/api/collections", account.id);
+  const [mediaIds, setMediaIds] = useState<string[]>([]);
+  const [narrationId, setNarrationId] = useState("");
+  const [collectionId, setCollectionId] = useState("");
+  const [collectionName, setCollectionName] = useState("");
+  const [newCollection, setNewCollection] = useState<Collection | null>(null);
+  const [collectionBusy, setCollectionBusy] = useState(false);
+  const [collectionError, setCollectionError] = useState("");
+  const [caption, setCaption] = useState("");
+  const [privateContext, setPrivateContext] = useState("");
+  const [visibility, setVisibility] = useState<"public" | "private">("public");
+  const [reuseConfirmationNeeded, setReuseConfirmationNeeded] = useState(false);
+  const [allowPublicReuse, setAllowPublicReuse] = useState(false);
+  const [place, setPlace] = useState<Place | null>(null);
+  const [rights, setRights] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const request = useRef<{ payload: string; id: string } | null>(null);
+  const minimum = account.plan === "Ultra" ? 30 : 60;
+  useEffect(() => { setReuseConfirmationNeeded(false); setAllowPublicReuse(false); }, [narrationId, visibility]);
+  const privateAllowed = ["Pro", "Max", "Ultra"].includes(account.plan);
+  const available = (library.data?.items ?? []).filter(item => isUsableUpload(item.status));
+  const visuals = available.filter(item => item.kind !== "audio");
+  const narration = available.find(item => item.id === narrationId && item.kind === "audio");
+  const knownTooShort = typeof narration?.durationSeconds === "number" && narration.durationSeconds < minimum;
+  const options = [...(collections.data?.items ?? [])];
+  if (newCollection && !options.some(item => item.id === newCollection.id)) options.push(newCollection);
+
+  async function addCollection() {
+    if (!collectionName.trim() || collectionBusy) return;
+    setCollectionBusy(true); setCollectionError("");
+    try {
+      const result = await api<{ collection: Collection }>("/api/collections", { method: "POST", csrfToken: session!.csrfToken, body: { name: collectionName.trim() } });
+      setNewCollection(result.collection); setCollectionId(result.collection.id); setCollectionName(""); collections.reload();
+    } catch (error) { setCollectionError(errorText(error)); }
+    finally { setCollectionBusy(false); }
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !session!.capabilities.publishing) return;
+    if (!mediaIds.length || !narration || knownTooShort || !collectionId || !place || !rights) {
+      setIssue("Choose your media, a qualifying spoken explanation, a collection and an approved town or area, then confirm permission."); return;
+    }
+    if (reuseConfirmationNeeded && visibility === "public" && !allowPublicReuse) { setIssue("Confirm that you want this recording to become public, or choose a different recording."); return; }
+    const body = { collectionId, domainId: "hair", placeId: place.id, mediaIds, narrationId, narrationVisibility: visibility, caption: caption.trim(), privateContext: privateContext.trim(), rightsConfirmed: true, allowPublicNarrationReuse: visibility === "public" && allowPublicReuse };
+    const encoded = JSON.stringify(body);
+    if (request.current?.payload !== encoded) request.current = { payload: encoded, id: crypto.randomUUID() };
+    setBusy(true); setIssue("");
+    try {
+      const result = await api<{ post: Post }>("/api/posts", { method: "POST", csrfToken: session!.csrfToken, body: { ...body, clientRequestId: request.current.id } });
+      router.push(postPath(result.post.id));
+    } catch (error) { if (error instanceof ApiError && error.code === "public_narration_reuse_confirmation_required") setReuseConfirmationNeeded(true); setIssue(errorText(error)); setBusy(false); }
+  }
+
+  return <div className="ct-page ct-composer"><header className="ct-heading"><div><span className="ct-eyebrow">Share something that inspires you</span><h1>There’s more to the look.</h1><p>Add your media, tell the story and place it in the world.</p></div></header>
+    {!session!.capabilities.publishing && <p className="ct-info">Posting is temporarily unavailable. You can still visit your library.</p>}
+    <form onSubmit={event => void submit(event)}><fieldset className="ct-form-fields" disabled={busy || !session!.capabilities.publishing}>
+      <section className="ct-form-section"><div className="ct-step-heading"><span>01</span><div><h2>Start with the visual</h2><p>Choose photos or clips from your library.</p></div></div>
+        {session!.capabilities.media && <UploadPanel onUploaded={library.reload} />}
+        {library.loading && !library.data ? <Loading text="Opening your media…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : <>
+          <div className="ct-select-heading"><span>Your photos & clips</span><button type="button" className="ct-text-button" onClick={library.reload}>Refresh library</button></div>
+          {!visuals.length ? <p className="ct-muted">Upload a photo or video above. Files appear here after their upload is confirmed.</p> : <div className="ct-asset-choices">{visuals.map(item => <label className={"ct-asset-choice" + (mediaIds.includes(item.id) ? " selected" : "")} key={item.id}><input type="checkbox" checked={mediaIds.includes(item.id)} onChange={event => setMediaIds(ids => event.target.checked ? [...ids, item.id] : ids.filter(id => id !== item.id))} /><span><strong>{item.fileName || "Your " + item.kind}</strong><small>{mediaStatus(item.status)}</small></span></label>)}</div>}
+        </>}
+      </section>
+      <section className="ct-form-section"><div className="ct-step-heading"><span>02</span><div><h2>Tell the story</h2><p>Add a separate spoken explanation of at least {minimum} seconds.</p></div></div>
+        <label className="ct-field">Spoken explanation<select value={narrationId} onChange={event => setNarrationId(event.target.value)} required><option value="">Choose an audio recording</option>{available.filter(item => item.kind === "audio").map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
+        {knownTooShort && <p className="ct-error-text" role="alert">This recording is shorter than {minimum} seconds. Choose a longer explanation.</p>}
+        <p className="ct-field-note">Public audio appears with an equivalent transcript. Your recording will be checked before the post becomes public.</p>
+        {privateAllowed && <label className="ct-check"><input type="checkbox" checked={visibility === "private"} onChange={event => setVisibility(event.target.checked ? "private" : "public")} /><span>Keep playback private<small>The recording can still inform the article on your post.</small></span></label>}
+        {reuseConfirmationNeeded && visibility === "public" && <div className="ct-info"><strong>This recording was previously kept private.</strong><p>Publishing it here will make the same recording publicly playable. The earlier post can still be marked private, but this recording’s contents will be public through the new post. You can choose a different recording{privateAllowed ? " or keep playback private" : ""}.</p><label className="ct-check"><input type="checkbox" checked={allowPublicReuse} onChange={event => setAllowPublicReuse(event.target.checked)} /><span>I understand and want to publish this recording publicly.</span></label></div>}
+        <label className="ct-field">Caption <span className="ct-optional">Optional</span><textarea rows={3} maxLength={5000} value={caption} onChange={event => setCaption(event.target.value)} placeholder="What would you like people to notice?" /></label>
+        <details className="ct-context"><summary>Add more context <span>Optional · private</span></summary><p>Share details that will help explain this post. These notes are not displayed publicly.</p><RichText label="More context" value={privateContext} onChange={setPrivateContext} /></details>
+      </section>
+      <section className="ct-form-section"><div className="ct-step-heading"><span>03</span><div><h2>Give it a place</h2><p>Keep related posts together and select the town, neighbourhood or area associated with this post.</p></div></div>
+        <label className="ct-field">Collection<select required value={collectionId} onChange={event => setCollectionId(event.target.value)}><option value="">Choose a collection</option>{options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        {collections.error && <Problem message={collections.error} retry={collections.reload} />}
+        <details className="ct-context"><summary>Create a collection</summary><div className="ct-inline-form"><label className="ct-field">Collection name<input value={collectionName} onChange={event => setCollectionName(event.target.value)} maxLength={80} /></label><button className="ct-button ct-button-soft" type="button" disabled={collectionBusy || !collectionName.trim()} onClick={() => void addCollection()}>{collectionBusy ? "Creating…" : "Add collection"}</button></div>{collectionError && <p className="ct-error-text" role="alert">{collectionError}</p>}</details>
+        <PlacePicker value={place} onChange={setPlace} />
+      </section>
+      <section className="ct-form-section ct-submit-section"><label className="ct-check"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} required /><span>I have permission to share this media and recording, including permission from people who appear in them.</span></label><p className="ct-field-note">Uploaded files stay in your library. The details in this form are saved when you submit your post.</p>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || !mediaIds.length || !narrationId || !collectionId || !place || !rights || knownTooShort}>{busy ? "Submitting your post…" : "Submit post"}</button><Link className="ct-text-link" href="/library/">Open your library</Link></div><p className="ct-field-note">Your post will appear publicly after its media and narration checks are complete.</p></section>
+    </fieldset></form>
+  </div>;
+}
+
+export function PlacePicker({ value, onChange }: { value: Place | null; onChange(value: Place | null): void }) {
+  const { session } = useSession();
+  const [country, setCountry] = useState("GH");
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
+  const [requestedName, setRequestedName] = useState("");
+  const [parentName, setParentName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const [issue, setIssue] = useState("");
+  useEffect(() => { const timer = setTimeout(() => setSearch(query.trim()), 250); return () => clearTimeout(timer); }, [query]);
+  const places = useResource<Page<Place>>(search.length >= 2 && !value ? "/api/places?q=" + encodeURIComponent(search) + "&countryCode=" + country : null);
+  async function requestPlace() {
+    if (busy || !requestedName.trim() || !parentName.trim()) return;
+    setBusy(true); setIssue(""); setNote("");
+    try {
+      await api("/api/place-requests", { method: "POST", csrfToken: session!.csrfToken, body: { name: requestedName.trim(), parentName: parentName.trim(), countryCode: country } });
+      setNote("Your place was sent for review. It can be selected here once approved. Your post has not been published.");
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  return <div className="ct-place-picker"><label className="ct-field">Country<select value={country} onChange={event => { setCountry(event.target.value); onChange(null); setNote(""); }}>{countries.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
+    <label className="ct-field">Town, neighbourhood or area<input type="search" value={query} placeholder="Search for a specific place" onChange={event => { setQuery(event.target.value); setRequestedName(event.target.value); onChange(null); }} /></label>
+    {value ? <div className="ct-selected-place"><strong>{value.name}</strong><span>{[value.parentName, regionNames.of(value.countryCode)].filter(Boolean).join(" · ")}</span><button type="button" className="ct-text-button" onClick={() => onChange(null)}>Change</button></div> : places.loading ? <Loading text="Finding places…" /> : places.error ? <Problem message={places.error} retry={places.reload} /> : places.data?.items.length ? <ul className="ct-place-results" aria-label="Matching places">{places.data.items.map(place => <li key={place.id}><button type="button" onClick={() => { onChange(place); setQuery(place.name); }}><strong>{place.name}</strong><span>{[place.parentName, place.regionName].filter(Boolean).join(" · ")}</span></button></li>)}</ul> : search.length >= 2 && <p className="ct-muted">No approved places matched that search.</p>}
+    <details className="ct-context"><summary>Can’t find your place?</summary><p>Ask us to add a town, neighbourhood or area. A country, region or large city alone is not specific enough.</p><label className="ct-field">Place name<input value={requestedName} maxLength={100} onChange={event => setRequestedName(event.target.value)} /></label><label className="ct-field">Nearby city, district or region<input value={parentName} maxLength={100} onChange={event => setParentName(event.target.value)} /></label><button type="button" className="ct-button ct-button-soft" disabled={busy || !requestedName.trim() || !parentName.trim()} onClick={() => void requestPlace()}>{busy ? "Sending request…" : "Request place addition"}</button>{note && <p className="ct-info" role="status">{note}</p>}{issue && <p className="ct-error-text" role="alert">{issue}</p>}</details>
+  </div>;
+}

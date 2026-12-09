@@ -1,0 +1,130 @@
+# Launch status — 9 December 2026
+
+## Decision
+
+The repository is a connected production foundation under integration.
+**No live production login, deployed server, live B2 transaction, production
+backup/restore or public-user acceptance is claimed.** Cursor has the approved
+server access and existing AccessLobby client configuration; Backblaze still
+requires provisioning.
+
+The goal is a controlled release by 11 December 2026, Africa/Accra. A real login
+release and the complete commercial/social Matlao specification are different
+acceptance milestones. Do not label a landing page or working callback the
+completed product.
+
+## Source baseline
+
+The supplied project plans, exported chats, commercial design, transcript,
+release reviews, ecosystem audit and both frontend archives were reviewed.
+Duplicate Markdown/JSON exports were treated as the same underlying discussion.
+The user's latest explicit corrections take precedence over older proposals.
+
+The implementation starts from Matlao-Next-PWA-v4.zip:
+SHA256 e72fef6182d742afec09f3cade2178ea46342f43038494de775041ff99743003.
+The unchanged archive passed its 61 tests, production/static build, TypeScript
+and 42-entry-point export verification. That established prototype quality,
+not authentication, durable storage, real billing or live publication.
+
+Original preview behaviour remains explicitly separated from connected mode.
+The supplied seed planner is a planner; it is not 60 real production logins or
+720 approved posts. No production accounts, passwords or synthetic portfolios
+were silently created.
+
+## Implemented integration candidate
+
+- Next.js connected server mode preserving the supplied visual design.
+- AccessLobby-only personal account signup/login callback, verified identity,
+  encrypted provider capabilities, secure session cookie, CSRF and admission.
+- Current database-backed Free default, account ownership and identity-level
+  staff review role. No browser tier/admin selection in connected mode.
+- PostgreSQL migrations, transactional durable jobs, independent worker.
+- Separate database bootstrap, migration and runtime credentials, read-only
+  staff grants/migration history and append-only runtime audit access.
+- Account media library, upload reservation/completion, reuse by asset ID,
+  immutable original custody, actual media decoding and safe renditions.
+- Private/public projection and explicit private-audio public-reuse consent.
+- Required collection/fine locality, country selector, pending place requests.
+- Human editorial review with source access auditing, current entitlement/media
+  rechecks, version control, grounded article attestation and owner notification.
+- Public/owner post reads, three-level comments, reports and contact blocks.
+- Illustrated member offerings, own-post attachment, current-plan geography
+  policy and restricted third-party requests.
+- Persistent participant-only enquiries and replies.
+- Container definitions, CI tests/builds, immutable-image packaging on accepted
+  main revisions, environment checker and backup/restore/host-check scripts.
+
+Read the current validation record for exact tests and limits. A list of
+implemented functions is not evidence of successful deployment.
+
+## Blocking gates before public login
+
+1. Staging and production host/Dokploy assignment verified by SSH; isolated
+   projects, DNS and HTTPS routing to the intended web service.
+2. Exact existing AccessLobby client/issuer/API/callback configuration mapped
+   separately in each environment, with public-user admission as approved.
+3. Actual new signup, verified-email completion, existing-person login, denial,
+   revocation and logout through the deployed proxy. Session durability after
+   API restart and isolation between independent users.
+4. Protected credentials, initial staff assignment and a real support operator.
+5. Recorded deployment revision and rollback path, off-host backup and successful
+   disposable restore drill.
+
+## Additional gates before opening publishing
+
+- Private B2 buckets, restricted keys, exact-origin browser CORS and successful
+  real upload/completion/worker/rendition from the staged app.
+- Reviewed fine-locality catalogue; requests can be reviewed, but an empty place
+  table is not launch-ready publishing.
+- One real post from a user's device through validated media and human review
+  to a stable public URL readable on another device.
+- Accurate public audio transcript, source-grounded article of at least 300 useful
+  words, private source controls, moderation and publication notifications.
+- Ownership/plan/geography/contact checks demonstrated with separate identities.
+- A participant enquiry and reply demonstrated through the connected frontend.
+- Production moderation, abuse/rate controls, privacy/terms/support information
+  and recovery ownership confirmed for the actual release.
+
+## Not implemented or not qualified as a production benefit
+
+- Automatic transcription, researched SEO keywords and automatic AI-assisted
+  article publication. Human review is an explicit interim operational path.
+- Owner editing of published articles through a true minimal WYSIWYG editor.
+- Server-rendered public post SEO routes, canonical metadata and production
+  sitemap qualification. The current connected post view is deliberately noindex.
+- Organization account creation/selection/publishing and complete membership UI.
+- Full profile editing/bio entitlement, following/follower gate, saved collections
+  discovery and all ranking/domain/category search behaviours.
+- Self-service media deletion/export, reference-aware garbage collection and
+  complete storage purchase/DonLoft flow.
+- Provider review approval workflow for third-party attachments. Requests remain
+  pending, and default quotas are zero.
+- Paid plans, renewals, arrears/grace/deletion policies, upgrade/downgrade charging,
+  featured circles, paid campaigns and impression/click/enquiry settlement.
+- WooCommerce checkout, multicurrency, pickup/delivery quotes, payment/refund
+  reconciliation, FLAIROC sync and country/category merchandising toggles.
+- The complete 50–100 staff-managed seed account and content programme.
+- PWA offline/private-data cache behaviour. Connected mode does not register the
+  prototype offline worker.
+- Automated deployment to the existing servers. CI/packaging is supplied; the
+  first deployment and monitored promotion wiring remain Cursor host work.
+
+Do not sell these benefits or expose preview simulations as substitutes.
+The initial personal-user cohort must be described according to the behaviours
+that actually passed acceptance.
+
+## Current operational limits
+
+Current signed-in sessions expire within one hour or the shorter provider
+capability lifetime; seamless refresh and coordinated key rotation are future
+work. The upload cap is 64 MiB, narration at most five minutes and post video at
+most one minute. A 1 GiB original-file quota is an operating limit, not an
+approved six-tier storage matrix. Failed/abandoned reservations remain charged
+until verified cleanup; this avoids silently accumulating uncharged objects.
+
+Media dependency waits are bounded. Worker outcomes are fenced by a current
+lease. Database backups and B2 protection need both configuration and a measured
+restore. The application must remain useful if development pauses, with a named
+operator and accepted immutable release rather than a dependency on unfinished
+peer services.
+

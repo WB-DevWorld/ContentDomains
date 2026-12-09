@@ -1,0 +1,227 @@
+import 'reflect-metadata';
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+import { AdminService } from '../dist/admin/admin.service.js';
+import { ContentService } from '../dist/content/content.service.js';
+import { ContentEngagementService } from '../dist/content/content.engagement.js';
+
+const pg = new PGlite();
+function client(connection: any) {
+  return { query: async (statement: string, params: unknown[] = []) => {
+    const result = await connection.query(statement, params);
+    return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length };
+  } };
+}
+const sql = client(pg);
+const database = { ...sql, transaction: (fn: any) => pg.transaction((tx) => fn(client(tx))) };
+const content = new ContentService(database as any);
+const engagement = new ContentEngagementService(database as any, content);
+const admin = new AdminService(database as any);
+const actor = (plan: string, displayName: string) => ({ identityId: randomUUID(), accountId: randomUUID(), plan, displayName });
+const author = actor('Pro', 'Review test publisher');
+const reader = actor('Free', 'Review test reader');
+const moderator = actor('Free', 'Review test moderator');
+const administrator = actor('Free', 'Review test administrator');
+const placeId = randomUUID();
+const broadPlaceId = randomUUID();
+// Text is synthetic solely inside an isolated test database. Production has no
+// automatic text filler, fixtures, staff grant or seeded publication path.
+const article = Array.from({ length: 45 }, (_, index) => `This isolated test paragraph ${index + 1} exercises a reviewed publication record and preserves its source relationship.`).join('\n\n');
+const reviewBody = (extra: Record<string, unknown> = {}) => ({
+  version: 1, transcript: 'A faithful transcript provided by the reviewer for this isolated test recording.',
+  article, factsChecked: true, rightsReviewed: true, transcriptChecked: true, ...extra,
+});
+
+before(async () => {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql']) {
+    await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
+  }
+  for (const account of [author, reader, moderator, administrator]) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [account.accountId, account.displayName, account.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [account.identityId, 'https://review.example.test', account.identityId, account.accountId, account.displayName]);
+    await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [account.identityId, account.accountId]);
+  }
+  // Only the operator/fixture SQL grants roles. No public API grants them.
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator'),($2,'admin')", [moderator.identityId, administrator.identityId]);
+  await sql.query(`INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source)
+    VALUES($1,'Review test neighbourhood','Review test city','GH','neighbourhood',true,'approved','test-fixture'),
+          ($2,'Review test city',NULL,'GH','city',false,'approved','test-fixture')`, [placeId, broadPlaceId]);
+});
+after(async () => { await pg.close(); });
+
+async function readyAsset(kind: string) {
+  const id = randomUUID();
+  await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,derivative_key,content_type,byte_length,duration_seconds,upload_expires_at)
+    VALUES($1,$2,$3,'ready',$4,$5,$6,$7,$8,500,$9,now()+interval '1 hour')`,
+  [id, author.accountId, kind, `fixture-${id}`, `original/${id}`, `upload/${id}`, `review/${id}`, kind === 'audio' ? 'audio/mp4' : 'image/webp', kind === 'audio' ? 61 : null]);
+  return id;
+}
+async function submittedPost(extra: Record<string, unknown> = {}) {
+  const collection = (await content.createCollection(author, { name: `Review fixture ${randomUUID()}` })).collection;
+  const input = {
+    clientRequestId: randomUUID(), collectionId: collection.id, domainId: 'hair', placeId,
+    mediaIds: [await readyAsset('image')], narrationId: await readyAsset('audio'),
+    narrationVisibility: 'public', caption: 'A submitted review fixture.', privateContext: 'PRIVATE OWNER NOTES SENTINEL',
+    rightsConfirmed: true, ...extra,
+  };
+  const { post } = await content.createPost(author, input);
+  await sql.query("UPDATE posts SET status='needs_review' WHERE id=$1", [post.id]);
+  return { post, input };
+}
+
+test('only operator-granted identity roles can read review sources or publish', async () => {
+  const { post } = await submittedPost();
+  await assert.rejects(admin.reviewQueue(author), /operator-assigned/);
+  await assert.rejects(admin.postSource(author, post.id), /operator-assigned/);
+  await assert.rejects(admin.publishReviewedPost({ ...reader, plan: 'Ultra', role: 'admin' } as any, post.id, reviewBody()), /operator-assigned/);
+  assert.equal((await sql.query('SELECT status FROM posts WHERE id=$1', [post.id])).rows[0].status, 'needs_review');
+});
+
+test('staff queue omits private bodies, while authorized detail is audited and uses scoped review-media URLs', async () => {
+  const { post } = await submittedPost({ narrationVisibility: 'private' });
+  await sql.query('UPDATE posts SET narration_transcript=$2 WHERE id=$1', [post.id, 'PRIVATE TRANSCRIPT SENTINEL']);
+  const queue = await admin.reviewQueue(moderator);
+  assert.ok(queue.posts.some((item: any) => item.id === post.id));
+  assert.equal(JSON.stringify(queue.posts).includes('PRIVATE OWNER'), false);
+  assert.equal(JSON.stringify(queue.posts).includes('PRIVATE TRANSCRIPT'), false);
+  const source = (await admin.postSource(moderator, post.id)).post;
+  assert.equal(source.privateContext, 'PRIVATE OWNER NOTES SENTINEL');
+  assert.equal(source.narration?.transcript, 'PRIVATE TRANSCRIPT SENTINEL');
+  assert.match(source.narration?.url ?? '', new RegExp(`reviewPostId=${post.id}`));
+  const audit = await sql.query("SELECT actor_id,metadata FROM audit_events WHERE action='admin.post_source_read' AND resource_id=$1", [post.id]);
+  assert.equal(audit.rows[0].actor_id, moderator.identityId);
+  assert.equal(JSON.stringify(audit.rows[0].metadata).includes('PRIVATE TRANSCRIPT'), false);
+});
+
+test('short, HTML or unattested articles cannot publish and do not create notifications', async () => {
+  const { post } = await submittedPost();
+  for (const invalid of [
+    { article: 'Too little evidence.' }, { article: `<p>${article}</p>` },
+    { factsChecked: false }, { rightsReviewed: false }, { transcriptChecked: false },
+    { transcript: '' }, { version: '1' },
+  ]) await assert.rejects(admin.publishReviewedPost(moderator, post.id, reviewBody(invalid)));
+  const stored = (await sql.query('SELECT status,version,narration_transcript FROM posts WHERE id=$1', [post.id])).rows[0];
+  assert.equal(stored.status, 'needs_review');
+  assert.equal(stored.version, 1);
+  assert.equal(stored.narration_transcript, null);
+  assert.equal((await sql.query('SELECT id FROM notifications WHERE post_id=$1', [post.id])).rows.length, 0);
+});
+
+test('human review publishes a durable post, records provenance, closes stale jobs and notifies only its account', async () => {
+  const { post } = await submittedPost();
+  const oldLease = randomUUID();
+  await sql.query("UPDATE jobs SET status='running',lease_token=$2,locked_until=now()+interval '5 minutes' WHERE payload->>'postId'=$1", [post.id, oldLease]);
+  const result = await admin.publishReviewedPost(moderator, post.id, reviewBody());
+  assert.equal(result.post.status, 'published');
+  assert.equal(result.post.version, 2);
+  assert.equal(result.post.articleOrigin, 'human_reviewed');
+  const publicPost = (await content.getPost(post.id, reader.accountId)).post;
+  assert.equal(publicPost.article, article);
+  assert.equal(publicPost.articleOrigin, 'human_reviewed');
+  assert.equal(publicPost.narration?.transcript, reviewBody().transcript);
+  assert.equal('privateContext' in publicPost, false);
+  const stored = (await sql.query('SELECT article_origin,private_context,reviewed_by FROM posts WHERE id=$1', [post.id])).rows[0];
+  assert.equal(stored.article_origin, 'human_reviewed');
+  assert.equal(stored.private_context, 'PRIVATE OWNER NOTES SENTINEL');
+  assert.equal(stored.reviewed_by, moderator.identityId);
+  const snapshot = (await sql.query('SELECT * FROM post_reviews WHERE post_id=$1', [post.id])).rows[0];
+  assert.ok(snapshot.article_word_count >= 300);
+  assert.equal(snapshot.transcript_checked, true);
+  assert.equal((await admin.notifications(author)).items.some((item: any) => item.id === result.notificationId), true);
+  assert.equal((await admin.notifications(reader)).items.some((item: any) => item.id === result.notificationId), false);
+  const job = (await sql.query("SELECT status,lease_token FROM jobs WHERE payload->>'postId'=$1", [post.id])).rows[0];
+  assert.equal(job.status, 'completed');
+  assert.equal(job.lease_token, null);
+  const staleWrite = await sql.query("UPDATE posts SET status='needs_review' WHERE id=$1 AND version=1", [post.id]);
+  assert.equal(staleWrite.rowCount, 0);
+  const staleJob = await sql.query("UPDATE jobs SET status='blocked' WHERE payload->>'postId'=$1 AND lease_token=$2 AND status='running'", [post.id, oldLease]);
+  assert.equal(staleJob.rowCount, 0);
+});
+
+test('two reviewers using one version can publish only once', async () => {
+  const { post } = await submittedPost();
+  const outcomes = await Promise.allSettled([
+    admin.publishReviewedPost(moderator, post.id, reviewBody()),
+    admin.publishReviewedPost(administrator, post.id, reviewBody()),
+  ]);
+  assert.equal(outcomes.filter((result) => result.status === 'fulfilled').length, 1);
+  assert.equal(outcomes.filter((result) => result.status === 'rejected').length, 1);
+  assert.equal((await sql.query('SELECT id FROM post_reviews WHERE post_id=$1', [post.id])).rows.length, 1);
+  assert.equal((await sql.query("SELECT id FROM notifications WHERE post_id=$1 AND kind='post_published'", [post.id])).rows.length, 1);
+});
+
+test('private narration remains private after reviewed publication', async () => {
+  const { post } = await submittedPost({ narrationVisibility: 'private' });
+  const body = reviewBody({ transcript: 'PRIVATE AUDIO TRANSCRIPT SENTINEL' });
+  await admin.publishReviewedPost(moderator, post.id, body);
+  const publicPost = (await content.getPost(post.id)).post;
+  assert.equal('narration' in publicPost, false);
+  assert.equal(JSON.stringify(publicPost).includes('PRIVATE AUDIO'), false);
+  assert.equal((await content.getPost(post.id, author.accountId)).post.narration?.transcript, body.transcript);
+});
+
+test('review revalidates media readiness, decoded duration, locality, ownership and original permission', async () => {
+  for (const mutation of ['media-not-ready', 'short-audio', 'unknown-duration', 'broad-place', 'foreign-media', 'missing-rights']) {
+    const { post, input } = await submittedPost();
+    if (mutation === 'media-not-ready') await sql.query("UPDATE media_assets SET status='processing' WHERE id=$1", [input.mediaIds[0]]);
+    if (mutation === 'short-audio') await sql.query('UPDATE media_assets SET duration_seconds=59 WHERE id=$1', [input.narrationId]);
+    if (mutation === 'unknown-duration') await sql.query("UPDATE media_assets SET duration_seconds='NaN'::numeric WHERE id=$1", [input.narrationId]);
+    if (mutation === 'broad-place') await sql.query('UPDATE posts SET place_id=$2 WHERE id=$1', [post.id, broadPlaceId]);
+    if (mutation === 'foreign-media') await sql.query('UPDATE media_assets SET account_id=$2 WHERE id=$1', [input.mediaIds[0], reader.accountId]);
+    if (mutation === 'missing-rights') await sql.query('UPDATE posts SET rights_confirmed_by=NULL WHERE id=$1', [post.id]);
+    await assert.rejects(admin.publishReviewedPost(moderator, post.id, reviewBody()), undefined, mutation);
+    assert.equal((await sql.query('SELECT status FROM posts WHERE id=$1', [post.id])).rows[0].status, 'needs_review');
+  }
+});
+
+test('a plan downgrade cannot turn a new private recording public or bypass its privacy entitlement', async () => {
+  const { post } = await submittedPost({ narrationVisibility: 'private' });
+  await sql.query("UPDATE accounts SET plan='Free' WHERE id=$1", [author.accountId]);
+  try {
+    await assert.rejects(admin.publishReviewedPost(moderator, post.id, reviewBody()), /recording remains private/);
+    assert.equal((await sql.query('SELECT narration_visibility,status FROM posts WHERE id=$1', [post.id])).rows[0].narration_visibility, 'private');
+  } finally { await sql.query("UPDATE accounts SET plan='Pro' WHERE id=$1", [author.accountId]); }
+});
+
+test('reviewed fine-place requests become searchable; a known broad city cannot be relabelled a suburb', async () => {
+  const requested = await content.requestPlace(reader, { name: 'A requested test locality', parentName: 'Test parent', countryCode: 'GH' });
+  const body = { confirmedFine: true, kind: 'neighbourhood', evidence: 'The assigned reviewer checked this isolated place fixture against its test source.', sourceUrl: 'https://example.test/place-evidence' };
+  await assert.rejects(admin.approvePlace(reader, requested.request.id, body), /operator-assigned/);
+  const approved = await admin.approvePlace(moderator, requested.request.id, body);
+  assert.equal(approved.request.status, 'approved');
+  assert.equal((await content.searchPlaces({ q: 'A requested test locality' })).items[0]?.id, approved.place.id);
+  const duplicate = await content.requestPlace(author, { name: 'A requested test locality', parentName: 'Test parent', countryCode: 'GH' });
+  await assert.rejects(admin.approvePlace(moderator, duplicate.request.id, body), /already exists/);
+  const merged = await admin.approvePlace(moderator, duplicate.request.id, { ...body, existingPlaceId: approved.place.id });
+  assert.equal(merged.request.status, 'merged');
+  assert.equal(merged.place.id, approved.place.id);
+  const broad = await content.requestPlace(reader, { name: 'Review test city', parentName: 'Test region', countryCode: 'GH' });
+  await assert.rejects(admin.approvePlace(moderator, broad.request.id, body), /existing broad place/);
+});
+
+test('moderation removes public access and resolves reports without exposing private sources', async () => {
+  const { post } = await submittedPost();
+  await admin.publishReviewedPost(moderator, post.id, reviewBody());
+  const { report } = await engagement.report(reader, post.id, { clientRequestId: randomUUID(), reason: 'privacy', details: 'Test removal request.' });
+  await assert.rejects(admin.removePost(reader, post.id, { version: 2, reason: 'Unauthorized removal' }), /operator-assigned/);
+  const removed = await admin.removePost(moderator, post.id, { version: 2, reason: 'Publication permission needs clarification.' });
+  assert.equal(removed.post.status, 'removed');
+  await assert.rejects(content.getPost(post.id, reader.accountId), /not found/);
+  const result = await admin.resolveReport(moderator, report.id, { resolution: 'resolved', note: 'Removed pending permission review.' });
+  assert.equal(result.report.status, 'resolved');
+  const notification = (await admin.notifications(reader)).items.find((item: any) => item.kind === 'report_reviewed' && item.postId === post.id)!;
+  assert.ok(notification);
+  await assert.rejects(admin.markNotificationRead(author, notification.id), /not found/);
+  const read = await admin.markNotificationRead(reader, notification.id);
+  assert.ok(read.notification.readAt);
+  assert.equal((await admin.markNotificationRead(reader, notification.id)).notification.readAt, read.notification.readAt);
+});
+
+test('revoked staff grants immediately deny further source reads', async () => {
+  await sql.query('DELETE FROM staff_roles WHERE identity_id=$1', [moderator.identityId]);
+  await assert.rejects(admin.reviewQueue(moderator), /operator-assigned/);
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [moderator.identityId]);
+});

@@ -1,0 +1,9 @@
+---
+description: Matlao ownership, continuity and release rules
+alwaysApply: true
+---
+Read AGENTS.md, docs/LAUNCH-STATUS.md, docs/API-CONTRACT.md and docs/CURSOR-HANDOFF.md first.
+Preserve the existing social frontend. Move authority to server APIs; never turn the demo account chooser into authentication.
+Keep connected and preview modes distinct. Do not enable payments, promotions or cleanup jobs until their live prerequisites and approved terms exist.
+Use an isolated worktree. Report commit, tests, staging evidence and blockers. Do not edit another lane's files or hide failed checks.
+

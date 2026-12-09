@@ -1,0 +1,268 @@
+import 'reflect-metadata';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { readFile, readdir } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { AuthService } from '../dist/auth/auth.service.js';
+import { AccessLobbyClient, ProviderRejected, ProviderUnavailable } from '../dist/auth/accesslobby.client.js';
+import { readAuthConfig } from '../dist/auth/auth.config.js';
+import { hash, pkceChallenge } from '../dist/auth/auth.crypto.js';
+
+test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL state/session decisions', async t => {
+  const keys = await generateKeyPair('RS256');
+  const jwk = { ...await exportJWK(keys.publicKey), kid: 'fixture-key', alg: 'RS256', use: 'sig' };
+  const db = new PGlite();
+  const migrations = new URL('../migrations/', import.meta.url);
+  for (const file of (await readdir(migrations)).filter(name => /^\d+.*\.sql$/.test(name)).sort()) {
+    await db.exec(await readFile(new URL(file, migrations), 'utf8'));
+  }
+  const database = {
+    query: async (sql: string, params: unknown[] = []) => {
+      const result = await db.query(sql, params);
+      return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length };
+    },
+    transaction: async (fn: (client: any) => Promise<unknown>) => db.transaction(async tx => fn({
+      query: async (sql: string, params: unknown[] = []) => {
+        const result = await tx.query(sql, params);
+        return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length };
+      },
+    })),
+  };
+  let origin = '';
+  let issuer = '';
+  let mode = 'normal';
+  let subject = 'person-a';
+  let personId = 'a5b9cc28-1926-4bb8-a437-9dcf83bc54c3';
+  let receiptExpiry = Math.floor(Date.now() / 1000) + 300;
+  const codes = new Map<string, { nonce: string; challenge: string }>();
+  const tokens = async (nonce: string, overrides: { id?: Record<string, any>; access?: Record<string, any> } = {}) => {
+    const now = Math.floor(Date.now() / 1000);
+    const common = { iss: issuer, sub: subject, iat: now, exp: now + 300, sid: 'browser-session-a' };
+    const id_token = await new SignJWT({
+      ...common, aud: 'matlao-test', nonce, email_verified: true, email: 'same@example.test',
+      name: 'Test member', ...overrides.id,
+    }).setProtectedHeader({ alg: 'RS256', kid: jwk.kid }).sign(keys.privateKey);
+    const access_token = await new SignJWT({
+      ...common, aud: 'accesslobby-api', azp: 'matlao-test', ...overrides.access,
+    }).setProtectedHeader({ alg: 'RS256', kid: jwk.kid }).sign(keys.privateKey);
+    return { id_token, access_token, token_type: 'Bearer' };
+  };
+  const server = createServer(async (req, res) => {
+    const reply = (status: number, value: unknown) => {
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(value));
+    };
+    try {
+      const url = new URL(req.url!, origin);
+      if (url.pathname === '/realm/.well-known/openid-configuration') {
+        reply(200, {
+          issuer: mode === 'issuerMismatch' ? origin + '/another-realm' : issuer,
+          authorization_endpoint: issuer + '/auth', token_endpoint: issuer + '/token',
+          jwks_uri: mode === 'foreignKeys' ? 'https://foreign.invalid/keys' : issuer + '/keys',
+          end_session_endpoint: issuer + '/logout', code_challenge_methods_supported: ['S256'],
+        });
+      } else if (url.pathname === '/realm/keys') reply(200, { keys: [jwk] });
+      else if (url.pathname === '/realm/token') {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(Buffer.from(chunk));
+        const body = new URLSearchParams(Buffer.concat(chunks).toString());
+        const flow = codes.get(body.get('code') ?? '');
+        if (!flow || pkceChallenge(body.get('code_verifier') ?? '') !== flow.challenge ||
+            body.get('redirect_uri') !== origin + '/api/auth/callback') {
+          reply(400, { error: 'invalid_grant' }); return;
+        }
+        codes.delete(body.get('code')!);
+        reply(200, await tokens(flow.nonce));
+      } else if (url.pathname === '/identity/v1/me') {
+        reply(200, {
+          contract: 'accesslobby.identity.v0.1', person: { id: personId, status: 'active' },
+          ...(mode === 'missingReceipt' ? {} : { peerSession: {
+            contract: 'accesslobby.peer-session.v0.1', receipt: 'r'.repeat(43), expiresAt: receiptExpiry,
+            checkAfterSeconds: 30, offlineGraceSeconds: 90,
+          } }),
+        });
+      } else if (url.pathname === '/identity/v1/application-entry') {
+        if (mode === 'denied') reply(403, { error: 'application_entry_denied' });
+        else reply(200, {
+          contract: 'accesslobby.app-entry.v0.1', applicationId: '32b9f9a4-302a-4bae-a823-c5b69db944cf',
+          clientId: 'matlao-test', admitted: true,
+        });
+      } else if (url.pathname === '/identity/v1/peer-sessions/status') {
+        if (mode === 'outage') reply(503, { error: 'unavailable' });
+        else reply(200, {
+          contract: 'accesslobby.peer-session.v0.1', active: mode !== 'revoked',
+          expiresAt: receiptExpiry, checkAfterSeconds: 30,
+        });
+      } else if (url.pathname === '/identity/v1/session/end') reply(200, {
+        contract: 'accesslobby.browser-session.v0.1', ended: true,
+      });
+      else reply(404, { error: 'not_found' });
+    } catch { reply(500, { error: 'fixture_error' }); }
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  origin = 'http://127.0.0.1:' + (server.address() as { port: number }).port;
+  issuer = origin + '/realm';
+  const previous = { ...process.env };
+  Object.assign(process.env, {
+    NODE_ENV: 'test', AUTH_MODE: 'accesslobby', APP_ORIGIN: origin, ACCESSLOBBY_ISSUER: issuer,
+    ACCESSLOBBY_API_URL: origin + '/identity', ACCESSLOBBY_CLIENT_ID: 'matlao-test',
+    AUTH_ENCRYPTION_KEY: randomBytes(32).toString('base64'), SESSION_LIFETIME_SECONDS: '3600',
+  });
+  delete process.env.ACCESSLOBBY_CLIENT_SECRET;
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await db.close();
+    for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key];
+    Object.assign(process.env, previous);
+  });
+  const service = new AuthService(database as any);
+  const anonymous = { headers: {}, socket: { remoteAddress: '127.0.0.1' } };
+  const begin = async (signup = false) => {
+    const response = await service.start(anonymous, '/feed?view=following', signup);
+    const url = new URL(response.url);
+    const code = randomBytes(12).toString('hex');
+    codes.set(code, { nonce: url.searchParams.get('nonce')!, challenge: url.searchParams.get('code_challenge')! });
+    return {
+      url, req: { headers: { cookie: response.setCookie.split(';')[0]! } },
+      query: { state: url.searchParams.get('state')!, code, iss: issuer },
+    };
+  };
+  const login = async () => {
+    const flow = await begin();
+    const complete = await service.callback(flow.req, flow.query);
+    const sessionCookie = complete.cookies.find(x => x.startsWith('matlao_session='))!.split(';')[0]!;
+    return { req: { headers: { cookie: sessionCookie } }, complete, flow };
+  };
+  const status = (code: number) => (error: any) => error?.getStatus?.() === code;
+
+  await t.test('anonymous lookup is unauthorized; signup uses the existing issuer registration prompt', async () => {
+    await assert.rejects(() => service.me(anonymous), status(401));
+    const signup = await begin(true);
+    assert.equal(signup.url.searchParams.get('prompt'), 'create');
+    assert.equal(signup.url.searchParams.get('code_challenge_method'), 'S256');
+  });
+  await t.test('denied application and missing mandatory receipt create no Matlao identity or account', async () => {
+    for (const rejected of ['denied', 'missingReceipt']) {
+      mode = rejected;
+      const flow = await begin();
+      await assert.rejects(() => service.callback(flow.req, flow.query), status(rejected === 'denied' ? 403 : 503));
+      assert.equal((await db.query<{ count: number }>('SELECT count(*)::int AS count FROM identities')).rows[0]!.count, 0);
+    }
+    mode = 'normal';
+  });
+  await t.test('signed tokens reject substitution, unverified email, wrong nonce and multiple audiences', async () => {
+    const client = new AccessLobbyClient(readAuthConfig());
+    const valid = await tokens('nonce');
+    assert.equal((await client.validateTokens(valid.id_token, valid.access_token, 'nonce')).subject, 'person-a');
+    const alterations = [
+      { id: { nonce: 'other' } }, { id: { aud: ['matlao-test', 'other'], azp: 'matlao-test' } },
+      { id: { email_verified: false } }, { access: { sub: 'someone-else' } },
+      { access: { sid: 'another-browser' } }, { access: { exp: Math.floor(Date.now() / 1000) - 30 } },
+    ];
+    for (const changes of alterations) {
+      const altered = await tokens('nonce', changes);
+      await assert.rejects(() => client.validateTokens(altered.id_token, altered.access_token, 'nonce'), ProviderRejected);
+    }
+    for (const invalidDiscovery of ['issuerMismatch', 'foreignKeys']) {
+      mode = invalidDiscovery;
+      await assert.rejects(() => new AccessLobbyClient(readAuthConfig()).discovery(), ProviderUnavailable);
+    }
+    mode = 'normal';
+  });
+  let first: Awaited<ReturnType<typeof login>>;
+  await t.test('flow is browser-bound, single-use, encrypted and creates the durable Free account only after admission', async () => {
+    const flow = await begin();
+    await assert.rejects(() => service.callback({ headers: {} }, flow.query), status(400));
+    const state = (await db.query<{ state_hash: string; verifier_ciphertext: string }>('SELECT * FROM auth_oidc_states WHERE state_hash=$1', [hash(flow.query.state)])).rows[0]!;
+    assert.notEqual(state.state_hash, flow.query.state);
+    assert.match(state.verifier_ciphertext, /^v1\./);
+    const complete = await service.callback(flow.req, flow.query);
+    const cookie = complete.cookies.find(x => x.startsWith('matlao_session='))!.split(';')[0]!;
+    first = { req: { headers: { cookie } }, complete, flow };
+    await assert.rejects(() => service.callback(flow.req, flow.query), status(400));
+    assert.equal(complete.location, origin + '/feed?view=following');
+    const me = await service.me(first.req);
+    assert.equal(me.account.plan, 'Free');
+    assert.equal(me.account.kind, 'personal');
+    assert.equal(me.user.displayName, 'Test member');
+    const session = (await db.query<any>('SELECT * FROM auth_sessions')).rows[0]!;
+    assert.notEqual(session.token_hash, cookie.split('=')[1]);
+    assert.match(session.receipt_ciphertext, /^v1\./);
+    assert.match(session.access_token_ciphertext, /^v1\./);
+    assert.ok(new Date(session.expires_at).getTime() <= receiptExpiry * 1000);
+  });
+  await t.test('mutations enforce both Origin and CSRF and use the database plan', async () => {
+    const me = await service.me(first.req);
+    await assert.rejects(() => service.assertMutation({ headers: {
+      ...first.req.headers, origin: 'https://other.test', 'x-csrf-token': me.csrfToken,
+    } }), status(403));
+    await assert.rejects(() => service.assertMutation({ headers: {
+      ...first.req.headers, origin, 'x-csrf-token': 'forged',
+    } }), status(403));
+    await db.query('UPDATE accounts SET plan=\'Plus\' WHERE id=$1', [me.account.id]);
+    const context = await service.assertMutation({ headers: { ...first.req.headers, origin, 'x-csrf-token': me.csrfToken } });
+    assert.equal(context.plan, 'Plus');
+    assert.equal(context.accountId, me.account.id);
+  });
+  await t.test('editorial capability follows the current staff identity grant, not the paid plan', async () => {
+    const me = await service.me(first.req);
+    assert.equal(me.capabilities.editorialReview, false);
+    await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [me.user.id]);
+    assert.equal((await service.me(first.req)).capabilities.editorialReview, true);
+    await db.query('DELETE FROM staff_roles WHERE identity_id=$1', [me.user.id]);
+    assert.equal((await service.me(first.req)).capabilities.editorialReview, false);
+  });
+  await t.test('a negotiated 90-second grace permits 89.999 seconds but refuses exactly 90 seconds', async () => {
+    const originalNow = Date.now;
+    const frozenNow = originalNow();
+    Date.now = () => frozenNow;
+    mode = 'outage';
+    try {
+      await db.query('UPDATE auth_sessions SET last_verified_at=$1', [new Date(frozenNow - 89999)]);
+      assert.equal((await service.me(first.req)).account.kind, 'personal');
+      await db.query('UPDATE auth_sessions SET last_verified_at=$1', [new Date(frozenNow - 90000)]);
+      await assert.rejects(() => service.me(first.req), status(503));
+    } finally {
+      Date.now = originalNow;
+      mode = 'normal';
+    }
+  });
+  await t.test('provider outage grants only bounded read grace; writes fail and local sign-out still succeeds', async () => {
+    const me = await service.me(first.req);
+    await db.query('UPDATE auth_sessions SET last_verified_at=now()-interval \'40 seconds\'');
+    mode = 'outage';
+    assert.equal((await service.me(first.req)).user.id, me.user.id);
+    await assert.rejects(() => service.requireFreshAccount(first.req), status(503));
+    await assert.rejects(() => service.assertMutation({ headers: {
+      ...first.req.headers, origin, 'x-csrf-token': me.csrfToken,
+    } }), status(503));
+    await db.query('UPDATE auth_sessions SET last_verified_at=now()-interval \'91 seconds\'');
+    await assert.rejects(() => service.me(first.req), status(503));
+    const ended = await service.logout({ headers: { ...first.req.headers, origin, 'x-csrf-token': me.csrfToken } }, 'this_app');
+    assert.equal(ended.result.sharedSignOut, 'not_requested');
+    assert.match(ended.setCookie, /Max-Age=0/);
+    await assert.rejects(() => service.me(first.req), status(401));
+    mode = 'normal';
+  });
+  await t.test('same verified email never merges separate AccessLobby identities', async () => {
+    subject = 'person-b';
+    personId = '5ecac6aa-cb09-4e81-8aac-cfd216d791a4';
+    const second = await login();
+    const me = await service.me(second.req);
+    const count = (await db.query<{ count: number }>('SELECT count(*)::int AS count FROM identities')).rows[0]!.count;
+    assert.equal(count, 2);
+    assert.equal(me.account.plan, 'Free');
+    mode = 'revoked';
+    await assert.rejects(() => service.assertMutation({ headers: {
+      ...second.req.headers, origin, 'x-csrf-token': me.csrfToken,
+    } }), status(401));
+    mode = 'normal';
+    await assert.rejects(() => service.me(second.req), status(401));
+  });
+});

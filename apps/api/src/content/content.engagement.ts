@@ -1,0 +1,273 @@
+import { ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { DatabaseService } from '../database.js';
+import type { SqlClient } from '../database.js';
+import { ContentService } from './content.service.js';
+import type { ActingAccount } from './content.service.js';
+import { ContentValidationError, encodeCursor, objectInput, parseCursor, parseLimit, textInput, uuidInput } from './content.policy.js';
+import { requireDifferentServiceAreas } from './content.attachment-policy.js';
+
+const CONTROL_PLANS = new Set(['Pro', 'Max', 'Ultra']);
+const ATTACHMENT_PLANS = new Set(['Plus', 'Pro', 'Max', 'Ultra']);
+const REPORT_REASONS = new Set(['spam', 'scam', 'harassment', 'hate', 'sexual_content', 'child_safety', 'violence', 'impersonation', 'privacy', 'copyright', 'misleading_content', 'other']);
+
+interface CommentRow {
+  id: string; account_id: string; parent_id: string | null; reply_to_id: string | null;
+  depth: number; body: string; status: string; created_at: Date | string;
+  display_name: string; reply_to_name: string | null;
+}
+
+@Injectable()
+export class ContentEngagementService {
+  constructor(private readonly db: DatabaseService, private readonly content: ContentService) {}
+
+  async comments(idValue: unknown, query: Record<string, unknown>) {
+    const id = uuidInput(idValue, 'Post');
+    await this.content.requireAccessiblePost(id, undefined, true);
+    const cursor = parseCursor(query.cursor);
+    const limit = parseLimit(query.limit);
+    const rows = await this.db.query<CommentRow>(
+      `SELECT c.id,c.account_id,c.parent_id,c.reply_to_id,c.depth,c.body,c.status,c.created_at,a.display_name,
+       target_actor.display_name AS reply_to_name
+       FROM post_comments c JOIN accounts a ON a.id=c.account_id
+       LEFT JOIN post_comments target ON target.id=c.reply_to_id
+       LEFT JOIN accounts target_actor ON target_actor.id=target.account_id
+       WHERE c.post_id=$1 AND ($2::timestamptz IS NULL OR (c.created_at,c.id)>($2::timestamptz,$3::uuid))
+       ORDER BY c.created_at,c.id LIMIT $4`, [id, cursor?.createdAt ?? null, cursor?.id ?? null, limit + 1],
+    );
+    const selected = rows.rows.slice(0, limit);
+    const last = selected.at(-1);
+    return {
+      items: selected.map((row) => this.commentDto(row)),
+      nextCursor: rows.rows.length > limit && last ? encodeCursor(last.created_at, last.id) : null,
+    };
+  }
+
+  async createComment(account: ActingAccount, idValue: unknown, value: unknown) {
+    const postId = uuidInput(idValue, 'Post');
+    const body = objectInput(value);
+    const message = textInput(body.message ?? body.body, 'Comment', 3000);
+    const clientRequestId = textInput(body.clientRequestId, 'Comment reference', 128);
+    const requestedParentId = body.parentId ? uuidInput(body.parentId, 'Parent comment') : null;
+    return this.db.transaction(async (client) => {
+      await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      const post = await client.query<{ account_id: string }>("SELECT account_id FROM posts WHERE id=$1 AND status='published' FOR SHARE", [postId]);
+      if (!post.rows[0]) throw new NotFoundException('Post not found.');
+      await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
+      const previous = await client.query<{ id: string; body: string; reply_to_id: string | null }>(
+        'SELECT id,body,reply_to_id FROM post_comments WHERE post_id=$1 AND account_id=$2 AND client_request_id=$3', [postId, account.accountId, clientRequestId],
+      );
+      if (previous.rows[0]) {
+        if (previous.rows[0].body !== message || previous.rows[0].reply_to_id !== requestedParentId) {
+          throw new ConflictException('This comment reference was already used for another comment.');
+        }
+        return { comment: await this.readComment(client, previous.rows[0].id) };
+      }
+      let parentId: string | null = null;
+      let depth = 1;
+      if (requestedParentId) {
+        const result = await client.query<{ id: string; parent_id: string | null; depth: number; account_id: string }>(
+          "SELECT id,parent_id,depth,account_id FROM post_comments WHERE id=$1 AND post_id=$2 AND status='visible' FOR SHARE", [requestedParentId, postId],
+        );
+        const parent = result.rows[0];
+        if (!parent) throw new ContentValidationError('Choose a visible comment on this post to reply to.');
+        await this.assertUnblocked(client, account.accountId, parent.account_id);
+        depth = Math.min(parent.depth + 1, 3);
+        // A fourth-level reply is displayed beneath the same level-two parent,
+        // with its actual addressee retained in reply_to_id.
+        parentId = parent.depth === 3 ? parent.parent_id : parent.id;
+      }
+      const id = randomUUID();
+      await client.query(
+        `INSERT INTO post_comments(id,post_id,account_id,client_request_id,parent_id,reply_to_id,depth,body)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [id, postId, account.accountId, clientRequestId, parentId, requestedParentId, depth, message],
+      );
+      return { comment: await this.readComment(client, id) };
+    });
+  }
+
+  async report(account: ActingAccount, idValue: unknown, value: unknown) {
+    const postId = uuidInput(idValue, 'Post');
+    const body = objectInput(value);
+    const clientRequestId = textInput(body.clientRequestId, 'Report reference', 128);
+    const reason = textInput(body.reason, 'Report reason', 40);
+    if (!REPORT_REASONS.has(reason)) throw new ContentValidationError('Choose a supported report reason.');
+    const details = textInput(body.details, 'Report details', 5000, false);
+    await this.content.requireAccessiblePost(postId, account.accountId);
+    return this.db.transaction(async (client) => {
+      await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      const existing = await client.query<{ id: string; status: string; post_id: string; reason: string; details: string }>(
+        'SELECT id,status,post_id,reason,details FROM content_reports WHERE account_id=$1 AND client_request_id=$2', [account.accountId, clientRequestId],
+      );
+      if (existing.rows[0]) {
+        const row = existing.rows[0];
+        if (row.post_id !== postId || row.reason !== reason || row.details !== details) throw new ConflictException('This report reference was already used.');
+        return { report: { id: row.id, status: row.status } };
+      }
+      const id = randomUUID();
+      await client.query(
+        'INSERT INTO content_reports(id,account_id,post_id,client_request_id,reason,details) VALUES($1,$2,$3,$4,$5,$6)',
+        [id, account.accountId, postId, clientRequestId, reason, details],
+      );
+      return { report: { id, status: 'pending' } };
+    });
+  }
+
+  async block(account: ActingAccount, targetValue: unknown, remove = false) {
+    const target = uuidInput(targetValue, 'Account');
+    if (target === account.accountId) throw new ContentValidationError('You cannot block your own account.');
+    if (remove) {
+      await this.db.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [account.accountId, target]);
+      return { blocked: false };
+    }
+    const exists = await this.db.query('SELECT id FROM accounts WHERE id=$1', [target]);
+    if (!exists.rows.length) throw new NotFoundException('Account not found.');
+    await this.db.transaction(async (client) => {
+      await client.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [account.accountId, target]);
+      await client.query(
+        `UPDATE post_attachments pa SET status='inactive',updated_at=now() FROM posts p
+         WHERE p.id=pa.post_id AND ((p.account_id=$1 AND pa.provider_account_id=$2)
+         OR (p.account_id=$2 AND pa.provider_account_id=$1))`, [account.accountId, target],
+      );
+    });
+    return { blocked: true };
+  }
+
+  async setAttachmentPolicy(account: ActingAccount, idValue: unknown, value: unknown) {
+    const postId = uuidInput(idValue, 'Post');
+    const body = objectInput(value);
+    if (typeof body.allow !== 'boolean') throw new ContentValidationError('Choose whether service attachments are allowed.');
+    return this.db.transaction(async (client) => {
+      const plan = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      if (!CONTROL_PLANS.has(plan.rows[0]?.plan ?? '')) throw new ForbiddenException('Pro or above is required to disable otherwise eligible service attachments.');
+      const changed = await client.query(
+        'UPDATE posts SET allow_service_attachments=$3,updated_at=now() WHERE id=$1 AND account_id=$2 RETURNING id', [postId, account.accountId, body.allow],
+      );
+      if (!changed.rows[0]) throw new NotFoundException('Post not found.');
+      if (!body.allow) await client.query("UPDATE post_attachments SET status='inactive',updated_at=now() WHERE post_id=$1 AND kind='third_party_service'", [postId]);
+      return { allow: body.allow };
+    });
+  }
+
+  async attachOffering(account: ActingAccount, idValue: unknown, value: unknown) {
+    const postId = uuidInput(idValue, 'Post');
+    const body = objectInput(value);
+    const offeringId = uuidInput(body.offeringId, 'Offering');
+    const relevanceNote = textInput(body.relevanceNote, 'How the service relates to this post', 2000, false);
+    return this.db.transaction(async (client) => {
+      const provider = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      const plan = provider.rows[0]?.plan ?? 'Free';
+      const posts = await client.query<{ account_id: string; place_id: string; allow_service_attachments: boolean; creator_plan: string }>(
+        `SELECT p.account_id,p.place_id,p.allow_service_attachments,a.plan AS creator_plan FROM posts p JOIN accounts a ON a.id=p.account_id
+         WHERE p.id=$1 AND p.status='published' FOR SHARE OF p`, [postId],
+      );
+      const post = posts.rows[0];
+      if (!post) throw new NotFoundException('Post not found.');
+      const offerings = await client.query<{ kind: string }>(
+        "SELECT kind FROM content_offerings WHERE id=$1 AND account_id=$2 AND status='active' FOR SHARE", [offeringId, account.accountId],
+      );
+      const offering = offerings.rows[0];
+      if (!offering) throw new ContentValidationError('Choose an active offering owned by your current account.');
+      const own = post.account_id === account.accountId;
+      if (offering.kind === 'service' && plan === 'Free') throw new ForbiddenException('Basic or above is required to offer services.');
+      let status = 'active';
+      if (!own) {
+        if (offering.kind !== 'service') throw new ForbiddenException('Products may only be attached to their owner’s posts.');
+        if (!ATTACHMENT_PLANS.has(plan)) throw new ForbiddenException('Plus or above is required to attach a service to another account’s post.');
+        await this.assertUnblocked(client, account.accountId, post.account_id);
+        if (CONTROL_PLANS.has(post.creator_plan) && !post.allow_service_attachments) throw new ForbiddenException('The creator does not allow service attachments on this post.');
+        if (!relevanceNote) throw new ContentValidationError('Explain how your service and its examples relate to this post.');
+        const quota = this.attachmentQuota(plan);
+        const used = await client.query<{ count: string }>(
+          `SELECT count(*)::text AS count FROM post_attachments WHERE provider_account_id=$1
+           AND kind='third_party_service' AND status IN ('active','pending_review') AND post_id<>$2`, [account.accountId, postId],
+        );
+        if (Number(used.rows[0]?.count ?? 0) >= quota) throw new ForbiddenException('Your active service attachment allowance is full.');
+        if (plan === 'Plus' || plan === 'Pro') await requireDifferentServiceAreas(client, offeringId, post.place_id);
+        // A paid plan is not a relevance approval. Staff must approve the supplied
+        // service/examples before the attachment appears to other viewers.
+        status = 'pending_review';
+      }
+      const id = randomUUID();
+      const result = await client.query<{ id: string; status: string; kind: string }>(
+        `INSERT INTO post_attachments(id,post_id,offering_id,provider_account_id,kind,status,relevance_note)
+         VALUES($1,$2,$3,$4,$5,$6,$7)
+         ON CONFLICT(post_id,provider_account_id) DO UPDATE SET offering_id=excluded.offering_id,status=excluded.status,
+           relevance_note=excluded.relevance_note,reviewed_by=NULL,reviewed_at=NULL,updated_at=now()
+         RETURNING id,status,kind`, [id, postId, offeringId, account.accountId, own ? 'own' : 'third_party_service', status, relevanceNote],
+      );
+      return { attachment: { ...result.rows[0], postId, offeringId } };
+    });
+  }
+
+  async removeAttachment(account: ActingAccount, idValue: unknown) {
+    const postId = uuidInput(idValue, 'Post');
+    await this.db.query("UPDATE post_attachments SET status='inactive',updated_at=now() WHERE post_id=$1 AND provider_account_id=$2", [postId, account.accountId]);
+    return { removed: true };
+  }
+
+  async attachments(idValue: unknown) {
+    const postId = uuidInput(idValue, 'Post');
+    await this.content.requireAccessiblePost(postId, undefined, true);
+    const result = await this.db.query<{ id: string; offering_id: string; provider_account_id: string; kind: string; provider_plan: string; place_id: string }>(
+      `SELECT pa.id,pa.offering_id,pa.provider_account_id,pa.kind,a.plan AS provider_plan,p.place_id
+       FROM post_attachments pa JOIN posts p ON p.id=pa.post_id JOIN accounts creator ON creator.id=p.account_id
+       JOIN accounts a ON a.id=pa.provider_account_id JOIN content_offerings o ON o.id=pa.offering_id
+       WHERE pa.post_id=$1 AND pa.status='active' AND o.status='active'
+       AND (o.kind='product' OR a.plan IN ('Basic','Plus','Pro','Max','Ultra'))
+       AND (pa.kind='own' OR (pa.reviewed_at IS NOT NULL AND pa.reviewed_by IS NOT NULL AND a.plan IN ('Plus','Pro','Max','Ultra')
+         AND NOT(creator.plan IN ('Pro','Max','Ultra') AND p.allow_service_attachments=false)
+         AND NOT EXISTS(SELECT 1 FROM account_blocks b WHERE
+           (b.blocker_account_id=p.account_id AND b.blocked_account_id=pa.provider_account_id)
+           OR (b.blocker_account_id=pa.provider_account_id AND b.blocked_account_id=p.account_id))))
+       ORDER BY CASE WHEN pa.kind='own' THEN 0 ELSE 1 END,pa.created_at,pa.id LIMIT 100`, [postId],
+    );
+    const items = [];
+    for (const row of result.rows) {
+      if (row.kind !== 'own' && ['Plus', 'Pro'].includes(row.provider_plan)) {
+        try { await requireDifferentServiceAreas(this.db, row.offering_id, row.place_id); }
+        catch (error) { if (error instanceof ContentValidationError) continue; throw error; }
+      }
+      const { offering } = await this.content.getOffering(row.offering_id);
+      items.push({ id: row.id, postId, kind: row.kind, pinned: row.kind === 'own', offering });
+    }
+    return { items };
+  }
+
+  private attachmentQuota(plan: string): number {
+    const value = process.env[`MATLAO_ATTACHMENT_LIMIT_${plan.toUpperCase()}`];
+    if (!value || !/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 10000) {
+      throw new ServiceUnavailableException('Third-party service attachments are awaiting a configured plan allowance.');
+    }
+    return Number(value);
+  }
+
+  private async assertUnblocked(client: SqlClient, first: string, second: string) {
+    const block = await client.query(
+      `SELECT 1 FROM account_blocks WHERE (blocker_account_id=$1 AND blocked_account_id=$2)
+       OR (blocker_account_id=$2 AND blocked_account_id=$1) LIMIT 1`, [first, second],
+    );
+    if (block.rows.length) throw new ForbiddenException('This interaction is unavailable.');
+  }
+
+  private async readComment(client: SqlClient, id: string) {
+    const row = await client.query<CommentRow>(
+      `SELECT c.*,a.display_name,target_actor.display_name AS reply_to_name
+       FROM post_comments c JOIN accounts a ON a.id=c.account_id
+       LEFT JOIN post_comments target ON target.id=c.reply_to_id
+       LEFT JOIN accounts target_actor ON target_actor.id=target.account_id WHERE c.id=$1`, [id],
+    );
+    if (!row.rows[0]) throw new NotFoundException('Comment not found.');
+    return this.commentDto(row.rows[0]);
+  }
+
+  private commentDto(row: CommentRow) {
+    return {
+      id: row.id, parentId: row.parent_id, depth: row.depth, status: row.status,
+      message: row.status === 'visible' ? row.body : null,
+      author: { id: row.account_id, displayName: row.display_name },
+      replyTo: row.reply_to_id ? { id: row.reply_to_id, displayName: row.reply_to_name } : null,
+      createdAt: new Date(row.created_at).toISOString(),
+    };
+  }
+}

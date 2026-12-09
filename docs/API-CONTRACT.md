@@ -1,0 +1,161 @@
+# Connected application contract
+
+The implementation is authoritative; update this document and both callers when
+changing a contract. All app requests use the same Matlao origin under /api.
+Never trust browser-local profile, tier, staff, storage or payment values.
+
+## Authentication and errors
+
+GET /auth/login?returnTo=/ and /auth/signup?returnTo=/ redirect through the
+existing AccessLobby client. GET /auth/callback completes the browser-bound flow.
+GET /auth/me returns 401 for anonymous requests, or:
+
+```json
+{
+  "account": {"id":"uuid","displayName":"Person","kind":"personal","plan":"Free"},
+  "user": {"id":"uuid","displayName":"Person"},
+  "csrfToken":"opaque session-bound value",
+  "capabilities": {
+    "publishing":true,"media":true,"enquiries":true,
+    "commerce":false,"promotions":false,"organizationManagement":false,
+    "editorialReview":false
+  }
+}
+```
+
+Publishing means permission to submit; publication still requires valid media
+and review. Media reflects configuration presence, not a completed live B2 test.
+Capabilities do not replace authorization on each endpoint.
+
+All mutations require the exact Origin and X-CSRF-Token. Fetch uses same-origin
+credentials. Session cookies are HttpOnly and cannot be read by JavaScript.
+Responses are no-store. POST /auth/logout takes scope=this_app by default.
+Shared logout reports the required issuer confirmation rather than claiming
+all peers have already signed out.
+
+Errors are JSON with a message and an error string. Content errors can include
+public_narration_reuse_confirmation_required. The browser must preserve that
+machine code. A 401 clears private view state and returns to sign-in.
+
+## Library
+
+- GET /media -> {items: MediaItem[]}, own account only.
+- POST /media/uploads with {kind,fileName,contentType,byteLength}
+  -> {id,uploadUrl,headers,expiresInSeconds}.
+- PUT the exact Blob to uploadUrl with the returned headers.
+- POST /media/:id/complete -> {media: MediaItem}. Idempotent completion does not
+  create a second processing job.
+- GET /media/:id/content -> a short-lived signed rendition redirect, authorized
+  through ownership or an actual eligible public use.
+- Staff review adds reviewPostId to the media URL. It still requires a current
+  staff identity grant, a fresh provider check and exact post linkage.
+
+MediaItem: id, kind, status (pending/uploaded/processing/ready/failed), fileName,
+contentType, byteLength, durationSeconds and url only when ready.
+A completed upload is not yet decoded or public. Store server IDs for reuse;
+do not treat object URLs or browser storage as durable assets.
+
+## Collections and fine localities
+
+GET /collections -> {items}; POST /collections {name} -> {collection}.
+Collection ownership is verified again at publication.
+
+GET /places?q=...&countryCode=GH returns approved fine places only. Each place
+contains id,name,parentName,regionName,countryCode. A broad country, region or
+large city alone cannot satisfy publication.
+
+POST /place-requests {name,parentName,countryCode} records a pending request.
+The user can join and prepare media before approval, but cannot publish using
+an unresolved locality or use it to bypass service geography.
+
+## Posts
+
+POST /posts body:
+
+```json
+{
+  "clientRequestId":"stable UUID for this exact submission",
+  "collectionId":"uuid",
+  "domainId":"hair",
+  "placeId":"approved fine-place uuid",
+  "mediaIds":["owned image or video uuid"],
+  "narrationId":"separate owned audio uuid",
+  "narrationVisibility":"public",
+  "caption":"Optional description",
+  "privateContext":"Optional source context, not a public field",
+  "rightsConfirmed":true,
+  "allowPublicNarrationReuse":false
+}
+```
+
+Response {post} begins processing. Retrying the same request body with the same
+clientRequestId returns the existing post; a different body conflicts.
+The worker validates media and moves the post to needs_review. Human editorial
+review can publish a grounded article; automatic enrichment is not configured.
+
+GET /posts returns public items with cursor pagination; GET /my/posts returns
+the current account's submissions; GET /posts/:id returns {post}. Unpublished
+posts are visible only to their owner. Private narration and private context
+never enter a public or other-user projection. Public narration includes its
+faithful transcript independently of the longer article.
+
+An articleOrigin of human_reviewed must not be labelled AI generated. The
+ai_assisted value is reserved for a qualified future pipeline.
+
+## Comments, reports, blocks and offerings
+
+GET/POST /posts/:id/comments reads/adds comments. Creation uses
+{clientRequestId,message,parentId?}. A deeper reply is represented at depth
+three with its actual reply addressee retained; the API enforces depth.
+
+POST /posts/:id/reports uses {clientRequestId,reason,details?} and returns
+{report:{id,status:"pending"}}. This means received, not moderator-resolved.
+POST or DELETE /accounts/:id/block controls new contact without erasing
+participants' existing enquiry records.
+
+GET /offerings (own) or ?accountId=...; POST /offerings creates a member listing
+with clientRequestId,kind,name,description,placeId,serviceAreaIds,imageIds,videoId.
+At least one owned ready image is required. Services require Basic+ and listing
+video requires Pro+. The current plan is also checked when projecting listings.
+
+GET /posts/:id/attachments returns active permitted attachments. POST
+/posts/:id/attachment with offeringId attaches an owned offering; an owned post
+has only one owned offering. Third-party service requests need relevanceNote
+and examples, current plan/quota, geography and blocks; they remain
+pending_review until their relevance is approved. DELETE removes the caller's
+attachment. PATCH /posts/:id/attachment-policy {allow} is available to the
+post owner on Pro+.
+
+## Asynchronous enquiries
+
+POST /enquiries:
+{clientRequestId,offeringId,postId?,message} -> {enquiry}.
+When postId is supplied the offering must actually be an eligible active
+attachment on that post. The recipient is derived from the offering.
+
+GET /enquiries -> {items}; GET /enquiries/:id -> {enquiry:{...,messages}}.
+POST /enquiries/:id/replies uses {clientRequestId,message}, not /messages.
+Only the two participants can read/reply; blocks prevent new contact.
+This is persisted correspondence, with no socket or live-chat claim.
+
+## Staff and notifications
+
+Staff capability is an operator-assigned identity grant, independent of plan.
+
+- GET /admin/review -> {manualReview:true,posts,reports,placeRequests}.
+- GET /admin/posts/:id -> {post} including authorized private review sources.
+- POST /admin/posts/:id/review with {version,transcript,article,
+  factsChecked:true,rightsReviewed:true,transcriptChecked:true}.
+  The article needs at least 300 useful source-grounded words. Validation,
+  publication, version, audit and owner notification commit together.
+- POST /admin/posts/:id/remove with current version and reason.
+- POST /admin/reports/:id/resolve records a staff disposition and note.
+- POST /admin/place-requests/:id/approve requires confirmedFine:true and evidence;
+  it may merge an existing approved locality or create a reviewed fine locality.
+- GET /notifications -> {items}, own account only.
+- PATCH /notifications/:id/read marks only that account's notification read.
+
+Review GETs use a fresh provider check and have no ordinary-read outage grace.
+The private source snapshot and staff access are audited. This is an editorial
+workflow, not an unqualified automatic AI publication pipeline.
+

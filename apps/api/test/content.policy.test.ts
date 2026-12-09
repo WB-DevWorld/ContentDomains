@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ContentValidationError, encodeCursor, fingerprint, parseCursor, parseOfferingInput,
+  parsePostInput, validateOfferingAssets, validatePostAssets,
+} from '../src/content/content.policy.ts';
+
+const collection = '11111111-1111-4111-8111-111111111111';
+const place = '22222222-2222-4222-8222-222222222222';
+const photo = '33333333-3333-4333-8333-333333333333';
+const narration = '44444444-4444-4444-8444-444444444444';
+const video = '55555555-5555-4555-8555-555555555555';
+const post = parsePostInput({ clientRequestId: 'first-upload', collectionId: collection, domainId: 'hair', placeId: place, mediaIds: [photo], narrationId: narration, rightsConfirmed: true });
+const assets = [
+  { id: photo, kind: 'image', status: 'ready', duration_seconds: null },
+  { id: narration, kind: 'audio', status: 'ready', duration_seconds: 60 },
+];
+
+test('Ultra30 seconds is a minimum and other plans require60 decoded seconds', () => {
+  const short = assets.map((asset) => asset.id === narration ? { ...asset, duration_seconds: 30 } : asset);
+  assert.doesNotThrow(() => validatePostAssets(post, 'Ultra', short));
+  for (const plan of ['Free', 'Basic', 'Plus', 'Pro', 'Max']) {
+    assert.throws(() => validatePostAssets(post, plan, short), ContentValidationError);
+  }
+  assert.doesNotThrow(() => validatePostAssets(post, 'Free', assets));
+  assert.throws(() => validatePostAssets(post, 'Ultra', assets.map((asset) => asset.id === narration ? { ...asset, duration_seconds: 29.99 } : asset)), ContentValidationError);
+});
+
+test('ready audio requires trustworthy decoded duration; pending processing is not treated as publication', () => {
+  for (const duration of [null, 'not-a-duration', 0]) {
+    assert.throws(() => validatePostAssets(post, 'Free', assets.map((asset) => asset.id === narration ? { ...asset, duration_seconds: duration } : asset)), ContentValidationError);
+  }
+  assert.doesNotThrow(() => validatePostAssets(post, 'Free', assets.map((asset) => asset.id === narration ? { ...asset, status: 'processing', duration_seconds: null } : asset)));
+});
+
+test('private narration is Pro+ and never authorized by a client plan field', () => {
+  const privatePost = parsePostInput({ ...post, narrationVisibility: 'private', plan: 'Ultra' });
+  for (const plan of ['Free', 'Basic', 'Plus']) assert.throws(() => validatePostAssets(privatePost, plan, assets), ContentValidationError);
+  for (const plan of ['Pro', 'Max', 'Ultra']) assert.doesNotThrow(() => validatePostAssets(privatePost, plan, assets));
+});
+
+test('media ownership evidence must include every selected asset and a distinct audio narration', () => {
+  assert.throws(() => validatePostAssets(post, 'Pro', [assets[0]!]), ContentValidationError);
+  assert.throws(() => validatePostAssets(post, 'Pro', assets.map((asset) => asset.id === narration ? { ...asset, kind: 'video' } : asset)), ContentValidationError);
+  assert.throws(() => parsePostInput({ ...post, mediaIds: [photo, photo] }), ContentValidationError);
+  assert.throws(() => parsePostInput({ ...post, narrationId: photo }), ContentValidationError);
+  assert.throws(() => parsePostInput({ ...post, placeId: 'Accra' }), ContentValidationError);
+  assert.throws(() => parsePostInput({ ...post, rightsConfirmed: false }), ContentValidationError);
+  assert.throws(() => parsePostInput({ ...post, rightsConfirmed: undefined }), ContentValidationError);
+});
+
+test('the idempotency fingerprint changes when private context or visibility changes', () => {
+  assert.equal(fingerprint(parsePostInput(post)), fingerprint(post));
+  assert.notEqual(fingerprint(post), fingerprint({ ...post, privateContext: 'New source detail' }));
+  assert.notEqual(fingerprint(post), fingerprint({ ...post, narrationVisibility: 'private' }));
+});
+
+test('services require Basic+, every offering needs images, and listing video requires Pro+', () => {
+  const product = parseOfferingInput({ clientRequestId: 'offer-one', kind: 'product', name: 'Hair comb', description: 'A reusable comb.', placeId: place, imageIds: [photo] });
+  const service = parseOfferingInput({ ...product, kind: 'service', serviceAreaIds: [place] });
+  assert.doesNotThrow(() => validateOfferingAssets(product, 'Free', assets));
+  assert.throws(() => validateOfferingAssets(service, 'Free', assets), ContentValidationError);
+  assert.doesNotThrow(() => validateOfferingAssets(service, 'Basic', assets));
+  assert.throws(() => parseOfferingInput({ ...product, imageIds: [], videoId: video }), ContentValidationError);
+  const withVideo = parseOfferingInput({ ...product, videoId: video });
+  const videoAssets = [...assets, { id: video, kind: 'video', status: 'ready', duration_seconds: 45 }];
+  assert.throws(() => validateOfferingAssets(withVideo, 'Plus', videoAssets), ContentValidationError);
+  assert.doesNotThrow(() => validateOfferingAssets(withVideo, 'Pro', videoAssets));
+});
+
+test('service primary locality cannot be omitted from declared operating areas', () => {
+  assert.throws(() => parseOfferingInput({ clientRequestId: 'offer-two', kind: 'service', name: 'Braiding', description: 'Braiding service.', placeId: place, serviceAreaIds: [collection], imageIds: [photo] }), ContentValidationError);
+});
+
+test('feed cursor rejects malformed state and preserves stable ordering information', () => {
+  const createdAt = '2026-12-09T12:00:00.000Z';
+  assert.deepEqual(parseCursor(encodeCursor(createdAt, photo)), { createdAt, id: photo });
+  assert.equal(parseCursor(undefined), null);
+  assert.throws(() => parseCursor('not valid!'), ContentValidationError);
+  assert.throws(() => parseCursor(Buffer.from(JSON.stringify({ createdAt: 'invalid', id: photo })).toString('base64url')), ContentValidationError);
+});

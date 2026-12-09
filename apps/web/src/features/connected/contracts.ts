@@ -1,0 +1,87 @@
+export type Plan = "Free" | "Basic" | "Plus" | "Pro" | "Max" | "Ultra";
+export type Account = { id: string; displayName: string; kind: string; plan: Plan };
+export type Session = {
+  account: Account;
+  user: { id: string; displayName: string };
+  csrfToken: string;
+  capabilities: {
+    publishing: boolean;
+    media: boolean;
+    enquiries: boolean;
+    commerce: boolean;
+    promotions: boolean;
+    organizationManagement: boolean;
+    editorialReview?: boolean;
+  };
+};
+export type Collection = { id: string; name: string };
+export type Place = { id: string; name: string; parentName?: string; regionName?: string; countryCode: string };
+export type MediaItem = {
+  id: string;
+  kind: "image" | "video" | "audio";
+  status: "pending" | "uploaded" | "processing" | "ready" | "failed";
+  fileName?: string;
+  contentType?: string;
+  byteLength?: number;
+  durationSeconds?: number | null;
+  url?: string;
+  transcript?: string;
+};
+export type Post = {
+  id: string;
+  accountId: string;
+  status: "processing" | "published" | "needs_review" | "failed" | "removed";
+  caption: string;
+  createdAt: string;
+  publishedAt?: string;
+  author: { id: string; displayName: string };
+  collection?: Collection;
+  place?: Place;
+  media: MediaItem[];
+  narration?: MediaItem;
+  narrationVisibility: "public" | "private";
+  privateContext?: string;
+  article?: string;
+  articleOrigin?: string;
+  ownOfferingKind?: "product" | "service";
+};
+export type Notification = { id: string; kind: string; title: string; body: string; postId?: string | null; createdAt: string; readAt?: string | null };
+export type Thread = {
+  id: string;
+  offeringId: string;
+  postId?: string | null;
+  status: "new" | "responded" | "closed" | "reported";
+  createdAt: string;
+  updatedAt?: string;
+  sender: { id: string; displayName: string };
+  recipient: { id: string; displayName: string };
+  offering: { id: string; name: string; kind: "product" | "service"; description?: string; place?: Place };
+  messages?: Message[];
+};
+export type Message = { id: string; accountId: string; message: string; createdAt: string };
+export type Offering = {
+  id: string; accountId: string; kind: "product" | "service"; name: string; description: string;
+  status: string; version: number; owner: { id: string; displayName: string }; place: Place;
+  serviceAreas: Place[]; media: MediaItem[]; action: "enquiry";
+};
+export type Attachment = { id: string; postId: string; kind: "own" | "third_party_service"; pinned: boolean; offering: Offering };
+export type ReviewPost = Post & { version: number };
+export type ReviewQueueData = {
+  manualReview: true;
+  posts: Pick<ReviewPost, "id" | "version" | "status" | "caption" | "createdAt" | "author" | "place" | "narrationVisibility">[];
+  reports: { id: string; postId: string; reason: string; details: string; status: string; createdAt: string }[];
+  placeRequests: { id: string; name: string; parentName: string; countryCode: string; status: string; createdAt: string }[];
+};
+export type Page<T> = { items: T[]; nextCursor?: string | null };
+
+export function parseSession(value: unknown): Session {
+  if (!value || typeof value !== "object") throw new Error("Invalid session response.");
+  const s = value as Partial<Session>;
+  if (!s.account || !s.user || typeof s.account.id !== "string" || !s.account.id || typeof s.account.displayName !== "string" || typeof s.account.kind !== "string" ||
+      !["Free", "Basic", "Plus", "Pro", "Max", "Ultra"].includes(s.account.plan) || typeof s.user.id !== "string" || typeof s.user.displayName !== "string" ||
+      typeof s.csrfToken !== "string" || !s.csrfToken || !s.capabilities ||
+      ["publishing", "media", "enquiries"].some(key => typeof s.capabilities?.[key as keyof Session["capabilities"]] !== "boolean")) {
+    throw new Error("Your session could not be confirmed. Please try again.");
+  }
+  return s as Session;
+}

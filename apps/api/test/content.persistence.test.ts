@@ -1,0 +1,313 @@
+import 'reflect-metadata';
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+import { ContentService } from '../dist/content/content.service.js';
+import { ContentEngagementService } from '../dist/content/content.engagement.js';
+
+const pg = new PGlite();
+function client(connection: any) {
+  return {
+    query: async (sql: string, params: unknown[] = []) => {
+      const result = await connection.query(sql, params);
+      return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length };
+    },
+  };
+}
+const sql = client(pg);
+const database = { ...sql, transaction: (fn: any) => pg.transaction((tx) => fn(client(tx))) };
+const content = new ContentService(database as any);
+const engagement = new ContentEngagementService(database as any, content);
+const actor = (plan: string, displayName: string) => ({ identityId: randomUUID(), accountId: randomUUID(), plan, displayName });
+const creator = actor('Pro', 'Test creator');
+const viewer = actor('Free', 'Test viewer');
+const provider = actor('Plus', 'Test provider');
+const outsider = actor('Free', 'Test unrelated account');
+const firstPlace = randomUUID();
+const secondPlace = randomUUID();
+const broadPlace = randomUUID();
+let collectionId: string;
+let initialPlaces: number;
+
+before(async () => {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql']) {
+    await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
+  }
+  initialPlaces = (await content.searchPlaces({ q: '' })).items.length;
+  for (const account of [creator, viewer, provider, outsider]) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [account.accountId, account.displayName, account.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [account.identityId, 'https://identity.example.test', account.identityId, account.accountId, account.displayName]);
+    await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [account.identityId, account.accountId]);
+  }
+  // Explicit test fixtures, never a production locality seed or coverage claim.
+  await sql.query(`INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source)
+    VALUES($1,'Test neighbourhood A','Test city','GH','neighbourhood',true,'approved','test-fixture'),
+          ($2,'Test neighbourhood B','Test city','GH','neighbourhood',true,'approved','test-fixture'),
+          ($3,'Test broad city',NULL,'GH','city',false,'approved','test-fixture')`, [firstPlace, secondPlace, broadPlace]);
+  collectionId = (await content.createCollection(creator, { name: 'Test collection' })).collection.id;
+});
+after(async () => { await pg.close(); });
+
+async function media(account = creator, kind = 'image', duration: number | null = null) {
+  const id = randomUUID();
+  await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,content_type,byte_length,duration_seconds,upload_expires_at)
+    VALUES($1,$2,$3,'ready',$4,$5,$6,$7,500,$8,now()+interval '1 hour')`,
+  [id, account.accountId, kind, `test-${id}`, `objects/${id}`, `uploads/${id}`, kind === 'image' ? 'image/webp' : kind === 'video' ? 'video/mp4' : 'audio/mp4', duration]);
+  return id;
+}
+async function postInput(account = creator, extra: Record<string, unknown> = {}) {
+  const collection = account.accountId === creator.accountId ? collectionId : (await content.createCollection(account, { name: 'Test collection' })).collection.id;
+  return {
+    clientRequestId: randomUUID(), collectionId: collection, domainId: 'hair', placeId: firstPlace,
+    mediaIds: [await media(account)], narrationId: await media(account, 'audio', 60),
+    narrationVisibility: 'public', caption: 'A test post.', privateContext: '', rightsConfirmed: true,
+    ...extra,
+  };
+}
+async function publishedPost(account = creator, extra: Record<string, unknown> = {}) {
+  const input = await postInput(account, extra);
+  const { post } = await content.createPost(account, input);
+  // Isolate API access/projection tests from the separately tested worker.
+  await sql.query("UPDATE posts SET status='published',published_at=now(),narration_transcript=$2 WHERE id=$1", [post.id, 'A faithful test transcript.']);
+  return { post, input };
+}
+async function offering(account = creator, kind = 'product', extra: Record<string, unknown> = {}) {
+  return (await content.createOffering(account, {
+    clientRequestId: randomUUID(), kind, name: 'Test offering', description: 'Details supplied for this test.',
+    placeId: secondPlace, imageIds: [await media(account)], ...extra,
+  })).offering;
+}
+
+test('actual migrations leave the approved place catalogue empty; requests never approve themselves', async () => {
+  assert.equal(initialPlaces, 0);
+  const request = await content.requestPlace(viewer, { name: 'Requested area', parentName: 'Requested parent', countryCode: 'GH' });
+  assert.equal(request.request.status, 'pending');
+  assert.equal((await content.searchPlaces({ q: 'Requested area' })).items.length, 0);
+  const duplicate = await content.requestPlace(viewer, { name: 'Requested area', parentName: 'Requested parent', countryCode: 'GH' });
+  assert.equal(duplicate.request.id, request.request.id);
+  assert.equal((await content.searchPlaces({ q: 'Test broad city' })).items.length, 0);
+});
+
+test('submission is durable and idempotent with one publication job, never immediate fake publication', async () => {
+  const input = await postInput();
+  const first = await content.createPost(creator, input);
+  const replay = await content.createPost(creator, input);
+  assert.equal(first.post.id, replay.post.id);
+  assert.equal(first.post.status, 'processing');
+  assert.equal(first.post.place.id, firstPlace);
+  const jobs = await sql.query("SELECT id FROM jobs WHERE kind='publish-post' AND payload->>'postId'=$1", [first.post.id]);
+  assert.equal(jobs.rows.length, 1);
+  assert.equal((await content.listPosts({})).items.some((item: any) => item.id === first.post.id), false);
+  await assert.rejects(content.getPost(first.post.id, viewer.accountId), /Post not found/);
+  await assert.rejects(content.createPost(creator, { ...input, caption: 'Different content with same request ID' }), /already used/);
+  const consent = await sql.query('SELECT rights_confirmed_by,rights_confirmed_at FROM posts WHERE id=$1', [first.post.id]);
+  assert.equal(consent.rows[0].rights_confirmed_by, creator.identityId);
+  assert.ok(consent.rows[0].rights_confirmed_at);
+});
+
+test('private narration and context never enter public or other-account post projections', async () => {
+  const { post } = await publishedPost(creator, { narrationVisibility: 'private', privateContext: 'PRIVATE SOURCE SENTINEL' });
+  await sql.query('UPDATE posts SET narration_transcript=$2,article=$3 WHERE id=$1', [post.id, 'PRIVATE TRANSCRIPT SENTINEL', 'A separately approved public article.']);
+  const owner = (await content.getPost(post.id, creator.accountId)).post;
+  const guest = (await content.getPost(post.id)).post;
+  const other = (await content.getPost(post.id, viewer.accountId)).post;
+  assert.equal(owner.privateContext, 'PRIVATE SOURCE SENTINEL');
+  assert.equal(owner.narration?.transcript, 'PRIVATE TRANSCRIPT SENTINEL');
+  for (const projected of [guest, other]) {
+    assert.equal('privateContext' in projected, false);
+    assert.equal('narration' in projected, false);
+    assert.equal(JSON.stringify(projected).includes('PRIVATE'), false);
+    assert.equal(projected.article, 'A separately approved public article.');
+  }
+});
+
+test('public narration receives its faithful transcript without publishing owner context', async () => {
+  const { post } = await publishedPost(creator, { privateContext: 'ONLY THE OWNER CAN READ THIS' });
+  const publicPost = (await content.getPost(post.id)).post;
+  assert.equal(publicPost.narration?.transcript, 'A faithful test transcript.');
+  assert.match(publicPost.narration?.url ?? '', /\/api\/media\/.+\/content\?postId=/);
+  assert.equal('privateContext' in publicPost, false);
+});
+
+test('ownership, real current plan and fine locality are checked before a post or job is committed', async () => {
+  const input = await postInput();
+  await assert.rejects(content.createPost(creator, { ...input, placeId: broadPlace }), /approved town/);
+  await assert.rejects(content.createPost(viewer, { ...input, accountId: creator.accountId, plan: 'Ultra' }), /collection owned/);
+  const foreignMedia = await media(viewer);
+  await assert.rejects(content.createPost(creator, { ...input, mediaIds: [foreignMedia] }), /owned by your current account/);
+  const noConsent = { ...input, rightsConfirmed: false };
+  await assert.rejects(content.createPost(creator, noConsent), /permission to publish/);
+  const viewerInput = await postInput(viewer, { narrationVisibility: 'private' });
+  await assert.rejects(content.createPost({ ...viewer, plan: 'Ultra' }, viewerInput), /Private narration/);
+});
+
+test('previously private audio requires informed consent before public reuse and existing public audio cannot be labelled private', async () => {
+  const privateInput = await postInput(creator, { narrationVisibility: 'private' });
+  await content.createPost(creator, privateInput);
+  const reused = { ...privateInput, clientRequestId: randomUUID(), narrationVisibility: 'public' };
+  await assert.rejects(content.createPost(creator, reused), (error: any) => error.code === 'public_narration_reuse_confirmation_required');
+  const accepted = await content.createPost(creator, { ...reused, allowPublicNarrationReuse: true });
+  const row = await sql.query('SELECT allow_public_narration_reuse FROM posts WHERE id=$1', [accepted.post.id]);
+  assert.equal(row.rows[0].allow_public_narration_reuse, true);
+  await assert.rejects(content.createPost(creator, { ...privateInput, clientRequestId: randomUUID() }), /already used in a public/);
+});
+
+test('member offerings remain separate from the feed and require permitted media and tiers', async () => {
+  const beforeCount = (await sql.query('SELECT count(*) AS count FROM posts')).rows[0].count;
+  const freeProduct = await offering(viewer);
+  assert.equal(freeProduct.action, 'enquiry');
+  await assert.rejects(offering(viewer, 'service'), /Basic or above/);
+  const service = await offering(provider, 'service');
+  assert.equal(service.serviceAreas[0].id, secondPlace);
+  assert.equal((await sql.query('SELECT count(*) AS count FROM posts')).rows[0].count, beforeCount);
+});
+
+test('an enquiry crosses accounts, preserves offering terms and rejects unrelated participants', async () => {
+  const offer = await offering(provider, 'service', { name: 'Original terms' });
+  const input = { clientRequestId: randomUUID(), offeringId: offer.id, message: 'Can you help with this look?' };
+  const { enquiry } = await content.createEnquiry(viewer, input);
+  assert.equal(enquiry.recipient.id, provider.accountId);
+  assert.equal((await content.createEnquiry(viewer, input)).enquiry.id, enquiry.id);
+  await sql.query("UPDATE content_offerings SET name='Changed later',version=version+1 WHERE id=$1", [offer.id]);
+  assert.equal((await content.getEnquiry(provider, enquiry.id)).enquiry.offering.name, 'Original terms');
+  const reply = { clientRequestId: randomUUID(), message: 'Yes. Please share your preferred date.' };
+  const answered = await content.replyToEnquiry(provider, enquiry.id, reply);
+  assert.equal(answered.enquiry.status, 'responded');
+  assert.equal(answered.enquiry.messages.length, 2);
+  assert.equal((await content.replyToEnquiry(provider, enquiry.id, reply)).enquiry.messages.length, 2);
+  await assert.rejects(content.getEnquiry(outsider, enquiry.id), /not found/);
+  await assert.rejects(content.replyToEnquiry(outsider, enquiry.id, { clientRequestId: randomUUID(), message: 'Not a participant' }), /not found/);
+});
+
+test('three-level comments flatten deeper replies while retaining the actual addressee', async () => {
+  const { post } = await publishedPost();
+  const add = (parentId?: string) => engagement.createComment(viewer, post.id, { clientRequestId: randomUUID(), message: 'A comment', parentId });
+  const first = (await add()).comment;
+  const second = (await add(first.id)).comment;
+  const third = (await add(second.id)).comment;
+  const fourth = (await add(third.id)).comment;
+  assert.equal(first.depth, 1);
+  assert.equal(second.depth, 2);
+  assert.equal(third.depth, 3);
+  assert.equal(fourth.depth, 3);
+  assert.equal(fourth.parentId, second.id);
+  assert.equal(fourth.replyTo?.id, third.id);
+  const elsewhere = await publishedPost();
+  await assert.rejects(engagement.createComment(viewer, elsewhere.post.id, { clientRequestId: randomUUID(), message: 'Wrong thread', parentId: first.id }), /on this post/);
+  const hidden = await content.createPost(creator, await postInput());
+  await assert.rejects(engagement.comments(hidden.post.id, {}), /not found/);
+});
+
+test('reports are persistent idempotent review records, not false completion receipts', async () => {
+  const { post } = await publishedPost();
+  const body = { clientRequestId: randomUUID(), reason: 'privacy', details: 'Please review the publication permission.' };
+  const reported = await engagement.report(viewer, post.id, body);
+  assert.equal(reported.report.status, 'pending');
+  assert.equal((await engagement.report(viewer, post.id, body)).report.id, reported.report.id);
+  assert.equal((await sql.query('SELECT details FROM content_reports WHERE id=$1', [reported.report.id])).rows[0].details, body.details);
+  await assert.rejects(engagement.report(viewer, post.id, { ...body, reason: 'invented-reason' }), /supported report reason/);
+});
+
+test('one own offering is pinned and replacements do not create duplicate placements', async () => {
+  const { post } = await publishedPost();
+  const first = await offering();
+  const second = await offering(creator, 'service');
+  await engagement.attachOffering(creator, post.id, { offeringId: first.id });
+  assert.equal((await content.getPost(post.id)).post.ownOfferingKind, 'product');
+  await engagement.attachOffering(creator, post.id, { offeringId: second.id });
+  assert.equal((await content.getPost(post.id)).post.ownOfferingKind, 'service');
+  const attached = (await engagement.attachments(post.id)).items;
+  assert.equal(attached.length, 1);
+  assert.equal(attached[0]?.pinned, true);
+  assert.equal(attached[0]?.offering.id, second.id);
+  const foreignProduct = await offering(provider);
+  await assert.rejects(engagement.attachOffering(provider, post.id, { offeringId: foreignProduct.id }), /Products may only/);
+});
+
+test('an enquiry cannot forge an association between a public post and an unattached offering', async () => {
+  const { post } = await publishedPost();
+  const ownProduct = await offering();
+  const body = { clientRequestId: randomUUID(), offeringId: ownProduct.id, postId: post.id, message: 'A question about the offering attached to this post.' };
+  await assert.rejects(content.createEnquiry(viewer, body), /not an active eligible attachment/);
+  await engagement.attachOffering(creator, post.id, { offeringId: ownProduct.id });
+  const sent = await content.createEnquiry(viewer, body);
+  assert.equal(sent.enquiry.postId, post.id);
+  assert.equal(sent.enquiry.offering.id, ownProduct.id);
+  await engagement.removeAttachment(creator, post.id);
+  assert.equal((await content.getPost(post.id)).post.ownOfferingKind, undefined);
+  await assert.rejects(content.createEnquiry(viewer, { ...body, clientRequestId: randomUUID() }), /not an active eligible attachment/);
+  // A prior participant receipt remains valid after the placement is withdrawn.
+  assert.equal((await content.getEnquiry(creator, sent.enquiry.id)).enquiry.offering.id, ownProduct.id);
+});
+
+test('post-referenced enquiries reject pending third-party placements and recheck current geography and creator control', async () => {
+  const previous = process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+  process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = '30';
+  try {
+    const { post } = await publishedPost();
+    const remote = await offering(provider, 'service');
+    const placement = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'Reviewed source examples relate to this reference.' });
+    const body = { clientRequestId: randomUUID(), offeringId: remote.id, postId: post.id, message: 'Can you provide this service?' };
+    await assert.rejects(content.createEnquiry(viewer, body), /not an active eligible attachment/);
+    await sql.query("UPDATE post_attachments SET status='active',reviewed_by=$2,reviewed_at=now() WHERE id=$1", [placement.attachment.id, creator.identityId]);
+    assert.equal((await content.createEnquiry(viewer, body)).enquiry.postId, post.id);
+    await sql.query('INSERT INTO offering_areas(offering_id,place_id) VALUES($1,$2)', [remote.id, firstPlace]);
+    await assert.rejects(content.createEnquiry(viewer, { ...body, clientRequestId: randomUUID() }), /Same-area/);
+    await sql.query('DELETE FROM offering_areas WHERE offering_id=$1 AND place_id=$2', [remote.id, firstPlace]);
+    await engagement.setAttachmentPolicy(creator, post.id, { allow: false });
+    await assert.rejects(content.createEnquiry(viewer, { ...body, clientRequestId: randomUUID() }), /not an active eligible attachment/);
+  } finally {
+    if (previous === undefined) delete process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+    else process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = previous;
+  }
+});
+
+test('a remote area does not bypass overlapping coverage and unreviewed services remain off the post', async () => {
+  const previousLimit = process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+  process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = '30';
+  try {
+    const { post } = await publishedPost();
+    const overlapping = await offering(provider, 'service', { placeId: secondPlace, serviceAreaIds: [firstPlace, secondPlace] });
+    await assert.rejects(engagement.attachOffering(provider, post.id, { offeringId: overlapping.id, relevanceNote: 'Relevant service examples.' }), /Same-area/);
+    const remote = await offering(provider, 'service');
+    const response = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'Relevant service examples.' });
+    assert.equal(response.attachment.status, 'pending_review');
+    assert.equal((await engagement.attachments(post.id)).items.length, 0);
+    await sql.query("UPDATE post_attachments SET status='active',reviewed_by=$2,reviewed_at=now() WHERE id=$1", [response.attachment.id, creator.identityId]);
+    assert.equal((await engagement.attachments(post.id)).items.length, 1);
+    await engagement.setAttachmentPolicy(creator, post.id, { allow: false });
+    assert.equal((await engagement.attachments(post.id)).items.length, 0);
+    await assert.rejects(engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'Relevant examples.' }), /does not allow/);
+    await assert.rejects(engagement.setAttachmentPolicy(viewer, post.id, { allow: false }), /Pro or above/);
+  } finally {
+    if (previousLimit === undefined) delete process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+    else process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = previousLimit;
+  }
+});
+
+test('blocking stops new enquiries and replies without erasing the prior participant record', async () => {
+  const offer = await offering(provider, 'service');
+  const { enquiry } = await content.createEnquiry(viewer, { clientRequestId: randomUUID(), offeringId: offer.id, message: 'An initial question.' });
+  await engagement.block(provider, viewer.accountId);
+  try {
+    await assert.rejects(content.createEnquiry(viewer, { clientRequestId: randomUUID(), offeringId: offer.id, message: 'Another question.' }), /unavailable/);
+    await assert.rejects(content.replyToEnquiry(viewer, enquiry.id, { clientRequestId: randomUUID(), message: 'A blocked reply.' }), /unavailable/);
+    assert.equal((await content.getEnquiry(viewer, enquiry.id)).enquiry.messages.length, 1);
+  } finally { await engagement.block(provider, viewer.accountId, true); }
+});
+
+test('reusing one video ten times consumes ten lower-tier publication reservations and retry does not consume eleven', async () => {
+  const base = await postInput(viewer, { mediaIds: [await media(viewer, 'video', 40)] });
+  let first: any;
+  for (let index = 0; index < 10; index++) {
+    const input = { ...base, clientRequestId: `video-reservation-${index}` };
+    const result = await content.createPost(viewer, input);
+    if (index === 0) first = { input, result };
+  }
+  assert.equal((await content.createPost(viewer, first.input)).post.id, first.result.post.id);
+  await assert.rejects(content.createPost(viewer, { ...base, clientRequestId: 'eleventh-video' }), /ten post video uses/);
+  await sql.query("UPDATE posts SET status='failed' WHERE id=$1", [first.result.post.id]);
+  assert.equal((await content.createPost(viewer, { ...base, clientRequestId: 'eleventh-video' })).post.status, 'processing');
+});

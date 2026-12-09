@@ -1,0 +1,22 @@
+FROM node:24-bookworm-slim AS build
+WORKDIR /app
+RUN corepack enable
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+RUN corepack pnpm install --frozen-lockfile --filter @matlao/api...
+COPY apps/api apps/api
+RUN corepack pnpm --filter @matlao/api build
+
+FROM node:24-bookworm-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/*
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build --chown=node:node /app /app
+COPY --chown=node:node ops/migrate-and-grant.mjs /app/ops/migrate-and-grant.mjs
+COPY --chown=node:node ops/check-database-roles.mjs /app/ops/check-database-roles.mjs
+USER node
+WORKDIR /app/apps/api
+EXPOSE 3001
+CMD ["node","dist/main.js"]
+

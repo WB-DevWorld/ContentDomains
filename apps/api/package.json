@@ -1,0 +1,38 @@
+{
+  "name": "@matlao/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "pnpm build && node --experimental-strip-types --test test/*.test.ts",
+    "start": "node dist/main.js",
+    "dev": "pnpm build && node --watch dist/main.js",
+    "migrate": "node dist/migrate.js",
+    "worker": "node dist/worker.js",
+    "watch": "tsc --watch -p tsconfig.json"
+  },
+  "dependencies": {
+    "@nestjs/common": "12.6.3",
+    "@nestjs/core": "12.6.3",
+    "@nestjs/platform-express": "12.6.3",
+    "@aws-sdk/client-s3": "^3.922.0",
+    "@aws-sdk/s3-request-presigner": "^3.922.0",
+    "drizzle-orm": "0.45.4",
+    "jose": "6.2.19",
+    "pg": "8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.3",
+    "@types/node": "24.19.4",
+    "@types/pg": "^8.15.5",
+    "typescript": "5.9.3",
+    "@electric-sql/pglite": "^0.3.14"
+  }
+}

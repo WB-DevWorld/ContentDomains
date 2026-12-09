@@ -1,0 +1,117 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { api, ApiError } from "../src/features/connected/api.ts";
+import { parseSession } from "../src/features/connected/contracts.ts";
+import { isUsableUpload, postPath, publicationMessage, safeMediaUrl, safeReturnTo } from "../src/features/connected/mode.ts";
+import { orderComments, type Comment } from "../src/features/connected/comment-model.ts";
+import { fileKind, uploadFile, validateUploadTarget, type UploadReservation } from "../src/features/connected/upload.ts";
+
+test("connected API mutations fail before transport when no CSRF token is available", async () => {
+  const previous = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; return Response.json({}); };
+  try {
+    await assert.rejects(api("/api/posts", { method: "POST", body: {} }), (error: unknown) => error instanceof ApiError && error.status === 401);
+    assert.equal(called, false);
+  } finally { globalThis.fetch = previous; }
+});
+
+test("connected requests keep cookies on the app origin, bypass caches and transmit server CSRF", async () => {
+  const previous = globalThis.fetch;
+  const calls: { input: string; options: RequestInit }[] = [];
+  globalThis.fetch = async (input, options) => { calls.push({ input: String(input), options: options! }); return Response.json({ post: { id: "saved", status: "processing" } }); };
+  try {
+    const response = await api<{ post: { status: string } }>("/api/posts", { method: "POST", csrfToken: "server-csrf", body: { clientRequestId: "same-on-retry", rightsConfirmed: true } });
+    assert.equal(response.post.status, "processing");
+    assert.equal(calls[0].options.credentials, "same-origin");
+    assert.equal(calls[0].options.cache, "no-store");
+    assert.equal(calls[0].options.redirect, "error");
+    assert.equal((calls[0].options.headers as Record<string, string>)["X-CSRF-Token"], "server-csrf");
+    assert.deepEqual(JSON.parse(calls[0].options.body as string), { clientRequestId: "same-on-retry", rightsConfirmed: true });
+    await assert.rejects(api("https://other.example/api/posts"), ApiError);
+    assert.equal(calls.length, 1);
+  } finally { globalThis.fetch = previous; }
+});
+
+test("error responses preserve consent codes without accepting login HTML or leaking server failures", async () => {
+  const previous = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => Response.json({ message: "Confirm public reuse.", error: "public_narration_reuse_confirmation_required" }, { status: 409 });
+    await assert.rejects(api("/api/posts"), (error: unknown) => error instanceof ApiError && error.code === "public_narration_reuse_confirmation_required" && error.message === "Confirm public reuse.");
+    globalThis.fetch = async () => new Response("<html>Sign in</html>", { status: 200, headers: { "Content-Type": "text/html" } });
+    await assert.rejects(api("/api/posts"), (error: unknown) => error instanceof ApiError && error.message.includes("unexpected response"));
+    globalThis.fetch = async () => Response.json({ message: "internal database configuration detail" }, { status: 500 });
+    await assert.rejects(api("/api/posts"), (error: unknown) => error instanceof ApiError && !error.message.includes("database"));
+    globalThis.fetch = async () => { throw new TypeError("Network failure"); };
+    await assert.rejects(api("/api/posts"), (error: unknown) => error instanceof ApiError && error.status === 0);
+  } finally { globalThis.fetch = previous; }
+});
+
+test("authenticated UI requires an authoritative session and explicit capabilities", () => {
+  const session = { account: { id: "a", displayName: "Member", kind: "personal", plan: "Free" }, user: { id: "u", displayName: "Member" }, csrfToken: "csrf", capabilities: { publishing: true, media: true, enquiries: true, commerce: false, promotions: false, organizationManagement: false } };
+  assert.equal(parseSession(session).account.id, "a");
+  assert.throws(() => parseSession({ ...session, csrfToken: "" }));
+  assert.throws(() => parseSession({ ...session, capabilities: undefined }));
+  assert.throws(() => parseSession({ ...session, account: { ...session.account, plan: "invented" } }));
+});
+
+test("pending files and pending posts are never presented as ready or published", () => {
+  assert.equal(isUsableUpload("pending"), false);
+  assert.equal(isUsableUpload("failed"), false);
+  assert.equal(isUsableUpload("uploaded"), true);
+  assert.equal(isUsableUpload("processing"), true);
+  assert.equal(isUsableUpload("ready"), true);
+  assert.match(publicationMessage("processing"), /before publication/);
+  assert.match(publicationMessage("needs_review"), /waiting for review/);
+  assert.doesNotMatch(publicationMessage("failed"), /is live/);
+  assert.match(publicationMessage("published"), /is live/);
+  assert.equal(postPath("id/with?characters"), "/post/?id=id%2Fwith%3Fcharacters");
+});
+
+test("media and return destinations reject executable or external authority changes", () => {
+  for (const input of ["https://evil.example/", "//evil.example/", "/\\evil.example/", "/\nLocation:evil", "/api/auth/login"]) assert.equal(safeReturnTo(input), "/");
+  assert.equal(safeReturnTo("/post/?id=123"), "/post/?id=123");
+  assert.equal(safeMediaUrl("javascript:alert(1)"), undefined);
+  assert.equal(safeMediaUrl("data:text/html,bad"), undefined);
+  assert.equal(safeMediaUrl("//untrusted.example/file"), undefined);
+  assert.equal(safeMediaUrl("/api/media/123/content"), "/api/media/123/content");
+  assert.throws(() => validateUploadTarget("http://untrusted.example/upload"));
+  assert.throws(() => validateUploadTarget("https://user:password@example.org/upload"));
+  assert.equal(validateUploadTarget("http://127.0.0.1:9000/upload"), "http://127.0.0.1:9000/upload");
+  assert.equal(fileKind({ type: "image/svg+xml" }), undefined);
+});
+
+test("comment threads stay together, cap visual depth, and tolerate paginated parents and cycles", () => {
+  const comment = (id: string, parentId: string | null, depth: number): Comment => ({ id, parentId, depth, status: "visible", message: id, author: { id: "a", displayName: "Member" }, replyTo: null, createdAt: "2026-12-09T10:00:00.000Z" });
+  const result = orderComments([comment("a", null, 1), comment("b", null, 1), comment("a1", "a", 2), comment("a2", "a1", 3), comment("orphan", "not-loaded", 3), comment("cycle1", "cycle2", 9), comment("cycle2", "cycle1", 9)]);
+  assert.deepEqual(result.slice(0, 4).map(item => item.id), ["a", "a1", "a2", "b"]);
+  assert.equal(result.length, 7);
+  assert.ok(result.every(item => item.depth <= 3));
+});
+
+test("a lost upload completion response retries the same reservation without reuploading bytes", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalXHR = globalThis.XMLHttpRequest;
+  let begins = 0, puts = 0, completions = 0;
+  class MockRequest {
+    status = 200; withCredentials = false; upload = {}; onload: (() => void) | null = null;
+    open() {} setRequestHeader() {} abort() {}
+    send() { puts++; assert.equal(this.withCredentials, false); queueMicrotask(() => this.onload?.()); }
+  }
+  globalThis.XMLHttpRequest = MockRequest as unknown as typeof XMLHttpRequest;
+  globalThis.fetch = async input => {
+    if (String(input).endsWith("/uploads")) { begins++; return Response.json({ id: "asset-one", uploadUrl: "https://storage.example/upload", headers: { "Content-Type": "image/jpeg" } }); }
+    completions++;
+    if (completions === 1) throw new TypeError("Connection lost after the server accepted the file");
+    return Response.json({ media: { id: "asset-one", kind: "image", status: "uploaded" } });
+  };
+  const resume: { current: UploadReservation | null } = { current: null };
+  const file = new File([new Uint8Array([1, 2, 3])], "photo.jpg", { type: "image/jpeg" });
+  try {
+    await assert.rejects(uploadFile(file, "csrf", () => {}, new AbortController().signal, resume), ApiError);
+    const result = await uploadFile(file, "csrf", () => {}, new AbortController().signal, resume);
+    assert.equal(result.id, "asset-one");
+    assert.equal(begins, 1); assert.equal(puts, 1); assert.equal(completions, 2);
+    assert.equal(resume.current, null);
+  } finally { globalThis.fetch = originalFetch; globalThis.XMLHttpRequest = originalXHR; }
+});

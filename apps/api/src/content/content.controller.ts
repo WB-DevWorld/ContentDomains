@@ -1,0 +1,145 @@
+import {
+  ArgumentsHost, Body, Catch, Controller, Delete, ExceptionFilter, Get, HttpException,
+  Param, Patch, Post, Query, Req, UseFilters,
+} from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { AuthService } from '../auth/auth.service.js';
+import { ContentService } from './content.service.js';
+import { ContentEngagementService } from './content.engagement.js';
+import { ContentValidationError, uuidInput } from './content.policy.js';
+
+@Catch(ContentValidationError)
+export class ContentValidationFilter implements ExceptionFilter {
+  catch(error: ContentValidationError, host: ArgumentsHost) {
+    host.switchToHttp().getResponse<Response>().status(400).json({ error: error.code, message: error.message });
+  }
+}
+
+@Controller()
+@UseFilters(new ContentValidationFilter())
+export class ContentController {
+  constructor(private readonly content: ContentService, private readonly auth: AuthService, private readonly engagement: ContentEngagementService) {}
+
+  @Get('collections')
+  async collections(@Req() request: Request) {
+    return this.content.listCollections(await this.auth.requireAccount(request));
+  }
+
+  @Post('collections')
+  async createCollection(@Req() request: Request, @Body() body: unknown) {
+    return this.content.createCollection(await this.auth.assertMutation(request), body);
+  }
+
+  @Get('places')
+  places(@Query() query: Record<string, unknown>) { return this.content.searchPlaces(query); }
+
+  @Post('place-requests')
+  async requestPlace(@Req() request: Request, @Body() body: unknown) {
+    return this.content.requestPlace(await this.auth.assertMutation(request), body);
+  }
+
+  @Get('posts')
+  posts(@Query() query: Record<string, unknown>) { return this.content.listPosts(query); }
+
+  @Get('my/posts')
+  async ownPosts(@Req() request: Request, @Query() query: Record<string, unknown>) {
+    const account = await this.auth.requireAccount(request);
+    return this.content.listPosts(query, account.accountId);
+  }
+
+  @Post('posts')
+  async createPost(@Req() request: Request, @Body() body: unknown) {
+    return this.content.createPost(await this.auth.assertMutation(request), body);
+  }
+
+  @Get('posts/:id')
+  async post(@Req() request: Request, @Param('id') id: string) {
+    return this.content.getPost(id, await this.optionalAccount(request));
+  }
+
+  @Get('offerings')
+  async offerings(@Req() request: Request, @Query('accountId') accountId?: string) {
+    if (accountId) return this.content.listOfferings(uuidInput(accountId, 'Account'), await this.optionalAccount(request));
+    const account = await this.auth.requireAccount(request);
+    return this.content.listOfferings(account.accountId, account.accountId);
+  }
+
+  @Post('offerings')
+  async createOffering(@Req() request: Request, @Body() body: unknown) {
+    return this.content.createOffering(await this.auth.assertMutation(request), body);
+  }
+
+  @Get('offerings/:id')
+  async offering(@Req() request: Request, @Param('id') id: string) {
+    return this.content.getOffering(id, await this.optionalAccount(request));
+  }
+
+  @Get('enquiries')
+  async enquiries(@Req() request: Request) { return this.content.listEnquiries(await this.auth.requireAccount(request)); }
+
+  @Post('enquiries')
+  async createEnquiry(@Req() request: Request, @Body() body: unknown) {
+    return this.content.createEnquiry(await this.auth.assertMutation(request), body);
+  }
+
+  @Get('enquiries/:id')
+  async enquiry(@Req() request: Request, @Param('id') id: string) {
+    return this.content.getEnquiry(await this.auth.requireAccount(request), id);
+  }
+
+  @Post('enquiries/:id/replies')
+  async reply(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.content.replyToEnquiry(await this.auth.assertMutation(request), id, body);
+  }
+
+  @Get('posts/:id/comments')
+  comments(@Param('id') id: string, @Query() query: Record<string, unknown>) {
+    return this.engagement.comments(id, query);
+  }
+
+  @Post('posts/:id/comments')
+  async comment(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.engagement.createComment(await this.auth.assertMutation(request), id, body);
+  }
+
+  @Post('posts/:id/reports')
+  async report(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.engagement.report(await this.auth.assertMutation(request), id, body);
+  }
+
+  @Post('accounts/:id/block')
+  async block(@Req() request: Request, @Param('id') id: string) {
+    return this.engagement.block(await this.auth.assertMutation(request), id);
+  }
+
+  @Delete('accounts/:id/block')
+  async unblock(@Req() request: Request, @Param('id') id: string) {
+    return this.engagement.block(await this.auth.assertMutation(request), id, true);
+  }
+
+  @Get('posts/:id/attachments')
+  attachments(@Param('id') id: string) { return this.engagement.attachments(id); }
+
+  @Post('posts/:id/attachment')
+  async attach(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.engagement.attachOffering(await this.auth.assertMutation(request), id, body);
+  }
+
+  @Delete('posts/:id/attachment')
+  async removeAttachment(@Req() request: Request, @Param('id') id: string) {
+    return this.engagement.removeAttachment(await this.auth.assertMutation(request), id);
+  }
+
+  @Patch('posts/:id/attachment-policy')
+  async attachmentPolicy(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.engagement.setAttachmentPolicy(await this.auth.assertMutation(request), id, body);
+  }
+
+  private async optionalAccount(request: Request): Promise<string | undefined> {
+    try { return (await this.auth.requireAccount(request)).accountId; }
+    catch (error) {
+      if (error instanceof HttpException && [401, 403].includes(error.getStatus())) return undefined;
+      throw error;
+    }
+  }
+}

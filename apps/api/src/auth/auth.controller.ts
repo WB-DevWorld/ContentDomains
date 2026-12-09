@@ -1,0 +1,48 @@
+import { Body, Controller, Get, Post, Query, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { AuthService } from './auth.service.js';
+
+@Controller('auth')
+export class AuthController {
+  constructor(private readonly auth: AuthService) {}
+  private privateResponse(res: Response): void {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Vary', 'Cookie');
+  }
+
+  @Get('login')
+  async login(@Req() req: Request, @Query('returnTo') returnTo: unknown, @Res() res: Response) {
+    this.privateResponse(res);
+    const started = await this.auth.start(req, returnTo, false);
+    res.setHeader('Set-Cookie', started.setCookie);
+    res.redirect(303, started.url);
+  }
+  @Get('signup')
+  async signup(@Req() req: Request, @Query('returnTo') returnTo: unknown, @Res() res: Response) {
+    this.privateResponse(res);
+    const started = await this.auth.start(req, returnTo, true);
+    res.setHeader('Set-Cookie', started.setCookie);
+    res.redirect(303, started.url);
+  }
+  @Get('callback')
+  async callback(@Req() req: Request, @Query() query: Record<string, unknown>, @Res() res: Response) {
+    this.privateResponse(res);
+    const completed = await this.auth.callback(req, query);
+    res.setHeader('Set-Cookie', completed.cookies);
+    res.redirect(303, completed.location);
+  }
+  @Get('me')
+  async me(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    this.privateResponse(res);
+    return this.auth.me(req);
+  }
+  @Post('logout')
+  async logout(@Req() req: Request, @Body() body: { scope?: unknown } | undefined, @Res({ passthrough: true }) res: Response) {
+    this.privateResponse(res);
+    const ended = await this.auth.logout(req, body?.scope);
+    res.setHeader('Set-Cookie', ended.setCookie);
+    return ended.result;
+  }
+}

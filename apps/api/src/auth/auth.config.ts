@@ -1,0 +1,56 @@
+export interface AuthConfig {
+  origin: string;
+  issuer: string;
+  apiUrl: string;
+  clientId: string;
+  clientSecret?: string;
+  encryptionKey: Buffer;
+  sessionSeconds: number;
+  secureCookies: boolean;
+  callbackUrl: string;
+  signedOutUrl: string;
+}
+
+export class AuthConfigurationError extends Error {
+  constructor(readonly setting: string) {
+    super('Authentication configuration is missing or invalid: ' + setting);
+  }
+}
+
+const loopback = new Set(['localhost', '127.0.0.1', '[::1]']);
+function endpoint(value: string | undefined, name: string, production: boolean, originOnly = false): string {
+  if (!value) throw new AuthConfigurationError(name);
+  let url: URL;
+  try { url = new URL(value); } catch { throw new AuthConfigurationError(name); }
+  if (url.username || url.password || url.search || url.hash ||
+      (url.protocol !== 'https:' && !(url.protocol === 'http:' && !production && loopback.has(url.hostname))) ||
+      (originOnly && url.pathname !== '/')) throw new AuthConfigurationError(name);
+  return originOnly ? url.origin : url.href.replace(/\/+$/, '');
+}
+
+/** There is no local-owner, password, fixture-user or automatic fallback mode. */
+export function readAuthConfig(env: NodeJS.ProcessEnv = process.env): AuthConfig {
+  if (env.AUTH_MODE !== 'accesslobby') throw new AuthConfigurationError('AUTH_MODE');
+  if (!['production', 'development', 'test'].includes(env.NODE_ENV ?? '')) throw new AuthConfigurationError('NODE_ENV');
+  const production = env.NODE_ENV === 'production';
+  const origin = endpoint(env.APP_ORIGIN, 'APP_ORIGIN', production, true);
+  const issuer = endpoint(env.ACCESSLOBBY_ISSUER, 'ACCESSLOBBY_ISSUER', production);
+  const apiUrl = endpoint(env.ACCESSLOBBY_API_URL, 'ACCESSLOBBY_API_URL', production);
+  const clientId = env.ACCESSLOBBY_CLIENT_ID?.trim();
+  if (!clientId || !/^[a-zA-Z0-9._-]{1,128}$/.test(clientId)) throw new AuthConfigurationError('ACCESSLOBBY_CLIENT_ID');
+  const secret = env.AUTH_ENCRYPTION_KEY ?? '';
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(secret)) throw new AuthConfigurationError('AUTH_ENCRYPTION_KEY');
+  const encryptionKey = Buffer.from(secret, 'base64');
+  if (encryptionKey.length !== 32 || encryptionKey.toString('base64') !== secret) throw new AuthConfigurationError('AUTH_ENCRYPTION_KEY');
+  const sessionSeconds = Number(env.SESSION_LIFETIME_SECONDS ?? '3600');
+  if (!Number.isInteger(sessionSeconds) || sessionSeconds < 60 || sessionSeconds > 3600) {
+    throw new AuthConfigurationError('SESSION_LIFETIME_SECONDS');
+  }
+  return {
+    origin, issuer, apiUrl, clientId, encryptionKey, sessionSeconds,
+    clientSecret: env.ACCESSLOBBY_CLIENT_SECRET || undefined,
+    secureCookies: new URL(origin).protocol === 'https:',
+    callbackUrl: origin + '/api/auth/callback',
+    signedOutUrl: origin + '/',
+  };
+}

@@ -1,0 +1,33 @@
+import { Body, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import { AuthService } from '../auth/auth.service.js';
+import { AdminService } from './admin.service.js';
+
+@Controller()
+export class AdminController {
+  constructor(private readonly admin: AdminService, private readonly auth: AuthService) {}
+
+  @Get('admin/review')
+  async queue(@Req() request: Request) { return this.admin.reviewQueue(await this.auth.requireFreshAccount(request)); }
+
+  @Get('admin/posts/:id')
+  async source(@Req() request: Request, @Param('id') id: string) { return this.admin.postSource(await this.auth.requireFreshAccount(request), id); }
+
+  @Post('admin/posts/:id/review')
+  async publish(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.publishReviewedPost(await this.auth.assertMutation(request), id, body); }
+
+  @Post('admin/posts/:id/remove')
+  async remove(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.removePost(await this.auth.assertMutation(request), id, body); }
+
+  @Post('admin/reports/:id/resolve')
+  async resolveReport(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.resolveReport(await this.auth.assertMutation(request), id, body); }
+
+  @Post('admin/place-requests/:id/approve')
+  async approvePlace(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.approvePlace(await this.auth.assertMutation(request), id, body); }
+
+  @Get('notifications')
+  async notifications(@Req() request: Request) { return this.admin.notifications(await this.auth.requireAccount(request)); }
+
+  @Patch('notifications/:id/read')
+  async readNotification(@Req() request: Request, @Param('id') id: string) { return this.admin.markNotificationRead(await this.auth.assertMutation(request), id); }
+}
