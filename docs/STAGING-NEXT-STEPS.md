@@ -7,11 +7,14 @@ drill. Online renewal remains off. The 23:50 zero-account count remains
 historical. Production is unchanged. Earlier setup observations remain in the
 setup record and are not instructions to recreate resources or repeat publication.
 
-The new `91adc57` social/feed source is not deployed. CI run
+`91adc57` failed CI run
 [48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
-failed in the web build, before real-PostgreSQL migration/grant acceptance and
-container jobs. Focused repairs are pending complete validation. Keep the accepted
-staging image pair until a repaired commit passes the full release pipeline.
+in the web build. Repair `919bcee` passed
+[48592417802](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48592417802),
+with publication skipped, and is not deployed. The later continuation is a
+separate source with local tests and a disposable-database browser check. Keep
+the accepted staging image pair until that exact source passes the full release
+pipeline.
 
 The earlier frontend exclusion applied only to that prompt. Bounded v10 connected
 frontend integration may proceed in parallel under
@@ -271,12 +274,14 @@ AccessLobby/API authority. The deployed editorial web is bb777a8, with real imag
 narration, review and publication evidence. Its earlier shell/media/Studio changes
 remain retained; they do not establish complete v10 parity.
 
-The new 91adc57 feed, destinations and social contracts are not deployed. Its failed
-CI is a release blocker. Finish the focused fixes, run the full verification and
-container pipeline for the resulting commit, then package a compatible API/worker/web
-release. Browser-check the changed interactions and their empty/error/expiry states
-against real server data, including the approved second identity. Preserve session,
-privacy, ownership, narration and the existing published post throughout cutover.
+`919bcee` passed its full pipeline and is not deployed. The continuation after it
+is the social-release candidate and does not yet have a GitHub workflow result.
+Run the full verification and container pipeline for that exact source, then
+package a compatible API/worker/web release. Browser-check the changed
+interactions and their empty/error/expiry states against the existing Hair post,
+including the approved second identity. A disposable local database and fixture
+identities do not replace that check. Preserve session, privacy, ownership,
+narration and the existing published post throughout cutover.
 
 Production remains a separate decision. Source changes and staging acceptance do
 not deploy or qualify the production host.

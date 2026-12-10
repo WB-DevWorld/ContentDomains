@@ -28,12 +28,14 @@ enquiry/report and self-service signup checks remain open. Follow the
 [setup record](STAGING-SETUP-RECORD-2026-12-09.md) for exact digests and observations;
 these provider/browser checks were not repeated for this documentation update.
 
-The new 91adc57 social/feed source is not deployed. CI run
+`91adc57` failed CI run
 [48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
-failed during the web build; subsequent real-PostgreSQL migration/grant checks,
-API smoke and container jobs did not run. Focused repair and full exact-commit
-validation are required before a new release. Do not restart completed provisioning
-or treat reference adoption as deployment or complete v10 acceptance.
+during the web build. Repair `919bcee` passed
+[48592417802](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48592417802)
+and is not deployed. The continuation after it has local verification only.
+Full exact-commit validation is required before a new release. Do not restart
+completed provisioning or treat reference adoption as deployment or complete v10
+acceptance.
 
 ## Source identity and independent validation
 
@@ -200,8 +202,9 @@ as genuine community activity. Preserve hidden/blocked/deleted content handling.
 Existing connected discussions, reports, offerings and participant enquiries should
 retain their permissions and durable records when restyled. Prices, durations,
 availability, paid placements and sample checkout must not fill missing backend
-fields. Following, likes, private saves and discovery now have source contracts,
-but failed CI and absent deployment mean those slices remain unaccepted. Organization
+fields. Following, likes, private saves and discovery now have source contracts.
+`919bcee` passed CI and is not deployed; the later continuation has local checks
+only. Neither is accepted on staging. Organization
 publishing, official shop, subscriptions and automated enrichment remain separate work.
 
 ## Bounded implementation sequence
@@ -213,8 +216,8 @@ publishing, official shop, subscriptions and automated enrichment remain separat
 | 3, deployed | Social feed/detail composition and truthful failed-media copy | Existing published Hair post observed; independent-viewer privacy remains open |
 | 4, deployed | Studio submission and human editorial review | One Hair post published with transcript, 381-word article and notification; same-account expiry recovery observed |
 | Acceptance next | Independent-person visibility, privacy, enquiry/report and signup | Use the existing publication and specifically approved additional identities |
-| 5, in source, build repair pending | Public profiles/collections, feed modes, follows, likes and private saves | 91adc57 failed CI; real-PG and container gates not reached. Portrait, handle, style taxonomy, waveform and full profile/detail layout remain unfinished |
-| 6, in source, build repair pending | Explore, Saved, Community and the v10 masthead | Not deployed. Featured members, the twelve-post shop rail and sample checkout stay off. Visual parity and second-person acceptance remain open |
+| 5, in source, not deployed | Public profiles/collections, feed modes, follows, likes and private saves | 919bcee passed CI 48592417802 and is not deployed. The later stable continuation has local tests and a disposable-database browser check only. Portrait, handle, style taxonomy, waveform and full profile/detail layout remain unfinished |
+| 6, in source, not deployed | Explore, Saved, Community and the v10 masthead | Not deployed. Featured members, the twelve-post shop rail and sample checkout stay off. Visual parity and second-person acceptance remain open |
 | 7 | Additional organization/commercial capabilities | Server entitlement, consent, money and operational acceptance for each enabled behavior |
 
 The Studio footer says “Your post becomes public after our team reviews and

@@ -6,6 +6,7 @@ import type { Page } from "./contracts";
 import { postPath, signInPath } from "./mode";
 import { useResource } from "./resource";
 import { useSession } from "./session";
+import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 
 export function Discussion({ postId }: { postId: string }) {
@@ -41,7 +42,9 @@ export function Discussion({ postId }: { postId: string }) {
     setBusy(true); setIssue("");
     try {
       await api("/api/posts/" + encodeURIComponent(postId) + "/comments", { method: "POST", csrfToken: session.csrfToken, body: { ...value, clientRequestId: request.current.id } });
-      setBody(""); setReplyTo(null); request.current = null; resource.reload();
+      setBody(""); setReplyTo(null); request.current = null;
+      window.dispatchEvent(new CustomEvent("matlao:comment", { detail: { scope: viewerScope(session), postId } }));
+      resource.reload();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }

@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException, ForbiddenException } 
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
-import { captionTags, rankFeedRows } from './feed-rank.js';
+import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed-rank.js';
 import {
   ContentValidationError, countryCodeInput, encodeCursor, encodeRankCursor, fingerprint, objectInput,
   parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput,
@@ -541,14 +541,15 @@ export class ContentService {
       style: parseFeedStyle(query.style),
     };
     const cursor = parseRankCursor(query.cursor);
-    if (cursor && (cursor.mode !== requested.mode || cursor.seed !== requested.seed || cursor.authorId !== requested.authorId
-      || cursor.placeId !== requested.placeId || cursor.tag !== requested.tag || cursor.domainId !== requested.domainId || cursor.style !== requested.style)) {
+    const viewer = viewerAccountId?.toLowerCase() ?? null;
+    if (cursor && (cursor.v !== 2 || cursor.viewer !== viewer || cursor.mode !== requested.mode || cursor.seed !== requested.seed
+      || cursor.authorId !== requested.authorId || cursor.placeId !== requested.placeId || cursor.tag !== requested.tag
+      || cursor.domainId !== requested.domainId || cursor.style !== requested.style)) {
       throw new ContentValidationError('The feed cursor is invalid.');
     }
-    const offset = cursor?.rankOffset ?? 0;
     const limit = query.limit === undefined || query.limit === '' ? 12 : parseLimit(query.limit);
     const following = await this.followingAccounts(viewerAccountId);
-    const facets = offset === 0 ? await this.feedFacets(viewerAccountId) : {};
+    const facets = cursor ? {} : await this.feedFacets(viewerAccountId);
     if (requested.style && requested.style !== 'All styles') {
       return { items: [], nextCursor: null, mode, seed: requested.seed, followingCount: following.length, following, ...facets };
     }
@@ -578,15 +579,38 @@ export class ContentService {
       accountId: row.account_id,
       publishedAt: new Date(row.published_at ?? row.created_at).getTime(),
     })), mode, follows, requested.seed);
-    const page = ranked.slice(offset, offset + limit);
-    const hydrated = page.length
-      ? await this.db.query<PostRow>(`${POST_SELECT} WHERE p.id = ANY($1::uuid[])`, [page.map((row) => row.id)])
-      : { rows: [] as PostRow[] };
-    const byId = new Map(hydrated.rows.map((row) => [row.id, row]));
-    const ordered = page.map((row) => byId.get(row.id)).filter((row): row is PostRow => Boolean(row));
-    const items = await this.projectPosts(this.db, ordered, undefined, viewerAccountId);
-    const nextCursor = offset + page.length < ranked.length
-      ? encodeRankCursor({ rankOffset: offset + page.length, ...requested })
+    const after = cursor ? ranked.filter((row) => isAfterFeedAnchor(row, cursor.anchor, mode, follows, requested.seed)) : ranked;
+    const selected: PostRow[] = [];
+    let index = 0;
+    let lastSeen: typeof ranked[number] | null = null;
+    while (selected.length < limit && index < after.length) {
+      const take = after.slice(index, index + (limit - selected.length));
+      index += take.length;
+      lastSeen = take[take.length - 1] ?? lastSeen;
+      const hydrated = await this.db.query<PostRow>(
+        `${POST_SELECT}
+         WHERE p.id = ANY($1::uuid[]) AND p.status='published'
+           AND ($2::text='all' OR p.domain_id=$2)
+           AND ($3::uuid IS NULL OR p.place_id=$3)
+           AND ($4::uuid IS NULL OR p.account_id=$4)
+           AND ($5::uuid IS NULL OR NOT EXISTS (
+             SELECT 1 FROM account_blocks b
+             WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$5)
+                OR (b.blocker_account_id=$5 AND b.blocked_account_id=p.account_id)))
+           AND ($6::text <> 'following' OR EXISTS (
+             SELECT 1 FROM account_follows f
+             WHERE f.follower_account_id=$5 AND f.followee_account_id=p.account_id))`,
+        [take.map((row) => row.id), requested.domainId, requested.placeId, requested.authorId, viewerAccountId ?? null, mode],
+      );
+      const byId = new Map(hydrated.rows.map((row) => [row.id, row]));
+      for (const candidate of take) {
+        const row = byId.get(candidate.id);
+        if (row && (!requested.tag || captionTags(row.caption).includes(requested.tag))) selected.push(row);
+      }
+    }
+    const items = await this.projectPosts(this.db, selected, undefined, viewerAccountId);
+    const nextCursor = index < after.length && lastSeen
+      ? encodeRankCursor({ v: 2, viewer, ...requested, anchor: feedAnchor(lastSeen, mode, follows, requested.seed) })
       : null;
     return { items, nextCursor, mode, seed: requested.seed, followingCount: following.length, following, ...facets };
   }

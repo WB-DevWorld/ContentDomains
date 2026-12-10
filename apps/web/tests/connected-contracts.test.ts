@@ -123,6 +123,12 @@ test("pending files and pending posts are never presented as ready or published"
   assert.ok(post.indexOf("<Discussion") < post.indexOf("ct-article"));
   assert.ok(post.indexOf("<ReportPost") < post.indexOf("<PostOfferings"));
   assert.match(feed, /Join the conversation/);
+  const actions = readFileSync(new URL("../src/features/connected/PostActions.tsx", import.meta.url), "utf8");
+  const discussion = readFileSync(new URL("../src/features/connected/Discussion.tsx", import.meta.url), "utf8");
+  assert.match(actions, /unconfirmedSocialWrite/);
+  assert.match(actions, /confirmPost\(/);
+  assert.match(discussion, /matlao:comment/);
+  assert.match(post, /matlao:comment/);
   assert.match(renderer, /visualItemLabel/);
   assert.match(feed, /PublicNarration/);
   assert.doesNotMatch(renderer + feed, /AI concept|sena\.webp|framesFor|front angle|back angle/);

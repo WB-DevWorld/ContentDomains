@@ -1,8 +1,9 @@
 # Cursor: continue Matlao from protected staging and the v10 reference
 
-Read [the social repair record](V10-SOCIAL-REPAIR-2026-12-10.md) before continuing
-from `91adc57`. It records the build/privacy/state repairs, actual local
-browser/API evidence and the remaining full-CI and live-acceptance boundary.
+Read [the social repair record](V10-SOCIAL-REPAIR-2026-12-10.md) before continuing.
+`919bcee` passed CI 48592417802 and is not deployed. The later continuation
+replaces ranked-feed offsets and reconciles lost like, save and follow responses.
+That continuation has local tests and a disposable-database browser check only.
 V10 defines the intended UI and UX; build missing backend support instead of
 reducing the reference to fit today's API.
 
@@ -21,11 +22,14 @@ review denial, ordinary public visibility, and one allowed enquiry or report.
 Self-service registration and email verification remain separate. Production
 `49.13.152.39` stays unqualified.
 
-The new social/feed source at `91adc5744d1db82a1a9d6e1e5376f2830460c002`
-is not deployed. [CI run 48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
-failed during the web build; the subsequent real-PostgreSQL migration/grant checks,
-API smoke and container jobs did not run. Focused repairs are in progress. Require
-a successful full pipeline for the repaired commit before selecting release images.
+`91adc57` failed [CI run 48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
+during the web build. The repair `919bcee` passed
+[CI run 48592417802](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48592417802),
+with publication skipped, and is not deployed. The continuation after it is a
+separate source: local API and web tests passed, and a browser check used a
+disposable database and fixture identities. It has no GitHub workflow result.
+Require a successful full pipeline for that exact source before selecting release
+images. Staging remains web `bb777a8` and API/worker `6e29986`.
 
 ## Current scope and authority
 
@@ -179,7 +183,7 @@ Photo/Video labels, query fallback/history, keyboard controls, separate narratio
 and responsive targets. Do not repeat the completed exercise merely to refresh a report.
 
 The social follow-up puts public narration, reporting and the real conversation
-before the article and offering details. The undeployed 91adc57 source adds
+before the article and offering details. The undeployed source adds
 For you, Following and Surprise me. Those modes are not yet on the accepted
 staging release. Latest is not an accepted name for For you. Known failed
 media and ready assets without a usable source show “This file is unavailable.”;
@@ -213,6 +217,7 @@ production data.
    The 10 December correction withdraws “as closely as the existing real API
    allows” and withdraws keeping Latest posts as a substitute for For you.
    For you, Following and Surprise me are server modes in the undeployed source.
+   Ranked pages continue from a frozen anchor rather than an offset.
    A screen is not v10-complete while its layout or a reference control still differs.
 4. **Creation/library and review copy, retained:** 84c3393 implements “Your post
    becomes public after our team reviews and approves it.” Preserve that sentence,
@@ -236,7 +241,8 @@ Verify changed behavior with meaningful contract/privacy tests and browser check
 at the affected widths, including empty/loading/error states and real account paths.
 Prototype tests alone cannot establish connected UI acceptance. Commit each bounded
 slice and report its exact CI result before packaging. The accumulated frontend
-release through bb777a8 is live; the new 91adc57 social release is not. Further
+release through bb777a8 is live. `919bcee` passed CI and is not deployed; the
+later continuation has no workflow result. Further
 changes should address an observed gap from acceptance, preserve the current
 artifact/configuration rollback pair, and recheck
 affected session/media paths. Never reset the database or recreate infrastructure.

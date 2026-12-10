@@ -136,12 +136,22 @@ never enter a public or other-user projection. Public narration includes its
 faithful transcript independently of the longer article.
 
 GET /posts without mode stays chronological and limited to Hair, so existing
-clients are unchanged. mode=discover|following|surprise uses a separate ranking
-cursor and a default page of 12. discover puts posts from followed accounts
+clients are unchanged. mode=discover|following|surprise uses a separate version-2
+continuation and a default page of 12. discover puts posts from followed accounts
 ahead of the rest, then latest. following is chronological posts by accounts
-the viewer follows. surprise orders a stable draw from seed. A style other than
-empty or "All styles" returns an empty page: posts are not classified by style,
-so interest weight, saved-style weight and kind mixing are not invented.
+the viewer follows. surprise orders a stable draw from seed. The continuation is
+bound to the viewer, mode, seed and filters. Its anchor is the last candidate
+considered, with that candidate's discover score or surprise draw frozen at
+issue time. The next page returns eligible posts strictly after that key.
+Publication, block and follow eligibility are checked again while filling the
+page, so a post that becomes ineligible is omitted without skipping the next
+eligible post. A post published or newly boosted into a position before the
+anchor waits for a fresh first page. An unfollow removes that account from an
+open Following continuation. A newly followed account's posts appear only when
+they sort after the anchor. An older offset cursor, a different viewer, or a
+changed mode, seed or filter is rejected. A style other than empty or
+"All styles" returns an empty page: posts are not classified by style, so
+interest weight, saved-style weight and kind mixing are not invented.
 domainId may name a known content field or all. Publishing a non-Hair domain
 stays closed. Blocked pairs are excluded. A guest Following feed is empty.
 
@@ -153,6 +163,9 @@ and no invented handle or portrait.
 POST and DELETE /posts/:id/like return {liked,likeCount}. POST and DELETE
 /posts/:id/save return {saved}. Both are idempotent for a published post.
 GET /saved lists the caller's own saves. Saves are private to that account.
+A client that loses the response reads GET /posts/:id or GET /accounts/:id/profile
+and shows that result. It does not repeat the write or keep a guessed state.
+If that read also fails, the outcome stays unconfirmed.
 
 POST and DELETE /accounts/:id/follow return {following,followerCount}. A Free
 account can receive a new incoming follow only after it follows 20 eligible

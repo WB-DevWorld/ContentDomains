@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
+import { feedDraw } from '../dist/content/feed-rank.js';
 
 const pg = new PGlite();
 function client(connection: any) {
@@ -447,4 +448,109 @@ test('reusing one video ten times consumes ten lower-tier publication reservatio
   await assert.rejects(content.createPost(viewer, { ...base, clientRequestId: 'eleventh-video' }), /ten post video uses/);
   await sql.query("UPDATE posts SET status='failed' WHERE id=$1", [first.result.post.id]);
   assert.equal((await content.createPost(viewer, { ...base, clientRequestId: 'eleventh-video' })).post.status, 'processing');
+});
+
+function pageIds(page: { items: { id: string }[] }) {
+  return page.items.map((item) => item.id);
+}
+
+async function datedPost(account: typeof creator, caption: string, publishedAt: string) {
+  const { post } = await publishedPost(account, { caption });
+  await sql.query('UPDATE posts SET published_at=$2 WHERE id=$1', [post.id, publishedAt]);
+  return post.id;
+}
+
+test('ranked continuation stays after its anchor when posts, follows and blocks change', async () => {
+  await engagement.setFollow(viewer, creator.accountId, true);
+  await engagement.setFollow(viewer, provider.accountId, true);
+  const removal = 'feedrm';
+  const removed = await datedPost(creator, `Returned #${removal}`, '2024-04-04T00:00:00.000Z');
+  const anchor = await datedPost(provider, `Anchor #${removal}`, '2024-03-03T00:00:00.000Z');
+  const third = await datedPost(creator, `Kept #${removal}`, '2024-02-02T00:00:00.000Z');
+  const fourth = await datedPost(provider, `Last #${removal}`, '2024-01-01T00:00:00.000Z');
+  const following = { mode: 'following', tag: removal, limit: '2' };
+  const first = await content.listPosts(following, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(first), [removed, anchor]);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [removed]);
+  assert.deepEqual(pageIds(await content.listPosts({ ...following, cursor: first.nextCursor }, undefined, viewer.accountId)), [third, fourth]);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [anchor]);
+  assert.deepEqual(pageIds(await content.listPosts({ ...following, cursor: first.nextCursor }, undefined, viewer.accountId)), [third, fourth]);
+
+  const arrival = 'feednew';
+  const boundary = await datedPost(creator, `Boundary #${arrival}`, '2024-04-04T00:00:00.000Z');
+  const older = await datedPost(provider, `Older #${arrival}`, '2024-01-01T00:00:00.000Z');
+  const opened = await content.listPosts({ mode: 'following', tag: arrival, limit: '1' }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(opened), [boundary]);
+  const ahead = await datedPost(creator, `Ahead #${arrival}`, '2024-05-05T00:00:00.000Z');
+  const behind = await datedPost(provider, `Behind #${arrival}`, '2024-02-02T00:00:00.000Z');
+  const continued = await content.listPosts({ mode: 'following', tag: arrival, limit: '2', cursor: opened.nextCursor }, undefined, viewer.accountId);
+  assert.equal(pageIds(continued).includes(ahead), false);
+  assert.deepEqual(pageIds(continued), [behind, older]);
+
+  const blocking = 'feedblk';
+  const blockedPost = await datedPost(provider, `Blocked #${blocking}`, '2024-05-05T00:00:00.000Z');
+  const kept = await datedPost(creator, `Kept #${blocking}`, '2024-04-04T00:00:00.000Z');
+  const blockedLater = await datedPost(provider, `Later blocked #${blocking}`, '2024-01-01T00:00:00.000Z');
+  const beforeBlock = await content.listPosts({ mode: 'following', tag: blocking, limit: '1' }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(beforeBlock), [blockedPost]);
+  await engagement.block(viewer, provider.accountId);
+  const blockedPage = await content.listPosts({ mode: 'following', tag: blocking, limit: '2', cursor: beforeBlock.nextCursor }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(blockedPage), [kept]);
+  assert.equal(pageIds(blockedPage).includes(blockedLater), false);
+  await engagement.block(viewer, provider.accountId, true);
+
+  await engagement.setFollow(viewer, provider.accountId, false);
+  const followTag = 'feedfol';
+  const followed = await datedPost(creator, `Followed #${followTag}`, '2024-01-01T00:00:00.000Z');
+  const boosted = await datedPost(provider, `Boosted #${followTag}`, '2024-06-01T00:00:00.000Z');
+  const unfollowed = await datedPost(outsider, `Unfollowed #${followTag}`, '2024-03-01T00:00:00.000Z');
+  const discoverFirst = await content.listPosts({ mode: 'discover', tag: followTag, limit: '1' }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(discoverFirst), [followed]);
+  await engagement.setFollow(viewer, provider.accountId, true);
+  const discoverNext = await content.listPosts({ mode: 'discover', tag: followTag, limit: '2', cursor: discoverFirst.nextCursor }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(discoverNext), [unfollowed]);
+  assert.deepEqual(pageIds(await content.listPosts({ mode: 'discover', tag: followTag, limit: '3' }, undefined, viewer.accountId)).slice(0, 2), [boosted, followed]);
+  const followedNewest = await datedPost(provider, `Newest followed #${followTag}`, '2024-08-08T00:00:00.000Z');
+  const followedOlder = await datedPost(creator, `Older followed #${followTag}`, '2024-02-02T00:00:00.000Z');
+  const openFollowing = await content.listPosts({ mode: 'following', tag: followTag, limit: '1' }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(openFollowing), [followedNewest]);
+  await engagement.setFollow(viewer, provider.accountId, false);
+  const afterUnfollow = await content.listPosts({ mode: 'following', tag: followTag, limit: '2', cursor: openFollowing.nextCursor }, undefined, viewer.accountId);
+  assert.equal(pageIds(afterUnfollow).includes(boosted), false);
+  assert.deepEqual(pageIds(afterUnfollow), [followedOlder, followed]);
+
+  const surpriseTag = 'feedsur';
+  const surpriseIds = [
+    await datedPost(creator, `One #${surpriseTag}`, '2024-01-01T00:00:00.000Z'),
+    await datedPost(provider, `Two #${surpriseTag}`, '2024-02-02T00:00:00.000Z'),
+    await datedPost(outsider, `Three #${surpriseTag}`, '2024-03-03T00:00:00.000Z'),
+    await datedPost(creator, `Four #${surpriseTag}`, '2024-04-04T00:00:00.000Z'),
+  ];
+  const surprise = await content.listPosts({ mode: 'surprise', tag: surpriseTag, seed: '11', limit: '2' });
+  const surpriseNext = await content.listPosts({ mode: 'surprise', tag: surpriseTag, seed: '11', limit: '2', cursor: surprise.nextCursor });
+  assert.equal(pageIds(surpriseNext).some((id) => pageIds(surprise).includes(id)), false);
+  const surpriseAnchor = surprise.items[1].id as string;
+  await sql.query("UPDATE posts SET status='removed' WHERE id = ANY($1::uuid[])", [[surprise.items[0].id, surpriseAnchor]]);
+  assert.deepEqual(pageIds(await content.listPosts({ mode: 'surprise', tag: surpriseTag, seed: '11', limit: '2', cursor: surprise.nextCursor })), pageIds(surpriseNext));
+  const extra = await datedPost(outsider, `Arrival #${surpriseTag}`, '2024-07-07T00:00:00.000Z');
+  const draw = feedDraw(extra, 11);
+  const anchorDraw = feedDraw(surpriseAnchor, 11);
+  const belongsAfter = draw > anchorDraw || (draw === anchorDraw && extra.localeCompare(surpriseAnchor) > 0);
+  const surpriseAfter = await content.listPosts({ mode: 'surprise', tag: surpriseTag, seed: '11', limit: '10', cursor: surprise.nextCursor });
+  assert.equal(pageIds(surpriseAfter).includes(extra), belongsAfter);
+  assert.equal(pageIds(surpriseNext).every((id) => pageIds(surpriseAfter).includes(id)), true);
+  assert.equal(surpriseIds.length, 4);
+
+  const legacy = Buffer.from(JSON.stringify({
+    rankOffset: 2, mode: 'following', seed: 1, authorId: null, placeId: null, tag: removal, domainId: 'hair', style: '',
+  })).toString('base64url');
+  await assert.rejects(content.listPosts({ mode: 'following', tag: removal, cursor: legacy }, undefined, viewer.accountId), /feed cursor is invalid/);
+  await assert.rejects(content.listPosts({ mode: 'following', tag: removal, cursor: first.nextCursor }, undefined, outsider.accountId), /feed cursor is invalid/);
+  await assert.rejects(content.listPosts({ mode: 'following', tag: removal, cursor: first.nextCursor }), /feed cursor is invalid/);
+  await assert.rejects(content.listPosts({ mode: 'discover', tag: removal, cursor: first.nextCursor }, undefined, viewer.accountId), /feed cursor is invalid/);
+  await assert.rejects(content.listPosts({ mode: 'following', tag: 'other', cursor: first.nextCursor }, undefined, viewer.accountId), /feed cursor is invalid/);
+  const changed = JSON.parse(Buffer.from(String(first.nextCursor), 'base64url').toString('utf8')) as { anchor: { publishedAt: number } };
+  changed.anchor.publishedAt = 0;
+  const rewound = Buffer.from(JSON.stringify(changed)).toString('base64url');
+  assert.deepEqual(pageIds(await content.listPosts({ mode: 'following', tag: removal, cursor: rewound }, undefined, viewer.accountId)), []);
 });

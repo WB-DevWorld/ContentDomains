@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ContentValidationError, encodeCursor, fingerprint, parseCursor, parseOfferingInput,
-  parsePostInput, validateOfferingAssets, validatePostAssets,
+  ContentValidationError, encodeCursor, encodeRankCursor, fingerprint, parseCursor, parseOfferingInput,
+  parsePostInput, parseRankCursor, validateOfferingAssets, validatePostAssets,
 } from '../src/content/content.policy.ts';
 
 const collection = '11111111-1111-4111-8111-111111111111';
@@ -78,4 +78,15 @@ test('feed cursor rejects malformed state and preserves stable ordering informat
   assert.equal(parseCursor(undefined), null);
   assert.throws(() => parseCursor('not valid!'), ContentValidationError);
   assert.throws(() => parseCursor(Buffer.from(JSON.stringify({ createdAt: 'invalid', id: photo })).toString('base64url')), ContentValidationError);
+  const ranked = encodeRankCursor({
+    v: 2, viewer: photo, mode: 'discover', seed: 11, authorId: null, placeId: null,
+    tag: 'locs', domainId: 'hair', style: '', anchor: { id: collection, publishedAt: 1, score: 2, draw: 0 },
+  });
+  assert.equal(parseRankCursor(ranked)?.anchor.id, collection);
+  assert.equal(parseRankCursor(''), null);
+  const legacy = Buffer.from(JSON.stringify({
+    rankOffset: 12, mode: 'discover', seed: 11, authorId: null, placeId: null, tag: '', domainId: 'hair', style: '',
+  })).toString('base64url');
+  assert.throws(() => parseRankCursor(legacy), ContentValidationError);
+  assert.throws(() => parseRankCursor(ranked.slice(0, -4) + '$$$$'), ContentValidationError);
 });

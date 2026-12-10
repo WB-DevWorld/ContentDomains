@@ -31,11 +31,13 @@ passed for the deployed web source bb777a8, including verify and both container
 jobs; publication was skipped. The separate staging build/deployment is
 operator-reported. Earlier 84c3393/bc8a3d7 CI results describe historical revisions.
 
-The new social/feed source `91adc5744d1db82a1a9d6e1e5376f2830460c002` is not
-deployed. [CI run 48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
-failed during the web build. Real-PostgreSQL migration/grant acceptance, API smoke
-and container jobs were not reached. Focused repairs are in progress; the next
-release requires a successful full pipeline for its exact repaired commit.
+`91adc57` failed [CI run 48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
+during the web build. Repair `919bcee4add53fa641b317d4a379c419d30de9a1` passed
+[CI run 48592417802](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48592417802):
+93 API tests, 108 web tests, builds, typechecks, real PostgreSQL migration and
+runtime grants, API smoke and both container jobs. Publication was skipped. That
+commit is not deployed. The later feed-continuation source has local tests only
+and needs its own full pipeline before images are selected.
 
 B2 object operations passed. The first reviewed Hair post is published on
 protected staging. Its asset, place, review and recovery evidence is in the

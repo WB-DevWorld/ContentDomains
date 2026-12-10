@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import type { Post, Session } from "./contracts";
+import type { Post, PublicProfile, Session } from "./contracts";
 import { api, errorText } from "./api";
 import { postPhotoPath } from "./media-selection";
 import { postPath, signInPath } from "./mode";
 import { useSession } from "./session";
+import { uncertainSocialWrite, unconfirmedSocialWrite } from "./social-recovery";
 import { isCurrentSocialScope, socialEventDetail, viewerScope } from "./social-scope";
 
 type SocialAttempt = { scope: string; resourceKey: string; session: Session; controller: AbortController };
@@ -49,6 +50,20 @@ const glyphs: Record<GlyphName, string> = {
   plus: "M12 5v14M5 12h14",
 };
 
+async function confirmFollow(accountId: string, signal: AbortSignal) {
+  try {
+    const profile = await api<PublicProfile>("/api/accounts/" + encodeURIComponent(accountId) + "/profile", { signal });
+    return { following: profile.followedByViewer, followerCount: profile.followerCount };
+  } catch { return null; }
+}
+
+async function confirmPost(postId: string, signal: AbortSignal) {
+  try {
+    const result = await api<{ post: Post }>("/api/posts/" + encodeURIComponent(postId), { signal });
+    return { liked: Boolean(result.post.liked), likeCount: result.post.likeCount ?? 0, saved: Boolean(result.post.saved) };
+  } catch { return null; }
+}
+
 function Glyph({ name, filled = false, size = 21 }: { name: GlyphName; filled?: boolean; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" aria-hidden="true"><path d={glyphs[name]} /></svg>;
 }
@@ -89,7 +104,12 @@ export function FollowControl({ accountId, name, following }: { accountId: strin
     } catch (error) {
       if (!action.accepts(attempt)) return;
       setState(!next);
-      setIssue(errorText(error));
+      if (!uncertainSocialWrite(error)) { setIssue(errorText(error)); return; }
+      const confirmed = await confirmFollow(accountId, attempt.controller.signal);
+      if (!action.accepts(attempt)) return;
+      if (!confirmed) { setIssue(unconfirmedSocialWrite); return; }
+      setState(confirmed.following);
+      window.dispatchEvent(new CustomEvent("matlao:follow", { detail: { scope: attempt.scope, accountId, following: confirmed.following, followerCount: confirmed.followerCount } }));
     } finally { if (action.finish(attempt)) setBusy(false); }
   }
   return <span className="ma-follow-wrap">
@@ -161,7 +181,13 @@ export function PostActions({ post, photoIndex = 0 }: { post: Post; photoIndex?:
       if (!action.accepts(attempt)) return;
       if (kind === "like") { setLiked(previousLiked); setLikeCount(previousCount); }
       else setSaved(previousSaved);
-      setStatus(errorText(error));
+      if (!uncertainSocialWrite(error)) { setStatus(errorText(error)); return; }
+      const confirmed = await confirmPost(post.id, attempt.controller.signal);
+      if (!action.accepts(attempt)) return;
+      if (!confirmed) { setStatus(unconfirmedSocialWrite); return; }
+      setLiked(confirmed.liked); setLikeCount(confirmed.likeCount); setSaved(confirmed.saved);
+      window.dispatchEvent(new CustomEvent("matlao:like", { detail: { scope: attempt.scope, postId: post.id, liked: confirmed.liked, likeCount: confirmed.likeCount } }));
+      window.dispatchEvent(new CustomEvent("matlao:save", { detail: { scope: attempt.scope, postId: post.id, saved: confirmed.saved } }));
     } finally { if (action.finish(attempt)) setBusy(""); }
   }
   async function share() {

@@ -42,3 +42,49 @@ export function rankFeedRows<T extends RankRow>(
   const score = (row: T) => (follows.has(row.accountId) ? 2 : 0);
   return copy.sort((a, b) => score(b) - score(a) || latest(a, b));
 }
+
+export interface RankAnchor {
+  id: string;
+  publishedAt: number;
+  score: number;
+  draw: number;
+}
+
+export function feedAnchor(
+  row: RankRow,
+  mode: 'discover' | 'following' | 'surprise',
+  follows: ReadonlySet<string>,
+  seed: number,
+): RankAnchor {
+  return {
+    id: row.id,
+    publishedAt: row.publishedAt,
+    score: mode === 'discover' && follows.has(row.accountId) ? 2 : 0,
+    draw: mode === 'surprise' ? feedDraw(row.id, seed) : 0,
+  };
+}
+
+/**
+ * Continuation stays strictly after the anchor key frozen when the cursor was
+ * issued. A post that later sorts before that key waits for a new first page.
+ * The anchor itself is never repeated.
+ */
+export function isAfterFeedAnchor(
+  row: RankRow,
+  anchor: RankAnchor,
+  mode: 'discover' | 'following' | 'surprise',
+  follows: ReadonlySet<string>,
+  seed: number,
+): boolean {
+  if (row.id === anchor.id) return false;
+  if (mode === 'surprise') {
+    const draw = feedDraw(row.id, seed);
+    return draw > anchor.draw || (draw === anchor.draw && row.id.localeCompare(anchor.id) > 0);
+  }
+  if (mode === 'discover') {
+    const score = follows.has(row.accountId) ? 2 : 0;
+    if (score !== anchor.score) return score < anchor.score;
+  }
+  return row.publishedAt < anchor.publishedAt
+    || (row.publishedAt === anchor.publishedAt && row.id.localeCompare(anchor.id) > 0);
+}

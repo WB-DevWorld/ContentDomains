@@ -58,18 +58,49 @@ Observed browser/API results:
 - No browser errors were recorded.
 
 This was targeted regression acceptance, not a complete v10 visual comparison.
-The exact repaired commit still needs the full GitHub workflow, including real
-PostgreSQL role/migration checks, API smoke and both container jobs, before release.
+The repaired commit `919bcee4add53fa641b317d4a379c419d30de9a1` later passed
+[CI run 48592417802](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48592417802):
+93 API tests, 108 web tests, production builds and typechecks, real PostgreSQL
+migrations and runtime grants, API smoke, and both container jobs. Publication
+was skipped. That run is not a deployment and does not cover the continuation
+below.
+
+## Continuation after 919bcee
+
+Ranked feeds no longer page by offset. A version-2 cursor is bound to the viewer,
+mode, seed and filters. Its anchor is the last candidate considered for that page.
+Discover score and Surprise draw are frozen when the cursor is issued. The next
+page returns posts that still sort strictly after that key. Publication, block
+and Following eligibility are checked again while the page is filled, so a post
+that becomes ineligible is omitted without skipping the next eligible post.
+A post published or newly boosted ahead of the anchor waits for a fresh first
+page. An unfollow removes that account from an open Following continuation. A
+newly followed account appears there only when its posts sort after the anchor.
+An older offset cursor, another viewer, or a changed mode, seed or filter is
+rejected. Removing an already returned post, including the anchor itself, does
+not move the boundary. Client deduplication remains and is not the skip fix.
+
+A lost like, save or follow response is not repeated and is not shown as success.
+The client reads the post or public profile and applies that result only for the
+same person, account and session. If the read also fails, the control returns to
+its previous state and says the outcome could not be confirmed. A confirmed
+post-page comment asks the post to reload, so its comment count follows the
+saved discussion.
+
+Local checks for this continuation: API suite 94 passing, including the
+between-page removal, publication, block, follow and invalid-cursor cases; web
+suite 109 passing; web typecheck passing. A disposable local PostgreSQL database,
+the current API and the connected app were exercised in a browser with two
+fixture identities. That check is not AccessLobby, B2, staging or the reviewed
+Hair post. It is described with the source status below and is not deployment
+evidence.
 
 ## Remaining issues and parity work
 
-- Ranked feed pagination recalculates an ordered list and uses an offset. New
-  posts, removals or ranking changes can shift that list and skip entries. Client
-  deduplication prevents duplicate cards but does not resolve skipped posts. Add
-  a stable continuation design and mutation-between-pages coverage.
-- A lost social-write response can leave optimistic controls uncertain even if
-  the server committed. Reconcile with a canonical read; do not blindly replay
-  writes or show guessed success.
+- This continuation has no GitHub workflow result and is not deployed. CI
+  48592417802 covers only `919bcee`.
+- Desktop, tablet and phone comparison against the v10 reference, with equivalent
+  content and states, has not been recorded for the connected screens.
 - Style classification, interest ranking/diversity, portraits/handles, waveform
   data, actual smaller-image delivery, full profile/post/domain experiences and
   account-persisted domain preferences remain incomplete.
@@ -89,8 +120,10 @@ API/worker `6e29986`, with seven migrations and renewal off. The reviewed Hair
 post, Osu locality, media and encrypted recovery evidence remain accepted. Do not
 repeat provisioning or overwrite those records. See the setup record for digests.
 
-For the social release, use a successful exact-commit CI run; prepare compatible
-API/worker and web images, then apply `0008` through `ops/migrate-and-grant.mjs`.
+`919bcee` passed its full pipeline and remains undeployed. The social release
+source is the later continuation, not that commit alone. Require a successful
+full pipeline for that exact source before preparing compatible API/worker and
+web images. Then apply `0008` through `ops/migrate-and-grant.mjs`.
 Verify runtime grants and existing data before switching the compatible image
 pair. Capture a fresh combined rollback snapshot. Retain the additive migration
 and social data on application rollback; prove old-image compatibility in a

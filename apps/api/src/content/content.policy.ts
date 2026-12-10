@@ -277,8 +277,16 @@ export function parseFeedDomain(value: unknown): string {
   throw new ContentValidationError('This content domain is not available yet.');
 }
 
+export interface RankAnchor {
+  id: string;
+  publishedAt: number;
+  score: number;
+  draw: number;
+}
+
 export interface RankCursor {
-  rankOffset: number;
+  v: 2;
+  viewer: string | null;
   mode: FeedModeName;
   seed: number;
   authorId: string | null;
@@ -286,6 +294,7 @@ export interface RankCursor {
   tag: string;
   domainId: string;
   style: string;
+  anchor: RankAnchor;
 }
 
 export function encodeRankCursor(cursor: RankCursor): string {
@@ -294,24 +303,33 @@ export function encodeRankCursor(cursor: RankCursor): string {
 
 export function parseRankCursor(value: unknown): RankCursor | null {
   if (value === undefined || value === '') return null;
-  if (typeof value !== 'string' || value.length > 800 || !/^[A-Za-z0-9_-]+$/.test(value)) {
+  if (typeof value !== 'string' || value.length > 1400 || !/^[A-Za-z0-9_-]+$/.test(value)) {
     throw new ContentValidationError('The feed cursor is invalid.');
   }
   try {
     const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as Record<string, unknown>;
+    if (parsed.v !== 2 || 'rankOffset' in parsed) throw new Error('version');
     const mode = parseFeedMode(parsed.mode);
     if (!mode) throw new Error('mode');
-    if (typeof parsed.rankOffset !== 'number' || !Number.isInteger(parsed.rankOffset) || parsed.rankOffset < 0 || parsed.rankOffset > 100000) throw new Error('offset');
     if (typeof parsed.seed !== 'number' || !Number.isInteger(parsed.seed) || parsed.seed < 0 || parsed.seed > 2147483647) throw new Error('seed');
+    const viewer = parsed.viewer === null ? null : uuidInput(parsed.viewer, 'Cursor');
     const authorId = parsed.authorId === null ? null : uuidInput(parsed.authorId, 'Cursor');
     const placeId = parsed.placeId === null ? null : uuidInput(parsed.placeId, 'Cursor');
     if (typeof parsed.tag !== 'string' || typeof parsed.style !== 'string') throw new Error('text');
     if (parsed.tag.length > 64 || parsed.style.length > 80) throw new Error('length');
     if (parsed.tag && !/^[\p{L}\p{M}\p{N}_]+$/u.test(parsed.tag)) throw new Error('tag');
     if (typeof parsed.domainId !== 'string' || (parsed.domainId !== 'all' && !feedDomainIds.has(parsed.domainId))) throw new Error('domain');
+    const anchor = parsed.anchor;
+    if (!anchor || typeof anchor !== 'object' || Array.isArray(anchor)) throw new Error('anchor');
+    const key = anchor as Record<string, unknown>;
+    const id = uuidInput(key.id, 'Cursor');
+    if (typeof key.publishedAt !== 'number' || !Number.isSafeInteger(key.publishedAt) || key.publishedAt < 0) throw new Error('time');
+    if (key.score !== 0 && key.score !== 2) throw new Error('score');
+    if (typeof key.draw !== 'number' || !Number.isInteger(key.draw) || key.draw < 0 || key.draw > 4294967295) throw new Error('draw');
     return {
-      rankOffset: parsed.rankOffset, mode, seed: parsed.seed, authorId, placeId,
+      v: 2, viewer, mode, seed: parsed.seed, authorId, placeId,
       tag: parsed.tag, domainId: parsed.domainId, style: parsed.style,
+      anchor: { id, publishedAt: key.publishedAt, score: key.score, draw: key.draw },
     };
   } catch (error) {
     if (error instanceof ContentValidationError) throw error;
