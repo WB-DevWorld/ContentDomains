@@ -6,38 +6,25 @@ import { api, errorText } from "./api";
 import { postPhotoPath } from "./media-selection";
 import { postPath, signInPath } from "./mode";
 import { useSession } from "./session";
-import { uncertainSocialWrite, unconfirmedSocialWrite } from "./social-recovery";
-import { isCurrentSocialScope, socialEventDetail, viewerScope } from "./social-scope";
-
-type SocialAttempt = { scope: string; resourceKey: string; session: Session; controller: AbortController };
+import { socialReadDecision, uncertainSocialWrite, unconfirmedSocialWrite } from "./social-recovery";
+import { socialEventDetail, SocialAttempts, viewerScope, type SocialAttempt } from "./social-scope";
 
 function useSocialAction(resourceKey: string) {
   const context = useSession();
   const session = context.status === "authenticated" ? context.session : null;
-  const scope = viewerScope(session);
-  const current = useRef({ session, resourceKey });
-  current.current = { session, resourceKey };
-  const pending = useRef<SocialAttempt | null>(null);
-  useEffect(() => () => {
-    pending.current?.controller.abort();
-    pending.current = null;
-  }, [scope, resourceKey]);
-  function begin(): SocialAttempt | null {
-    if (!session || pending.current || !isCurrentSocialScope(scope, session)) return null;
-    const attempt = { scope, resourceKey, session, controller: new AbortController() };
-    pending.current = attempt;
-    return attempt;
-  }
-  function accepts(attempt: SocialAttempt) {
-    return pending.current === attempt && !attempt.controller.signal.aborted &&
-      current.current.resourceKey === attempt.resourceKey && isCurrentSocialScope(attempt.scope, current.current.session);
-  }
-  function finish(attempt: SocialAttempt) {
-    const accepted = accepts(attempt);
-    if (pending.current === attempt) pending.current = null;
-    return accepted;
-  }
-  return { session, scope, begin, accepts, finish };
+  const gate = useRef<SocialAttempts | null>(null);
+  if (!gate.current) gate.current = new SocialAttempts();
+  const attempts = gate.current;
+  attempts.observe(resourceKey, session);
+  useEffect(() => () => attempts.dispose(), [attempts]);
+  return {
+    session,
+    scope: viewerScope(session),
+    begin: () => attempts.begin(),
+    current: (attempt: SocialAttempt) => attempts.current(attempt),
+    openForNewerAction: (attempt: SocialAttempt) => attempts.openForNewerAction(attempt),
+    finish: (attempt: SocialAttempt) => attempts.finish(attempt),
+  };
 }
 
 type GlyphName = "like" | "comments" | "share" | "bookmark" | "check" | "plus";
@@ -95,19 +82,23 @@ export function FollowControl({ accountId, name, following }: { accountId: strin
     const attempt = action.begin();
     if (!attempt) return;
     const next = !state;
+    const csrfToken = session.csrfToken;
     setState(next); setBusy(true); setIssue("");
     try {
-      const result = await api<{ following: boolean; followerCount: number }>("/api/accounts/" + encodeURIComponent(accountId) + "/follow", { method: next ? "POST" : "DELETE", csrfToken: attempt.session.csrfToken, signal: attempt.controller.signal });
-      if (!action.accepts(attempt)) return;
+      const result = await api<{ following: boolean; followerCount: number }>("/api/accounts/" + encodeURIComponent(accountId) + "/follow", { method: next ? "POST" : "DELETE", csrfToken, signal: attempt.controller.signal });
+      if (!action.current(attempt)) return;
       setState(result.following);
       window.dispatchEvent(new CustomEvent("matlao:follow", { detail: { scope: attempt.scope, accountId, following: result.following, followerCount: result.followerCount } }));
     } catch (error) {
-      if (!action.accepts(attempt)) return;
+      if (!action.current(attempt)) return;
       setState(!next);
       if (!uncertainSocialWrite(error)) { setIssue(errorText(error)); return; }
+      action.openForNewerAction(attempt);
+      setBusy(false);
       const confirmed = await confirmFollow(accountId, attempt.controller.signal);
-      if (!action.accepts(attempt)) return;
-      if (!confirmed) { setIssue(unconfirmedSocialWrite); return; }
+      const decision = socialReadDecision(action.current(attempt), confirmed);
+      if (decision === "ignore") return;
+      if (decision === "uncertain" || !confirmed) { setIssue(unconfirmedSocialWrite); return; }
       setState(confirmed.following);
       window.dispatchEvent(new CustomEvent("matlao:follow", { detail: { scope: attempt.scope, accountId, following: confirmed.following, followerCount: confirmed.followerCount } }));
     } finally { if (action.finish(attempt)) setBusy(false); }
@@ -159,6 +150,7 @@ export function PostActions({ post, photoIndex = 0 }: { post: Post; photoIndex?:
     if (busy) return;
     const attempt = action.begin();
     if (!attempt) return;
+    const csrfToken = session.csrfToken;
     const previousLiked = liked;
     const previousCount = likeCount;
     const previousSaved = saved;
@@ -167,24 +159,27 @@ export function PostActions({ post, photoIndex = 0 }: { post: Post; photoIndex?:
     setBusy(kind); setStatus("");
     try {
       if (kind === "like") {
-        const result = await api<{ liked: boolean; likeCount: number }>("/api/posts/" + encodeURIComponent(post.id) + "/like", { method: next ? "POST" : "DELETE", csrfToken: attempt.session.csrfToken, signal: attempt.controller.signal });
-        if (!action.accepts(attempt)) return;
+        const result = await api<{ liked: boolean; likeCount: number }>("/api/posts/" + encodeURIComponent(post.id) + "/like", { method: next ? "POST" : "DELETE", csrfToken, signal: attempt.controller.signal });
+        if (!action.current(attempt)) return;
         setLiked(result.liked); setLikeCount(result.likeCount);
         window.dispatchEvent(new CustomEvent("matlao:like", { detail: { scope: attempt.scope, postId: post.id, liked: result.liked, likeCount: result.likeCount } }));
       } else {
-        const result = await api<{ saved: boolean }>("/api/posts/" + encodeURIComponent(post.id) + "/save", { method: next ? "POST" : "DELETE", csrfToken: attempt.session.csrfToken, signal: attempt.controller.signal });
-        if (!action.accepts(attempt)) return;
+        const result = await api<{ saved: boolean }>("/api/posts/" + encodeURIComponent(post.id) + "/save", { method: next ? "POST" : "DELETE", csrfToken, signal: attempt.controller.signal });
+        if (!action.current(attempt)) return;
         setSaved(result.saved);
         window.dispatchEvent(new CustomEvent("matlao:save", { detail: { scope: attempt.scope, postId: post.id, saved: result.saved } }));
       }
     } catch (error) {
-      if (!action.accepts(attempt)) return;
+      if (!action.current(attempt)) return;
       if (kind === "like") { setLiked(previousLiked); setLikeCount(previousCount); }
       else setSaved(previousSaved);
       if (!uncertainSocialWrite(error)) { setStatus(errorText(error)); return; }
+      action.openForNewerAction(attempt);
+      setBusy("");
       const confirmed = await confirmPost(post.id, attempt.controller.signal);
-      if (!action.accepts(attempt)) return;
-      if (!confirmed) { setStatus(unconfirmedSocialWrite); return; }
+      const decision = socialReadDecision(action.current(attempt), confirmed);
+      if (decision === "ignore") return;
+      if (decision === "uncertain" || !confirmed) { setStatus(unconfirmedSocialWrite); return; }
       setLiked(confirmed.liked); setLikeCount(confirmed.likeCount); setSaved(confirmed.saved);
       window.dispatchEvent(new CustomEvent("matlao:like", { detail: { scope: attempt.scope, postId: post.id, liked: confirmed.liked, likeCount: confirmed.likeCount } }));
       window.dispatchEvent(new CustomEvent("matlao:save", { detail: { scope: attempt.scope, postId: post.id, saved: confirmed.saved } }));

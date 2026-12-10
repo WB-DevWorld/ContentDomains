@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState, type FormEvent, type TouchEvent 
 import Icon from "@/components/Icon";
 import { useLowData } from "@/components/Media";
 import { api, errorText } from "./api";
+import { dedupeById } from "./feed-page";
 import type { FeedPage, Place, Post, PublicPerson } from "./contracts";
 import { feedDomains, topicStyles, topicTags } from "./domains";
 import { postPhotoPath, slideGesture, slideIndex, visualCountLabel, visualItemLabel, visualMedia } from "./media-selection";
@@ -200,8 +201,7 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
     setExtra([]); setCursor(undefined); setMoreError(""); setLoadingMore(false);
     return () => { active.current?.abort(); active.current = null; };
   }, [page]);
-  const seen = new Set<string>();
-  const posts = [...(page?.items ?? []), ...extra].filter(post => !seen.has(post.id) && Boolean(seen.add(post.id)));
+  const posts = dedupeById([...(page?.items ?? []), ...extra]);
   const next = cursor === undefined ? page?.nextCursor : cursor;
   async function more() {
     if (!next || loadingMore || active.current) return;

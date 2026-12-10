@@ -82,10 +82,18 @@ not move the boundary. Client deduplication remains and is not the skip fix.
 
 A lost like, save or follow response is not repeated and is not shown as success.
 The client reads the post or public profile and applies that result only for the
-same person, account and session. If the read also fails, the control returns to
-its previous state and says the outcome could not be confirmed. A confirmed
-post-page comment asks the post to reload, so its comment count follows the
-saved discussion.
+same person, account and session. A read that arrives after navigation, a newer
+action, or a different person, account or session is ignored. If the read fails
+while that attempt is still current, the control returns to its previous state
+and says the outcome could not be confirmed. A confirmed post-page comment asks
+the post to reload, so its comment count follows the saved discussion.
+
+A For you post that was already returned can fall behind the frozen anchor when
+its author is unfollowed. That page may contain it once. The following cursor
+does not return it again, and the feed hides the repeated card. Removing,
+blocking or unfollowing a candidate while a page is filled omits that candidate
+and still returns the next eligible post. The eligible post after that one stays
+on the following page.
 
 Continuation source: `e48a062e7e2efcade116259f3b187f3f0e734a5a`. It is local
 only. Local checks: API suite 94 passing, including the

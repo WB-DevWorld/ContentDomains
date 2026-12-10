@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { Session } from "../src/features/connected/contracts.ts";
 import { advanceSessionRequestEpoch } from "../src/features/connected/session-recovery.ts";
-import { isCurrentSocialScope, socialEventDetail, viewerScope } from "../src/features/connected/social-scope.ts";
+import { socialReadDecision } from "../src/features/connected/social-recovery.ts";
+import { isCurrentSocialScope, SocialAttempts, socialEventDetail, viewerScope } from "../src/features/connected/social-scope.ts";
 
 function session(user = "person-a", account = "account-a"): Session {
   return {
@@ -56,4 +57,50 @@ test("social notifications require the current verified person, account and live
   assert.equal(socialEventDetail(socialEvent(detail), { ...a, expiresAt: new Date(Date.now() - 1).toISOString() }), null);
   assert.equal(socialEventDetail(socialEvent({ postId: "post", saved: false }), a), null);
   assert.equal(socialEventDetail(socialEvent(null), a), null);
+});
+
+test("a canonical social read is ignored after navigation, a newer action, or a different person, account or session", () => {
+  const member = session();
+  const attempts = new SocialAttempts();
+  attempts.observe("post-1", member);
+  const read = attempts.begin();
+  assert.ok(read);
+  assert.equal(attempts.begin(), null);
+  attempts.openForNewerAction(read);
+  assert.equal(socialReadDecision(attempts.current(read), { liked: true }), "apply");
+  assert.equal(socialReadDecision(attempts.current(read), null), "uncertain");
+
+  const newer = attempts.begin();
+  assert.ok(newer);
+  assert.equal(read.controller.signal.aborted, true);
+  assert.equal(socialReadDecision(attempts.current(read), { liked: true }), "ignore");
+  assert.equal(socialReadDecision(attempts.current(newer), null), "uncertain");
+
+  attempts.observe("post-2", member);
+  assert.equal(socialReadDecision(attempts.current(newer), { saved: true }), "ignore");
+
+  attempts.observe("post-2", session("person-b", member.account.id));
+  const otherPerson = attempts.begin();
+  assert.ok(otherPerson);
+  attempts.observe("post-2", session("person-c", member.account.id));
+  assert.equal(socialReadDecision(attempts.current(otherPerson), { following: true }), "ignore");
+
+  attempts.observe("post-2", session("person-c", "account-b"));
+  const otherAccount = attempts.begin();
+  assert.ok(otherAccount);
+  attempts.observe("post-2", session("person-c", "account-c"));
+  assert.equal(socialReadDecision(attempts.current(otherAccount), { following: false }), "ignore");
+
+  const current = session("person-c", "account-c");
+  attempts.observe("post-2", current);
+  const sameSession = attempts.begin();
+  assert.ok(sameSession);
+  advanceSessionRequestEpoch();
+  attempts.observe("post-2", current);
+  assert.equal(socialReadDecision(attempts.current(sameSession), { liked: true }), "ignore");
+
+  const expired = session("person-c", "account-c");
+  expired.expiresAt = new Date(Date.now() - 1).toISOString();
+  attempts.observe("post-2", expired);
+  assert.equal(attempts.begin(), null);
 });

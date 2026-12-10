@@ -554,3 +554,72 @@ test('ranked continuation stays after its anchor when posts, follows and blocks 
   const rewound = Buffer.from(JSON.stringify(changed)).toString('base64url');
   assert.deepEqual(pageIds(await content.listPosts({ mode: 'following', tag: removal, cursor: rewound }, undefined, viewer.accountId)), []);
 });
+
+test('a For you post that falls behind its anchor is not served again by the next cursor', async () => {
+  await engagement.setFollow(viewer, creator.accountId, true);
+  await engagement.setFollow(viewer, provider.accountId, true);
+  const tag = 'feedback';
+  const returned = await datedPost(creator, `Returned #${tag}`, '2024-08-01T00:00:00.000Z');
+  const anchor = await datedPost(provider, `Anchor #${tag}`, '2024-07-01T00:00:00.000Z');
+  const older = await datedPost(creator, `Older #${tag}`, '2024-01-01T00:00:00.000Z');
+  const first = await content.listPosts({ mode: 'discover', tag, limit: '2' }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(first), [returned, anchor]);
+  await engagement.setFollow(viewer, creator.accountId, false);
+  const second = await content.listPosts({ mode: 'discover', tag, limit: '1', cursor: first.nextCursor }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(second), [returned]);
+  assert.ok(second.nextCursor);
+  assert.notEqual(second.nextCursor, first.nextCursor);
+  const third = await content.listPosts({ mode: 'discover', tag, limit: '2', cursor: second.nextCursor }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(third), [older]);
+  assert.equal(pageIds(third).includes(returned), false);
+  assert.equal(pageIds(third).includes(anchor), false);
+  const seen = new Set<string>();
+  const cards = [...pageIds(first), ...pageIds(second), ...pageIds(third)].filter((id) => !seen.has(id) && Boolean(seen.add(id)));
+  assert.deepEqual(cards, [returned, anchor, older]);
+  assert.deepEqual(pageIds(await content.listPosts({ mode: 'discover', tag, limit: '2', cursor: second.nextCursor }, undefined, viewer.accountId)), [older]);
+  await engagement.setFollow(viewer, creator.accountId, true);
+});
+
+function serviceThatChangesOnHydration(change: () => Promise<void>) {
+  let armed = true;
+  return new ContentService({
+    query: async (text: string, params: unknown[] = []) => {
+      if (armed && text.includes('p.id = ANY($1::uuid[])') && text.includes("p.status='published'")) {
+        armed = false;
+        await change();
+      }
+      return database.query(text, params);
+    },
+    transaction: (fn: (client: typeof database) => Promise<unknown>) => database.transaction(fn),
+  } as any);
+}
+
+test('hydration rechecks publication, blocks and follows without skipping the next eligible post', async () => {
+  await engagement.setFollow(viewer, creator.accountId, true);
+  await engagement.setFollow(viewer, provider.accountId, true);
+  async function pageAfter(tag: string, change: (dropped: string) => Promise<void>) {
+    const boundary = await datedPost(creator, `Boundary #${tag}`, '2024-04-04T00:00:00.000Z');
+    const dropped = await datedPost(provider, `Dropped #${tag}`, '2024-03-03T00:00:00.000Z');
+    const kept = await datedPost(creator, `Kept #${tag}`, '2024-02-02T00:00:00.000Z');
+    const extra = await datedPost(creator, `Extra #${tag}`, '2024-01-01T00:00:00.000Z');
+    const query = { mode: 'following' as const, tag, limit: '1' };
+    const opened = await content.listPosts(query, undefined, viewer.accountId);
+    assert.deepEqual(pageIds(opened), [boundary]);
+    const racing = serviceThatChangesOnHydration(() => change(dropped));
+    const filled = await racing.listPosts({ ...query, cursor: opened.nextCursor }, undefined, viewer.accountId);
+    assert.deepEqual(pageIds(filled), [kept]);
+    assert.equal(pageIds(filled).includes(dropped), false);
+    assert.deepEqual(pageIds(await content.listPosts({ ...query, cursor: filled.nextCursor }, undefined, viewer.accountId)), [extra]);
+  }
+  await pageAfter('feedhyd', async (dropped) => {
+    await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [dropped]);
+  });
+  await pageAfter('feedhblk', async () => {
+    await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [viewer.accountId, provider.accountId]);
+  });
+  await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [viewer.accountId, provider.accountId]);
+  await pageAfter('feedhfol', async () => {
+    await sql.query('DELETE FROM account_follows WHERE follower_account_id=$1 AND followee_account_id=$2', [viewer.accountId, provider.accountId]);
+  });
+  await engagement.setFollow(viewer, provider.accountId, true);
+});
