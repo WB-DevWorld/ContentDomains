@@ -1,4 +1,4 @@
-# Launch status — 9 December 2026
+# Launch status — 10 December 2026
 
 ## Decision
 
@@ -8,39 +8,43 @@ v10, alongside the remaining identity, media, publishing and recovery acceptance
 V10 is the latest supplied prototype; it does not establish final visual approval
 or authorize substituting browser-local simulations for server-owned records.
 
-The latest operator report records the intended member's first successful Matlao
-login at **23:51 UTC on 9 December 2026**: one personal Free account, owner membership
-and one active session. The owner supplied screenshots of the Verify Email message
-and completed AccessLobby account action. A refused attempt was another unverified
-identity. The 23:50 zero-account count was before the successful login and is now
-historical. Repeat login, logout, restart/expiry, independent-user isolation and
-new-person self-service signup remain unaccepted.
+The intended member's first sign-in at 23:51 UTC on 9 December remains accepted,
+operator reported: one personal Free account with owner membership. The latest
+10 December report adds successful repeated account reuse, local logout/SSO re-entry
+and API restart survival at 00:26 UTC. A still-valid prior local session was replaced;
+the first session had already expired after about five minutes and remained history.
+Provider/all-app logout and independent-user isolation were not exercised.
 
-Protected staging ingress remains the dedicated cloudflared tunnel with exact-host
-Access policy and trusted HTTPS. The approved browser reached the signed-in feed.
-Direct-origin requests returned 404 after retiring the old public route. The active
-client remains matlao-staging. Provisioning and existing-member verification do not
-need repeating.
+The accumulated frontend changes are now live on protected staging from source
+84c3393c8bcb7bd5f7a388a5af726a301977569a, manifest
+`127.0.0.1:5000/matlao-web@sha256:1a02218f803b688b47acecd1ac74bac544e1bc092b9cacbcdf6c07641d1d8e0c`.
+API/worker remain bddf1a9. Database, account, authentication key, protected tunnel
+and private API route were kept; no host ports were added. Fresh login reached
+Create with human approval stated, and Library opened signed in with an upload
+panel and empty-library state. Production is unchanged.
 
-B2 is provisioned and server object operations passed. Real browser upload,
-worker processing, library reuse, private-media isolation and reviewed publication
-remain unaccepted. The earlier empty-schema restore is the only recovery evidence;
-a current protected backup must now preserve the real account, followed by populated
-media/publication recovery. Production is unchanged. These live facts are supplied
-by the owner/operator, not repeated by this documentation update.
+CI run 48432276214 passed for the deployed web source; documentation-only bc8a3d7
+also passed CI run 48436051248. Both skipped publication. The separate staging
+build/deployment is operator-reported, while source/CI were independently checked.
+Completed local fixtures remain presentation history, not live upload evidence.
 
-Running staging remains web b9b44bf and API/worker bddf1a9. The connected v10 shell
-at 06d3821, gallery at 3dff8641, social presentation at a23c5ae1, and Studio human-review
-sentence at 84c3393c8bcb7bd5f7a388a5af726a301977569a are implemented but not deployed.
-Exact-commit CI run 48432276214 passed verify and both containers; publish skipped.
-Source/CI were independently checked. Cursor's focused local browser checks remain
-separate presentation evidence. The temporary Studio fixture is not the real 23:51
-staging session.
+B2 object operations passed, but no media files or approved places exist yet.
+Real browser upload, decoding/renditions, library reuse, submission, editorial
+publication and independent-user privacy remain unaccepted. The protected account
+dump at /opt/matlao/backups/20261210T0011Z/matlao-20261210T0011Z.dump
+has a matching off-host copy and SHA256 14381d7ad331b8627e5b19b25cd5f70b9e5e6c8a3edfebc83beb0947dee9aced.
+It has not been restored; encrypted populated media/publication recovery remains open.
 
-**Next:** complete the first account's continuity/logout checks, deliver the
-accumulated frontend through one controlled staging web release, and qualify
-actual browser upload, review and publication. A later production release still
-requires its separate identity environment and operational acceptance.
+**Next:** upload one image and qualifying narration now, while preparing one real
+fine locality and the intended reviewer. These converge for first submission and
+publication. Neither a second identity nor a global place import blocks upload.
+
+The observed short session creates a specific acceptance risk: protected API 401
+clears the UI session and unmounts the in-memory Studio form. Test that boundary
+with disposable content, inspect durable upload/post outcomes, and qualify safe
+same-account re-entry. Silent loss of unsent creator work must be resolved before
+claiming public creator readiness; do not extend shared realm lifetimes or accept
+expired tokens to hide the issue.
 
 Follow [CURSOR-HANDOFF.md](CURSOR-HANDOFF.md) and
 [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md), and maintain the nonsecret
@@ -87,8 +91,9 @@ All 283 archive files remained byte-identical after validation. See
 PROTOTYPE-V8-INTEGRATION.md for its historical source audit and connected port map.
 
 The v8 shell adaptation was committed at 890802bbf6e42adb9eb208d1a4b98c655c6846df
-and later superseded in source by the v10 mark/token slice at 06d3821. Running
-staging still uses b9b44bf. The owner's latest prototype
+and later superseded in source by the v10 mark/token slice at 06d3821. The
+10 December staging cutover now runs 84c3393 with those accumulated changes.
+The owner's latest prototype
 is now **Matlao-Next-PWA-v10.zip**, retained at references/prototypes/v10 with all
 294 source files unchanged. Its archive SHA256 is:
 10492fce981ba712e4e98f52af25b726c6590d13e54b7ac65aa001c54d3b91c5.
@@ -132,20 +137,19 @@ were silently created.
 Read the current validation record for exact tests and limits. A list of
 implemented functions is not evidence of successful deployment.
 
-## Blocking gates before public login
+## Remaining gates before public login
 
-1. Preserve reported accepted staging HTTPS, tunnel/tester restriction, private
-   API routing and first member callback/session. Complete continuity/logout checks
-   and separately qualify production ingress; do not recreate the staging gate.
-2. Preserve the completed staging AccessLobby registration/activation and verify
-   actual session admission. Production requires its separate approved identity
-   environment and application registration/readback.
-3. Actual new signup, verified-email completion, existing-person login, denial,
-   revocation and logout through the deployed proxy. Session durability after
-   API restart and isolation between independent users.
-4. Protected credentials, initial staff assignment and a real support operator.
-5. Recorded deployment revision and rollback path, off-host backup and successful
-   disposable restore drill.
+1. Preserve accepted staging ingress, verified member entry, repeat account reuse,
+   local logout/re-entry and restart continuity. Qualify the separately configured
+   production identity/application/ingress; do not repeat completed staging setup.
+2. Actual new-person signup, verification initiation/completion/resend, denial,
+   provider revocation and independent-user isolation. Provider/all-app logout is
+   distinct from the accepted ordinary local Sign out.
+3. Safe handling of the observed short session during unfinished creator work;
+   preserve authorization and account boundaries through supported re-entry.
+4. Protected credentials, intended staff assignment and a real support operator.
+5. Preserve the recorded deployed revision and rollback pair; prove encrypted
+   off-host populated recovery and disposable restore beyond copied backup files.
 
 ## Additional gates before opening publishing
 
@@ -193,9 +197,12 @@ that actually passed acceptance.
 
 ## Current operational limits
 
-Current signed-in sessions expire within one hour or the shorter provider
-capability lifetime; seamless refresh and coordinated key rotation are future
-work. The upload cap is 64 MiB, narration at most five minutes and post video at
+Sessions are capped at one hour or the shorter provider capability lifetime;
+the observed first session expired after about five minutes. Seamless credential
+renewal and coordinated key rotation are not implemented. Protected-request 401
+currently clears the UI session and can discard unsent in-memory form/retry state;
+this needs a focused live recovery check and bounded correction before public
+creator readiness. The upload cap is 64 MiB, narration at most five minutes and post video at
 most one minute. A 1 GiB original-file quota is an operating limit, not an
 approved six-tier storage matrix. Failed/abandoned reservations remain charged
 until verified cleanup; this avoids silently accumulating uncharged objects.

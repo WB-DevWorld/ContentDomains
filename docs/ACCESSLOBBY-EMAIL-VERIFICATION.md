@@ -1,10 +1,11 @@
 # Matlao: genuine email verification and first-session acceptance
 
-Updated after the owner/operator's 23:51 UTC report on 9 December 2026: the
-intended member completed a fresh Matlao login and received one personal Free
-account, owner membership and one active session. The owner supplied the email
-and completed account-action screenshots. These are supplied observations, not
-live checks repeated by this documentation update. Preserve the accepted tunnel,
+The intended member completed the first verified Matlao login at 23:51 UTC on
+9 December 2026. The 10 December operator follow-up reports repeat account reuse,
+local logout/SSO re-entry, API restart survival at 00:26 UTC and a completed staging
+web release. The initial session expired after about five minutes under the shorter
+provider lifetime. These are supplied observations, not live checks repeated by
+this documentation update. Preserve the accepted tunnel,
 Access policy, active client, current images, database and authentication key.
 
 ## What the latest result establishes
@@ -15,8 +16,9 @@ identity; the intended member then signed in successfully at 23:51 UTC. The
 23:50 zero-account observation predates that success. Preserve both outcomes
 with their identities/times in the protected record.
 
-The next checks are repeated account reuse, local logout/re-login, session
-continuity and real media publishing. The current member does not need another
+Repeated account reuse, local logout/SSO re-entry and API restart continuity
+are now reported passed. The next checks are real media publishing, expiry during
+unfinished work, independent-user isolation and new-person signup. The current member does not need another
 verification send. A successful assisted existing-member login does not establish
 unassisted new-person signup.
 
@@ -62,7 +64,9 @@ according to the supplied screenshots and subsequent successful login report.
 At 23:51 UTC the intended identity reached the Matlao feed, with one personal
 Free account, owner membership and one active session recorded by Cursor.
 
-**Continue with session continuity and publishing in STAGING-NEXT-STEPS.md.**
+**Continue with media/publishing and focused expiry recovery in STAGING-NEXT-STEPS.md.**
+Repeat login, local logout/re-entry, API restart and the web release are now reported
+complete; do not restart those acceptance steps merely because older notes ask for them.
 No repeat administrator sign-in, send or mailbox wait is required for this member.
 The other unverified identity remains a separate account, not a failed verification
 of the admitted member. Keep account identifiers and email-action links private.
@@ -146,8 +150,9 @@ Do not replace signature/issuer/audience/session checks with decoded claims.
 
 ## Continue work according to its actual dependencies
 
-- The first member is now admitted. Begin repeat-login/local-logout, CSRF, upload,
-  processing, library-reuse and submitted-post checks without waiting for three users.
+- The admitted member's baseline session checks have passed. Begin actual upload,
+  processing, library reuse and post submission without waiting for three users.
+  An approved locality is needed for submission, not media upload.
 - Separate authorized AccessLobby identities are required for ownership isolation
   and participant/unrelated-user enquiry tests. Use isolated browser sessions;
   multiple tabs using one Matlao session do not establish isolation.
@@ -158,13 +163,14 @@ Do not replace signature/issuer/audience/session checks with decoded claims.
 - Operator-assisted verification can qualify a supervised cohort. Unassisted
   new registration, verification initiation/resend, expiry and return to Matlao
   remain a separate AccessLobby acceptance gap before open self-service signup.
-- Shell, media, social presentation and Studio approval copy are implemented through
-  84c3393, with exact-commit CI run 48432276214 successful, but are not deployed.
-  Coordinate the staging web release with the now-available first-user session
-  checks, then exercise the real upload/review journey. No further copy task is
-  required to explain human approval.
-- Begin populated recovery after qualifying records exist. Preserve the empty
-  dump as historical evidence and never restore it over those records.
+- Shell, media, social presentation and Studio approval copy through 84c3393 are
+  now reported deployed to staging; CI run 48432276214 passed on that source.
+  The live Create/Library routes were exercised. Proceed to actual media/review
+  acceptance. Seamless credential renewal remains unsupported: include one
+  controlled expiry-boundary check rather than changing shared realm lifetimes.
+- A protected account-bearing dump and matching off-host copy now exist; restore
+  is still unaccepted. Add populated media/publication recovery after those records
+  exist. Preserve older dumps as history and never restore them over live records.
 
 ## Report the next concrete result
 
@@ -182,7 +188,8 @@ Update [the setup record](STAGING-SETUP-RECORD-2026-12-09.md) and
 - Social presentation commit: a23c5ae1adccd20d19ab053ac176f56c0e1c5179.
 - Studio approval copy / current verified CI head: 84c3393c8bcb7bd5f7a388a5af726a301977569a.
 - CI run 48432276214: verify and both containers passed; publish skipped.
-- Reported running sources remain web b9b44bf and API/worker bddf1a9.
+- Reported running sources are now web 84c3393 and unchanged API/worker bddf1a9.
+- Documentation-only bc8a3d7 passed CI run 48436051248; it is not the deployed web source.
 
 ## Primary evidence
 

@@ -18,7 +18,9 @@ Matlao and refused unverified identities. The intended member later completed
 verification and a successful sign-in at 23:51 UTC: one personal Free account,
 owner membership and one active session, according to Cursor. An earlier refused
 attempt belonged to a different unverified identity. These are supplied results,
-not browser/provider checks repeated here. Follow
+not browser/provider checks repeated here. The 10 December follow-up reports
+repeat account reuse/local logout, API restart survival and the 84c3393 web
+deployment. Real upload and publication remain untested. Follow
 [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md) and the
 [setup record](STAGING-SETUP-RECORD-2026-12-09.md) for current operational evidence.
 Do not restart completed provisioning or make a frontend port a dependency of login.
@@ -70,15 +72,18 @@ The connected shell restored the shared v7 mark and v10 warm tokens at
 06d3821e7ef9e94c670483bba24d3207f937f6b2. The stylesheet filename v8-shell.css
 remains, but its relevant controls use the warm tokens. Sign in, Profile and Create
 retain real routes. CI run 48382404831 passed on descendant 538dedc; Cursor reported
-responsive browser checks. This first slice is implemented but not deployed.
+responsive browser checks. This slice is now included in the reported 84c3393
+staging web release.
 The media navigation slice is committed at 3dff8641a62d9d7aca40483ed0fcf151449a677d
 with successful exact-commit CI run 48424822399 and operator-reported local browser
 checks. Social presentation is committed at a23c5ae1adccd20d19ab053ac176f56c0e1c5179;
 exact-commit CI run 48428997653 passed. Studio approval copy is committed at
 84c3393c8bcb7bd5f7a388a5af726a301977569a, with exact-commit CI run 48432276214 passing.
-Cursor reports focused local browser checks of these changes. None of the accumulated
-frontend slices is deployed. Proceed to the controlled staging web release and
-real creation/library acceptance; preserve the connected media controls.
+Cursor reports focused local browser checks of these changes and a subsequent
+staging web release at manifest sha256:1a02218f803b688b47acecd1ac74bac544e1bc092b9cacbcdf6c07641d1d8e0c.
+Fresh login reached Create with the approval sentence and Library with its upload
+panel. These slices are deployed; proceed to real creation/library acceptance
+while preserving the connected media controls.
 
 ### Social behavior reflected in the source
 
@@ -190,11 +195,11 @@ and automated enrichment remain separate acceptance slices.
 
 | Order | Connected change | Acceptance |
 | --- | --- | --- |
-| 1, implemented | Restore v7 mark and v10 tokens; adapt shell/styles | 06d3821 included in successful CI at 538dedc; real routes preserved; not deployed |
-| 2, implemented | Shared media-array renderer and public narration | 3dff8641; exact-commit CI passed; local guest browser checks reported; live media/ownership acceptance pending |
-| 3, implemented | Social feed/detail composition and truthful failed-media copy | a23c5ae1; exact-commit CI passed; targeted local browser check reported; not deployed |
-| 4, copy implemented | Studio submission explicitly requires human editorial approval | 84c3393; exact-commit CI passed; local desktop/phone check reported; live creator journey still unaccepted |
-| Release/acceptance next | Deliver the accumulated staging web changes and qualify the real creator journey | Preserve the now-admitted account, session, owned media/reuse and review transitions; record image digests and live outcomes |
+| 1, deployed | Restore v7 mark and v10 tokens; adapt shell/styles | Included in reported 84c3393 staging release; real routes preserved |
+| 2, deployed | Shared media-array renderer and public narration | Included in 84c3393 staging release; live media/ownership acceptance pending |
+| 3, deployed | Social feed/detail composition and truthful failed-media copy | Included in 84c3393 staging release; real published-post acceptance pending |
+| 4, deployed | Studio submission explicitly requires human editorial approval | 84c3393; exact-commit CI passed; approval sentence seen on staging after cutover |
+| Acceptance next | Real library upload/reuse, approved locality, submission and review | Preserve the deployed release; test ready media, publication and focused short-session recovery |
 | 5 | Authorized profiles, metadata and additional sharing needs | Genuine identity/provenance and neutral missing-data fallbacks; retain the completed post/photo links |
 | 6 | Complete discovery/social contracts and views | Durable accounts, real counts, visibility, blocking and pagination across devices |
 | 7 | Additional organization/commercial capabilities | Server entitlement, consent, money and operational acceptance for each enabled behavior |
@@ -202,7 +207,7 @@ and automated enrichment remain separate acceptance slices.
 The Studio footer now says “Your post becomes public after our team reviews and
 approves it.” This matches the worker's needs_review transition. The copy task and
 focused local check are complete; preserve the existing uploader/retry and composer
-controls and exercise the real journey after the controlled staging release. Completed uploads, created
+controls and exercise the real journey on the deployed staging release. Completed uploads, created
 collections and submitted posts persist, but unsent form values and upload
 reservations are held in component memory and do not survive a full reload.
 Do not claim draft autosave, persistent resumable upload or cross-reload submission
@@ -211,9 +216,12 @@ acceptance requires actual uploaded media and publication, not another copy chec
 
 One integration owner manages shared contracts/migrations. Use complete bounded
 changes with meaningful ownership, privacy, navigation and recovery checks. Keep
-infrastructure acceptance moving independently. The first authenticated session is
-now operator-reported; browser upload, publication and independent-user checks remain
-outstanding. Tunnel/B2 smoke checks do not substitute for those journeys.
+infrastructure acceptance moving independently. First login, repeat account reuse,
+local logout/re-entry, API restart and the web release are operator-reported passed.
+Browser upload, publication and independent-user checks remain outstanding. Include
+one recovery check near the observed five-minute expiry: the current 401 handler
+can unmount the in-memory Studio form. Do not imply autosave or seamless renewal.
+Tunnel/B2 smoke checks do not substitute for these journeys.
 
 Recheck low-memory phones, weak connections, microphone denial, focus, reduced
 motion, text enlargement and interrupted uploads against the integrated app. The

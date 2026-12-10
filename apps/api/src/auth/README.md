@@ -14,8 +14,12 @@ resolveAndAdmit and created no local account/session.
 The latest owner/operator report records the intended verified member's successful
 sign-in at 23:51 UTC on 9 December 2026: one personal Free account, owner membership
 and one active session. A refused attempt was a different unverified identity.
-The earlier zero-account count was at 23:50, before this success. Repeat login,
-local logout, restart/expiry, separate-user isolation and new signup remain untested.
+The earlier zero-account count was at 23:50, before this success. The 10 December
+operator follow-up reports repeated account reuse, ordinary local logout/SSO
+re-entry and API restart survival at 00:26 UTC. The first session expired after
+about five minutes under the shorter provider lifetime; historical rows are not
+active sessions. Provider/all-app logout, independent-user isolation and new signup
+remain untested. Expiry during upload/submission needs focused recovery acceptance.
 See ../../../../docs/STAGING-SETUP-RECORD-2026-12-09.md for the reported chronology
 and ../../../../docs/STAGING-NEXT-STEPS.md for remaining acceptance.
 
@@ -40,6 +44,8 @@ Required server settings:
   flows/session capabilities; coordinated key rotation is not implemented yet.
 - SESSION_LIFETIME_SECONDS: 60–3600, default 3600. Actual lifetime is the minimum
   of this limit, signed ID/access-token expiry and AccessLobby receipt expiry.
+  The reported staging observation was about five minutes, not a guaranteed hour.
+  There is no Matlao refresh route; frontend session refresh only re-reads /auth/me.
 
 The callback is APP_ORIGIN + /api/auth/callback and issuer logout returns to
 APP_ORIGIN + /. Check that these match the existing approved registration.

@@ -40,7 +40,7 @@ See [WINDOWS-SSH.md](WINDOWS-SSH.md) for the matching Windows agent and host ali
 
 | Component | Current reported immutable reference |
 | --- | --- |
-| Web, source b9b44bf | 127.0.0.1:5000/matlao-web@sha256:927eadbd0e20d3ac4d02bd414ab2311f7b5953a6c8d7a6417735b5a6aba36287 |
+| Web, source 84c3393 | 127.0.0.1:5000/matlao-web@sha256:1a02218f803b688b47acecd1ac74bac544e1bc092b9cacbcdf6c07641d1d8e0c |
 | API/worker, source bddf1a9 | 127.0.0.1:5000/matlao-api@sha256:e647224beb1df0404566a31ef53465ac6a93e3e5dd0dbb7765bea29228021032 |
 
 Preserve matlao_postgres_data, private matlao-api routing, current authentication
@@ -52,8 +52,11 @@ The connected v10 shell is implemented at 06d3821, media at 3dff8641, social
 presentation at a23c5ae1, and truthful Studio review copy at
 84c3393c8bcb7bd5f7a388a5af726a301977569a. Exact-commit CI run 48432276214 passed
 verify and both containers, with publish skipped. Cursor reports focused local
-connected-browser checks of each slice. These changes are not deployed. Preserve
-them for a controlled staging web release alongside the next real user checks.
+connected-browser checks of each slice. These accumulated changes are now deployed
+to protected staging, according to the 10 December operator report. Create shows
+the human-approval sentence and Library opens signed in. The API/worker remain
+bddf1a9. The documentation-only bc8a3d7 also passed CI run 48436051248; it is not
+the web binary's source. Preserve this running release while qualifying publishing.
 A reference import or CI run never changes a deployed image identity by itself.
 
 ## Completed infrastructure: continue from this evidence
@@ -81,9 +84,10 @@ reference-adoption change:
   replacement; validate before switching/revoking the working key. Version cleanup
   and browser upload/processing/ownership acceptance remain outstanding.
 - Windows readable notes were redacted. Keep future records nonsecret.
-- The zero-account observation was at 23:50 UTC, before the successful sign-in.
-  The 23:51 account/session result supersedes it. No real upload is yet reported;
-  do not label older post/job counts as a new readback. Production was not changed.
+- The 23:50 zero-account observation is historical. Repeat login and local logout/
+  re-entry preserved the same personal Free owner account. API restart at 00:26 UTC
+  on 10 December preserved signed-in Library access with the same DB/key/image.
+  No media files or approved places are reported yet. Production was not changed.
   The unrelated shop.matlao.com 525 remains outside this repair.
 
 Do not recreate the Access application, tunnel, client or B2 bucket. Runtime key
@@ -91,72 +95,84 @@ replacement addresses the observed excess capabilities, not missing provisioning
 Do not ask to activate the approved Zero Trust plan again. Use the exact record
 for IDs, paths, prior values and evidence limits.
 
-## Track A: qualify the first account and complete real publishing
+## Track A: finish the first real publishing journey
 
-The intended member's first successful admission/account/session is now
-**PASS, operator reported at 23:51 UTC on 9 December 2026**. Mailbox completion
-is no longer the blocker. Do not resend verification, reopen administrator
-sign-in or repeat application provisioning. The exact identity and identifiers
-remain in the protected operator record; a different unverified identity caused
-the earlier refused attempt.
+First verified admission, repeated account reuse, ordinary local logout/re-entry,
+API restart survival and the bounded staging web release are now **PASS,
+operator reported**. Do not repeat the completed verification, session baseline or
+web deployment merely to refresh the report. The exact member and staff identities
+remain in the protected operator record.
 
-1. **Session continuity and local logout.** Record the current identity/account
-   mapping and active-session evidence without exposing tokens. Re-enter through
-   a fresh login and confirm the same personal Free account and owner membership.
-   In the same browser, the prior cookie's session should be revoked/replaced.
-   Historical session rows can remain; there is no global one-session limit.
-   Test the ordinary Matlao Sign out, subsequent /api/auth/me rejection and
-   signed-out private pages, then sign in again to the same account. That button
-   signs out of this app; existing AccessLobby SSO may allow the next login without
-   another password prompt. Provider/all-app logout is a separate check, not a
-   reason to alter shared sessions during this local test. Qualify CSRF, expiry
-   and API restart with the same DB/encryption key under their actual contracts.
+The latest report observes about five minutes before the first session expired,
+bounded by the shorter provider lifetime. Later logins replaced still-valid local
+sessions; the expired first row remained historical. The ordinary Sign out action
+was accepted as a protected mutation. Provider/all-app logout, independent-user
+isolation and general CSRF failure coverage are separate unaccepted checks.
 
-2. **Controlled staging web release.** The first successful login removes the
-   earlier verification dependency for the accumulated frontend release. After
-   capturing the baseline session behavior, package an exact CI-passed source
-   (84c3393 or a reviewed successor), pin the resulting image digest and replace
-   only the intended staging web artifact. Check API compatibility and source
-   differences before deciding whether another component needs rebuilding.
-   Preserve the current image/configuration pair, tunnel/Access protections and
-   authentication key. Take a protected current database backup now that a real
-   account exists. Recheck /api/auth/me, login/return navigation, real Create/Library
-   routes and private API routing after cutover. Record each component's real
-   source and digest; a successful build is not a deployment. Do not wait for the
-   whole v10 reference or later commerce to be integrated for this bounded release.
+1. **First real browser media.** Start in /library/ with the admitted Free owner.
+   Upload one approved image and a separate narration whose decoded duration is
+   60–300 seconds; each file must be nonempty and at most 64 MiB. The existing
+   pipeline is upload reservation -> signed browser PUT -> authenticated completion
+   -> process-media job -> ready rendition -> authorized playback. Require ready
+   status and successful image/audio playback, not only 100% transfer or completion.
+   Record asset IDs, decoded duration and job outcomes without signed URLs or media
+   contents. This does not need an approved locality, staff role or second identity.
+   Use the existing bucket/CORS; missing optional bucket-list capability is not a
+   reason to reprovision it. Inspect the actual failure before changing configuration.
 
-3. **Browser storage and processing.** Use the already qualified private bucket and
-   exact-origin CORS with the admitted account. Exercise an approved image and
-   qualifying separate narration through actual browser upload, completion, original
-   copy, worker rendition, authorized read and library reuse by asset ID. Preserve
-   public/private narration boundaries and per-use consent. Test invalid media,
-   byte mismatch and interrupted/expired uploads at the actual endpoints; browser
-   JavaScript does not set Content-Length. Inspect blocked jobs before retrying
-   reviewed work rather than resetting all job states.
+2. **One genuine locality and the intended reviewer, in parallel.** The member
+   can create its collection and request the actual fine locality from Studio's
+   Can't find your place? flow. Use the actual country and parent label. The empty
+   catalogue blocks post submission, not upload. Assign the intended reviewer
+   through scripts/grant-review-role.mjs using the local identity UUID from
+   /api/auth/me.user.id, the authorized moderator/admin role, and a real operator
+   reference in the protected migration environment. Do not use account.id or
+   assign staff status from the person's plan. In /review-queue/, approve the
+   requested town/village/suburb/neighbourhood/locality with real supporting
+   evidence and then select its approved result in Studio. One genuine locality
+   suffices; a global import is not a dependency.
 
-4. **Publishing and operations.** Grant the intended verified reviewer through
-   the audited operator script, approve a small real fine-locality set, and submit
-   the first grounded human-reviewed post. Confirm processing then needs_review,
-   exclusion from the public feed before approval, accurate public transcript,
-   >=300 useful grounded article words, publication notification and second-device
-   viewing. Private source context/audio must remain excluded where required.
+3. **Submission and publication.** Select the own image and separate audio, own
+   collection, Hair domain and approved fine locality. Keep Free narration public,
+   preserve private source context and confirm rights. Submit once, observe
+   processing then needs_review, and confirm it is not in the public feed before
+   approval. The reviewer checks the recording and context, supplies a faithful
+   transcript and >=300 useful grounded article words, and reviews the current
+   returned version. Do not invent details or hard-code a version. Confirm
+   published status, audit, owner notification and a stable public post URL.
+   A later independent viewer/privacy check still needs the second identity.
 
-5. **Independent accounts and self-service signup.** Use separate authorized
-   identities for foreign-media/completion failures, account isolation and a
-   legitimate offering enquiry/reply and report resolved through staff workflow.
-   One admitted account can start steps 1–4; request the next identity only when
-   its check needs it. Cloudflare gate access and AccessLobby identities are
-   separate permissions. An operator-assisted verified member does not establish
-   new-person self-service signup: qualify registration, verification initiation/
-   completion/resend, denial and return to Matlao separately.
+4. **One focused short-session recovery check.** Prepare test files/text before
+   the initial fresh sign-in so the normal publishing path can run now. Separately
+   use disposable form content near expiry and observe completion/submission:
+   a protected API 401 clears the current UI session and unmounts Studio, whose
+   unsent form/request ID are only in memory. This source-derived risk has not
+   been observed live yet. A signed storage PUT can finish even if authenticated
+   completion then fails. Inspect durable media/post state before retrying an
+   ambiguous operation; use the supported fresh sign-in with returnTo. Record
+   retained uploads and any unsent-form loss. If demonstrated, fix the recovery
+   behavior in a bounded change before public creator readiness, with same-account
+   privacy/ownership preserved. Do not invent a refresh endpoint, lengthen shared
+   realm lifetimes or accept expired credentials.
 
-6. **Populated recovery.** Retain the current account backup, then prove encrypted
-   off-host DB recovery with published records and referenced media present. Restore
-   separately and verify relationships, roles, media references, authentication-key
-   custody and route/configuration recovery. Never overwrite these new records with
-   the earlier empty dump. Record retention, responsible operator and recovery time.
+5. **Independent participants and self-service signup.** When ready for isolation
+   and enquiries, use separate authorized identities and browser sessions. Check
+   foreign media/completion denial, private source exclusion, a permitted offering
+   enquiry/reply and audited report resolution. Obtain additional gate access only
+   for the specific approved browser user. Qualify new-person registration,
+   verification initiation/completion/resend and return to Matlao separately.
+   The existing assisted member does not establish self-service signup.
 
-## Track B: integrate v10 through real connected contracts
+6. **Recovery.** The protected account-bearing dump at /opt/matlao/backups/20261210T0011Z/matlao-20261210T0011Z.dump
+   and matching off-host copy are recorded. They have not been restored, and
+   encrypted recovery is not accepted. After actual media/publication records
+   exist, take the populated encrypted backup, retrieve and restore separately;
+   verify ownership, posts, reviews/notifications, roles, media references and
+   protected key/configuration recovery. Never restore either earlier dump over
+   the live account/media records. The current rollback snapshot is /opt/matlao/rollback/pre-web-20261210T0011Z
+   with the prior web digest 927eadbd; preserve tunnel and compatible environment.
+
+## Track B: retain the deployed v10 slices and fix observed gaps
 
 Start from the existing connected application and the current API. Preserve session,
 CSRF, permissions, durable records, media custody, private routing and server mode.
@@ -164,7 +180,8 @@ V10's static export and browser-local actor/payment stores must remain reference
 Keep root dependencies/lockfile; v10 requires no dependency upgrade.
 
 The shell, media, social presentation and Studio review-copy slices are implemented
-and included in successful CI at 84c3393. Cursor's earlier temporary read-only API at 127.0.0.1:4011
+and included in successful CI at 84c3393, now reported deployed on staging.
+Cursor's earlier temporary read-only API at 127.0.0.1:4011
 supported the completed gallery check; it returned 401 for /api/auth/me and 405
 for mutations and has been stopped. Those checks covered visual ordering, neutral
 Photo/Video labels, query fallback/history, keyboard controls, separate narration
@@ -179,10 +196,11 @@ network or decoder failure after rendering a valid media URL.
 
 Source and exact CI were independently checked. Cursor reports targeted local
 browser checks of social order/failure copy and the Studio approval sentence.
-The Studio check used temporary read-only fixture services, now stopped; it did
-not exercise live upload or submission. The separately reported 23:51 staging
-session is real user-journey evidence, not that fixture. Preserve the completed
-slices and proceed through the real creation/library journey on staging.
+The earlier Studio check used temporary read-only fixtures, now stopped. After
+the real web cutover, fresh login reached Create with the corrected sentence and
+Library with its upload panel/empty state. These are operator-reported staging
+checks; live upload and submission still have not run. Preserve the completed
+slices and proceed through the real creation/library journey.
 Browser-test changed behavior or a concrete remaining risk; fixtures stay outside
 production data.
 
@@ -219,10 +237,10 @@ requirements. Preserve supported benefits; leave unimplemented features unavaila
 Verify changed behavior with meaningful contract/privacy tests and browser checks
 at the affected widths, including empty/loading/error states and real account paths.
 Prototype tests alone cannot establish connected UI acceptance. Commit each bounded
-slice and report its exact CI result before packaging. Use the controlled staging
-release in Track A to deliver the accumulated completed slices. Retain current
-images and compatible configuration, then recheck session/callback/media paths.
-Never reset the database or recreate completed infrastructure for presentation work.
+slice and report its exact CI result before packaging. The accumulated frontend
+release is already live. Further changes should address an observed gap from
+acceptance, preserve the current artifact/configuration rollback pair, and recheck
+affected session/media paths. Never reset the database or recreate infrastructure.
 
 ## Record, rollback and completion
 
@@ -230,9 +248,10 @@ Keep STAGING-SETUP-RECORD-2026-12-09.md current with resource/configuration iden
 component revisions/digests, actual outcomes, evidence and protected snapshot paths.
 Keep passwords, keys, session tokens, raw recordings and signed URLs out of it.
 
-The current protected tunnel configuration belongs to the immediate rollback pair.
+The recorded pre-web rollback snapshot is /opt/matlao/rollback/pre-web-20261210T0011Z,
+paired with the previous web digest 927eadbd and compatible tunnel/environment.
 The pre-tunnel Compose override is historical: restoring it alone can restore a
-public bypass. Never use compose down -v or restore the empty dump over new records.
+public bypass. Never use compose down -v or restore an older dump over new records.
 
 Report frontend reference retained, connected changes implemented, image deployed
 and user journeys accepted as separate states. Use PASS/FAIL/BLOCKED/NOT RUN for

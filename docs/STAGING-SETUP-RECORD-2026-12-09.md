@@ -1,4 +1,4 @@
-# Matlao staging setup record — 9 December 2026
+# Matlao staging setup record — begun 9 December 2026
 
 This is the accessible, nonsecret operational record for the current staging work.
 It records configuration, evidence, recovery references and remaining acceptance.
@@ -7,7 +7,7 @@ The date identifies this record; no additional live observation time is asserted
 
 ## 1. Scope and evidence
 
-- Current instruction: continue from the reported protected-ingress and B2 object-check results.
+- Current instruction: continue from the accepted session checks and 10 December web release into real media/publication acceptance.
 - Frontend exclusion applied only to the earlier task. Bounded v10 integration may proceed
   in parallel under [PROTOTYPE-V10-INTEGRATION.md](PROTOTYPE-V10-INTEGRATION.md).
 - This record itself makes no application, production or live configuration changes.
@@ -21,18 +21,20 @@ The date identifies this record; no additional live observation time is asserted
 | Repository | `WB-DevWorld/ContentDomains` | Repository verified |
 | Branch | `feat/production-foundation` | Repository verified |
 | PR | [#1](https://github.com/WB-DevWorld/ContentDomains/pull/1) | Repository verified |
-| Verified input commit, before this update | `84c3393c8bcb7bd5f7a388a5af726a301977569a` | Repository verified; committed Studio human-review copy |
+| Deployed web source | `84c3393c8bcb7bd5f7a388a5af726a301977569a` | Source/CI repository verified; image deployment operator reported on 10 December |
 | CI | [48432276214](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48432276214) | Runs on exact commit `84c3393`; verify and both container jobs succeeded; publish skipped |
-| Connected shell slice | `06d3821e7ef9e94c670483bba24d3207f937f6b2` | Included in that CI head; v7 mark/v10 colours; not deployed |
-| Documentation baseline for this update | `84c3393c8bcb7bd5f7a388a5af726a301977569a` | Verified through GitHub; not a deployed artifact |
+| Connected shell slice | `06d3821e7ef9e94c670483bba24d3207f937f6b2` | Included in deployed 84c3393; v7 mark/v10 colours |
+| Documentation baseline for this update | `bc8a3d7e618922a6ccfd8a1ae7e2b0294c09289d` | Documentation-only; CI [48436051248](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48436051248) passed verify/containers, publish skipped; not the web binary's source |
 | Staging SSH | `ssh -i ~/.ssh/hetzner-FLAIROC root@49.12.212.170` | Owner correction, 9 December 2026; connection not re-tested for this documentation update |
 | Production SSH | `ssh -i ~/.ssh/prod-hetzner-server root@49.13.152.39` | Owner correction, 9 December 2026; no qualified Matlao deployment reported |
 | Staging hostname | `staging.matlao.com` | Intended application origin |
 | Staging shop | `staging-headless.matlao.com` | Existing service; preserve |
 | Production shop | `headless.matlao.com` | Existing service; preserve |
 
-Successful CI did not publish a registry image or replace the running staging images.
-Do not substitute the repository head for either deployed component's source revision.
+Both CI runs skipped publication. The later operator-built web image from 84c3393
+was separately deployed to staging; see section 2. Do not substitute the docs-only
+repository head for either deployed component's source. Earlier local-check sections
+below describe their observation time, before the 10 December web cutover.
 
 ### Committed media slice and local browser evidence
 
@@ -62,7 +64,7 @@ Photo 2 and then Photo 1. Tab and Enter selected Video 3. The public transcript
 opened beside its own player, and the private-narration post had no player.
 Desktop 1280, tablet 900, and phone 390 kept the controls available. At 390 the
 row wrapped and each target was at least 44px. Sign in stayed visible. This is
-local presentation evidence only. Staging web remains `b9b44bf`. No live upload,
+local presentation evidence only. At that time staging web remained `b9b44bf`. No live upload,
 ownership, or publication check was run.
 
 ### Committed social presentation and targeted local evidence
@@ -124,10 +126,10 @@ All host values in this section are operator reported; this update did not inspe
 
 | Component | Source | Immutable manifest |
 | --- | --- | --- |
-| Web | `b9b44bf5c1d672ef138a686cdf19575140984f56` | `127.0.0.1:5000/matlao-web@sha256:927eadbd0e20d3ac4d02bd414ab2311f7b5953a6c8d7a6417735b5a6aba36287` |
+| Web | `84c3393c8bcb7bd5f7a388a5af726a301977569a` | `127.0.0.1:5000/matlao-web@sha256:1a02218f803b688b47acecd1ac74bac544e1bc092b9cacbcdf6c07641d1d8e0c` |
 | API / worker | `bddf1a900a6121f10f6a39c6b44415061f20fcfc` | `127.0.0.1:5000/matlao-api@sha256:e647224beb1df0404566a31ef53465ac6a93e3e5dd0dbb7765bea29228021032` |
 
-- Web image ID: `sha256:0df7e1860e5ff313fc1e15b6ae62d74cca7878ad91addcd6f36ec9fe49e7f433`.
+- Current web image ID was not supplied; the manifest digest above is recorded. Historical b9b44bf image ID: `sha256:0df7e1860e5ff313fc1e15b6ae62d74cca7878ad91addcd6f36ec9fe49e7f433`.
 - API image ID: `sha256:70293751da95432cf5e7d2804fd18a2b5a3787be9f2342af9a4f3c1891fcc5f2`.
 - Compose project: `matlao`; source directory: `/opt/matlao/src`.
 - Compose definition: `ops/compose.yml`; override: `/opt/matlao/staging/compose.routing.yml`.
@@ -136,13 +138,28 @@ All host values in this section are operator reported; this update did not inspe
 - Last reported private API address: `172.31.250.4`; this is an observation, not a fixed dependency.
 - Connector joins only Matlao's private network; API and PostgreSQL have no host port publication.
 - The old direct public Matlao Traefik route is disabled; direct Host/SNI probes returned 404.
-- API and worker were recreated for B2 settings; their artifact identity and database were retained.
+- API and worker were earlier recreated for B2 settings. The later web-only cutover
+  preserved their bddf1a9 artifacts, account/database, authentication key and route.
+- API restart at 00:26 UTC on 10 December preserved signed-in Library access; see section 4.
 - Readiness reported HTTP 200 and API revision `bddf1a9`; this endpoint checks database/migrations only.
 - Prior reported migrations: `0001_foundation` through `0005_review`; record exact current readback.
 - At 23:50 UTC the reported account count was zero. After the accepted 23:51 sign-in,
   the operator reported one personal Free account, owner membership and one active
-  session. The older zero-account count is historical. No fresh post/job count was
-  supplied with that sign-in report, and real upload remains untested.
+  session. The older zero-account count is historical. Later repeat logins preserved
+  that one account. The 10 December report states no media files or approved places;
+  upload/review/publication have not started. No additional post/job count is asserted.
+
+### Staging web cutover — 10 December 2026
+
+The operator built the new web image from CI-passed 84c3393 and switched only the
+web container. No host ports were added. The database/account, authentication key,
+protected tunnel, private API route and unchanged API/worker were retained.
+Before cutover Create still showed the older media-check-only publication copy.
+After cutover a fresh login reached Create with human editorial approval stated,
+and Library opened signed in with the upload panel and empty-library state.
+These are operator-reported deployment/browser observations, not repeated here.
+The exact cutover minute was not supplied; the pre-web snapshot is timestamped
+00:11 UTC and the later API restart is recorded at 00:26 UTC.
 
 The local registry binds to `127.0.0.1:5000`. Its staging image references are not
 automatically available on production. Preserve service-name routing across restarts.
@@ -271,9 +288,14 @@ the mailbox.
 - [x] Authorized exact-user check and Verify Email send, 12-hour expiry, operator reported.
 - [x] Email/action completion screenshots supplied; intended member's fresh login accepted, operator reported.
 - [x] Existing verified user: first admission, one personal Free account, owner membership and one active session, operator reported at 23:51 UTC.
-- [ ] Repeated login reuses the same identity/account/owner membership; no duplicate account.
-- [ ] Ordinary Matlao logout revokes the local session, clears its cookie and makes /api/auth/me unauthorized; subsequent login reuses the account.
-- [ ] Legitimate CSRF-protected mutation, bounded expiry/revocation and API restart survival.
+- [x] Repeated login preserved one personal Free owner account, operator reported.
+- [x] Re-login with a still-valid local cookie revoked/replaced that session; expired first session remained historical.
+- [x] Ordinary local Sign out revoked the Matlao session; feed/profile returned signed out; SSO re-entry reused the account, operator reported.
+- [x] Sign out was accepted as a protected action; this does not establish all CSRF rejection cases.
+- [x] First session expired after about five minutes under the shorter provider lifetime, operator reported.
+- [x] API restart at 00:26 UTC, 10 December preserved image/database/account and signed-in Library access.
+- [ ] Expiry during upload/submission and safe recovery of unsent work.
+- [ ] Separate provider revocation, general CSRF rejection and independent-user authorization coverage.
 - [ ] New-person self-service signup, verification initiation/completion/resend and return to Matlao.
 - [ ] Separate-user ownership, no cross-account access or staff escalation.
 - [ ] Provider/all-app logout completion, if exercised; it is distinct from local logout.
@@ -284,8 +306,26 @@ invalidate the local logout result. Same-browser re-login revokes/replaces its
 previous local session; historical session rows can remain and multiple browsers
 are not subject to a global one-session cap.
 
-Use [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md) for the remaining session,
-release and media work. Keep [ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md)
+### Session and restart follow-up — 10 December 2026
+
+Repeat logins kept the same personal Free owner account. When its cookie was still
+valid, the next login revoked and replaced that local session. The first session
+had expired after about five minutes, so that row remained history rather than
+an active session. Ordinary Sign out revoked only Matlao's session and returned
+feed/profile to the signed-out welcome. Signing in again reused AccessLobby SSO
+without another password prompt. Provider/all-app logout was not performed.
+At 00:26 UTC the API was restarted without changing its image, database or account;
+Library still opened signed in. These outcomes are operator-reported.
+
+The five-minute observation is a material workflow constraint, not evidence of
+seamless renewal. Source review at web 84c3393 shows a protected API 401 clears
+SessionProvider and unmounts Studio; unsent values/request ID and upload retry state
+are only in memory. Direct signed PUT can complete before authenticated /complete
+fails. That loss/recovery path has not been observed live: test once with disposable
+form content during real media acceptance and preserve account ownership on re-entry.
+
+Use [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md) for the remaining media,
+publication, expiry-recovery and independent-user work. Keep [ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md)
 as the targeted procedure for any later account; the current member does not need
 a repeat send or another administrator handoff.
 
@@ -294,7 +334,9 @@ The first admitted account can proceed with session/upload checks now; they do n
 require all later tester accounts. Keep the one-tester
 Access policy; additional AccessLobby identities and additional gate users are
 separate needs. Do not silently expand the policy for multi-person testing.
-Sessions currently last at most one hour or the shorter provider capability lifetime.
+Sessions are capped at one hour or the shorter provider capability lifetime; the
+observed first session was about five minutes. Do not describe one hour as the
+actual guaranteed session duration.
 Preserve the current authentication encryption key; key rotation is separate planned work.
 Production still needs a qualified identity environment and separate application onboarding.
 
@@ -355,32 +397,47 @@ are not accepted through these checks. See [LAUNCH-STATUS.md](LAUNCH-STATUS.md) 
 
 ## 7. Recovery and rollback
 
-Prior empty backup: `matlao-20261209T144019Z.dump`.
-SHA256: `2f4ccd7dd4fcfb1d4f3a7e6cdc76ded21322090a11fc57310be8ea01af1a3519`.
-Reported disposable restore: approximately two seconds, five migrations, zero accounts/posts.
-That evidence contains no user data/media and is not an encrypted off-host recovery system.
+### Current protected account backup — not restored
 
-- [ ] Back up populated staging, encrypt off-host, retrieve and check checksum.
-- [ ] Disposable restore: verify ownership, posts, enquiries, audit and media references.
-- [ ] Separately verify recovery of referenced objects, DB roles/grants and protected configuration.
-- [ ] Record backup destination reference, retention, schedule, operator and measured recovery time.
-- [ ] Set and record acceptable recovery point/time objectives; verify routine backup freshness.
+- Path: `/opt/matlao/backups/20261210T0011Z/matlao-20261210T0011Z.dump`.
+- SHA256: `14381d7ad331b8627e5b19b25cd5f70b9e5e6c8a3edfebc83beb0947dee9aced`.
+- Operator reports a matching off-host copy.
+- The backup was taken before the web cutover with the existing account retained.
+- This dump has not been restored. Encryption/retrieval/restore acceptance is not
+  established by the protected-file or matching-copy report.
+- It predates real uploaded media and reviewed posts; later recovery must include
+  those relationships and the referenced objects.
 
-`scripts/backup.sh` makes a local dump/checksum. `scripts/restore-check.sh` uses a
-network-isolated disposable database and `--no-owner --no-acl`; it does not restore
-restricted roles, media or encryption keys. Never restore the empty dump over new records.
+### Historical empty backup
 
-Immediate rollback must preserve the current protected tunnel ingress, current web/API
-digests and compatible protected environment. Capture its exact configuration snapshot
-and file paths before the next mutation; that snapshot is still to be recorded here.
-Pre-tunnel route backup: `/opt/matlao/rollback/pre-tunnel-20261209T1826Z/compose.routing.yml`.
-It is historical evidence, not a complete safe rollback: restoring that route alone
-could reintroduce public-origin bypass. Preserve Access enforcement and DNS consistency.
-Older fallback: web `127.0.0.1:5000/matlao-web@sha256:86724e0627c74798ff39dd21ca724fe71590acd837d269d203705b0278c6045c`,
-override `/opt/matlao/rollback/bddf1a9/compose.routing.yml`, environment `/etc/matlao/staging.env.bddf1a9`.
-That older pair predates later auth/storage settings and retains fixed-address routing;
-it requires an explicit compatibility decision. Preserve `matlao_postgres_data` and
-the current authentication key. Never use `compose down -v` or automatic database rollback.
+`matlao-20261209T144019Z.dump`, SHA256
+`2f4ccd7dd4fcfb1d4f3a7e6cdc76ded21322090a11fc57310be8ea01af1a3519`.
+The earlier disposable restore took about two seconds and contained five migrations,
+zero accounts and zero posts. It remains historical schema-only evidence.
+
+- [x] Current protected dump and matching off-host copy, operator reported.
+- [ ] Encrypted populated backup retrieval and disposable restore.
+- [ ] Verify ownership, posts, reviews/notifications, enquiries/audit and media references.
+- [ ] Verify referenced object, restricted DB-role/grant, key and configuration recovery.
+- [ ] Record retention, schedule, responsible operator, recovery point/time objectives and measured recovery time.
+
+`scripts/backup.sh` makes a dump/checksum. `scripts/restore-check.sh` uses a
+network-isolated disposable database and --no-owner/--no-acl; it does not restore
+restricted roles, media or encryption keys. Never restore either older dump over
+new live records.
+
+### Immediate application rollback
+
+The operator recorded `/opt/matlao/rollback/pre-web-20261210T0011Z`, paired with
+the prior web artifact `127.0.0.1:5000/matlao-web@sha256:927eadbd0e20d3ac4d02bd414ab2311f7b5953a6c8d7a6417735b5a6aba36287`. Preserve its compatible configuration,
+the current API/worker, DB volume, authentication key and protected tunnel.
+Rollback of the web artifact is separate from any database restore.
+
+The pre-tunnel route snapshot at
+`/opt/matlao/rollback/pre-tunnel-20261209T1826Z/compose.routing.yml` is historical;
+restoring it alone could reintroduce public-origin bypass. The older 86724e web
+artifact, fixed-address override and pre-activation environment are not the current
+rollback choice. Never use compose down -v or automatic database rollback.
 
 ## 8. Accessible records and protected secrets
 
