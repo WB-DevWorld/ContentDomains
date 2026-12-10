@@ -172,14 +172,12 @@ isolation and general CSRF failure coverage are separate unaccepted checks.
    verification initiation/completion/resend and return to Matlao separately.
    The existing assisted member does not establish self-service signup.
 
-6. **Recovery.** The protected account-bearing dump at /opt/matlao/backups/20261210T0011Z/matlao-20261210T0011Z.dump
-   and matching off-host copy are recorded. They have not been restored, and
-   encrypted recovery is not accepted. After actual media/publication records
-   exist, take the populated encrypted backup, retrieve and restore separately;
-   verify ownership, posts, reviews/notifications, roles, media references and
-   protected key/configuration recovery. Never restore either earlier dump over
-   the live account/media records. The current rollback snapshot is /opt/matlao/rollback/pre-web-20261210T0011Z
-   with the prior web digest 927eadbd; preserve tunnel and compatible environment.
+6. **Recovery.** The populated dump at /opt/matlao/backups/20261210T1213Z/matlao-20261210T1213Z.dump
+   matches its off-host copy and was restored only into a disposable, network-isolated
+   database. That check does not prove encryption, restricted roles, object storage
+   or the authentication key. Never restore an earlier dump over the live account
+   and ready media. The current rollback snapshot is /opt/matlao/rollback/pre-repair-20261210T1152Z;
+   preserve the tunnel and do not reverse the additive migrations.
 
 ## Track B: retain the deployed v10 slices and fix observed gaps
 
@@ -258,8 +256,10 @@ Keep STAGING-SETUP-RECORD-2026-12-09.md current with resource/configuration iden
 component revisions/digests, actual outcomes, evidence and protected snapshot paths.
 Keep passwords, keys, session tokens, raw recordings and signed URLs out of it.
 
-The recorded pre-web rollback snapshot is /opt/matlao/rollback/pre-web-20261210T0011Z,
-paired with the previous web digest 927eadbd and compatible tunnel/environment.
+The current repair rollback snapshot is /opt/matlao/rollback/pre-repair-20261210T1152Z,
+paired with the previous API digest e647224b and web digest 1a02218f. The two
+additive migrations stay applied. The earlier pre-web snapshot
+/opt/matlao/rollback/pre-web-20261210T0011Z remains the prior web-only pair.
 The pre-tunnel Compose override is historical: restoring it alone can restore a
 public bypass. Never use compose down -v or restore an older dump over new records.
 

@@ -15,30 +15,29 @@ and API restart survival at 00:26 UTC. A still-valid prior local session was rep
 the first session had already expired after about five minutes and remained history.
 Provider/all-app logout and independent-user isolation were not exercised.
 
-The accumulated frontend changes are now live on protected staging from source
-84c3393c8bcb7bd5f7a388a5af726a301977569a, manifest
-`127.0.0.1:5000/matlao-web@sha256:1a02218f803b688b47acecd1ac74bac544e1bc092b9cacbcdf6c07641d1d8e0c`.
-API/worker remain bddf1a9. Database, account, authentication key, protected tunnel
-and private API route were kept; no host ports were added. Fresh login reached
-Create with human approval stated, and Library opened signed in with an upload
-panel and empty-library state. Production is unchanged.
+The current protected staging release is source
+`6e29986e2af70cf79e9477b2a13022bb09617c90` for both API/worker and web. Digests,
+the false renewal flag and the pre-repair rollback are in the setup record.
+Database, account, authentication key, protected tunnel and private API route
+were kept; no host ports were added. Production is unchanged.
 
 CI run 48432276214 passed for the deployed web source; documentation-only bc8a3d7
 also passed CI run 48436051248. Both skipped publication. The separate staging
 build/deployment is operator-reported, while source/CI were independently checked.
 Completed local fixtures remain presentation history, not live upload evidence.
 
-B2 object operations passed. A later real image browser upload reached ready with
-one completed processing job. The narration is only reserved/pending; its intended
-duration has not been decoded. Approved places, narration/playback, library reuse,
-submission, editorial publication and independent-user privacy remain unaccepted. The protected account
-dump at /opt/matlao/backups/20261210T0011Z/matlao-20261210T0011Z.dump
-has a matching off-host copy and SHA256 14381d7ad331b8627e5b19b25cd5f70b9e5e6c8a3edfebc83beb0947dee9aced.
-It has not been restored; encrypted populated media/publication recovery remains open.
+B2 object operations passed. The image and recovered narration are both ready;
+the narration's decoded duration qualifies and its Library control played. The
+admitted member has the moderator role. Approved places, submission, editorial
+publication and independent-user privacy remain unaccepted. The populated 12:13
+UTC dump has a matching off-host copy and a disposable restore only. Encrypted
+role, object and key recovery remains open. Do not restore the earlier 00:11 dump.
 
-**Next:** upload one image and qualifying narration now, while preparing one real
-fine locality and the intended reviewer. These converge for first submission and
-publication. Neither a second identity nor a global place import blocks upload.
+**Next:** one genuine fine locality and a grounded Hair article, then human review
+and publication. The image, narration and moderator grant are already in place.
+A second verified identity is still required for independent-person checks.
+Online renewal stays off until the shared realm revokes used refresh tokens and
+a disposable session proves replay rejection.
 
 The observed short session creates a specific acceptance risk: protected API 401
 clears the UI session and unmounts the in-memory Studio form. Test that boundary

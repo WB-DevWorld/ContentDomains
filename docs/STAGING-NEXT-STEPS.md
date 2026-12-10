@@ -1,18 +1,11 @@
 # Matlao staging: continue from protected ingress
 
-Updated from the 10 December 2026 operator report. Repeat login, local logout/
-SSO re-entry, API restart at 00:26 UTC and the bounded staging web release passed.
-The same personal Free owner account remains. Web now runs 84c3393 at manifest
-sha256:1a02218f803b688b47acecd1ac74bac544e1bc092b9cacbcdf6c07641d1d8e0c;
-API/worker remain bddf1a9. The 23:50 zero-account count remains historical.
-
-The latest follow-up reports one real image ready and one narration reservation
-still pending, interrupted by repeated five-minute sessions. The stale Library
-and lost retry state are an observed blocker. First follow
-[SESSION-UPLOAD-RECOVERY.md](SESSION-UPLOAD-RECOVERY.md): stage the code repair,
-then resume the existing narration without another quota allocation. Approved
-places and the intended reviewer can be prepared in parallel. The copied account
-backup has not been restored. Production is unchanged.
+Updated after the 10 December 2026 repair deployment. The same personal Free
+owner account remains. API, worker and web now run source `6e29986` at the digests
+in [the setup record](STAGING-SETUP-RECORD-2026-12-09.md). The narration asset is
+ready at its decoded duration, and the admitted member has the moderator role.
+Online renewal remains off. There is still no collection, approved fine locality
+or post. The 23:50 zero-account count remains historical. Production is unchanged.
 
 The earlier frontend exclusion applied only to that prompt. Bounded v10 connected
 frontend integration may proceed in parallel under
@@ -37,12 +30,12 @@ performed by this documentation update:
 
 | Area | Latest result | Still unaccepted |
 | --- | --- | --- |
-| Running stack | Staging 49.12.212.170; web 84c3393 at 1a02218f digest; unchanged API/worker bddf1a9; private matlao-api routing | Actual media/publishing and production qualification |
+| Running stack | Staging 49.12.212.170; API, worker and web at 6e29986 digests in the setup record; renewal flag false; private matlao-api routing | Publication and production qualification |
 | Protected HTTPS | cloudflared 2026.12.0 tunnel; approved tester reached signed-in feed; unauthorized public requests redirected to Access | Direct connector negative-token evidence and Access-expiry recovery |
 | Public origin bypass | Direct Host/SNI requests returned 404 after disabling the Matlao Traefik route | Do not confuse 404 with a JWT-verifier test |
 | AccessLobby | One personal Free owner account retained through repeat login/local logout/SSO re-entry; API restart preserved Library access; first session expired after about five minutes | Expiry during unfinished work, separate-user isolation, provider revocation/all-app logout and self-service signup |
 | B2 | Private bucket; no-expiry bucket-scoped key; full readback includes writeBuckets; object operations passed; unsigned read 401 | Narrower runtime key, diagnostic version cleanup and browser/worker flow |
-| Data | One account; one image ready; one narration pending; no approved locality reported; protected pre-media 00:11 dump and off-host copy | Recover existing narration, approved locality, publication, participant checks and encrypted restore |
+| Data | One account; image and narration ready; moderator granted; no collection, place or post; populated 12:13 UTC dump restored only in a disposable container | Genuine fine locality, publication, participant checks and encrypted role/object recovery |
 | Neighbors | Both headless shops and AccessLobby discovery returned 200 | Unrelated shop.matlao.com remains 525, unchanged and out of scope |
 | Production | Unchanged | Separate identity, release and operational qualification |
 
@@ -210,13 +203,13 @@ Completion or 100% transfer alone does not establish ready playback. Verify perm
 matching allow-origin for an unapproved origin, private unsigned reads denied and
 tampered/expired signed URLs rejected. Do not log signed URLs or full recordings.
 
-The real image upload/completion/worker outcome is now reported PASS, with a ready
-Library tile. The narration has no decoded duration or job yet; its recovery and
-playback remain unaccepted. Video and foreign-owner checks remain outstanding.
+The image and the recovered narration are both ready. The narration's decoded
+duration and single completed job are recorded in the setup record. Video and
+foreign-owner checks remain outstanding.
 Readiness checks migrations/database; /auth/me media capability checks whether five
 variables are nonempty. Neither establishes storage or processing success. Inspect
-job state as the real flow runs. No live upload has started and no new job readback
-was supplied; there is no reported backlog to reset. The worker claims pending and expired-running jobs,
+job state as the real flow runs. The two completed media jobs are recorded; there
+is no reported backlog to reset. The worker claims pending and expired-running jobs,
 not blocked jobs; review and retry only affected blocked work if it actually appears.
 
 ## 6. Complete one real publishing and enquiry journey
@@ -283,10 +276,11 @@ backup.sh makes a custom-format dump/checksum. restore-check.sh uses an isolated
 database and --no-owner/--no-acl; it does not establish role/media/key recovery.
 Record retention, operator, recovery point/time objectives and measured restore time.
 
-The current application rollback is /opt/matlao/rollback/pre-web-20261210T0011Z,
-paired with prior web 127.0.0.1:5000/matlao-web@sha256:927eadbd0e20d3ac4d02bd414ab2311f7b5953a6c8d7a6417735b5a6aba36287. Keep its compatible protected environment and
-tunnel/Access routing. The API/worker remain bddf1a9. Application rollback does not
-authorize an automatic database restore. Preserve DB volume and authentication key.
+The current application rollback is /opt/matlao/rollback/pre-repair-20261210T1152Z,
+paired with the previous API and web digests in the setup record. The 00:11 web
+snapshot is the prior web-only pair. Application rollback does not authorize a
+database restore or reversal of the additive renewal and upload migrations.
+Preserve the DB volume and authentication key.
 
 The pre-tunnel route snapshot and older 86724e fixed-address web/environment are
 historical fallbacks, not the current rollback choice. Restoring the pre-tunnel

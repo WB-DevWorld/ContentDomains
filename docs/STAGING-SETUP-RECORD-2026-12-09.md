@@ -1,20 +1,59 @@
 # Matlao staging setup record — begun 9 December 2026
 
-## Latest follow-up: image accepted, narration recovery blocked
+## Latest follow-up: narration ready; renewal remains off
 
-The owner subsequently supplied operator evidence of a 15,616-byte 960×640 image
-reaching ready through one completed process-media job. A separate 3,612,204-byte
-narration remains pending with no decoded duration/job. Exact asset/job references
-are in the protected operator record and owner conversation. Its intended length
-is 82 seconds, not yet a decoded result. The reported reservation deadline was
-01:46 UTC; current state must be read before recovery.
+Observed on staging 10 December 2026, about 11:44–12:15 UTC. The repair source
+`6e29986e2af70cf79e9477b2a13022bb09617c90` is deployed as matching API/worker and
+web images. CI run [48454054097](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48454054097)
+passed on that commit. Earlier image-only and pre-repair statements below are
+chronology.
 
-Repeated five-minute expiry left Library visually signed in and interrupted the
-transfer/confirmation workflow. This supersedes earlier zero-media and NOT RUN
-statements for the **image only**; those earlier entries are chronology. The
-source repair is documented in [SESSION-UPLOAD-RECOVERY.md](SESSION-UPLOAD-RECOVERY.md).
-It is not yet a reported new staging deployment. Preserve the ready image and
-resume the existing narration row; do not create duplicate quota allocations.
+| Component | Digest | Image ID |
+| --- | --- | --- |
+| API and worker | `127.0.0.1:5000/matlao-api@sha256:f3a351262f4538678e8216edd091b0e7e6ec1cba0bc825a4cad0dd4e1f21267b` | `sha256:58ac95cad4e0b1c8d0fe39ba250e31de813c36b70db0e8e62e1c389aef7b0b5c` |
+| Web | `127.0.0.1:5000/matlao-web@sha256:e2ef82033e4b743c790a09976023eb62ea977637c149729a09aa0bac48d01e14` | `sha256:1ec8e73e05d6b2d5eb74261f7ade1359eeeb1078041cfa94305a334171ecc3cc` |
+
+Readiness returned the source revision. `ACCESSLOBBY_SESSION_RENEWAL_ENABLED` is
+`false`. No host port was published for the API, web, or database. The tunnel,
+private `matlao-api` route, database volume, authentication key and B2 bucket
+stayed in place. Public requests still redirect to the Cloudflare Access login
+host. Production was not changed.
+
+Applied migrations, with the prior five checksums unchanged:
+
+- `0006_auth_renewal.sql` `f94bee06bdaa6f4a2b2e846ece40d5cb43dacf4cf47ca7c6bd2bc9b5972998c3`
+- `0007_media_upload_requests.sql` `090da7d3aa410e3f23c1660390cf3f008b3275b45a28773a208e8d313b1d1165`
+
+The same narration asset `5db103a7-38a4-42c0-8ed4-d5ebb2945276` reached ready.
+Decoded duration is 81.908345 seconds. Its one process-media job
+`03f18c47-d311-49cc-94a4-88105de6eb74` completed on the first attempt. The ready
+image `d14244fb-dc59-4311-9beb-86d62a3a8921` and its completed job
+`85f713ea-ca30-4f86-862d-9d953e5d5721` remain. The account still has two media
+rows and 3,627,820 stored bytes, one processing job per asset. Library showed
+the narration Ready at 82 seconds, and its control changed from play to pause.
+
+One Studio tab kept an unsent caption across the five-minute expiry, showed the
+same-account sign-in recovery, and restored that caption after a new session for
+the only account. A second verified identity was not available, so different-account
+isolation is not accepted. The shared realm does not revoke refresh tokens on use
+(`revokeRefreshToken` false, access-token lifespan 300 seconds). No disposable
+refresh credential was replayed. Online renewal stays disabled.
+
+The admitted member now has the moderator role through the audited grant command.
+The account page showed Editorial review and publication. There is still no
+collection, place, place request, or post. Publication remains blocked on one
+genuine fine locality and a grounded article. Do not invent either.
+
+Current application rollback is `/opt/matlao/rollback/pre-repair-20261210T1152Z`,
+containing the protected environment, Compose file and routing override from
+before this cutover. Its previous pins are API
+`127.0.0.1:5000/matlao-api@sha256:e647224beb1df0404566a31ef53465ac6a93e3e5dd0dbb7765bea29228021032`
+and web
+`127.0.0.1:5000/matlao-web@sha256:1a02218f803b688b47acecd1ac74bac544e1bc092b9cacbcdf6c07641d1d8e0c`.
+Do not reverse the two additive migrations as rollback. Stop new upload recovery
+before returning to the older API, and keep the worker on a build that understands
+stored object versions. The renewal flag can be left false independently. The
+00:11 web snapshot remains the prior web-only pair, not this repair's rollback.
 
 This is the accessible, nonsecret operational record for the current staging work.
 It records configuration, evidence, recovery references and remaining acceptance.
@@ -138,7 +177,9 @@ Use [WINDOWS-SSH.md](WINDOWS-SSH.md) for the corresponding agent and alias setup
 
 ## 2. Running release and routing
 
-All host values in this section are operator reported; this update did not inspect the host.
+The table below is the pre-repair release. The current pins, migrations and
+rollback are in the latest follow-up above. All host values in this section are
+operator reported; this historical update did not inspect the host.
 
 | Component | Source | Immutable manifest |
 | --- | --- | --- |
@@ -414,16 +455,31 @@ are not accepted through these checks. See [LAUNCH-STATUS.md](LAUNCH-STATUS.md) 
 
 ## 7. Recovery and rollback
 
-### Current protected account backup — not restored
+### Current populated backup
+
+- Path: `/opt/matlao/backups/20261210T1213Z/matlao-20261210T1213Z.dump`.
+- SHA256: `7b21923af4f978dc2a37ae4b7edae09b4786463f08129b7007b5770f6c967d1b`.
+- Size: 126,716 bytes. Mode 600. A matching off-host copy is beside the protected
+  Windows record.
+- It contains the account, both ready media rows, two processing jobs and the
+  moderator grant. It has not been restored over the live volume.
+- A disposable PostgreSQL container on the live image, with no network, restored
+  it in the same second using `--no-owner` and `--no-acl`. The isolated database
+  showed seven migrations, one account, the same two ready assets and durations,
+  two jobs and the moderator role. The container was removed. This does not prove
+  encrypted storage, restricted roles, object recovery or authentication-key recovery.
+
+The pre-repair dump `/opt/matlao/backups/20261210T1145Z/matlao-20261210T1145Z.dump`,
+SHA256 `d260a03694007f270c389ef721867a8cb2f6f33257f37719163b69e6a6cab572`, has a
+matching off-host copy and has not been restored. It predates the ready narration.
+
+### Earlier account backup — not restored
 
 - Path: `/opt/matlao/backups/20261210T0011Z/matlao-20261210T0011Z.dump`.
 - SHA256: `14381d7ad331b8627e5b19b25cd5f70b9e5e6c8a3edfebc83beb0947dee9aced`.
 - Operator reports a matching off-host copy.
 - The backup was taken before the web cutover with the existing account retained.
-- This dump has not been restored. Encryption/retrieval/restore acceptance is not
-  established by the protected-file or matching-copy report.
-- It predates real uploaded media and reviewed posts; later recovery must include
-  those relationships and the referenced objects.
+- This dump has not been restored. Do not restore it over the later media records.
 
 ### Historical empty backup
 
@@ -445,10 +501,16 @@ new live records.
 
 ### Immediate application rollback
 
-The operator recorded `/opt/matlao/rollback/pre-web-20261210T0011Z`, paired with
-the prior web artifact `127.0.0.1:5000/matlao-web@sha256:927eadbd0e20d3ac4d02bd414ab2311f7b5953a6c8d7a6417735b5a6aba36287`. Preserve its compatible configuration,
-the current API/worker, DB volume, authentication key and protected tunnel.
-Rollback of the web artifact is separate from any database restore.
+The current rollback snapshot is `/opt/matlao/rollback/pre-repair-20261210T1152Z`.
+Restore its protected environment and Compose file, then recreate only the API,
+worker and web from the previous digests named in the latest follow-up. Leave
+the two additive migrations in place, keep the database volume and authentication
+key, and do not publish a host port. The renewal flag stays false unless a later
+qualification enables it.
+
+The earlier web-only snapshot `/opt/matlao/rollback/pre-web-20261210T0011Z` is
+paired with `127.0.0.1:5000/matlao-web@sha256:927eadbd0e20d3ac4d02bd414ab2311f7b5953a6c8d7a6417735b5a6aba36287`.
+It is not the rollback for this API and worker change.
 
 The pre-tunnel route snapshot at
 `/opt/matlao/rollback/pre-tunnel-20261209T1826Z/compose.routing.yml` is historical;
