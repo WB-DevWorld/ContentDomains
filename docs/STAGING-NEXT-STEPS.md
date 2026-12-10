@@ -1,11 +1,11 @@
 # Matlao staging: continue from protected ingress
 
-Updated after the 10 December 2026 repair deployment. The same personal Free
-owner account remains. API, worker and web now run source `6e29986` at the digests
-in [the setup record](STAGING-SETUP-RECORD-2026-12-09.md). The narration asset is
-ready at its decoded duration, and the admitted member has the moderator role.
-Online renewal remains off. There is still no collection, approved fine locality
-or post. The 23:50 zero-account count remains historical. Production is unchanged.
+Updated after the 10 December 2026 Hair publication. The setup record is the
+current operator evidence: editorial web source `bb777a8`, API and worker still
+`6e29986`, one published Hair post for Osu, and an encrypted disposable recovery
+drill. Online renewal remains off. The 23:50 zero-account count remains
+historical. Production is unchanged. The paragraphs below that say there is no
+collection, place or post describe the earlier repair, not the current database.
 
 The earlier frontend exclusion applied only to that prompt. Bounded v10 connected
 frontend integration may proceed in parallel under

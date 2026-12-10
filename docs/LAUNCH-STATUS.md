@@ -15,9 +15,10 @@ and API restart survival at 00:26 UTC. A still-valid prior local session was rep
 the first session had already expired after about five minutes and remained history.
 Provider/all-app logout and independent-user isolation were not exercised.
 
-The current protected staging release is source
-`6e29986e2af70cf79e9477b2a13022bb09617c90` for both API/worker and web. Digests,
-the false renewal flag and the pre-repair rollback are in the setup record.
+The current protected staging release keeps API and worker on source
+`6e29986e2af70cf79e9477b2a13022bb09617c90`. Web is the later editorial image from
+source `bb777a8742c6b04f195d62a2d09a4a3dc5aa7022`. Digests, the false renewal
+flag and rollback snapshots are in the setup record.
 Database, account, authentication key, protected tunnel and private API route
 were kept; no host ports were added. Production is unchanged.
 
@@ -26,25 +27,23 @@ also passed CI run 48436051248. Both skipped publication. The separate staging
 build/deployment is operator-reported, while source/CI were independently checked.
 Completed local fixtures remain presentation history, not live upload evidence.
 
-B2 object operations passed. The image and recovered narration are both ready;
-the narration's decoded duration qualifies and its Library control played. The
-admitted member has the moderator role. Approved places, submission, editorial
-publication and independent-user privacy remain unaccepted. The populated 12:13
-UTC dump has a matching off-host copy and a disposable restore only. Encrypted
-role, object and key recovery remains open. Do not restore the earlier 00:11 dump.
+B2 object operations passed. The first reviewed Hair post is published on
+protected staging. Its asset, place, review and recovery evidence is in the
+setup record. The populated 12:13 UTC dump remains historical and must not be
+restored over newer data. A later encrypted snapshot was retrieved off-host and
+checked in a disposable database. Do not restore the earlier 00:11 dump.
 
-**Next:** one genuine fine locality and a grounded Hair article, then human review
-and publication. The image, narration and moderator grant are already in place.
-A second verified identity is still required for independent-person checks.
+**Next:** a second verified AccessLobby identity, with an explicit Cloudflare
+Access allow for that person, for independent recovery, privacy, enquiry and
+report checks. Self-service registration remains separate. Do not share the
+first member’s login or broaden the existing Access policy.
 Online renewal stays off until the shared realm revokes used refresh tokens and
 a disposable session proves replay rejection.
 
-The observed short session creates a specific acceptance risk: protected API 401
-clears the UI session and unmounts the in-memory Studio form. Test that boundary
-with disposable content, inspect durable upload/post outcomes, and qualify safe
-same-account re-entry. Silent loss of unsent creator work must be resolved before
-claiming public creator readiness; do not extend shared realm lifetimes or accept
-expired tokens to hide the issue.
+The provider session is still about five minutes. Same-account Studio and
+editorial recovery have now been observed on staging; unsent review text survived
+one live expiry. Different-identity recovery has not. Do not extend shared realm
+lifetimes or accept expired tokens to hide the short session.
 
 Follow [CURSOR-HANDOFF.md](CURSOR-HANDOFF.md) and
 [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md), and maintain the nonsecret

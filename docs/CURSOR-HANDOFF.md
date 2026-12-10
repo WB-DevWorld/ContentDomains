@@ -1,16 +1,19 @@
 # Cursor: continue Matlao from protected staging and the v10 reference
 
-## Immediate priority: session and existing-upload recovery
+## Immediate priority: independent-person acceptance
 
-The latest operator report supersedes the former zero-media state: one image is
-ready after real browser/worker processing; the narration has only a pending
-reservation. Repeated five-minute sign-ins and the stale signed-in Library are
-now an observed blocker. Follow [SESSION-UPLOAD-RECOVERY.md](SESSION-UPLOAD-RECOVERY.md)
-first: verify/deploy the API + worker + web repair with additive migrations,
-keep online renewal off until separately qualified, then resume the existing
-narration ID. Preserve the ready image, account and quota allocation. Do not ask
-the owner to keep racing fresh sign-ins or recreate infrastructure. The source
-repair and local tests do not mean these changes are already on staging.
+The first reviewed Hair post is published on protected staging. Its IDs, the
+editorial web digest, the unchanged API/worker image and the encrypted recovery
+drill are in the setup record. Do not upload the Hair files again, approve Osu
+again, or restore an older dump over the live volume. Online renewal stays off.
+
+The remaining live acceptance needs a second verified AccessLobby identity in its
+own browser session, plus an explicit Cloudflare Access allow for that person.
+Do not share the first member’s login or broaden the current policy. Use that
+identity for different-person recovery isolation, foreign media denial, private
+review denial, ordinary public visibility, and one allowed enquiry or report.
+Self-service registration and email verification remain separate. Production
+`49.13.152.39` stays unqualified.
 
 ## Current scope and authority
 

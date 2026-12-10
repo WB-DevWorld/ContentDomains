@@ -1,6 +1,74 @@
 # Matlao staging setup record — begun 9 December 2026
 
-## Latest follow-up: editorial web deployed; Hair upload not started
+## Latest follow-up: first Hair post published; encrypted recovery drilled
+
+Observed 10 December 2026, about 14:01–14:25 UTC. The editorial web image from
+the previous section stayed in place. API and worker stayed on the accepted
+repair image. Renewal stayed false. No migration, volume, tunnel, private route,
+authentication key, realm setting or B2 bucket change was made. Production was
+not changed.
+
+The owner-approved Hair files were uploaded once through the signed-in Library.
+Worker processing set readiness and metadata; those values were not written by
+hand. The earlier image and narration stayed ready.
+
+| Item | Result |
+| --- | --- |
+| Image | `b6fe67f5-f6f2-4428-bc41-c776b8e395b8`, 1122×1402, 2,493,707 bytes, ready; job `7051775f-e077-4658-ac0b-c1edb82ae988` |
+| Narration | `665c9493-3090-4d0e-8f1d-84b90ce2a601`, 6,641,292 bytes, decoded 138.359333 seconds, ready; job `5aa8095e-9a48-476a-bf51-ba695c3d21f2` |
+| Collection | `ff359c81-c804-468d-8695-ce5f9fdfcf2d`, Braided Hair Ideas |
+| Place request | `04e7d8f0-7b1a-4112-8741-2f82abc4ac02`, Osu, Accra, Greater Accra, GH |
+| Approved place | `f446dea4-cbce-46b9-838b-7a5d798bb552`, suburb, fine, staff review; review `edc28f83-e202-4ae5-8a26-0db88a3f1821` |
+| Post | `92be9097-34dc-4b5c-afd3-44fa697dba69`, Hair, public narration, version 2, published |
+| Review | `c0e735f4-71ab-43ba-bc74-6d9247463758`, 381 words, human_reviewed, reviewer identity `717525aa-1b8c-44cb-bb20-3c49200b4d63` |
+| Notification | `8f8368f5-874e-43ec-a407-0d210483f8ec`, “Your post is live” |
+| Public URL | `https://staging.matlao.com/post/?id=92be9097-34dc-4b5c-afd3-44fa697dba69` |
+
+The place evidence used the Korle Klottey page
+`https://kokma.gov.gh/news/2025/public_lands.html`, which lists Osu among the
+municipality’s suburbs, and the Local Government Service directory
+`https://lgs.gov.gh/greater-accra/`, which lists Osu as the municipal capital.
+The post is a discovery association. It does not say the image was photographed
+there or that a provider operates there.
+
+Before approval the public feed had no posts. After publication it showed the
+caption, image and public narration. Playback changed from play to pause. The
+expanded transcript and reviewed article were present. The private supporting
+context did not appear in that feed. The owner’s own post page still has the
+private section. A second person is still required to prove that page hides it
+from someone else. Staging remains behind Cloudflare Access.
+
+One live editorial expiry was observed separately from the local fixture tests.
+With the transcript and article unsent, the review tab reached “Sign in again to
+continue” and hid the private review material. After same-account session
+`22e9441b-f0bb-413d-9b39-bd93367485f4`, both drafts were still 2,289 characters
+and matched the submitted text. The attestations were still unchecked. They were
+recorded only after the recovered recording was played and its rendition was
+checked against the draft, and after the image was inspected. Publication used
+the current version.
+
+The coherent snapshot is `/opt/matlao/backups/20261210T1422ZZ`, cutoff
+`2026-12-10T14:22:01Z`. Dump SHA-256
+`722f8b3dcd43a8967465c5ba400fe78e9977e321fd6ef82c4a4a0a1e4d2a00d7`. The encrypted
+bundle SHA-256 is
+`db14147d5e104019bc88a83aed8523739569afaf3dc2a7f9a878cd2876143f0e`. An off-host
+copy decrypted to the same archive and dump hashes; a wrong key was refused.
+Recovered original audio measured 81.908345 and 138.359333 seconds. The isolated
+drill rebuilt migrator and runtime ownership, restored seven migrations, one
+published post and four media rows, denied runtime schema, staff, migration,
+audit and role changes, remapped three version pins only in the disposable
+database, revoked its copied sessions and cleared its OIDC states. The live
+version pins and published post were unchanged. The drill container, volume and
+network were removed. The correct authentication key unsealed one recovered
+access-token field; a wrong key and a wrong purpose failed. No token was printed
+and AccessLobby was not called. This was not an application rollback.
+
+No second verified AccessLobby identity was available, so different-person
+recovery, foreign media denial, private-review denial and an enquiry or report
+from another member were not run. Self-service registration remains separate.
+Online renewal remains off.
+
+## Prior follow-up: editorial web deployed; Hair upload not started
 
 Observed 10 December 2026, about 13:52 UTC. Source
 `bb777a8742c6b04f195d62a2d09a4a3dc5aa7022` passed CI run
