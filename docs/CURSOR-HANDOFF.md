@@ -48,12 +48,12 @@ encryption key, restricted DB roles and the working tunnel/gate configuration.
 Keep PostgreSQL/API without public host ports. Headless shops and AccessLobby are
 neighboring applications; preserve their routes and behavior.
 
-The connected v10 shell is implemented at 06d3821e7ef9e94c670483bba24d3207f937f6b2;
-the media slice at 3dff8641a62d9d7aca40483ed0fcf151449a677d; and social presentation at
-a23c5ae1adccd20d19ab053ac176f56c0e1c5179. Exact-commit CI run 48428997653 passed
+The connected v10 shell is implemented at 06d3821, media at 3dff8641, social
+presentation at a23c5ae1, and truthful Studio review copy at
+84c3393c8bcb7bd5f7a388a5af726a301977569a. Exact-commit CI run 48432276214 passed
 verify and both containers, with publish skipped. Cursor reports focused local
-connected-browser checks of each slice. None is deployed. Preserve these changes
-and continue with the next unaccepted user behavior.
+connected-browser checks of each slice. These changes are not deployed. Preserve
+them for a controlled staging web release alongside the next real user checks.
 A reference import or CI run never changes a deployed image identity by itself.
 
 ## Completed infrastructure: continue from this evidence
@@ -69,74 +69,92 @@ reference-adoption change:
 - The staging DNS record is now the proxied tunnel CNAME. Other zone records were
   unchanged. Direct Matlao-origin requests returned Traefik 404; the old public
   Matlao route was retired. Do not recreate an A-record/certificate path.
-- An approved browser reached the feed. The later public OIDC callback reached
-  Matlao and was refused for email_verified=false; no local account/session resulted.
-  The verified-email check precedes /v1/me and application admission in the code.
-  A successful receipt/admission/session remains unaccepted.
+- Initial callbacks refused unverified identities without local creation. The
+  intended member subsequently completed a successful sign-in at 23:51 UTC on
+  9 December 2026, according to Cursor: one personal Free account, owner membership
+  and one active session. The supplied screenshots show the Verify Email message
+  and completed account-update screen. Preserve the later successful result as
+  distinct from the earlier refusal of another unverified identity.
 - B2 runtime scope/no-expiry and object Put/Head/Copy/Get/Delete were accepted.
   Unsigned object access returned 401. The setup record now includes full capability
   readback, including writeBuckets. Prepare the narrower runtime key as a bounded
   replacement; validate before switching/revoking the working key. Version cleanup
   and browser upload/processing/ownership acceptance remain outstanding.
 - Windows readable notes were redacted. Keep future records nonsecret.
-- Staging had zero accounts, posts and jobs at the latest report. Production was
-  not changed. The unrelated shop.matlao.com 525 remains outside this repair.
+- The zero-account observation was at 23:50 UTC, before the successful sign-in.
+  The 23:51 account/session result supersedes it. No real upload is yet reported;
+  do not label older post/job counts as a new readback. Production was not changed.
+  The unrelated shop.matlao.com 525 remains outside this repair.
 
 Do not recreate the Access application, tunnel, client or B2 bucket. Runtime key
 replacement addresses the observed excess capabilities, not missing provisioning.
 Do not ask to activate the approved Zero Trust plan again. Use the exact record
 for IDs, paths, prior values and evidence limits.
 
-## Track A: finish real identity and user journeys
+## Track A: qualify the first account and complete real publishing
 
-Current manual step: the mailbox owner completes the genuine Verify Email message
-already sent through the authorized AccessLobby operator session. Cursor reports
-that the exact existing enabled member was checked in accesslobby-first-party,
-only Verify Email was selected with a 12-hour expiry, and the console confirmed
-“Email sent to user.” Administrator sign-in and the targeted send are complete.
-Mailbox completion and a fresh successful Matlao session remain pending.
+The intended member's first successful admission/account/session is now
+**PASS, operator reported at 23:51 UTC on 9 December 2026**. Mailbox completion
+is no longer the blocker. Do not resend verification, reopen administrator
+sign-in or repeat application provisioning. The exact identity and identifiers
+remain in the protected operator record; a different unverified identity caused
+the earlier refused attempt.
 
-1. **Complete the message, then start fresh.** Follow
-   [ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md), starting at
-   mailbox completion. Keep the link in the intended mailbox. Do not repeat the
-   administrator handoff or send another message merely because an older note
-   requests it. Reissue only for an observed delivery failure or expired action.
-   Preserve the shared realm policy and verified-email check. After completion,
-   begin a new Matlao login; the earlier refused callback cannot be replayed.
+1. **Session continuity and local logout.** Record the current identity/account
+   mapping and active-session evidence without exposing tokens. Re-enter through
+   a fresh login and confirm the same personal Free account and owner membership.
+   In the same browser, the prior cookie's session should be revoked/replaced.
+   Historical session rows can remain; there is no global one-session limit.
+   Test the ordinary Matlao Sign out, subsequent /api/auth/me rejection and
+   signed-out private pages, then sign in again to the same account. That button
+   signs out of this app; existing AccessLobby SSO may allow the next login without
+   another password prompt. Provider/all-app logout is a separate check, not a
+   reason to alter shared sessions during this local test. Qualify CSRF, expiry
+   and API restart with the same DB/encryption key under their actual contracts.
 
-2. **Identity acceptance.** Complete the exact public callback, signed verified-email
-   exchange, peer receipt/application admission, local personal Free account and
-   authenticated /api/auth/me. Test new registration and real email verification,
-   repeated-login identity stability, CSRF, logout, expiry/revocation and API restart
-   with the same database/encryption key. A 303 login start is not acceptance. Keep
-   AccessLobby's approved contract; no fabricated verification or shared-realm shortcut.
+2. **Controlled staging web release.** The first successful login removes the
+   earlier verification dependency for the accumulated frontend release. After
+   capturing the baseline session behavior, package an exact CI-passed source
+   (84c3393 or a reviewed successor), pin the resulting image digest and replace
+   only the intended staging web artifact. Check API compatibility and source
+   differences before deciding whether another component needs rebuilding.
+   Preserve the current image/configuration pair, tunnel/Access protections and
+   authentication key. Take a protected current database backup now that a real
+   account exists. Recheck /api/auth/me, login/return navigation, real Create/Library
+   routes and private API routing after cutover. Record each component's real
+   source and digest; a successful build is not a deployment. Do not wait for the
+   whole v10 reference or later commerce to be integrated for this bounded release.
 
-3. **Independent accounts.** Begin first-user session/upload checks as soon as that
-   account is admitted. Use separate authorized AccessLobby identities for ownership
-   and unrelated-user enquiry tests. Cloudflare tester permission is a separate
-   boundary; update the gate only when an additional approved person's browser
-   needs access. Ask for the exact missing test identity at that step. Distinct
-   tabs sharing one local account are not independent-user isolation.
+3. **Browser storage and processing.** Use the already qualified private bucket and
+   exact-origin CORS with the admitted account. Exercise an approved image and
+   qualifying separate narration through actual browser upload, completion, original
+   copy, worker rendition, authorized read and library reuse by asset ID. Preserve
+   public/private narration boundaries and per-use consent. Test invalid media,
+   byte mismatch and interrupted/expired uploads at the actual endpoints; browser
+   JavaScript does not set Content-Length. Inspect blocked jobs before retrying
+   reviewed work rather than resetting all job states.
 
-4. **Browser storage and processing.** Use the already qualified bucket/key and
-   exact-origin CORS. Exercise actual image and qualifying audio upload, completion,
-   original copy, worker rendition, authorized read and library reuse. Test foreign
-   completion/private access, invalid media, byte mismatch and interrupted/expired
-   uploads. Browser JavaScript does not set Content-Length. Readiness/configuration
-   flags do not replace these checks. Inspect any blocked jobs and retry only reviewed
-   work, rather than resetting all job states.
+4. **Publishing and operations.** Grant the intended verified reviewer through
+   the audited operator script, approve a small real fine-locality set, and submit
+   the first grounded human-reviewed post. Confirm processing then needs_review,
+   exclusion from the public feed before approval, accurate public transcript,
+   >=300 useful grounded article words, publication notification and second-device
+   viewing. Private source context/audio must remain excluded where required.
 
-5. **Publishing and operations.** Grant the intended verified reviewer through the
-   audited operator script, approve a small real fine-locality set, and complete a
-   grounded human-reviewed publication. Confirm public transcript, >=300 useful
-   article words, notification, second-device viewing, private-context/audio exclusion,
-   a legitimate offering enquiry/reply and a report resolved in the staff queue.
-   Preserve actual ownership, rights and plan restrictions.
+5. **Independent accounts and self-service signup.** Use separate authorized
+   identities for foreign-media/completion failures, account isolation and a
+   legitimate offering enquiry/reply and report resolved through staff workflow.
+   One admitted account can start steps 1–4; request the next identity only when
+   its check needs it. Cloudflare gate access and AccessLobby identities are
+   separate permissions. An operator-assisted verified member does not establish
+   new-person self-service signup: qualify registration, verification initiation/
+   completion/resend, denial and return to Matlao separately.
 
-6. **Populated recovery.** After those records exist, take an encrypted off-host DB
-   backup, retrieve and restore separately. Verify relationships, roles, referenced
-   media, authentication-key custody and route/configuration recovery. The old empty
-   dump is not this evidence. Record retention, responsible operator and recovery time.
+6. **Populated recovery.** Retain the current account backup, then prove encrypted
+   off-host DB recovery with published records and referenced media present. Restore
+   separately and verify relationships, roles, media references, authentication-key
+   custody and route/configuration recovery. Never overwrite these new records with
+   the earlier empty dump. Record retention, responsible operator and recovery time.
 
 ## Track B: integrate v10 through real connected contracts
 
@@ -145,8 +163,8 @@ CSRF, permissions, durable records, media custody, private routing and server mo
 V10's static export and browser-local actor/payment stores must remain reference code.
 Keep root dependencies/lockfile; v10 requires no dependency upgrade.
 
-The shell, media and social presentation slices are implemented and included in
-successful CI at a23c5ae1. Cursor's earlier temporary read-only API at 127.0.0.1:4011
+The shell, media, social presentation and Studio review-copy slices are implemented
+and included in successful CI at 84c3393. Cursor's earlier temporary read-only API at 127.0.0.1:4011
 supported the completed gallery check; it returned 401 for /api/auth/me and 405
 for mutations and has been stopped. Those checks covered visual ordering, neutral
 Photo/Video labels, query fallback/history, keyboard controls, separate narration
@@ -159,11 +177,12 @@ pending/processing assets show “This file is being prepared.” This resolves 
 earlier failed-item copy follow-up. It does not add handling for every possible
 network or decoder failure after rendering a valid media URL.
 
-Source and exact CI were independently checked. Cursor reports a targeted local
-browser check of the new order and failure copy; that is presentation evidence,
-not live upload, ownership, session or publication acceptance. Preserve separate
-narration/privacy controls and selected-item sharing. Continue with the existing
-connected creation/library journey, fixing an observed gap rather than rebuilding it.
+Source and exact CI were independently checked. Cursor reports targeted local
+browser checks of social order/failure copy and the Studio approval sentence.
+The Studio check used temporary read-only fixture services, now stopped; it did
+not exercise live upload or submission. The separately reported 23:51 staging
+session is real user-journey evidence, not that fixture. Preserve the completed
+slices and proceed through the real creation/library journey on staging.
 Browser-test changed behavior or a concrete remaining risk; fixtures stay outside
 production data.
 
@@ -180,13 +199,11 @@ production data.
    media, narration, report and conversation order, with article/offering detail
    secondary. Preserve real comments, public transcripts and member offering indicators.
    Keep Latest posts until following/personalized modes have server contracts.
-4. **Existing creation/library journey:** retain own-account media loading, upload
-   progress/stop/retry, reuse by asset ID, separate narration and per-use privacy consent,
-   collection, domain, fine locality, private context and rights confirmation.
-   Correct the footer in apps/web/src/features/connected/Studio.tsx: publication
-   also requires human editorial review after media processing. Suggested copy:
-   “Your post becomes public after our team reviews and approves it.”
-   Validate the changed submission/review states against the real contracts.
+4. **Creation/library and review copy, retained:** 84c3393 implements “Your post
+   becomes public after our team reviews and approves it.” Preserve that sentence,
+   the existing uploader/retry, owned asset reuse, separate narration, collection,
+   domain, fine locality, private context, rights and per-use privacy consent.
+   Proceed to live acceptance; the local copy check need not be repeated.
    Completed uploads, created collections and submitted posts persist; unsent form
    values do not survive a full reload. Preserve that honest distinction and do not
    import a prototype autosave promise. Optional creator credit needs a real contract.
@@ -202,10 +219,10 @@ requirements. Preserve supported benefits; leave unimplemented features unavaila
 Verify changed behavior with meaningful contract/privacy tests and browser checks
 at the affected widths, including empty/loading/error states and real account paths.
 Prototype tests alone cannot establish connected UI acceptance. Commit each bounded
-slice and report its exact CI result before packaging. Coordinate staging cutover
-with the real login/verification work; retain current images and compatible configuration,
-then recheck callback/media paths after a new web release. Never reset the database
-or recreate completed infrastructure to accommodate a presentation change.
+slice and report its exact CI result before packaging. Use the controlled staging
+release in Track A to deliver the accumulated completed slices. Retain current
+images and compatible configuration, then recheck session/callback/media paths.
+Never reset the database or recreate completed infrastructure for presentation work.
 
 ## Record, rollback and completion
 

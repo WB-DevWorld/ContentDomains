@@ -8,39 +8,39 @@ v10, alongside the remaining identity, media, publishing and recovery acceptance
 V10 is the latest supplied prototype; it does not establish final visual approval
 or authorize substituting browser-local simulations for server-owned records.
 
-The latest operator report records working protected staging ingress: a dedicated
-cloudflared tunnel, exact-host Access policy, trusted public HTTPS and an approved
-tester reaching the feed. Direct-origin requests returned 404 after retiring the
-old public route. The active AccessLobby client remains matlao-staging. A later
-callback reached Matlao and was correctly refused for email_verified=false; no
-local account/session was created. Source ordering places that refusal before
-peer receipt/application admission. Genuine verification and successful entry,
-actual signup and sessions remain unaccepted. Staging still has zero accounts,
-posts and jobs in the latest report.
+The latest operator report records the intended member's first successful Matlao
+login at **23:51 UTC on 9 December 2026**: one personal Free account, owner membership
+and one active session. The owner supplied screenshots of the Verify Email message
+and completed AccessLobby account action. A refused attempt was another unverified
+identity. The 23:50 zero-account count was before the successful login and is now
+historical. Repeat login, logout, restart/expiry, independent-user isolation and
+new-person self-service signup remain unaccepted.
 
-B2 is provisioned and server object operations passed, with the key restricted to
-matlao-staging-media and no expiry. Browser uploads, worker processing, library
-reuse, independent-user privacy and real publication remain unaccepted. The old
-empty-schema restore is still the only recovery evidence. Production is unchanged.
-These live facts are operator-supplied, not repeated by this documentation work.
+Protected staging ingress remains the dedicated cloudflared tunnel with exact-host
+Access policy and trusted HTTPS. The approved browser reached the signed-in feed.
+Direct-origin requests returned 404 after retiring the old public route. The active
+client remains matlao-staging. Provisioning and existing-member verification do not
+need repeating.
+
+B2 is provisioned and server object operations passed. Real browser upload,
+worker processing, library reuse, private-media isolation and reviewed publication
+remain unaccepted. The earlier empty-schema restore is the only recovery evidence;
+a current protected backup must now preserve the real account, followed by populated
+media/publication recovery. Production is unchanged. These live facts are supplied
+by the owner/operator, not repeated by this documentation update.
 
 Running staging remains web b9b44bf and API/worker bddf1a9. The connected v10 shell
-at 06d3821 restores the shared v7 mark and warm tokens; the media slice at 3dff8641
-adds real gallery navigation. Social presentation at
-a23c5ae1adccd20d19ab053ac176f56c0e1c5179 puts public narration, reporting and
-conversation before the article and offerings, with distinct failed/preparing media
-copy. Exact-commit CI run 48428997653 passed verify and both containers; publish
-skipped. Source/CI were independently checked. Cursor's local browser checks of
-gallery behavior and the later social ordering/copy are operator-reported.
-These frontend slices are implemented but not deployed.
+at 06d3821, gallery at 3dff8641, social presentation at a23c5ae1, and Studio human-review
+sentence at 84c3393c8bcb7bd5f7a388a5af726a301977569a are implemented but not deployed.
+Exact-commit CI run 48432276214 passed verify and both containers; publish skipped.
+Source/CI were independently checked. Cursor's focused local browser checks remain
+separate presentation evidence. The temporary Studio fixture is not the real 23:51
+staging session.
 
-The owner has completed private IAM administrator sign-in. Cursor reports that
-the exact existing member was checked in accesslobby-first-party and only Verify
-Email was sent with a 12-hour expiry. The console confirmed “Email sent to user.”
-The shared realm policy, password and unverified flag were not manually changed.
-**The current identity step is mailbox completion, then a fresh Matlao login.**
-Receipt, completion, a new verified claim and successful local session remain
-unaccepted; do not repeat the completed administrator/send handoff.
+**Next:** complete the first account's continuity/logout checks, deliver the
+accumulated frontend through one controlled staging web release, and qualify
+actual browser upload, review and publication. A later production release still
+requires its separate identity environment and operational acceptance.
 
 Follow [CURSOR-HANDOFF.md](CURSOR-HANDOFF.md) and
 [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md), and maintain the nonsecret
@@ -48,8 +48,8 @@ Follow [CURSOR-HANDOFF.md](CURSOR-HANDOFF.md) and
 AccessLobby registration and B2 setup. Do not repeat DNS/certificate/key provisioning
 or interpret the rejected unverified-email callback as missing infrastructure.
 Follow [the targeted verification handoff](ACCESSLOBBY-EMAIL-VERIFICATION.md).
-The existing protected AccessLobby operator path can qualify one genuine mailbox;
-unassisted public verification/signup remains a separate acceptance requirement.
+The protected operator path has qualified the existing member, as reported.
+Unassisted public verification/signup remains a separate acceptance requirement.
 
 The original goal is a controlled release by 11 December 2026, UTC. Reforecast from
 actual remaining dependencies. Reference adoption, connected frontend integration,
@@ -134,9 +134,9 @@ implemented functions is not evidence of successful deployment.
 
 ## Blocking gates before public login
 
-1. Preserve reported accepted staging HTTPS, tunnel/tester restriction and private
-   API routing. Confirm the actual callback/session and separately qualify production
-   ingress; do not recreate the completed staging gate.
+1. Preserve reported accepted staging HTTPS, tunnel/tester restriction, private
+   API routing and first member callback/session. Complete continuity/logout checks
+   and separately qualify production ingress; do not recreate the staging gate.
 2. Preserve the completed staging AccessLobby registration/activation and verify
    actual session admission. Production requires its separate approved identity
    environment and application registration/readback.

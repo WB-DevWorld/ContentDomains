@@ -1,17 +1,24 @@
-# Matlao: unblock the existing account's genuine email verification
+# Matlao: genuine email verification and first-session acceptance
 
-Updated 9 December 2026 after Cursor reported the targeted Verify Email message
-sent with a 12-hour expiry. Mailbox completion and fresh Matlao admission remain
-pending. These are operator-reported events; this documentation update did not
-send a message or verify an identity. Preserve the accepted tunnel, Access policy,
-active client, current images, database and authentication key.
+Updated after the owner/operator's 23:51 UTC report on 9 December 2026: the
+intended member completed a fresh Matlao login and received one personal Free
+account, owner membership and one active session. The owner supplied the email
+and completed account-action screenshots. These are supplied observations, not
+live checks repeated by this documentation update. Preserve the accepted tunnel,
+Access policy, active client, current images, database and authentication key.
 
 ## What the latest result establishes
 
-The operator reports that the intended existing identity reached Matlao's public
-callback and was refused with email_verified=false. No local account or session
-was created. This is accepted evidence of the unverified-identity refusal path.
-It is not a completed login or proof of an SMTP failure.
+Earlier unverified callbacks were correctly refused without local creation.
+During the latest sequence, the refused attempt was a different unverified
+identity; the intended member then signed in successfully at 23:51 UTC. The
+23:50 zero-account observation predates that success. Preserve both outcomes
+with their identities/times in the protected record.
+
+The next checks are repeated account reuse, local logout/re-login, session
+continuity and real media publishing. The current member does not need another
+verification send. A successful assisted existing-member login does not establish
+unassisted new-person signup.
 
 The current code order is important:
 
@@ -48,25 +55,20 @@ to administer IAM users. Never give the public Matlao client that authority.
 
 ## Targeted procedure for this existing identity
 
-### Current handoff: message sent; mailbox completion pending
+### Current handoff: first verified member admitted
 
-Cursor reports that the owner completed the private IAM administrator sign-in and
-selected accesslobby-first-party before opening the exact existing member. The
-enabled user matched the protected record and remained unverified. Only Verify
-Email was selected, with a 12-hour expiry, and the console reported “Email sent
-to user.” No password reset, manual verified flag or shared-realm policy change
-was made.
+The authorized targeted send and mailbox action are complete for this member,
+according to the supplied screenshots and subsequent successful login report.
+At 23:51 UTC the intended identity reached the Matlao feed, with one personal
+Free account, owner membership and one active session recorded by Cursor.
 
-**Continue at step 3 below.** Administrator access, exact-user inspection and the
-targeted send are complete. Do not repeat those actions because an earlier handoff
-said they were missing. The sent status does not establish delivery, completion,
-a newly verified claim, application admission or a local account/session.
-Keep the action link in its mailbox. The precise issue time was not supplied here,
-so do not infer an expiry timestamp from the time of a progress report.
+**Continue with session continuity and publishing in STAGING-NEXT-STEPS.md.**
+No repeat administrator sign-in, send or mailbox wait is required for this member.
+The other unverified identity remains a separate account, not a failed verification
+of the admitted member. Keep account identifiers and email-action links private.
 
-Steps 1–2 remain the operating procedure only if a fresh action is actually needed
-because delivery fails or the current action expires. Use the same authorized
-per-user route; do not change shared policy or manually mark the member verified.
+Steps 1–4 below remain the procedure for another explicitly authorized account or
+an actual future verification problem. They are not unfinished tasks for this one.
 
 ### 1. Inspect the exact account and established mail route
 
@@ -144,8 +146,8 @@ Do not replace signature/issuer/audience/session checks with decoded claims.
 
 ## Continue work according to its actual dependencies
 
-- One verified account is enough to begin its session, CSRF, upload, processing,
-  library-reuse and draft checks. Do not wait for three users to start these.
+- The first member is now admitted. Begin repeat-login/local-logout, CSRF, upload,
+  processing, library-reuse and submitted-post checks without waiting for three users.
 - Separate authorized AccessLobby identities are required for ownership isolation
   and participant/unrelated-user enquiry tests. Use isolated browser sessions;
   multiple tabs using one Matlao session do not establish isolation.
@@ -156,10 +158,11 @@ Do not replace signature/issuer/audience/session checks with decoded claims.
 - Operator-assisted verification can qualify a supervised cohort. Unassisted
   new registration, verification initiation/resend, expiry and return to Matlao
   remain a separate AccessLobby acceptance gap before open self-service signup.
-- The shell, media and social presentation slices are implemented through a23c5ae1,
-  with exact-commit CI run 48428997653 successful, but are not deployed. Continue
-  the existing creation/library journey's submission and human-review presentation
-  independently. A web cutover is a coordinated release; it cannot verify an email.
+- Shell, media, social presentation and Studio approval copy are implemented through
+  84c3393, with exact-commit CI run 48432276214 successful, but are not deployed.
+  Coordinate the staging web release with the now-available first-user session
+  checks, then exercise the real upload/review journey. No further copy task is
+  required to explain human approval.
 - Begin populated recovery after qualifying records exist. Preserve the empty
   dump as historical evidence and never restore it over those records.
 
@@ -176,8 +179,9 @@ Update [the setup record](STAGING-SETUP-RECORD-2026-12-09.md) and
 
 - Shell commit: 06d3821e7ef9e94c670483bba24d3207f937f6b2.
 - Media commit: 3dff8641a62d9d7aca40483ed0fcf151449a677d.
-- Social presentation commit / current verified CI head: a23c5ae1adccd20d19ab053ac176f56c0e1c5179.
-- CI run 48428997653: verify and both containers passed; publish skipped.
+- Social presentation commit: a23c5ae1adccd20d19ab053ac176f56c0e1c5179.
+- Studio approval copy / current verified CI head: 84c3393c8bcb7bd5f7a388a5af726a301977569a.
+- CI run 48432276214: verify and both containers passed; publish skipped.
 - Reported running sources remain web b9b44bf and API/worker bddf1a9.
 
 ## Primary evidence

@@ -14,10 +14,11 @@ a prototype as latest also does not approve every illustrated commercial rule.
 
 The latest supplied Cursor report records an Access-protected staging Tunnel,
 direct-origin denial and successful B2 object probes. The member callback reached
-Matlao and was refused for email_verified=false. The owner subsequently signed in
-to the private IAM console, and the exact member's Verify Email message was sent
-with a 12-hour expiry. Mailbox completion and a fresh Matlao session remain pending.
-Those are operator-reported results, not browser/provider checks repeated here. Follow
+Matlao and refused unverified identities. The intended member later completed
+verification and a successful sign-in at 23:51 UTC: one personal Free account,
+owner membership and one active session, according to Cursor. An earlier refused
+attempt belonged to a different unverified identity. These are supplied results,
+not browser/provider checks repeated here. Follow
 [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md) and the
 [setup record](STAGING-SETUP-RECORD-2026-12-09.md) for current operational evidence.
 Do not restart completed provisioning or make a frontend port a dependency of login.
@@ -73,10 +74,11 @@ responsive browser checks. This first slice is implemented but not deployed.
 The media navigation slice is committed at 3dff8641a62d9d7aca40483ed0fcf151449a677d
 with successful exact-commit CI run 48424822399 and operator-reported local browser
 checks. Social presentation is committed at a23c5ae1adccd20d19ab053ac176f56c0e1c5179;
-exact-commit CI run 48428997653 passed. Cursor reports a focused local browser check
-of the new post order and failed-media copy. None of these slices is deployed.
-Continue with truthful submission/review presentation in the existing connected
-creation/library journey; do not rebuild its already connected media controls.
+exact-commit CI run 48428997653 passed. Studio approval copy is committed at
+84c3393c8bcb7bd5f7a388a5af726a301977569a, with exact-commit CI run 48432276214 passing.
+Cursor reports focused local browser checks of these changes. None of the accumulated
+frontend slices is deployed. Proceed to the controlled staging web release and
+real creation/library acceptance; preserve the connected media controls.
 
 ### Social behavior reflected in the source
 
@@ -191,25 +193,27 @@ and automated enrichment remain separate acceptance slices.
 | 1, implemented | Restore v7 mark and v10 tokens; adapt shell/styles | 06d3821 included in successful CI at 538dedc; real routes preserved; not deployed |
 | 2, implemented | Shared media-array renderer and public narration | 3dff8641; exact-commit CI passed; local guest browser checks reported; live media/ownership acceptance pending |
 | 3, implemented | Social feed/detail composition and truthful failed-media copy | a23c5ae1; exact-commit CI passed; targeted local browser check reported; not deployed |
-| 4 | Existing creation/library journey: submission and human-review presentation | Preserve current owned upload/reuse, narration, locality and collection contracts; explain pending editorial review; verify changed states and actual draft recovery |
+| 4, copy implemented | Studio submission explicitly requires human editorial approval | 84c3393; exact-commit CI passed; local desktop/phone check reported; live creator journey still unaccepted |
+| Release/acceptance next | Deliver the accumulated staging web changes and qualify the real creator journey | Preserve the now-admitted account, session, owned media/reuse and review transitions; record image digests and live outcomes |
 | 5 | Authorized profiles, metadata and additional sharing needs | Genuine identity/provenance and neutral missing-data fallbacks; retain the completed post/photo links |
 | 6 | Complete discovery/social contracts and views | Durable accounts, real counts, visibility, blocking and pagination across devices |
 | 7 | Additional organization/commercial capabilities | Server entitlement, consent, money and operational acceptance for each enabled behavior |
 
-The existing connected Studio footer says that a post appears publicly after media
-and narration checks. Correct that sentence to include human editorial approval;
-the worker actually moves validated submissions to needs_review. Keep the existing
-owned-media uploader/retry and composer controls. Completed uploads, created
+The Studio footer now says “Your post becomes public after our team reviews and
+approves it.” This matches the worker's needs_review transition. The copy task and
+focused local check are complete; preserve the existing uploader/retry and composer
+controls and exercise the real journey after the controlled staging release. Completed uploads, created
 collections and submitted posts persist, but unsent form values and upload
 reservations are held in component memory and do not survive a full reload.
 Do not claim draft autosave, persistent resumable upload or cross-reload submission
-idempotency. Existing tests cover processing/review/publication semantics; exercise
-the changed presentation without repeating the completed gallery checks.
+idempotency. Existing tests cover processing/review/publication semantics; the next
+acceptance requires actual uploaded media and publication, not another copy check.
 
 One integration owner manages shared contracts/migrations. Use complete bounded
 changes with meaningful ownership, privacy, navigation and recovery checks. Keep
-infrastructure acceptance moving independently. The latest Tunnel/B2 probe success
-is useful evidence, not a completed browser publishing or authenticated session.
+infrastructure acceptance moving independently. The first authenticated session is
+now operator-reported; browser upload, publication and independent-user checks remain
+outstanding. Tunnel/B2 smoke checks do not substitute for those journeys.
 
 Recheck low-memory phones, weak connections, microphone denial, focus, reduced
 motion, text enlargement and interrupted uploads against the integrated app. The

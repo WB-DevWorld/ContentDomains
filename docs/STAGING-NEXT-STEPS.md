@@ -1,12 +1,11 @@
 # Matlao staging: continue from protected ingress
 
-Updated 9 December 2026 after the owner's latest Cursor report. Protected tunnel
-access and B2 object smoke checks are now reported successful. Continue from those
-results rather than repeating their setup. The later callback reached Matlao and
-was correctly refused for email_verified=false. The authorized IAM administrator
-has since checked the exact member and sent only Verify Email with a 12-hour expiry.
-The next identity step is completion of that message in the intended mailbox,
-followed by fresh Matlao entry. Administrator sign-in and the send are complete.
+Updated after the successful first-member sign-in reported at 23:51 UTC on
+9 December 2026. The intended verified member has one personal Free account,
+owner membership and one active session. The earlier refused attempt was a
+different unverified identity; the zero-account count was at 23:50, before success.
+Continue with session continuity/logout, a controlled staging web release and
+real browser publishing. Existing-member verification and provisioning are complete.
 
 The earlier frontend exclusion applied only to that prompt. Bounded v10 connected
 frontend integration may proceed in parallel under
@@ -19,11 +18,11 @@ Read [the setup record](STAGING-SETUP-RECORD-2026-12-09.md) for exact resources,
 protected file locations, evidence limits and rollback references. Read
 [CURSOR-HANDOFF.md](CURSOR-HANDOFF.md) for the execution instruction.
 
-The connected shell slice is 06d3821, the media slice is 3dff8641, and the social
-presentation slice is a23c5ae1adccd20d19ab053ac176f56c0e1c5179. The latter is the
-exact source checked by [CI run 48428997653](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48428997653):
-verify and both containers passed, publication skipped. This establishes the
-source baseline, not a deployed web or API image.
+The connected shell is 06d3821, media is 3dff8641, social presentation is a23c5ae1
+and Studio approval copy is 84c3393c8bcb7bd5f7a388a5af726a301977569a. The last is the
+exact source checked by [CI run 48432276214](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48432276214):
+verify and both containers passed, publication skipped. These accumulated frontend
+changes are not yet deployed.
 
 The following host/provider observations are **operator-reported**, not live checks
 performed by this documentation update:
@@ -31,11 +30,11 @@ performed by this documentation update:
 | Area | Latest result | Still unaccepted |
 | --- | --- | --- |
 | Running stack | Staging 49.12.212.170; project matlao; unchanged web b9b44bf and API/worker bddf1a9; private matlao-api routing | New frontend deployment is not asserted |
-| Protected HTTPS | cloudflared 2026.12.0 tunnel; approved tester reached feed and real callback; unauthorized public requests redirected to Access | Direct connector negative-token evidence and successful verified session |
+| Protected HTTPS | cloudflared 2026.12.0 tunnel; approved tester reached signed-in feed; unauthorized public requests redirected to Access | Direct connector negative-token evidence and Access-expiry recovery |
 | Public origin bypass | Direct Host/SNI requests returned 404 after disabling the Matlao Traefik route | Do not confuse 404 with a JWT-verifier test |
-| AccessLobby | Active matlao-staging; unverified callback correctly refused; exact-member Verify Email message sent, 12-hour expiry | Mailbox completion, fresh verified claim, receipt/admission, local Free account, session and new signup |
+| AccessLobby | Active matlao-staging; intended verified member admitted at 23:51, one Free account/owner membership/active session | Repeat account reuse, logout, restart/expiry, separate-user isolation and self-service signup |
 | B2 | Private bucket; no-expiry bucket-scoped key; full readback includes writeBuckets; object operations passed; unsigned read 401 | Narrower runtime key, diagnostic version cleanup and browser/worker flow |
-| Data | Zero accounts, zero posts and zero jobs | Publication, participant checks and populated recovery |
+| Data | One personal Free account reported at 23:51; 23:50 zero count is historical; no new post/job recount supplied | Current protected backup, publication, participant checks and populated recovery |
 | Neighbors | Both headless shops and AccessLobby discovery returned 200 | Unrelated shop.matlao.com remains 525, unchanged and out of scope |
 | Production | Unchanged | Separate identity, release and operational qualification |
 
@@ -113,46 +112,46 @@ identity only when an additional person's gate access is actually needed.
 Do not repeat successful DNS/tunnel provisioning or diagnose unrelated
 shop.matlao.com in this task. Record a new regression only if current evidence shows it.
 
-## 4. Complete genuine email verification and fresh Matlao sign-in
+## 4. Continue from the first successful member session
 
-Authentication does not depend on B2. Preserve the active client and its exact
-callback/logout URLs from the setup record; do not repeat request, DNS proof,
-review or activation. Public AuthCode + PKCE S256 requires no client secret.
-The password/callback path has already run and refused an unverified identity.
-The authorized operator has completed exact-user inspection in accesslobby-first-party
-and sent only Verify Email, with a 12-hour expiry. The console confirmed the send.
-Use [ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md), starting
-at mailbox completion. After the owner completes that real message, start a fresh
-Matlao Code+PKCE transaction. The refused callback cannot be reused. Request another
-message only for an observed delivery failure or expiry, through the same authorized
-route. Preserve shared realm settings and Matlao's verified-email requirement.
+The intended member's first admission/account/session is PASS, operator reported
+at 23:51 UTC on 9 December 2026. Preserve the active client, exact callback/logout
+URLs and protected ingress. Mailbox completion, administrator access and targeted
+send are no longer blockers for this account. The email/action screenshots support
+the owner's account-update report; the later live login is distinct from the
+temporary local Studio fixture.
 
-The false-claim check occurs before /v1/me and /v1/application-entry, so the
-negative callback does not establish downstream admission. Record that boundary.
+Use the verified member from the protected operator record for the next checks.
+The refused attempt was a different identity that remained unverified. Do not
+weaken email validation or conflate its refusal with the admitted member.
+[ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md) remains the
+authorized procedure if another account later needs genuine verification.
 
-Through https://staging.matlao.com, demonstrate:
+Through https://staging.matlao.com, complete:
 
-1. An existing verified person completes AccessLobby exchange/admission and receives
-   their local personal Free account, authenticated /api/auth/me and secure session.
-2. A second independent verified identity receives a distinct local account; repeated
-   login for the first issuer/subject does not create duplicates.
-3. A legitimate CSRF-protected mutation succeeds; foreign-session/resource requests
-   fail. Local logout invalidates the session. Denial, expiry and provider revocation
-   behave according to the implemented contract.
-4. An API restart preserves valid sessions with the same database/encryption key.
-   Current sessions last at most one hour or the shorter provider capability lifetime;
-   do not promise seamless refresh.
-5. A genuinely new person registers from Matlao and proves email control through the
-   supported AccessLobby flow, then completes a fresh code exchange and local admission.
+1. Repeat login and confirm the same issuer/subject/person mapping, local account
+   ID, personal kind, Free plan and owner membership. Same-browser callback replaces
+   its prior local session; count active unrevoked/unexpired sessions separately
+   from historical rows. Do not enforce an invented global single-session limit.
+2. Use the existing Matlao Sign out, confirm its cookie is cleared and /api/auth/me
+   is unauthorized, then sign in again to the same account. This is local this-app
+   logout. AccessLobby SSO may legitimately supply the next login without a password
+   prompt. Provider/all-app logout needs its own completion evidence and is not
+   exercised implicitly by the ordinary button.
+3. Qualify a legitimate CSRF-protected mutation, denial, expiry/provider revocation
+   and API restart with the same DB/encryption key. Sessions currently last at most
+   one hour or the shorter provider capability lifetime; do not promise refresh.
+4. Proceed with first-user upload/reuse/submission while separate authorized
+   identities are arranged for foreign-resource failures, ownership and enquiries.
+   Add gate access only for an explicitly approved additional person's browser.
+5. Qualify genuinely new self-service registration, email initiation/completion/
+   resend and return to Matlao separately. Assisted verification of the existing
+   member does not complete this public signup journey.
 
-The realm-wide verification policy remains unchanged. This existing member's
-targeted send is now reported successful; delivery, completion and self-service
-registration remain unaccepted. Do not set email_verified manually, weaken Matlao's check,
-or toggle shared realm behavior as a shortcut. Resolve missing capability through
-AccessLobby's approved contract and regression checks. Operator-assisted genuine
-verification may qualify an explicitly supervised staff beta; it is not self-service
-signup acceptance. One admitted account can begin its session/media checks while
-later independent-user fixtures are arranged. Record that distinction.
+The first successful login also removes the earlier verification dependency for
+the staging frontend release. Follow section 8 after capturing baseline session
+behavior; do not wait for all discovery/commerce features or every later tester
+before deploying the bounded completed frontend changes.
 
 ## 5. Qualify the existing B2 configuration
 
@@ -286,18 +285,28 @@ authentication, API contracts, account ownership, durable library/publishing sta
 private media and the accepted tunnel. Keep browser-local simulation out of connected
 production behavior. Do not turn a v10 reference import into a whole-app overwrite.
 
-The shell, media and social presentation slices are already committed and locally
-checked, with exact-source CI through a23c5ae1. Preserve them. The next small
-presentation task is to make the existing creation flow explain submission,
-media processing and required human editorial review accurately. Its connected
-upload/retry, owned-media reuse, collection/locality and narration controls already
-exist; assess and fix observed gaps without rebuilding those contracts.
+The shell, media, social presentation and Studio approval-copy slices are complete
+in source through 84c3393 with successful exact-commit CI and focused local checks.
+Preserve them; the next milestone is their controlled staging release plus real
+creator acceptance, not additional presentation scope.
 
-Record reference adoption, implemented connected behavior, tests, built artifacts
-and deployed artifacts separately. The running web digest remains the accepted
-baseline until a newly tested artifact is deliberately deployed with a compatible
-rollback snapshot. Authentication and storage qualification can continue on the
-current artifact while the next connected change is prepared.
+After capturing baseline session continuity/logout, build from an exact reviewed
+CI-passed source using the established staging image process. Pin the web image
+digest, retain the current web/configuration/tunnel rollback pair, and check the
+runtime source difference and API compatibility before cutover. Update only the
+intended component; reuse unchanged API/worker artifacts with their true recorded
+source instead of relabeling them as the new frontend commit.
+
+Take a protected current database backup because a real account now exists.
+Keep the DB volume, authentication key, private matlao-api route and Access tunnel.
+After the web release, verify the existing account/session, fresh login, real
+Create/Library routes and media access through the public protected hostname.
+Record the resulting image identity and actual browser outcomes. Continue the real
+upload/review/publication journey on the accepted artifact. Preserve a compatible
+rollback without re-enabling the retired public origin route.
+
+Production remains a separate release decision with its own identity and
+operational requirements. Do not apply this staging cutover to the production host.
 
 ## 9. Required report
 

@@ -21,10 +21,10 @@ The date identifies this record; no additional live observation time is asserted
 | Repository | `WB-DevWorld/ContentDomains` | Repository verified |
 | Branch | `feat/production-foundation` | Repository verified |
 | PR | [#1](https://github.com/WB-DevWorld/ContentDomains/pull/1) | Repository verified |
-| Verified input commit, before this update | `a23c5ae1adccd20d19ab053ac176f56c0e1c5179` | Repository verified; committed social-presentation slice |
-| CI | [48428997653](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48428997653) | Runs on exact commit `a23c5ae1`; verify and both container jobs succeeded; publish skipped |
+| Verified input commit, before this update | `84c3393c8bcb7bd5f7a388a5af726a301977569a` | Repository verified; committed Studio human-review copy |
+| CI | [48432276214](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48432276214) | Runs on exact commit `84c3393`; verify and both container jobs succeeded; publish skipped |
 | Connected shell slice | `06d3821e7ef9e94c670483bba24d3207f937f6b2` | Included in that CI head; v7 mark/v10 colours; not deployed |
-| Documentation baseline for this update | `a23c5ae1adccd20d19ab053ac176f56c0e1c5179` | Verified through GitHub; not a deployed artifact |
+| Documentation baseline for this update | `84c3393c8bcb7bd5f7a388a5af726a301977569a` | Verified through GitHub; not a deployed artifact |
 | Staging SSH | `ssh -i ~/.ssh/hetzner-FLAIROC root@49.12.212.170` | Owner correction, 9 December 2026; connection not re-tested for this documentation update |
 | Production SSH | `ssh -i ~/.ssh/prod-hetzner-server root@49.13.152.39` | Owner correction, 9 December 2026; no qualified Matlao deployment reported |
 | Staging hostname | `staging.matlao.com` | Intended application origin |
@@ -87,6 +87,11 @@ or publication. Staging images were not replaced.
 
 ### Studio submission copy, local check
 
+Committed at 84c3393c8bcb7bd5f7a388a5af726a301977569a. Source and exact-commit CI
+run 48432276214 were independently checked: verify and both containers succeeded;
+publish skipped. The runtime diff is one sentence, alongside its contract test and
+this record. No upload, authentication or deployment logic changed.
+
 The connected Studio footer now says “Your post becomes public after our team
 reviews and approves it.” It no longer says a post appears publicly once media
 and narration checks finish. The worker still moves a validated submission to
@@ -102,7 +107,8 @@ sentence, the existing upload panel, a disabled submit control until the require
 choices exist, and the library link. Opening the library kept the upload panel,
 the empty-library state and the link back to create. This is local presentation
 evidence for a fixture account, not staging admission, upload or publication.
-Staging images were not replaced.
+The operator reports both temporary local servers have been stopped. Staging
+images were not replaced.
 
 ### SSH access correction — 9 December 2026
 
@@ -133,7 +139,10 @@ All host values in this section are operator reported; this update did not inspe
 - API and worker were recreated for B2 settings; their artifact identity and database were retained.
 - Readiness reported HTTP 200 and API revision `bddf1a9`; this endpoint checks database/migrations only.
 - Prior reported migrations: `0001_foundation` through `0005_review`; record exact current readback.
-- Latest reported database counts: zero accounts, zero posts and zero jobs.
+- At 23:50 UTC the reported account count was zero. After the accepted 23:51 sign-in,
+  the operator reported one personal Free account, owner membership and one active
+  session. The older zero-account count is historical. No fresh post/job count was
+  supplied with that sign-in report, and real upload remains untested.
 
 The local registry binds to `127.0.0.1:5000`. Its staging image references are not
 automatically available on production. Preserve service-name routing across restarts.
@@ -154,9 +163,10 @@ automatically available on production. Preserve service-name routing across rest
 
 Reported browser/ingress results: trusted public HTTPS; approved tester reached the
 feed; unauthenticated and forged-assertion public requests redirected to Access (302).
-The callback gate preserved the query. A later callback reached Matlao and correctly
-refused an unverified identity; **successful AccessLobby admission/session is not
-yet accepted**. Direct Host/SNI requests returned 404. Both headless shops and
+The callback gate preserved the query. Earlier callbacks correctly refused
+unverified identities. The intended verified member's first successful admission
+and local session were reported at 23:51 UTC; see section 4. Direct Host/SNI
+requests returned 404. Both headless shops and
 AccessLobby discovery returned 200. Unrelated `shop.matlao.com` remained 525 and is
 outside this task; do not alter it to make the staging record appear uniformly green.
 
@@ -168,7 +178,8 @@ connector boundary remain unreported. Record those separately from public 302 re
 - [x] Capture exact CNAME target and effective Access-required/team/AUD readback safely. Read back at 18:27 UTC: `access.required=true`, team `tight-boat-a90d`, application AUD `65c414e4f9e7acbb01e3db2876111b0e76c1aed78d4f2fcdd04d5f81a7b2a5dd`.
 - [ ] Record direct connector negative-token evidence without exposing JWTs or credentials.
 - [x] Observe a real callback refusing an unverified identity without local creation.
-- [ ] Complete a verified callback/admission/session and recovery after Access authorization expires.
+- [x] First verified callback/admission/local account/session, operator reported at 23:51 UTC.
+- [ ] Recover correctly after Access authorization expires; this is distinct from the first sign-in.
 - [ ] Snapshot the current tunnel, route, policy and DNS configuration for rollback.
 
 Historical configuration: the staging record previously targeted `164.132.87.74`,
@@ -223,39 +234,64 @@ agreed with the protected operator record: enabled, and `email_verified` still f
 Only Verify Email was selected in the credential action. Its expiry was 12 hours.
 The console reported “Email sent to user.” The password credential was not reset,
 the shared realm policy was not changed, and the verified-email control was left
-off. Mailbox completion and a fresh Matlao login have not been reported. The verification
-message stays in the intended mailbox; its link is not recorded here. This is the
-current identity handoff: complete that message, then begin a new Matlao login.
-The administrator sign-in and send are complete; do not repeat them because older
-instructions request it. An actual delivery failure or expiry may require a new
-authorized per-user message. No precise issue/expiry timestamp is inferred here.
-A later read of the same member settings, shortly before 23:35 UTC, still showed
-Email verified off and no required-action chip. Mailbox completion remains
-unobserved, so no fresh Matlao login was started.
+off. At that time mailbox completion had not been reported. Shortly before 23:35
+UTC the same settings still showed Email verified off and no required-action chip.
+Those are historical observations before the successful journey below.
 
-Source review clarifies the boundary: AccessLobbyClient.validateTokens checks
-email_verified before AuthService calls resolveAndAdmit. A false claim is refused
-before /v1/me receipt and /v1/application-entry. The generic refusal message does
-not establish that downstream application admission ran or passed. Preserve the
-negative result; successful admission remains pending.
+### First successful member sign-in — 23:51 UTC
 
-Follow [ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md) for the
-operating procedure, starting at real mailbox completion and a fresh Matlao
-transaction. The operator-reported send is not proof of delivery, completion or
-a new verified claim. No message was sent by this documentation change.
+The owner supplied screenshots showing the genuine Verify Email message in the
+intended mailbox and AccessLobby's “Account updated” completion page. These show
+the email/action experience; the screenshots alone do not identify a Matlao session.
 
-- [x] Unverified identity refused without a local account or session, operator reported.
+Cursor subsequently reports that the intended verified member completed a fresh
+Matlao sign-in at 23:51 UTC on 9 December 2026 and reached the feed with the account
+identity and Create post visible. The database/session readback showed exactly
+one personal Free account, its owner membership and one active session. Keep the
+member's username, immutable identity/account identifiers and mailbox in the
+protected operator record, not this public document.
+
+A refused attempt during this sequence belonged to a different AccessLobby
+identity that remained unverified. The operator signed out of that identity and
+used the intended member for the successful attempt. Do not label that other
+identity's refusal as a failure of the completed member verification.
+
+The zero-account readback was at 23:50 UTC, before the successful sign-in. It does
+not contradict or supersede the 23:51 result. The branch, staging images,
+application client and shared realm policy were not changed by this login.
+
+Source review establishes the enforced order: token validation (including boolean
+email_verified) precedes peer receipt and application admission, which precede
+local account/session creation. The earlier false-claim refusal proved only its
+negative path; the later successful first session is separate operator-reported
+acceptance. This documentation update did not repeat the live login or access
+the mailbox.
+
+- [x] Unverified identity refused without a local account/session, operator reported.
 - [x] Authorized exact-user check and Verify Email send, 12-hour expiry, operator reported.
-- [ ] Genuine mailbox action completed; fresh signed verified-email claim accepted.
-- [ ] Existing verified user: real callback, peer receipt, admission and local Free account.
-- [ ] New user: actual signup and inbox verification, including an existing unverified identity.
-- [ ] Separate users: distinct account ownership, no cross-account access or staff escalation.
-- [ ] Session: secure cookie, CSRF, repeated-login identity continuity and API restart survival.
-- [ ] Logout, provider denial/revocation and bounded session expiry.
-- [ ] Record any assisted verification honestly; do not manufacture a verified-email flag.
+- [x] Email/action completion screenshots supplied; intended member's fresh login accepted, operator reported.
+- [x] Existing verified user: first admission, one personal Free account, owner membership and one active session, operator reported at 23:51 UTC.
+- [ ] Repeated login reuses the same identity/account/owner membership; no duplicate account.
+- [ ] Ordinary Matlao logout revokes the local session, clears its cookie and makes /api/auth/me unauthorized; subsequent login reuses the account.
+- [ ] Legitimate CSRF-protected mutation, bounded expiry/revocation and API restart survival.
+- [ ] New-person self-service signup, verification initiation/completion/resend and return to Matlao.
+- [ ] Separate-user ownership, no cross-account access or staff escalation.
+- [ ] Provider/all-app logout completion, if exercised; it is distinct from local logout.
+
+The reported deployed Sign out button performs this-app logout. A subsequent
+login can reuse AccessLobby SSO without another password prompt; that does not
+invalidate the local logout result. Same-browser re-login revokes/replaces its
+previous local session; historical session rows can remain and multiple browsers
+are not subject to a global one-session cap.
+
+Use [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md) for the remaining session,
+release and media work. Keep [ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md)
+as the targeted procedure for any later account; the current member does not need
+a repeat send or another administrator handoff.
 
 Auth does not require B2. Continue these checks through the now-working protected origin.
-First-user checks do not require all later tester accounts. Keep the one-tester
+The first admitted account can proceed with session/upload checks now; they do not
+require all later tester accounts. Keep the one-tester
 Access policy; additional AccessLobby identities and additional gate users are
 separate needs. Do not silently expand the policy for multi-person testing.
 Sessions currently last at most one hour or the shorter provider capability lifetime.

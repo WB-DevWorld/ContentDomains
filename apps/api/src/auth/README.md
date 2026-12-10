@@ -6,23 +6,24 @@ a local-owner bypass.
 
 ## Configuration for Cursor
 
-The owner's latest 9 December staging report records completed AccessLobby
-activation at 15:40:25 UTC. Registry application
-5ce18982-9c43-4a08-ac8f-0b070cedbd87 / client matlao-staging is active, with a
-public authorization-code/PKCE S256 profile and no client secret. The approved
-client ID is in the protected staging environment. Protected public HTTPS now works;
-the latest callback reached Matlao and was refused for email_verified=false with
-no local account/session creation. Successful /v1/me receipt, application admission
-and session remain unaccepted: validateTokens rejects before resolveAndAdmit.
-Cursor now reports that the authorized operator sent the exact member's Verify
-Email action with a 12-hour expiry. Mailbox completion remains pending. Follow
-../../../../docs/ACCESSLOBBY-EMAIL-VERIFICATION.md from mailbox completion, then
-use a fresh Matlao login; the refused callback cannot be replayed. Preserve the
-activated client; do not repeat request, DNS proof,
-independent review or provisioning. Production remains a separate unqualified
-environment. Do not create an IAM-only replacement, alter legacy allowlists,
-weaken issuer gates or put secrets into source control. See
-../../../../docs/STAGING-NEXT-STEPS.md for current evidence and next steps.
+AccessLobby staging application 5ce18982-9c43-4a08-ac8f-0b070cedbd87 / client
+matlao-staging is active, with public authorization-code/PKCE S256 and no client
+secret. Protected HTTPS works. Earlier unverified callbacks were refused before
+resolveAndAdmit and created no local account/session.
+
+The latest owner/operator report records the intended verified member's successful
+sign-in at 23:51 UTC on 9 December 2026: one personal Free account, owner membership
+and one active session. A refused attempt was a different unverified identity.
+The earlier zero-account count was at 23:50, before this success. Repeat login,
+local logout, restart/expiry, separate-user isolation and new signup remain untested.
+See ../../../../docs/STAGING-SETUP-RECORD-2026-12-09.md for the reported chronology
+and ../../../../docs/STAGING-NEXT-STEPS.md for remaining acceptance.
+
+Do not repeat the completed client request/proof/review/activation or targeted
+verification for this member. ../../../../docs/ACCESSLOBBY-EMAIL-VERIFICATION.md
+retains the authorized procedure for other explicit account-verification work.
+Production remains separately unqualified; preserve issuer/application boundaries
+and keep credentials out of source.
 
 Required server settings:
 
