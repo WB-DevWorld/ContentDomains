@@ -36,8 +36,8 @@ during the web build. Repair `919bcee4add53fa641b317d4a379c419d30de9a1` passed
 [CI run 48592417802](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48592417802):
 93 API tests, 108 web tests, builds, typechecks, real PostgreSQL migration and
 runtime grants, API smoke and both container jobs. Publication was skipped. That
-commit is not deployed. The later feed-continuation source has local tests only
-and needs its own full pipeline before images are selected.
+commit is not deployed. Continuation `e48a062e7e2efcade116259f3b187f3f0e734a5a`
+has local tests only and needs its own full pipeline before images are selected.
 
 B2 object operations passed. The first reviewed Hair post is published on
 protected staging. Its asset, place, review and recovery evidence is in the

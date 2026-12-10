@@ -87,7 +87,8 @@ its previous state and says the outcome could not be confirmed. A confirmed
 post-page comment asks the post to reload, so its comment count follows the
 saved discussion.
 
-Local checks for this continuation: API suite 94 passing, including the
+Continuation source: `e48a062e7e2efcade116259f3b187f3f0e734a5a`. It is local
+only. Local checks: API suite 94 passing, including the
 between-page removal, publication, block, follow and invalid-cursor cases; web
 suite 109 passing; web typecheck passing. A disposable local PostgreSQL database,
 the current API and the connected app were exercised in a browser with two
@@ -97,8 +98,8 @@ evidence.
 
 ## Remaining issues and parity work
 
-- This continuation has no GitHub workflow result and is not deployed. CI
-  48592417802 covers only `919bcee`.
+- Continuation `e48a062e7e2efcade116259f3b187f3f0e734a5a` has no GitHub
+  workflow result and is not deployed. CI 48592417802 covers only `919bcee`.
 - Desktop, tablet and phone comparison against the v10 reference, with equivalent
   content and states, has not been recorded for the connected screens.
 - Style classification, interest ranking/diversity, portraits/handles, waveform

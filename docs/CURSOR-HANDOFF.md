@@ -1,9 +1,10 @@
 # Cursor: continue Matlao from protected staging and the v10 reference
 
 Read [the social repair record](V10-SOCIAL-REPAIR-2026-12-10.md) before continuing.
-`919bcee` passed CI 48592417802 and is not deployed. The later continuation
-replaces ranked-feed offsets and reconciles lost like, save and follow responses.
-That continuation has local tests and a disposable-database browser check only.
+`919bcee` passed CI 48592417802 and is not deployed. Continuation
+`e48a062e7e2efcade116259f3b187f3f0e734a5a` replaces ranked-feed offsets and
+reconciles lost like, save and follow responses. It has local tests and a
+disposable-database browser check only.
 V10 defines the intended UI and UX; build missing backend support instead of
 reducing the reference to fit today's API.
 
