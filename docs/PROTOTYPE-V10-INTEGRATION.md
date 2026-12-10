@@ -116,11 +116,13 @@ The connected application uses SessionProvider, AccessLobby sessions and local
 server authorization. The prototype uses a browser account chooser and simulated
 personal/organization contexts. Do not import that authority model.
 
-Connected routes include /, /studio/, /library/, /activity/, /me/ and /post/?id=....
-The mode.ts postPath helper is the current canonical route builder. Catalogue
-/look/... and /maker/... routes, Explore, Saved, Shop and other prototype surfaces
-are deliberately unavailable in connected next.config.ts until their contracts
-are implemented. Do not activate those links by copying the prototype shell.
+Connected routes include /, /studio/, /library/, /activity/, /me/, /post/?id=,
+/explore/, /saved/, /community/, /collections/, /collection/?id=, /profile/?id=,
+/domains/ and /shop/. The mode.ts helpers build post, profile and collection
+links. Catalogue /look/... and /maker/... routes stay unavailable. Connected
+Shop is the empty shelf, not the prototype checkout. Explore, Saved, Community,
+profiles and collections read server state. Their layouts are not yet the full
+reference screens, so none of those destinations is v10-complete.
 
 Retain standalone Next output, private matlao-api rewrites, CSRF, secure cookies,
 private response caching rules, PostgreSQL ownership and the explicit preview
@@ -200,8 +202,8 @@ and automated enrichment remain separate acceptance slices.
 | 3, deployed | Social feed/detail composition and truthful failed-media copy | Included in 84c3393 staging release; real published-post acceptance pending |
 | 4, deployed | Studio submission explicitly requires human editorial approval | 84c3393; exact-commit CI passed; approval sentence seen on staging after cutover |
 | Acceptance next | Real library upload/reuse, approved locality, submission and review | Preserve the deployed release; test ready media, publication and focused short-session recovery |
-| 5 | Authorized profiles, metadata and additional sharing needs | Genuine identity/provenance and neutral missing-data fallbacks; retain the completed post/photo links |
-| 6 | Complete discovery/social contracts and views | Durable accounts, real counts, visibility, blocking and pagination across devices |
+| 5, in source, not staging-accepted | Public profiles and collections, feed modes, follows, likes and private saves | Real counts and block rules in API tests. Portrait, handle, style taxonomy, waveform and full profile/detail layout remain unfinished. Do not mark the screens v10-complete |
+| 6, in source, not staging-accepted | Explore, Saved, Community and the v10 masthead | Linked to server state. Featured members, the twelve-post shop rail and sample checkout stay off. Visual parity and a second-person staging journey are still open |
 | 7 | Additional organization/commercial capabilities | Server entitlement, consent, money and operational acceptance for each enabled behavior |
 
 The Studio footer now says “Your post becomes public after our team reviews and

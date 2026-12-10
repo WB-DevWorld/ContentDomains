@@ -45,7 +45,7 @@ export function Discussion({ postId }: { postId: string }) {
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  return <section className="ct-discussion"><div className="ct-section-heading"><h2>Join the conversation</h2><button type="button" className="ct-text-button" disabled={resource.loading} onClick={resource.reload}>Refresh</button></div>
+  return <section className="ct-discussion" id="comments"><div className="ct-section-heading"><h2>Join the conversation</h2><button type="button" className="ct-text-button" disabled={resource.loading} onClick={resource.reload}>Refresh</button></div>
     {resource.loading && !resource.data ? <Loading text="Opening comments…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !comments.length ? <p className="ct-muted">Be the first to share a thought.</p> : <div className="ct-comments">{comments.map(comment => <article key={comment.id} className="ct-comment" data-depth={comment.depth}><strong>{comment.author.displayName}</strong>{comment.replyTo && <span className="ct-replying-label">Replying to {comment.replyTo.displayName}</span>}<p>{comment.message || "This comment has been removed."}</p>{session && comment.message && <button className="ct-text-button" type="button" onClick={() => { setReplyTo(comment); editor.current?.focus(); }}>Reply</button>}</article>)}</div>}
     {nextCursor && <button type="button" className="ct-text-button" disabled={loadingMore} onClick={() => void more()}>{loadingMore ? "Opening comments…" : "More comments"}</button>}
     {issue && <Problem message={issue} />}

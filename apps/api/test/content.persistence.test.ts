@@ -32,7 +32,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0008_social.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   initialPlaces = (await content.searchPlaces({ q: '' })).items.length;
@@ -296,6 +296,98 @@ test('blocking stops new enquiries and replies without erasing the prior partici
     await assert.rejects(content.replyToEnquiry(viewer, enquiry.id, { clientRequestId: randomUUID(), message: 'A blocked reply.' }), /unavailable/);
     assert.equal((await content.getEnquiry(viewer, enquiry.id)).enquiry.messages.length, 1);
   } finally { await engagement.block(provider, viewer.accountId, true); }
+});
+
+test('free incoming follows stay closed until 20 outgoing follows, and a block at that threshold opens a 72 hour grace', async () => {
+  const free = actor('Free', 'Free member');
+  const outsider = actor('Basic', 'Outside member');
+  const duringGrace = actor('Basic', 'Grace follower');
+  const afterUnfollow = actor('Basic', 'Late follower');
+  const targets = Array.from({ length: 20 }, (_, index) => actor('Basic', `Eligible ${index}`));
+  for (const account of [free, outsider, duringGrace, afterUnfollow, ...targets]) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [account.accountId, account.displayName, account.plan]);
+  }
+  await assert.rejects(engagement.setFollow(outsider, free.accountId, true), /follows 20 eligible accounts/);
+  for (const target of targets) assert.equal((await engagement.setFollow(free, target.accountId, true)).following, true);
+  assert.equal((await engagement.setFollow(free, targets[0].accountId, true)).following, true);
+  assert.equal((await engagement.setFollow(outsider, free.accountId, true)).following, true);
+  await engagement.block(targets[0], free.accountId);
+  assert.equal((await engagement.setFollow(duringGrace, free.accountId, true)).following, true);
+  await assert.rejects(engagement.setFollow(free, targets[0].accountId, true), /unavailable/);
+  await engagement.setFollow(free, targets[1].accountId, false);
+  await assert.rejects(engagement.setFollow(afterUnfollow, free.accountId, true), /follows 20 eligible accounts/);
+  await assert.rejects(engagement.setFollow(free, free.accountId, true), /your account/);
+});
+
+test('likes are idempotent and real, and saves stay private to the account that kept them', async () => {
+  const { post } = await publishedPost();
+  assert.equal((await engagement.setLike(viewer, post.id, true)).likeCount, 1);
+  assert.equal((await engagement.setLike(viewer, post.id, true)).likeCount, 1);
+  assert.equal((await engagement.setLike(viewer, post.id, false)).likeCount, 0);
+  assert.equal((await engagement.setLike(viewer, post.id, true)).liked, true);
+  assert.equal((await engagement.setSave(viewer, post.id, true)).saved, true);
+  assert.equal((await engagement.setSave(viewer, post.id, true)).saved, true);
+  const asViewer = (await content.getPost(post.id, viewer.accountId)).post;
+  const asOther = (await content.getPost(post.id, outsider.accountId)).post;
+  const asGuest = (await content.getPost(post.id)).post;
+  assert.equal(asViewer.likeCount, 1);
+  assert.equal(asViewer.liked, true);
+  assert.equal(asViewer.saved, true);
+  assert.equal(asOther.likeCount, 1);
+  assert.equal(asOther.saved, false);
+  assert.equal(asGuest.saved, false);
+  assert.equal('saveCount' in asGuest, false);
+  assert.equal('privateContext' in asGuest, false);
+  const saved = await content.listSaved(viewer, {});
+  assert.equal(saved.items.some((item: { id: string }) => item.id === post.id), true);
+  assert.equal((await content.listSaved(outsider, {})).items.some((item: { id: string }) => item.id === post.id), false);
+});
+
+test('For you ranks followed accounts ahead, Following is chronological, and Surprise me keeps one seed', async () => {
+  const followed = await publishedPost(creator, { caption: 'Followed look #locs' });
+  const other = await publishedPost(provider, { caption: 'Newer look' });
+  await sql.query('UPDATE posts SET published_at=$2 WHERE id=$1', [followed.post.id, '2026-12-01T00:00:00.000Z']);
+  await sql.query('UPDATE posts SET published_at=$2 WHERE id=$1', [other.post.id, '2026-12-08T00:00:00.000Z']);
+  await engagement.setFollow(viewer, creator.accountId, true);
+  const discover = await content.listPosts({ mode: 'discover', limit: '50' }, undefined, viewer.accountId);
+  const discoverIds = discover.items.map((item: { id: string }) => item.id);
+  assert.ok(discoverIds.indexOf(followed.post.id) < discoverIds.indexOf(other.post.id));
+  assert.equal(discover.mode, 'discover');
+  const chronological = await content.listPosts({ limit: '50' });
+  const chronologicalIds = chronological.items.map((item: { id: string }) => item.id);
+  assert.ok(chronologicalIds.indexOf(other.post.id) < chronologicalIds.indexOf(followed.post.id));
+  const following = await content.listPosts({ mode: 'following' }, undefined, viewer.accountId);
+  assert.equal(following.items.some((item: { id: string }) => item.id === other.post.id), false);
+  assert.equal(following.items.some((item: { id: string }) => item.id === followed.post.id), true);
+  assert.deepEqual((await content.listPosts({ mode: 'following' })).items, []);
+  const tagged = await content.listPosts({ mode: 'discover', tag: 'locs' }, undefined, viewer.accountId);
+  assert.equal(tagged.items.some((item: { id: string }) => item.id === followed.post.id), true);
+  assert.equal(tagged.items.some((item: { id: string }) => item.id === other.post.id), false);
+  assert.deepEqual((await content.listPosts({ mode: 'discover', style: 'Braids' })).items, []);
+  const first = await content.listPosts({ mode: 'surprise', seed: '11', limit: '50' });
+  const second = await content.listPosts({ mode: 'surprise', seed: '11', limit: '50' });
+  assert.deepEqual(first.items.map((item: { id: string }) => item.id), second.items.map((item: { id: string }) => item.id));
+  const guest = (await content.getPost(followed.post.id)).post;
+  assert.equal('privateContext' in guest, false);
+  assert.equal(guest.author.displayName, creator.displayName);
+  assert.equal('handle' in guest.author, false);
+});
+
+test('public profiles and collections expose published work only', async () => {
+  const hidden = await content.createCollection(creator, { name: 'Unpublished collection' });
+  const draft = await content.createPost(creator, await postInput(creator, { collectionId: hidden.collection.id, caption: 'Still private', privateContext: 'HIDDEN CONTEXT' }));
+  await assert.rejects(content.publicCollection(hidden.collection.id, {}, viewer.accountId), /not found/);
+  const visible = await publishedPost(creator, { caption: 'Public collection item', privateContext: 'OWNER ONLY CONTEXT' });
+  const listed = await content.publicCollection(visible.input.collectionId, {}, outsider.accountId);
+  assert.equal(listed.items.some((item: { id: string }) => item.id === visible.post.id), true);
+  assert.equal(listed.items.some((item: { id: string }) => item.id === draft.post.id), false);
+  assert.equal(listed.items.some((item: { privateContext?: string }) => 'privateContext' in item), false);
+  const profile = await content.publicProfile(creator.accountId, outsider.accountId);
+  assert.equal(profile.account.displayName, creator.displayName);
+  assert.equal('email' in profile.account, false);
+  assert.equal(profile.collections.some((collection: { id: string }) => collection.id === hidden.collection.id), false);
+  assert.equal(profile.collections.some((collection: { id: string }) => collection.id === visible.input.collectionId), true);
+  await assert.rejects(content.publicProfile(outsider.accountId), /not found/);
 });
 
 test('reusing one video ten times consumes ten lower-tier publication reservations and retry does not consume eleven', async () => {

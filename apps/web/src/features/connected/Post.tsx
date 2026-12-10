@@ -8,8 +8,9 @@ import { PublicNarration } from "./Feed";
 import { Discussion, ReportPost } from "./Discussion";
 import { PostOfferings } from "./Offerings";
 import { postPhotoPath, selectedVisualIndex, visualMedia } from "./media-selection";
+import { collectionPath, profilePath, publicationMessage, safeMediaUrl } from "./mode";
+import { FollowControl, PostActions } from "./PostActions";
 import { PostMedia } from "./PostMedia";
-import { publicationMessage, safeMediaUrl } from "./mode";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { initials, Loading, Problem } from "./Shell";
@@ -37,10 +38,11 @@ export default function ConnectedPost() {
   return <div className="ct-page ct-post-page"><Link href="/" className="ct-text-link">← Back to the feed</Link>
     {!id ? <div className="ct-empty"><h1>Open a post from the feed.</h1><Link className="ct-button" href="/">Explore posts</Link></div> : result.loading && !post ? <Loading text="Opening the post…" /> : result.error ? <Problem message={result.error} retry={result.reload} /> : post ? <article>
       {post.status !== "published" && <div className="ct-info" role="status"><strong>{publicationMessage(post.status)}</strong><p>This post is not visible in the public feed.</p><button className="ct-text-button" onClick={result.reload} disabled={result.loading}>Check status</button></div>}
-      <header className="ct-post-byline"><span className="ct-avatar" aria-hidden="true">{initials(post.author.displayName)}</span><div><h1>{post.author.displayName}</h1><p>{post.place ? [post.place.name, post.place.parentName].filter(Boolean).join(" · ") : ""}</p></div>{post.status === "published" && <button className="ct-text-button" onClick={() => void copy()}>Copy link</button>}</header>
+      <header className="ct-post-byline"><Link href={profilePath(post.author.id)} className="ct-avatar" aria-label={"Open " + post.author.displayName + "’s profile"}>{initials(post.author.displayName)}</Link><div><h1><Link href={profilePath(post.author.id)}>{post.author.displayName}</Link></h1><p>{post.place ? [post.place.name, post.place.parentName].filter(Boolean).join(" · ") : ""}</p></div>{post.status === "published" && <FollowControl accountId={post.author.id} name={post.author.displayName} following={Boolean(post.authorFollowed)} />}{post.status === "published" && <button className="ct-text-button" onClick={() => void copy()}>Copy link</button>}</header>
       {copied && <p className="ct-success-text" role="status">{copied}</p>}
       <PostMedia postId={post.id} items={post.media} authorName={post.author.displayName} caption={post.caption} query={query} />
-      <div className="ct-detail-copy">{post.collection && <span className="ct-eyebrow">{post.collection.name}</span>}{post.caption && <p className="ct-caption-large">{post.caption}</p>}<PublicNarration post={post} />
+      {post.status === "published" && <PostActions post={post} photoIndex={selectedVisualIndex(query, visualMedia(post.media).length)} />}
+      <div className="ct-detail-copy">{post.collection && <Link className="ct-eyebrow" href={collectionPath(post.collection.id)}>{post.collection.name}</Link>}{post.caption && <p className="ct-caption-large">{post.caption}</p>}<PublicNarration post={post} />
         {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" />{post.narration?.transcript && <details><summary>Your source transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}</section>}
         {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}
         <ReportPost postId={post.id} />

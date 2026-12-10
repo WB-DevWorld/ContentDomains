@@ -25,6 +25,31 @@ export class ContentController {
     return this.content.listCollections(await this.auth.requireAccount(request));
   }
 
+  @Get('collections/public')
+  async publicCollections(@Req() request: Request) {
+    return this.content.listPublicCollections(await this.optionalAccount(request));
+  }
+
+  @Get('collections/:id')
+  async collection(@Req() request: Request, @Param('id') id: string, @Query() query: Record<string, unknown>) {
+    return this.content.publicCollection(id, query, await this.optionalAccount(request));
+  }
+
+  @Get('accounts/:id/profile')
+  async profile(@Req() request: Request, @Param('id') id: string) {
+    return this.content.publicProfile(id, await this.optionalAccount(request));
+  }
+
+  @Post('accounts/:id/follow')
+  async follow(@Req() request: Request, @Param('id') id: string) {
+    return this.engagement.setFollow(await this.auth.assertMutation(request), id, true);
+  }
+
+  @Delete('accounts/:id/follow')
+  async unfollow(@Req() request: Request, @Param('id') id: string) {
+    return this.engagement.setFollow(await this.auth.assertMutation(request), id, false);
+  }
+
   @Post('collections')
   async createCollection(@Req() request: Request, @Body() body: unknown) {
     return this.content.createCollection(await this.auth.assertMutation(request), body);
@@ -39,12 +64,29 @@ export class ContentController {
   }
 
   @Get('posts')
-  posts(@Query() query: Record<string, unknown>) { return this.content.listPosts(query); }
+  async posts(@Req() request: Request, @Query() query: Record<string, unknown>) {
+    return this.content.listPosts(query, undefined, await this.optionalAccount(request));
+  }
+
+  @Get('search')
+  async search(@Req() request: Request, @Query() query: Record<string, unknown>) {
+    return this.content.searchPublic(query, await this.optionalAccount(request));
+  }
+
+  @Get('people')
+  async people(@Req() request: Request, @Query() query: Record<string, unknown>) {
+    return this.content.listPeople(query, await this.optionalAccount(request));
+  }
+
+  @Get('saved')
+  async saved(@Req() request: Request, @Query() query: Record<string, unknown>) {
+    return this.content.listSaved(await this.auth.requireAccount(request), query);
+  }
 
   @Get('my/posts')
   async ownPosts(@Req() request: Request, @Query() query: Record<string, unknown>) {
     const account = await this.auth.requireAccount(request);
-    return this.content.listPosts(query, account.accountId);
+    return this.content.listPosts(query, account.accountId, account.accountId);
   }
 
   @Post('posts')
@@ -100,6 +142,26 @@ export class ContentController {
   @Post('posts/:id/comments')
   async comment(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
     return this.engagement.createComment(await this.auth.assertMutation(request), id, body);
+  }
+
+  @Post('posts/:id/like')
+  async like(@Req() request: Request, @Param('id') id: string) {
+    return this.engagement.setLike(await this.auth.assertMutation(request), id, true);
+  }
+
+  @Delete('posts/:id/like')
+  async unlike(@Req() request: Request, @Param('id') id: string) {
+    return this.engagement.setLike(await this.auth.assertMutation(request), id, false);
+  }
+
+  @Post('posts/:id/save')
+  async savePost(@Req() request: Request, @Param('id') id: string) {
+    return this.engagement.setSave(await this.auth.assertMutation(request), id, true);
+  }
+
+  @Delete('posts/:id/save')
+  async unsavePost(@Req() request: Request, @Param('id') id: string) {
+    return this.engagement.setSave(await this.auth.assertMutation(request), id, false);
   }
 
   @Post('posts/:id/reports')

@@ -71,7 +71,7 @@ export function PostOfferings({ post }: { post: Post }) {
   const { session } = useSession();
   const attachments = useResource<Page<Attachment>>("/api/posts/" + encodeURIComponent(post.id) + "/attachments", session?.account.id ?? "guest");
   const owner = session?.account.id === post.accountId;
-  return <section className="ct-post-offerings">{owner && <OwnAttachment postId={post.id} current={attachments.data?.items.find(item => item.kind === "own")} onChanged={attachments.reload} />}
+  return <section className="ct-post-offerings" id="services">{owner && <OwnAttachment postId={post.id} current={attachments.data?.items.find(item => item.kind === "own")} onChanged={attachments.reload} />}
     {attachments.error ? <Problem message={attachments.error} retry={attachments.reload} /> : Boolean(attachments.data?.items.length) && <><h2>Products & services</h2><div className="ct-attached-offerings">{attachments.data!.items.map(attachment => <div key={attachment.id} className={attachment.pinned ? "ct-pinned-offering" : ""}>{attachment.kind === "third_party_service" && <p className="ct-field-note">A service offered by another account. The post remains credited to {post.author.displayName}.</p>}<OfferingCard offering={attachment.offering} postId={post.id} /></div>)}</div></>}
   </section>;
 }

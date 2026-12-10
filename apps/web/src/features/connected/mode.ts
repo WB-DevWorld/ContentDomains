@@ -20,6 +20,36 @@ export function postPath(id: string) {
   return "/post/?id=" + encodeURIComponent(id);
 }
 
+export function profilePath(id: string) {
+  return "/profile/?id=" + encodeURIComponent(id);
+}
+
+export function collectionPath(id: string) {
+  return "/collection/?id=" + encodeURIComponent(id);
+}
+
+export function feedRequest(input: {
+  mode: "discover" | "following" | "surprise";
+  seed?: number;
+  authorId?: string;
+  placeId?: string;
+  tag?: string;
+  domainId?: string;
+  style?: string;
+  cursor?: string;
+}) {
+  const params = new URLSearchParams();
+  params.set("mode", input.mode);
+  if (input.mode === "surprise" && input.seed !== undefined) params.set("seed", String(input.seed));
+  if (input.authorId) params.set("authorId", input.authorId);
+  if (input.placeId) params.set("placeId", input.placeId);
+  if (input.tag) params.set("tag", input.tag);
+  if (input.domainId) params.set("domainId", input.domainId);
+  if (input.style) params.set("style", input.style);
+  if (input.cursor) params.set("cursor", input.cursor);
+  return "/api/posts?" + params.toString();
+}
+
 export function isUsableUpload(status: string) {
   return ["uploaded", "processing", "ready"].includes(status);
 }

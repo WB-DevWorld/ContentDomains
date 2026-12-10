@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { edits, looks, type Look } from "@/data/catalog";
 import { LookGrid } from "@/features/discovery/Gallery";
+import { isPreview } from "@/features/connected/mode";
 export const dynamicParams = false;
 export function generateStaticParams() {
   return edits.map(({ slug }) => ({ slug }));
@@ -12,6 +13,7 @@ export async function generateMetadata({ params }: Props) {
   return { title: edits.find((e) => e.slug === slug)?.title ?? "Collection" };
 }
 export default async function Collection({ params }: Props) {
+  if (!isPreview) notFound();
   const { slug } = await params;
   const edit = edits.find((e) => e.slug === slug);
   if (!edit) notFound();

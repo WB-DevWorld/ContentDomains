@@ -198,7 +198,8 @@ Photo/Video labels, query fallback/history, keyboard controls, separate narratio
 and responsive targets. Do not repeat the completed exercise merely to refresh a report.
 
 The social follow-up puts public narration, reporting and the real conversation
-before the article and offering details. Latest posts remains truthful. Known failed
+before the article and offering details. The connected feed now uses For you,
+Following and Surprise me. Latest is not an accepted name for For you. Known failed
 media and ready assets without a usable source show “This file is unavailable.”;
 pending/processing assets show “This file is being prepared.” This resolves the
 earlier failed-item copy follow-up. It does not add handling for every possible
@@ -227,7 +228,10 @@ production data.
 3. **Social feed and post presentation, retained:** preserve a23c5ae1's person,
    media, narration, report and conversation order, with article/offering detail
    secondary. Preserve real comments, public transcripts and member offering indicators.
-   Keep Latest posts until following/personalized modes have server contracts.
+   The 10 December correction withdraws “as closely as the existing real API
+   allows” and withdraws keeping Latest posts as a substitute for For you.
+   For you, Following and Surprise me are server modes. A screen is not
+   v10-complete while its layout or a reference control still differs.
 4. **Creation/library and review copy, retained:** 84c3393 implements “Your post
    becomes public after our team reviews and approves it.” Preserve that sentence,
    the existing uploader/retry, owned asset reuse, separate narration, collection,

@@ -240,3 +240,16 @@ body.ct-app {
 .ct-session-recovery .ct-session-retained { padding: 16px 20px; border: 1px solid var(--line); border-radius: 10px; background: white; }
 .ct-session-recovery .ct-actions { justify-content: center; flex-wrap: wrap; }
 .ct-session-recovery .ct-session-discard { margin-top: 18px; }
+.sf-avatar, .sf-who b, .ma-preview-note .ac-monogram { display: grid; place-items: center; background: #eadde3; color: var(--plum); font-weight: 750; }
+.sf-quick .sf-avatar { font-size: .82rem; }
+.sf-post-head .sf-avatar { width: 44px; height: 44px; border-radius: 50%; flex: none; }
+.sf-person .sf-avatar { width: 42px; height: 42px; border-radius: 50%; flex: none; }
+.sf-movie video, .sf-photo-main img, .sf-photo-main video { width: 100%; object-fit: cover; }
+.ma-follow-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.ma-follow-issue, .ma-social-feedback { color: var(--plum); font-size: .78rem; }
+.ma-social-feedback input { display: block; width: min(100%, 420px); margin-top: 6px; }
+button.mn-continue { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; border: 0; background: transparent; color: inherit; font: inherit; }
+.ms-shop { max-width: 1040px; margin: 0 auto; padding: clamp(1rem, 3.8vw, 3.5rem) clamp(1rem, 3.5vw, 2.5rem) 7rem; color: var(--ink); }
+.ms-hero h1 { font-family: var(--display); font-weight: 600; letter-spacing: -.035em; font-size: clamp(3rem, 8vw, 5.2rem); line-height: .99; margin: .12em 0; }
+.ms-hero > div > small { letter-spacing: .15em; font-weight: 750; color: var(--plum); }
+.ms-empty { margin-top: 2rem; color: var(--muted); }

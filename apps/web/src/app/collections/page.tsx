@@ -1,8 +1,11 @@
 import Link from "next/link";
 import Media from "@/components/Media";
 import { edits } from "@/data/catalog";
+import { ConnectedCollections } from "@/features/connected/Destinations";
+import { isPreview } from "@/features/connected/mode";
 export const metadata = { title: "Collections" };
 export default function Collections() {
+  if (!isPreview) return <ConnectedCollections />;
   return (
     <div className="page-wrap interior">
       <p className="eyebrow">Editorial</p>

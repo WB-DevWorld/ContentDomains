@@ -3,20 +3,25 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { api, ApiError } from "../src/features/connected/api.ts";
 import { parseSession } from "../src/features/connected/contracts.ts";
-import { mediaWaitCopy, postPhotoPath, selectedVisualIndex, visualCountLabel, visualItemLabel, visualMedia } from "../src/features/connected/media-selection.ts";
-import { isUsableUpload, postPath, publicationMessage, safeMediaUrl, safeReturnTo } from "../src/features/connected/mode.ts";
+import { mediaWaitCopy, postPhotoPath, selectedVisualIndex, slideGesture, slideIndex, visualCountLabel, visualItemLabel, visualMedia } from "../src/features/connected/media-selection.ts";
+import { feedRequest, isUsableUpload, postPath, publicationMessage, safeMediaUrl, safeReturnTo } from "../src/features/connected/mode.ts";
 import { orderComments, type Comment } from "../src/features/connected/comment-model.ts";
 import { fileKind, uploadFile, validateUploadTarget, type UploadReservation } from "../src/features/connected/upload.ts";
 
-test("connected shell keeps sign-in and create outside the hidden prototype destinations", () => {
+test("connected shell matches the v10 masthead and keeps real sign-in", () => {
   const shell = readFileSync(new URL("../src/features/connected/Shell.tsx", import.meta.url), "utf8");
-  const styles = readFileSync(new URL("../src/features/connected/v8-shell.css", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../src/features/connected/v10-shell.css", import.meta.url), "utf8");
   const icon = readFileSync(new URL("../src/components/Icon.tsx", import.meta.url), "utf8");
   const tokens = readFileSync(new URL("../src/features/connected/connected.css", import.meta.url), "utf8");
   const layout = readFileSync(new URL("../src/app/layout.tsx", import.meta.url), "utf8");
-  assert.match(shell, /className="mn-account"/);
-  assert.match(shell, /className=\{"mn-post-link"/);
+  const shop = readFileSync(new URL("../src/app/shop/page.tsx", import.meta.url), "utf8");
+  assert.match(shell, /v10-shell.css/);
+  assert.match(shell, /className="mn-post-link"/);
   assert.match(shell, /signInPath\(pathname\)/);
+  assert.match(shell, /Continue session/);
+  assert.match(shell, /Sign out/);
+  assert.match(shell, /\/explore\//);
+  assert.match(shell, /\/saved\//);
   assert.match(shell, /import Icon, \{ BrandMark/);
   assert.match(icon, /fill="#5d2748"/);
   assert.match(icon, /stroke="#ffe4c6"/);
@@ -24,8 +29,8 @@ test("connected shell keeps sign-in and create outside the hidden prototype dest
   assert.doesNotMatch(shell, /#ce1e5b|#bf1a55/);
   assert.doesNotMatch(styles, /#cf1d59|#b5144c|#ffedf3|#b82157/);
   assert.doesNotMatch(tokens, /#bf1a55|#ce1e5b|#fff1f5/);
-  assert.doesNotMatch(shell, /\/explore\/|\/shop\/|AccountChooser|sena\.webp/);
-  assert.match(styles, /\.mn-mast-actions,\s*\.mn-search \{\s*display: none;/);
+  assert.doesNotMatch(shell, /AccountChooser|sena\.webp|Choose an account|Switch account|Private preview/);
+  assert.match(shop, /isPreview \? <Shop \/> : <ConnectedShelf \/>/);
 });
 
 test("connected API mutations fail before transport when no CSRF token is available", async () => {
@@ -99,6 +104,13 @@ test("pending files and pending posts are never presented as ready or published"
   assert.equal(postPhotoPath("post", 1), "/post/?id=post&photo=2");
   assert.equal(visualItemLabel("image", 0), "Photo 1");
   assert.equal(visualItemLabel("video", 2), "Video 3");
+  assert.equal(slideGesture(10, 0), 0);
+  assert.equal(slideGesture(-80, 10), 1);
+  assert.equal(slideGesture(80, 10), -1);
+  assert.equal(slideIndex(0, -1, 3), 2);
+  assert.equal(feedRequest({ mode: "discover", domainId: "hair" }), "/api/posts?mode=discover&domainId=hair");
+  assert.match(feedRequest({ mode: "following", authorId: "person" }), /mode=following/);
+  assert.match(feedRequest({ mode: "surprise", seed: 11 }), /seed=11/);
   assert.equal(visualCountLabel([{ kind: "image" }, { kind: "video" }]), "2 photos and clips");
   assert.equal(visualCountLabel([{ kind: "image" }]), "");
   assert.equal(mediaWaitCopy("failed"), "This file is unavailable.");

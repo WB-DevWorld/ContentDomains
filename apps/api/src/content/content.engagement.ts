@@ -4,7 +4,7 @@ import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import { ContentService } from './content.service.js';
 import type { ActingAccount } from './content.service.js';
-import { ContentValidationError, encodeCursor, objectInput, parseCursor, parseLimit, textInput, uuidInput } from './content.policy.js';
+import { ContentValidationError, encodeCursor, FOLLOW_GRACE_HOURS, INCOMING_FOLLOW_MESSAGE, INCOMING_FOLLOW_MINIMUM, objectInput, parseCursor, parseLimit, textInput, uuidInput } from './content.policy.js';
 import { requireDifferentServiceAreas } from './content.attachment-policy.js';
 
 const CONTROL_PLANS = new Set(['Pro', 'Max', 'Ultra']);
@@ -120,10 +120,42 @@ export class ContentEngagementService {
       await this.db.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [account.accountId, target]);
       return { blocked: false };
     }
-    const exists = await this.db.query('SELECT id FROM accounts WHERE id=$1', [target]);
-    if (!exists.rows.length) throw new NotFoundException('Account not found.');
     await this.db.transaction(async (client) => {
-      await client.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [account.accountId, target]);
+      const locked = await client.query<{ id: string; plan: string }>(
+        'SELECT id, plan FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
+        [[account.accountId, target].sort()],
+      );
+      if (locked.rows.length !== 2) throw new NotFoundException('Account not found.');
+      const existing = await client.query(
+        'SELECT 1 FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2',
+        [account.accountId, target],
+      );
+      if (!existing.rows.length) {
+        const targetAccount = locked.rows.find((row) => row.id === target);
+        const outgoing = await this.outgoingFollowCount(client, target);
+        const followsBlocker = await client.query(
+          'SELECT 1 FROM account_follows WHERE follower_account_id=$1 AND followee_account_id=$2',
+          [target, account.accountId],
+        );
+        const blockerFollows = await client.query(
+          'SELECT 1 FROM account_follows WHERE follower_account_id=$1 AND followee_account_id=$2',
+          [account.accountId, target],
+        );
+        if (followsBlocker.rows.length && targetAccount?.plan === 'Free' && outgoing === INCOMING_FOLLOW_MINIMUM) {
+          await this.grantFollowGrace(client, target);
+        }
+        if (blockerFollows.rows.length) await client.query('DELETE FROM account_follow_grace WHERE account_id=$1', [account.accountId]);
+        await client.query(
+          `DELETE FROM account_follows
+           WHERE (follower_account_id=$1 AND followee_account_id=$2)
+              OR (follower_account_id=$2 AND followee_account_id=$1)`,
+          [account.accountId, target],
+        );
+        await client.query(
+          'INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)',
+          [account.accountId, target],
+        );
+      }
       await client.query(
         `UPDATE post_attachments pa SET status='inactive',updated_at=now() FROM posts p
          WHERE p.id=pa.post_id AND ((p.account_id=$1 AND pa.provider_account_id=$2)
@@ -131,6 +163,83 @@ export class ContentEngagementService {
       );
     });
     return { blocked: true };
+  }
+
+  async setFollow(account: ActingAccount, targetValue: unknown, follow: boolean) {
+    const target = uuidInput(targetValue, 'Account');
+    if (target === account.accountId) throw new ContentValidationError('This is your account.');
+    return this.db.transaction(async (client) => {
+      const locked = await client.query<{ id: string; plan: string }>(
+        'SELECT id, plan FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
+        [[account.accountId, target].sort()],
+      );
+      if (locked.rows.length !== 2) throw new NotFoundException('Account not found.');
+      const blocked = await client.query(
+        `SELECT 1 FROM account_blocks WHERE (blocker_account_id=$1 AND blocked_account_id=$2)
+         OR (blocker_account_id=$2 AND blocked_account_id=$1) LIMIT 1`, [account.accountId, target],
+      );
+      if (blocked.rows.length) throw new ForbiddenException('This follow is unavailable.');
+      if (!follow) {
+        await client.query('DELETE FROM account_follows WHERE follower_account_id=$1 AND followee_account_id=$2', [account.accountId, target]);
+        await client.query('DELETE FROM account_follow_grace WHERE account_id=$1', [account.accountId]);
+        return { following: false, followerCount: await this.followerCount(client, target) };
+      }
+      const existing = await client.query(
+        'SELECT 1 FROM account_follows WHERE follower_account_id=$1 AND followee_account_id=$2',
+        [account.accountId, target],
+      );
+      if (!existing.rows.length) {
+        const targetAccount = locked.rows.find((row) => row.id === target);
+        if (targetAccount?.plan === 'Free') {
+          const outgoing = await this.outgoingFollowCount(client, target);
+          const grace = await client.query(
+            'SELECT 1 FROM account_follow_grace WHERE account_id=$1 AND until_at > now()', [target],
+          );
+          if (outgoing < INCOMING_FOLLOW_MINIMUM && !grace.rows.length) {
+            throw new ContentValidationError(INCOMING_FOLLOW_MESSAGE, 'incoming_follow_limited');
+          }
+        }
+        await client.query(
+          'INSERT INTO account_follows(follower_account_id, followee_account_id) VALUES($1,$2)',
+          [account.accountId, target],
+        );
+        if (await this.outgoingFollowCount(client, account.accountId) >= INCOMING_FOLLOW_MINIMUM) {
+          await client.query('DELETE FROM account_follow_grace WHERE account_id=$1', [account.accountId]);
+        }
+      }
+      return { following: true, followerCount: await this.followerCount(client, target) };
+    });
+  }
+
+  async setLike(account: ActingAccount, idValue: unknown, like: boolean) {
+    const postId = uuidInput(idValue, 'Post');
+    return this.db.transaction(async (client) => {
+      await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      const post = await client.query<{ account_id: string }>(
+        "SELECT account_id FROM posts WHERE id=$1 AND status='published' FOR SHARE", [postId],
+      );
+      if (!post.rows[0]) throw new NotFoundException('Post not found.');
+      await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
+      if (like) await client.query('INSERT INTO post_likes(account_id, post_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [account.accountId, postId]);
+      else await client.query('DELETE FROM post_likes WHERE account_id=$1 AND post_id=$2', [account.accountId, postId]);
+      const count = await client.query<{ count: string }>('SELECT count(*)::text AS count FROM post_likes WHERE post_id=$1', [postId]);
+      return { liked: like, likeCount: Number(count.rows[0]?.count ?? 0) };
+    });
+  }
+
+  async setSave(account: ActingAccount, idValue: unknown, save: boolean) {
+    const postId = uuidInput(idValue, 'Post');
+    return this.db.transaction(async (client) => {
+      await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      const post = await client.query<{ account_id: string }>(
+        "SELECT account_id FROM posts WHERE id=$1 AND status='published' FOR SHARE", [postId],
+      );
+      if (!post.rows[0]) throw new NotFoundException('Post not found.');
+      await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
+      if (save) await client.query('INSERT INTO post_saves(account_id, post_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [account.accountId, postId]);
+      else await client.query('DELETE FROM post_saves WHERE account_id=$1 AND post_id=$2', [account.accountId, postId]);
+      return { saved: save };
+    });
   }
 
   async setAttachmentPolicy(account: ActingAccount, idValue: unknown, value: unknown) {
@@ -240,6 +349,41 @@ export class ContentEngagementService {
       throw new ServiceUnavailableException('Third-party service attachments are awaiting a configured plan allowance.');
     }
     return Number(value);
+  }
+
+  private async outgoingFollowCount(client: SqlClient, accountId: string) {
+    const count = await client.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM account_follows f
+       WHERE f.follower_account_id=$1
+         AND NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=f.follower_account_id AND b.blocked_account_id=f.followee_account_id)
+              OR (b.blocker_account_id=f.followee_account_id AND b.blocked_account_id=f.follower_account_id))`,
+      [accountId],
+    );
+    return Number(count.rows[0]?.count ?? 0);
+  }
+
+  private async followerCount(client: SqlClient, accountId: string) {
+    const count = await client.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM account_follows f
+       WHERE f.followee_account_id=$1
+         AND NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=f.follower_account_id AND b.blocked_account_id=f.followee_account_id)
+              OR (b.blocker_account_id=f.followee_account_id AND b.blocked_account_id=f.follower_account_id))`,
+      [accountId],
+    );
+    return Number(count.rows[0]?.count ?? 0);
+  }
+
+  private async grantFollowGrace(client: SqlClient, accountId: string) {
+    await client.query(
+      `INSERT INTO account_follow_grace(account_id, until_at)
+       VALUES ($1, now() + ($2::int * interval '1 hour'))
+       ON CONFLICT (account_id) DO UPDATE SET until_at=excluded.until_at`,
+      [accountId, FOLLOW_GRACE_HOURS],
+    );
   }
 
   private async assertUnblocked(client: SqlClient, first: string, second: string) {

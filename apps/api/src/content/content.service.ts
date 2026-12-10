@@ -2,11 +2,13 @@ import { ConflictException, Injectable, NotFoundException, ForbiddenException } 
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
+import { captionTags, rankFeedRows } from './feed-rank.js';
 import {
-  ContentValidationError, countryCodeInput, encodeCursor, fingerprint, objectInput,
-  parseCursor, parseLimit, parseOfferingInput, parsePostInput, textInput, uuidInput,
-  validateOfferingAssets, validatePostAssets,
+  ContentValidationError, countryCodeInput, encodeCursor, encodeRankCursor, fingerprint, objectInput,
+  parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput,
+  parseOptionalTag, parsePostInput, parseRankCursor, textInput, uuidInput, validateOfferingAssets, validatePostAssets,
 } from './content.policy.js';
+import type { FeedModeName } from './content.policy.js';
 import type { AssetEvidence } from './content.policy.js';
 import { requireDifferentServiceAreas } from './content.attachment-policy.js';
 
@@ -187,20 +189,30 @@ export class ContentService {
     });
   }
 
-  async listPosts(query: Record<string, unknown>, ownerAccountId?: string) {
+  async listPosts(query: Record<string, unknown>, ownerAccountId?: string, viewerAccountId?: string) {
+    if (!ownerAccountId && query.mode !== undefined && query.mode !== '') {
+      const mode = parseFeedMode(query.mode);
+      if (!mode) throw new ContentValidationError('Choose For you, Following or Surprise me.');
+      return this.listRankedPosts(query, mode, viewerAccountId);
+    }
     const cursor = parseCursor(query.cursor);
     const limit = parseLimit(query.limit);
     const placeId = query.placeId ? uuidInput(query.placeId, 'Locality') : null;
     if (query.domainId !== undefined && query.domainId !== 'hair') throw new ContentValidationError('This content domain is not available yet.');
+    const blockViewer = ownerAccountId ? null : (viewerAccountId ?? null);
     const rows = await this.db.query<PostRow>(
       `${POST_SELECT} WHERE ${ownerAccountId ? 'p.account_id=$1' : "p.status='published' AND $1::uuid IS NULL"}
        AND ($2::timestamptz IS NULL OR (p.created_at,p.id)<($2::timestamptz,$3::uuid))
        AND ($4::uuid IS NULL OR p.place_id=$4) AND p.domain_id='hair'
+       AND ($6::uuid IS NULL OR NOT EXISTS (
+         SELECT 1 FROM account_blocks b
+         WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$6)
+            OR (b.blocker_account_id=$6 AND b.blocked_account_id=p.account_id)))
        ORDER BY p.created_at DESC,p.id DESC LIMIT $5`,
-      [ownerAccountId ?? null, cursor?.createdAt ?? null, cursor?.id ?? null, placeId, limit + 1],
+      [ownerAccountId ?? null, cursor?.createdAt ?? null, cursor?.id ?? null, placeId, limit + 1, blockViewer],
     );
     const selected = rows.rows.slice(0, limit);
-    const items = await this.projectPosts(this.db, selected, ownerAccountId);
+    const items = await this.projectPosts(this.db, selected, ownerAccountId, viewerAccountId ?? ownerAccountId);
     const last = selected.at(-1);
     return { items, nextCursor: rows.rows.length > limit && last ? encodeCursor(last.created_at, last.id) : null };
   }
@@ -224,10 +236,13 @@ export class ContentService {
     const rows = await client.query<PostRow>(`${POST_SELECT} WHERE p.id=$1`, [id]);
     const post = rows.rows[0];
     if (!post || (post.status !== 'published' && post.account_id !== viewerAccountId)) throw new NotFoundException('Post not found.');
+    if (viewerAccountId && viewerAccountId !== post.account_id && await this.isBlocked(client, viewerAccountId, post.account_id)) {
+      throw new NotFoundException('Post not found.');
+    }
     return (await this.projectPosts(client, [post], viewerAccountId))[0];
   }
 
-  private async projectPosts(client: SqlClient, posts: PostRow[], viewerAccountId?: string) {
+  private async projectPosts(client: SqlClient, posts: PostRow[], viewerAccountId?: string, engagementAccountId = viewerAccountId) {
     if (!posts.length) return [];
     const rows = await client.query<AssetRow & { post_id: string; position: number }>(
       `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,pm.post_id,pm.position
@@ -248,9 +263,40 @@ export class ContentService {
        AND (o.kind='product' OR a.plan IN ('Basic','Plus','Pro','Max','Ultra'))`, [posts.map((post) => post.id)],
     );
     const ownOfferKind = new Map(ownOffers.rows.map((offer) => [offer.post_id, offer.kind]));
+    const postIds = posts.map((post) => post.id);
+    const authorIds = [...new Set(posts.map((post) => post.account_id))];
+    const likeCounts = await client.query<{ post_id: string; count: string }>(
+      'SELECT post_id, count(*)::text AS count FROM post_likes WHERE post_id = ANY($1::uuid[]) GROUP BY post_id', [postIds],
+    );
+    const commentCounts = await client.query<{ post_id: string; count: string }>(
+      "SELECT post_id, count(*)::text AS count FROM post_comments WHERE post_id = ANY($1::uuid[]) AND status='visible' GROUP BY post_id", [postIds],
+    );
+    const latestComments = await client.query<{ post_id: string; id: string; body: string; account_id: string; display_name: string }>(
+      `SELECT DISTINCT ON (c.post_id) c.post_id, c.id, c.body, c.account_id, a.display_name
+       FROM post_comments c JOIN accounts a ON a.id=c.account_id
+       WHERE c.post_id = ANY($1::uuid[]) AND c.status='visible' AND c.parent_id IS NULL
+       ORDER BY c.post_id, c.created_at DESC, c.id DESC`, [postIds],
+    );
+    const likedRows = engagementAccountId ? await client.query<{ post_id: string }>(
+      'SELECT post_id FROM post_likes WHERE account_id=$1 AND post_id = ANY($2::uuid[])', [engagementAccountId, postIds],
+    ) : { rows: [] as { post_id: string }[] };
+    const savedRows = engagementAccountId ? await client.query<{ post_id: string }>(
+      'SELECT post_id FROM post_saves WHERE account_id=$1 AND post_id = ANY($2::uuid[])', [engagementAccountId, postIds],
+    ) : { rows: [] as { post_id: string }[] };
+    const followedRows = engagementAccountId ? await client.query<{ followee_account_id: string }>(
+      'SELECT followee_account_id FROM account_follows WHERE follower_account_id=$1 AND followee_account_id = ANY($2::uuid[])',
+      [engagementAccountId, authorIds],
+    ) : { rows: [] as { followee_account_id: string }[] };
+    const likeCount = new Map(likeCounts.rows.map((row) => [row.post_id, Number(row.count)]));
+    const commentCount = new Map(commentCounts.rows.map((row) => [row.post_id, Number(row.count)]));
+    const latestComment = new Map(latestComments.rows.map((row) => [row.post_id, row]));
+    const liked = new Set(likedRows.rows.map((row) => row.post_id));
+    const saved = new Set(savedRows.rows.map((row) => row.post_id));
+    const followed = new Set(followedRows.rows.map((row) => row.followee_account_id));
     return posts.map((post) => {
       const owner = post.account_id === viewerAccountId;
       const narration = byNarration.get(post.narration_asset_id);
+      const preview = latestComment.get(post.id);
       return {
         id: post.id, accountId: post.account_id, domainId: post.domain_id, status: post.status,
         caption: post.caption, createdAt: dateString(post.created_at),
@@ -260,6 +306,12 @@ export class ContentService {
         place: placeDto({ ...post, id: post.place_id, name: post.place_name }),
         media: rows.rows.filter((asset) => asset.post_id === post.id).map((asset) => this.assetDto(asset, post.id)),
         narrationVisibility: post.narration_visibility,
+        likeCount: likeCount.get(post.id) ?? 0,
+        commentCount: commentCount.get(post.id) ?? 0,
+        liked: liked.has(post.id),
+        saved: saved.has(post.id),
+        authorFollowed: followed.has(post.account_id),
+        ...(preview ? { latestComment: { id: preview.id, accountId: preview.account_id, displayName: preview.display_name, body: preview.body } } : {}),
         ...(narration ? { narration: { ...this.assetDto(narration, post.id), transcript: post.narration_transcript ?? undefined } } : {}),
         ...(post.article ? { article: post.article } : {}),
         ...(post.article_origin ? { articleOrigin: post.article_origin } : {}),
@@ -476,6 +528,317 @@ export class ContentService {
       ...this.enquiryDto(rows.rows[0]),
       messages: messages.rows.map((message) => ({ id: message.id, accountId: message.account_id, message: message.body, createdAt: dateString(message.created_at) })),
     };
+  }
+
+  async listRankedPosts(query: Record<string, unknown>, mode: FeedModeName, viewerAccountId?: string) {
+    const requested = {
+      mode,
+      seed: parseFeedSeed(query.seed),
+      authorId: query.authorId ? uuidInput(query.authorId, 'Person') : null,
+      placeId: query.placeId ? uuidInput(query.placeId, 'Locality') : null,
+      tag: parseOptionalTag(query.tag),
+      domainId: parseFeedDomain(query.domainId),
+      style: parseFeedStyle(query.style),
+    };
+    const cursor = parseRankCursor(query.cursor);
+    if (cursor && (cursor.mode !== requested.mode || cursor.seed !== requested.seed || cursor.authorId !== requested.authorId
+      || cursor.placeId !== requested.placeId || cursor.tag !== requested.tag || cursor.domainId !== requested.domainId || cursor.style !== requested.style)) {
+      throw new ContentValidationError('The feed cursor is invalid.');
+    }
+    const offset = cursor?.rankOffset ?? 0;
+    const limit = query.limit === undefined || query.limit === '' ? 12 : parseLimit(query.limit);
+    const following = await this.followingAccounts(viewerAccountId);
+    const facets = offset === 0 ? await this.feedFacets(viewerAccountId) : {};
+    if (requested.style && requested.style !== 'All styles') {
+      return { items: [], nextCursor: null, mode, seed: requested.seed, followingCount: following.length, following, ...facets };
+    }
+    const candidates = await this.db.query<{
+      id: string; account_id: string; created_at: Date | string; published_at: Date | string | null; caption: string;
+    }>(
+      `SELECT p.id, p.account_id, p.created_at, p.published_at, p.caption
+       FROM posts p
+       WHERE p.status='published'
+         AND ($1::text='all' OR p.domain_id=$1)
+         AND ($2::uuid IS NULL OR p.place_id=$2)
+         AND ($3::uuid IS NULL OR p.account_id=$3)
+         AND ($4::text IS NULL OR position(('#' || $4) in lower(p.caption)) > 0)
+         AND ($5::uuid IS NULL OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$5)
+              OR (b.blocker_account_id=$5 AND b.blocked_account_id=p.account_id)))
+         AND ($6::text <> 'following' OR EXISTS (
+           SELECT 1 FROM account_follows f
+           WHERE f.follower_account_id=$5 AND f.followee_account_id=p.account_id))`,
+      [requested.domainId, requested.placeId, requested.authorId, requested.tag || null, viewerAccountId ?? null, mode],
+    );
+    const follows = new Set(following.map((account) => account.id));
+    const eligible = candidates.rows.filter((row) => !requested.tag || captionTags(row.caption).includes(requested.tag));
+    const ranked = rankFeedRows(eligible.map((row) => ({
+      id: row.id,
+      accountId: row.account_id,
+      publishedAt: new Date(row.published_at ?? row.created_at).getTime(),
+    })), mode, follows, requested.seed);
+    const page = ranked.slice(offset, offset + limit);
+    const hydrated = page.length
+      ? await this.db.query<PostRow>(`${POST_SELECT} WHERE p.id = ANY($1::uuid[])`, [page.map((row) => row.id)])
+      : { rows: [] as PostRow[] };
+    const byId = new Map(hydrated.rows.map((row) => [row.id, row]));
+    const ordered = page.map((row) => byId.get(row.id)).filter((row): row is PostRow => Boolean(row));
+    const items = await this.projectPosts(this.db, ordered, undefined, viewerAccountId);
+    const nextCursor = offset + page.length < ranked.length
+      ? encodeRankCursor({ rankOffset: offset + page.length, ...requested })
+      : null;
+    return { items, nextCursor, mode, seed: requested.seed, followingCount: following.length, following, ...facets };
+  }
+
+  async listSaved(account: ActingAccount, query: Record<string, unknown>) {
+    const cursor = parseCursor(query.cursor);
+    const limit = parseLimit(query.limit);
+    const rows = await this.db.query<PostRow & { saved_at: Date | string }>(
+      `${POST_SELECT.replace('SELECT p.*', 'SELECT p.*, s.created_at AS saved_at')}
+       JOIN post_saves s ON s.post_id=p.id
+       WHERE s.account_id=$1 AND p.status='published'
+         AND ($2::timestamptz IS NULL OR (s.created_at,p.id)<($2::timestamptz,$3::uuid))
+         AND NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$1)
+              OR (b.blocker_account_id=$1 AND b.blocked_account_id=p.account_id))
+       ORDER BY s.created_at DESC, p.id DESC LIMIT $4`,
+      [account.accountId, cursor?.createdAt ?? null, cursor?.id ?? null, limit + 1],
+    );
+    const selected = rows.rows.slice(0, limit);
+    const items = await this.projectPosts(this.db, selected, undefined, account.accountId);
+    const last = selected.at(-1);
+    return { items, nextCursor: rows.rows.length > limit && last ? encodeCursor(last.saved_at, last.id) : null };
+  }
+
+  async publicProfile(idValue: unknown, viewerAccountId?: string) {
+    const id = uuidInput(idValue, 'Account');
+    const accounts = await this.db.query<{ id: string; display_name: string; kind: string }>(
+      'SELECT id, display_name, kind FROM accounts WHERE id=$1', [id],
+    );
+    const account = accounts.rows[0];
+    if (!account) throw new NotFoundException('Account not found.');
+    if (viewerAccountId && viewerAccountId !== id && await this.isBlocked(this.db, viewerAccountId, id)) {
+      throw new NotFoundException('Account not found.');
+    }
+    const published = await this.db.query<{ count: string }>(
+      "SELECT count(*)::text AS count FROM posts WHERE account_id=$1 AND status='published'", [id],
+    );
+    if (Number(published.rows[0]?.count ?? 0) === 0 && viewerAccountId !== id) throw new NotFoundException('Account not found.');
+    const counts = await this.relationshipCounts(id);
+    const followed = viewerAccountId ? await this.db.query(
+      'SELECT 1 FROM account_follows WHERE follower_account_id=$1 AND followee_account_id=$2', [viewerAccountId, id],
+    ) : { rows: [] };
+    const collections = await this.db.query<{ id: string; name: string; published_count: string }>(
+      `SELECT c.id, c.name, count(p.id)::text AS published_count
+       FROM collections c
+       JOIN posts p ON p.collection_id=c.id AND p.status='published'
+       WHERE c.account_id=$1
+       GROUP BY c.id, c.name
+       ORDER BY lower(c.name), c.id`, [id],
+    );
+    const covers = await this.db.query<{ collection_id: string; post_id: string; asset_id: string }>(
+      `SELECT DISTINCT ON (c.id) c.id AS collection_id, p.id AS post_id, m.id AS asset_id
+       FROM collections c
+       JOIN posts p ON p.collection_id=c.id AND p.status='published'
+       JOIN post_media pm ON pm.post_id=p.id
+       JOIN media_assets m ON m.id=pm.asset_id AND m.kind='image' AND m.status='ready'
+       WHERE c.account_id=$1
+       ORDER BY c.id, p.published_at DESC NULLS LAST, pm.position`, [id],
+    );
+    const coverByCollection = new Map(covers.rows.map((row) => [row.collection_id, row]));
+    const posts = await this.db.query<PostRow>(
+      `${POST_SELECT} WHERE p.account_id=$1 AND p.status='published'
+       ORDER BY p.published_at DESC NULLS LAST, p.created_at DESC, p.id DESC LIMIT 12`, [id],
+    );
+    return {
+      account: { id: account.id, displayName: account.display_name, kind: account.kind },
+      followerCount: counts.followers,
+      followingCount: counts.following,
+      followedByViewer: followed.rows.length > 0,
+      collections: collections.rows.map((collection) => {
+        const cover = coverByCollection.get(collection.id);
+        return {
+          id: collection.id,
+          name: collection.name,
+          publishedCount: Number(collection.published_count),
+          ...(cover ? { coverUrl: `/api/media/${cover.asset_id}/content?postId=${encodeURIComponent(cover.post_id)}` } : {}),
+        };
+      }),
+      posts: await this.projectPosts(this.db, posts.rows, undefined, viewerAccountId),
+    };
+  }
+
+  async listPublicCollections(viewerAccountId?: string) {
+    const rows = await this.db.query<{ id: string; name: string; account_id: string; display_name: string; published_count: string }>(
+      `SELECT c.id, c.name, c.account_id, a.display_name, count(p.id)::text AS published_count
+       FROM collections c
+       JOIN accounts a ON a.id=c.account_id
+       JOIN posts p ON p.collection_id=c.id AND p.status='published'
+       WHERE ($1::uuid IS NULL OR NOT EXISTS (
+         SELECT 1 FROM account_blocks b
+         WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$1)
+            OR (b.blocker_account_id=$1 AND b.blocked_account_id=a.id)))
+       GROUP BY c.id, c.name, c.account_id, a.display_name
+       ORDER BY max(p.published_at) DESC NULLS LAST, c.id
+       LIMIT 40`,
+      [viewerAccountId ?? null],
+    );
+    return {
+      items: rows.rows.map((row) => ({
+        id: row.id, name: row.name, publishedCount: Number(row.published_count),
+        owner: { id: row.account_id, displayName: row.display_name },
+      })),
+    };
+  }
+
+  async publicCollection(idValue: unknown, query: Record<string, unknown>, viewerAccountId?: string) {
+    const id = uuidInput(idValue, 'Collection');
+    const cursor = parseCursor(query.cursor);
+    const limit = query.limit === undefined || query.limit === '' ? 12 : parseLimit(query.limit);
+    const rows = await this.db.query<{ id: string; name: string; account_id: string; display_name: string }>(
+      `SELECT c.id, c.name, c.account_id, a.display_name
+       FROM collections c JOIN accounts a ON a.id=c.account_id WHERE c.id=$1`, [id],
+    );
+    const collection = rows.rows[0];
+    if (!collection) throw new NotFoundException('Collection not found.');
+    if (viewerAccountId && viewerAccountId !== collection.account_id && await this.isBlocked(this.db, viewerAccountId, collection.account_id)) {
+      throw new NotFoundException('Collection not found.');
+    }
+    const posts = await this.db.query<PostRow>(
+      `${POST_SELECT} WHERE p.collection_id=$1 AND p.status='published'
+       AND ($2::timestamptz IS NULL OR (p.created_at,p.id)<($2::timestamptz,$3::uuid))
+       AND ($4::uuid IS NULL OR NOT EXISTS (
+         SELECT 1 FROM account_blocks b
+         WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$4)
+            OR (b.blocker_account_id=$4 AND b.blocked_account_id=p.account_id)))
+       ORDER BY p.created_at DESC, p.id DESC LIMIT $5`,
+      [id, cursor?.createdAt ?? null, cursor?.id ?? null, viewerAccountId ?? null, limit + 1],
+    );
+    if (!posts.rows.length && !cursor && viewerAccountId !== collection.account_id) throw new NotFoundException('Collection not found.');
+    const selected = posts.rows.slice(0, limit);
+    const last = selected.at(-1);
+    return {
+      collection: { id: collection.id, name: collection.name, owner: { id: collection.account_id, displayName: collection.display_name } },
+      items: await this.projectPosts(this.db, selected, undefined, viewerAccountId),
+      nextCursor: posts.rows.length > limit && last ? encodeCursor(last.created_at, last.id) : null,
+    };
+  }
+
+  async searchPublic(query: Record<string, unknown>, viewerAccountId?: string) {
+    const q = textInput(query.q, 'Search', 120, false).trim();
+    const area = textInput(query.area, 'Location', 160, false).trim();
+    const style = parseFeedStyle(query.style);
+    if (style && style !== 'All styles') return { posts: [], people: [], styleAvailable: false };
+    if (!q && !area) return { posts: [], people: [], styleAvailable: true };
+    const escaped = q.replace(/[\\%_]/g, '\\$&');
+    const pattern = q ? `%${escaped}%` : null;
+    const posts = await this.db.query<PostRow>(
+      `${POST_SELECT}
+       WHERE p.status='published'
+         AND ($1::text IS NULL OR p.caption ILIKE $1 OR coalesce(p.article,'') ILIKE $1
+           OR (p.narration_visibility='public' AND coalesce(p.narration_transcript,'') ILIKE $1))
+         AND ($2::text IS NULL OR lower(l.name)=lower($2) OR lower(coalesce(l.parent_name,''))=lower($2))
+         AND ($3::uuid IS NULL OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$3)
+              OR (b.blocker_account_id=$3 AND b.blocked_account_id=p.account_id)))
+       ORDER BY p.published_at DESC NULLS LAST, p.id DESC LIMIT 20`,
+      [pattern, area || null, viewerAccountId ?? null],
+    );
+    const people = pattern ? await this.db.query<{ id: string; display_name: string }>(
+      `SELECT a.id, a.display_name
+       FROM accounts a
+       WHERE a.display_name ILIKE $1
+         AND EXISTS (SELECT 1 FROM posts p WHERE p.account_id=a.id AND p.status='published')
+         AND ($2::uuid IS NULL OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$2)
+              OR (b.blocker_account_id=$2 AND b.blocked_account_id=a.id)))
+       ORDER BY lower(a.display_name), a.id LIMIT 20`,
+      [pattern, viewerAccountId ?? null],
+    ) : { rows: [] as { id: string; display_name: string }[] };
+    return {
+      posts: await this.projectPosts(this.db, posts.rows, undefined, viewerAccountId),
+      people: people.rows.map((person) => ({ id: person.id, displayName: person.display_name })),
+      styleAvailable: true,
+    };
+  }
+
+  async listPeople(query: Record<string, unknown>, viewerAccountId?: string) {
+    const q = textInput(query.q, 'Search', 120, false).trim();
+    const escaped = q.replace(/[\\%_]/g, '\\$&');
+    const rows = await this.db.query<{ id: string; display_name: string; published_count: string }>(
+      `SELECT a.id, a.display_name, count(p.id)::text AS published_count
+       FROM accounts a
+       JOIN posts p ON p.account_id=a.id AND p.status='published'
+       WHERE ($1::text IS NULL OR a.display_name ILIKE $1)
+         AND ($2::uuid IS NULL OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$2)
+              OR (b.blocker_account_id=$2 AND b.blocked_account_id=a.id)))
+       GROUP BY a.id, a.display_name
+       ORDER BY max(p.published_at) DESC NULLS LAST, a.id
+       LIMIT 40`,
+      [q ? `%${escaped}%` : null, viewerAccountId ?? null],
+    );
+    return { items: rows.rows.map((row) => ({ id: row.id, displayName: row.display_name, publishedCount: Number(row.published_count) })) };
+  }
+
+  private async followingAccounts(viewerAccountId?: string) {
+    if (!viewerAccountId) return [] as { id: string; displayName: string }[];
+    const rows = await this.db.query<{ id: string; display_name: string }>(
+      `SELECT a.id, a.display_name
+       FROM account_follows f JOIN accounts a ON a.id=f.followee_account_id
+       WHERE f.follower_account_id=$1
+         AND NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=f.follower_account_id AND b.blocked_account_id=f.followee_account_id)
+              OR (b.blocker_account_id=f.followee_account_id AND b.blocked_account_id=f.follower_account_id))
+       ORDER BY lower(a.display_name), a.id`, [viewerAccountId],
+    );
+    return rows.rows.map((row) => ({ id: row.id, displayName: row.display_name }));
+  }
+
+  private async feedFacets(viewerAccountId?: string) {
+    const people = await this.listPeople({}, viewerAccountId);
+    const places = await this.db.query<PlaceRow>(
+      `SELECT l.id, l.name, l.parent_name, l.region_name, l.country_code
+       FROM places l
+       WHERE l.id IN (SELECT place_id FROM posts WHERE status='published')
+       ORDER BY lower(l.name), l.id LIMIT 100`,
+    );
+    const captions = await this.db.query<{ caption: string }>(
+      "SELECT caption FROM posts WHERE status='published' AND position('#' in caption) > 0 LIMIT 400",
+    );
+    return {
+      people: people.items.map((person) => ({ id: person.id, displayName: person.displayName })),
+      places: places.rows.map(placeDto),
+      tags: Array.from(new Set(captions.rows.flatMap((row) => captionTags(row.caption)))).sort().slice(0, 80),
+    };
+  }
+
+  private async relationshipCounts(accountId: string) {
+    const counts = await this.db.query<{ followers: string; following: string }>(
+      `SELECT
+         (SELECT count(*)::text FROM account_follows f WHERE f.followee_account_id=$1 AND NOT EXISTS (
+           SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=f.follower_account_id AND b.blocked_account_id=f.followee_account_id)
+             OR (b.blocker_account_id=f.followee_account_id AND b.blocked_account_id=f.follower_account_id))) AS followers,
+         (SELECT count(*)::text FROM account_follows f WHERE f.follower_account_id=$1 AND NOT EXISTS (
+           SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=f.follower_account_id AND b.blocked_account_id=f.followee_account_id)
+             OR (b.blocker_account_id=f.followee_account_id AND b.blocked_account_id=f.follower_account_id))) AS following`,
+      [accountId],
+    );
+    return { followers: Number(counts.rows[0]?.followers ?? 0), following: Number(counts.rows[0]?.following ?? 0) };
+  }
+
+  private async isBlocked(client: SqlClient, first: string, second: string) {
+    const blocked = await client.query(
+      `SELECT 1 FROM account_blocks WHERE (blocker_account_id=$1 AND blocked_account_id=$2)
+       OR (blocker_account_id=$2 AND blocked_account_id=$1) LIMIT 1`, [first, second],
+    );
+    return blocked.rows.length > 0;
   }
 
   private enquiryDto(row: EnquiryRow) {

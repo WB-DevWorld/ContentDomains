@@ -229,3 +229,92 @@ export function parseLimit(value: unknown, maximum = 50): number {
   if (limit < 1 || limit > maximum) throw new ContentValidationError(`Page size must be between 1 and ${maximum}.`);
   return limit;
 }
+
+export const INCOMING_FOLLOW_MINIMUM = 20;
+export const FOLLOW_GRACE_HOURS = 72;
+export const INCOMING_FOLLOW_MESSAGE = 'This Free account can receive new follows after it follows 20 eligible accounts.';
+
+export type FeedModeName = 'discover' | 'following' | 'surprise';
+
+export function parseFeedMode(value: unknown): FeedModeName | null {
+  if (value === undefined || value === '') return null;
+  if (value === 'discover' || value === 'following' || value === 'surprise') return value;
+  throw new ContentValidationError('Choose For you, Following or Surprise me.');
+}
+
+export function parseFeedSeed(value: unknown): number {
+  if (value === undefined || value === '') return 1;
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) throw new ContentValidationError('The surprise seed is invalid.');
+  const seed = Number(value);
+  if (!Number.isInteger(seed) || seed < 0 || seed > 2147483647) throw new ContentValidationError('The surprise seed is invalid.');
+  return seed;
+}
+
+export function parseOptionalTag(value: unknown): string {
+  if (value === undefined || value === '') return '';
+  const tag = textInput(value, 'Hashtag', 64, false).replace(/^#/, '').toLocaleLowerCase();
+  if (tag && !/^[\p{L}\p{M}\p{N}_]+$/u.test(tag)) throw new ContentValidationError('That hashtag is not valid.');
+  return tag;
+}
+
+export function parseFeedStyle(value: unknown): string {
+  if (value === undefined || value === '') return '';
+  return textInput(value, 'Style', 80, false);
+}
+
+const feedDomainIds = new Set([
+  'hair', 'tailoring', 'nails', 'makeup', 'event-styling', 'cakes', 'photo-video',
+  'interior-styling', 'furniture', 'architecture', 'interior-finishes', 'outdoor-fabrication',
+  'gifts', 'occasion-design', 'brand-design', 'catering', 'accessories', 'commercial-spaces',
+  'experiences', 'technology',
+]);
+
+/** Feed filtering can name a reference domain. Publishing those domains stays closed. */
+export function parseFeedDomain(value: unknown): string {
+  if (value === undefined || value === '' || value === 'hair') return 'hair';
+  if (value === 'all') return 'all';
+  if (typeof value === 'string' && feedDomainIds.has(value)) return value;
+  throw new ContentValidationError('This content domain is not available yet.');
+}
+
+export interface RankCursor {
+  rankOffset: number;
+  mode: FeedModeName;
+  seed: number;
+  authorId: string | null;
+  placeId: string | null;
+  tag: string;
+  domainId: string;
+  style: string;
+}
+
+export function encodeRankCursor(cursor: RankCursor): string {
+  return Buffer.from(JSON.stringify(cursor)).toString('base64url');
+}
+
+export function parseRankCursor(value: unknown): RankCursor | null {
+  if (value === undefined || value === '') return null;
+  if (typeof value !== 'string' || value.length > 800 || !/^[A-Za-z0-9_-]+$/.test(value)) {
+    throw new ContentValidationError('The feed cursor is invalid.');
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as Record<string, unknown>;
+    const mode = parseFeedMode(parsed.mode);
+    if (!mode) throw new Error('mode');
+    if (typeof parsed.rankOffset !== 'number' || !Number.isInteger(parsed.rankOffset) || parsed.rankOffset < 0 || parsed.rankOffset > 100000) throw new Error('offset');
+    if (typeof parsed.seed !== 'number' || !Number.isInteger(parsed.seed) || parsed.seed < 0 || parsed.seed > 2147483647) throw new Error('seed');
+    const authorId = parsed.authorId === null ? null : uuidInput(parsed.authorId, 'Cursor');
+    const placeId = parsed.placeId === null ? null : uuidInput(parsed.placeId, 'Cursor');
+    if (typeof parsed.tag !== 'string' || typeof parsed.style !== 'string') throw new Error('text');
+    if (parsed.tag.length > 64 || parsed.style.length > 80) throw new Error('length');
+    if (parsed.tag && !/^[\p{L}\p{M}\p{N}_]+$/u.test(parsed.tag)) throw new Error('tag');
+    if (typeof parsed.domainId !== 'string' || (parsed.domainId !== 'all' && !feedDomainIds.has(parsed.domainId))) throw new Error('domain');
+    return {
+      rankOffset: parsed.rankOffset, mode, seed: parsed.seed, authorId, placeId,
+      tag: parsed.tag, domainId: parsed.domainId, style: parsed.style,
+    };
+  } catch (error) {
+    if (error instanceof ContentValidationError) throw error;
+    throw new ContentValidationError('The feed cursor is invalid.');
+  }
+}

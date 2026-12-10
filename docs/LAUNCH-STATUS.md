@@ -174,8 +174,11 @@ implemented functions is not evidence of successful deployment.
 - Server-rendered public post SEO routes, canonical metadata and production
   sitemap qualification. The current connected post view is deliberately noindex.
 - Organization account creation/selection/publishing and complete membership UI.
-- Full profile editing/bio entitlement, following/follower gate, saved collections
-  discovery and all ranking/domain/category search behaviours.
+- Full profile editing/bio entitlement, portrait and handle fields, style
+  taxonomy, waveform generation, and non-Hair publishing. The Free incoming
+  follow gate, private saves and For you / Following / Surprise me exist in
+  source and are not yet on the recorded staging release. Do not describe that
+  source as accepted v10 parity.
 - Self-service media deletion/export, reference-aware garbage collection and
   complete storage purchase/DonLoft flow.
 - Provider review approval workflow for third-party attachments. Requests remain

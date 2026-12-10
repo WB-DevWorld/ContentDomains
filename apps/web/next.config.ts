@@ -14,7 +14,7 @@ const config: NextConfig = {
     async rewrites() {
       return {
         beforeFiles: [
-          ...["admin", "collection", "collections", "community", "discover-people", "explore", "listings", "look", "maker", "makers", "plans", "promote", "saved", "shop"].map(path => ({ source: `/${path}/:path*`, destination: "/unavailable/" })),
+          ...["admin", "discover-people", "listings", "look", "maker", "makers", "plans", "promote"].map(path => ({ source: `/${path}/:path*`, destination: "/unavailable/" })),
           { source: "/views/:path*", destination: "/unavailable/" },
           { source: "/review/:path*", destination: "/unavailable/" },
           { source: "/api/:path*", destination: apiOrigin.origin + "/api/:path*" },
@@ -25,7 +25,7 @@ const config: NextConfig = {
     async headers() {
       return [
         { source: "/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }, { key: "X-Frame-Options", value: "DENY" }] },
-        ...["/api/:path*", "/auth-complete/:path*", "/account/:path*", "/studio/:path*", "/library/:path*", "/activity/:path*", "/me/:path*", "/review-queue/:path*", "/offerings/:path*"].map(source => ({ source, headers: [{ key: "Cache-Control", value: "private, no-store" }] })),
+        ...["/api/:path*", "/auth-complete/:path*", "/account/:path*", "/studio/:path*", "/library/:path*", "/activity/:path*", "/me/:path*", "/review-queue/:path*", "/offerings/:path*", "/saved/:path*", "/explore/:path*", "/profile/:path*", "/collection/:path*", "/collections/:path*", "/community/:path*", "/domains/:path*", "/shop/:path*"].map(source => ({ source, headers: [{ key: "Cache-Control", value: "private, no-store" }] })),
       ];
     },
   }),

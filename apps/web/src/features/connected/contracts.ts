@@ -49,7 +49,32 @@ export type Post = {
   article?: string;
   articleOrigin?: string;
   ownOfferingKind?: "product" | "service";
+  likeCount?: number;
+  commentCount?: number;
+  liked?: boolean;
+  saved?: boolean;
+  authorFollowed?: boolean;
+  latestComment?: { id: string; accountId: string; displayName: string; body: string };
 };
+export type PublicPerson = { id: string; displayName: string; publishedCount?: number };
+export type FeedPage = Page<Post> & {
+  mode?: "discover" | "following" | "surprise";
+  seed?: number;
+  followingCount?: number;
+  following?: PublicPerson[];
+  people?: PublicPerson[];
+  places?: Place[];
+  tags?: string[];
+};
+export type PublicProfile = {
+  account: { id: string; displayName: string; kind: string };
+  followerCount: number;
+  followingCount: number;
+  followedByViewer: boolean;
+  collections: { id: string; name: string; publishedCount: number; coverUrl?: string }[];
+  posts: Post[];
+};
+export type PublicCollection = { collection: { id: string; name: string; owner: { id: string; displayName: string } }; items: Post[]; nextCursor?: string | null };
 export type Notification = { id: string; kind: string; title: string; body: string; postId?: string | null; createdAt: string; readAt?: string | null };
 export type Thread = {
   id: string;

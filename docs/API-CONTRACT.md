@@ -135,6 +135,48 @@ posts are visible only to their owner. Private narration and private context
 never enter a public or other-user projection. Public narration includes its
 faithful transcript independently of the longer article.
 
+GET /posts without mode stays chronological and limited to Hair, so existing
+clients are unchanged. mode=discover|following|surprise uses a separate ranking
+cursor and a default page of 12. discover puts posts from followed accounts
+ahead of the rest, then latest. following is chronological posts by accounts
+the viewer follows. surprise orders a stable draw from seed. A style other than
+empty or "All styles" returns an empty page: posts are not classified by style,
+so interest weight, saved-style weight and kind mixing are not invented.
+domainId may name a known content field or all. Publishing a non-Hair domain
+stays closed. Blocked pairs are excluded. A guest Following feed is empty.
+
+Public projections add likeCount, commentCount, liked, saved, authorFollowed
+and, when one exists, latestComment {id,accountId,displayName,body}. liked and
+saved describe the viewer. Guests receive false. There is no public save count
+and no invented handle or portrait.
+
+POST and DELETE /posts/:id/like return {liked,likeCount}. POST and DELETE
+/posts/:id/save return {saved}. Both are idempotent for a published post.
+GET /saved lists the caller's own saves. Saves are private to that account.
+
+POST and DELETE /accounts/:id/follow return {following,followerCount}. A Free
+account can receive a new incoming follow only after it follows 20 eligible
+accounts. Existing follows stay until an unfollow or a block. Unfollow and
+block remain available. A block that drops a Free account from exactly 20
+outgoing follows opens a 72 hour grace for a new incoming follow. Reaching 20
+outgoing follows clears that grace. Self-follow is rejected. A block in either
+direction makes the follow unavailable. Unblock does not restore removed follows.
+
+GET /accounts/:id/profile returns the public account, follow counts, whether
+the viewer follows them, collections that contain a published post, and recent
+published posts. An account with no published posts is not found unless the
+viewer is that account. GET /collections remains the owner-only list.
+GET /collections/:id returns one collection and its published posts.
+GET /collections/public lists collections that have a published post.
+Drafts, review-pending posts, private library material, source transcripts and
+supporting context stay out of these projections.
+
+GET /search?q=&area=&style= searches captions, public articles and public
+narration transcripts, plus display names of accounts that have a published
+post. It does not search private context or private transcripts.
+GET /people lists those accounts. A style filter reports styleAvailable:false
+and returns no posts.
+
 An articleOrigin of human_reviewed must not be labelled AI generated. The
 ai_assisted value is reserved for a qualified future pipeline.
 
