@@ -1,5 +1,9 @@
 # Launch status — 10 December 2026
 
+The current source repair and its validation are recorded in
+[V10-SOCIAL-REPAIR-2026-12-10.md](V10-SOCIAL-REPAIR-2026-12-10.md).
+That local evidence does not change the operator-accepted staging state below.
+
 ## Decision
 
 The owner clarified that frontend exclusion applied only to the preceding
@@ -22,10 +26,16 @@ flag and rollback snapshots are in the setup record.
 Database, account, authentication key, protected tunnel and private API route
 were kept; no host ports were added. Production is unchanged.
 
-CI run 48432276214 passed for the deployed web source; documentation-only bc8a3d7
-also passed CI run 48436051248. Both skipped publication. The separate staging
-build/deployment is operator-reported, while source/CI were independently checked.
-Completed local fixtures remain presentation history, not live upload evidence.
+CI run [48557403885](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48557403885)
+passed for the deployed web source bb777a8, including verify and both container
+jobs; publication was skipped. The separate staging build/deployment is
+operator-reported. Earlier 84c3393/bc8a3d7 CI results describe historical revisions.
+
+The new social/feed source `91adc5744d1db82a1a9d6e1e5376f2830460c002` is not
+deployed. [CI run 48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
+failed during the web build. Real-PostgreSQL migration/grant acceptance, API smoke
+and container jobs were not reached. Focused repairs are in progress; the next
+release requires a successful full pipeline for its exact repaired commit.
 
 B2 object operations passed. The first reviewed Hair post is published on
 protected staging. Its asset, place, review and recovery evidence is in the
@@ -91,7 +101,8 @@ PROTOTYPE-V8-INTEGRATION.md for its historical source audit and connected port m
 
 The v8 shell adaptation was committed at 890802bbf6e42adb9eb208d1a4b98c655c6846df
 and later superseded in source by the v10 mark/token slice at 06d3821. The
-10 December staging cutover now runs 84c3393 with those accumulated changes.
+earlier 84c3393 cutover is historical; those changes remain in the current
+bb777a8 editorial web image.
 The owner's latest prototype
 is now **Matlao-Next-PWA-v10.zip**, retained at references/prototypes/v10 with all
 294 source files unchanged. Its archive SHA256 is:
@@ -112,7 +123,8 @@ were silently created.
 
 ## Implemented integration candidate
 
-- Next.js connected server mode preserving the supplied visual design.
+- Next.js connected server mode adapting the supplied visual reference;
+  complete v10 screen and interaction parity remains unaccepted.
 - AccessLobby-only personal account signup/login callback, verified identity,
   encrypted provider capabilities, secure session cookie, CSRF and admission.
 - Current database-backed Free default, account ownership and identity-level
@@ -144,23 +156,22 @@ implemented functions is not evidence of successful deployment.
 2. Actual new-person signup, verification initiation/completion/resend, denial,
    provider revocation and independent-user isolation. Provider/all-app logout is
    distinct from the accepted ordinary local Sign out.
-3. Safe handling of the observed short session during unfinished creator work;
-   preserve authorization and account boundaries through supported re-entry.
+3. Preserve observed same-account Studio/editorial recovery during short sessions;
+   qualify different-account isolation through supported re-entry.
 4. Protected credentials, intended staff assignment and a real support operator.
-5. Preserve the recorded deployed revision and rollback pair; prove encrypted
-   off-host populated recovery and disposable restore beyond copied backup files.
+5. Preserve the recorded encrypted off-host populated recovery and isolated
+   role/object/key drill; establish the corresponding production recovery and
+   next-release rollback rather than repeating the accepted staging drill.
 
 ## Additional gates before opening publishing
 
-- Qualify the already provisioned private staging B2 bucket/key and exact-origin
-  CORS through actual upload/completion/worker/rendition and ownership checks.
-  Provision separate production storage when the production environment is ready.
-- Reviewed fine-locality catalogue; requests can be reviewed, but an empty place
-  table is not launch-ready publishing.
-- One real post from a user's device through validated media and human review
-  to a stable public URL readable on another device.
-- Accurate public audio transcript, source-grounded article of at least 300 useful
-  words, private source controls, moderation and publication notifications.
+- Preserve the four accepted staging uploads, worker renditions and playback;
+  complete foreign-owner checks and qualify separate production storage.
+- Preserve approved Osu and the reviewed place-request path. Qualify catalogue
+  coverage for the intended release audience without reapproving the same locality.
+- Preserve the published Hair post, accurate public transcript, 381-word grounded
+  article and notification; verify visibility and private-source exclusion from
+  another person's session/device.
 - Ownership/plan/geography/contact checks demonstrated with separate identities.
 - A participant enquiry and reply demonstrated through the connected frontend.
 - Production moderation, abuse/rate controls, privacy/terms/support information
@@ -199,10 +210,11 @@ that actually passed acceptance.
 
 ## Current operational limits
 
-The reported deployed API still ends credentials after about five minutes. Source
-now implements work-preserving in-context sign-in and same-asset upload recovery;
-see [SESSION-UPLOAD-RECOVERY.md](SESSION-UPLOAD-RECOVERY.md). These need the matching
-staging API/worker/web release and live acceptance. Optional online renewal is
+The reported deployed API still ends credentials after about five minutes. The
+deployed 6e29986 repair implements in-context sign-in and same-asset upload recovery;
+same-account Studio and editorial recovery and completed narration were observed.
+See [SESSION-UPLOAD-RECOVERY.md](SESSION-UPLOAD-RECOVERY.md). Different-account
+recovery remains unaccepted. Optional online renewal is
 implemented but defaults off pending public-client rotation/replay qualification.
 It keeps current token/receipt checks and the original maximum one-hour deadline;
 it does not promise an hour of authority. Coordinated key rotation remains future
@@ -213,8 +225,8 @@ approved six-tier storage matrix. Failed/abandoned reservations remain charged
 until verified cleanup; this avoids silently accumulating uncharged objects.
 
 Media dependency waits are bounded. Worker outcomes are fenced by a current
-lease. Database backups and B2 protection need both configuration and a measured
-restore. The application must remain useful if development pauses, with a named
+lease. Preserve the measured staging role/object/key recovery and qualify the
+equivalent production path. The application must remain useful if development pauses, with a named
 operator and accepted immutable release rather than a dependency on unfinished
 peer services.
 

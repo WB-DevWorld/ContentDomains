@@ -1,11 +1,43 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
-import type { Post } from "./contracts";
+import { useEffect, useId, useRef, useState } from "react";
+import type { Post, Session } from "./contracts";
 import { api, errorText } from "./api";
 import { postPhotoPath } from "./media-selection";
 import { postPath, signInPath } from "./mode";
 import { useSession } from "./session";
+import { isCurrentSocialScope, socialEventDetail, viewerScope } from "./social-scope";
+
+type SocialAttempt = { scope: string; resourceKey: string; session: Session; controller: AbortController };
+
+function useSocialAction(resourceKey: string) {
+  const context = useSession();
+  const session = context.status === "authenticated" ? context.session : null;
+  const scope = viewerScope(session);
+  const current = useRef({ session, resourceKey });
+  current.current = { session, resourceKey };
+  const pending = useRef<SocialAttempt | null>(null);
+  useEffect(() => () => {
+    pending.current?.controller.abort();
+    pending.current = null;
+  }, [scope, resourceKey]);
+  function begin(): SocialAttempt | null {
+    if (!session || pending.current || !isCurrentSocialScope(scope, session)) return null;
+    const attempt = { scope, resourceKey, session, controller: new AbortController() };
+    pending.current = attempt;
+    return attempt;
+  }
+  function accepts(attempt: SocialAttempt) {
+    return pending.current === attempt && !attempt.controller.signal.aborted &&
+      current.current.resourceKey === attempt.resourceKey && isCurrentSocialScope(attempt.scope, current.current.session);
+  }
+  function finish(attempt: SocialAttempt) {
+    const accepted = accepts(attempt);
+    if (pending.current === attempt) pending.current = null;
+    return accepted;
+  }
+  return { session, scope, begin, accepts, finish };
+}
 
 type GlyphName = "like" | "comments" | "share" | "bookmark" | "check" | "plus";
 const glyphs: Record<GlyphName, string> = {
@@ -27,32 +59,38 @@ export function signInHere() {
 }
 
 export function FollowControl({ accountId, name, following }: { accountId: string; name: string; following: boolean }) {
-  const { session } = useSession();
+  const action = useSocialAction(accountId);
+  const { session, scope } = action;
   const [state, setState] = useState(following);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
-  useEffect(() => { setState(following); setIssue(""); }, [following, accountId, session?.account.id]);
+  useEffect(() => { setState(following); setIssue(""); }, [following, accountId, scope]);
+  useEffect(() => { setBusy(false); }, [accountId, scope]);
   useEffect(() => {
     function sync(event: Event) {
-      const detail = (event as CustomEvent<{ accountId?: string; following?: boolean }>).detail;
-      if (detail?.accountId === accountId) setState(Boolean(detail.following));
+      const detail = socialEventDetail(event, session);
+      if (detail?.accountId === accountId && typeof detail.following === "boolean") setState(detail.following);
     }
     window.addEventListener("matlao:follow", sync);
     return () => window.removeEventListener("matlao:follow", sync);
-  }, [accountId]);
+  }, [accountId, scope, session]);
   if (session?.account.id === accountId) return <Link className="ma-follow" href="/me/">Your profile</Link>;
   async function toggle() {
     if (!session) { signInHere(); return; }
+    const attempt = action.begin();
+    if (!attempt) return;
     const next = !state;
     setState(next); setBusy(true); setIssue("");
     try {
-      const result = await api<{ following: boolean }>("/api/accounts/" + encodeURIComponent(accountId) + "/follow", { method: next ? "POST" : "DELETE", csrfToken: session.csrfToken });
+      const result = await api<{ following: boolean; followerCount: number }>("/api/accounts/" + encodeURIComponent(accountId) + "/follow", { method: next ? "POST" : "DELETE", csrfToken: attempt.session.csrfToken, signal: attempt.controller.signal });
+      if (!action.accepts(attempt)) return;
       setState(result.following);
-      window.dispatchEvent(new CustomEvent("matlao:follow", { detail: { accountId, following: result.following } }));
+      window.dispatchEvent(new CustomEvent("matlao:follow", { detail: { scope: attempt.scope, accountId, following: result.following, followerCount: result.followerCount } }));
     } catch (error) {
+      if (!action.accepts(attempt)) return;
       setState(!next);
       setIssue(errorText(error));
-    } finally { setBusy(false); }
+    } finally { if (action.finish(attempt)) setBusy(false); }
   }
   return <span className="ma-follow-wrap">
     <button type="button" className="ma-follow" aria-pressed={state} aria-label={(state ? "Unfollow " : "Follow ") + name} disabled={busy} onClick={() => void toggle()}>
@@ -63,7 +101,8 @@ export function FollowControl({ accountId, name, following }: { accountId: strin
 }
 
 export function PostActions({ post, photoIndex = 0 }: { post: Post; photoIndex?: number }) {
-  const { session } = useSession();
+  const action = useSocialAction(post.id);
+  const { session, scope } = action;
   const likeCountId = useId();
   const [liked, setLiked] = useState(Boolean(post.liked));
   const [likeCount, setLikeCount] = useState(post.likeCount ?? 0);
@@ -78,10 +117,28 @@ export function PostActions({ post, photoIndex = 0 }: { post: Post; photoIndex?:
     setSaved(Boolean(post.saved));
     setStatus("");
     setManualUrl("");
-  }, [post.id, post.liked, post.likeCount, post.saved, session?.account.id]);
+  }, [post.id, post.liked, post.likeCount, post.saved, scope]);
+  useEffect(() => { setBusy(""); }, [post.id, scope]);
+  useEffect(() => {
+    function sync(event: Event) {
+      const detail = socialEventDetail(event, session);
+      if (detail?.postId !== post.id) return;
+      if (typeof detail.saved === "boolean") setSaved(detail.saved);
+      if (typeof detail.liked === "boolean") setLiked(detail.liked);
+      if (typeof detail.likeCount === "number" && Number.isFinite(detail.likeCount)) setLikeCount(Math.max(0, detail.likeCount));
+    }
+    window.addEventListener("matlao:save", sync);
+    window.addEventListener("matlao:like", sync);
+    return () => {
+      window.removeEventListener("matlao:save", sync);
+      window.removeEventListener("matlao:like", sync);
+    };
+  }, [post.id, scope, session]);
   async function mutate(kind: "like" | "save", next: boolean) {
     if (!session) { signInHere(); return; }
     if (busy) return;
+    const attempt = action.begin();
+    if (!attempt) return;
     const previousLiked = liked;
     const previousCount = likeCount;
     const previousSaved = saved;
@@ -90,18 +147,22 @@ export function PostActions({ post, photoIndex = 0 }: { post: Post; photoIndex?:
     setBusy(kind); setStatus("");
     try {
       if (kind === "like") {
-        const result = await api<{ liked: boolean; likeCount: number }>("/api/posts/" + encodeURIComponent(post.id) + "/like", { method: next ? "POST" : "DELETE", csrfToken: session.csrfToken });
+        const result = await api<{ liked: boolean; likeCount: number }>("/api/posts/" + encodeURIComponent(post.id) + "/like", { method: next ? "POST" : "DELETE", csrfToken: attempt.session.csrfToken, signal: attempt.controller.signal });
+        if (!action.accepts(attempt)) return;
         setLiked(result.liked); setLikeCount(result.likeCount);
+        window.dispatchEvent(new CustomEvent("matlao:like", { detail: { scope: attempt.scope, postId: post.id, liked: result.liked, likeCount: result.likeCount } }));
       } else {
-        const result = await api<{ saved: boolean }>("/api/posts/" + encodeURIComponent(post.id) + "/save", { method: next ? "POST" : "DELETE", csrfToken: session.csrfToken });
+        const result = await api<{ saved: boolean }>("/api/posts/" + encodeURIComponent(post.id) + "/save", { method: next ? "POST" : "DELETE", csrfToken: attempt.session.csrfToken, signal: attempt.controller.signal });
+        if (!action.accepts(attempt)) return;
         setSaved(result.saved);
-        window.dispatchEvent(new CustomEvent("matlao:save", { detail: { postId: post.id, saved: result.saved } }));
+        window.dispatchEvent(new CustomEvent("matlao:save", { detail: { scope: attempt.scope, postId: post.id, saved: result.saved } }));
       }
     } catch (error) {
+      if (!action.accepts(attempt)) return;
       if (kind === "like") { setLiked(previousLiked); setLikeCount(previousCount); }
       else setSaved(previousSaved);
       setStatus(errorText(error));
-    } finally { setBusy(""); }
+    } finally { if (action.finish(attempt)) setBusy(""); }
   }
   async function share() {
     const url = new URL(postPhotoPath(post.id, photoIndex), location.origin).href;
@@ -115,14 +176,14 @@ export function PostActions({ post, photoIndex = 0 }: { post: Post; photoIndex?:
   }
   return <div className="ma-social-block">
     <div className="ma-social-actions" role="group" aria-label={"Actions for " + title}>
-      <button type="button" className={"ma-social-icon ma-like" + (liked ? " ma-is-liked" : "")} aria-pressed={liked} aria-describedby={likeCountId} aria-label={(liked ? "Unlike " : "Like ") + title} disabled={busy === "like"} onClick={() => void mutate("like", !liked)}>
+      <button type="button" className={"ma-social-icon ma-like" + (liked ? " ma-is-liked" : "")} aria-pressed={liked} aria-describedby={likeCountId} aria-label={(liked ? "Unlike " : "Like ") + title} disabled={Boolean(busy)} onClick={() => void mutate("like", !liked)}>
         <Glyph name="like" filled={liked} /><span id={likeCountId}>{likeCount}<span className="ma-social-sr"> likes</span></span>
       </button>
       <Link className="ma-social-icon ma-comments" href={postPath(post.id) + "#comments"} aria-label={"Open comments on " + title + ", " + (post.commentCount ?? 0) + " comments"}>
         <Glyph name="comments" /><span>{post.commentCount ?? 0}</span>
       </Link>
       <button type="button" className="ma-social-icon ma-share" aria-label={"Share " + title} title="Share" onClick={() => void share()}><Glyph name="share" /></button>
-      <button type="button" className={"ma-social-icon ma-social-bookmark" + (saved ? " ma-is-kept" : "")} aria-pressed={saved} aria-label={(saved ? "Unsave " : "Save ") + title} title={saved ? "Remove from saved" : "Save"} disabled={busy === "save"} onClick={() => void mutate("save", !saved)}>
+      <button type="button" className={"ma-social-icon ma-social-bookmark" + (saved ? " ma-is-kept" : "")} aria-pressed={saved} aria-label={(saved ? "Unsave " : "Save ") + title} title={saved ? "Remove from saved" : "Save"} disabled={Boolean(busy)} onClick={() => void mutate("save", !saved)}>
         <Glyph name="bookmark" filled={saved} />
       </button>
     </div>

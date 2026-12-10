@@ -6,24 +6,34 @@ On 9 December 2026 the owner supplied Matlao-Next-PWA-v10.zip and identified v10
 as the latest version. **Use v10 as the current prototype and interaction
 reference.** Retain v7/v8 as history; an intermediate v9 import is unnecessary.
 
+The owner's later clarification is explicit: match v10's intended UI and UX and
+build the backend capabilities they require. Do not limit fidelity to the current
+API, remove reference interactions to avoid backend work, or declare an
+approximation complete. Production identity, permissions and durable records
+must support that experience. See [the social repair record](V10-SOCIAL-REPAIR-2026-12-10.md)
+for the latest bounded fixes and remaining acceptance.
+
 The owner clarified that excluding frontend work applied to the earlier
 infrastructure prompt, not to all subsequent work. Bounded connected frontend
 integration can now proceed. Reference adoption itself does not implement the
 interface, replace apps/web, refresh preview mode or deploy a release. Identifying
 a prototype as latest also does not approve every illustrated commercial rule.
 
-The latest supplied Cursor report records an Access-protected staging Tunnel,
-direct-origin denial and successful B2 object probes. The member callback reached
-Matlao and refused unverified identities. The intended member later completed
-verification and a successful sign-in at 23:51 UTC: one personal Free account,
-owner membership and one active session, according to Cursor. An earlier refused
-attempt belonged to a different unverified identity. These are supplied results,
-not browser/provider checks repeated here. The 10 December follow-up reports
-repeat account reuse/local logout, API restart survival and the 84c3393 web
-deployment. Real upload and publication remain untested. Follow
-[STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md) and the
-[setup record](STAGING-SETUP-RECORD-2026-12-09.md) for current operational evidence.
-Do not restart completed provisioning or make a frontend port a dependency of login.
+The current operator-reported staging release is editorial web source bb777a8
+(CI 48557403885 passed) with API/worker source 6e29986, seven applied migrations
+and online renewal off. The protected tunnel, verified member, real uploads,
+approved Osu locality, first human-reviewed Hair publication and encrypted isolated
+role/object/key recovery are accepted as recorded. Independent-person privacy,
+enquiry/report and self-service signup checks remain open. Follow the
+[setup record](STAGING-SETUP-RECORD-2026-12-09.md) for exact digests and observations;
+these provider/browser checks were not repeated for this documentation update.
+
+The new 91adc57 social/feed source is not deployed. CI run
+[48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
+failed during the web build; subsequent real-PostgreSQL migration/grant checks,
+API smoke and container jobs did not run. Focused repair and full exact-commit
+validation are required before a new release. Do not restart completed provisioning
+or treat reference adoption as deployment or complete v10 acceptance.
 
 ## Source identity and independent validation
 
@@ -69,23 +79,22 @@ V10 tokens include paper #FBFAF7, panel #F6F4EF, ink #2A2026 and plum #65324F.
 This is an actual source restoration, not a new raspberry recolour.
 
 The connected shell restored the shared v7 mark and v10 warm tokens at
-06d3821e7ef9e94c670483bba24d3207f937f6b2. The stylesheet filename v8-shell.css
-remains, but its relevant controls use the warm tokens. Sign in, Profile and Create
-retain real routes. CI run 48382404831 passed on descendant 538dedc; Cursor reported
-responsive browser checks. This slice is now included in the reported 84c3393
-staging web release.
+06d3821e7ef9e94c670483bba24d3207f937f6b2. That historical slice used v8-shell.css
+with warm tokens; the new undeployed masthead uses v10-shell.css. Sign in, Profile
+and Create retain real routes. CI run 48382404831 passed on descendant 538dedc; Cursor reported
+responsive browser checks. This slice was included in the historical 84c3393
+release and remains in the current bb777a8 editorial web image.
 The media navigation slice is committed at 3dff8641a62d9d7aca40483ed0fcf151449a677d
 with successful exact-commit CI run 48424822399 and operator-reported local browser
 checks. Social presentation is committed at a23c5ae1adccd20d19ab053ac176f56c0e1c5179;
 exact-commit CI run 48428997653 passed. Studio approval copy is committed at
 84c3393c8bcb7bd5f7a388a5af726a301977569a, with exact-commit CI run 48432276214 passing.
-Cursor reports focused local browser checks of these changes and a subsequent
-staging web release at manifest sha256:1a02218f803b688b47acecd1ac74bac544e1bc092b9cacbcdf6c07641d1d8e0c.
-Fresh login reached Create with the approval sentence and Library with its upload
-panel. These slices are deployed; proceed to real creation/library acceptance
-while preserving the connected media controls.
+Cursor reported focused local browser checks and the earlier 84c3393 deployment.
+Those source/CI results are historical, retained within the later bb777a8 web
+release. Real library upload, processing, playback and reviewed publication have
+now been observed. Preserve them while qualifying new source and separate users.
 
-### Social behavior reflected in the source
+### Social behavior in the retained v10 prototype
 
 Feed.tsx gives space to publisher identity, media, voice, social actions and shorter
 captions. Desktop conversation previews lead back to posts. Portrait shortcuts
@@ -116,7 +125,8 @@ The connected application uses SessionProvider, AccessLobby sessions and local
 server authorization. The prototype uses a browser account chooser and simulated
 personal/organization contexts. Do not import that authority model.
 
-Connected routes include /, /studio/, /library/, /activity/, /me/, /post/?id=,
+The current source adds connected routes beyond the recorded staging release.
+The source routes include /, /studio/, /library/, /activity/, /me/, /post/?id=,
 /explore/, /saved/, /community/, /collections/, /collection/?id=, /profile/?id=,
 /domains/ and /shop/. The mode.ts helpers build post, profile and collection
 links. Catalogue /look/... and /maker/... routes stay unavailable. Connected
@@ -182,48 +192,45 @@ metadata before promising Data Saver savings; never manufacture private object p
 
 ### 5. Connect social and commercial surfaces honestly
 
-The People list, conversations, reactions, saved posts and example follow graph use
-local prototype projections. The sidebar selects particular sample posts. Implement
+The retained prototype People list, conversations, reactions, saved posts and
+example follow graph use local projections. The sidebar selects particular sample posts. Implement
 server-backed filtering, counts, visibility and pagination before presenting these
 as genuine community activity. Preserve hidden/blocked/deleted content handling.
 
 Existing connected discussions, reports, offerings and participant enquiries should
 retain their permissions and durable records when restyled. Prices, durations,
 availability, paid placements and sample checkout must not fill missing backend
-fields. Organization publishing, following, full discovery, official shop, subscriptions
-and automated enrichment remain separate acceptance slices.
+fields. Following, likes, private saves and discovery now have source contracts,
+but failed CI and absent deployment mean those slices remain unaccepted. Organization
+publishing, official shop, subscriptions and automated enrichment remain separate work.
 
 ## Bounded implementation sequence
 
 | Order | Connected change | Acceptance |
 | --- | --- | --- |
-| 1, deployed | Restore v7 mark and v10 tokens; adapt shell/styles | Included in reported 84c3393 staging release; real routes preserved |
-| 2, deployed | Shared media-array renderer and public narration | Included in 84c3393 staging release; live media/ownership acceptance pending |
-| 3, deployed | Social feed/detail composition and truthful failed-media copy | Included in 84c3393 staging release; real published-post acceptance pending |
-| 4, deployed | Studio submission explicitly requires human editorial approval | 84c3393; exact-commit CI passed; approval sentence seen on staging after cutover |
-| Acceptance next | Real library upload/reuse, approved locality, submission and review | Preserve the deployed release; test ready media, publication and focused short-session recovery |
-| 5, in source, not staging-accepted | Public profiles and collections, feed modes, follows, likes and private saves | Real counts and block rules in API tests. Portrait, handle, style taxonomy, waveform and full profile/detail layout remain unfinished. Do not mark the screens v10-complete |
-| 6, in source, not staging-accepted | Explore, Saved, Community and the v10 masthead | Linked to server state. Featured members, the twelve-post shop rail and sample checkout stay off. Visual parity and a second-person staging journey are still open |
+| 1, deployed | Restore v7 mark and v10 tokens; adapt shell/styles | Retained in current bb777a8 editorial web; real routes preserved |
+| 2, deployed | Shared media-array renderer and public narration | Image/audio processing and playback observed; different-user media denial remains open |
+| 3, deployed | Social feed/detail composition and truthful failed-media copy | Existing published Hair post observed; independent-viewer privacy remains open |
+| 4, deployed | Studio submission and human editorial review | One Hair post published with transcript, 381-word article and notification; same-account expiry recovery observed |
+| Acceptance next | Independent-person visibility, privacy, enquiry/report and signup | Use the existing publication and specifically approved additional identities |
+| 5, in source, build repair pending | Public profiles/collections, feed modes, follows, likes and private saves | 91adc57 failed CI; real-PG and container gates not reached. Portrait, handle, style taxonomy, waveform and full profile/detail layout remain unfinished |
+| 6, in source, build repair pending | Explore, Saved, Community and the v10 masthead | Not deployed. Featured members, the twelve-post shop rail and sample checkout stay off. Visual parity and second-person acceptance remain open |
 | 7 | Additional organization/commercial capabilities | Server entitlement, consent, money and operational acceptance for each enabled behavior |
 
-The Studio footer now says “Your post becomes public after our team reviews and
-approves it.” This matches the worker's needs_review transition. The copy task and
-focused local check are complete; preserve the existing uploader/retry and composer
-controls and exercise the real journey on the deployed staging release. Completed uploads, created
-collections and submitted posts persist, but unsent form values and upload
-reservations are held in component memory and do not survive a full reload.
-Do not claim draft autosave, persistent resumable upload or cross-reload submission
-idempotency. Existing tests cover processing/review/publication semantics; the next
-acceptance requires actual uploaded media and publication, not another copy check.
+The Studio footer says “Your post becomes public after our team reviews and
+approves it.” This matches the worker's needs_review transition and the accepted
+publication. Completed uploads, collections and submitted posts persist. Unsent
+Studio and editorial work survived same-account session recovery in the original
+tab; full reload still loses unsent form/File state. Different-account recovery
+has not been accepted. Do not imply draft autosave, persistent resumable upload,
+cross-reload submission idempotency or enabled online renewal.
 
-One integration owner manages shared contracts/migrations. Use complete bounded
-changes with meaningful ownership, privacy, navigation and recovery checks. Keep
-infrastructure acceptance moving independently. First login, repeat account reuse,
-local logout/re-entry, API restart and the web release are operator-reported passed.
-Browser upload, publication and independent-user checks remain outstanding. Include
-one recovery check near the observed five-minute expiry: the current 401 handler
-can unmount the in-memory Studio form. Do not imply autosave or seamless renewal.
-Tunnel/B2 smoke checks do not substitute for these journeys.
+One integration owner manages shared contracts/migrations. Preserve completed
+login, library, publication and encrypted recovery evidence. The next social
+release requires the repaired commit's full CI, migration 0008 and runtime grants,
+a compatible API/worker/web pair, focused browser checks and independent-person
+acceptance. Keep source implementation, image deployment and accepted outcomes
+separate; prototype test counts do not establish them.
 
 Recheck low-memory phones, weak connections, microphone denial, focus, reduced
 motion, text enlargement and interrupted uploads against the integrated app. The

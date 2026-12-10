@@ -343,6 +343,29 @@ test('likes are idempotent and real, and saves stay private to the account that 
   assert.equal((await content.listSaved(outsider, {})).items.some((item: { id: string }) => item.id === post.id), false);
 });
 
+test('an account can remove only its own save after publication is removed or its creator blocks it', async () => {
+  const removed = await publishedPost();
+  for (const account of [viewer, outsider]) await engagement.setSave(account, removed.post.id, true);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [removed.post.id]);
+  assert.deepEqual(await engagement.setSave(viewer, removed.post.id, false), { saved: false });
+  assert.deepEqual(await engagement.setSave(viewer, removed.post.id, false), { saved: false });
+  assert.deepEqual((await sql.query('SELECT account_id FROM post_saves WHERE post_id=$1', [removed.post.id])).rows,
+    [{ account_id: outsider.accountId }]);
+  await assert.rejects(engagement.setSave(viewer, removed.post.id, true), /Post not found/);
+
+  const blocked = await publishedPost();
+  for (const account of [viewer, outsider]) await engagement.setSave(account, blocked.post.id, true);
+  await engagement.block(creator, viewer.accountId);
+  try {
+    assert.deepEqual(await engagement.setSave(viewer, blocked.post.id, false), { saved: false });
+    assert.deepEqual(await engagement.setSave(viewer, blocked.post.id, false), { saved: false });
+    assert.deepEqual((await sql.query('SELECT account_id FROM post_saves WHERE post_id=$1', [blocked.post.id])).rows,
+      [{ account_id: outsider.accountId }]);
+    await assert.rejects(engagement.setSave(viewer, blocked.post.id, true), /unavailable/);
+    assert.deepEqual(await engagement.setSave(viewer, randomUUID(), false), { saved: false });
+  } finally { await engagement.block(creator, viewer.accountId, true); }
+});
+
 test('For you ranks followed accounts ahead, Following is chronological, and Surprise me keeps one seed', async () => {
   const followed = await publishedPost(creator, { caption: 'Followed look #locs' });
   const other = await publishedPost(provider, { caption: 'Newer look' });
@@ -388,6 +411,28 @@ test('public profiles and collections expose published work only', async () => {
   assert.equal(profile.collections.some((collection: { id: string }) => collection.id === hidden.collection.id), false);
   assert.equal(profile.collections.some((collection: { id: string }) => collection.id === visible.input.collectionId), true);
   await assert.rejects(content.publicProfile(outsider.accountId), /not found/);
+});
+
+test('a cursor cannot reveal an unpublished collection, while an exhausted public page remains readable', async () => {
+  const { collection } = await content.createCollection(creator, { name: 'Private collection cursor regression' });
+  const cursor = Buffer.from(JSON.stringify({ createdAt: '2000-01-01T00:00:00.000Z', id: randomUUID() })).toString('base64url');
+  for (const reader of [undefined, viewer.accountId]) {
+    await assert.rejects(content.publicCollection(collection.id, {}, reader), /Collection not found/);
+    await assert.rejects(content.publicCollection(collection.id, { cursor }, reader), /Collection not found/);
+  }
+  const owner = await content.publicCollection(collection.id, { cursor }, creator.accountId);
+  assert.equal(owner.collection.name, collection.name);
+  assert.deepEqual(owner.items, []);
+
+  const { post } = await publishedPost(creator, { collectionId: collection.id });
+  const exhausted = await content.publicCollection(collection.id, { cursor }, viewer.accountId);
+  assert.equal(exhausted.collection.id, collection.id);
+  assert.deepEqual(exhausted.items, []);
+  assert.equal(exhausted.nextCursor, null);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.id]);
+  for (const reader of [undefined, viewer.accountId]) {
+    await assert.rejects(content.publicCollection(collection.id, { cursor }, reader), /Collection not found/);
+  }
 });
 
 test('reusing one video ten times consumes ten lower-tier publication reservations and retry does not consume eleven', async () => {

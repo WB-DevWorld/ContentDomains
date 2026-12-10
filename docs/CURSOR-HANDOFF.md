@@ -1,5 +1,11 @@
 # Cursor: continue Matlao from protected staging and the v10 reference
 
+Read [the social repair record](V10-SOCIAL-REPAIR-2026-12-10.md) before continuing
+from `91adc57`. It records the build/privacy/state repairs, actual local
+browser/API evidence and the remaining full-CI and live-acceptance boundary.
+V10 defines the intended UI and UX; build missing backend support instead of
+reducing the reference to fit today's API.
+
 ## Immediate priority: independent-person acceptance
 
 The first reviewed Hair post is published on protected staging. Its IDs, the
@@ -14,6 +20,12 @@ identity for different-person recovery isolation, foreign media denial, private
 review denial, ordinary public visibility, and one allowed enquiry or report.
 Self-service registration and email verification remain separate. Production
 `49.13.152.39` stays unqualified.
+
+The new social/feed source at `91adc5744d1db82a1a9d6e1e5376f2830460c002`
+is not deployed. [CI run 48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
+failed during the web build; the subsequent real-PostgreSQL migration/grant checks,
+API smoke and container jobs did not run. Focused repairs are in progress. Require
+a successful full pipeline for the repaired commit before selecting release images.
 
 ## Current scope and authority
 
@@ -55,23 +67,20 @@ See [WINDOWS-SSH.md](WINDOWS-SSH.md) for the matching Windows agent and host ali
 
 | Component | Current reported immutable reference |
 | --- | --- |
-| Web, source 84c3393 | 127.0.0.1:5000/matlao-web@sha256:1a02218f803b688b47acecd1ac74bac544e1bc092b9cacbcdf6c07641d1d8e0c |
-| API/worker, source bddf1a9 | 127.0.0.1:5000/matlao-api@sha256:e647224beb1df0404566a31ef53465ac6a93e3e5dd0dbb7765bea29228021032 |
+| Web, source bb777a8742c6b04f195d62a2d09a4a3dc5aa7022 | 127.0.0.1:5000/matlao-web@sha256:c71da0e1621c32dae40071efe01a25d28ba9e4cd526d737555e48f7ac9641194 |
+| API/worker, source 6e29986e2af70cf79e9477b2a13022bb09617c90 | 127.0.0.1:5000/matlao-api@sha256:f3a351262f4538678e8216edd091b0e7e6ec1cba0bc825a4cad0dd4e1f21267b |
 
 Preserve matlao_postgres_data, private matlao-api routing, current authentication
 encryption key, restricted DB roles and the working tunnel/gate configuration.
 Keep PostgreSQL/API without public host ports. Headless shops and AccessLobby are
 neighboring applications; preserve their routes and behavior.
 
-The connected v10 shell is implemented at 06d3821, media at 3dff8641, social
-presentation at a23c5ae1, and truthful Studio review copy at
-84c3393c8bcb7bd5f7a388a5af726a301977569a. Exact-commit CI run 48432276214 passed
-verify and both containers, with publish skipped. Cursor reports focused local
-connected-browser checks of each slice. These accumulated changes are now deployed
-to protected staging, according to the 10 December operator report. Create shows
-the human-approval sentence and Library opens signed in. The API/worker remain
-bddf1a9. The documentation-only bc8a3d7 also passed CI run 48436051248; it is not
-the web binary's source. Preserve this running release while qualifying publishing.
+The earlier shell (06d3821), media (3dff8641), social presentation (a23c5ae1)
+and Studio review copy (84c3393) are retained history within the later editorial
+web release. [CI run 48557403885](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48557403885)
+passed for exact web source bb777a8, including verify and both container jobs;
+publication was skipped. Its separate staging deployment is operator-reported.
+The seven applied migrations and false online-renewal flag remain unchanged.
 A reference import or CI run never changes a deployed image identity by itself.
 
 ## Completed infrastructure: continue from this evidence
@@ -96,14 +105,17 @@ reference-adoption change:
 - B2 runtime scope/no-expiry and object Put/Head/Copy/Get/Delete were accepted.
   Unsigned object access returned 401. The setup record now includes full capability
   readback, including writeBuckets. Prepare the narrower runtime key as a bounded
-  replacement; validate before switching/revoking the working key. Version cleanup
-  and browser upload/processing/ownership acceptance remain outstanding.
+  replacement; validate before switching/revoking the working key. Browser uploads,
+  processing and playback are accepted for the four recorded assets. Version cleanup
+  and independent-person ownership checks remain outstanding.
 - Windows readable notes were redacted. Keep future records nonsecret.
 - The 23:50 zero-account observation is historical. Repeat login and local logout/
   re-entry preserved the same personal Free owner account. API restart at 00:26 UTC
   on 10 December preserved signed-in Library access with the same DB/key/image.
-  One image is now reported ready and one narration remains pending; approved
-  places are still outstanding. Production was not changed.
+  The later repair recovered the narration. Four assets, the Braided Hair Ideas
+  collection, approved Osu locality and one human-reviewed Hair post are now
+  recorded. Encrypted off-host recovery was exercised in an isolated database.
+  Production was not changed.
   The unrelated shop.matlao.com 525 remains outside this repair.
 
 Do not recreate the Access application, tunnel, client or B2 bucket. Runtime key
@@ -111,7 +123,7 @@ replacement addresses the observed excess capabilities, not missing provisioning
 Do not ask to activate the approved Zero Trust plan again. Use the exact record
 for IDs, paths, prior values and evidence limits.
 
-## Track A: finish the first real publishing journey
+## Track A: preserve publication and complete independent-person acceptance
 
 First verified admission, repeated account reuse, ordinary local logout/re-entry,
 API restart survival and the bounded staging web release are now **PASS,
@@ -125,62 +137,30 @@ sessions; the expired first row remained historical. The ordinary Sign out actio
 was accepted as a protected mutation. Provider/all-app logout, independent-user
 isolation and general CSRF failure coverage are separate unaccepted checks.
 
-1. **Finish the existing real browser media.** After the recovery repair, start in
-   /library/ with the admitted Free owner. Preserve the ready image and resume the
-   existing narration reservation, whose decoded duration must be
-   60–300 seconds; each file must be nonempty and at most 64 MiB. The existing
-   pipeline is upload reservation -> signed browser PUT -> authenticated completion
-   -> process-media job -> ready rendition -> authorized playback. Require ready
-   status and successful image/audio playback, not only 100% transfer or completion.
-   Record asset IDs, decoded duration and job outcomes without signed URLs or media
-   contents. This does not need an approved locality, staff role or second identity.
-   Use the existing bucket/CORS; missing optional bucket-list capability is not a
-   reason to reprovision it. Inspect the actual failure before changing configuration.
+The first publishing and recovery journey is completed, operator-reported. The
+ready image/audio, approved Osu locality, collection, published post, faithful
+transcript, 381-word article and notification are recorded in the setup record.
+Same-account Studio and editorial text survived controlled session expiry.
+The encrypted 14:22 UTC snapshot was retrieved off-host and restored in a
+network-isolated drill that checked roles, media and authentication-key recovery.
+Do not repeat uploads, locality approval or publication to refresh that evidence.
 
-2. **One genuine locality and the intended reviewer, in parallel.** The member
-   can create its collection and request the actual fine locality from Studio's
-   Can't find your place? flow. Use the actual country and parent label. The empty
-   catalogue blocks post submission, not upload. Assign the intended reviewer
-   through scripts/grant-review-role.mjs using the local identity UUID from
-   /api/auth/me.user.id, the authorized moderator/admin role, and a real operator
-   reference in the protected migration environment. Do not use account.id or
-   assign staff status from the person's plan. In /review-queue/, approve the
-   requested town/village/suburb/neighbourhood/locality with real supporting
-   evidence and then select its approved result in Studio. One genuine locality
-   suffices; a global import is not a dependency.
-
-3. **Submission and publication.** Select the own image and separate audio, own
-   collection, Hair domain and approved fine locality. Keep Free narration public,
-   preserve private source context and confirm rights. Submit once, observe
-   processing then needs_review, and confirm it is not in the public feed before
-   approval. The reviewer checks the recording and context, supplies a faithful
-   transcript and >=300 useful grounded article words, and reviews the current
-   returned version. Do not invent details or hard-code a version. Confirm
-   published status, audit, owner notification and a stable public post URL.
-   A later independent viewer/privacy check still needs the second identity.
-
-4. **Recovery acceptance.** Use the implemented flow in
-   SESSION-UPLOAD-RECOVERY.md to verify a controlled expiry and same-owner return.
-   Keep real File/private form state in the original tab, check fresh CSRF and the
-   same submission UUID, and confirm a different identity/account stays locked.
-   Verify storage custody before retrying the same upload. Online refresh remains
-   disabled until its actual provider policy and live renewals are qualified.
-   No shared realm lifetime or verified-email requirement should be changed.
-
-5. **Independent participants and self-service signup.** When ready for isolation
-   and enquiries, use separate authorized identities and browser sessions. Check
-   foreign media/completion denial, private source exclusion, a permitted offering
-   enquiry/reply and audited report resolution. Obtain additional gate access only
-   for the specific approved browser user. Qualify new-person registration,
-   verification initiation/completion/resend and return to Matlao separately.
-   The existing assisted member does not establish self-service signup.
-
-6. **Recovery.** The populated dump at /opt/matlao/backups/20261210T1213Z/matlao-20261210T1213Z.dump
-   matches its off-host copy and was restored only into a disposable, network-isolated
-   database. That check does not prove encryption, restricted roles, object storage
-   or the authentication key. Never restore an earlier dump over the live account
-   and ready media. The current rollback snapshot is /opt/matlao/rollback/pre-repair-20261210T1152Z;
-   preserve the tunnel and do not reverse the additive migrations.
+1. **Independent participants.** Use the specifically approved second verified
+   identity in its own browser session. Check foreign library/completion denial,
+   private context and review exclusion, same-account versus different-account
+   recovery, and public access to the existing published post.
+2. **Enquiry and reporting.** Use a legitimate illustrated member offering for a
+   stored enquiry and reply, then verify that an unrelated identity cannot read
+   it. Exercise a report and its audited resolution. These outcomes are not
+   established by the one-account publishing journey.
+3. **Self-service signup.** Qualify new-person registration, email verification
+   initiation/completion/resend and return to Matlao separately. Preserve existing
+   AccessLobby policy and explicit tester access. The assisted member does not
+   establish self-service registration or provider/all-app logout.
+4. **Retain recovery evidence.** The current populated encrypted snapshot is
+   /opt/matlao/backups/20261210T1422ZZ. Earlier 00:11 and 12:13 dumps are historical;
+   never restore them over newer live data. Keep the DB volume, authentication key,
+   object version references and working tunnel intact. Online renewal stays false.
 
 ## Track B: retain the deployed v10 slices and fix observed gaps
 
@@ -189,8 +169,9 @@ CSRF, permissions, durable records, media custody, private routing and server mo
 V10's static export and browser-local actor/payment stores must remain reference code.
 Keep root dependencies/lockfile; v10 requires no dependency upgrade.
 
-The shell, media, social presentation and Studio review-copy slices are implemented
-and included in successful CI at 84c3393, now reported deployed on staging.
+The shell, media, social presentation and Studio review-copy slices are retained
+in the accepted bb777a8 editorial web image. The following local fixture checks
+are historical evidence for those earlier slices, not new deployment work.
 Cursor's earlier temporary read-only API at 127.0.0.1:4011
 supported the completed gallery check; it returned 401 for /api/auth/me and 405
 for mutations and has been stopped. Those checks covered visual ordering, neutral
@@ -198,8 +179,9 @@ Photo/Video labels, query fallback/history, keyboard controls, separate narratio
 and responsive targets. Do not repeat the completed exercise merely to refresh a report.
 
 The social follow-up puts public narration, reporting and the real conversation
-before the article and offering details. The connected feed now uses For you,
-Following and Surprise me. Latest is not an accepted name for For you. Known failed
+before the article and offering details. The undeployed 91adc57 source adds
+For you, Following and Surprise me. Those modes are not yet on the accepted
+staging release. Latest is not an accepted name for For you. Known failed
 media and ready assets without a usable source show “This file is unavailable.”;
 pending/processing assets show “This file is being prepared.” This resolves the
 earlier failed-item copy follow-up. It does not add handling for every possible
@@ -210,9 +192,9 @@ browser checks of social order/failure copy and the Studio approval sentence.
 The earlier Studio check used temporary read-only fixtures, now stopped. After
 the real web cutover, fresh login reached Create with the corrected sentence and
 Library with its upload panel/empty state. These are operator-reported staging
-checks; a later real image upload is now reported ready, while narration and
-submission remain incomplete. Preserve the completed
-slices and proceed through the real creation/library journey.
+checks; subsequent real image/audio uploads and reviewed publication are now
+accepted in the setup record. Preserve those completed journeys and qualify the
+new source separately.
 Browser-test changed behavior or a concrete remaining risk; fixtures stay outside
 production data.
 
@@ -230,13 +212,14 @@ production data.
    secondary. Preserve real comments, public transcripts and member offering indicators.
    The 10 December correction withdraws “as closely as the existing real API
    allows” and withdraws keeping Latest posts as a substitute for For you.
-   For you, Following and Surprise me are server modes. A screen is not
-   v10-complete while its layout or a reference control still differs.
+   For you, Following and Surprise me are server modes in the undeployed source.
+   A screen is not v10-complete while its layout or a reference control still differs.
 4. **Creation/library and review copy, retained:** 84c3393 implements “Your post
    becomes public after our team reviews and approves it.” Preserve that sentence,
    the existing uploader/retry, owned asset reuse, separate narration, collection,
    domain, fine locality, private context, rights and per-use privacy consent.
-   Proceed to live acceptance; the local copy check need not be repeated.
+   Preserve the completed one-account publication; independent-person acceptance
+   remains open.
    Completed uploads, created collections and submitted posts persist; unsent form
    values do not survive a full reload. Preserve that honest distinction and do not
    import a prototype autosave promise. Optional creator credit needs a real contract.
@@ -253,8 +236,9 @@ Verify changed behavior with meaningful contract/privacy tests and browser check
 at the affected widths, including empty/loading/error states and real account paths.
 Prototype tests alone cannot establish connected UI acceptance. Commit each bounded
 slice and report its exact CI result before packaging. The accumulated frontend
-release is already live. Further changes should address an observed gap from
-acceptance, preserve the current artifact/configuration rollback pair, and recheck
+release through bb777a8 is live; the new 91adc57 social release is not. Further
+changes should address an observed gap from acceptance, preserve the current
+artifact/configuration rollback pair, and recheck
 affected session/media paths. Never reset the database or recreate infrastructure.
 
 ## Record, rollback and completion
@@ -263,12 +247,20 @@ Keep STAGING-SETUP-RECORD-2026-12-09.md current with resource/configuration iden
 component revisions/digests, actual outcomes, evidence and protected snapshot paths.
 Keep passwords, keys, session tokens, raw recordings and signed URLs out of it.
 
-The current repair rollback snapshot is /opt/matlao/rollback/pre-repair-20261210T1152Z,
-paired with the previous API digest e647224b and web digest 1a02218f. The two
-additive migrations stay applied. The earlier pre-web snapshot
-/opt/matlao/rollback/pre-web-20261210T0011Z remains the prior web-only pair.
-The pre-tunnel Compose override is historical: restoring it alone can restore a
-public bypass. Never use compose down -v or restore an older dump over new records.
+The current editorial web rollback is
+/opt/matlao/rollback/pre-editorial-web-20261210T1352Z, with previous web digest
+e2ef8203 and the unchanged API/worker digest f3a35126. The pre-repair 11:52
+snapshot is historical for the earlier API/worker/web repair, not the current
+web-only cutover. See the setup record for complete image identities.
+
+Before a repaired social release, create a fresh snapshot for its matching API,
+worker and web images. Migration 0008 is additive and must be applied with
+ops/migrate-and-grant.mjs, which also grants runtime access. Prove the prior pinned
+release against an upgraded disposable database. Application rollback keeps 0008
+and new social records; do not reverse it or restore a stale database. Keep the
+existing seven migration checksums, authentication key, volume and tunnel intact.
+The pre-tunnel Compose override is historical and could restore a public bypass.
+Never use compose down -v.
 
 Report frontend reference retained, connected changes implemented, image deployed
 and user journeys accepted as separate states. Use PASS/FAIL/BLOCKED/NOT RUN for

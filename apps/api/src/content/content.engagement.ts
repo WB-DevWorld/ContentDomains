@@ -231,14 +231,19 @@ export class ContentEngagementService {
     const postId = uuidInput(idValue, 'Post');
     return this.db.transaction(async (client) => {
       await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      // Removing an account's own bookmark needs no access to its former target.
+      // Removal or a block must not trap a private save, and retries stay harmless.
+      if (!save) {
+        await client.query('DELETE FROM post_saves WHERE account_id=$1 AND post_id=$2', [account.accountId, postId]);
+        return { saved: false };
+      }
       const post = await client.query<{ account_id: string }>(
         "SELECT account_id FROM posts WHERE id=$1 AND status='published' FOR SHARE", [postId],
       );
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
-      if (save) await client.query('INSERT INTO post_saves(account_id, post_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [account.accountId, postId]);
-      else await client.query('DELETE FROM post_saves WHERE account_id=$1 AND post_id=$2', [account.accountId, postId]);
-      return { saved: save };
+      await client.query('INSERT INTO post_saves(account_id, post_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [account.accountId, postId]);
+      return { saved: true };
     });
   }
 

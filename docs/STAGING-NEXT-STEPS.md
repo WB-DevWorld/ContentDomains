@@ -4,8 +4,14 @@ Updated after the 10 December 2026 Hair publication. The setup record is the
 current operator evidence: editorial web source `bb777a8`, API and worker still
 `6e29986`, one published Hair post for Osu, and an encrypted disposable recovery
 drill. Online renewal remains off. The 23:50 zero-account count remains
-historical. Production is unchanged. The paragraphs below that say there is no
-collection, place or post describe the earlier repair, not the current database.
+historical. Production is unchanged. Earlier setup observations remain in the
+setup record and are not instructions to recreate resources or repeat publication.
+
+The new `91adc57` social/feed source is not deployed. CI run
+[48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
+failed in the web build, before real-PostgreSQL migration/grant acceptance and
+container jobs. Focused repairs are pending complete validation. Keep the accepted
+staging image pair until a repaired commit passes the full release pipeline.
 
 The earlier frontend exclusion applied only to that prompt. Bounded v10 connected
 frontend integration may proceed in parallel under
@@ -18,24 +24,23 @@ Read [the setup record](STAGING-SETUP-RECORD-2026-12-09.md) for exact resources,
 protected file locations, evidence limits and rollback references. Read
 [CURSOR-HANDOFF.md](CURSOR-HANDOFF.md) for the execution instruction.
 
-The connected shell is 06d3821, media is 3dff8641, social presentation is a23c5ae1
-and Studio approval copy is 84c3393c8bcb7bd5f7a388a5af726a301977569a. The last is the
-exact source checked by [CI run 48432276214](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48432276214):
-verify and both containers passed, publication skipped. The separate staging build
-from that source is now deployed. Documentation-only bc8a3d7 also passed CI run
-48436051248; that commit is not the deployed web binary's source.
+The current web is source `bb777a8742c6b04f195d62a2d09a4a3dc5aa7022`, checked by
+[CI run 48557403885](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48557403885):
+verify and both container jobs passed; publication was skipped. The API and worker
+remain source `6e29986e2af70cf79e9477b2a13022bb09617c90`. Their separate staging
+deployments are operator-reported. Earlier 84c3393/bddf1a9 image pairs are historical.
 
 The following host/provider observations are **operator-reported**, not live checks
 performed by this documentation update:
 
 | Area | Latest result | Still unaccepted |
 | --- | --- | --- |
-| Running stack | Staging 49.12.212.170; API, worker and web at 6e29986 digests in the setup record; renewal flag false; private matlao-api routing | Publication and production qualification |
+| Running stack | Staging 49.12.212.170; web bb777a8, API/worker 6e29986; seven migrations; renewal flag false; private matlao-api routing | New social release and production qualification |
 | Protected HTTPS | cloudflared 2026.12.0 tunnel; approved tester reached signed-in feed; unauthorized public requests redirected to Access | Direct connector negative-token evidence and Access-expiry recovery |
 | Public origin bypass | Direct Host/SNI requests returned 404 after disabling the Matlao Traefik route | Do not confuse 404 with a JWT-verifier test |
-| AccessLobby | One personal Free owner account retained through repeat login/local logout/SSO re-entry; API restart preserved Library access; first session expired after about five minutes | Expiry during unfinished work, separate-user isolation, provider revocation/all-app logout and self-service signup |
-| B2 | Private bucket; no-expiry bucket-scoped key; full readback includes writeBuckets; object operations passed; unsigned read 401 | Narrower runtime key, diagnostic version cleanup and browser/worker flow |
-| Data | One account; image and narration ready; moderator granted; no collection, place or post; populated 12:13 UTC dump restored only in a disposable container | Genuine fine locality, publication, participant checks and encrypted role/object recovery |
+| AccessLobby | One personal Free owner account; repeat login/local logout/re-entry and API restart passed; same-account Studio and editorial expiry recovery observed | Different-user recovery, provider revocation/all-app logout and self-service signup |
+| B2 | Private bucket; object operations and four browser uploads/worker jobs passed; unsigned read denied; scope includes writeBuckets | Narrower runtime key, diagnostic version cleanup, video and foreign-owner checks |
+| Data | Four ready assets, collection, approved Osu locality and one human-reviewed Hair post; encrypted off-host recovery checked in an isolated role/object/key drill | Independent-person visibility, privacy, enquiry and report acceptance |
 | Neighbors | Both headless shops and AccessLobby discovery returned 200 | Unrelated shop.matlao.com remains 525, unchanged and out of scope |
 | Production | Unchanged | Separate identity, release and operational qualification |
 
@@ -128,14 +133,15 @@ to the signed-out welcome. Re-entry used existing AccessLobby SSO without anothe
 password prompt. Provider/all-app logout was not performed. These accepted checks
 do not establish every CSRF rejection case or provider revocation scenario.
 
-### Repair and accept the observed expiry failure
+### Preserve the accepted repair and test different-person recovery
 
 The repeated five-minute upload attempts established this failure. Do not repeat
-that diagnosis or ask the user to keep racing the same deadline. The new source
-implements expiry-aware retained work, in-context Code+PKCE recovery and owned
-upload resume. Follow SESSION-UPLOAD-RECOVERY.md for deployment and one controlled
-same-owner/different-owner acceptance exercise. The ready image remains accepted;
-the existing narration reservation must be checked before any new PUT.
+that diagnosis or ask the user to keep racing the same deadline. The deployed
+6e29986 repair implements expiry-aware retained work, in-context Code+PKCE recovery
+and owned upload resume. Same-account Studio and editorial text recovery, recovered
+narration and subsequent Hair uploads are accepted. Follow SESSION-UPLOAD-RECOVERY.md
+for the remaining different-account isolation check; do not repeat deployment or
+upload already-ready assets.
 
 Online token renewal is separately implemented behind a default-off flag. Its live
 public-client rotation policy is not established by the local fixtures. Keep the
@@ -193,98 +199,64 @@ incoming-only lifecycle rule. A comment in code is not evidence that the rule ex
 Record unresolved lifecycle/retention work; do not apply sweeping deletion rules to
 originals or rendered media during this task.
 
-Use the already-admitted Free member at /library/ now. Upload one approved image
-and separate narration with decoded duration 60–300 seconds, each nonempty and
-at most 64 MiB. No approved locality, reviewer or second account is required.
-The actual flow is reservation -> browser preflight/signed PUT -> authenticated
-completion -> immutable original copy -> worker decode/rendition -> ready ->
-owner-authorized read. Record asset IDs, decoded duration and job outcomes.
-Completion or 100% transfer alone does not establish ready playback. Verify permitted-origin CORS, absence of a
-matching allow-origin for an unapproved origin, private unsigned reads denied and
-tampered/expired signed URLs rejected. Do not log signed URLs or full recordings.
+Browser reservation, signed PUT, authenticated completion, worker processing and
+playback are already recorded for four assets. The recovered narration and new Hair
+narration measured 81.908345 and 138.359333 seconds. Preserve these assets and job
+records. Video, foreign-owner denial and any unrecorded negative CORS/signed-URL
+checks remain distinct acceptance work; do not repeat successful uploads.
 
-The image and the recovered narration are both ready. The narration's decoded
-duration and single completed job are recorded in the setup record. Video and
-foreign-owner checks remain outstanding.
 Readiness checks migrations/database; /auth/me media capability checks whether five
-variables are nonempty. Neither establishes storage or processing success. Inspect
-job state as the real flow runs. The two completed media jobs are recorded; there
-is no reported backlog to reset. The worker claims pending and expired-running jobs,
-not blocked jobs; review and retry only affected blocked work if it actually appears.
+variables are nonempty. Neither substitutes for the recorded storage/worker results.
+Inspect and retry only an actually failed job. Do not reset the completed backlog or
+log signed URLs and private recordings.
 
-## 6. Complete one real publishing and enquiry journey
+## 6. Preserve the published post and accept independent participants
 
-The admitted member can create a collection and request the actual first-post
-locality in Studio's Can't find your place? flow while media uploads are tested.
-POST /api/place-requests accepts name, parentName and actual countryCode; the
-pending request does not yet satisfy post submission.
+The first Hair publication is complete on protected staging. The existing collection,
+approved Osu locality, faithful public transcript, 381-word reviewed article,
+publication audit and owner notification are recorded in the setup record. The
+human reviewer grant and place request have already been resolved. Do not repeat
+those steps or upload replacement media merely to produce another acceptance report.
 
-For the intended reviewer, use scripts/grant-review-role.mjs with the local
-identity UUID from /api/auth/me.user.id, an authorized moderator/admin role and
-a real operator reference, under the protected MIGRATION_DATABASE_URL environment.
-The script's argument order is identity UUID, role, operator reference. Do not
-use account.id or an external person ID. The runtime cannot self-grant this role;
-reload and verify editorialReview capability after the authorized grant.
+The remaining checks require separate approved identities:
 
-In /review-queue/ approve the one relevant genuine fine locality with evidence
-and an actual source, using the existing place-request approval form. Supported
-kinds include town, village, hamlet, suburb, neighbourhood and locality. Return to
-Studio, re-search and select the approved result. One real locality suffices;
-a global catalogue import is not a prerequisite, and countries/regions/large
-cities must not be relabelled to pass validation.
-
-An intended reviewer can be prepared independently of uploads. The code does not
-enforce author/reviewer separation, but a one-account publication does not satisfy
-later independent-person visibility or isolation acceptance.
-
-Using actual accounts and the existing application:
-
-- Create/reuse an image and narration from the account library; publish a post with
-  its collection/domain/fine locality through the current human review path.
-- Reviewer supplies a faithful public transcript and at least 300 source-grounded
-  useful article words, records the required attestations, reviews the current
-  returned post version, publishes and triggers the owner notification. Do not invent context to meet the article minimum.
-- A second independent person sees the published post from a different session/device.
-  Owner context and private narration stay absent from unauthorized responses.
-- That second person cannot complete/read the first person's private library assets.
-  Explicit per-use consent is respected when private audio is deliberately reused.
+- A second person views the existing published post from a separate session/device.
+  Owner context, private narration and editorial material remain unavailable to them.
+- That person cannot read or complete private library assets owned by the first
+  person, and cannot recover their unsent work by switching identities.
 - A legitimate illustrated member offering receives a stored enquiry and reply.
-  An unrelated third identity cannot read that conversation.
-- A report reaches the staff queue and receives an audited resolution. Restarting
-  application processes does not lose these records or duplicate publication.
+  An unrelated identity cannot read the conversation.
+- A report reaches the staff queue and receives an audited resolution. Process
+  restarts preserve records without duplicating publication.
 
-This qualifies the human-reviewed foundation only. It does not enable automatic
+The one-account journey qualifies the human-reviewed foundation only. Automatic
 transcription/AI publication, public SEO indexing, subscriptions, organization
-publishing, following, official checkout, FLAIROC or paid discovery.
+publishing, official checkout, FLAIROC and paid discovery remain outside it. The
+new follows/likes/saves/feed-mode source also requires its own release acceptance.
 
-## 7. Prove recovery from the recorded backup and preserve rollback
+## 7. Retain recovery evidence and prepare the next release rollback
 
-The operator created the protected account-bearing dump
-/opt/matlao/backups/20261210T0011Z/matlao-20261210T0011Z.dump
-with SHA256 14381d7ad331b8627e5b19b25cd5f70b9e5e6c8a3edfebc83beb0947dee9aced
-and a matching off-host copy before cutover. It has not been restored. Do not
-reclassify checksum agreement or a protected file as encrypted restore acceptance.
+The latest coherent snapshot is /opt/matlao/backups/20261210T1422ZZ. The operator
+retrieved and decrypted its off-host bundle, verified hashes and wrong-key refusal,
+and restored seven migrations, roles, the published post and four media rows in
+an isolated drill. Object recovery and authentication-key unsealing were checked;
+live data and version pins were not overwritten. Exact hashes and evidence limits
+are in the setup record. Earlier 00:11 and 12:13 dumps are historical, not current
+restore targets. Do not repeat the completed drill without a changed recovery risk.
 
-After media/publication records exist, create the corresponding populated encrypted
-off-host backup, retrieve and restore separately, and verify ownership, posts,
-reviews/notifications, enquiries/audit and media-reference relationships. Separately
-prove referenced object, restricted DB-role/grant, authentication-key and compatible
-configuration recovery. Preserve the live account and never overwrite it with an
-older dump.
+The current editorial web rollback is
+/opt/matlao/rollback/pre-editorial-web-20261210T1352Z, with previous web e2ef8203
+and the unchanged API/worker f3a35126. The pre-repair and pre-web snapshots describe
+earlier releases. The pre-tunnel route snapshot could reintroduce public-origin
+access and must not be restored alone.
 
-backup.sh makes a custom-format dump/checksum. restore-check.sh uses an isolated
-database and --no-owner/--no-acl; it does not establish role/media/key recovery.
-Record retention, operator, recovery point/time objectives and measured restore time.
-
-The current application rollback is /opt/matlao/rollback/pre-repair-20261210T1152Z,
-paired with the previous API and web digests in the setup record. The 00:11 web
-snapshot is the prior web-only pair. Application rollback does not authorize a
-database restore or reversal of the additive renewal and upload migrations.
-Preserve the DB volume and authentication key.
-
-The pre-tunnel route snapshot and older 86724e fixed-address web/environment are
-historical fallbacks, not the current rollback choice. Restoring the pre-tunnel
-route alone could reopen public-origin access.
+The next social release adds migration 0008. After its corrected commit passes CI,
+create a fresh API/worker/web snapshot. Apply migrations with
+ops/migrate-and-grant.mjs, verify runtime DML on all four new social tables and
+retain all seven prior migration checksums. Prove the previous pinned application
+against the upgraded disposable database before cutover. Application rollback
+leaves additive 0008 and social records in place. Preserve the database volume,
+authentication key and tunnel; never restore stale data as an application rollback.
 
 Production 49.13.152.39 remains separately unqualified: approved identity, app
 configuration, storage, ingress, recovery and real journeys are still required.
@@ -292,23 +264,22 @@ The staging-local registry address is not the same registry on production.
 Promote accepted immutable artifacts through an authorized path and verify digests;
 do not infer production readiness from this staging web release.
 
-## 8. Preserve the deployed frontend and continue from observed gaps
+## 8. Qualify the new frontend separately from the accepted release
 
-The owner's earlier frontend exclusion applied only to that one prompt. V10 remains
-the reference under PROTOTYPE-V10-INTEGRATION.md, adapted to real AccessLobby/API
-authority. Shell, gallery, social presentation and Studio approval copy through
-84c3393 are now reported deployed at the recorded 1a02218f manifest. The post-cutover
-fresh login, Create note and signed-in Library check passed. Do not rebuild or
-redeploy the same completed slice merely to repeat the acceptance report.
+V10 remains the reference under PROTOTYPE-V10-INTEGRATION.md, adapted to real
+AccessLobby/API authority. The deployed editorial web is bb777a8, with real image,
+narration, review and publication evidence. Its earlier shell/media/Studio changes
+remain retained; they do not establish complete v10 parity.
 
-Proceed on this artifact with real upload, approved locality, review and publication.
-Any subsequent bounded fix should address an observed issue, including recovery
-of unsent work across the short session boundary. Keep account/ownership checks,
-private media, runtime source/digest accounting and the recorded rollback pair.
-Prototype browser-local simulation must not become connected production authority.
+The new 91adc57 feed, destinations and social contracts are not deployed. Its failed
+CI is a release blocker. Finish the focused fixes, run the full verification and
+container pipeline for the resulting commit, then package a compatible API/worker/web
+release. Browser-check the changed interactions and their empty/error/expiry states
+against real server data, including the approved second identity. Preserve session,
+privacy, ownership, narration and the existing published post throughout cutover.
 
-Production remains a separate decision. This staging acceptance does not deploy
-or qualify the production host.
+Production remains a separate decision. Source changes and staging acceptance do
+not deploy or qualify the production host.
 
 ## 9. Required report
 

@@ -1,11 +1,11 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import Icon, { BrandMark, type IconName } from "@/components/Icon";
 import { useLowData } from "@/components/Media";
 import { api, errorText } from "./api";
-import { signInPath } from "./mode";
+import { safeReturnTo, signInPath } from "./mode";
 import { useSession } from "./session";
 import "./v10-shell.css";
 import "./connected.css";
@@ -37,6 +37,31 @@ function NavItem({ item, active }: { item: Destination; active: boolean }) {
   </Link>;
 }
 
+function GuestLinks({ here }: { here: string }) {
+  function preserveCurrentRoute(event: MouseEvent<HTMLAnchorElement>, signup = false) {
+    const current = safeReturnTo(location.pathname + location.search + location.hash);
+    event.currentTarget.href = signup ? "/api/auth/signup?returnTo=" + encodeURIComponent(current) : signInPath(current);
+  }
+  return <>
+    <a href={signInPath(here)} onClick={preserveCurrentRoute} onAuxClick={preserveCurrentRoute}><Icon name="user" size={19} />Sign in</a>
+    <a href={"/api/auth/signup?returnTo=" + encodeURIComponent(safeReturnTo(here))} onClick={event => preserveCurrentRoute(event, true)} onAuxClick={event => preserveCurrentRoute(event, true)}><Icon name="plus" size={19} />Create an account</a>
+  </>;
+}
+
+function GuestRouteLinks({ pathname }: { pathname: string }) {
+  const search = useSearchParams();
+  const [hash, setHash] = useState("");
+  useEffect(() => {
+    const sync = () => setHash(location.hash);
+    sync();
+    window.addEventListener("hashchange", sync);
+    window.addEventListener("popstate", sync);
+    return () => { window.removeEventListener("hashchange", sync); window.removeEventListener("popstate", sync); };
+  }, [pathname, search]);
+  const query = search.toString();
+  return <GuestLinks here={pathname + (query ? "?" + query : "") + hash} />;
+}
+
 export default function ConnectedShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { session, status, reauthenticating, reauthenticate } = useSession();
@@ -50,7 +75,6 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const [signOutIssue, setSignOutIssue] = useState("");
-  const here = pathname;
   function isActive(item: Destination) {
     const path = pathname.replace(/\/$/, "");
     if (item.href === "/") return path === "" || path.startsWith("/post");
@@ -119,10 +143,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
       </summary>
       <div className="mn-context-panel" onClick={event => { if ((event.target as Element).closest("a, button") && accountMenu.current) accountMenu.current.open = false; }}>
         <div className="mn-session"><strong>{session ? session.account.displayName : status === "loading" ? "Account" : "Guest"}</strong><small>{session ? kind + " · " + session.account.plan : status === "loading" ? "Opening your account…" : "Browsing as a guest"}</small></div>
-        {session ? null : status !== "loading" && <>
-          <a href={signInPath(pathname)}><Icon name="user" size={19} />Sign in</a>
-          <a href={"/api/auth/signup?returnTo=" + encodeURIComponent(here)}><Icon name="plus" size={19} />Create an account</a>
-        </>}
+        {session ? null : status !== "loading" && <Suspense fallback={<GuestLinks here={pathname} />}><GuestRouteLinks pathname={pathname} /></Suspense>}
         <Link href="/me/"><Icon name="user" size={19} />Profile</Link>
         <Link href="/library/"><Icon name="collection" size={19} />Media library</Link>
         <Link href="/shop/"><Icon name="bag" size={19} />Shop</Link>

@@ -13,6 +13,7 @@ import { FollowControl, PostActions } from "./PostActions";
 import { PostMedia } from "./PostMedia";
 import { useResource } from "./resource";
 import { useSession } from "./session";
+import { socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
 
 export default function ConnectedPost() {
@@ -20,10 +21,23 @@ export default function ConnectedPost() {
   const id = search.get("id");
   const query = search.toString();
   const { session } = useSession();
-  const result = useResource<{ post: Post }>(id ? "/api/posts/" + encodeURIComponent(id) : null, session?.account.id ?? "guest");
+  const scope = viewerScope(session);
+  const result = useResource<{ post: Post }>(id ? "/api/posts/" + encodeURIComponent(id) : null, scope);
   const post = result.data?.post;
   const owner = Boolean(post && session?.account.id === post.accountId);
   const [copied, setCopied] = useState("");
+  useEffect(() => {
+    function changed(event: Event) {
+      const detail = socialEventDetail(event, session);
+      if (detail && (detail.postId === id || detail.accountId === post?.author.id)) result.reload();
+    }
+    window.addEventListener("matlao:comment", changed);
+    window.addEventListener("matlao:follow", changed);
+    return () => {
+      window.removeEventListener("matlao:comment", changed);
+      window.removeEventListener("matlao:follow", changed);
+    };
+  }, [scope, session, id, post?.author.id, result.reload]);
   useEffect(() => {
     if (post?.status !== "processing") return;
     const timer = setInterval(() => { if (!document.hidden) result.reload(); }, 10000);

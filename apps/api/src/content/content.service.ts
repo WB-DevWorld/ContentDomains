@@ -699,7 +699,10 @@ export class ContentService {
     const limit = query.limit === undefined || query.limit === '' ? 12 : parseLimit(query.limit);
     const rows = await this.db.query<{ id: string; name: string; account_id: string; display_name: string }>(
       `SELECT c.id, c.name, c.account_id, a.display_name
-       FROM collections c JOIN accounts a ON a.id=c.account_id WHERE c.id=$1`, [id],
+       FROM collections c JOIN accounts a ON a.id=c.account_id
+       WHERE c.id=$1 AND ($2::uuid=c.account_id OR EXISTS (
+         SELECT 1 FROM posts p WHERE p.collection_id=c.id AND p.status='published'))`,
+      [id, viewerAccountId ?? null],
     );
     const collection = rows.rows[0];
     if (!collection) throw new NotFoundException('Collection not found.');
@@ -716,7 +719,6 @@ export class ContentService {
        ORDER BY p.created_at DESC, p.id DESC LIMIT $5`,
       [id, cursor?.createdAt ?? null, cursor?.id ?? null, viewerAccountId ?? null, limit + 1],
     );
-    if (!posts.rows.length && !cursor && viewerAccountId !== collection.account_id) throw new NotFoundException('Collection not found.');
     const selected = posts.rows.slice(0, limit);
     const last = selected.at(-1);
     return {

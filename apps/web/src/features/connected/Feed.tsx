@@ -13,6 +13,7 @@ import { FollowControl, PostActions, signInHere } from "./PostActions";
 import { PostFrame } from "./PostMedia";
 import { useResource } from "./resource";
 import { useSession } from "./session";
+import { isCurrentSocialScope, socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
 import "./v10-feed.css";
 import "./v10-facets.css";
@@ -90,26 +91,45 @@ function FeedMedia({ post, index, setIndex, priority }: { post: Post; index: num
 
 function FeedConversation({ post }: { post: Post }) {
   const { session } = useSession();
+  const authority = useRef(session);
+  authority.current = session;
+  const scope = viewerScope(session);
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<{ payload: string; id: string } | null>(null);
+  const active = useRef<AbortController | null>(null);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const comment = post.latestComment;
+  useEffect(() => {
+    request.current = null;
+    setBody(""); setIssue(""); setBusy(false);
+    dialog.current?.close();
+    return () => { active.current?.abort(); active.current = null; };
+  }, [scope, post.id]);
   async function send(event: FormEvent) {
     event.preventDefault();
     if (!session) { signInHere(); return; }
     const value = { message: body.trim(), ...(comment ? { parentId: comment.id } : {}) };
-    if (!value.body || busy) return;
+    if (!value.message || busy || active.current) return;
     const payload = JSON.stringify(value);
     if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
+    const controller = new AbortController();
+    active.current = controller;
+    const current = () => !controller.signal.aborted && active.current === controller && isCurrentSocialScope(scope, authority.current);
     setBusy(true); setIssue("");
     try {
-      await api("/api/posts/" + encodeURIComponent(post.id) + "/comments", { method: "POST", csrfToken: session.csrfToken, body: { ...value, clientRequestId: request.current.id } });
+      await api("/api/posts/" + encodeURIComponent(post.id) + "/comments", { method: "POST", csrfToken: session.csrfToken, signal: controller.signal, body: { ...value, clientRequestId: request.current.id } });
+      if (!current()) return;
+      request.current = null;
       setBody("");
       dialog.current?.close();
-    } catch (error) { setIssue(errorText(error)); }
-    finally { setBusy(false); }
+      window.dispatchEvent(new CustomEvent("matlao:comment", { detail: { scope, postId: post.id } }));
+    } catch (error) { if (current()) setIssue(errorText(error)); }
+    finally {
+      if (current()) setBusy(false);
+      if (active.current === controller) active.current = null;
+    }
   }
   return <div className="ma-preview">
     {comment && <div className="ma-preview-note"><b className="ac-monogram" aria-hidden="true">{initials(comment.displayName).slice(0, 1)}</b><p><strong>{comment.displayName}</strong> {comment.body}</p></div>}
@@ -175,17 +195,26 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [moreError, setMoreError] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
-  const posts = [...(page?.items ?? []), ...extra];
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setExtra([]); setCursor(undefined); setMoreError(""); setLoadingMore(false);
+    return () => { active.current?.abort(); active.current = null; };
+  }, [page]);
+  const seen = new Set<string>();
+  const posts = [...(page?.items ?? []), ...extra].filter(post => !seen.has(post.id) && Boolean(seen.add(post.id)));
   const next = cursor === undefined ? page?.nextCursor : cursor;
   async function more() {
-    if (!next || loadingMore) return;
+    if (!next || loadingMore || active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
     setLoadingMore(true); setMoreError("");
     try {
-      const result = await api<FeedPage>(request + "&cursor=" + encodeURIComponent(next));
+      const result = await api<FeedPage>(request + "&cursor=" + encodeURIComponent(next), { signal: controller.signal });
+      if (controller.signal.aborted || active.current !== controller) return;
       setExtra(current => [...current, ...result.items]);
       setCursor(result.nextCursor ?? null);
-    } catch (cause) { setMoreError(errorText(cause)); }
-    finally { setLoadingMore(false); }
+    } catch (cause) { if (!controller.signal.aborted) setMoreError(errorText(cause)); }
+    finally { if (active.current === controller) { active.current = null; setLoadingMore(false); } }
   }
   return <>
     {loading && !page ? <Loading text="Opening the feed…" /> : error ? <Problem message={error} retry={reload} /> : <>
@@ -230,6 +259,7 @@ function CommunityAside({ posts }: { posts: Post[] }) {
 
 function FeedContent() {
   const { session } = useSession();
+  const scope = viewerScope(session);
   const lowData = useLowData();
   const peopleDialog = useRef<HTMLDialogElement>(null);
   const filterDialog = useRef<HTMLDialogElement>(null);
@@ -249,7 +279,16 @@ function FeedContent() {
     placeId: placeId || undefined, tag: tag || undefined, domainId, style: style === allStyles ? undefined : style,
   });
   const ready = mode !== "surprise" || surprise > 0;
-  const feed = useResource<FeedPage>(ready ? request : null, session?.account.id ?? "guest");
+  const feed = useResource<FeedPage>(ready ? request : null, scope);
+  useEffect(() => {
+    function changed(event: Event) { if (socialEventDetail(event, session)) feed.reload(); }
+    window.addEventListener("matlao:follow", changed);
+    window.addEventListener("matlao:comment", changed);
+    return () => {
+      window.removeEventListener("matlao:follow", changed);
+      window.removeEventListener("matlao:comment", changed);
+    };
+  }, [scope, session, feed.reload]);
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     if (params.get("q") || params.get("area") || params.get("style")) location.replace("/explore/" + location.search);
@@ -356,5 +395,5 @@ function FeedContent() {
 
 export default function ConnectedFeed() {
   const { session } = useSession();
-  return <FeedContent key={session?.account.id ?? "guest"} />;
+  return <FeedContent key={viewerScope(session)} />;
 }
