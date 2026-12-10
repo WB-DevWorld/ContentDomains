@@ -1,6 +1,33 @@
 # Matlao staging setup record — begun 9 December 2026
 
-## Latest follow-up: narration ready; renewal remains off
+## Latest follow-up: editorial web deployed; Hair upload not started
+
+Observed 10 December 2026, about 13:52 UTC. Source
+`bb777a8742c6b04f195d62a2d09a4a3dc5aa7022` passed CI run
+[48557403885](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48557403885)
+for verify, API container and web container; publication was skipped. Only the
+staging web container was replaced.
+
+| Component | State |
+| --- | --- |
+| Web | `127.0.0.1:5000/matlao-web@sha256:c71da0e1621c32dae40071efe01a25d28ba9e4cd526d737555e48f7ac9641194`, image `sha256:a82f3629608021f7b086151e3adc0382bda7335930ae51c76be859630642a2e3` |
+| API and worker | Unchanged `127.0.0.1:5000/matlao-api@sha256:f3a351262f4538678e8216edd091b0e7e6ec1cba0bc825a4cad0dd4e1f21267b` |
+| API revision | `6e29986e2af70cf79e9477b2a13022bb09617c90` |
+| Renewal | `false` |
+| Rollback | `/opt/matlao/rollback/pre-editorial-web-20261210T1352Z`, previous web `sha256:e2ef82033e4b743c790a09976023eb62ea977637c149729a09aa0bac48d01e14` |
+
+The web container became healthy, no host ports were added, and public requests
+still redirect to Cloudflare Access. The seven migrations, database volume,
+authentication key, tunnel, private route and B2 bucket were not changed.
+Production was not changed.
+
+The supplied Hair package checksums matched, and the local PNG and WAV match the
+expected dimensions, byte counts and 138.359333-second duration. Those files have
+not been uploaded. The signed-in Library did not open a file dialog for the
+automated click, so the browser upload, Osu approval, post and publication are
+not done. The earlier ready image and narration remain the only media rows.
+
+## Prior follow-up: narration ready; renewal remains off
 
 Observed on staging 10 December 2026, about 11:44–12:15 UTC. The repair source
 `6e29986e2af70cf79e9477b2a13022bb09617c90` is deployed as matching API/worker and
