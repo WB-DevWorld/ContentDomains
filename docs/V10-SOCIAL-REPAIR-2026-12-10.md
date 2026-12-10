@@ -95,19 +95,18 @@ blocking or unfollowing a candidate while a page is filled omits that candidate
 and still returns the next eligible post. The eligible post after that one stays
 on the following page.
 
-Continuation source: `e48a062e7e2efcade116259f3b187f3f0e734a5a`. It is local
-only. Local checks: API suite 94 passing, including the
-between-page removal, publication, block, follow and invalid-cursor cases; web
-suite 109 passing; web typecheck passing. A disposable local PostgreSQL database,
-the current API and the connected app were exercised in a browser with two
-fixture identities. That check is not AccessLobby, B2, staging or the reviewed
-Hair post. It is described with the source status below and is not deployment
-evidence.
+Continuation source: `e48a062e7e2efcade116259f3b187f3f0e734a5a`, recorded by
+`72dcb455ba2f185f6f581c9449508b80eed8466d`. The focused review is
+`93915bba0789ccd864d8064662400b7ddfe06d6e`. Local checks before that review:
+API suite 94 passing and web suite 109 passing. A disposable local PostgreSQL
+database and two fixture identities exercised the connected feed. That check is
+not AccessLobby, B2, staging or the reviewed Hair post.
 
 ## Remaining issues and parity work
 
-- Continuation `e48a062e7e2efcade116259f3b187f3f0e734a5a` has no GitHub
-  workflow result and is not deployed. CI 48592417802 covers only `919bcee`.
+- Qualified source `93915bba0789ccd864d8064662400b7ddfe06d6e` passed
+  [CI run 48603883773](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48603883773).
+  CI 48592417802 covers only `919bcee` and does not qualify this release.
 - Desktop, tablet and phone comparison against the v10 reference, with equivalent
   content and states, has not been recorded for the connected screens.
 - Style classification, interest ranking/diversity, portraits/handles, waveform
@@ -124,22 +123,26 @@ backend and frontend behavior together, with explicit evidence for each screen.
 
 ## Release boundary and next operator task
 
-The last operator-accepted protected staging release remains web `bb777a8` and
-API/worker `6e29986`, with seven migrations and renewal off. The reviewed Hair
-post, Osu locality, media and encrypted recovery evidence remain accepted. Do not
-repeat provisioning or overwrite those records. See the setup record for digests.
+Protected staging is now running source
+`93915bba0789ccd864d8064662400b7ddfe06d6e`. API and worker use
+`127.0.0.1:5000/matlao-api@sha256:fef982aeb332cb42c7581a6db2108e4a9f759f0c6b469176acbfbe905a988d41`.
+Web uses
+`127.0.0.1:5000/matlao-web@sha256:fdc6216e17d17b88e04fd1db3c810abb3030d7fbbbbfe425a705ccc90530e53a`.
+Migration `0008_social.sql` is applied
+(`52ecbc929fd04392eae7f38274ef4bad609283637f84f4373112e8b2e55b580b`); the first
+seven checksums are unchanged. Renewal remains false. The existing Hair post,
+Osu place, collection and four media rows were preserved. See the setup record
+for the rollback pair and the pre-change dump. Do not restore that dump over
+the live database.
 
-`919bcee` passed its full pipeline and remains undeployed. The social release
-source is the later continuation, not that commit alone. Require a successful
-full pipeline for that exact source before preparing compatible API/worker and
-web images. Then apply `0008` through `ops/migrate-and-grant.mjs`.
-Verify runtime grants and existing data before switching the compatible image
-pair. Capture a fresh combined rollback snapshot. Retain the additive migration
-and social data on application rollback; prove old-image compatibility in a
-disposable restored database rather than assuming it.
+Guest checks on 10 December 2026 saw the existing Hair post in For you and
+Surprise me, an empty Following feed, the real 1122×1402 image, the 2:18 public
+narration, and the post page. A guest Like opened AccessLobby and wrote no
+social row. Saved asked the guest to sign in. There is only one published post,
+so another page was not available.
 
-Use the existing Hair publication for protected-staging journeys. A second
-verified AccessLobby person with an explicit Cloudflare Access allow is still
-needed for independent ownership, private-review, enquiry/report and
-different-person recovery checks. Fixture browser tests do not replace those.
-Self-service signup remains separate. Production has not been qualified or changed.
+Member likes, private saves, comments, follow refusal, account continuity and
+a second verified AccessLobby person were not run. Do not share the first
+login, broaden Access, invent follows or change a real plan. Self-service
+signup remains separate. Production has not been qualified or changed. No
+screen is v10-complete because this social release is running.

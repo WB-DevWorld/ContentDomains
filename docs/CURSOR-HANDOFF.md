@@ -1,10 +1,10 @@
 # Cursor: continue Matlao from protected staging and the v10 reference
 
 Read [the social repair record](V10-SOCIAL-REPAIR-2026-12-10.md) before continuing.
-`919bcee` passed CI 48592417802 and is not deployed. Continuation
-`e48a062e7e2efcade116259f3b187f3f0e734a5a` replaces ranked-feed offsets and
-reconciles lost like, save and follow responses. It has local tests and a
-disposable-database browser check only.
+Protected staging runs `93915bba0789ccd864d8064662400b7ddfe06d6e`, qualified by
+[CI run 48603883773](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48603883773).
+That source includes the ranked-feed continuation and the reconciliation review.
+CI 48592417802 covers only `919bcee`.
 V10 defines the intended UI and UX; build missing backend support instead of
 reducing the reference to fit today's API.
 
@@ -24,13 +24,11 @@ Self-service registration and email verification remain separate. Production
 `49.13.152.39` stays unqualified.
 
 `91adc57` failed [CI run 48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
-during the web build. The repair `919bcee` passed
-[CI run 48592417802](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48592417802),
-with publication skipped, and is not deployed. The continuation after it is a
-separate source: local API and web tests passed, and a browser check used a
-disposable database and fixture identities. It has no GitHub workflow result.
-Require a successful full pipeline for that exact source before selecting release
-images. Staging remains web `bb777a8` and API/worker `6e29986`.
+during the web build. `919bcee` passed CI 48592417802 and is included in the
+later source. Staging now runs `93915bb` for the API, worker and web, with
+eight migrations and renewal off. The previous image pair remains the
+application rollback. Member social actions and a second AccessLobby person
+are still open.
 
 ## Current scope and authority
 
@@ -72,8 +70,10 @@ See [WINDOWS-SSH.md](WINDOWS-SSH.md) for the matching Windows agent and host ali
 
 | Component | Current reported immutable reference |
 | --- | --- |
-| Web, source bb777a8742c6b04f195d62a2d09a4a3dc5aa7022 | 127.0.0.1:5000/matlao-web@sha256:c71da0e1621c32dae40071efe01a25d28ba9e4cd526d737555e48f7ac9641194 |
-| API/worker, source 6e29986e2af70cf79e9477b2a13022bb09617c90 | 127.0.0.1:5000/matlao-api@sha256:f3a351262f4538678e8216edd091b0e7e6ec1cba0bc825a4cad0dd4e1f21267b |
+| Web, source 93915bba0789ccd864d8064662400b7ddfe06d6e | 127.0.0.1:5000/matlao-web@sha256:fdc6216e17d17b88e04fd1db3c810abb3030d7fbbbbfe425a705ccc90530e53a |
+| API/worker, same source | 127.0.0.1:5000/matlao-api@sha256:fef982aeb332cb42c7581a6db2108e4a9f759f0c6b469176acbfbe905a988d41 |
+| Previous web, bb777a8742c6b04f195d62a2d09a4a3dc5aa7022 | 127.0.0.1:5000/matlao-web@sha256:c71da0e1621c32dae40071efe01a25d28ba9e4cd526d737555e48f7ac9641194 |
+| Previous API/worker, 6e29986e2af70cf79e9477b2a13022bb09617c90 | 127.0.0.1:5000/matlao-api@sha256:f3a351262f4538678e8216edd091b0e7e6ec1cba0bc825a4cad0dd4e1f21267b |
 
 Preserve matlao_postgres_data, private matlao-api routing, current authentication
 encryption key, restricted DB roles and the working tunnel/gate configuration.
@@ -85,7 +85,10 @@ and Studio review copy (84c3393) are retained history within the later editorial
 web release. [CI run 48557403885](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48557403885)
 passed for exact web source bb777a8, including verify and both container jobs;
 publication was skipped. Its separate staging deployment is operator-reported.
-The seven applied migrations and false online-renewal flag remain unchanged.
+Eight migrations are applied. The first seven checksums are unchanged, and
+online renewal remains false. Application rollback uses the previous image pair
+and keeps `0008` plus any social rows. Do not restore the pre-social dump over
+the live volume.
 A reference import or CI run never changes a deployed image identity by itself.
 
 ## Completed infrastructure: continue from this evidence
@@ -242,8 +245,7 @@ Verify changed behavior with meaningful contract/privacy tests and browser check
 at the affected widths, including empty/loading/error states and real account paths.
 Prototype tests alone cannot establish connected UI acceptance. Commit each bounded
 slice and report its exact CI result before packaging. The accumulated frontend
-release through bb777a8 is live. `919bcee` passed CI and is not deployed; the
-later continuation has no workflow result. Further
+social release `93915bb` is live and passed CI 48603883773. Further
 changes should address an observed gap from acceptance, preserve the current
 artifact/configuration rollback pair, and recheck
 affected session/media paths. Never reset the database or recreate infrastructure.

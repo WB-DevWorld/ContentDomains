@@ -1,20 +1,17 @@
 # Matlao staging: continue from protected ingress
 
-Updated after the 10 December 2026 Hair publication. The setup record is the
-current operator evidence: editorial web source `bb777a8`, API and worker still
-`6e29986`, one published Hair post for Osu, and an encrypted disposable recovery
-drill. Online renewal remains off. The 23:50 zero-account count remains
-historical. Production is unchanged. Earlier setup observations remain in the
-setup record and are not instructions to recreate resources or repeat publication.
+Updated after the 10 December 2026 social release. The setup record is the
+current operator evidence: API, worker and web source `93915bb`, eight
+migrations, one published Hair post for Osu, and renewal off. The previous
+editorial image pair is the application rollback. The 23:50 zero-account count
+remains historical. Production is unchanged. Earlier observations are not
+instructions to recreate resources or repeat publication.
 
-`91adc57` failed CI run
-[48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
-in the web build. Repair `919bcee` passed
-[48592417802](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48592417802),
-with publication skipped, and is not deployed. The later continuation is a
-separate source with local tests and a disposable-database browser check. Keep
-the accepted staging image pair until that exact source passes the full release
-pipeline.
+`93915bb` passed CI run
+[48603883773](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48603883773).
+CI 48592417802 covers only `919bcee`. Guest feed and post checks passed on the
+existing Hair post. Member social actions and a second AccessLobby person
+remain open.
 
 The earlier frontend exclusion applied only to that prompt. Bounded v10 connected
 frontend integration may proceed in parallel under
@@ -27,18 +24,18 @@ Read [the setup record](STAGING-SETUP-RECORD-2026-12-09.md) for exact resources,
 protected file locations, evidence limits and rollback references. Read
 [CURSOR-HANDOFF.md](CURSOR-HANDOFF.md) for the execution instruction.
 
-The current web is source `bb777a8742c6b04f195d62a2d09a4a3dc5aa7022`, checked by
-[CI run 48557403885](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48557403885):
-verify and both container jobs passed; publication was skipped. The API and worker
-remain source `6e29986e2af70cf79e9477b2a13022bb09617c90`. Their separate staging
-deployments are operator-reported. Earlier 84c3393/bddf1a9 image pairs are historical.
+The running web, API and worker are source
+`93915bba0789ccd864d8064662400b7ddfe06d6e`, checked by
+[CI run 48603883773](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48603883773).
+The previous pair is web `bb777a8` and API/worker `6e29986`. Earlier image pairs
+are historical.
 
 The following host/provider observations are **operator-reported**, not live checks
 performed by this documentation update:
 
 | Area | Latest result | Still unaccepted |
 | --- | --- | --- |
-| Running stack | Staging 49.12.212.170; web bb777a8, API/worker 6e29986; seven migrations; renewal flag false; private matlao-api routing | New social release and production qualification |
+| Running stack | Staging 49.12.212.170; API, worker and web 93915bb; eight migrations; renewal false; private matlao-api routing | Member social acceptance and production qualification |
 | Protected HTTPS | cloudflared 2026.12.0 tunnel; approved tester reached signed-in feed; unauthorized public requests redirected to Access | Direct connector negative-token evidence and Access-expiry recovery |
 | Public origin bypass | Direct Host/SNI requests returned 404 after disabling the Matlao Traefik route | Do not confuse 404 with a JWT-verifier test |
 | AccessLobby | One personal Free owner account; repeat login/local logout/re-entry and API restart passed; same-account Studio and editorial expiry recovery observed | Different-user recovery, provider revocation/all-app logout and self-service signup |
@@ -274,14 +271,12 @@ AccessLobby/API authority. The deployed editorial web is bb777a8, with real imag
 narration, review and publication evidence. Its earlier shell/media/Studio changes
 remain retained; they do not establish complete v10 parity.
 
-`919bcee` passed its full pipeline and is not deployed. The continuation after it
-is the social-release candidate and does not yet have a GitHub workflow result.
-Run the full verification and container pipeline for that exact source, then
-package a compatible API/worker/web release. Browser-check the changed
-interactions and their empty/error/expiry states against the existing Hair post,
-including the approved second identity. A disposable local database and fixture
-identities do not replace that check. Preserve session, privacy, ownership,
-narration and the existing published post throughout cutover.
+`93915bb` is the running social release. Continue with the existing Hair post
+and an approved second AccessLobby person. Member likes, private saves,
+comments, follow refusal, sign-in recovery and independent-person privacy were
+not run in this release. A disposable local database and fixture identities do
+not replace those checks. Preserve session, privacy, ownership, narration and
+the existing published post.
 
 Production remains a separate decision. Source changes and staging acceptance do
 not deploy or qualify the production host.

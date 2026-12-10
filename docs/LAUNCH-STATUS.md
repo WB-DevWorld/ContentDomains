@@ -19,10 +19,9 @@ and API restart survival at 00:26 UTC. A still-valid prior local session was rep
 the first session had already expired after about five minutes and remained history.
 Provider/all-app logout and independent-user isolation were not exercised.
 
-The current protected staging release keeps API and worker on source
-`6e29986e2af70cf79e9477b2a13022bb09617c90`. Web is the later editorial image from
-source `bb777a8742c6b04f195d62a2d09a4a3dc5aa7022`. Digests, the false renewal
-flag and rollback snapshots are in the setup record.
+The current protected staging release runs API, worker and web from source
+`93915bba0789ccd864d8064662400b7ddfe06d6e`. Eight migrations are applied and
+renewal is false. Digests and the previous image pair are in the setup record.
 Database, account, authentication key, protected tunnel and private API route
 were kept; no host ports were added. Production is unchanged.
 
@@ -32,12 +31,11 @@ jobs; publication was skipped. The separate staging build/deployment is
 operator-reported. Earlier 84c3393/bc8a3d7 CI results describe historical revisions.
 
 `91adc57` failed [CI run 48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
-during the web build. Repair `919bcee4add53fa641b317d4a379c419d30de9a1` passed
-[CI run 48592417802](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48592417802):
-93 API tests, 108 web tests, builds, typechecks, real PostgreSQL migration and
-runtime grants, API smoke and both container jobs. Publication was skipped. That
-commit is not deployed. Continuation `e48a062e7e2efcade116259f3b187f3f0e734a5a`
-has local tests only and needs its own full pipeline before images are selected.
+during the web build. Repair `919bcee` passed CI 48592417802 and is contained
+in the deployed source. Source `93915bba0789ccd864d8064662400b7ddfe06d6e` passed
+[CI run 48603883773](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48603883773):
+verify, real PostgreSQL migration and grants, API smoke and both container jobs.
+Publication was skipped. That run is the release qualification.
 
 B2 object operations passed. The first reviewed Hair post is published on
 protected staging. Its asset, place, review and recovery evidence is in the
@@ -213,7 +211,7 @@ that actually passed acceptance.
 ## Current operational limits
 
 The reported deployed API still ends credentials after about five minutes. The
-deployed 6e29986 repair implements in-context sign-in and same-asset upload recovery;
+running `93915bb` release retains the in-context sign-in and same-asset upload recovery;
 same-account Studio and editorial recovery and completed narration were observed.
 See [SESSION-UPLOAD-RECOVERY.md](SESSION-UPLOAD-RECOVERY.md). Different-account
 recovery remains unaccepted. Optional online renewal is

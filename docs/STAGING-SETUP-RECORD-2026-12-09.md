@@ -1,6 +1,58 @@
 # Matlao staging setup record — begun 9 December 2026
 
-## Latest follow-up: first Hair post published; encrypted recovery drilled
+## Latest follow-up: social release 93915bb
+
+Observed 10 December 2026, about 17:31–17:40 UTC, on staging `49.12.212.170`.
+Production was not contacted. The running source is
+`93915bba0789ccd864d8064662400b7ddfe06d6e`, which includes implementation
+`e48a062e7e2efcade116259f3b187f3f0e734a5a` and record
+`72dcb455ba2f185f6f581c9449508b80eed8466d`. It passed
+[CI run 48603883773](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48603883773).
+CI run 48592417802 covers `919bcee` only.
+
+| Component | Digest | Image ID |
+| --- | --- | --- |
+| API and worker | `127.0.0.1:5000/matlao-api@sha256:fef982aeb332cb42c7581a6db2108e4a9f759f0c6b469176acbfbe905a988d41` | `sha256:90ebd0259f20b85283b56752932cdcb89a11a8ea4935c506c0e8672e9d789b29` |
+| Web | `127.0.0.1:5000/matlao-web@sha256:fdc6216e17d17b88e04fd1db3c810abb3030d7fbbbbfe425a705ccc90530e53a` | `sha256:3be1cec59cfdfe353380eed46843872062f10677b9c30add8d2926009a19ea98` |
+
+Readiness returned that revision. `ACCESSLOBBY_SESSION_RENEWAL_ENABLED` remains
+`false`. `traefik.enable` remains false. The API alias on `matlao_internal` is
+still `matlao-api`. The web origin is `http://matlao-api:3001`. Volume
+`matlao_postgres_data` stayed mounted. The tunnel container was not recreated.
+No host port was added.
+
+`0008_social.sql` applied with checksum
+`52ecbc929fd04392eae7f38274ef4bad609283637f84f4373112e8b2e55b580b`. The first
+seven checksums are unchanged. The migrate container exited 0. Runtime inserts
+into `account_follows`, `post_likes`, `post_saves` and `account_follow_grace`
+were rolled back empty. Counts stayed 1 account, 1 post, 1 collection, 1 place
+and 4 media. Post `92be9097-34dc-4b5c-afd3-44fa697dba69` remains published Hair
+at Osu.
+
+Before the env change, an isolated restore of the pre-change dump accepted
+`0008`, kept the first seven checksums, and the previous API image became ready
+on that upgraded schema. That disposable database was removed.
+
+Application rollback is
+`/opt/matlao/rollback/pre-social-20261210T173113ZZ`. It keeps the previous env,
+compose files, web digest `c71da0e1…` and API digest `f3a35126…`. The pre-change
+dump is `/opt/matlao/backups/matlao-20261210T173113Z.dump`, sha256
+`490078e3ac595ee232e39d56fe128f9d900e66b3df91103a4eccf29e20f5ee65`. Do not
+restore that dump over the live database. Keep `0008` and any new social rows
+if the application is rolled back.
+
+A guest browser session, already through the existing Access gate, saw the Hair
+post in For you and Surprise me, an empty Following feed, the 1122×1402 image
+from the existing media route, and the 2:18 public narration. The post page
+showed the same photo and Osu. Like opened the AccessLobby sign-in page and
+wrote nothing. Saved asked the guest to sign in. There is one published post,
+so another page was not available. Likes, saves, comments and follows remain
+zero.
+
+Member likes, private saves, comments, follow refusal, sign-in recovery and a
+second AccessLobby person were not run.
+
+## Prior follow-up: first Hair post published; encrypted recovery drilled
 
 Observed 10 December 2026, about 14:01–14:25 UTC. The editorial web image from
 the previous section stayed in place. API and worker stayed on the accepted
