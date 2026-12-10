@@ -5,6 +5,7 @@ const required=['APP_ORIGIN','DATABASE_URL','MIGRATION_DATABASE_URL','POSTGRES_P
 if(process.argv.includes('--publishing'))required.push('B2_ENDPOINT','B2_REGION','B2_BUCKET','B2_ACCESS_KEY_ID','B2_SECRET_ACCESS_KEY');
 for(const key of required)if(!process.env[key]||/CHANGE_ME|REPLACE_ME/.test(process.env[key]))problems.push(key+' is missing or a placeholder');
 if(process.env.AUTH_MODE!=='accesslobby')problems.push('AUTH_MODE must be accesslobby for a login release');
+if(process.env.ACCESSLOBBY_SESSION_RENEWAL_ENABLED!==undefined&&!['true','false'].includes(process.env.ACCESSLOBBY_SESSION_RENEWAL_ENABLED))problems.push('ACCESSLOBBY_SESSION_RENEWAL_ENABLED must be true or false');
 for(const key of ['APP_ORIGIN','ACCESSLOBBY_ISSUER','ACCESSLOBBY_API_URL','B2_ENDPOINT']){
  if(!process.env[key])continue;
  try{

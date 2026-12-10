@@ -1,15 +1,33 @@
 import { BadRequestException, Body, Controller, Get, Injectable, Module, NotFoundException, Param, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
-import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client, type HeadObjectCommandOutput } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { DatabaseService } from './database.js';
+import { DatabaseService, type SqlClient } from './database.js';
 import { AuthModule } from './auth/auth.module.js';
 import { AuthService } from './auth/auth.service.js';
 import { canReadAsset, checkStoredLength, validateUpload } from './media-policy.js';
 
 export interface Asset {
- id:string;account_id:string;kind:'image'|'video'|'audio';status:string;file_name:string;object_key:string;upload_key:string;derivative_key:string|null;content_type:string;rendered_content_type:string|null;byte_length:string|number;duration_seconds:string|number|null;upload_expires_at:Date;
+ id:string;account_id:string;kind:'image'|'video'|'audio';status:string;file_name:string;object_key:string;original_version_id?:string|null;upload_key:string;derivative_key:string|null;content_type:string;rendered_content_type:string|null;byte_length:string|number;duration_seconds:string|number|null;upload_expires_at:Date;
+}
+type OwnedAsset=Asset&{has_processing_history:boolean};
+type UploadPermission={id:string;uploadUrl:string;headers:Record<string,string>;expiresInSeconds:number};
+function recoverable(a:Asset,hasProcessingHistory:boolean):boolean {
+ return !hasProcessingHistory&&!a.derivative_key&&a.duration_seconds===null&&
+  (a.status==='pending'||a.status==='failed'&&new Date(a.upload_expires_at).getTime()<=Date.now());
+}
+async function headStoredObject(s3:S3Client,key:string):Promise<HeadObjectCommandOutput|null> {
+ try{return await s3.send(new HeadObjectCommand({Bucket:process.env.B2_BUCKET,Key:key}),{abortSignal:AbortSignal.timeout(10000)});}
+ catch(error){
+  // A denied or interrupted check does not establish that a private object is absent.
+  if(error&&typeof error==='object'&&'$metadata' in error&&(error.$metadata as {httpStatusCode?:number})?.httpStatusCode===404)return null;
+  throw new ServiceUnavailableException('We could not check the saved upload. Please resume it again shortly.');
+ }
+}
+async function signUpload(s3:S3Client,a:Asset):Promise<UploadPermission> {
+ const uploadUrl=await getSignedUrl(s3,new PutObjectCommand({Bucket:process.env.B2_BUCKET,Key:a.upload_key,ContentType:a.content_type,ContentLength:Number(a.byte_length)}),{expiresIn:600});
+ return {id:a.id,uploadUrl,headers:{'Content-Type':a.content_type},expiresInSeconds:600};
 }
 export function storageConfigured():boolean { return ['B2_ENDPOINT','B2_REGION','B2_BUCKET','B2_ACCESS_KEY_ID','B2_SECRET_ACCESS_KEY'].every(k=>Boolean(process.env[k])); }
 export function storageClient():S3Client {
@@ -27,8 +45,11 @@ export class MediaService {
  constructor(private readonly db:DatabaseService,private readonly auth:AuthService){}
  async list(req:Request) {
   const actor=await this.auth.requireAccount(req);
-  const result=await this.db.query<Asset>('SELECT * FROM media_assets WHERE account_id=$1 ORDER BY created_at DESC LIMIT 200',[actor.accountId]);
-  return {items:result.rows.map(assetDto)};
+  const result=await this.db.query<OwnedAsset>(`SELECT m.*,EXISTS(SELECT 1 FROM jobs j WHERE j.kind='process-media' AND j.payload->>'assetId'=m.id::text) AS has_processing_history
+   FROM media_assets m WHERE m.account_id=$1 ORDER BY m.created_at DESC LIMIT 200`,[actor.accountId]);
+  return {items:result.rows.map(a=>({...assetDto(a),...(recoverable(a,a.has_processing_history)?{
+   uploadRecovery:new Date(a.upload_expires_at).getTime()<=Date.now()?'expired':'pending',uploadExpiresAt:new Date(a.upload_expires_at).toISOString()
+  }:{})}))};
  }
  async begin(req:Request,body:unknown) {
   const actor=await this.auth.assertMutation(req);
@@ -38,39 +59,81 @@ export class MediaService {
   if(!Number.isSafeInteger(quota)||quota<=0)throw new ServiceUnavailableException();
   const result=await this.db.transaction(async c=>{
    await c.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE',[actor.accountId]);
+   if(input.clientRequestId){
+    const prior=await c.query<Asset>('SELECT * FROM media_assets WHERE account_id=$1 AND client_request_id=$2 FOR UPDATE',[actor.accountId,input.clientRequestId]);
+    const a=prior.rows[0];
+    if(a){
+     if(a.kind!==input.kind||a.file_name!==input.fileName||a.content_type!==input.contentType||Number(a.byte_length)!==input.byteLength)throw new BadRequestException('This upload request belongs to a different file. Choose a new file to start another upload.');
+     return {asset:a,reused:true};
+    }
+   }
    // A failed or expired reservation may still retain an incoming object or a
    // server-copied original. Release capacity only after verified object cleanup
    // removes the retained record; changing its processing state is not deletion.
    const used=await c.query<{total:string}>('SELECT coalesce(sum(byte_length),0)::text AS total FROM media_assets WHERE account_id=$1',[actor.accountId]);
    if(Number(used.rows[0].total)+input.byteLength>quota)throw new BadRequestException('This account has reached its storage allowance.');
-   const r=await c.query<Asset>("INSERT INTO media_assets(id,account_id,kind,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '15 minutes') RETURNING *",[id,actor.accountId,input.kind,input.fileName,key,uploadKey,input.contentType,input.byteLength]);
-   return r.rows[0];
+   const r=await c.query<Asset>("INSERT INTO media_assets(id,account_id,kind,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,client_request_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '15 minutes',$9) RETURNING *",[id,actor.accountId,input.kind,input.fileName,key,uploadKey,input.contentType,input.byteLength,input.clientRequestId??null]);
+   return {asset:r.rows[0],reused:false};
   });
-  const uploadUrl=await getSignedUrl(s3,new PutObjectCommand({Bucket:process.env.B2_BUCKET,Key:uploadKey,ContentType:input.contentType,ContentLength:input.byteLength}),{expiresIn:600});
-  return {id:result.id,uploadUrl,headers:{'Content-Type':input.contentType},expiresInSeconds:600};
+  // A response may have been lost after either reservation or completion. The
+  // resumed request must inspect server custody before another browser PUT.
+  if(result.reused)return {id:result.asset.id,resumeRequired:true as const};
+  return signUpload(s3,result.asset);
  }
  async complete(req:Request,id:string) {
+  const result=await this.continueUpload(req,id,false);
+  if(!('asset' in result))throw new BadRequestException('Resume this upload before sending its file again.');
+  return {media:assetDto(result.asset)};
+ }
+ async resume(req:Request,id:string) {
+  const result=await this.continueUpload(req,id,true);
+  if('asset' in result)return {action:'received' as const,media:assetDto(result.asset)};
+  return {action:'upload' as const,...result.permission,fileName:result.file.file_name,contentType:result.file.content_type,byteLength:Number(result.file.byte_length),kind:result.file.kind};
+ }
+ private async acceptStoredUpload(c:SqlClient,a:Asset,versionId?:string):Promise<Asset> {
+  // Pin the immutable storage version when the provider exposes one. A timed-out
+  // older Copy may finish later, but cannot change what this worker will decode.
+  const changed=await c.query<Asset>("UPDATE media_assets SET status='uploaded',original_version_id=$2,updated_at=now() WHERE id=$1 RETURNING *",[a.id,versionId&&versionId!=='null'?versionId:null]);
+  // Both completion paths hold this asset's row lock. Keep status and the one
+  // processing job in the same transaction, including ambiguous response retries.
+  await c.query("INSERT INTO jobs(kind,payload) SELECT 'process-media',$1::jsonb WHERE NOT EXISTS(SELECT 1 FROM jobs WHERE kind='process-media' AND payload->>'assetId'=$2)",[JSON.stringify({assetId:a.id}),a.id]);
+  return changed.rows[0];
+ }
+ private async continueUpload(req:Request,id:string,allowRenewal:boolean):Promise<{asset:Asset}|{permission:UploadPermission;file:Asset}> {
   const actor=await this.auth.assertMutation(req);uuid(id);
   const s3=storageClient();
-  const asset=await this.db.transaction(async c=>{
+  const result=await this.db.transaction<{asset:Asset}|{permission:UploadPermission;file:Asset}>(async c=>{
    const r=await c.query<Asset>('SELECT * FROM media_assets WHERE id=$1 AND account_id=$2 FOR UPDATE',[id,actor.accountId]);
    const a=r.rows[0];if(!a)throw new NotFoundException();
-   if(a.status!=='pending')return a;
-   if(new Date(a.upload_expires_at).getTime()<Date.now())throw new BadRequestException('The upload reservation expired. Please upload again.');
-   const head=await s3.send(new HeadObjectCommand({Bucket:process.env.B2_BUCKET,Key:a.upload_key}),{abortSignal:AbortSignal.timeout(10000)});
-   try{checkStoredLength(Number(a.byte_length),head.ContentLength);}catch(e){throw new BadRequestException((e as Error).message);}
-   // Only the temporary incoming key is writable using the upload URL. Custody moves
-   // to this server-only key before validation, preventing later signed-URL overwrites.
-   await s3.send(new CopyObjectCommand({Bucket:process.env.B2_BUCKET,Key:a.object_key,CopySource:encodeURIComponent(process.env.B2_BUCKET+'/'+a.upload_key),MetadataDirective:'REPLACE',ContentType:a.content_type}),{abortSignal:AbortSignal.timeout(15000)});
-   const finalHead=await s3.send(new HeadObjectCommand({Bucket:process.env.B2_BUCKET,Key:a.object_key}),{abortSignal:AbortSignal.timeout(10000)});
-   try{checkStoredLength(Number(a.byte_length),finalHead.ContentLength);}catch(e){throw new BadRequestException((e as Error).message);}
-   const changed=await c.query<Asset>("UPDATE media_assets SET status='uploaded',updated_at=now() WHERE id=$1 RETURNING *",[id]);
-   await c.query("INSERT INTO jobs(kind,payload) VALUES('process-media',$1::jsonb)",[JSON.stringify({assetId:id})]);
-   return changed.rows[0];
+   if(['uploaded','processing','ready'].includes(a.status))return {asset:a};
+   const history=await c.query<{exists:boolean}>("SELECT EXISTS(SELECT 1 FROM jobs WHERE kind='process-media' AND payload->>'assetId'=$1) AS exists",[id]);
+   if(!recoverable(a,history.rows[0].exists))throw new BadRequestException('This file could not be processed. Contact support or choose a new file.');
+   if(!allowRenewal&&(a.status!=='pending'||new Date(a.upload_expires_at).getTime()<=Date.now()))throw new BadRequestException('This upload needs to be resumed. Your existing file reservation is still saved.');
+
+   // Copy can succeed even when its response, a later HEAD, or the DB commit is
+   // lost. Once the server-only original exists, never overwrite it on a retry.
+   const original=await headStoredObject(s3,a.object_key);
+   if(original){
+    try{checkStoredLength(Number(a.byte_length),original.ContentLength);}catch{throw new BadRequestException('The saved original could not be verified. Contact support with this file reference.');}
+    return {asset:await this.acceptStoredUpload(c,a,original.VersionId)};
+   }
+   const incoming=await headStoredObject(s3,a.upload_key);
+   if(incoming&&incoming.ContentLength===Number(a.byte_length)){
+    // The signed URL only writes the incoming object. Validation and processing
+    // read the immutable original after its independently checked custody copy.
+    await s3.send(new CopyObjectCommand({Bucket:process.env.B2_BUCKET,Key:a.object_key,CopySource:encodeURIComponent(process.env.B2_BUCKET+'/'+a.upload_key),MetadataDirective:'REPLACE',ContentType:a.content_type}),{abortSignal:AbortSignal.timeout(15000)});
+    const finalHead=await headStoredObject(s3,a.object_key);
+    try{checkStoredLength(Number(a.byte_length),finalHead?.ContentLength);}catch{throw new BadRequestException('The saved upload could not be confirmed. Resume this file to check it again.');}
+    return {asset:await this.acceptStoredUpload(c,a,finalHead?.VersionId)};
+   }
+   if(!allowRenewal)throw new BadRequestException(incoming?'The uploaded file size did not match. Resume this upload and choose its original file.':'The file has not arrived yet. Resume this upload to try again.');
+   const renewed=await c.query<Asset>("UPDATE media_assets SET status='pending',upload_expires_at=now()+interval '15 minutes',updated_at=now() WHERE id=$1 RETURNING *",[id]);
+   return {permission:await signUpload(s3,renewed.rows[0]),file:renewed.rows[0]};
   });
-  // Cleanup is best effort; an incoming-only lifecycle rule is the second cleanup path.
-  await s3.send(new DeleteObjectCommand({Bucket:process.env.B2_BUCKET,Key:asset.upload_key}),{abortSignal:AbortSignal.timeout(5000)}).catch(()=>{});
-  return {media:assetDto(asset)};
+  // A B2 delete marker does not reclaim every version; the retained asset still
+  // carries its original quota charge. Cleanup cannot undo committed acceptance.
+  if('asset' in result)await s3.send(new DeleteObjectCommand({Bucket:process.env.B2_BUCKET,Key:result.asset.upload_key}),{abortSignal:AbortSignal.timeout(5000)}).catch(()=>{});
+  return result;
  }
  async content(req:Request,res:Response,id:string,reviewPostId?:string) {
   uuid(id);
@@ -111,6 +174,7 @@ class MediaController {
  constructor(private readonly media:MediaService){}
  @Get() list(@Req() req:Request){return this.media.list(req);}
  @Post('uploads') begin(@Req() req:Request,@Body() body:unknown){return this.media.begin(req,body);}
+ @Post(':id/resume') resume(@Req() req:Request,@Param('id') id:string){return this.media.resume(req,id);}
  @Post(':id/complete') complete(@Req() req:Request,@Param('id') id:string){return this.media.complete(req,id);}
  @Get(':id/content') content(@Req() req:Request,@Res() res:Response,@Param('id') id:string,@Query('reviewPostId') reviewPostId?:string){return this.media.content(req,res,id,reviewPostId);}
 }

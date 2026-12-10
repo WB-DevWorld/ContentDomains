@@ -6,6 +6,7 @@ export interface AuthConfig {
   clientSecret?: string;
   encryptionKey: Buffer;
   sessionSeconds: number;
+  sessionRenewalEnabled: boolean;
   secureCookies: boolean;
   callbackUrl: string;
   signedOutUrl: string;
@@ -46,8 +47,12 @@ export function readAuthConfig(env: NodeJS.ProcessEnv = process.env): AuthConfig
   if (!Number.isInteger(sessionSeconds) || sessionSeconds < 60 || sessionSeconds > 3600) {
     throw new AuthConfigurationError('SESSION_LIFETIME_SECONDS');
   }
+  // Enable only after this public client's online refresh rotation/replay policy
+  // has been qualified. Issuer discovery alone does not establish that policy.
+  const renewal = env.ACCESSLOBBY_SESSION_RENEWAL_ENABLED ?? 'false';
+  if (!['true', 'false'].includes(renewal)) throw new AuthConfigurationError('ACCESSLOBBY_SESSION_RENEWAL_ENABLED');
   return {
-    origin, issuer, apiUrl, clientId, encryptionKey, sessionSeconds,
+    origin, issuer, apiUrl, clientId, encryptionKey, sessionSeconds, sessionRenewalEnabled: renewal === 'true',
     clientSecret: env.ACCESSLOBBY_CLIENT_SECRET || undefined,
     secureCookies: new URL(origin).protocol === 'https:',
     callbackUrl: origin + '/api/auth/callback',

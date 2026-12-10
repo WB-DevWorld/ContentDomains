@@ -16,6 +16,12 @@ test('authentication config has no implicit owner/password fallback and rejects 
   const config = readAuthConfig(env);
   assert.equal(config.callbackUrl, 'https://matlao.test/api/auth/callback');
   assert.equal(config.secureCookies, true);
+  assert.equal(config.sessionRenewalEnabled, false);
+  assert.equal(readAuthConfig({ ...env, ACCESSLOBBY_SESSION_RENEWAL_ENABLED: 'true' }).sessionRenewalEnabled, true);
+  assert.equal(readAuthConfig({ ...env, ACCESSLOBBY_SESSION_RENEWAL_ENABLED: 'false' }).sessionRenewalEnabled, false);
+  for (const value of ['TRUE', '1', 'yes', '']) {
+    assert.throws(() => readAuthConfig({ ...env, ACCESSLOBBY_SESSION_RENEWAL_ENABLED: value }), /RENEWAL/);
+  }
   assert.throws(() => readAuthConfig({ ...env, APP_ORIGIN: 'http://matlao.test' }), /APP_ORIGIN/);
   assert.throws(() => readAuthConfig({ ...env, ACCESSLOBBY_ISSUER: 'https://user:password@issuer.test' }), /ISSUER/);
   assert.throws(() => readAuthConfig({ ...env, SESSION_LIFETIME_SECONDS: '86400' }), /LIFETIME/);

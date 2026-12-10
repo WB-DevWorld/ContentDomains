@@ -6,10 +6,13 @@ The same personal Free owner account remains. Web now runs 84c3393 at manifest
 sha256:1a02218f803b688b47acecd1ac74bac544e1bc092b9cacbcdf6c07641d1d8e0c;
 API/worker remain bddf1a9. The 23:50 zero-account count remains historical.
 
-No media files or approved places exist yet. Start upload now; place approval and
-the intended reviewer can be prepared in parallel. The copied account backup has
-not been restored. The observed five-minute session needs a focused recovery check
-during unfinished work, without repeating the completed identity baseline.
+The latest follow-up reports one real image ready and one narration reservation
+still pending, interrupted by repeated five-minute sessions. The stale Library
+and lost retry state are an observed blocker. First follow
+[SESSION-UPLOAD-RECOVERY.md](SESSION-UPLOAD-RECOVERY.md): stage the code repair,
+then resume the existing narration without another quota allocation. Approved
+places and the intended reviewer can be prepared in parallel. The copied account
+backup has not been restored. Production is unchanged.
 
 The earlier frontend exclusion applied only to that prompt. Bounded v10 connected
 frontend integration may proceed in parallel under
@@ -39,7 +42,7 @@ performed by this documentation update:
 | Public origin bypass | Direct Host/SNI requests returned 404 after disabling the Matlao Traefik route | Do not confuse 404 with a JWT-verifier test |
 | AccessLobby | One personal Free owner account retained through repeat login/local logout/SSO re-entry; API restart preserved Library access; first session expired after about five minutes | Expiry during unfinished work, separate-user isolation, provider revocation/all-app logout and self-service signup |
 | B2 | Private bucket; no-expiry bucket-scoped key; full readback includes writeBuckets; object operations passed; unsigned read 401 | Narrower runtime key, diagnostic version cleanup and browser/worker flow |
-| Data | One account retained; no media files or approved places; protected 00:11 dump and matching off-host copy | Ready media, approved locality, publication, participant checks and encrypted restore |
+| Data | One account; one image ready; one narration pending; no approved locality reported; protected pre-media 00:11 dump and off-host copy | Recover existing narration, approved locality, publication, participant checks and encrypted restore |
 | Neighbors | Both headless shops and AccessLobby discovery returned 200 | Unrelated shop.matlao.com remains 525, unchanged and out of scope |
 | Production | Unchanged | Separate identity, release and operational qualification |
 
@@ -93,7 +96,7 @@ Keep the zone SSL mode and unrelated DNS/proxy/firewall configuration unchanged.
 
 - Approved browser feed access over trusted HTTPS is reported accepted.
 - Unauthenticated and forged-assertion public requests returned an Access 302.
-- The callback gate preserved its query; actual application authentication did not complete.
+- The callback gate preserved its query; the later intended member login completed at 23:51 UTC.
 - Direct requests with Matlao Host/SNI returned 404 after the old route was disabled.
 - Both headless shops and AccessLobby discovery retained HTTP 200.
 
@@ -132,26 +135,19 @@ to the signed-out welcome. Re-entry used existing AccessLobby SSO without anothe
 password prompt. Provider/all-app logout was not performed. These accepted checks
 do not establish every CSRF rejection case or provider revocation scenario.
 
-### Focused expiry-recovery acceptance
+### Repair and accept the observed expiry failure
 
-Start the normal media journey with files and genuine context ready, then use
-disposable form content for one controlled check near the observed expiry. The
-current code dispatches matlao:session-expired on protected API 401, clears the
-session and unmounts Studio. Unsent values, media selections and submission request
-ID are only in memory. The direct signed storage PUT can succeed while the later
-authenticated completion fails; its 100% progress indicator is not a ready asset.
+The repeated five-minute upload attempts established this failure. Do not repeat
+that diagnosis or ask the user to keep racing the same deadline. The new source
+implements expiry-aware retained work, in-context Code+PKCE recovery and owned
+upload resume. Follow SESSION-UPLOAD-RECOVERY.md for deployment and one controlled
+same-owner/different-owner acceptance exercise. The ready image remains accepted;
+the existing narration reservation must be checked before any new PUT.
 
-Observe the actual failing stage and durable media/post result, then use the
-existing sign-in link with returnTo. Confirm the same account and already-confirmed
-media survive. Inspect existing posts/reservations before resubmitting an ambiguous
-operation. Do not invent a refresh endpoint or treat the frontend refresh() helper
-as credential renewal; it only re-fetches /api/auth/me. Preserve token, receipt,
-CSRF and ownership validation and the shared realm lifetimes.
-
-If this demonstrates unsent-work loss, make a bounded recovery correction with
-same-account privacy and meaningful expiry/ownership checks before public creator
-readiness. Record the current limitation honestly while completing the supervised
-first publication. A second identity is not required for the normal first upload.
+Online token renewal is separately implemented behind a default-off flag. Its live
+public-client rotation policy is not established by the local fixtures. Keep the
+fallback available regardless; do not change shared realm lifetimes, disable
+verified email, invent a receipt-renewal endpoint or auto-replay publication.
 
 New-person self-service registration/verification/resend, independent-user isolation
 and separately chosen provider logout remain outstanding. Use the specific approved
@@ -214,8 +210,10 @@ Completion or 100% transfer alone does not establish ready playback. Verify perm
 matching allow-origin for an unapproved origin, private unsigned reads denied and
 tampered/expired signed URLs rejected. Do not log signed URLs or full recordings.
 
-Browser upload, completion, decoding and rendition read remain NOT RUN. Readiness
-checks migrations/database; /auth/me media capability checks whether five
+The real image upload/completion/worker outcome is now reported PASS, with a ready
+Library tile. The narration has no decoded duration or job yet; its recovery and
+playback remain unaccepted. Video and foreign-owner checks remain outstanding.
+Readiness checks migrations/database; /auth/me media capability checks whether five
 variables are nonempty. Neither establishes storage or processing success. Inspect
 job state as the real flow runs. No live upload has started and no new job readback
 was supplied; there is no reported backlog to reset. The worker claims pending and expired-running jobs,

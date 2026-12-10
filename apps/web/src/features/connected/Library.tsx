@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import { errorText } from "./api";
 import type { MediaItem, Page } from "./contracts";
@@ -8,57 +8,109 @@ import { safeMediaUrl } from "./mode";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
-import { fileKind, uploadFile, type UploadReservation } from "./upload";
+import { fileKind, matchesUploadFile, resumeUpload, uploadFile, type UploadReservation } from "./upload";
+import { sessionWorkEpoch } from "./session-recovery";
 
-export default function ConnectedLibrary() { return <AccountRequired><LibraryContent /></AccountRequired>; }
+export default function ConnectedLibrary() { return <AccountRequired preserveOnExpiry><LibraryContent /></AccountRequired>; }
 function LibraryContent() {
-  const { session } = useSession();
+  const { session, status } = useSession();
   const library = useResource<Page<MediaItem>>("/api/media", session!.account.id);
   const pending = library.data?.items.some(item => ["pending", "uploaded", "processing"].includes(item.status));
   useEffect(() => {
-    if (!pending) return;
+    if (!pending || status !== "authenticated") return;
     const timer = setInterval(() => { if (!document.hidden) library.reload(); }, 10000);
     return () => clearInterval(timer);
-  }, [pending, library.reload]);
+  }, [pending, library.reload, status]);
   return <div className="ct-page"><header className="ct-heading"><div><span className="ct-eyebrow">Your creative collection</span><h1>A home for your media.</h1><p>Keep photos, videos and narration together, ready for your next post.</p></div><Link className="ct-button ct-button-soft" href="/studio/">Create a post</Link></header>
-    {session!.capabilities.media ? <UploadPanel onUploaded={library.reload} /> : <p className="ct-info">New uploads are temporarily unavailable. Your existing media remains below.</p>}
+    <UploadPanel onUploaded={library.reload} onPending={library.reload} />
     <div className="ct-section-heading"><h2>Your files</h2><button className="ct-text-button" disabled={library.loading} onClick={library.reload}>Refresh</button></div>
-    {library.loading && !library.data ? <Loading text="Opening your library…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : !library.data?.items.length ? <Empty title="Keep the details you love."><p>Add your first photo, clip or spoken explanation above.</p></Empty> : <div className="ct-library-grid">{library.data.items.map(item => <MediaTile key={item.id} item={item} />)}</div>}
+    {library.loading && !library.data ? <Loading text="Opening your library…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : !library.data?.items.length ? <Empty title="Keep the details you love."><p>Add your first photo, clip or spoken explanation above.</p></Empty> : <div className="ct-library-grid">{library.data.items.map(item => <MediaTile key={item.id} item={item} onRecovered={library.reload} />)}</div>}
   </div>;
 }
 
-export function UploadPanel({ onUploaded, accept = "image/*,video/*,audio/*", label = "Add to your library" }: { onUploaded(item: MediaItem): void; accept?: string; label?: string }) {
-  const { session } = useSession();
+export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,audio/*", label = "Add to your library" }: { onUploaded(item: MediaItem): void; onPending?(): void; accept?: string; label?: string }) {
+  const { session, status } = useSession();
+  const enabled = status === "authenticated" && Boolean(session?.capabilities.media);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [percent, setPercent] = useState(0);
   const [issue, setIssue] = useState("");
   const [note, setNote] = useState("");
+  const [stage, setStage] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const controller = useRef<AbortController | null>(null);
   const reservation = useRef<UploadReservation | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
   async function upload() {
-    if (!file || !session || busy) return;
+    if (!file || !session || !enabled || busy) return;
+    const epoch = sessionWorkEpoch();
     const attempt = new AbortController(); controller.current = attempt;
     setBusy(true); setPercent(0); setIssue(""); setNote("");
+    setStage(reservation.current?.id ? "Checking your saved file…" : "Preparing your upload…");
     try {
-      const item = await uploadFile(file, session.csrfToken, setPercent, attempt.signal, reservation);
-      if (attempt.signal.aborted) return;
+      const item = await uploadFile(file, session.csrfToken, value => { setPercent(value); setStage(value === 100 ? "Confirming your file…" : `Uploading ${value}%`); }, attempt.signal, reservation, { accountId: session.account.id, userId: session.user.id });
+      if (attempt.signal.aborted || sessionWorkEpoch() !== epoch) return;
       onUploaded(item); setFile(null);
       if (input.current) input.current.value = "";
       setNote(item.status === "ready" ? "Your file is ready to use." : "Your file was received. We’re checking it before it can be published.");
     } catch (error) {
-      setIssue(attempt.signal.aborted ? "Upload stopped. You can try again." : errorText(error));
+      if (sessionWorkEpoch() !== epoch) return;
+      setIssue(attempt.signal.aborted ? "Upload paused. Resume this file when you’re ready." : errorText(error));
+      if (reservation.current?.id) onPending?.();
     } finally { if (controller.current === attempt) { setBusy(false); controller.current = null; } }
   }
-  return <section className="ct-upload-panel" aria-label={label}><div className="ct-upload-icon"><Icon name="plus" size={25} /></div><div className="ct-upload-body"><h2>{label}</h2><p>Choose a file up to 64 MB. Photos: JPEG, PNG or WebP. Video: up to 60 seconds. Audio: up to 5 minutes.</p><input ref={input} type="file" accept={accept} aria-label={label} disabled={busy} onChange={event => { const selected = event.target.files?.[0] ?? null; reservation.current = null; setFile(selected); setNote(""); setIssue(selected && (!fileKind(selected) || !selected.size) ? "Choose a non-empty photo, video or audio file." : ""); }} />
-    {busy && <div className="ct-upload-progress"><progress max={100} value={percent} aria-label="Upload progress" /><span role="status">{percent === 100 ? "Confirming your file…" : `Uploading ${percent}%`}</span></div>}
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}{note && <p className="ct-success-text" role="status">{note}</p>}</div><div className="ct-upload-actions">{busy ? <button className="ct-button ct-button-soft" type="button" onClick={() => controller.current?.abort()}>Stop upload</button> : <button className="ct-button" type="button" disabled={!file || !fileKind(file) || !file.size} onClick={() => void upload()}>Upload file</button>}</div></section>;
+  return <section className="ct-upload-panel" aria-label={label}><div className="ct-upload-icon"><Icon name="plus" size={25} /></div><div className="ct-upload-body"><h2>{label}</h2><p>Choose a file up to 64 MB. Photos: JPEG, PNG or WebP. Video: up to 60 seconds. Audio: up to 5 minutes.</p><input ref={input} type="file" accept={accept} aria-label={label} disabled={busy || !enabled} onChange={event => { const selected = event.target.files?.[0] ?? null; if (selected && reservation.current && !matchesUploadFile(selected, reservation.current.info)) reservation.current = null; setFile(selected); setNote(""); setIssue(selected && (!fileKind(selected) || !selected.size) ? "Choose a non-empty photo, video or audio file." : ""); }} />
+    {!enabled && <p className="ct-info">{status === "authenticated" ? "Uploads are temporarily unavailable. You can keep this file selected and try again later." : "Sign in to resume your selected file."}</p>}
+    {busy && <div className="ct-upload-progress"><progress max={100} value={percent} aria-label="Upload progress" /><span role="status">{stage}</span></div>}
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}{note && <p className="ct-success-text" role="status">{note}</p>}</div><div className="ct-upload-actions">{busy ? <button className="ct-button ct-button-soft" type="button" onClick={() => controller.current?.abort()}>Pause upload</button> : <button className="ct-button" type="button" disabled={!enabled || !file || !fileKind(file) || !file.size} onClick={() => void upload()}>{reservation.current ? "Resume upload" : "Upload file"}</button>}</div></section>;
 }
 
-export function MediaTile({ item }: { item: MediaItem }) {
+function UploadRecovery({ item, onRecovered }: { item: MediaItem; onRecovered(item: MediaItem): void }) {
+  const { session, status } = useSession();
+  const enabled = status === "authenticated" && Boolean(session?.capabilities.media);
+  const [file, setFile] = useState<File | null>(null);
+  const [needsFile, setNeedsFile] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [percent, setPercent] = useState(0);
+  const [issue, setIssue] = useState("");
+  const reservation = useRef<UploadReservation | null>(null);
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+  async function recover() {
+    if (!session || !enabled || busy) return;
+    const epoch = sessionWorkEpoch(), attempt = new AbortController();
+    controller.current = attempt; setBusy(true); setPercent(0); setIssue("");
+    const owner = { accountId: session.account.id, userId: session.user.id };
+    try {
+      if (needsFile && file) {
+        const saved = await uploadFile(file, session.csrfToken, setPercent, attempt.signal, reservation, owner);
+        if (!attempt.signal.aborted && sessionWorkEpoch() === epoch) onRecovered(saved);
+      } else {
+        const result = await resumeUpload(item, session.csrfToken, attempt.signal, reservation, owner);
+        if (attempt.signal.aborted || sessionWorkEpoch() !== epoch) return;
+        if (result.action === "received") onRecovered(result.media);
+        else setNeedsFile(true);
+      }
+    } catch (error) {
+      if (sessionWorkEpoch() === epoch) setIssue(attempt.signal.aborted ? "Upload paused. You can resume this file." : errorText(error));
+    } finally { if (controller.current === attempt) { controller.current = null; setBusy(false); } }
+  }
+  const matching = file && reservation.current && matchesUploadFile(file, reservation.current.info);
+  return <div className="ct-upload-recovery">
+    {needsFile && <><p>Choose the original {item.fileName || "file"} to finish this saved upload.</p><input type="file" accept={item.kind + "/*"} aria-label={"Original file for " + (item.fileName || "this upload")} disabled={busy || !enabled} onChange={event => { const selected = event.target.files?.[0] ?? null; setFile(selected); setIssue(selected && reservation.current && !matchesUploadFile(selected, reservation.current.info) ? "Choose the original file with the same name, format and size." : ""); }} /></>}
+    {busy && <div className="ct-upload-progress"><progress max={100} value={percent} aria-label="Upload recovery progress" /><span role="status">{needsFile ? percent === 100 ? "Confirming your file…" : "Resuming your upload…" : "Checking your saved file…"}</span></div>}
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {busy ? <button className="ct-button ct-button-soft" onClick={() => controller.current?.abort()}>Pause upload</button> : <button className="ct-button ct-button-soft" disabled={!enabled || (needsFile && !matching)} onClick={() => void recover()}>{needsFile ? "Resume with this file" : "Resume upload"}</button>}
+  </div>;
+}
+
+export function MediaTile({ item, onRecovered }: { item: MediaItem; onRecovered?(item: MediaItem): void }) {
   const source = safeMediaUrl(item.url);
-  return <article className="ct-media-tile"><div className={"ct-media-preview ct-media-" + item.kind}>{source && item.kind === "image" ? <img src={source} alt={item.fileName || "Your uploaded photo"} loading="lazy" /> : source && item.kind === "video" ? <video src={source} controls preload="metadata" playsInline /> : source && item.kind === "audio" ? <audio src={source} controls preload="none" /> : <Icon name={item.kind === "audio" ? "activity" : "studio"} size={32} />}</div><div className="ct-media-description"><strong>{item.fileName || (item.kind === "audio" ? "Spoken explanation" : "Uploaded " + item.kind)}</strong><span className={"ct-status ct-status-" + item.status}>{mediaStatus(item.status)}</span>{typeof item.byteLength === "number" && <small>{(item.byteLength / 1024 / 1024).toFixed(1)} MB{typeof item.durationSeconds === "number" ? " · " + Math.round(item.durationSeconds) + " seconds" : ""}</small>}</div></article>;
+  const tile = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const players = Array.from(tile.current?.querySelectorAll("audio,video") ?? []) as HTMLMediaElement[];
+    return () => { for (const player of players) player.pause(); };
+  }, [source]);
+  return <article ref={tile} className="ct-media-tile"><div className={"ct-media-preview ct-media-" + item.kind}>{source && item.kind === "image" ? <img src={source} alt={item.fileName || "Your uploaded photo"} loading="lazy" /> : source && item.kind === "video" ? <video src={source} controls preload="metadata" playsInline /> : source && item.kind === "audio" ? <audio src={source} controls preload="none" /> : <Icon name={item.kind === "audio" ? "activity" : "studio"} size={32} />}</div><div className="ct-media-description"><strong>{item.fileName || (item.kind === "audio" ? "Spoken explanation" : "Uploaded " + item.kind)}</strong><span className={"ct-status ct-status-" + item.status}>{item.uploadRecovery === "expired" ? "Upload paused" : mediaStatus(item.status)}</span>{typeof item.byteLength === "number" && <small>{(item.byteLength / 1024 / 1024).toFixed(1)} MB{typeof item.durationSeconds === "number" ? " · " + Math.round(item.durationSeconds) + " seconds" : ""}</small>}{onRecovered && item.uploadRecovery && <UploadRecovery item={item} onRecovered={onRecovered} />}</div></article>;
 }
 export function mediaStatus(status: string) { return ({ pending: "Upload not confirmed", uploaded: "Received", processing: "Processing", ready: "Ready", failed: "Needs attention" })[status] ?? "Checking"; }

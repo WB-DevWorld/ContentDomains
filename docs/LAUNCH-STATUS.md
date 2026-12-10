@@ -28,9 +28,10 @@ also passed CI run 48436051248. Both skipped publication. The separate staging
 build/deployment is operator-reported, while source/CI were independently checked.
 Completed local fixtures remain presentation history, not live upload evidence.
 
-B2 object operations passed, but no media files or approved places exist yet.
-Real browser upload, decoding/renditions, library reuse, submission, editorial
-publication and independent-user privacy remain unaccepted. The protected account
+B2 object operations passed. A later real image browser upload reached ready with
+one completed processing job. The narration is only reserved/pending; its intended
+duration has not been decoded. Approved places, narration/playback, library reuse,
+submission, editorial publication and independent-user privacy remain unaccepted. The protected account
 dump at /opt/matlao/backups/20261210T0011Z/matlao-20261210T0011Z.dump
 has a matching off-host copy and SHA256 14381d7ad331b8627e5b19b25cd5f70b9e5e6c8a3edfebc83beb0947dee9aced.
 It has not been restored; encrypted populated media/publication recovery remains open.
@@ -197,12 +198,15 @@ that actually passed acceptance.
 
 ## Current operational limits
 
-Sessions are capped at one hour or the shorter provider capability lifetime;
-the observed first session expired after about five minutes. Seamless credential
-renewal and coordinated key rotation are not implemented. Protected-request 401
-currently clears the UI session and can discard unsent in-memory form/retry state;
-this needs a focused live recovery check and bounded correction before public
-creator readiness. The upload cap is 64 MiB, narration at most five minutes and post video at
+The reported deployed API still ends credentials after about five minutes. Source
+now implements work-preserving in-context sign-in and same-asset upload recovery;
+see [SESSION-UPLOAD-RECOVERY.md](SESSION-UPLOAD-RECOVERY.md). These need the matching
+staging API/worker/web release and live acceptance. Optional online renewal is
+implemented but defaults off pending public-client rotation/replay qualification.
+It keeps current token/receipt checks and the original maximum one-hour deadline;
+it does not promise an hour of authority. Coordinated key rotation remains future
+work. Full reload still loses unsent form/File state; server reservations survive.
+The upload cap is 64 MiB, narration at most five minutes and post video at
 most one minute. A 1 GiB original-file quota is an operating limit, not an
 approved six-tier storage matrix. Failed/abandoned reservations remain charged
 until verified cleanup; this avoids silently accumulating uncharged objects.

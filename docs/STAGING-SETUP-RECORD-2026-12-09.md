@@ -1,5 +1,21 @@
 # Matlao staging setup record — begun 9 December 2026
 
+## Latest follow-up: image accepted, narration recovery blocked
+
+The owner subsequently supplied operator evidence of a 15,616-byte 960×640 image
+reaching ready through one completed process-media job. A separate 3,612,204-byte
+narration remains pending with no decoded duration/job. Exact asset/job references
+are in the protected operator record and owner conversation. Its intended length
+is 82 seconds, not yet a decoded result. The reported reservation deadline was
+01:46 UTC; current state must be read before recovery.
+
+Repeated five-minute expiry left Library visually signed in and interrupted the
+transfer/confirmation workflow. This supersedes earlier zero-media and NOT RUN
+statements for the **image only**; those earlier entries are chronology. The
+source repair is documented in [SESSION-UPLOAD-RECOVERY.md](SESSION-UPLOAD-RECOVERY.md).
+It is not yet a reported new staging deployment. Preserve the ready image and
+resume the existing narration row; do not create duplicate quota allocations.
+
 This is the accessible, nonsecret operational record for the current staging work.
 It records configuration, evidence, recovery references and remaining acceptance.
 It is not proof that every listed setting or journey has been independently checked.
@@ -390,7 +406,8 @@ using an abandoned-upload lifecycle rule intended only for `incoming/`.
 - [ ] Offering enquiry/reply persists; an unrelated user is denied; report reaches review.
 - [ ] Restart preserves records and resumes eligible bounded work without duplication.
 
-Browser media, publication, enquiry and populated recovery remain **NOT RUN**.
+The later image browser/worker outcome is **PASS, operator reported**. Narration
+recovery/playback, publication, enquiry and populated recovery remain unaccepted.
 This release uses human editorial review. Automatic transcription/AI publication,
 public SEO qualification, paid plans, official checkout and organization publishing
 are not accepted through these checks. See [LAUNCH-STATUS.md](LAUNCH-STATUS.md) for scope limits.

@@ -19,7 +19,10 @@ operator follow-up reports repeated account reuse, ordinary local logout/SSO
 re-entry and API restart survival at 00:26 UTC. The first session expired after
 about five minutes under the shorter provider lifetime; historical rows are not
 active sessions. Provider/all-app logout, independent-user isolation and new signup
-remain untested. Expiry during upload/submission needs focused recovery acceptance.
+remain untested. Later uploads demonstrated stale UI and lost retry state at
+expiry; the source repair now preserves work in the original tab, pins recovery to
+the same person/account and adds owned-asset resume. Deployment/live acceptance
+are separate from the local fixture tests.
 See ../../../../docs/STAGING-SETUP-RECORD-2026-12-09.md for the reported chronology
 and ../../../../docs/STAGING-NEXT-STEPS.md for remaining acceptance.
 
@@ -45,7 +48,18 @@ Required server settings:
 - SESSION_LIFETIME_SECONDS: 60–3600, default 3600. Actual lifetime is the minimum
   of this limit, signed ID/access-token expiry and AccessLobby receipt expiry.
   The reported staging observation was about five minutes, not a guaranteed hour.
-  There is no Matlao refresh route; frontend session refresh only re-reads /auth/me.
+  Without qualified online renewal this remains the short lifetime; no frontend
+  action can extend an expired receipt.
+- ACCESSLOBBY_SESSION_RENEWAL_ENABLED: literal true/false, default false. Enable
+  only after qualifying the existing client's online refresh lifetime and replay
+  policy. The backend may proactively use an actually issued, bounded encrypted
+  online refresh credential through the discovered token endpoint, while the old
+  receipt is still active. It must obtain fresh receipt/admission, preserve all
+  identity/session bindings and never move the original absolute local deadline.
+  A committed one-use claim prevents replay after an uncertain result or crash.
+  There is no public Matlao refresh route; /auth/me may trigger the bounded
+  server-side renewal. Legacy/missing-credential/expired sessions use Code+PKCE.
+  See ../../../../docs/SESSION-UPLOAD-RECOVERY.md for details and qualification.
 
 The callback is APP_ORIGIN + /api/auth/callback and issuer logout returns to
 APP_ORIGIN + /. Check that these match the existing approved registration.
@@ -68,7 +82,8 @@ live sign-in.
 - GET /api/auth/login?returnTo=/path starts Authorization Code + PKCE S256.
 - GET /api/auth/signup?returnTo=/path adds prompt=create at the existing issuer.
 - GET /api/auth/callback consumes the browser-bound, expiring, single-use flow.
-- GET /api/auth/me returns account, user, csrfToken and enabled capabilities.
+- GET /api/auth/me returns account, user, csrfToken, current effective expiresAt
+  (UTC ISO) and enabled capabilities. This is current authority, not cookie expiry.
 - POST /api/auth/logout requires exact Origin and x-csrf-token. The JSON scope is
   this_app (default) or all_connected_apps.
 

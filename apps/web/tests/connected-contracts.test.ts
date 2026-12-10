@@ -157,7 +157,7 @@ test("comment threads stay together, cap visual depth, and tolerate paginated pa
 test("a lost upload completion response retries the same reservation without reuploading bytes", async () => {
   const originalFetch = globalThis.fetch;
   const originalXHR = globalThis.XMLHttpRequest;
-  let begins = 0, puts = 0, completions = 0;
+  let begins = 0, puts = 0, completions = 0, recoveryChecks = 0;
   const sentHeaders: string[] = [];
   class MockRequest {
     status = 200; withCredentials = false; upload = {}; onload: (() => void) | null = null;
@@ -167,6 +167,7 @@ test("a lost upload completion response retries the same reservation without reu
   globalThis.XMLHttpRequest = MockRequest as unknown as typeof XMLHttpRequest;
   globalThis.fetch = async input => {
     if (String(input).endsWith("/uploads")) { begins++; return Response.json({ id: "asset-one", uploadUrl: "https://storage.example/upload", headers: { "Content-Type": "image/jpeg", "Content-Length": "3" } }); }
+    if (String(input).endsWith("/resume")) { recoveryChecks++; return Response.json({ action: "received", media: { id: "asset-one", kind: "image", status: "uploaded" } }); }
     completions++;
     if (completions === 1) throw new TypeError("Connection lost after the server accepted the file");
     return Response.json({ media: { id: "asset-one", kind: "image", status: "uploaded" } });
@@ -177,7 +178,7 @@ test("a lost upload completion response retries the same reservation without reu
     await assert.rejects(uploadFile(file, "csrf", () => {}, new AbortController().signal, resume), ApiError);
     const result = await uploadFile(file, "csrf", () => {}, new AbortController().signal, resume);
     assert.equal(result.id, "asset-one");
-    assert.equal(begins, 1); assert.equal(puts, 1); assert.equal(completions, 2);
+    assert.equal(begins, 1); assert.equal(puts, 1); assert.equal(completions, 1); assert.equal(recoveryChecks, 1);
     assert.deepEqual(sentHeaders, ["content-type"]);
     assert.equal(resume.current, null);
   } finally { globalThis.fetch = originalFetch; globalThis.XMLHttpRequest = originalXHR; }

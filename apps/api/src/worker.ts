@@ -40,7 +40,7 @@ export async function expirePendingUploads(db:SqlClient):Promise<number> {
  return result.rowCount??result.rows.length;
 }
 
-async function processMedia(db:WorkerDatabase,job:Job) {
+export async function processMedia(db:WorkerDatabase,job:Job) {
  const assetId=job.payload.assetId;
  const r=await db.query<Asset>('SELECT * FROM media_assets WHERE id=$1',[assetId]);const asset=r.rows[0];
  if(!asset||asset.status==='ready')return;
@@ -51,7 +51,8 @@ async function processMedia(db:WorkerDatabase,job:Job) {
  const s3=storageClient();
  const dir=await mkdtemp(join(tmpdir(),'matlao-media-'));
  try {
-  const result=await s3.send(new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:asset.object_key}),{abortSignal:AbortSignal.timeout(45000)});
+  const result=await s3.send(new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:asset.object_key,
+   ...(asset.original_version_id ? {VersionId:asset.original_version_id} : {})}),{abortSignal:AbortSignal.timeout(45000)});
   const bytes=await result.Body?.transformToByteArray();if(!bytes)throw new Error('Media object unavailable.');
   checkStoredLength(Number(asset.byte_length),bytes.byteLength);
   const input=join(dir,'input');await writeFile(input,bytes);

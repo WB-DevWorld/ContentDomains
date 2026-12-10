@@ -4,6 +4,8 @@ export type Session = {
   account: Account;
   user: { id: string; displayName: string };
   csrfToken: string;
+  /** Current authority deadline, not a promise that an expired session can renew. */
+  expiresAt?: string;
   capabilities: {
     publishing: boolean;
     media: boolean;
@@ -26,6 +28,9 @@ export type MediaItem = {
   durationSeconds?: number | null;
   url?: string;
   transcript?: string;
+  /** Owner-only recovery hints. Absent on public projections and processing failures. */
+  uploadRecovery?: "pending" | "expired";
+  uploadExpiresAt?: string;
 };
 export type Post = {
   id: string;
@@ -78,8 +83,9 @@ export function parseSession(value: unknown): Session {
   if (!value || typeof value !== "object") throw new Error("Invalid session response.");
   const s = value as Partial<Session>;
   if (!s.account || !s.user || typeof s.account.id !== "string" || !s.account.id || typeof s.account.displayName !== "string" || typeof s.account.kind !== "string" ||
-      !["Free", "Basic", "Plus", "Pro", "Max", "Ultra"].includes(s.account.plan) || typeof s.user.id !== "string" || typeof s.user.displayName !== "string" ||
+      !["Free", "Basic", "Plus", "Pro", "Max", "Ultra"].includes(s.account.plan) || typeof s.user.id !== "string" || !s.user.id || typeof s.user.displayName !== "string" ||
       typeof s.csrfToken !== "string" || !s.csrfToken || !s.capabilities ||
+      (s.expiresAt !== undefined && (typeof s.expiresAt !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(s.expiresAt) || !Number.isFinite(Date.parse(s.expiresAt)))) ||
       ["publishing", "media", "enquiries"].some(key => typeof s.capabilities?.[key as keyof Session["capabilities"]] !== "boolean")) {
     throw new Error("Your session could not be confirmed. Please try again.");
   }

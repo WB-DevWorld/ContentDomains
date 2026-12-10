@@ -1,5 +1,17 @@
 # Cursor: continue Matlao from protected staging and the v10 reference
 
+## Immediate priority: session and existing-upload recovery
+
+The latest operator report supersedes the former zero-media state: one image is
+ready after real browser/worker processing; the narration has only a pending
+reservation. Repeated five-minute sign-ins and the stale signed-in Library are
+now an observed blocker. Follow [SESSION-UPLOAD-RECOVERY.md](SESSION-UPLOAD-RECOVERY.md)
+first: verify/deploy the API + worker + web repair with additive migrations,
+keep online renewal off until separately qualified, then resume the existing
+narration ID. Preserve the ready image, account and quota allocation. Do not ask
+the owner to keep racing fresh sign-ins or recreate infrastructure. The source
+repair and local tests do not mean these changes are already on staging.
+
 ## Current scope and authority
 
 The owner clarified on 9 December 2026 that excluding frontend work applied only
@@ -87,7 +99,8 @@ reference-adoption change:
 - The 23:50 zero-account observation is historical. Repeat login and local logout/
   re-entry preserved the same personal Free owner account. API restart at 00:26 UTC
   on 10 December preserved signed-in Library access with the same DB/key/image.
-  No media files or approved places are reported yet. Production was not changed.
+  One image is now reported ready and one narration remains pending; approved
+  places are still outstanding. Production was not changed.
   The unrelated shop.matlao.com 525 remains outside this repair.
 
 Do not recreate the Access application, tunnel, client or B2 bucket. Runtime key
@@ -109,8 +122,9 @@ sessions; the expired first row remained historical. The ordinary Sign out actio
 was accepted as a protected mutation. Provider/all-app logout, independent-user
 isolation and general CSRF failure coverage are separate unaccepted checks.
 
-1. **First real browser media.** Start in /library/ with the admitted Free owner.
-   Upload one approved image and a separate narration whose decoded duration is
+1. **Finish the existing real browser media.** After the recovery repair, start in
+   /library/ with the admitted Free owner. Preserve the ready image and resume the
+   existing narration reservation, whose decoded duration must be
    60–300 seconds; each file must be nonempty and at most 64 MiB. The existing
    pipeline is upload reservation -> signed browser PUT -> authenticated completion
    -> process-media job -> ready rendition -> authorized playback. Require ready
@@ -142,18 +156,13 @@ isolation and general CSRF failure coverage are separate unaccepted checks.
    published status, audit, owner notification and a stable public post URL.
    A later independent viewer/privacy check still needs the second identity.
 
-4. **One focused short-session recovery check.** Prepare test files/text before
-   the initial fresh sign-in so the normal publishing path can run now. Separately
-   use disposable form content near expiry and observe completion/submission:
-   a protected API 401 clears the current UI session and unmounts Studio, whose
-   unsent form/request ID are only in memory. This source-derived risk has not
-   been observed live yet. A signed storage PUT can finish even if authenticated
-   completion then fails. Inspect durable media/post state before retrying an
-   ambiguous operation; use the supported fresh sign-in with returnTo. Record
-   retained uploads and any unsent-form loss. If demonstrated, fix the recovery
-   behavior in a bounded change before public creator readiness, with same-account
-   privacy/ownership preserved. Do not invent a refresh endpoint, lengthen shared
-   realm lifetimes or accept expired credentials.
+4. **Recovery acceptance.** Use the implemented flow in
+   SESSION-UPLOAD-RECOVERY.md to verify a controlled expiry and same-owner return.
+   Keep real File/private form state in the original tab, check fresh CSRF and the
+   same submission UUID, and confirm a different identity/account stays locked.
+   Verify storage custody before retrying the same upload. Online refresh remains
+   disabled until its actual provider policy and live renewals are qualified.
+   No shared realm lifetime or verified-email requirement should be changed.
 
 5. **Independent participants and self-service signup.** When ready for isolation
    and enquiries, use separate authorized identities and browser sessions. Check
@@ -199,7 +208,8 @@ browser checks of social order/failure copy and the Studio approval sentence.
 The earlier Studio check used temporary read-only fixtures, now stopped. After
 the real web cutover, fresh login reached Create with the corrected sentence and
 Library with its upload panel/empty state. These are operator-reported staging
-checks; live upload and submission still have not run. Preserve the completed
+checks; a later real image upload is now reported ready, while narration and
+submission remain incomplete. Preserve the completed
 slices and proceed through the real creation/library journey.
 Browser-test changed behavior or a concrete remaining risk; fixtures stay outside
 production data.

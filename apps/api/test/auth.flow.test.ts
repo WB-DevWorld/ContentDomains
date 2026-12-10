@@ -112,6 +112,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     NODE_ENV: 'test', AUTH_MODE: 'accesslobby', APP_ORIGIN: origin, ACCESSLOBBY_ISSUER: issuer,
     ACCESSLOBBY_API_URL: origin + '/identity', ACCESSLOBBY_CLIENT_ID: 'matlao-test',
     AUTH_ENCRYPTION_KEY: randomBytes(32).toString('base64'), SESSION_LIFETIME_SECONDS: '3600',
+    ACCESSLOBBY_SESSION_RENEWAL_ENABLED: 'false',
   });
   delete process.env.ACCESSLOBBY_CLIENT_SECRET;
   t.after(async () => {
@@ -188,6 +189,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     await assert.rejects(() => service.callback(flow.req, flow.query), status(400));
     assert.equal(complete.location, origin + '/feed?view=following');
     const me = await service.me(first.req);
+    assert.equal(new Date(me.expiresAt).getTime(), receiptExpiry * 1000);
     assert.equal(me.account.plan, 'Free');
     assert.equal(me.account.kind, 'personal');
     assert.equal(me.user.displayName, 'Test member');
@@ -195,6 +197,8 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.notEqual(session.token_hash, cookie.split('=')[1]);
     assert.match(session.receipt_ciphertext, /^v1\./);
     assert.match(session.access_token_ciphertext, /^v1\./);
+    assert.equal(session.refresh_token_ciphertext, null);
+    assert.equal(session.absolute_expires_at, null);
     assert.ok(new Date(session.expires_at).getTime() <= receiptExpiry * 1000);
   });
   await t.test('mutations enforce both Origin and CSRF and use the database plan', async () => {

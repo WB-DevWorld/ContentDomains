@@ -6,7 +6,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { S3Client } from '@aws-sdk/client-s3';
 import { MediaService } from '../dist/media.js';
-import { expirePendingUploads, failJob, LostJobLease, publishPost, withJobLease } from '../dist/worker.js';
+import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, withJobLease } from '../dist/worker.js';
 
 test('media custody, private source authorization, retained quotas and worker fencing', async t => {
   const db = new PGlite();
@@ -86,6 +86,47 @@ test('media custody, private source authorization, retained quotas and worker fe
   function response() {
     return { headers: new Map(), setHeader(key: string, value: string) { this.headers.set(key, value); }, redirect(status: number, url: string) { return { status, url }; } } as any;
   }
+  function storageFixture() {
+    const objects = new Map<string, { bytes: Buffer; version: string }>();
+    const versions = new Map<string, Buffer>();
+    const fixture = {
+      objects, versions, calls: [] as string[], copies: 0, failCopiedHead: false, failDelete: false,
+      headFailure: undefined as undefined | { $metadata?: { httpStatusCode: number }; name?: string },
+      put(key: string, value: string, version = randomUUID()) { const bytes = Buffer.from(value); objects.set(key, { bytes, version }); versions.set(version, bytes); },
+      restore() { mock.mock.restore(); },
+    };
+    const mock = t.mock.method(S3Client.prototype, 'send', async (command: any) => {
+      const name = command.constructor.name, input = command.input;
+      fixture.calls.push(name);
+      if (name === 'HeadObjectCommand') {
+        if (fixture.headFailure) throw fixture.headFailure;
+        if (fixture.failCopiedHead && fixture.copies && input.Key.startsWith('originals/')) throw Object.assign(new Error('Lost storage response'), { name: 'TimeoutError' });
+        const stored = objects.get(input.Key);
+        if (!stored) throw Object.assign(new Error('Missing fixture object'), { $metadata: { httpStatusCode: 404 }, name: 'NotFound' });
+        return { ContentLength: stored.bytes.length, VersionId: stored.version };
+      }
+      if (name === 'CopyObjectCommand') {
+        fixture.copies++;
+        const source = decodeURIComponent(input.CopySource).slice(env.B2_BUCKET.length + 1);
+        fixture.put(input.Key, objects.get(source)!.bytes.toString());
+        return { VersionId: objects.get(input.Key)!.version };
+      }
+      if (name === 'DeleteObjectCommand') {
+        if (fixture.failDelete) throw new Error('Cleanup interrupted');
+        objects.delete(input.Key); return {};
+      }
+      throw new Error('Unexpected fixture storage operation');
+    });
+    return fixture;
+  }
+  async function reserved(owner: string, kind = 'image') {
+    const reservation = await media.begin(req(owner), { kind, fileName: kind === 'audio' ? 'narration.wav' : 'photo.png', contentType: kind === 'audio' ? 'audio/wav' : 'image/png', byteLength: 4 });
+    const row: any = (await db.query('SELECT * FROM media_assets WHERE id=$1', [reservation.id])).rows[0];
+    return { reservation, row };
+  }
+  async function jobsFor(id: string) {
+    return (await db.query("SELECT count(*)::int AS count FROM jobs WHERE kind='process-media' AND payload->>'assetId'=$1", [id])).rows[0].count;
+  }
 
   await t.test('failed and expired reservations remain charged while their objects may be retained', async () => {
     const owner = await account();
@@ -107,7 +148,10 @@ test('media custody, private source authorization, retained quotas and worker fe
     let copies = 0;
     const mock = t.mock.method(S3Client.prototype, 'send', async (command: any) => {
       const input = command.input;
-      if (command.constructor.name === 'HeadObjectCommand') return { ContentLength: objects.get(input.Key)?.length };
+      if (command.constructor.name === 'HeadObjectCommand') {
+        if (!objects.has(input.Key)) throw { $metadata: { httpStatusCode: 404 } };
+        return { ContentLength: objects.get(input.Key)!.length };
+      }
       if (command.constructor.name === 'CopyObjectCommand') {
         copies++;
         const source = decodeURIComponent(input.CopySource).slice(env.B2_BUCKET.length + 1);
@@ -126,6 +170,154 @@ test('media custody, private source authorization, retained quotas and worker fe
       assert.equal((await db.query("SELECT count(*)::int AS count FROM jobs WHERE kind='process-media' AND payload->>'assetId'=$1", [reservation.id])).rows[0].count, 1);
       await assert.rejects(media.complete(req(await account()), reservation.id));
     } finally { mock.mock.restore(); }
+  });
+
+  await t.test('repeating a reservation request keeps one charge and rejects changed metadata', async () => {
+    const owner = await account(), clientRequestId = randomUUID();
+    const input = { kind: 'audio', fileName: 'narration.wav', contentType: 'audio/wav', byteLength: 4, clientRequestId };
+    const first = await media.begin(req(owner), input);
+    const again = await media.begin(req(owner), { ...input, contentType: 'AUDIO/WAV; codecs=pcm' });
+    assert.equal(again.id, first.id);
+    assert.equal('resumeRequired' in again && again.resumeRequired, true);
+    assert.ok(!('uploadUrl' in again));
+    await assert.rejects(media.begin(req(owner), { ...input, byteLength: 5 }), /different file/);
+    await assert.rejects(media.begin(req(owner), { ...input, fileName: 'another.wav' }), /different file/);
+    const retained: any = (await db.query('SELECT count(*)::int AS count,sum(byte_length)::int AS bytes FROM media_assets WHERE account_id=$1', [owner])).rows[0];
+    assert.deepEqual(retained, { count: 1, bytes: 4 });
+    assert.notEqual((await media.begin(req(await account()), input)).id, first.id);
+    await assert.rejects(media.begin(req(owner), { ...input, clientRequestId: 'invalid' }), /identified/);
+  });
+
+  await t.test('expired uploads with incoming bytes recover the same asset, quota and single job', async () => {
+    for (const status of ['pending', 'failed']) {
+      const owner = await account(), { row } = await reserved(owner, 'audio'), storage = storageFixture();
+      try {
+        await db.query("UPDATE media_assets SET status=$2,upload_expires_at=now()-interval '1 minute' WHERE id=$1", [row.id, status]);
+        const before = await media.list(req(owner));
+        assert.equal(before.items[0].uploadRecovery, 'expired');
+        storage.put(row.upload_key, 'safe');
+        const result = await media.resume(req(owner), row.id);
+        assert.equal(result.action, 'received');
+        assert.equal(result.action === 'received' && result.media.id, row.id);
+        assert.equal(result.action === 'received' && result.media.status, 'uploaded');
+        assert.equal(result.action === 'received' && result.media.durationSeconds, null);
+        await Promise.all([media.resume(req(owner), row.id), media.complete(req(owner), row.id)]);
+        assert.equal(storage.copies, 1);
+        assert.equal(await jobsFor(row.id), 1);
+        const retained: any = (await db.query('SELECT count(*)::int AS count,sum(byte_length)::int AS bytes FROM media_assets WHERE account_id=$1', [owner])).rows[0];
+        assert.deepEqual(retained, { count: 1, bytes: 4 });
+        assert.equal((await media.list(req(owner))).items[0].uploadRecovery, undefined);
+      } finally { storage.restore(); }
+    }
+  });
+
+  await t.test('a copied original survives ambiguous confirmation, incoming overwrite and late copy versions', async () => {
+    const owner = await account(), { row } = await reserved(owner), storage = storageFixture();
+    try {
+      storage.put(row.upload_key, 'safe'); storage.failCopiedHead = true;
+      await assert.rejects(media.complete(req(owner), row.id), /could not check/);
+      assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [row.id])).rows[0].status, 'pending');
+      assert.equal(await jobsFor(row.id), 0);
+      const originalVersion = storage.objects.get(row.object_key)!.version;
+      storage.put(row.upload_key, 'evil'); storage.failCopiedHead = false;
+      const result = await media.resume(req(owner), row.id);
+      assert.equal(result.action, 'received'); assert.equal(storage.copies, 1);
+      let saved: any = (await db.query('SELECT * FROM media_assets WHERE id=$1', [row.id])).rows[0];
+      assert.equal(saved.original_version_id, originalVersion);
+      assert.equal(storage.versions.get(saved.original_version_id)!.toString(), 'safe');
+      // A previous storage-side operation can finish after a timeout. Its new
+      // current version must not replace the immutable version selected for decode.
+      storage.put(row.object_key, 'late');
+      await media.resume(req(owner), row.id);
+      saved = (await db.query('SELECT * FROM media_assets WHERE id=$1', [row.id])).rows[0];
+      assert.equal(saved.original_version_id, originalVersion);
+      assert.equal(storage.versions.get(saved.original_version_id)!.toString(), 'safe');
+      assert.equal(await jobsFor(row.id), 1);
+    } finally { storage.restore(); }
+  });
+
+  await t.test('missing or wrong-size incoming bytes renew only the same stored reservation', async () => {
+    const owner = await account(), { row } = await reserved(owner, 'audio'), storage = storageFixture();
+    try {
+      await db.query("UPDATE media_assets SET upload_expires_at=now()-interval '1 minute' WHERE id=$1", [row.id]);
+      for (const incoming of [undefined, 'wrong size']) {
+        if (incoming) storage.put(row.upload_key, incoming);
+        const result = await media.resume(req(owner), row.id);
+        assert.equal(result.action, 'upload');
+        if (result.action !== 'upload') throw new Error('Expected renewal');
+        assert.equal(result.id, row.id); assert.equal(result.byteLength, 4); assert.equal(result.contentType, 'audio/wav');
+        assert.equal(result.headers['Content-Type'], 'audio/wav');
+        assert.ok(new URL(result.uploadUrl).pathname.endsWith(row.upload_key));
+        const saved: any = (await db.query('SELECT * FROM media_assets WHERE id=$1', [row.id])).rows[0];
+        assert.ok(new Date(saved.upload_expires_at).getTime() > Date.now());
+        assert.equal(saved.status, 'pending'); assert.equal(Number(saved.byte_length), 4);
+      }
+      assert.equal(storage.copies, 0); assert.equal(await jobsFor(row.id), 0);
+      assert.equal((await db.query('SELECT count(*)::int AS count FROM media_assets WHERE account_id=$1', [owner])).rows[0].count, 1);
+      storage.put(row.object_key, 'invalid original');
+      await assert.rejects(media.resume(req(owner), row.id), /saved original could not be verified/);
+      assert.equal(storage.copies, 0);
+    } finally { storage.restore(); }
+  });
+
+  await t.test('storage denial and timeouts never become missing bytes or renewed permission', async () => {
+    const owner = await account(), { row } = await reserved(owner), storage = storageFixture();
+    try {
+      await db.query("UPDATE media_assets SET upload_expires_at=now()-interval '1 minute' WHERE id=$1", [row.id]);
+      const before: any = (await db.query('SELECT status,upload_expires_at FROM media_assets WHERE id=$1', [row.id])).rows[0];
+      for (const failure of [{ $metadata: { httpStatusCode: 403 } }, { name: 'TimeoutError' }, { name: 'NotFound' }]) {
+        storage.headFailure = failure;
+        await assert.rejects(media.resume(req(owner), row.id), /could not check/);
+        assert.deepEqual((await db.query('SELECT status,upload_expires_at FROM media_assets WHERE id=$1', [row.id])).rows[0], before);
+      }
+      assert.equal(await jobsFor(row.id), 0); assert.equal(storage.copies, 0);
+    } finally { storage.restore(); }
+  });
+
+  await t.test('foreign owners and previously processed failures cannot reopen an upload', async () => {
+    const owner = await account(), stranger = await account(), { row } = await reserved(owner), storage = storageFixture();
+    try {
+      await assert.rejects(media.resume(req(stranger), row.id));
+      assert.equal(storage.calls.length, 0);
+      await db.query("UPDATE media_assets SET status='failed',upload_expires_at=now()-interval '1 minute' WHERE id=$1", [row.id]);
+      await job('process-media', { assetId: row.id });
+      await assert.rejects(media.resume(req(owner), row.id), /could not be processed/);
+      assert.equal((await media.list(req(owner))).items[0].uploadRecovery, undefined);
+      assert.equal(storage.calls.length, 0);
+      for (const property of ['derivative_key', 'duration_seconds']) {
+        const another = await reserved(owner);
+        await db.query(`UPDATE media_assets SET status='failed',upload_expires_at=now()-interval '1 minute',${property}=$2 WHERE id=$1`, [another.row.id, property === 'derivative_key' ? 'rendered/fixture' : 90]);
+        await assert.rejects(media.resume(req(owner), another.row.id), /could not be processed/);
+      }
+      assert.equal(storage.calls.length, 0);
+    } finally { storage.restore(); }
+  });
+
+  await t.test('incoming cleanup failure does not reverse acceptance or create another job', async () => {
+    const owner = await account(), { row } = await reserved(owner), storage = storageFixture();
+    try {
+      storage.put(row.upload_key, 'safe'); storage.failDelete = true;
+      assert.equal((await media.resume(req(owner), row.id)).action, 'received');
+      assert.equal((await media.complete(req(owner), row.id)).media.status, 'uploaded');
+      assert.equal(await jobsFor(row.id), 1); assert.equal(storage.copies, 1);
+      assert.equal(Number((await db.query('SELECT byte_length FROM media_assets WHERE id=$1', [row.id])).rows[0].byte_length), 4);
+    } finally { storage.restore(); }
+  });
+
+  await t.test('workers fetch the accepted immutable version while legacy null versions remain readable', async () => {
+    for (const version of ['accepted-version', null]) {
+      const owner = await account(), upload = await asset(owner, { status: 'uploaded' }), running = await job('process-media', { assetId: upload });
+      await db.query('UPDATE media_assets SET original_version_id=$2 WHERE id=$1', [upload, version]);
+      let observed: string | undefined;
+      const sentinel = new Error('Fixture stops before decoding');
+      const mock = t.mock.method(S3Client.prototype, 'send', async (command: any) => {
+        assert.equal(command.constructor.name, 'GetObjectCommand');
+        observed = command.input.VersionId;
+        throw sentinel;
+      });
+      try { await assert.rejects(processMedia(database as any, running), error => error === sentinel); assert.equal(observed, version ?? undefined); }
+      finally { mock.mock.restore(); }
+    }
   });
 
   await t.test('private sources require ownership; review reads require a fresh granted identity and exact post linkage', async () => {

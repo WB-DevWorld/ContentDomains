@@ -184,6 +184,20 @@
 .mn-account > span:nth-child(2) {
   min-width: 0;
 }
+button.mn-account,
+button.mn-profile-link {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+button.mn-profile-link {
+  padding: 0;
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
 .mn-account strong,
 .mn-account small {
   display: block;

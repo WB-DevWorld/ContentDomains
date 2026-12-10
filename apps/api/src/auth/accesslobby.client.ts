@@ -10,6 +10,7 @@ interface Discovery {
   token_endpoint: string;
   jwks_uri: string;
   end_session_endpoint?: string;
+  grant_types_supported?: string[];
 }
 export interface VerifiedLogin {
   subject: string;
@@ -20,6 +21,16 @@ export interface VerifiedLogin {
   email?: string;
   accessToken: string;
   idToken: string;
+  authTime?: number;
+  refreshToken?: string;
+  refreshExpiresAt?: number;
+}
+export interface RefreshBinding {
+  subject: string;
+  sid: string;
+  nonce: string;
+  issuedAt: number;
+  authTime?: number;
 }
 export interface PersonAndReceipt {
   personId: string;
@@ -112,23 +123,74 @@ export class AccessLobbyClient {
       headers.authorization = 'Basic ' + Buffer.from(encodeURIComponent(this.config.clientId) + ':' +
         encodeURIComponent(this.config.clientSecret)).toString('base64');
     } else { body.set('client_id', this.config.clientId); }
+    const requestedAt = Math.floor(Date.now() / 1000);
     const result = await this.request(discovery.token_endpoint, { method: 'POST', headers, body });
     if (result.response.status >= 500) throw new ProviderUnavailable('Token endpoint unavailable');
     if (!result.response.ok || !text(result.data.id_token, 16384) || !text(result.data.access_token, 16384) ||
         typeof result.data.token_type !== 'string' || result.data.token_type.toLowerCase() !== 'bearer') {
       throw new ProviderRejected('Token exchange rejected');
     }
-    return this.validateTokens(result.data.id_token, result.data.access_token, nonce);
+    const login = await this.validateTokens(result.data.id_token, result.data.access_token, nonce);
+    return { ...login, ...this.onlineRefreshCredential(result.data, requestedAt) };
   }
 
   async validateTokens(idToken: string, accessToken: string, nonce: string): Promise<VerifiedLogin> {
+    return this.validateSignedTokens(idToken, accessToken, nonce);
+  }
+
+  /** Retain only an actually issued, bounded online credential on an opted-in
+   * backend. It stays opaque; decoding it never establishes identity or expiry. */
+  private onlineRefreshCredential(data: any, requestedAt: number): Pick<VerifiedLogin, 'refreshToken' | 'refreshExpiresAt'> {
+    if (!this.config.sessionRenewalEnabled || !text(data.refresh_token, 16384) ||
+        /[\u0000-\u0020\u007f]/.test(data.refresh_token) || !integer(data.refresh_expires_in) ||
+        typeof data.scope !== 'string' || !data.scope.split(' ').includes('openid') ||
+        data.scope.split(' ').includes('offline_access')) return {};
+    const refreshExpiresAt = requestedAt + Math.min(data.refresh_expires_in, this.config.sessionSeconds);
+    if (refreshExpiresAt <= Math.floor(Date.now() / 1000)) return {};
+    return { refreshToken: data.refresh_token, refreshExpiresAt };
+  }
+
+  /** The caller durably consumes its local credential before entering this
+   * method. No retry is safe after an uncertain token endpoint response. */
+  async refresh(refreshToken: string, binding: RefreshBinding): Promise<VerifiedLogin> {
+    if (!this.config.sessionRenewalEnabled || !text(refreshToken, 16384) || !text(binding.nonce) ||
+        !text(binding.subject, 255) || !text(binding.sid, 255) || !integer(binding.issuedAt) ||
+        (binding.authTime !== undefined && !integer(binding.authTime))) throw new ProviderRejected('Session renewal unavailable');
+    const discovery = await this.discovery();
+    if (discovery.grant_types_supported !== undefined &&
+        (!Array.isArray(discovery.grant_types_supported) || !discovery.grant_types_supported.includes('refresh_token'))) {
+      throw new ProviderRejected('Session renewal unavailable');
+    }
+    const body = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken });
+    const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' };
+    if (this.config.clientSecret) {
+      headers.authorization = 'Basic ' + Buffer.from(encodeURIComponent(this.config.clientId) + ':' +
+        encodeURIComponent(this.config.clientSecret)).toString('base64');
+    } else body.set('client_id', this.config.clientId);
+    const requestedAt = Math.floor(Date.now() / 1000);
+    const result = await this.request(discovery.token_endpoint, { method: 'POST', headers, body });
+    if (result.response.status >= 500 || result.response.status === 429) throw new ProviderUnavailable('Session renewal unavailable');
+    if (!result.response.ok || !text(result.data.id_token, 16384) || !text(result.data.access_token, 16384) ||
+        typeof result.data.token_type !== 'string' || result.data.token_type.toLowerCase() !== 'bearer' ||
+        !integer(result.data.expires_in)) throw new ProviderRejected('Session renewal rejected');
+    const login = await this.validateSignedTokens(result.data.id_token, result.data.access_token, binding.nonce, binding);
+    const credential = this.onlineRefreshCredential(result.data, requestedAt);
+    // This bounded profile requires the provider's replacement, never reuse of
+    // the old value. Distinct bytes do not prove provider replay enforcement.
+    if (!credential.refreshToken || credential.refreshToken === refreshToken) throw new ProviderRejected('Session renewal rejected');
+    const expiresAt = Math.min(login.expiresAt, requestedAt + result.data.expires_in);
+    if (expiresAt <= Math.floor(Date.now() / 1000)) throw new ProviderRejected('Session renewal expired');
+    return { ...login, ...credential, expiresAt };
+  }
+
+  private async validateSignedTokens(idToken: string, accessToken: string, nonce: string, binding?: RefreshBinding): Promise<VerifiedLogin> {
     await this.discovery();
     let id: JWTPayload;
     let access: JWTPayload;
     try {
       id = (await jwtVerify(idToken, this.keys!, {
         issuer: this.config.issuer, audience: this.config.clientId, algorithms: ['RS256'],
-        requiredClaims: ['sub', 'iat', 'exp', 'nonce', 'sid'], clockTolerance: 5,
+        requiredClaims: ['sub', 'iat', 'exp', 'sid', ...(binding ? [] : ['nonce'])], clockTolerance: 5,
       })).payload;
       access = (await jwtVerify(accessToken, this.keys!, {
         issuer: this.config.issuer, audience: 'accesslobby-api', algorithms: ['RS256'],
@@ -141,11 +203,16 @@ export class AccessLobbyClient {
     }
     const now = Math.floor(Date.now() / 1000);
     if (!exactAudience(id.aud, this.config.clientId) || (id.azp !== undefined && id.azp !== this.config.clientId) ||
-        id.nonce !== nonce || !text(id.sub, 255) || !text(id.sid, 255) ||
+        (binding ? id.nonce !== undefined && id.nonce !== nonce : id.nonce !== nonce) || !text(id.sub, 255) || !text(id.sid, 255) ||
         !integer(id.iat) || id.iat > now + 5 || !integer(id.exp) || id.exp <= now ||
         access.azp !== this.config.clientId || access.sub !== id.sub || access.sid !== id.sid ||
         !integer(access.iat) || access.iat > now + 5 || !integer(access.exp) || access.exp <= now ||
-        id.email_verified !== true) throw new ProviderRejected('Identity claims do not meet the client contract');
+        id.email_verified !== true ||
+        (id.auth_time !== undefined && (!integer(id.auth_time) || id.auth_time > id.iat)) ||
+        (binding && (id.sub !== binding.subject || id.sid !== binding.sid || id.iat < binding.issuedAt ||
+          (id.auth_time !== undefined && id.auth_time !== binding.authTime)))) {
+      throw new ProviderRejected('Identity claims do not meet the client contract');
+    }
     const displayName = [id.name, id.preferred_username].find(x => typeof x === 'string' && x.trim().length > 0);
     const normalizedName = typeof displayName === 'string'
       ? displayName.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 160) : '';
@@ -153,7 +220,7 @@ export class AccessLobbyClient {
       subject: id.sub, sid: id.sid, issuedAt: id.iat, expiresAt: Math.min(id.exp, access.exp),
       displayName: normalizedName || 'Matlao member',
       email: text(id.email, 254) ? id.email : undefined,
-      accessToken, idToken,
+      accessToken, idToken, authTime: id.auth_time as number | undefined,
     };
   }
 

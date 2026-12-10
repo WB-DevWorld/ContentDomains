@@ -29,6 +29,10 @@ interface SessionRow {
   issuer: string; client_id: string; subject: string; provider_sid: string;
   receipt_ciphertext: string; access_token_ciphertext: string; id_token_ciphertext: string;
   receipt_expires_at: Date | string; expires_at: Date | string; revoked_at: Date | string | null;
+  absolute_expires_at: Date | string | null; refresh_expires_at: Date | string | null;
+  refresh_token_ciphertext: string | null; oidc_nonce: string | null; provider_auth_time: string | number | null;
+  provider_issued_at: Date | string; credential_generation: number; renewal_attempt_id: string | null;
+  renewal_attempted_at: Date | string | null; person_id: string; identity_issuer: string; identity_subject: string;
   last_verified_at: Date | string; check_after_seconds: number; offline_grace_seconds: number;
   kind: string; plan: string; account_display_name: string; user_display_name: string; role: string;
 }
@@ -36,8 +40,11 @@ interface FlowRow {
   nonce: string; verifier_ciphertext: string; return_to: string; issuer: string; client_id: string;
 }
 const time = (value: Date | string): number => new Date(value).getTime();
+const effectiveExpiry = (row: SessionRow): number => Math.min(time(row.expires_at), time(row.receipt_expires_at),
+  row.absolute_expires_at === null ? Infinity : time(row.absolute_expires_at));
 const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.display_name AS account_display_name, ' +
-  'i.display_name AS user_display_name, m.role FROM auth_sessions s ' +
+  'i.display_name AS user_display_name, i.accesslobby_person_id AS person_id, i.issuer AS identity_issuer, ' +
+  'i.subject AS identity_subject, m.role FROM auth_sessions s ' +
   'JOIN identities i ON i.id=s.identity_id JOIN accounts a ON a.id=s.active_account_id ' +
   'JOIN account_memberships m ON m.identity_id=s.identity_id AND m.account_id=s.active_account_id ' +
   'WHERE s.token_hash=$1';
@@ -132,14 +139,16 @@ export class AuthService {
     }
     let login: VerifiedLogin;
     let person: PersonAndReceipt;
-    const startedAt = new Date();
+    const startedAt = new Date(Date.now());
     try {
       login = await client.exchange(query.code, unseal(flow.verifier_ciphertext, config.encryptionKey, 'oidc-verifier'), flow.nonce);
       person = await client.resolveAndAdmit(login);
     } catch (e) { this.convertProviderError(e); }
-    const expiresAt = new Date(Math.min(
-      startedAt.getTime() + config.sessionSeconds * 1000, login!.expiresAt * 1000, person!.expiresAt * 1000,
-    ));
+    const absoluteExpiresAt = new Date(startedAt.getTime() + config.sessionSeconds * 1000);
+    const expiresAt = new Date(Math.min(absoluteExpiresAt.getTime(), login!.expiresAt * 1000, person!.expiresAt * 1000));
+    const renewable = config.sessionRenewalEnabled && !!login!.refreshToken &&
+      Number.isSafeInteger(login!.refreshExpiresAt) && login!.refreshExpiresAt! * 1000 > Date.now();
+    const cookieExpiresAt = renewable ? absoluteExpiresAt : expiresAt;
     const sessionToken = randomToken();
     const oldToken = cookieValue(req.headers.cookie, sessionCookieName(config.secureCookies));
     try {
@@ -171,15 +180,21 @@ export class AuthService {
         const membership = await tx.query<{ role: string }>(
           'SELECT role FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [identityId, accountId]);
         if (!membership.rows[0]) throw new ForbiddenException('Account membership is no longer active');
-        if (oldToken) await tx.query('UPDATE auth_sessions SET revoked_at=now() WHERE token_hash=$1 AND revoked_at IS NULL', [hash(oldToken)]);
+        if (oldToken) await tx.query('UPDATE auth_sessions SET revoked_at=now(),refresh_token_ciphertext=NULL,renewal_attempt_id=NULL ' +
+          'WHERE token_hash=$1 AND revoked_at IS NULL', [hash(oldToken)]);
         await tx.query(
           'INSERT INTO auth_sessions(id,token_hash,identity_id,active_account_id,issuer,client_id,subject,provider_sid,' +
           'provider_issued_at,receipt_ciphertext,access_token_ciphertext,id_token_ciphertext,receipt_expires_at,expires_at,' +
-          'last_verified_at,check_after_seconds,offline_grace_seconds) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)',
+          'last_verified_at,check_after_seconds,offline_grace_seconds,absolute_expires_at,refresh_token_ciphertext,' +
+          'refresh_expires_at,oidc_nonce,provider_auth_time,renewal_attempted_at) ' +
+          'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)',
           [randomUUID(), hash(sessionToken), identityId, accountId, config.issuer, config.clientId, login!.subject, login!.sid,
             new Date(login!.issuedAt * 1000), seal(person!.receipt, config.encryptionKey, 'peer-receipt'),
             seal(login!.accessToken, config.encryptionKey, 'access-token'), seal(login!.idToken, config.encryptionKey, 'id-token'),
-            new Date(person!.expiresAt * 1000), expiresAt, startedAt, person!.checkAfterSeconds, person!.offlineGraceSeconds]);
+            new Date(person!.expiresAt * 1000), expiresAt, startedAt, person!.checkAfterSeconds, person!.offlineGraceSeconds,
+            renewable ? absoluteExpiresAt : null, renewable ? seal(login!.refreshToken!, config.encryptionKey, 'refresh-token') : null,
+            renewable ? new Date(Math.min(login!.refreshExpiresAt! * 1000, absoluteExpiresAt.getTime())) : null,
+            renewable ? flow.nonce : null, login!.authTime ?? null, renewable ? startedAt : null]);
         await tx.query('INSERT INTO audit_events(actor_id,account_id,action) VALUES($1,$2,\'auth.signed_in\')', [identityId, accountId]);
       });
     } catch (e) {
@@ -190,7 +205,7 @@ export class AuthService {
       location: new URL(safeReturnTo(flow.return_to), config.origin).toString(),
       cookies: [
         cookie(flowCookieName(state), '', config.secureCookies, 0, '/api/auth'),
-        cookie(sessionCookieName(config.secureCookies), sessionToken, config.secureCookies, (expiresAt.getTime() - Date.now()) / 1000),
+        cookie(sessionCookieName(config.secureCookies), sessionToken, config.secureCookies, (cookieExpiresAt.getTime() - Date.now()) / 1000),
       ],
     };
   }
@@ -203,50 +218,156 @@ export class AuthService {
     const { config, client } = this.provider();
     const token = this.token(req, config);
     const row = (await this.db.query<SessionRow>(SESSION_SQL, [hash(token)])).rows[0];
-    if (!row || row.revoked_at || row.issuer !== config.issuer || row.client_id !== config.clientId ||
-        !Number.isFinite(time(row.expires_at)) || !Number.isFinite(time(row.receipt_expires_at)) ||
-        time(row.expires_at) <= Date.now() || time(row.receipt_expires_at) <= Date.now()) throw new UnauthorizedException('Your session has ended');
+    this.assertCurrentSession(row, config);
     // Organization activation requires a separate live membership selection contract. Never infer it from a posted ID.
     if (row.kind !== 'personal') throw new ForbiddenException('Organization sign-in is not enabled in this release');
     return { session: row, token, config, client };
   }
 
-  private async authenticate(req: AuthRequest, mutation: boolean, requireFresh = false) {
-    const authenticated = await this.localSession(req);
-    const { session, token, config, client } = authenticated;
-    if (mutation) this.assertCsrf(req, token, config);
-    const checkedAt = time(session.last_verified_at);
+  private assertCurrentSession(row: SessionRow | undefined, config: AuthConfig): asserts row is SessionRow {
+    if (!row || row.revoked_at || row.issuer !== config.issuer || row.client_id !== config.clientId ||
+        row.identity_issuer !== row.issuer || row.identity_subject !== row.subject || !row.person_id ||
+        !Number.isSafeInteger(row.credential_generation) || row.credential_generation < 0 ||
+        !Number.isFinite(effectiveExpiry(row)) || effectiveExpiry(row) <= Date.now()) {
+      throw new UnauthorizedException('Your session has ended');
+    }
+  }
+
+  private renewalDue(session: SessionRow, config: AuthConfig, now: number): boolean {
+    return config.sessionRenewalEnabled && !!session.refresh_token_ciphertext && !!session.oidc_nonce &&
+      session.absolute_expires_at !== null && time(session.absolute_expires_at) > effectiveExpiry(session) &&
+      session.refresh_expires_at !== null && time(session.refresh_expires_at) > now &&
+      effectiveExpiry(session) - now <= 90000 &&
+      (session.renewal_attempted_at === null || now - time(session.renewal_attempted_at) >= 30000);
+  }
+
+  private async revokeGeneration(session: SessionRow): Promise<boolean> {
+    const ended = await this.db.query('UPDATE auth_sessions SET revoked_at=now(),refresh_token_ciphertext=NULL,renewal_attempt_id=NULL ' +
+      'WHERE id=$1 AND credential_generation=$2 AND revoked_at IS NULL', [session.id, session.credential_generation]);
+    return ended.rowCount === 1;
+  }
+
+  /** Called only after a successful, current-generation old receipt check.
+   * The one-use claim commits before network work. A crash, malformed reply or
+   * lost response never puts its old refresh credential back in the database. */
+  private async renew(session: SessionRow, token: string, config: AuthConfig, client: AccessLobbyClient): Promise<boolean> {
+    const attemptId = randomUUID();
     const started = Date.now();
-    if (!Number.isFinite(checkedAt) || started < checkedAt) throw new ServiceUnavailableException('Session verification is temporarily unavailable');
-    if (mutation || requireFresh || started - checkedAt >= session.check_after_seconds * 1000) {
-      try {
-        const status = await client.checkReceipt(
-          unseal(session.receipt_ciphertext, config.encryptionKey, 'peer-receipt'),
-          Math.floor(time(session.receipt_expires_at) / 1000),
-        );
-        if (!status.active) {
-          await this.db.query('UPDATE auth_sessions SET revoked_at=now() WHERE id=$1 AND revoked_at IS NULL', [session.id]);
-          throw new UnauthorizedException('Your AccessLobby session has ended');
-        }
-        if (Date.now() < started) throw new ProviderUnavailable('Clock changed during validation');
-        await this.db.query(
-          'UPDATE auth_sessions SET last_verified_at=GREATEST(last_verified_at,$2),' +
-          'receipt_expires_at=LEAST(receipt_expires_at,$3),expires_at=LEAST(expires_at,$3),' +
-          'check_after_seconds=LEAST(check_after_seconds,$4) WHERE id=$1 AND revoked_at IS NULL',
-          [session.id, new Date(started), new Date(status.expiresAt * 1000), status.checkAfterSeconds]);
-      } catch (e) {
-        if (e instanceof UnauthorizedException) throw e;
-        // Read-only grace is bounded by the last *successful* request start; writes fail closed.
-        if (!(e instanceof ProviderUnavailable) || mutation || requireFresh || Date.now() < checkedAt ||
-            Date.now() - checkedAt >= session.offline_grace_seconds * 1000) {
-          throw new ServiceUnavailableException('Session verification is temporarily unavailable');
+    if (!this.renewalDue(session, config, started)) return false;
+    const claimed = await this.db.query(
+      'UPDATE auth_sessions SET refresh_token_ciphertext=NULL,renewal_attempt_id=$3,renewal_attempted_at=$4 ' +
+      'WHERE id=$1 AND credential_generation=$2 AND revoked_at IS NULL AND renewal_attempt_id IS NULL ' +
+      'AND refresh_token_ciphertext=$5 AND expires_at>clock_timestamp() AND receipt_expires_at>clock_timestamp() ' +
+      'AND absolute_expires_at>clock_timestamp() AND refresh_expires_at>clock_timestamp() RETURNING id',
+      [session.id, session.credential_generation, attemptId, new Date(started), session.refresh_token_ciphertext]);
+    if (claimed.rowCount !== 1) return false;
+    try {
+      const login = await client.refresh(unseal(session.refresh_token_ciphertext!, config.encryptionKey, 'refresh-token'), {
+        subject: session.subject, sid: session.provider_sid, nonce: session.oidc_nonce!,
+        issuedAt: Math.floor(time(session.provider_issued_at) / 1000),
+        authTime: session.provider_auth_time === null ? undefined : Number(session.provider_auth_time),
+      });
+      const person = await client.resolveAndAdmit(login);
+      if (person.personId !== session.person_id) throw new ProviderRejected('Identity mapping changed');
+      // An erased or expired old receipt is never replaced by a new capability.
+      // This second check fences suspension/re-enable and operator session ending
+      // that may have occurred during the refresh and new-receipt requests.
+      const oldStatus = await client.checkReceipt(unseal(session.receipt_ciphertext, config.encryptionKey, 'peer-receipt'),
+        Math.floor(time(session.receipt_expires_at) / 1000));
+      const completed = Date.now();
+      const expiresAt = Math.min(time(session.absolute_expires_at!), login.expiresAt * 1000, person.expiresAt * 1000);
+      if (!oldStatus.active || oldStatus.expiresAt * 1000 <= completed || effectiveExpiry(session) <= completed ||
+          completed < started || expiresAt <= completed || !login.refreshToken || !login.refreshExpiresAt) {
+        throw new ProviderRejected('Session renewal could not complete');
+      }
+      return await this.db.transaction(async tx => {
+        const current = (await tx.query<SessionRow>(SESSION_SQL + ' FOR UPDATE OF s', [hash(token)])).rows[0];
+        this.assertCurrentSession(current, config);
+        if (current.id !== session.id || current.credential_generation !== session.credential_generation ||
+            current.renewal_attempt_id !== attemptId || current.person_id !== person.personId ||
+            current.subject !== login.subject || current.provider_sid !== login.sid ||
+            current.absolute_expires_at === null || time(current.absolute_expires_at) !== time(session.absolute_expires_at!) ||
+            current.kind !== 'personal' || Date.now() < started || Date.now() >= expiresAt ||
+            Date.now() >= oldStatus.expiresAt * 1000) throw new ProviderRejected('Session changed during renewal');
+        const updated = await tx.query(
+          'UPDATE auth_sessions SET receipt_ciphertext=$4,access_token_ciphertext=$5,id_token_ciphertext=$6,' +
+          'receipt_expires_at=$7,expires_at=$8,refresh_token_ciphertext=$9,refresh_expires_at=$10,' +
+          'last_verified_at=$11,check_after_seconds=$12,offline_grace_seconds=$13,' +
+          'credential_generation=credential_generation+1,renewal_attempt_id=NULL ' +
+          'WHERE id=$1 AND credential_generation=$2 AND renewal_attempt_id=$3 AND revoked_at IS NULL ' +
+          'AND expires_at>clock_timestamp() AND receipt_expires_at>clock_timestamp() AND absolute_expires_at>clock_timestamp()',
+          [session.id, session.credential_generation, attemptId, seal(person.receipt, config.encryptionKey, 'peer-receipt'),
+            seal(login.accessToken, config.encryptionKey, 'access-token'), seal(login.idToken, config.encryptionKey, 'id-token'),
+            new Date(person.expiresAt * 1000), new Date(expiresAt), seal(login.refreshToken!, config.encryptionKey, 'refresh-token'),
+            new Date(Math.min(login.refreshExpiresAt! * 1000, time(session.absolute_expires_at!))),
+            new Date(started), person.checkAfterSeconds, person.offlineGraceSeconds]);
+        if (updated.rowCount !== 1) throw new ProviderRejected('Session changed during renewal');
+        return true;
+      });
+    } catch {
+      // Once claimed, even an ambiguous transport failure requires a new code
+      // flow. No retry of the consumed credential, cookie write or draft replay.
+      await this.db.query('UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,now()),' +
+        'refresh_token_ciphertext=NULL,renewal_attempt_id=NULL WHERE id=$1 AND credential_generation=$2 AND renewal_attempt_id=$3',
+      [session.id, session.credential_generation, attemptId]);
+      throw new UnauthorizedException('Sign in again to continue');
+    }
+  }
+
+  private async authenticate(req: AuthRequest, mutation: boolean, requireFresh = false) {
+    // A late check must not shorten/revoke a newer receipt. Re-read a bounded
+    // number of times when another process installs a new generation.
+    let forceFresh = requireFresh;
+    for (let pass = 0; pass < 3; pass++) {
+      const { session, token, config, client } = await this.localSession(req);
+      if (mutation) this.assertCsrf(req, token, config);
+      const checkedAt = time(session.last_verified_at);
+      const started = Date.now();
+      const renew = this.renewalDue(session, config, started);
+      let fresh = false;
+      let renewed = false;
+      if (!Number.isFinite(checkedAt) || started < checkedAt) throw new ServiceUnavailableException('Session verification is temporarily unavailable');
+      if (mutation || forceFresh || renew || started - checkedAt >= session.check_after_seconds * 1000) {
+        try {
+          const status = await client.checkReceipt(
+            unseal(session.receipt_ciphertext, config.encryptionKey, 'peer-receipt'),
+            Math.floor(time(session.receipt_expires_at) / 1000),
+          );
+          if (!status.active) {
+            if (!await this.revokeGeneration(session)) { forceFresh = true; continue; }
+            throw new UnauthorizedException('Your AccessLobby session has ended');
+          }
+          if (Date.now() < started) throw new ProviderUnavailable('Clock changed during validation');
+          const checked = await this.db.query(
+            'UPDATE auth_sessions SET last_verified_at=GREATEST(last_verified_at,$2),' +
+            'receipt_expires_at=LEAST(receipt_expires_at,$3),expires_at=LEAST(expires_at,$3),' +
+            'check_after_seconds=LEAST(check_after_seconds,$4) WHERE id=$1 AND credential_generation=$5 AND revoked_at IS NULL',
+            [session.id, new Date(started), new Date(status.expiresAt * 1000), status.checkAfterSeconds, session.credential_generation]);
+          if (checked.rowCount !== 1) { forceFresh = true; continue; }
+          // Retain the shorter returned lifetime for both pre/post-renewal checks.
+          session.receipt_expires_at = new Date(Math.min(time(session.receipt_expires_at), status.expiresAt * 1000));
+          session.expires_at = new Date(Math.min(time(session.expires_at), status.expiresAt * 1000));
+          this.assertCurrentSession(session, config);
+          fresh = true;
+        } catch (e) {
+          if (e instanceof UnauthorizedException) throw e;
+          // Read-only grace never renews authority; writes and fresh reads fail closed.
+          if (!(e instanceof ProviderUnavailable) || mutation || forceFresh || Date.now() < checkedAt ||
+              Date.now() - checkedAt >= session.offline_grace_seconds * 1000) {
+            throw new ServiceUnavailableException('Session verification is temporarily unavailable');
+          }
         }
       }
+      if (renew && fresh) renewed = await this.renew(session, token, config, client);
+      // No late response can revive logout or a changed local membership.
+      const current = await this.localSession(req);
+      if (current.session.id !== session.id) throw new UnauthorizedException('Your session changed');
+      if (current.session.credential_generation !== session.credential_generation + (renewed ? 1 : 0)) {
+        forceFresh = true; continue;
+      }
+      return current;
     }
-    // Re-read after network waits: an old response cannot revive or authorize a revoked local session.
-    const current = await this.localSession(req);
-    if (current.session.id !== session.id) throw new UnauthorizedException('Your session changed');
-    return current;
+    throw new ServiceUnavailableException('Session verification is temporarily unavailable');
   }
 
   private context(row: SessionRow): AccountContext {
@@ -272,6 +393,7 @@ export class AuthService {
       [session.identity_id],
     );
     return {
+      expiresAt: new Date(effectiveExpiry(session)).toISOString(),
       account: { id: session.active_account_id, displayName: session.account_display_name, kind: session.kind, plan: session.plan },
       user: { id: session.identity_id, displayName: session.user_display_name },
       csrfToken: csrfToken(token, config.encryptionKey),
@@ -291,7 +413,8 @@ export class AuthService {
     this.assertCsrf(req, token, config);
     // Local sign-out works during an identity-provider outage and also clears expired local sessions.
     const ended = await this.db.query<SessionRow>(
-      'UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,now()) WHERE token_hash=$1 RETURNING *', [hash(token)]);
+      'UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,now()),refresh_token_ciphertext=NULL,renewal_attempt_id=NULL ' +
+      'WHERE token_hash=$1 RETURNING *', [hash(token)]);
     const result: { signedOut: true; sharedSignOut: string; redirectTo?: string } = { signedOut: true, sharedSignOut: 'not_requested' };
     if (scope === 'all_connected_apps') {
       result.sharedSignOut = 'unavailable';

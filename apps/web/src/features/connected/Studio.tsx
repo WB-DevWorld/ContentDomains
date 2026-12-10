@@ -9,16 +9,17 @@ import { UploadPanel, mediaStatus } from "./Library";
 import { isUsableUpload, postPath } from "./mode";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
+import { sessionWorkEpoch } from "./session-recovery";
 import { Loading, Problem } from "./Shell";
 
 const countryCodes = "AF AL DZ AS AD AO AI AQ AG AR AM AW AU AT AZ BS BH BD BB BY BE BZ BJ BM BT BO BQ BA BW BV BR IO BN BG BF BI CV KH CM CA KY CF TD CL CN CX CC CO KM CG CD CK CR CI HR CU CW CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FK FO FJ FI FR GF PF TF GA GM GE DE GH GI GR GL GD GP GU GT GG GN GW GY HT HM VA HN HK HU IS IN ID IR IQ IE IM IL IT JM JP JE JO KZ KE KI KP KR KW KG LA LV LB LS LR LY LI LT LU MO MG MW MY MV ML MT MH MQ MR MU YT MX FM MD MC MN ME MS MA MZ MM NA NR NP NL NC NZ NI NE NG NU NF MK MP NO OM PK PW PS PA PG PY PE PH PN PL PT PR QA RE RO RU RW BL SH KN LC MF PM VC WS SM ST SA SN RS SC SL SG SX SK SI SB SO ZA GS SS ES LK SD SR SJ SE CH SY TW TJ TZ TH TL TG TK TO TT TN TR TM TC TV UG UA AE GB US UM UY UZ VU VE VN VG VI WF EH YE ZM ZW".split(" ");
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
 const countries = countryCodes.map(code => ({ code, name: regionNames.of(code) || code })).sort((a, b) => a.name.localeCompare(b.name));
 
-export default function ConnectedStudio() { return <AccountRequired><StudioContent /></AccountRequired>; }
+export default function ConnectedStudio() { return <AccountRequired preserveOnExpiry><StudioContent /></AccountRequired>; }
 
 function StudioContent() {
-  const { session } = useSession();
+  const { session, status } = useSession();
   const account = session!.account;
   const router = useRouter();
   const library = useResource<Page<MediaItem>>("/api/media", account.id);
@@ -40,8 +41,18 @@ function StudioContent() {
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const request = useRef<{ payload: string; id: string } | null>(null);
+  const operations = useRef(new Set<AbortController>());
+  useEffect(() => () => {
+    for (const operation of operations.current) operation.abort();
+    operations.current.clear();
+  }, []);
   const minimum = account.plan === "Ultra" ? 30 : 60;
-  useEffect(() => { setReuseConfirmationNeeded(false); setAllowPublicReuse(false); }, [narrationId, visibility]);
+  function changeNarration(value: string) {
+    setNarrationId(value); setReuseConfirmationNeeded(false); setAllowPublicReuse(false);
+  }
+  function changeVisibility(value: "public" | "private") {
+    setVisibility(value); setReuseConfirmationNeeded(false); setAllowPublicReuse(false);
+  }
   const privateAllowed = ["Pro", "Max", "Ultra"].includes(account.plan);
   const available = (library.data?.items ?? []).filter(item => isUsableUpload(item.status));
   const visuals = available.filter(item => item.kind !== "audio");
@@ -51,18 +62,21 @@ function StudioContent() {
   if (newCollection && !options.some(item => item.id === newCollection.id)) options.push(newCollection);
 
   async function addCollection() {
-    if (!collectionName.trim() || collectionBusy) return;
+    if (status !== "authenticated" || !collectionName.trim() || collectionBusy) return;
+    const operation = new AbortController(); operations.current.add(operation);
+    const epoch = sessionWorkEpoch();
     setCollectionBusy(true); setCollectionError("");
     try {
-      const result = await api<{ collection: Collection }>("/api/collections", { method: "POST", csrfToken: session!.csrfToken, body: { name: collectionName.trim() } });
+      const result = await api<{ collection: Collection }>("/api/collections", { method: "POST", csrfToken: session!.csrfToken, signal: operation.signal, body: { name: collectionName.trim() } });
+      if (operation.signal.aborted || epoch !== sessionWorkEpoch()) return;
       setNewCollection(result.collection); setCollectionId(result.collection.id); setCollectionName(""); collections.reload();
-    } catch (error) { setCollectionError(errorText(error)); }
-    finally { setCollectionBusy(false); }
+    } catch (error) { if (!operation.signal.aborted && epoch === sessionWorkEpoch()) setCollectionError(errorText(error)); }
+    finally { operations.current.delete(operation); setCollectionBusy(false); }
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || !session!.capabilities.publishing) return;
+    if (status !== "authenticated" || busy || !session!.capabilities.publishing) return;
     if (!mediaIds.length || !narration || knownTooShort || !collectionId || !place || !rights) {
       setIssue("Choose your media, a qualifying spoken explanation, a collection and an approved town or area, then confirm permission."); return;
     }
@@ -70,28 +84,40 @@ function StudioContent() {
     const body = { collectionId, domainId: "hair", placeId: place.id, mediaIds, narrationId, narrationVisibility: visibility, caption: caption.trim(), privateContext: privateContext.trim(), rightsConfirmed: true, allowPublicNarrationReuse: visibility === "public" && allowPublicReuse };
     const encoded = JSON.stringify(body);
     if (request.current?.payload !== encoded) request.current = { payload: encoded, id: crypto.randomUUID() };
+    const operation = new AbortController(); operations.current.add(operation);
+    const epoch = sessionWorkEpoch();
     setBusy(true); setIssue("");
     try {
-      const result = await api<{ post: Post }>("/api/posts", { method: "POST", csrfToken: session!.csrfToken, body: { ...body, clientRequestId: request.current.id } });
+      const result = await api<{ post: Post }>("/api/posts", { method: "POST", csrfToken: session!.csrfToken, signal: operation.signal, body: { ...body, clientRequestId: request.current.id } });
+      if (operation.signal.aborted || epoch !== sessionWorkEpoch()) {
+        setIssue("Your submission was paused. After signing in, submit again to check the same post.");
+        return;
+      }
       router.push(postPath(result.post.id));
-    } catch (error) { if (error instanceof ApiError && error.code === "public_narration_reuse_confirmation_required") setReuseConfirmationNeeded(true); setIssue(errorText(error)); setBusy(false); }
+    } catch (error) {
+      if (operation.signal.aborted || epoch !== sessionWorkEpoch()) setIssue("Your submission was paused. After signing in, submit again to check the same post.");
+      else {
+        if (error instanceof ApiError && error.code === "public_narration_reuse_confirmation_required") setReuseConfirmationNeeded(true);
+        setIssue(errorText(error));
+      }
+    } finally { operations.current.delete(operation); setBusy(false); }
   }
 
   return <div className="ct-page ct-composer"><header className="ct-heading"><div><span className="ct-eyebrow">Share something that inspires you</span><h1>There’s more to the look.</h1><p>Add your media, tell the story and place it in the world.</p></div></header>
     {!session!.capabilities.publishing && <p className="ct-info">Posting is temporarily unavailable. You can still visit your library.</p>}
-    <form onSubmit={event => void submit(event)}><fieldset className="ct-form-fields" disabled={busy || !session!.capabilities.publishing}>
+    <form onSubmit={event => void submit(event)}><fieldset className="ct-form-fields" disabled={status !== "authenticated" || busy || !session!.capabilities.publishing}>
       <section className="ct-form-section"><div className="ct-step-heading"><span>01</span><div><h2>Start with the visual</h2><p>Choose photos or clips from your library.</p></div></div>
-        {session!.capabilities.media && <UploadPanel onUploaded={library.reload} />}
+        <UploadPanel onUploaded={library.reload} />
         {library.loading && !library.data ? <Loading text="Opening your media…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : <>
           <div className="ct-select-heading"><span>Your photos & clips</span><button type="button" className="ct-text-button" onClick={library.reload}>Refresh library</button></div>
           {!visuals.length ? <p className="ct-muted">Upload a photo or video above. Files appear here after their upload is confirmed.</p> : <div className="ct-asset-choices">{visuals.map(item => <label className={"ct-asset-choice" + (mediaIds.includes(item.id) ? " selected" : "")} key={item.id}><input type="checkbox" checked={mediaIds.includes(item.id)} onChange={event => setMediaIds(ids => event.target.checked ? [...ids, item.id] : ids.filter(id => id !== item.id))} /><span><strong>{item.fileName || "Your " + item.kind}</strong><small>{mediaStatus(item.status)}</small></span></label>)}</div>}
         </>}
       </section>
       <section className="ct-form-section"><div className="ct-step-heading"><span>02</span><div><h2>Tell the story</h2><p>Add a separate spoken explanation of at least {minimum} seconds.</p></div></div>
-        <label className="ct-field">Spoken explanation<select value={narrationId} onChange={event => setNarrationId(event.target.value)} required><option value="">Choose an audio recording</option>{available.filter(item => item.kind === "audio").map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
+        <label className="ct-field">Spoken explanation<select value={narrationId} onChange={event => changeNarration(event.target.value)} required><option value="">Choose an audio recording</option>{available.filter(item => item.kind === "audio").map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
         {knownTooShort && <p className="ct-error-text" role="alert">This recording is shorter than {minimum} seconds. Choose a longer explanation.</p>}
         <p className="ct-field-note">Public audio appears with an equivalent transcript. Your recording will be checked before the post becomes public.</p>
-        {privateAllowed && <label className="ct-check"><input type="checkbox" checked={visibility === "private"} onChange={event => setVisibility(event.target.checked ? "private" : "public")} /><span>Keep playback private<small>The recording can still inform the article on your post.</small></span></label>}
+        {privateAllowed && <label className="ct-check"><input type="checkbox" checked={visibility === "private"} onChange={event => changeVisibility(event.target.checked ? "private" : "public")} /><span>Keep playback private<small>The recording can still inform the article on your post.</small></span></label>}
         {reuseConfirmationNeeded && visibility === "public" && <div className="ct-info"><strong>This recording was previously kept private.</strong><p>Publishing it here will make the same recording publicly playable. The earlier post can still be marked private, but this recording’s contents will be public through the new post. You can choose a different recording{privateAllowed ? " or keep playback private" : ""}.</p><label className="ct-check"><input type="checkbox" checked={allowPublicReuse} onChange={event => setAllowPublicReuse(event.target.checked)} /><span>I understand and want to publish this recording publicly.</span></label></div>}
         <label className="ct-field">Caption <span className="ct-optional">Optional</span><textarea rows={3} maxLength={5000} value={caption} onChange={event => setCaption(event.target.value)} placeholder="What would you like people to notice?" /></label>
         <details className="ct-context"><summary>Add more context <span>Optional · private</span></summary><p>Share details that will help explain this post. These notes are not displayed publicly.</p><RichText label="More context" value={privateContext} onChange={setPrivateContext} /></details>
@@ -108,7 +134,7 @@ function StudioContent() {
 }
 
 export function PlacePicker({ value, onChange }: { value: Place | null; onChange(value: Place | null): void }) {
-  const { session } = useSession();
+  const { session, status } = useSession();
   const [country, setCountry] = useState("GH");
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -117,16 +143,21 @@ export function PlacePicker({ value, onChange }: { value: Place | null; onChange
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [issue, setIssue] = useState("");
+  const operation = useRef<AbortController | null>(null);
+  useEffect(() => () => operation.current?.abort(), []);
   useEffect(() => { const timer = setTimeout(() => setSearch(query.trim()), 250); return () => clearTimeout(timer); }, [query]);
   const places = useResource<Page<Place>>(search.length >= 2 && !value ? "/api/places?q=" + encodeURIComponent(search) + "&countryCode=" + country : null);
   async function requestPlace() {
-    if (busy || !requestedName.trim() || !parentName.trim()) return;
+    if (status !== "authenticated" || busy || !requestedName.trim() || !parentName.trim()) return;
+    const attempt = new AbortController(); operation.current = attempt;
+    const epoch = sessionWorkEpoch();
     setBusy(true); setIssue(""); setNote("");
     try {
-      await api("/api/place-requests", { method: "POST", csrfToken: session!.csrfToken, body: { name: requestedName.trim(), parentName: parentName.trim(), countryCode: country } });
+      await api("/api/place-requests", { method: "POST", csrfToken: session!.csrfToken, signal: attempt.signal, body: { name: requestedName.trim(), parentName: parentName.trim(), countryCode: country } });
+      if (attempt.signal.aborted || epoch !== sessionWorkEpoch()) return;
       setNote("Your place was sent for review. It can be selected here once approved. Your post has not been published.");
-    } catch (error) { setIssue(errorText(error)); }
-    finally { setBusy(false); }
+    } catch (error) { if (!attempt.signal.aborted && epoch === sessionWorkEpoch()) setIssue(errorText(error)); }
+    finally { if (operation.current === attempt) { setBusy(false); operation.current = null; } }
   }
   return <div className="ct-place-picker"><label className="ct-field">Country<select value={country} onChange={event => { setCountry(event.target.value); onChange(null); setNote(""); }}>{countries.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
     <label className="ct-field">Town, neighbourhood or area<input type="search" value={query} placeholder="Search for a specific place" onChange={event => { setQuery(event.target.value); setRequestedName(event.target.value); onChange(null); }} /></label>

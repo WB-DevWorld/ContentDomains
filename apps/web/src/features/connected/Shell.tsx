@@ -22,16 +22,21 @@ function HomeGlyph({ active }: { active: boolean }) {
 
 export default function ConnectedShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { session } = useSession();
+  const { session, status, reauthenticating, reauthenticate } = useSession();
+  const recovering = status === "expired" || status === "error" || reauthenticating;
   const current = (href: string) => pathname.replace(/\/$/, "") === href.replace(/\/$/, "") || (href === "/" && pathname.startsWith("/post"));
   const item = (link: typeof links[number]) => <Link key={link.href} href={link.href} className={"mn-nav-item" + (current(link.href) ? " current" : "") + (link.href === "/studio/" ? " compose" : "")} aria-current={current(link.href) ? "page" : undefined}><span className="mn-nav-glyph">{link.href === "/" ? <HomeGlyph active={current(link.href)} /> : <Icon name={link.icon} size={23} />}</span><span>{link.label}</span></Link>;
   const desktop = links.filter(link => link.href !== "/studio/");
   const account = session
     ? <Link href="/me/" className="mn-account" aria-label={"Your profile, " + session.account.displayName} aria-current={current("/me/") ? "page" : undefined}><span className="mn-avatar"><span className="ac-monogram">{initials(session.account.displayName)}</span></span><span><strong>{session.account.displayName}</strong><small>Personal account</small></span></Link>
-    : <a href={signInPath(pathname)} className="mn-account" aria-label="Sign in"><span className="mn-avatar"><Icon name="user" size={21} /></span><span><strong>Sign in</strong><small>Use your account</small></span></a>;
+    : recovering
+      ? <button type="button" onClick={reauthenticate} className="mn-account" aria-label="Continue session"><span className="mn-avatar"><Icon name="user" size={21} /></span><span><strong>Continue session</strong><small>Keep your work here</small></span></button>
+      : <a href={signInPath(pathname)} className="mn-account" aria-label="Sign in"><span className="mn-avatar"><Icon name="user" size={21} /></span><span><strong>Sign in</strong><small>Use your account</small></span></a>;
   const mobileAccount = session
     ? <Link href="/me/" className="mn-profile-link" aria-label={"Your profile, " + session.account.displayName}><span className="mn-avatar"><span className="ac-monogram">{initials(session.account.displayName)}</span></span></Link>
-    : <a href={signInPath(pathname)} className="mn-profile-link" aria-label="Sign in"><span className="mn-avatar"><Icon name="user" size={21} /></span></a>;
+    : recovering
+      ? <button type="button" onClick={reauthenticate} className="mn-profile-link" aria-label="Continue session"><span className="mn-avatar"><Icon name="user" size={21} /></span></button>
+      : <a href={signInPath(pathname)} className="mn-profile-link" aria-label="Sign in"><span className="mn-avatar"><Icon name="user" size={21} /></span></a>;
   return <div className="mn-social-shell ct-shell">
     <a className="skip-link" href="#content">Skip to content</a>
     <header className="mn-masthead"><div className="mn-mast-inner">

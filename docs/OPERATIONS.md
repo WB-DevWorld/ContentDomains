@@ -54,6 +54,13 @@ Required for login:
 NODE_ENV=production, APP_ORIGIN, DATABASE_URL, AUTH_MODE=accesslobby,
 ACCESSLOBBY_ISSUER, ACCESSLOBBY_API_URL, ACCESSLOBBY_CLIENT_ID,
 AUTH_ENCRYPTION_KEY and the registered client secret when applicable.
+ACCESSLOBBY_SESSION_RENEWAL_ENABLED defaults false. Work-preserving sign-in and
+upload recovery work independently. Enabling online renewal requires the existing
+client's live rotation/replay qualification; see SESSION-UPLOAD-RECOVERY.md. Keep
+that flag false during the initial recovery cutover. Apply additive migrations
+before the matching API, and deploy its worker too so accepted object VersionId
+pins are honored. Do not replace only the web image for this repair.
+
 Generate AUTH_ENCRYPTION_KEY from 32 cryptographically random bytes and store it
 directly in the secret manager. Do not rotate it without a session invalidation/
 key-rotation plan.

@@ -15,6 +15,7 @@ GET /auth/me returns 401 for anonymous requests, or:
   "account": {"id":"uuid","displayName":"Person","kind":"personal","plan":"Free"},
   "user": {"id":"uuid","displayName":"Person"},
   "csrfToken":"opaque session-bound value",
+  "expiresAt":"2026-12-10T02:05:00.000Z",
   "capabilities": {
     "publishing":true,"media":true,"enquiries":true,
     "commerce":false,"promotions":false,"organizationManagement":false,
@@ -26,6 +27,9 @@ GET /auth/me returns 401 for anonymous requests, or:
 Publishing means permission to submit; publication still requires valid media
 and review. Media reflects configuration presence, not a completed live B2 test.
 Capabilities do not replace authorization on each endpoint.
+expiresAt is the current effective token/receipt/local deadline in UTC. It is not
+a sliding-session promise. Older session responses without it remain readable;
+the browser still checks /auth/me and responds to authoritative 401 results.
 
 All mutations require the exact Origin and X-CSRF-Token. Fetch uses same-origin
 credentials. Session cookies are HttpOnly and cannot be read by JavaScript.
@@ -35,25 +39,57 @@ all peers have already signed out.
 
 Errors are JSON with a message and an error string. Content errors can include
 public_narration_reuse_confirmation_required. The browser must preserve that
-machine code. A 401 clears private view state and returns to sign-in.
+machine code. A 401 removes the global authenticated session. Library and Studio
+hide and pause their mounted work, preserving unsent input and File objects only
+in the open tab. They restore it only after /auth/me confirms both the same person
+and account. Another identity/account stays locked until the original returns or
+the user explicitly discards the old work. Reloading/closing the tab still loses
+unsent text and local File selection; durable media reservations remain on server.
+
+The user can continue the existing Code+PKCE flow in another window with the local
+return page /auth-complete/. A completion message conveys no authentication or
+identity; it only triggers a cookie-backed /auth/me check. Writes are not replayed
+automatically. The popup, origin and attempt must match. Focus/polling provides a
+fallback when the issuer/browser severs the opener. No new registered callback,
+browser token store, local password flow or receipt-renewal endpoint is introduced.
+
+Optional proactive online token renewal is server-only and defaults OFF through
+ACCESSLOBBY_SESSION_RENEWAL_ENABLED. See SESSION-UPLOAD-RECOVERY.md for provider
+qualification, original absolute deadline, one-use credential claims and fallback.
 
 ## Library
 
 - GET /media -> {items: MediaItem[]}, own account only.
-- POST /media/uploads with {kind,fileName,contentType,byteLength}
+- POST /media/uploads with {kind,fileName,contentType,byteLength,clientRequestId?}
   -> {id,uploadUrl,headers,expiresInSeconds}.
+  New clients retain a stable UUID before sending. Repeating that account-scoped
+  request with the same canonical file metadata returns {id,resumeRequired:true};
+  it cannot allocate another asset/quota charge. Changed metadata is rejected.
 - PUT the exact Blob to uploadUrl with the returned headers.
 - POST /media/:id/complete -> {media: MediaItem}. Idempotent completion does not
   create a second processing job.
+- POST /media/:id/resume -> {action:"received",media} when server custody is
+  confirmed, or {action:"upload",id,fileName,contentType,byteLength,kind,uploadUrl,
+  headers,expiresInSeconds} when the same reservation needs its bytes. Ownership,
+  fresh mutation authorization and CSRF are required. Expired reservations may
+  resume only without processing history, a rendition or a decoded duration.
+  Failed processing cannot be restarted by pretending it was an expired upload.
+  A denied/timed-out storage HEAD does not mean absent. Existing server originals
+  are checked first and never overwritten by a retry. When supplied, immutable
+  object VersionId is pinned for the worker's source read.
 - GET /media/:id/content -> a short-lived signed rendition redirect, authorized
   through ownership or an actual eligible public use.
 - Staff review adds reviewPostId to the media URL. It still requires a current
   staff identity grant, a fresh provider check and exact post linkage.
 
 MediaItem: id, kind, status (pending/uploaded/processing/ready/failed), fileName,
-contentType, byteLength, durationSeconds and url only when ready.
+contentType, byteLength, durationSeconds and url only when ready. The owned list
+adds uploadRecovery (pending/expired) and uploadExpiresAt only for resumable
+reservations; public projections never include those owner recovery hints.
 A completed upload is not yet decoded or public. Store server IDs for reuse;
-do not treat object URLs or browser storage as durable assets.
+do not treat object URLs or browser storage as durable assets. An uncertain PUT
+or completion preserves its asset/request ID. Recovery checks storage before any
+new PUT. Reservation renewal keeps size/type/quota and uses the same asset ID.
 
 ## Collections and fine localities
 
