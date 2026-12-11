@@ -243,7 +243,10 @@ The owner's projection also carries version.
 PATCH /posts/:id/article with {article,version} lets the creator replace the
 article of their own published post. The article is plain text, no HTML, at
 least 300 words and at most 50,000 characters. A stale version returns 409.
-The response is the owner's post.
+The response is the owner's post. A creator edit locks the article and keywords
+against staff edits. POST /posts/:id/article/approve with {version} records the
+creator's approval and locks them too; the owner's projection then carries
+articleApprovedAt.
 
 Automatic articles (M-018, M-019) run in the worker only when the operator sets
 MATLAO_AUTO_ARTICLES=true. The narration is transcribed by OpenAI, and the
@@ -317,6 +320,16 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   outputPerMillion}},transcriptionPerMinute}}. Only listed models are accepted;
   prices are US dollars between 0 and 10,000. A stale version returns 409. The
   change is audited.
+- GET /admin/posts/:id/article (staff) -> {post:{id,status,version,article,
+  keywords,articleOrigin,creatorLockedAt,regeneration},versions}. Keywords are
+  staff-only and never appear in member or public projections (M-020).
+- PUT /admin/posts/:id/article (staff) with {version,article?,keywords?}.
+  POST /admin/posts/:id/article/regenerate (staff) with {version,keywords?}
+  queues a regenerate-article job that rewrites from the stored transcript,
+  post details and keywords, keeping the current article if the writer cannot
+  ground a new one. Both return 409 once the creator has approved or edited the
+  article, and for posts that are not live, hidden or back in draft. Each
+  article change is kept in article_versions.
 - GET /admin/moderation/reasons -> {reasons:[{code,label}]}.
 - GET /admin/moderation -> {items} flagged, hidden and returned posts and
   offerings, newest change first, at most 100.

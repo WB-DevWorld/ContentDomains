@@ -9,6 +9,7 @@ import type { Post } from "./contracts";
 import { PublicNarration } from "./Feed";
 import { Discussion, ReportPost } from "./Discussion";
 import { ModerationPanel } from "./Moderation";
+import { StaffArticlePanel } from "./StaffArticle";
 import { PostOfferings } from "./Offerings";
 import { postPhotoPath, selectedVisualIndex, visualMedia } from "./media-selection";
 import { collectionPath, profilePath, publicationMessage, safeMediaUrl } from "./mode";
@@ -64,6 +65,7 @@ export default function ConnectedPost() {
         {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}
         {owner ? <DeletePost postId={post.id} /> : <ReportPost postId={post.id} />}
         <ModerationPanel kind="post" id={post.id} />
+        {!owner && <StaffArticlePanel postId={post.id} onChanged={result.reload} />}
         {post.status === "published" && <Discussion postId={post.id} />}
         <div className="ct-secondary-detail">
           {post.article && <PostArticle post={post} owner={owner} onSaved={result.reload} />}
@@ -117,6 +119,13 @@ function PostArticle({ post, owner, onSaved }: { post: Post; owner: boolean; onS
   const label = articleLabel(post);
   const editable = owner && post.status === "published" && typeof post.version === "number";
   const words = countWords(text);
+  async function approve() {
+    if (!session || typeof post.version !== "number") return;
+    setBusy(true); setIssue("");
+    try { await api<{ post: Post }>("/api/posts/" + encodeURIComponent(post.id) + "/article/approve", { method: "POST", csrfToken: session.csrfToken, body: { version: post.version } }); onSaved(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
   async function save() {
     if (!session || typeof post.version !== "number") return;
     setBusy(true); setIssue("");
@@ -129,7 +138,10 @@ function PostArticle({ post, owner, onSaved }: { post: Post; owner: boolean; onS
   return <section className="ct-article"><h2>About this post</h2>{label && <span className="ct-article-label">{label}</span>}
     {!editing ? <>
       <RichView value={post.article ?? ""} />
-      {editable && <button className="ct-text-button" type="button" onClick={() => { setText(post.article ?? ""); setEditing(true); }}>Edit article</button>}
+      {editable && <div className="ct-actions"><button className="ct-text-button" type="button" onClick={() => { setText(post.article ?? ""); setEditing(true); }}>Edit article</button>{!post.articleApprovedAt && <button className="ct-text-button" type="button" disabled={busy} onClick={() => void approve()}>Approve article</button>}</div>}
+      {owner && post.articleApprovedAt && <p className="ct-field-note">You approved this article. Matlao staff can no longer change it.</p>}
+      {editable && !post.articleApprovedAt && <p className="ct-field-note">Until you approve or edit it, Matlao staff may improve this article and its search keywords.</p>}
+      {!editing && issue && <p className="ct-error-text" role="alert">{issue}</p>}
     </> : <form className="ct-article-editor" onSubmit={event => { event.preventDefault(); void save(); }}>
       <label htmlFor="article-text" className="ct-field-note">Plain text, at least 300 words, from what you said and know. Do not add facts you are unsure of.</label>
       <textarea id="article-text" value={text} onChange={event => setText(event.target.value)} maxLength={50000} />

@@ -30,7 +30,7 @@ interface PostRow {
   id: string; account_id: string; collection_id: string; domain_id: string; place_id: string;
   caption: string; private_context: string; narration_asset_id: string;
   narration_visibility: 'public' | 'private'; narration_transcript: string | null;
-  article: string | null; article_origin?: 'human_reviewed' | 'ai_assisted' | null; article_edited_at?: Date | string | null; status: string; version: number; processing_message: string | null;
+  article: string | null; article_origin?: 'human_reviewed' | 'ai_assisted' | null; article_edited_at?: Date | string | null; creator_locked_at?: Date | string | null; status: string; version: number; processing_message: string | null;
   created_at: Date | string; published_at: Date | string | null; updated_at: Date | string;
   display_name: string; collection_name: string; place_name: string;
   parent_name: string | null; region_name: string | null; country_code: string;
@@ -252,7 +252,26 @@ export class ContentService {
       if (!row || row.status === 'deleted') throw new NotFoundException('Post not found.');
       if (row.status !== 'published') throw new ContentValidationError('You can edit the article once your post is live.');
       if (row.version !== body.version) throw new ConflictException('This post changed in another tab. Reload it before editing the article.');
-      await client.query('UPDATE posts SET article=$2,article_edited_at=now(),version=version+1,updated_at=now() WHERE id=$1', [id, article]);
+      // A creator edit also locks the article and keywords against staff changes (M-020).
+      await client.query('UPDATE posts SET article=$2,article_edited_at=now(),creator_locked_at=coalesce(creator_locked_at,now()),version=version+1,updated_at=now() WHERE id=$1', [id, article]);
+      await client.query("INSERT INTO article_versions(post_id,article,keywords,source,actor_identity_id) SELECT id,article,article_keywords,'creator',$2 FROM posts WHERE id=$1", [id, account.identityId]);
+      return { post: await this.readPost(client, id, account.accountId) };
+    });
+  }
+
+  /** The creator accepts the article as it stands; staff can then only moderate (M-020). */
+  async approveArticle(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = uuidInput(idValue, 'Post');
+    const body = objectInput(value);
+    if (typeof body.version !== 'number' || !Number.isSafeInteger(body.version)) throw new ContentValidationError('Reload the post before approving its article.');
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ version: number; status: string; article: string | null; creator_locked_at: Date | null }>(
+        'SELECT version,status,article,creator_locked_at FROM posts WHERE id=$1 AND account_id=$2 FOR UPDATE', [id, account.accountId]);
+      const row = found.rows[0];
+      if (!row || row.status === 'deleted') throw new NotFoundException('Post not found.');
+      if (row.status !== 'published' || !row.article) throw new ContentValidationError('You can approve the article once your post is live.');
+      if (row.version !== body.version) throw new ConflictException('This post changed in another tab. Reload it before approving the article.');
+      if (!row.creator_locked_at) await client.query('UPDATE posts SET creator_locked_at=now(),version=version+1,updated_at=now() WHERE id=$1', [id]);
       return { post: await this.readPost(client, id, account.accountId) };
     });
   }
@@ -362,6 +381,7 @@ export class ContentService {
         ...(post.article ? { article: post.article } : {}),
         ...(post.article_origin ? { articleOrigin: post.article_origin } : {}),
         ...(post.article_edited_at ? { articleEditedAt: dateString(post.article_edited_at) } : {}),
+        ...(owner && post.creator_locked_at ? { articleApprovedAt: dateString(post.creator_locked_at) } : {}),
         ...(ownOfferKind.has(post.id) ? { ownOfferingKind: ownOfferKind.get(post.id) } : {}),
         ...(owner ? { privateContext: post.private_context, processingMessage: post.processing_message ?? undefined, version: post.version } : {}),
       };

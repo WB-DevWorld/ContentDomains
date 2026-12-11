@@ -36,7 +36,7 @@ const reviewBody = (extra: Record<string, unknown> = {}) => ({
 });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0014_article_settings.sql', '0015_moderation.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const account of [author, reader, moderator, administrator]) {
@@ -288,4 +288,36 @@ test('one moderation path flags, hides, returns, restores and deletes posts and 
   assert.ok(queue.items.length >= 0 && (await admin.moderationQueue(moderator) as any).items.some((item: any) => item.id === offeringId && item.flagged));
   await assert.rejects(admin.moderationQueue(reader), /operator-assigned/);
   assert.equal(admin.moderationReasons().reasons.length, 9);
+});
+
+test('staff edit keywords and the article, regenerate, and lose editing once the creator approves', async () => {
+  const { post } = await submittedPost();
+  const published: any = await admin.publishReviewedPost(moderator, post.id, reviewBody());
+  let version = published.post.version;
+  await assert.rejects(admin.staffArticle(reader, post.id), /operator-assigned/);
+  const view: any = await admin.staffArticle(moderator, post.id);
+  assert.deepEqual(view.post.keywords, []);
+  const keyworded: any = await admin.staffEditArticle(moderator, post.id, { version, keywords: ['knotless braids', 'Knotless Braids', ' Osu hair <b> '] });
+  assert.deepEqual(keyworded.post.keywords, ['knotless braids', 'Osu hair b']);
+  version = keyworded.post.version;
+  await assert.rejects(admin.staffEditArticle(moderator, post.id, { version, article: 'Too short.' }), /300/);
+  const edited: any = await admin.staffEditArticle(moderator, post.id, { version, article: article + '\n\nStaff clarified the final paragraph.' });
+  assert.equal(edited.versions[0].source, 'staff');
+  assert.equal(edited.versions[0].staff, 'Review test moderator');
+  version = edited.post.version;
+  const queued: any = await admin.staffRegenerateArticle(moderator, post.id, { version, keywords: ['knotless braids'] });
+  assert.equal(queued.post.regeneration.state, 'pending');
+  const job = await sql.query("SELECT payload FROM jobs WHERE kind='regenerate-article' AND payload->>'postId'=$1", [post.id]);
+  assert.deepEqual((job.rows[0] as any).payload.keywords, ['knotless braids']);
+  await assert.rejects(admin.staffRegenerateArticle(moderator, post.id, { version: queued.post.version }), /already being written/);
+  // Members and the public never see keywords.
+  const publicPost: any = (await content.getPost(post.id, reader.accountId)).post;
+  assert.equal(JSON.stringify(publicPost).includes('knotless braids'), false);
+  await sql.query("UPDATE posts SET article_regeneration='done' WHERE id=$1", [post.id]);
+  const approved: any = await content.approveArticle(author, post.id, { version: queued.post.version });
+  assert.ok(approved.post.articleApprovedAt);
+  await assert.rejects(admin.staffEditArticle(moderator, post.id, { version: approved.post.version, keywords: ['other'] }), /can now only moderate/);
+  await assert.rejects(admin.staffRegenerateArticle(moderator, post.id, { version: approved.post.version }), /can now only moderate/);
+  const hidden: any = await admin.moderate(moderator, 'post', post.id, { action: 'hide', reason: 'misleading', version: approved.post.version });
+  assert.equal(hidden.content.status, 'hidden');
 });

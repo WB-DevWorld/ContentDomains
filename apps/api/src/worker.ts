@@ -12,7 +12,7 @@ import {DeleteObjectCommand,GetObjectCommand,PutObjectCommand} from '@aws-sdk/cl
 import {DatabaseModule,DatabaseService,type SqlClient} from './database.js';
 import {storageClient,storageConfigured,type Asset} from './media.js';
 import {checkStoredLength,inspectProbe} from './media-policy.js';
-import {enrich,EnrichmentConfigurationError,loadEnrichment,type Enrichment,type EnrichmentResult} from './enrichment/enrichment.js';
+import {enrich,writeArticle,EnrichmentConfigurationError,loadEnrichment,type Enrichment,type EnrichmentResult} from './enrichment/enrichment.js';
 import './enrichment/providers.js';
 import {articleCost,storedArticleSettings,type ArticleSettings} from './enrichment/settings.js';
 
@@ -155,11 +155,55 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
   }
   const version=post.version+1;
   await client.query(`UPDATE posts SET narration_transcript=$2,article=$3,status='published',article_origin='ai_assisted',processing_message=NULL,
-   version=$4,published_at=now(),updated_at=now() WHERE id=$1`,[postId,result.transcript,result.article,version]);
+   article_keywords=$5,version=$4,published_at=now(),updated_at=now() WHERE id=$1`,[postId,result.transcript,result.article,version,result.keywords]);
+  await client.query("INSERT INTO article_versions(post_id,article,keywords,source) VALUES($1,$2,$3,'ai')",[postId,result.article,result.keywords]);
   for(const visual of assets.rows.filter(a=>a.kind==='video'))
    await client.query("INSERT INTO usage_events(id,account_id,event_key,kind,quantity) VALUES($1,$2,$3,'video_publication',1) ON CONFLICT(event_key) DO NOTHING",[randomUUID(),post.account_id,`post:${postId}:video:${visual.id}`]);
   await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'post_published',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
    [randomUUID(),post.account_id,`post:${postId}:published:${version}`,'Your post is live','Your post and its AI-assisted article are live. Open the post to review the article and edit it if you wish.',postId]);
+ });
+}
+
+/**
+ * Staff asked for a new article (M-020). It is written from the stored transcript,
+ * the post's own details and the staff keywords, never re-transcribed. The post
+ * keeps its article if the writer cannot ground a new one, and nothing changes if
+ * the creator approved or edited the article in the meantime.
+ */
+export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enrichment?:Enrichment|null}={}) {
+ const postId=job.payload.postId;
+ const r=await db.query<any>(`SELECT p.*,c.name AS collection_name,pl.name AS place_name,pl.parent_name FROM posts p
+  JOIN collections c ON c.id=p.collection_id JOIN places pl ON pl.id=p.place_id WHERE p.id=$1`,[postId]);
+ const post=r.rows[0];
+ if(!post||post.article_regeneration!=='pending')return;
+ const finish=(state:'done'|'failed',message:string|null)=>withJobLease(db,job,client=>client.query('UPDATE posts SET article_regeneration=$2,article_regeneration_message=$3,updated_at=now() WHERE id=$1',[postId,state,message]));
+ if(post.creator_locked_at){await finish('failed','The creator approved or edited this article, so it can no longer be regenerated.');return;}
+ const stored=await db.query<{value:unknown}>("SELECT value FROM platform_settings WHERE key='articles'");
+ const settings=storedArticleSettings(stored.rows[0]?.value);
+ let enrichment:Enrichment|null;
+ try{enrichment=options.enrichment!==undefined?options.enrichment:loadEnrichment(process.env,stored.rows.length?{writer:settings.writer,model:settings.models[settings.writer]}:undefined);}
+ catch(error){if(error instanceof EnrichmentConfigurationError)throw new NeedsConfiguration(error.message);throw error;}
+ if(!enrichment){await finish('failed','Automatic articles are turned off on the server.');return;}
+ const keywords:string[]=Array.isArray(job.payload.keywords)?job.payload.keywords:post.article_keywords??[];
+ const result=await writeArticle(enrichment,post.narration_transcript??'',{caption:post.caption??'',privateContext:post.private_context??'',collectionName:post.collection_name??'',
+  placeName:[post.place_name,post.parent_name].filter(Boolean).join(', '),domain:post.domain_id??'hair',keywords});
+ await withJobLease(db,job,async client=>{
+  const current=await client.query<{version:number;creator_locked_at:Date|null;article_regeneration:string|null}>('SELECT version,creator_locked_at,article_regeneration FROM posts WHERE id=$1 FOR UPDATE',[postId]);
+  const live=current.rows[0];
+  if(!live||live.article_regeneration!=='pending')return;
+  if(live.creator_locked_at){await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1",[postId,'The creator approved or edited this article first.']);return;}
+  const labels=enrichment.labels;
+  if(labels)await client.query(`INSERT INTO article_runs(post_id,outcome,transcribe_provider,transcribe_model,writer_provider,writer_model,audio_seconds,input_tokens,output_tokens,estimated_cost_usd)
+   VALUES($1,$2,'none','none',$3,$4,0,$5,$6,$7)`,[postId,result.kind==='publish'?'published':'review',labels.writerProvider,labels.writerModel,result.usage.inputTokens,result.usage.outputTokens,
+   articleCost(settings,labels.writerModel,{audioSeconds:0,...result.usage})]);
+  if(result.kind!=='publish'){
+   await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2,updated_at=now() WHERE id=$1",[postId,'The writer could not ground a new 300-word article from this material. The current article is unchanged.']);
+   return;
+  }
+  const finalKeywords=Array.isArray(job.payload.keywords)?keywords:result.keywords;
+  await client.query(`UPDATE posts SET article=$2,article_keywords=$3,article_origin='ai_assisted',article_edited_at=NULL,article_regeneration='done',article_regeneration_message=NULL,
+   version=version+1,updated_at=now() WHERE id=$1`,[postId,result.article,finalKeywords]);
+  await client.query("INSERT INTO article_versions(post_id,article,keywords,source,actor_identity_id) VALUES($1,$2,$3,'regenerated',$4)",[postId,result.article,finalKeywords,job.payload.requestedBy??null]);
  });
 }
 
@@ -176,6 +220,7 @@ export async function failJob(db:WorkerDatabase,job:Job,error:unknown):Promise<v
   await withJobLease(db,job,async client=>{
    await client.query("UPDATE jobs SET status=$2,last_error=$3,locked_until=NULL,available_at=now()+interval '15 seconds',attempts=CASE WHEN $4 THEN greatest(attempts-1,0) ELSE attempts END,updated_at=now() WHERE id=$1",[job.id,waiting?'pending':blocked?'blocked':failed?'failed':'pending',message,waiting]);
    if(failed&&job.kind==='process-media')await client.query("UPDATE media_assets SET status='failed',updated_at=now() WHERE id=$1 AND status IN('uploaded','processing')",[job.payload.assetId]);
+   if((failed||blocked)&&job.kind==='regenerate-article')await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1 AND article_regeneration='pending'",[job.payload.postId,'Regeneration failed: '+detail]);
    if(failed&&job.kind==='publish-post')await client.query("UPDATE posts SET status='failed',processing_message=$2,updated_at=now() WHERE id=$1 AND status IN('processing','draft')",[job.payload.postId,detail+' Job '+job.id+'.']);
   });
  }catch(failure){if(!(failure instanceof LostJobLease))throw failure;}
@@ -216,6 +261,7 @@ async function runWorker() {
   if(job.attempts>3)throw new PermanentProcessingFailure('Processing stopped after repeated interrupted attempts. Please contact support with the job reference.');
   if(job.kind==='process-media')await processMedia(db,job);
   else if(job.kind==='publish-post')await publishPost(db,job);
+  else if(job.kind==='regenerate-article')await regenerateArticle(db,job);
   else throw new NeedsConfiguration('This job kind has no configured handler.');
   await withJobLease(db,job,client=>client.query("UPDATE jobs SET status='completed',locked_until=NULL,last_error=NULL,updated_at=now() WHERE id=$1",[job.id]));
  }catch(error){

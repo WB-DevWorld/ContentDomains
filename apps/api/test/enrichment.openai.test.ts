@@ -44,7 +44,7 @@ test('article writing asks for strict JSON, sends private context only as materi
     body = JSON.parse(String(init.body));
     return new Response(JSON.stringify({ ...completed(JSON.stringify({ article: 'Words.', grounded: true, reason: '' })), usage: { input_tokens: 900, output_tokens: 2100 } }), { status: 200 });
   }) as typeof fetch });
-  assert.deepEqual(await provider.write(source), { article: 'Words.', grounded: true, reason: undefined, usage: { inputTokens: 900, outputTokens: 2100 } });
+  assert.deepEqual(await provider.write(source), { article: 'Words.', grounded: true, reason: undefined, keywords: [], usage: { inputTokens: 900, outputTokens: 2100 } });
   assert.equal(body.model, DEFAULT_OPENAI_ARTICLE_MODEL);
   assert.equal(body.store, false);
   assert.equal(body.text.format.type, 'json_schema');
@@ -67,7 +67,7 @@ test('Claude writes from the same brief with strict JSON, and a refusal goes to 
   let params: any;
   const reply = (stop_reason: string, text: string) => ({ stream: (value: any) => { params = value; return { finalMessage: async () => ({ stop_reason, content: [{ type: 'text', text }], usage: { input_tokens: 800, output_tokens: 1900 } }) }; } });
   const writer = claudeWriter({ apiKey: 'test-key', model: 'claude-opus-5-5', messages: reply('end_turn', JSON.stringify({ article: 'Words.', grounded: true, reason: '' })) });
-  assert.deepEqual(await writer.write(source), { article: 'Words.', grounded: true, reason: undefined, usage: { inputTokens: 800, outputTokens: 1900 } });
+  assert.deepEqual(await writer.write(source), { article: 'Words.', grounded: true, reason: undefined, keywords: [], usage: { inputTokens: 800, outputTokens: 1900 } });
   assert.equal(params.model, 'claude-opus-5-5');
   assert.equal(params.output_config.format.type, 'json_schema');
   assert.match(params.system, /never quote it/);

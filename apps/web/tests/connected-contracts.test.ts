@@ -289,3 +289,14 @@ test("staff moderate posts and offerings with a listed reason, loaded only when 
   assert.match(post, /<ModerationPanel kind="post"/);
   assert.match(offerings, /<ModerationPanel kind="offering"/);
 });
+
+test("staff keywords stay in a staff-only panel that locks once the creator approves", () => {
+  const panel = readFileSync(new URL("../src/features/connected/StaffArticle.tsx", import.meta.url), "utf8");
+  const post = readFileSync(new URL("../src/features/connected/Post.tsx", import.meta.url), "utf8");
+  assert.match(panel, /capabilities\.editorialReview === true/);
+  assert.match(panel, /staff && open \?/);
+  assert.match(panel, /disabled=\{busy \|\| locked/);
+  assert.match(panel, /\/regenerate/);
+  assert.match(post, /\{!owner && <StaffArticlePanel/);
+  assert.match(post, /\/article\/approve/);
+});

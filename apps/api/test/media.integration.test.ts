@@ -7,7 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { S3Client } from '@aws-sdk/client-s3';
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { MediaService } from '../dist/media.js';
-import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, reportArticleServices, withJobLease } from '../dist/worker.js';
+import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, regenerateArticle, reportArticleServices, withJobLease } from '../dist/worker.js';
 
 test('media custody, private source authorization, retained quotas and worker fencing', async t => {
   const db = new PGlite();
@@ -512,6 +512,24 @@ test('media custody, private source authorization, retained quotas and worker fe
     const status: any = (await db.query("SELECT value FROM platform_settings WHERE key='article_worker'")).rows[0].value;
     assert.deepEqual(status.writers, { openai: true, anthropic: false });
     assert.ok(!JSON.stringify(status).includes('secret-test-key'));
+
+    // Staff regeneration rewrites from the stored transcript with staff keywords, and
+    // keeps the current article when the writer cannot ground a new one.
+    let seen: any;
+    const rewriter = (text: string, grounded = true) => ({ transcribe: async () => { throw new Error('must not transcribe again'); }, write: async (source: any) => { seen = source; return { article: text, grounded, keywords: ['ai keyword'] }; } });
+    await db.query("UPDATE posts SET article_regeneration='pending' WHERE id=$1", [live.id]);
+    await regenerateArticle(database as any, await job('regenerate-article', { postId: live.id, keywords: ['staff keyword'] } as any), { enrichment: rewriter(words(350)) });
+    assert.deepEqual(seen.keywords, ['staff keyword']);
+    assert.match(seen.transcript, /knotless/);
+    const rewritten: any = (await db.query('SELECT article,article_keywords,article_regeneration FROM posts WHERE id=$1', [live.id])).rows[0];
+    assert.equal(rewritten.article_regeneration, 'done');
+    assert.deepEqual(rewritten.article_keywords, ['staff keyword']);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM article_versions WHERE post_id=$1 AND source='regenerated'", [live.id])).rows[0].n, 1);
+    await db.query("UPDATE posts SET article_regeneration='pending' WHERE id=$1", [live.id]);
+    await regenerateArticle(database as any, await job('regenerate-article', { postId: live.id }), { enrichment: rewriter(words(40)) });
+    const kept: any = (await db.query('SELECT article,article_regeneration FROM posts WHERE id=$1', [live.id])).rows[0];
+    assert.equal(kept.article, rewritten.article);
+    assert.equal(kept.article_regeneration, 'failed');
 
     const previous = process.env.MATLAO_AUTO_ARTICLES;
     process.env.MATLAO_AUTO_ARTICLES = 'yes';

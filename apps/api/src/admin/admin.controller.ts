@@ -28,6 +28,15 @@ export class AdminController {
   @Get('admin/moderation/reasons')
   async moderationReasons(@Req() request: Request) { await this.auth.requireFreshAccount(request); return this.admin.moderationReasons(); }
 
+  @Get('admin/posts/:id/article')
+  async staffArticle(@Req() request: Request, @Param('id') id: string) { return this.admin.staffArticle(await this.auth.requireFreshAccount(request), id); }
+
+  @Put('admin/posts/:id/article')
+  async staffEditArticle(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.staffEditArticle(await this.auth.assertMutation(request), id, body); }
+
+  @Post('admin/posts/:id/article/regenerate')
+  async staffRegenerateArticle(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.staffRegenerateArticle(await this.auth.assertMutation(request), id, body); }
+
   @Get('admin/moderation')
   async moderationQueue(@Req() request: Request) { return this.admin.moderationQueue(await this.auth.requireFreshAccount(request)); }
 

@@ -59,6 +59,8 @@ export type Post = {
   articleOrigin?: "human_reviewed" | "ai_assisted" | string;
   /** Set once the creator has edited an AI-assisted article. */
   articleEditedAt?: string;
+  /** Owner only: when the creator approved or edited the article, locking staff edits. */
+  articleApprovedAt?: string;
   /** Owner only: guards article edits against another tab's change. */
   version?: number;
   ownOfferingKind?: "product" | "service";

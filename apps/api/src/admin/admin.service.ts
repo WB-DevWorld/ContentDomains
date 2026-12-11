@@ -6,6 +6,8 @@ import type { ActingAccount } from '../content/content.service.js';
 import { minimumNarrationSeconds, mayKeepNarrationPrivate } from '../content/content.policy.js';
 import { parseReview, record, reviewId, reviewText, reviewVersion } from './admin.policy.js';
 import { MODERATION_REASONS, OWNER_NOTICE, nextStatus, parseModeration, reasonLabel, type ModerationTarget } from './moderation.policy.js';
+import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/enrichment.js';
+import { cleanKeywords } from '../enrichment/prompt.js';
 import { ArticleSettingsError, PRICES_CHECKED_ON, TRANSCRIPTION, TYPICAL_ARTICLE, articleEstimates, parseArticleSettings, storedArticleSettings } from '../enrichment/settings.js';
 
 const FINE_KINDS = new Set(['town', 'village', 'hamlet', 'suburb', 'neighbourhood', 'locality']);
@@ -221,6 +223,86 @@ export class AdminService {
       if (notice) await this.notify(client, row.account_id, `${kind}:${id}:moderation:${version}`, notice.kind, notice.title, `${notice.body} Reason: ${message}`, kind === 'post' ? id : null);
       return { content: { kind, id, status, flagged: input.action === 'flag' ? true : input.action === 'unflag' ? false : Boolean(row.flagged_at), version } };
     });
+  }
+
+  /**
+   * Staff AI panel (M-020): the keywords and article behind a post, with earlier
+   * versions. Keywords are never shown to members or the public.
+   */
+  async staffArticle(account: ActingAccount, idValue: unknown) {
+    const id = reviewId(idValue, 'Post');
+    return this.db.transaction(async (client) => {
+      await this.requireStaff(client, account);
+      return this.staffArticleView(client, id);
+    });
+  }
+
+  /** Staff edit the article and/or keywords until the creator approves or edits. */
+  async staffEditArticle(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = reviewId(idValue, 'Post');
+    const body = record(value);
+    const version = reviewVersion(body.version);
+    const article = body.article === undefined ? undefined : cleanArticle(body.article);
+    if (article === null) throw new BadRequestException('Write the article as plain text, without HTML, in up to 50,000 characters.');
+    if (article !== undefined && wordCount(article) < MINIMUM_ARTICLE_WORDS) throw new BadRequestException('The article needs at least 300 grounded words.');
+    const keywords = body.keywords === undefined ? undefined : cleanKeywords(body.keywords);
+    if (keywords === null) throw new BadRequestException('Send keywords as a list of short phrases.');
+    if (article === undefined && keywords === undefined) throw new BadRequestException('Change the article or the keywords.');
+    return this.db.transaction(async (client) => {
+      await this.requireStaff(client, account);
+      const post = await this.lockEditablePost(client, id, version);
+      await client.query(`UPDATE posts SET article=coalesce($2,article),article_keywords=coalesce($3,article_keywords),version=version+1,updated_at=now() WHERE id=$1`,
+        [id, article ?? null, keywords ?? null]);
+      if (article !== undefined) await client.query("INSERT INTO article_versions(post_id,article,keywords,source,actor_identity_id) SELECT id,article,article_keywords,'staff',$2 FROM posts WHERE id=$1", [id, account.identityId]);
+      await this.audit(client, account.identityId, post.account_id, 'staff.article_edited', id, { article: article !== undefined, keywords: keywords ?? undefined, version: version + 1 });
+      return this.staffArticleView(client, id);
+    });
+  }
+
+  /** Queues a new article from the stored transcript, post details and keywords. */
+  async staffRegenerateArticle(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = reviewId(idValue, 'Post');
+    const body = record(value);
+    const version = reviewVersion(body.version);
+    const keywords = body.keywords === undefined ? undefined : cleanKeywords(body.keywords);
+    if (keywords === null) throw new BadRequestException('Send keywords as a list of short phrases.');
+    return this.db.transaction(async (client) => {
+      await this.requireStaff(client, account);
+      const post = await this.lockEditablePost(client, id, version);
+      if (post.article_regeneration === 'pending') throw new ConflictException('A new article is already being written.');
+      if (keywords !== undefined) await client.query('UPDATE posts SET article_keywords=$2 WHERE id=$1', [id, keywords]);
+      await client.query("UPDATE posts SET article_regeneration='pending',article_regeneration_message=NULL,version=version+1,updated_at=now() WHERE id=$1", [id]);
+      await client.query("INSERT INTO jobs(id,kind,payload) VALUES($1,'regenerate-article',$2::jsonb)", [randomUUID(), JSON.stringify({ postId: id, requestedBy: account.identityId, ...(keywords !== undefined ? { keywords } : {}) })]);
+      await this.audit(client, account.identityId, post.account_id, 'staff.article_regenerate_requested', id, { keywords: keywords ?? undefined });
+      return this.staffArticleView(client, id);
+    });
+  }
+
+  private async lockEditablePost(client: SqlClient, id: string, version: number) {
+    const found = await client.query<{ account_id: string; version: number; status: string; creator_locked_at: Date | null; article_regeneration: string | null }>(
+      'SELECT account_id,version,status,creator_locked_at,article_regeneration FROM posts WHERE id=$1 FOR UPDATE', [id]);
+    const post = found.rows[0];
+    if (!post || post.status === 'deleted') throw new NotFoundException('Post not found.');
+    if (post.creator_locked_at) throw new ConflictException('The creator approved or edited this article. Staff can now only moderate the post.');
+    if (!['published', 'hidden', 'returned'].includes(post.status)) throw new ConflictException('Use the review queue for posts that are not live yet.');
+    if (post.version !== version) throw new ConflictException('This post changed. Reload before editing its article.');
+    return post;
+  }
+
+  private async staffArticleView(client: SqlClient, id: string) {
+    const found = await client.query<{ article: string | null; article_keywords: string[]; article_origin: string | null; status: string; version: number; creator_locked_at: Date | string | null; article_regeneration: string | null; article_regeneration_message: string | null }>(
+      'SELECT article,article_keywords,article_origin,status,version,creator_locked_at,article_regeneration,article_regeneration_message FROM posts WHERE id=$1', [id]);
+    const post = found.rows[0];
+    if (!post || post.status === 'deleted') throw new NotFoundException('Post not found.');
+    const versions = await client.query<{ id: string; article: string; keywords: string[]; source: string; created_at: Date | string; staff: string | null }>(
+      `SELECT v.id,v.article,v.keywords,v.source,v.created_at,i.display_name AS staff FROM article_versions v LEFT JOIN identities i ON i.id=v.actor_identity_id
+       WHERE v.post_id=$1 ORDER BY v.created_at DESC,v.id LIMIT 20`, [id]);
+    return {
+      post: { id, status: post.status, version: post.version, article: post.article ?? '', keywords: post.article_keywords ?? [], articleOrigin: post.article_origin,
+        creatorLockedAt: post.creator_locked_at ? new Date(post.creator_locked_at).toISOString() : null,
+        regeneration: post.article_regeneration ? { state: post.article_regeneration, message: post.article_regeneration_message } : null },
+      versions: versions.rows.map(row => ({ id: row.id, article: row.article, keywords: row.keywords, source: row.source, staff: row.staff, createdAt: new Date(row.created_at).toISOString() })),
+    };
   }
 
   /** Flagged, hidden and returned content, newest change first. */

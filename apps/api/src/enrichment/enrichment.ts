@@ -14,10 +14,12 @@ export interface ArticleSource {
   collectionName: string;
   placeName: string;
   domain: string;
+  /** Staff-edited keywords to steer a regenerated article (M-020). */
+  keywords?: string[];
 }
 
 /** grounded=false means the source cannot honestly support a 300-word article. */
-export interface ArticleDraft { article: string; grounded: boolean; reason?: string; usage?: { inputTokens: number; outputTokens: number } }
+export interface ArticleDraft { article: string; grounded: boolean; reason?: string; keywords?: string[]; usage?: { inputTokens: number; outputTokens: number } }
 
 export interface Transcriber { provider: string; model: string; transcribe(audio: Uint8Array, contentType: string): Promise<string> }
 export interface Writer { provider: string; model: string; write(source: ArticleSource): Promise<ArticleDraft> }
@@ -83,7 +85,7 @@ export function cleanArticle(value: unknown): string | null {
 }
 
 export type EnrichmentResult =
-  | { kind: 'publish'; transcript: string; article: string; words: number; usage: { inputTokens: number; outputTokens: number } }
+  | { kind: 'publish'; transcript: string; article: string; words: number; keywords: string[]; usage: { inputTokens: number; outputTokens: number } }
   | { kind: 'review'; transcript: string | null; message: string; usage: { inputTokens: number; outputTokens: number } };
 
 /**
@@ -93,6 +95,11 @@ export type EnrichmentResult =
 export async function enrich(enrichment: Enrichment, audio: Uint8Array, contentType: string, source: Omit<ArticleSource, 'transcript'>): Promise<EnrichmentResult> {
   const transcript = (await enrichment.transcribe(audio, contentType)).trim();
   if (!transcript) return { kind: 'review', transcript: null, message: 'We could not make out the narration automatically. A Matlao reviewer will check it.', usage: { inputTokens: 0, outputTokens: 0 } };
+  return writeArticle(enrichment, transcript, source);
+}
+
+/** Writes from a known transcript. Used after transcription and when staff regenerate. */
+export async function writeArticle(enrichment: Pick<Enrichment, 'write'>, transcript: string, source: Omit<ArticleSource, 'transcript'>): Promise<EnrichmentResult> {
   const draft = await enrichment.write({ ...source, transcript });
   const usage = draft.usage ?? { inputTokens: 0, outputTokens: 0 };
   const article = cleanArticle(draft.article);
@@ -100,5 +107,5 @@ export async function enrich(enrichment: Enrichment, audio: Uint8Array, contentT
   if (!draft.grounded || !article || words < MINIMUM_ARTICLE_WORDS) {
     return { kind: 'review', transcript, message: 'Your narration did not give enough detail for a 300-word article without guessing. A Matlao reviewer will check it.', usage };
   }
-  return { kind: 'publish', transcript, article, words, usage };
+  return { kind: 'publish', transcript, article, words, keywords: draft.keywords ?? [], usage };
 }
