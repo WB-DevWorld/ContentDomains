@@ -75,13 +75,12 @@ pnpm dev:web
 A missing identity provider or B2 configuration makes the corresponding operation
 unavailable; no browser-local account, admin role or payment is substituted.
 
-## Preview is a separate mode
+## No preview mode
 
-The original demonstration remains available explicitly through
-NEXT_PUBLIC_MATLAO_MODE=preview. It uses sample data and browser-local state.
-Connected builds use a Next.js server and reject unsupported preview routes.
-Never use preview mode for the public production domain or call preview actions
-real account creation, publication, storage, moderation or payment.
+The web app has one build: the connected app backed by the API. The browser-local
+preview mode was removed on 11 December 2026 (M-016). The approved design
+reference is the v10 prototype in references/prototypes/v10, kept apart from
+the app. Old preview addresses open the "unavailable" page.
 
 ## Delivery intent
 

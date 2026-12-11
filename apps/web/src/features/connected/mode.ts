@@ -1,6 +1,3 @@
-/** Connected is the release default. The local prototype requires explicit opt-in. */
-export const isPreview = process.env.NEXT_PUBLIC_MATLAO_MODE === "preview";
-
 export function safeReturnTo(value: string | null | undefined): string {
   if (!value || !value.startsWith("/") || value.startsWith("//") || /[\\\r\n]/.test(value)) return "/";
   try {

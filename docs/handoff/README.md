@@ -35,7 +35,7 @@ These are supporting guides. Maintain one current status in [implementation stat
 
 ## Documentation index
 
-- [Workspace setup](../../README.md), [architecture](../ARCHITECTURE.md), [API contract](../API-CONTRACT.md), [web](../../apps/web/README.md) and [preview](../../apps/web/PREVIEW.md).
+- [Workspace setup](../../README.md), [architecture](../ARCHITECTURE.md), [API contract](../API-CONTRACT.md), [web](../../apps/web/README.md) and the [v10 prototype](../PROTOTYPE-V10-INTEGRATION.md).
 - [Launch gates](../LAUNCH-STATUS.md), [validation history](../VALIDATION.md), [staging observations](../STAGING-SETUP-RECORD-2026-12-09.md), [staging checklist](../STAGING-NEXT-STEPS.md), [Cursor operational notes](../CURSOR-HANDOFF.md) and [Windows SSH guide](../WINDOWS-SSH.md). Use dated records for their specific environment and revision.
 - [AccessLobby email verification](../ACCESSLOBBY-EMAIL-VERIFICATION.md), [session and upload recovery](../SESSION-UPLOAD-RECOVERY.md), [publication and recovery checks](../POST-REPAIR-ACCEPTANCE-2026-12-10.md) and [social repair](../V10-SOCIAL-REPAIR-2026-12-10.md).
 - [v10 interaction map](../PROTOTYPE-V10-INTEGRATION.md), [retained v10 reference](../../references/prototypes/v10), [manifest](../../references/prototypes/v10-manifest.json). [v7](../PROTOTYPE-V7-INTEGRATION.md) and [v8](../PROTOTYPE-V8-INTEGRATION.md) explain history.

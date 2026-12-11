@@ -32,7 +32,8 @@ test("connected shell matches the v10 masthead and keeps real sign-in", () => {
   assert.doesNotMatch(styles, /#cf1d59|#b5144c|#ffedf3|#b82157/);
   assert.doesNotMatch(tokens, /#bf1a55|#ce1e5b|#fff1f5/);
   assert.doesNotMatch(shell, /AccountChooser|sena\.webp|Choose an account|Switch account|Private preview/);
-  assert.match(shop, /isPreview \? <Shop \/> : <ConnectedShelf \/>/);
+  assert.match(shop, /return <ConnectedShelf \/>/);
+  assert.doesNotMatch(shop, /isPreview|features\/shop/);
 });
 
 test("connected API mutations fail before transport when no CSRF token is available", async () => {

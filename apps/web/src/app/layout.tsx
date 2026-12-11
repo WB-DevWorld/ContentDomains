@@ -1,23 +1,19 @@
 import type { Metadata, Viewport } from "next";
-import Shell from "@/components/Shell";
-import EnrichmentRunner from "@/features/enrichment/EnrichmentRunner";
-import PwaState from "@/components/PwaState";
 import ConnectedShell from "@/features/connected/Shell";
 import { SessionProvider } from "@/features/connected/session";
-import { isPreview } from "@/features/connected/mode";
 import "./globals.css";
+const indexing = process.env.MATLAO_INDEXING_ENABLED === "true";
 export const metadata: Metadata = {
   title: { default: "Feed | Matlao", template: "%s | Matlao" },
-  description:
-    isPreview ? "A private Matlao prototype with sample posts and activity stored on your device." : "Discover hair inspiration, share your ideas and tell the story behind the look.",
+  description: "Discover hair inspiration, share your ideas and tell the story behind the look.",
   manifest: "/manifest.webmanifest",
-  robots: { index: !isPreview && process.env.MATLAO_INDEXING_ENABLED === "true", follow: !isPreview && process.env.MATLAO_INDEXING_ENABLED === "true" },
+  robots: { index: indexing, follow: indexing },
   icons: { apple: "/icons/apple-touch-icon.png", icon: "/icons/icon-192.png" },
 };
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: isPreview ? "#271824" : "#fbfaf7",
+  themeColor: "#fbfaf7",
 };
 export default function RootLayout({
   children,
@@ -26,8 +22,8 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en-GH">
-      <body className={isPreview ? undefined : "ct-app"}>
-        {isPreview ? <><Shell>{children}</Shell><PwaState /><EnrichmentRunner /></> : <SessionProvider><ConnectedShell>{children}</ConnectedShell></SessionProvider>}
+      <body className="ct-app">
+        <SessionProvider><ConnectedShell>{children}</ConnectedShell></SessionProvider>
       </body>
     </html>
   );
