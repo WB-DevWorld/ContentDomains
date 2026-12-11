@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useState } from "react";
 import { api, errorText } from "./api";
 import type { MediaItem, Post, ProfileCover, PublicProfile } from "./contracts";
 import { collectionPath, postPath, profilePath, signInPath, signupPath } from "./mode";
@@ -13,6 +13,7 @@ import { initials, Loading, Problem } from "./Shell";
 import "./v10-social.css";
 import "./v10-profile.css";
 import { CuratedBadge } from "./Curated";
+import { useDataSaver } from "./data-saver";
 import { OrganizationTypeBadge } from "./Organizations";
 import { ModerationPanel } from "./Moderation";
 import { SellerReviews } from "./Reviews";
@@ -29,22 +30,6 @@ function useSocialRefresh(reload: () => void) {
       window.removeEventListener("matlao:comment", changed);
     };
   }, [scope, session, reload]);
-}
-
-function reducedData() {
-  return window.matchMedia("(prefers-reduced-data: reduce)").matches;
-}
-
-function useReducedData() {
-  return useSyncExternalStore(
-    (notify) => {
-      const query = window.matchMedia("(prefers-reduced-data: reduce)");
-      query.addEventListener("change", notify);
-      return () => query.removeEventListener("change", notify);
-    },
-    reducedData,
-    () => false,
-  );
 }
 
 function safeHref(href: string | undefined) {
@@ -162,7 +147,7 @@ function ProfileEditor({ profile, onSaved }: { profile: PublicProfile; onSaved: 
 
 function PortfolioView({ accountId, owner = false }: { accountId: string; owner?: boolean }) {
   const { session } = useSession();
-  const lowData = useReducedData();
+  const lowData = useDataSaver();
   const [editing, setEditing] = useState(false);
   const [more, setMore] = useState<PublicProfile["collections"]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);

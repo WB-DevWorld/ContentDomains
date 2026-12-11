@@ -161,7 +161,7 @@ export class MediaService {
   }
   return {deleted:true};
  }
- async content(req:Request,res:Response,id:string,reviewPostId?:string) {
+ async content(req:Request,res:Response,id:string,reviewPostId?:string,size?:string) {
   uuid(id);
   const r=await this.db.query<Asset>('SELECT * FROM media_assets WHERE id=$1',[id]);
   const a=r.rows[0];if(!a||a.status!=='ready'||!a.derivative_key)throw new NotFoundException();
@@ -202,7 +202,9 @@ export class MediaService {
   ) AS allowed`,[id,accountId??null,a.account_id]);
    if(!canReadAsset(a.account_id,accountId,Boolean(publicRef.rows[0]?.allowed)))throw new NotFoundException();
   }
-  const url=await getSignedUrl(storageClient(),new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:a.derivative_key,ResponseContentType:a.rendered_content_type||a.content_type,ResponseCacheControl:'private, no-store',ResponseContentDisposition:'inline'}),{expiresIn:60});
+  // ?size=small serves the Data Saver rendition when it exists, otherwise the normal one.
+  const small=size==='small'&&a.kind==='image'?(a as Asset&{small_key?:string|null}).small_key:null;
+  const url=await getSignedUrl(storageClient(),new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:small||a.derivative_key,ResponseContentType:small?'image/webp':a.rendered_content_type||a.content_type,ResponseCacheControl:'private, no-store',ResponseContentDisposition:'inline'}),{expiresIn:60});
   res.setHeader('Cache-Control','private, no-store');return res.redirect(302,url);
  }
 }
@@ -213,7 +215,7 @@ class MediaController {
  @Post('uploads') begin(@Req() req:Request,@Body() body:unknown){return this.media.begin(req,body);}
  @Post(':id/resume') resume(@Req() req:Request,@Param('id') id:string){return this.media.resume(req,id);}
  @Post(':id/complete') complete(@Req() req:Request,@Param('id') id:string){return this.media.complete(req,id);}
- @Get(':id/content') content(@Req() req:Request,@Res() res:Response,@Param('id') id:string,@Query('reviewPostId') reviewPostId?:string){return this.media.content(req,res,id,reviewPostId);}
+ @Get(':id/content') content(@Req() req:Request,@Res() res:Response,@Param('id') id:string,@Query('reviewPostId') reviewPostId?:string,@Query('size') size?:string){return this.media.content(req,res,id,reviewPostId,size);}
  @Delete(':id') remove(@Req() req:Request,@Param('id') id:string){return this.media.remove(req,id);}
 }
 @Module({imports:[AuthModule],providers:[MediaService],controllers:[MediaController],exports:[MediaService]})

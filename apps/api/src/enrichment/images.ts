@@ -18,7 +18,7 @@ export type GeneratedImage = { bytes: Uint8Array; contentType: string; model: st
 export interface ImageGenerator { generate(request: ImageRequest): Promise<GeneratedImage> }
 
 /** Realism and safety guidance added to every staff prompt. Staff text stays first. */
-export const IMAGE_GUIDANCE = 'A natural, realistic photograph of the kind a real person would post: true-to-life skin, hair texture and lighting, ordinary everyday setting, no text, no watermark, no logos, no celebrities or identifiable real people.';
+export const IMAGE_GUIDANCE = 'A natural, realistic photograph of the kind a real person would post: true-to-life skin, hair texture and lighting, ordinary everyday setting, no text, no watermark, no logos, no celebrities or identifiable real people. Keep the main subject centred with some space above and below, so a 4:5 portrait crop in the feed keeps it whole.';
 
 export function imageEstimateUsd(inputTokens: number, outputTokens: number) {
   return Number(((inputTokens * IMAGE_PRICES.textInputPerMillion + outputTokens * IMAGE_PRICES.imageOutputPerMillion) / 1_000_000).toFixed(4));

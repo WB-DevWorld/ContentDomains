@@ -1,13 +1,27 @@
+"use client";
 import Link from "next/link";
 import type { MediaItem } from "./contracts";
 import { mediaWaitCopy, postPhotoPath, selectedVisualIndex, visualItemLabel, visualMedia } from "./media-selection";
 import { safeMediaUrl } from "./mode";
+import { useDataSaver } from "./data-saver";
 
-export function PostFrame({ item, label, preview = false, lazy = false }: { item: MediaItem; label: string; preview?: boolean; lazy?: boolean }) {
+/**
+ * One photo or video. Photos with a small rendition use responsive sources: phones
+ * and feed tiles load the 720-pixel WebP, wide screens the 1600-pixel one, and Data
+ * Saver always the small one. The full-size rendition is the fallback.
+ */
+export function PostFrame({ item, label, preview = false, lazy = false, sizes = "(max-width: 760px) 100vw, 680px" }: { item: MediaItem; label: string; preview?: boolean; lazy?: boolean; sizes?: string }) {
+  const saver = useDataSaver();
   const source = safeMediaUrl(item.url);
+  const small = safeMediaUrl(item.smallUrl);
   if (!source || item.status === "failed") return <div className="ct-media-wait">{mediaWaitCopy(item.status)}</div>;
-  if (item.kind === "video") return <video src={source} controls={!preview} muted={preview} playsInline preload="metadata" aria-label={label} />;
-  return <img src={source} alt={item.madeWithAi ? label + " (made with AI)" : label} loading={preview || lazy ? "lazy" : "eager"} />;
+  if (item.kind === "video") return <video src={source} controls={!preview} muted={preview} playsInline preload={saver ? "none" : "metadata"} aria-label={label} />;
+  const alt = item.madeWithAi ? label + " (made with AI)" : label;
+  const fullWidth = Math.min(item.width ?? 1600, 1600);
+  const dimensions = saver && small && item.smallWidth && item.smallHeight ? { width: item.smallWidth, height: item.smallHeight }
+    : item.width && item.height ? { width: fullWidth, height: Math.round(item.height * fullWidth / item.width) } : {};
+  return <img src={saver && small ? small : source} srcSet={!saver && small ? `${small} ${item.smallWidth ?? 720}w, ${source} ${fullWidth}w` : undefined}
+    sizes={!saver && small ? sizes : undefined} {...dimensions} alt={alt} loading={preview || lazy ? "lazy" : "eager"} decoding="async" />;
 }
 
 export function PostMedia({ postId, items, authorName, caption, query }: {

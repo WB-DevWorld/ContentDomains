@@ -2,13 +2,16 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir, mkdtemp } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { S3Client } from '@aws-sdk/client-s3';
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { MediaService } from '../dist/media.js';
 import { ProviderLimitError } from '../dist/enrichment/enrichment.js';
-import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, regenerateArticle, writeLiveArticle, reportArticleServices, withJobLease, resumeBlockedJobs, limitBackoffMinutes, generateImage } from '../dist/worker.js';
+import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, regenerateArticle, writeLiveArticle, reportArticleServices, withJobLease, resumeBlockedJobs, limitBackoffMinutes, generateImage, makeSmallRendition, queueSmallRenditions, SMALL_WIDTH } from '../dist/worker.js';
 
 test('media custody, private source authorization, retained quotas and worker fencing', async t => {
   const db = new PGlite();
@@ -343,6 +346,38 @@ test('media custody, private source authorization, retained quotas and worker fe
       assert.equal(await jobsFor(row.id), 1); assert.equal(storage.copies, 1);
       assert.equal(Number((await db.query('SELECT byte_length FROM media_assets WHERE id=$1', [row.id])).rows[0].byte_length), 4);
     } finally { storage.restore(); }
+  });
+
+  await t.test('photos get a 720-pixel Data Saver rendition, and older photos are backfilled', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'matlao-test-'));
+    const png = join(dir, 'tall.png');
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x7a4b3a:s=2000x2500', '-frames:v', '1', '-y', png]);
+    const source = await readFile(png);
+    const owner = await account(), upload = await asset(owner, { status: 'uploaded', bytes: source.byteLength });
+    await db.query('UPDATE media_assets SET derivative_key=NULL WHERE id=$1', [upload]);
+    const put = new Map<string, Buffer>();
+    const mock = t.mock.method(S3Client.prototype, 'send', async (command: any) => {
+      const name = command.constructor.name, input = command.input;
+      if (name === 'GetObjectCommand') { const bytes = input.Key.startsWith('originals/') ? source : put.get(input.Key)!; return { Body: { transformToByteArray: async () => new Uint8Array(bytes) } }; }
+      if (name === 'PutObjectCommand') { put.set(input.Key, Buffer.from(input.Body)); return {}; }
+      return {};
+    });
+    try {
+      await processMedia(database as any, await job('process-media', { assetId: upload }));
+      const ready: any = (await db.query('SELECT status,width,height,small_key,small_width,small_height FROM media_assets WHERE id=$1', [upload])).rows[0];
+      assert.equal(ready.status, 'ready');
+      assert.deepEqual([ready.width, ready.height], [2000, 2500]);
+      assert.deepEqual([ready.small_width, ready.small_height], [SMALL_WIDTH, 900]);
+      assert.match(ready.small_key, /-sm\.webp$/);
+      assert.ok(put.get(ready.small_key)!.byteLength < put.get([...put.keys()].find(key => !key.endsWith('-sm.webp'))!)!.byteLength);
+      // An older photo without a small rendition is queued once and backfilled.
+      await db.query('UPDATE media_assets SET small_key=NULL,small_width=NULL,small_height=NULL WHERE id=$1', [upload]);
+      assert.ok(await queueSmallRenditions(database as any) >= 1);
+      await queueSmallRenditions(database as any);
+      assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='small-rendition' AND payload->>'assetId'=$1", [upload])).rows[0].n, 1);
+      await makeSmallRendition(database as any, await job('small-rendition', { assetId: upload }));
+      assert.equal((await db.query('SELECT small_width FROM media_assets WHERE id=$1', [upload])).rows[0].small_width, SMALL_WIDTH);
+    } finally { mock.mock.restore(); }
   });
 
   await t.test('workers fetch the accepted immutable version while legacy null versions remain readable', async () => {

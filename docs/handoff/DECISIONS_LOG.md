@@ -210,3 +210,12 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 - Staff record where other photos came from: made with AI outside Matlao, owned by Matlao, licensed (credit and licence required) or given by a creator (credit required).
 - Photos made with AI carry a small, translucent "Made with AI" note in the corner of the post photo and "(made with AI)" in its description for screen readers. It stays legible so it still counts as a disclosure.
 - **Agent choices, open to change:** default portrait, high quality; the note shows on the post page, not on feed tiles; a stock-service importer waits until the owner names a service.
+
+## M-031 · 11 December 2026 · Photo sizes, quality and a working Data Saver
+
+**Owner message, 11 December 2026 (21:18 Accra), on photo sources:** "also pay attention to quality resoulution, data saver, dimnesions of the Matlao app should been or have, etc."
+
+- The app shows photos mostly in 4:5 portrait frames up to about 680 pixels wide, and up to 900 pixels tall on the post page. Every photo keeps its 1600-pixel WebP (quality 82) and now also gets a 720-pixel WebP (quality 72), sharp on phones at 2x density. Browsers choose between them with srcset; album covers use the small one.
+- Data Saver is now a working switch in the account menu. It follows the browser's Save-Data or reduced-data hint until the person changes it, loads only the small photos, shows one album cover instead of three, and stops videos preloading. It promises smaller photos only "where one is ready", because older photos are backfilled gradually.
+- AI photos default to portrait (1024×1536), and the fixed guidance asks for the subject to be centred so the 4:5 feed crop keeps it whole.
+- **Agent choices, open to change:** 720 and 1600 pixel widths and the quality levels; video renditions are unchanged (1280 pixels, H.264).

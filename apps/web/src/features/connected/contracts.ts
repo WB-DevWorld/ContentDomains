@@ -45,6 +45,8 @@ export type MediaItem = {
   uploadExpiresAt?: string;
   /** A small, unobtrusive note on AI-made photos (M-030). */
   madeWithAi?: boolean;
+  /** The 720-pixel Data Saver rendition and its real size, when it exists. */
+  smallUrl?: string; smallWidth?: number; smallHeight?: number;
 };
 export type Post = {
   id: string;

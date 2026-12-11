@@ -443,6 +443,14 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   source. Post media made with AI (in Matlao or outside) carry madeWithAi:true,
   shown as a small "Made with AI" note on the photo. The prompt is never in a
   public or member projection. Migration 0023_media_sources.sql.
+- Photo sizes and Data Saver (M-031). Each ready photo has a 1600-pixel-wide
+  WebP (quality 82) and a 720-pixel-wide WebP (quality 72), both stripped of
+  metadata; the original's width and height stay in width/height. Post media
+  carry smallUrl, smallWidth and smallHeight when the small rendition exists.
+  GET /media/:id/content?size=small serves it under the same authorization as
+  the normal rendition, falling back to the normal one. Album covers use it.
+  The worker backfills older photos, 50 per minute. Migration
+  0024_small_renditions.sql.
 - Organisation accounts (M-028), off unless the server sets
   MATLAO_ORGANIZATIONS=true and AccessLobby allowlists Matlao for
   GET /v1/my-organizations. GET /auth/organizations -> {enabled,activeAccountId,

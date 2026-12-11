@@ -75,12 +75,14 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   // the object chosen by a replacement worker while its database result is fenced.
   const rendition=await readFile(output),key='rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'.'+extension;
   await s3.send(new PutObjectCommand({Bucket:process.env.B2_BUCKET,Key:key,Body:rendition,ContentType:contentType,CacheControl:'private, no-store'}),{abortSignal:AbortSignal.timeout(45000)});
+  // Photos also get a small rendition for Data Saver and feed tiles.
+  const small=asset.kind==='image'?await renderSmall(dir,output,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-sm.webp',s3):null;
   try {
-   await withJobLease(db,job,client=>client.query("UPDATE media_assets SET status='ready',derivative_key=$2,rendered_content_type=$3,duration_seconds=$4,width=$5,height=$6,updated_at=now() WHERE id=$1 AND status IN('uploaded','processing')",[asset.id,key,contentType,info.durationSeconds,info.width,info.height]));
+   await withJobLease(db,job,client=>client.query("UPDATE media_assets SET status='ready',derivative_key=$2,rendered_content_type=$3,duration_seconds=$4,width=$5,height=$6,small_key=$7,small_width=$8,small_height=$9,updated_at=now() WHERE id=$1 AND status IN('uploaded','processing')",[asset.id,key,contentType,info.durationSeconds,info.width,info.height,small?.key??null,small?.width??null,small?.height??null]));
   }catch(error){
    // Only the definitely-uncommitted, lost-lease rendition can be removed here.
    // A database connection failure might follow a successful commit, so keep it.
-   if(error instanceof LostJobLease)await s3.send(new DeleteObjectCommand({Bucket:process.env.B2_BUCKET,Key:key}),{abortSignal:AbortSignal.timeout(5000)}).catch(()=>{});
+   if(error instanceof LostJobLease)await Promise.all([key,...(small?[small.key]:[])].map(Key=>s3.send(new DeleteObjectCommand({Bucket:process.env.B2_BUCKET,Key}),{abortSignal:AbortSignal.timeout(5000)}).catch(()=>{})));
    throw error;
   }
  } finally{await rm(dir,{recursive:true,force:true});}
@@ -109,6 +111,46 @@ export async function generateImage(db:WorkerDatabase,job:Job,options:{generator
   if(updated.rowCount)await client.query("INSERT INTO jobs(kind,payload) SELECT 'process-media',$1::jsonb WHERE NOT EXISTS(SELECT 1 FROM jobs WHERE kind='process-media' AND payload->>'assetId'=$2)",[JSON.stringify({assetId}),assetId]);
   await client.query("DELETE FROM platform_settings WHERE key='provider_limit'");
  });
+}
+
+/** Width of the Data Saver and feed-tile rendition. 720 pixels stays sharp on most phones at 2x density. */
+export const SMALL_WIDTH=720;
+/** ffmpeg arguments for the small WebP rendition, from the already-rendered photo. */
+export function smallRenditionArgs(input:string,output:string){
+ return ['-nostdin','-v','error','-protocol_whitelist','file,pipe','-i',input,'-map_metadata','-1','-threads','2','-frames:v','1','-vf',`scale='min(${SMALL_WIDTH},iw)':-2`,'-c:v','libwebp','-quality','72','-y',output];
+}
+async function renderSmall(dir:string,input:string,key:string,s3:ReturnType<typeof storageClient>){
+ const output=join(dir,'small.webp');
+ await exec('ffmpeg',smallRenditionArgs(input,output),{timeout:60000,maxBuffer:128*1024});
+ const probe=await exec('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=width,height','-of','json',output],{timeout:15000,maxBuffer:1024*1024});
+ const stream=(JSON.parse(probe.stdout).streams??[])[0]??{};
+ await s3.send(new PutObjectCommand({Bucket:process.env.B2_BUCKET,Key:key,Body:await readFile(output),ContentType:'image/webp',CacheControl:'private, no-store'}),{abortSignal:AbortSignal.timeout(45000)});
+ return {key,width:Number(stream.width)||null,height:Number(stream.height)||null};
+}
+
+/** Photos processed before small renditions existed get one from their 1600-pixel rendition. */
+export async function makeSmallRendition(db:WorkerDatabase,job:Job){
+ const asset=(await db.query<Asset&{small_key:string|null}>('SELECT * FROM media_assets WHERE id=$1',[job.payload.assetId])).rows[0];
+ if(!asset||asset.kind!=='image'||asset.status!=='ready'||asset.small_key||!asset.derivative_key)return;
+ if(!storageConfigured())throw new NeedsConfiguration('Media storage configuration is required.');
+ const s3=storageClient();
+ const dir=await mkdtemp(join(tmpdir(),'matlao-small-'));
+ try{
+  const result=await s3.send(new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:asset.derivative_key}),{abortSignal:AbortSignal.timeout(45000)});
+  const bytes=await result.Body?.transformToByteArray();if(!bytes)throw new Error('Rendition unavailable.');
+  const input=join(dir,'input.webp');await writeFile(input,bytes);
+  const small=await renderSmall(dir,input,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-sm.webp',s3);
+  await withJobLease(db,job,client=>client.query('UPDATE media_assets SET small_key=$2,small_width=$3,small_height=$4,updated_at=now() WHERE id=$1 AND small_key IS NULL',[asset.id,small.key,small.width,small.height]));
+ }finally{await rm(dir,{recursive:true,force:true});}
+}
+
+/** Queue small renditions for up to 50 older photos per sweep. */
+export async function queueSmallRenditions(db:WorkerDatabase){
+ const queued=await db.query(`INSERT INTO jobs(kind,payload) SELECT 'small-rendition',jsonb_build_object('assetId',m.id::text) FROM media_assets m
+  WHERE m.kind='image' AND m.status='ready' AND m.small_key IS NULL
+   AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.kind='small-rendition' AND j.payload->>'assetId'=m.id::text)
+  ORDER BY m.created_at LIMIT 50`);
+ return queued.rowCount??0;
 }
 
 type PublishOptions={enrichment?:Enrichment|null;readNarration?:(asset:Asset)=>Promise<Uint8Array>};
@@ -359,6 +401,7 @@ async function runWorker() {
   // A heartbeat for the admin settings page: when the worker was last seen and with which keys.
   await reportArticleServices(db).catch(()=>process.stderr.write('Article service status could not be recorded.\n'));
   await resumeBlockedJobs(db).catch(()=>process.stderr.write('Blocked jobs could not be resumed.\n'));
+  await queueSmallRenditions(db).catch(()=>process.stderr.write('Small renditions could not be queued.\n'));
   nextSweep=Date.now()+60000;
  }
  const lease=randomUUID();
@@ -374,6 +417,7 @@ async function runWorker() {
   else if(job.kind==='write-article')await writeLiveArticle(db,job);
   else if(job.kind==='regenerate-article')await regenerateArticle(db,job);
   else if(job.kind==='generate-image')await generateImage(db,job);
+  else if(job.kind==='small-rendition')await makeSmallRendition(db,job);
   else throw new NeedsConfiguration('This job kind has no configured handler.');
   await withJobLease(db,job,client=>client.query("UPDATE jobs SET status='completed',locked_until=NULL,last_error=NULL,updated_at=now() WHERE id=$1",[job.id]));
  }catch(error){
