@@ -157,8 +157,9 @@ stays closed. Blocked pairs are excluded. A guest Following feed is empty.
 
 Public projections add likeCount, commentCount, liked, saved, authorFollowed
 and, when one exists, latestComment {id,accountId,displayName,body}. liked and
-saved describe the viewer. Guests receive false. There is no public save count
-and no invented handle or portrait.
+saved describe the viewer. Guests receive false. There is no public save count.
+A handle or portrait is present only after the account owner saves one. The
+server never invents either.
 
 POST and DELETE /posts/:id/like return {liked,likeCount}. POST and DELETE
 /posts/:id/save return {saved}. Both are idempotent for a published post.
@@ -176,13 +177,30 @@ outgoing follows clears that grace. Self-follow is rejected. A block in either
 direction makes the follow unavailable. Unblock does not restore removed follows.
 
 GET /accounts/:id/profile returns the public account, follow counts, whether
-the viewer follows them, collections that contain a published post, and recent
-published posts. An account with no published posts is not found unless the
-viewer is that account. GET /collections remains the owner-only list.
+the viewer follows them, collection and post totals, up to 24 collections that
+contain a published post, and recent published posts. Each collection includes
+up to three ready image covers from its published posts. A continuation cursor
+is the collection name and id. The account includes a saved handle and portrait
+URL only when the owner has set them. location summarises the published places.
+bio is the plan-limited public biography, already split into text and, on Max
+and Ultra only, http(s) links. Free and Basic return no public biography. Plus
+and Pro return up to 3,000 characters as plain text. Max and Ultra return up to
+5,000 characters and may include links. The owner also receives editable, with
+the stored biography, handle, portrait asset id and the current limits. Other
+viewers do not. An account with no published posts is not found unless the
+viewer is that account. A block in either direction is not found.
+PATCH /accounts/:id/profile changes the handle, biography or portrait of the
+acting account only. The handle is 3–30 characters, starts with a letter, and
+is unique. The portrait must be a ready image in that account's library. A
+private library file stays private except for the one chosen portrait. An
+empty biography is allowed. A biography on Free or Basic, or one past the plan
+limit, is rejected. The response is the owner's profile.
+GET /collections remains the owner-only list.
 GET /collections/:id returns one collection and its published posts.
 GET /collections/public lists collections that have a published post.
 Drafts, review-pending posts, private library material, source transcripts and
-supporting context stay out of these projections.
+supporting context stay out of these projections. Posts do not carry a separate
+credited-creator field; the author is the publisher.
 
 GET /search?q=&area=&domain=&style= lists published posts. An omitted domain is
 Hair. domain=all includes every published domain. Text matches captions,

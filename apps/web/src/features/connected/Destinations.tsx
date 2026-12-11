@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import type { Page, Post, PublicCollection, PublicPerson, PublicProfile, Session } from "./contracts";
+import type { Page, Post, PublicCollection, PublicPerson, Session } from "./contracts";
 import { ConnectedPostCard } from "./Feed";
 import { collectionPath, profilePath, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
-import { FollowControl } from "./PostActions";
+import { CollectionPostGrid } from "./ProfilePortfolio";
 import { MorePosts, usePostPages } from "./post-pages";
 import { useResource } from "./resource";
 import { useSession } from "./session";
@@ -91,30 +91,18 @@ export function ConnectedPublicCollection() {
   const result = usePostPages<PublicCollection>(id ? "/api/collections/" + encodeURIComponent(id) : null, viewerScope(session));
   useSocialRefresh(session, result.reload);
   const collection = result.data?.collection;
-  return <div className="ct-page">
-    {!id ? <p>Open a collection from a post.</p> : result.loading && !result.data ? <Loading text="Opening the collection…" /> : result.error ? <Problem message={result.error} retry={result.reload} /> : collection ? <>
-      <Link className="ct-text-link" href="/collections/">All collections</Link>
-      <header className="ct-heading"><div><span className="ct-eyebrow">Collection</span><h1>{collection.name}</h1><p><Link href={profilePath(collection.owner.id)}>{collection.owner.displayName}</Link></p></div></header>
-      {result.items.length ? <div className="sf-posts">{result.items.map(post => <ConnectedPostCard key={post.id} post={post} />)}</div> : <p>No published posts in this collection.</p>}
-      <MorePosts nextCursor={result.nextCursor} more={result.more} busy={result.loading || result.moreBusy} error={result.moreError} count={result.items.length} />
+  const missing = Boolean(result.error && /not found/i.test(result.error));
+  return <div className="ct-page ct-collection-page">
+    {!id ? <p>Open a collection from a profile.</p> : result.loading && !result.data ? <Loading text="Opening the collection…" /> : missing ? <section><h1>This collection is unavailable.</h1><Link className="ct-portfolio-back" href="/collections/">All collections</Link></section> : result.error ? <Problem message={result.error} retry={result.reload} /> : collection ? <>
+      <Link className="ct-portfolio-back" href={profilePath(collection.owner.id)}><span aria-hidden="true">‹</span> All collections</Link>
+      <header className="ct-heading"><div><h1>{collection.name}</h1><p>Published by <Link href={profilePath(collection.owner.id)}>{collection.owner.displayName}</Link></p></div></header>
+      {result.items.length ? <CollectionPostGrid posts={result.items} /> : <p>This collection has no available posts.</p>}
+      <MorePosts nextCursor={result.nextCursor} more={result.more} busy={result.loading || result.moreBusy} error={result.moreError} count={result.items.length} label="Show more" />
     </> : null}
   </div>;
 }
 
-export function ConnectedProfile() {
-  const id = useSearchParams().get("id");
-  const { session } = useSession();
-  const result = useResource<PublicProfile>(id ? "/api/accounts/" + encodeURIComponent(id) + "/profile" : null, viewerScope(session));
-  useSocialRefresh(session, result.reload);
-  const profile = result.data;
-  return <div className="ct-page">
-    {!id ? <p>Open a profile from a post.</p> : result.loading && !profile ? <Loading text="Opening the profile…" /> : result.error ? <Problem message={result.error} retry={result.reload} /> : profile ? <>
-      <header className="ct-profile-heading"><span className="ct-avatar ct-avatar-large">{initials(profile.account.displayName)}</span><div><h1>{profile.account.displayName}</h1><p>{profile.followerCount} followers · {profile.followingCount} following</p></div><FollowControl accountId={profile.account.id} name={profile.account.displayName} following={profile.followedByViewer} /></header>
-      <section><h2>Collections</h2>{profile.collections.length ? <div className="ct-profile-links">{profile.collections.map(collection => <Link key={collection.id} href={collectionPath(collection.id)}><strong>{collection.name}</strong><span>{collection.publishedCount} published</span></Link>)}</div> : <p>No published collections yet.</p>}</section>
-      <section><h2>Posts</h2>{profile.posts.length ? <div className="sf-posts">{profile.posts.map(post => <ConnectedPostCard key={post.id} post={post} />)}</div> : <p>No published posts yet.</p>}</section>
-    </> : null}
-  </div>;
-}
+export { ConnectedProfile } from "./ProfilePortfolio";
 
 export { ConnectedDomains } from "./DomainBrowser";
 

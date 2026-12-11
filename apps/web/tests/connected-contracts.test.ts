@@ -227,3 +227,21 @@ test("explore uses the discovery grid instead of the feed card", () => {
   assert.match(styles, /aspect-ratio: 4 \/ 5/);
   assert.match(styles, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
 });
+
+test("the public profile leads with collections and does not invent a handle", () => {
+  const profile = readFileSync(new URL("../src/features/connected/ProfilePortfolio.tsx", import.meta.url), "utf8");
+  const destinations = readFileSync(new URL("../src/features/connected/Destinations.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../src/app/me/page.tsx", import.meta.url), "utf8");
+  assert.match(profile, /className="ct-albums"/);
+  assert.match(profile, /profile\.account\.handle/);
+  assert.match(profile, /profile\.account\.portraitUrl/);
+  assert.match(profile, /Account settings/);
+  assert.match(profile, /This profile is unavailable/);
+  assert.match(profile, /Choose a collection when you add your first post/);
+  assert.match(profile, /Published by /);
+  assert.doesNotMatch(profile, /Credit ·/);
+  assert.match(destinations, /This collection is unavailable/);
+  assert.match(destinations, /CollectionPostGrid/);
+  assert.match(page, /ConnectedOwnerPortfolio/);
+  assert.doesNotMatch(page, /ConnectedAccount/);
+});

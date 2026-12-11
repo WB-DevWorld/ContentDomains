@@ -69,13 +69,27 @@ export type FeedPage = Page<Post> & {
   places?: Place[];
   tags?: string[];
 };
+export type ProfileBioPart = { text: string; href?: string };
+export type ProfileCover = { url: string; width?: number; height?: number };
 export type PublicProfile = {
-  account: { id: string; displayName: string; kind: string };
+  account: { id: string; displayName: string; kind: string; handle: string | null; location: string; portraitUrl?: string };
+  bio: ProfileBioPart[];
   followerCount: number;
   followingCount: number;
   followedByViewer: boolean;
-  collections: { id: string; name: string; publishedCount: number; coverUrl?: string }[];
+  collectionCount: number;
+  postCount: number;
+  collections: { id: string; name: string; publishedCount: number; covers: ProfileCover[]; coverUrl?: string }[];
+  nextCursor?: string | null;
   posts: Post[];
+  editable?: {
+    bio: string;
+    handle: string | null;
+    portraitAssetId: string | null;
+    bioLimit: number;
+    linksAllowed: boolean;
+    bioHidden: boolean;
+  };
 };
 export type PublicCollection = { collection: { id: string; name: string; owner: { id: string; displayName: string } }; items: Post[]; nextCursor?: string | null };
 export type Notification = { id: string; kind: string; title: string; body: string; postId?: string | null; createdAt: string; readAt?: string | null };

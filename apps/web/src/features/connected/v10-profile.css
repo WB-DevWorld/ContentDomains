@@ -1,0 +1,270 @@
+.ct-portfolio,
+.ct-collection-page {
+  container: ct-portfolio / inline-size;
+  max-width: 940px;
+}
+.ct-portfolio-back,
+.ct-collection-page .ct-portfolio-back {
+  display: inline-flex;
+  margin: 4px 0 8px;
+  color: var(--muted);
+  font: 650 0.92rem/1.3 var(--sans);
+  text-decoration: none;
+}
+.ct-portfolio-back:hover { color: var(--plum); }
+.ct-portfolio-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(20px, 4vw, 36px);
+  padding: 14px 0 24px;
+}
+.ct-portrait {
+  display: inline-grid;
+  width: 112px;
+  height: 112px;
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--soft-plum);
+}
+.ct-portrait img,
+.ct-portrait span {
+  width: 112px;
+  height: 112px;
+  object-fit: cover;
+}
+.ct-portrait span {
+  display: grid;
+  place-items: center;
+  font: 730 1.75rem/1 var(--sans);
+  color: var(--plum);
+}
+.ct-portfolio-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+}
+.ct-portfolio-top h1 {
+  margin: 0;
+  font: 780 clamp(1.55rem, 3vw, 2rem) / 1.1 var(--sans);
+  letter-spacing: -0.045em;
+}
+.ct-portfolio-top .ma-follow {
+  min-height: 42px;
+  padding: 8px 20px;
+  font-size: 0.92rem;
+  background: var(--plum);
+  color: white;
+}
+.ct-portfolio-top .ma-follow[aria-pressed="true"] {
+  background: white;
+  color: var(--ink);
+  border-color: var(--line);
+}
+.ct-handle {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+.ct-portfolio-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 12px 0 0;
+}
+.ct-portfolio-counts strong { font-weight: 750; }
+.ct-portfolio-bio {
+  max-width: 54ch;
+  margin: 12px 0 4px;
+  font-size: 0.96rem;
+}
+.ct-portfolio-bio a { color: var(--plum-dark); }
+.ct-portfolio-place {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+  margin-top: 10px;
+  color: var(--muted);
+}
+.ct-portfolio-place a,
+.ct-text-button {
+  color: var(--plum);
+  font: 650 0.92rem/1.3 var(--sans);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: none;
+}
+.ct-text-button:focus-visible,
+.ct-portfolio a:focus-visible,
+.ct-collection-page a:focus-visible,
+.ct-album:focus-visible,
+.ct-work-link:focus-visible {
+  outline: 2px solid var(--plum);
+  outline-offset: 3px;
+}
+.ct-profile-editor {
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  display: grid;
+  gap: 10px;
+}
+.ct-profile-editor label { font-weight: 650; }
+.ct-bio-fields { display: grid; gap: 8px; }
+.ct-profile-editor input,
+.ct-profile-editor textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font: 450 1rem/1.4 var(--sans);
+  background: white;
+  color: var(--ink);
+}
+.ct-portrait-choices {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.ct-portrait-choices button {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  overflow: hidden;
+  background: var(--soft-plum);
+  cursor: pointer;
+}
+.ct-portrait-choices button[aria-pressed="true"] { border-color: var(--plum); }
+.ct-portrait-choices img { width: 100%; height: 100%; object-fit: cover; }
+.ct-profile-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.ct-collections-block {
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+.ct-collections-block h2 {
+  margin: 0 0 16px;
+  font-size: 1.23rem;
+  letter-spacing: -0.035em;
+}
+.ct-albums {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 16px;
+}
+.ct-album {
+  display: block;
+  min-width: 0;
+  padding: 8px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  color: inherit;
+  text-decoration: none;
+}
+.ct-album-cover {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 6px;
+  aspect-ratio: 1.25;
+  border-radius: 14px;
+  overflow: hidden;
+  position: relative;
+  background: #f0eceb;
+}
+.ct-album-cover[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); aspect-ratio: 1.7; }
+.ct-album-cover[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); aspect-ratio: 2.3; }
+.ct-album-cover img,
+.ct-album-fallback {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+  object-position: center 18%;
+}
+.ct-album-cover[data-count="1"] img {
+  position: absolute;
+  inset: 0;
+}
+.ct-album-fallback {
+  display: grid;
+  place-items: center;
+  color: var(--plum);
+  font: 730 1.4rem/1 var(--sans);
+  background: var(--soft-plum);
+}
+.ct-album-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: end;
+  padding: 12px 9px 6px;
+}
+.ct-album-summary h3 { margin: 0 0 3px; font-size: 1.08rem; }
+.ct-album-summary small,
+.ct-open-album { color: var(--muted); }
+.ct-open-album { color: var(--plum); font-weight: 650; font-size: 0.83rem; }
+.ct-collection-posts,
+.ct-collection-page .ct-collection-posts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px 16px;
+  margin-top: 18px;
+}
+.ct-work { min-width: 0; }
+.ct-work-link { color: inherit; text-decoration: none; display: block; }
+.ct-work-img {
+  position: relative;
+  aspect-ratio: 4/5;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #f0eceb;
+  display: grid;
+}
+.ct-work-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 12%; }
+.ct-work-fallback {
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  text-align: center;
+  color: var(--muted);
+}
+.ct-work h3 { margin: 8px 0 2px; font-size: 1rem; }
+.ct-work small { display: block; color: var(--muted); }
+.ct-work .ma-social-block { margin-top: 8px; }
+@container ct-portfolio (max-width: 570px) {
+  .ct-albums,
+  .ct-collection-page .ct-collection-posts { grid-template-columns: minmax(0, 1fr); }
+  .ct-album-cover[data-count="3"] { aspect-ratio: 1.85; }
+}
+@media (max-width: 640px) {
+  .ct-portfolio-head {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px 14px;
+    align-items: center;
+  }
+  .ct-portfolio-head > div:last-child { display: contents; }
+  .ct-portfolio-counts,
+  .ct-portfolio-bio,
+  .ct-portfolio-place,
+  .ct-profile-editor { grid-column: 1 / -1; margin-top: 0; }
+  .ct-portfolio-top h1 { font-size: 1.36rem; }
+  .ct-portfolio-top .ma-follow { min-height: 37px; font-size: 0.84rem; padding: 5px 13px; }
+  .ct-portrait,
+  .ct-portrait img,
+  .ct-portrait span { width: 76px; height: 76px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ct-album,
+  .ct-work-img img { transition: none; }
+}

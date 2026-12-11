@@ -1,5 +1,5 @@
 import {
-  ArgumentsHost, Body, Catch, Controller, Delete, ExceptionFilter, Get, HttpException,
+  ArgumentsHost, Body, Catch, Controller, Delete, ExceptionFilter, ForbiddenException, Get, HttpException,
   Param, Patch, Post, Put, Query, Req, UseFilters,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
@@ -41,8 +41,15 @@ export class ContentController {
   }
 
   @Get('accounts/:id/profile')
-  async profile(@Req() request: Request, @Param('id') id: string) {
-    return this.content.publicProfile(id, await this.optionalAccount(request));
+  async profile(@Req() request: Request, @Param('id') id: string, @Query() query: Record<string, unknown>) {
+    return this.content.publicProfile(id, await this.optionalAccount(request), query);
+  }
+
+  @Patch('accounts/:id/profile')
+  async updateProfile(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    const account = await this.auth.assertMutation(request);
+    if (account.accountId !== uuidInput(id, 'Account')) throw new ForbiddenException('You can edit only the account you are using.');
+    return this.content.updateProfile(account, body);
   }
 
   @Post('accounts/:id/follow')

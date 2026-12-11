@@ -135,8 +135,12 @@ The source routes include /, /studio/, /library/, /activity/, /me/, /post/?id=,
 /domains/ and /shop/. The mode.ts helpers build post, profile and collection
 links. Catalogue /look/... and /maker/... routes stay unavailable. Connected
 Shop is the empty shelf, not the prototype checkout. Explore, Saved, Community,
-profiles and collections read server state. Their layouts are not yet the full
-reference screens, so none of those destinations is v10-complete.
+profiles and collections read server state. The connected profile now uses the
+portfolio composition: portrait or initials, name, saved handle, place summary,
+plan-limited biography, follow or owner editing, and collection covers. Opening
+a collection shows that collection's published posts. This is not a v10-complete
+profile until a staging comparison says the composition, controls and server
+state match. Saved and post detail remain separate slices. Shop stays empty.
 
 Retain standalone Next output, private matlao-api rewrites, CSRF, secure cookies,
 private response caching rules, PostgreSQL ownership and the explicit preview

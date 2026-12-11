@@ -403,3 +403,77 @@ export function parseRankCursor(value: unknown): RankCursor | null {
     throw new ContentValidationError('The feed cursor is invalid.');
   }
 }
+
+const reservedHandles = new Set(['account', 'admin', 'api', 'explore', 'matlao', 'me', 'root', 'support']);
+
+/** Public biography length for the account's current plan. Free and Basic stay at zero. */
+export function biographyLimit(plan: string) {
+  if (plan === 'Max' || plan === 'Ultra') return 5000;
+  if (plan === 'Plus' || plan === 'Pro') return 3000;
+  return 0;
+}
+
+export function publicBiography(source: string, plan: string) {
+  return Array.from(source).slice(0, biographyLimit(plan)).join('');
+}
+
+export function linksAllowed(plan: string) {
+  return plan === 'Max' || plan === 'Ultra';
+}
+
+export type BiographyPart = { text: string; href?: string };
+
+/** Website addresses become links only on Max and Ultra, and only as http(s) URLs. */
+export function biographyParts(source: string, plan: string): BiographyPart[] {
+  const visible = publicBiography(source, plan);
+  if (!visible) return [];
+  if (!linksAllowed(plan)) return [{ text: visible }];
+  const result: BiographyPart[] = [];
+  let end = 0;
+  for (const match of visible.matchAll(/\bhttps?:\/\/[^\s<>"']+/gi)) {
+    let candidate = match[0].replace(/[.,!?;:]+$/, '');
+    if (candidate.endsWith(')') && (candidate.match(/\)/g)?.length ?? 0) > (candidate.match(/\(/g)?.length ?? 0)) {
+      candidate = candidate.slice(0, -1);
+    }
+    let url: URL;
+    try { url = new URL(candidate); } catch { continue; }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') continue;
+    if (!url.hostname || url.username || url.password || /[\\\u0000-\u001f\u007f]/.test(candidate)) continue;
+    const start = match.index ?? 0;
+    if (start > end) result.push({ text: visible.slice(end, start) });
+    result.push({ text: candidate, href: url.href });
+    end = start + candidate.length;
+  }
+  if (end < visible.length) result.push({ text: visible.slice(end) });
+  return result.length ? result : [{ text: visible }];
+}
+
+export function parseHandle(value: unknown): string | null {
+  if (value === null || value === '') return null;
+  if (typeof value !== 'string') throw new ContentValidationError('Choose a handle made of letters, numbers and underscores.');
+  const handle = value.trim().replace(/^@/, '').toLowerCase();
+  if (!/^[a-z][a-z0-9_]{2,29}$/.test(handle) || reservedHandles.has(handle)) {
+    throw new ContentValidationError('Choose a handle of 3–30 characters, starting with a letter.');
+  }
+  return handle;
+}
+
+export function parseProfilePatch(value: unknown): { handle?: string | null; bio?: string; portraitAssetId?: string | null } {
+  const source = objectInput(value);
+  const patch: { handle?: string | null; bio?: string; portraitAssetId?: string | null } = {};
+  if ('handle' in source) patch.handle = parseHandle(source.handle);
+  if ('bio' in source) {
+    if (typeof source.bio !== 'string') throw new ContentValidationError('Write the biography as text.');
+    if (source.bio.length > 20000) throw new ContentValidationError('Keep your bio within the limit for your plan.');
+    patch.bio = source.bio;
+  }
+  if ('portraitAssetId' in source) {
+    patch.portraitAssetId = source.portraitAssetId === null || source.portraitAssetId === ''
+      ? null
+      : uuidInput(source.portraitAssetId, 'Portrait');
+  }
+  if (!('handle' in patch) && !('bio' in patch) && !('portraitAssetId' in patch)) {
+    throw new ContentValidationError('Choose a profile detail to save.');
+  }
+  return patch;
+}

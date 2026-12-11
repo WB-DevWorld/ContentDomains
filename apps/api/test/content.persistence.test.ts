@@ -33,7 +33,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0008_social.sql', '0009_post_drafts.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   initialPlaces = (await content.searchPlaces({ q: '' })).items.length;
@@ -742,4 +742,71 @@ test('a studio draft stays with its owner, conflicts by generation, and discard 
   assert.equal(Number((await sql.query<{ count: string }>('SELECT count(*)::text AS count FROM media_assets')).rows[0].count), before);
   await content.discardDraft(viewer, { expectedGeneration: viewerDraft.draft.generation, expectedVersion: viewerDraft.draft.version });
   await content.discardDraft(outsider, { expectedGeneration: created[0].value.draft.generation, expectedVersion: created[0].value.draft.version });
+});
+
+test('a profile keeps its handle, portrait and plan-limited biography on the acting account', async () => {
+  const owner = actor('Pro', 'Profile owner');
+  const other = actor('Free', 'Profile stranger');
+  for (const account of [owner, other]) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [account.accountId, account.displayName, account.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [account.identityId, 'https://identity.example.test', account.identityId, account.accountId, account.displayName]);
+    await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [account.identityId, account.accountId]);
+  }
+  const published = await publishedPost(owner, { caption: 'Portfolio post', privateContext: 'PROFILE PRIVATE CONTEXT' });
+  await sql.query('UPDATE media_assets SET width=1122, height=1402 WHERE id=$1', [published.input.mediaIds[0]]);
+  const handle = 'maker' + owner.accountId.replaceAll('-', '').slice(0, 8);
+  await assert.rejects(() => content.updateProfile(other, { bio: 'A free account cannot publish this.' }), /Plus and above/);
+  await assert.rejects(() => content.updateProfile(owner, { handle: 'ab' }), /3–30/);
+  await assert.rejects(() => content.updateProfile(owner, { handle: 'matlao' }), /3–30/);
+  const saved = await content.updateProfile(owner, { handle: '@' + handle.toUpperCase(), bio: 'See https://example.com/studio for the method.' });
+  assert.equal(saved.account.handle, handle);
+  assert.equal(saved.editable?.bioLimit, 3000);
+  assert.equal(saved.bio.some((part: { href?: string }) => part.href), false);
+  assert.match(saved.bio.map((part: { text: string }) => part.text).join(''), /https:\/\/example.com\/studio/);
+  await assert.rejects(() => content.updateProfile(other, { handle }), /already in use/);
+  const portrait = await media(owner);
+  await sql.query('UPDATE media_assets SET width=400, height=500 WHERE id=$1', [portrait]);
+  const narration = await media(owner, 'audio', 60);
+  const foreign = await media(other);
+  const pending = randomUUID();
+  await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at)
+    VALUES($1,$2,'image','pending','pending',$3,$4,'image/webp',500,now()+interval '1 hour')`, [pending, owner.accountId, 'objects/' + pending, 'uploads/' + pending]);
+  await assert.rejects(() => content.updateProfile(owner, { portraitAssetId: narration }), /own library/);
+  await assert.rejects(() => content.updateProfile(owner, { portraitAssetId: foreign }), /own library/);
+  await assert.rejects(() => content.updateProfile(owner, { portraitAssetId: pending }), /own library/);
+  const withPortrait = await content.updateProfile(owner, { portraitAssetId: portrait });
+  assert.equal(withPortrait.account.portraitUrl, '/api/media/' + portrait + '/content');
+  assert.equal(withPortrait.editable?.portraitAssetId, portrait);
+  const guest = await content.publicProfile(owner.accountId);
+  assert.equal(guest.editable, undefined);
+  assert.equal(JSON.stringify(guest).includes('PROFILE PRIVATE CONTEXT'), false);
+  assert.equal(guest.account.portraitUrl.includes(narration), false);
+  const collection = guest.collections.find((item: { id: string }) => item.id === published.input.collectionId);
+  assert.equal(collection.covers[0].url.includes(published.input.mediaIds[0]), true);
+  assert.equal(collection.covers[0].width, 1122);
+  assert.equal(collection.covers[0].height, 1402);
+  assert.match(guest.account.location, /Posts from Test neighbourhood A/);
+  assert.equal(guest.postCount >= 1, true);
+  await assert.rejects(() => content.publicProfile(owner.accountId, other.accountId, { cursor: '%%%' }), /cursor/);
+  const later = Buffer.from(JSON.stringify({ name: 'zzzz', id: '00000000-0000-0000-0000-000000000000' }), 'utf8').toString('base64url');
+  const emptyPage = await content.publicProfile(owner.accountId, other.accountId, { cursor: later });
+  assert.equal(emptyPage.collections.length, 0);
+  assert.equal(emptyPage.collectionCount >= 1, true);
+  await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [owner.accountId, other.accountId]);
+  try { await assert.rejects(() => content.publicProfile(owner.accountId, other.accountId), /not found/); }
+  finally { await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [owner.accountId, other.accountId]); }
+  await sql.query("UPDATE accounts SET plan='Max' WHERE id=$1", [owner.accountId]);
+  const linked = await content.publicProfile(owner.accountId, other.accountId);
+  assert.equal(linked.bio.some((part: { href?: string }) => part.href === 'https://example.com/studio'), true);
+  assert.equal(linked.editable, undefined);
+  await sql.query("UPDATE accounts SET plan='Free' WHERE id=$1", [owner.accountId]);
+  const hidden = await content.publicProfile(owner.accountId, owner.accountId);
+  assert.equal(hidden.bio.length, 0);
+  assert.equal(hidden.editable.bioHidden, true);
+  assert.match(hidden.editable.bio, /example.com/);
+  const controller = await readFile(new URL('../src/content/content.controller.ts', import.meta.url), 'utf8');
+  assert.match(controller, /account\.accountId !== uuidInput\(id, 'Account'\)/);
+  await content.updateProfile({ ...owner, plan: 'Free' }, { bio: '' });
+  const cleared = await content.publicProfile(owner.accountId, owner.accountId);
+  assert.equal(cleared.editable.bio, '');
 });

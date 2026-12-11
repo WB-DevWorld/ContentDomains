@@ -164,6 +164,8 @@ export class MediaService {
      WHERE om.asset_id=$1 AND o.status='active'
       AND (o.kind='product' OR owner.plan IN ('Basic','Plus','Pro','Max','Ultra'))
       AND (om.kind='image' OR owner.plan IN ('Pro','Max','Ultra'))
+    UNION ALL SELECT 1 FROM accounts portrait
+     WHERE portrait.portrait_asset_id=$1 AND portrait.id=$3::uuid
    )
    AND NOT EXISTS (
     SELECT 1 FROM account_blocks b

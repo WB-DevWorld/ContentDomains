@@ -334,6 +334,17 @@ test('media custody, private source authorization, retained quotas and worker fe
     assert.equal((await media.content(req(), response(), visual)).status, 302);
     assert.equal((await media.content(req(owner), response(), visual)).status, 302);
     await db.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [owner, stranger]);
+    const portrait = await asset(owner);
+    const privateLibrary = await asset(owner);
+    await assert.rejects(media.content(req(), response(), portrait));
+    await assert.rejects(media.content(req(), response(), privateLibrary));
+    await db.query('UPDATE accounts SET portrait_asset_id=$2 WHERE id=$1', [owner, portrait]);
+    assert.equal((await media.content(req(), response(), portrait)).status, 302);
+    await assert.rejects(media.content(req(), response(), privateLibrary));
+    await db.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [owner, stranger]);
+    await assert.rejects(media.content(req(stranger), response(), portrait));
+    assert.equal((await media.content(req(owner), response(), portrait)).status, 302);
+    await db.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [owner, stranger]);
     await assert.rejects(media.content(req(staff), response(), narration, published.id));
     await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [identities.get(staff)]);
     const reviewed = await media.content(req(staff), response(), narration, published.id);

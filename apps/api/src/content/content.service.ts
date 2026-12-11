@@ -4,9 +4,9 @@ import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed-rank.js';
 import {
-  ContentValidationError, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, objectInput, parseDraftInput, parseDraftRevision,
-  parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput,
-  parseOptionalTag, parsePostInput, parseRankCursor, textInput, uuidInput, validateOfferingAssets, validatePostAssets,
+  biographyLimit, biographyParts, ContentValidationError, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
+  parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput, parseProfilePatch,
+  parseOptionalTag, parsePostInput, parseRankCursor, publicBiography, textInput, uuidInput, validateOfferingAssets, validatePostAssets,
 } from './content.policy.js';
 import type { FeedModeName } from './content.policy.js';
 import type { AssetEvidence } from './content.policy.js';
@@ -639,10 +639,12 @@ export class ContentService {
     return { items, nextCursor: rows.rows.length > limit && last ? encodeCursor(last.saved_at, last.id) : null };
   }
 
-  async publicProfile(idValue: unknown, viewerAccountId?: string) {
+  async publicProfile(idValue: unknown, viewerAccountId?: string, query: Record<string, unknown> = {}) {
     const id = uuidInput(idValue, 'Account');
-    const accounts = await this.db.query<{ id: string; display_name: string; kind: string }>(
-      'SELECT id, display_name, kind FROM accounts WHERE id=$1', [id],
+    const accounts = await this.db.query<{
+      id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string;
+    }>(
+      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan FROM accounts WHERE id=$1', [id],
     );
     const account = accounts.rows[0];
     if (!account) throw new NotFoundException('Account not found.');
@@ -652,49 +654,152 @@ export class ContentService {
     const published = await this.db.query<{ count: string }>(
       "SELECT count(*)::text AS count FROM posts WHERE account_id=$1 AND status='published'", [id],
     );
-    if (Number(published.rows[0]?.count ?? 0) === 0 && viewerAccountId !== id) throw new NotFoundException('Account not found.');
+    const publishedCount = Number(published.rows[0]?.count ?? 0);
+    if (publishedCount === 0 && viewerAccountId !== id) throw new NotFoundException('Account not found.');
+    const collectionTotal = await this.db.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM (
+         SELECT c.id FROM collections c
+         JOIN posts p ON p.collection_id=c.id AND p.status='published'
+         WHERE c.account_id=$1
+         GROUP BY c.id
+       ) published_collections`, [id],
+    );
     const counts = await this.relationshipCounts(id);
     const followed = viewerAccountId ? await this.db.query(
       'SELECT 1 FROM account_follows WHERE follower_account_id=$1 AND followee_account_id=$2', [viewerAccountId, id],
     ) : { rows: [] };
+    const cursor = collectionCursor(query.cursor);
     const collections = await this.db.query<{ id: string; name: string; published_count: string }>(
       `SELECT c.id, c.name, count(p.id)::text AS published_count
        FROM collections c
        JOIN posts p ON p.collection_id=c.id AND p.status='published'
        WHERE c.account_id=$1
+         AND ($4::boolean = false OR (lower(c.name), c.id) > ($2, $3::uuid))
        GROUP BY c.id, c.name
-       ORDER BY lower(c.name), c.id`, [id],
+       ORDER BY lower(c.name), c.id
+       LIMIT 25`,
+      [id, cursor?.name ?? '', cursor?.id ?? '00000000-0000-0000-0000-000000000000', cursor !== null],
     );
-    const covers = await this.db.query<{ collection_id: string; post_id: string; asset_id: string }>(
-      `SELECT DISTINCT ON (c.id) c.id AS collection_id, p.id AS post_id, m.id AS asset_id
-       FROM collections c
-       JOIN posts p ON p.collection_id=c.id AND p.status='published'
-       JOIN post_media pm ON pm.post_id=p.id
-       JOIN media_assets m ON m.id=pm.asset_id AND m.kind='image' AND m.status='ready'
-       WHERE c.account_id=$1
-       ORDER BY c.id, p.published_at DESC NULLS LAST, pm.position`, [id],
+    const page = collections.rows.slice(0, 24);
+    const next = collections.rows.length > 24 ? page[page.length - 1] : undefined;
+    const covers = await this.db.query<{ collection_id: string; post_id: string; asset_id: string; width: number | null; height: number | null; ordinal: string }>(
+      `SELECT collection_id, post_id, asset_id, width, height, ordinal FROM (
+         SELECT c.id AS collection_id, p.id AS post_id, m.id AS asset_id, m.width, m.height,
+                row_number() OVER (PARTITION BY c.id ORDER BY p.published_at DESC NULLS LAST, p.id DESC, pm.position, m.id) AS ordinal
+         FROM collections c
+         JOIN posts p ON p.collection_id=c.id AND p.status='published'
+         JOIN post_media pm ON pm.post_id=p.id
+         JOIN media_assets m ON m.id=pm.asset_id AND m.kind='image' AND m.status='ready'
+         WHERE c.account_id=$1
+       ) ranked
+       WHERE ordinal <= 3
+       ORDER BY collection_id, ordinal`, [id],
     );
-    const coverByCollection = new Map(covers.rows.map((row) => [row.collection_id, row]));
+    const coversByCollection = new Map<string, { url: string; width?: number; height?: number }[]>();
+    for (const cover of covers.rows) {
+      const width = Number(cover.width);
+      const height = Number(cover.height);
+      const item = {
+        url: `/api/media/${cover.asset_id}/content?postId=${encodeURIComponent(cover.post_id)}`,
+        ...(Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0 ? { width, height } : {}),
+      };
+      const list = coversByCollection.get(cover.collection_id) ?? [];
+      list.push(item);
+      coversByCollection.set(cover.collection_id, list);
+    }
+    const places = await this.db.query<{ name: string; country_code: string }>(
+      `SELECT DISTINCT l.name, l.country_code
+       FROM posts p
+       JOIN places l ON l.id=p.place_id
+       WHERE p.account_id=$1 AND p.status='published'
+       ORDER BY l.name
+       LIMIT 6`, [id],
+    );
     const posts = await this.db.query<PostRow>(
       `${POST_SELECT} WHERE p.account_id=$1 AND p.status='published'
        ORDER BY p.published_at DESC NULLS LAST, p.created_at DESC, p.id DESC LIMIT 12`, [id],
     );
+    const own = viewerAccountId === id;
+    const storedBio = account.bio ?? '';
+    const areas = places.rows.map((place) => placeLabel(place.name, place.country_code));
     return {
-      account: { id: account.id, displayName: account.display_name, kind: account.kind },
+      account: {
+        id: account.id,
+        displayName: account.display_name,
+        kind: account.kind,
+        handle: account.handle,
+        location: areas.length ? 'Posts from ' + areas.join(' · ') : 'No public posts',
+        ...(account.portrait_asset_id ? { portraitUrl: `/api/media/${account.portrait_asset_id}/content` } : {}),
+      },
+      bio: biographyParts(storedBio, account.plan),
       followerCount: counts.followers,
       followingCount: counts.following,
       followedByViewer: followed.rows.length > 0,
-      collections: collections.rows.map((collection) => {
-        const cover = coverByCollection.get(collection.id);
+      collectionCount: Number(collectionTotal.rows[0]?.count ?? 0),
+      postCount: publishedCount,
+      collections: page.map((collection) => {
+        const collectionCovers = coversByCollection.get(collection.id) ?? [];
         return {
           id: collection.id,
           name: collection.name,
           publishedCount: Number(collection.published_count),
-          ...(cover ? { coverUrl: `/api/media/${cover.asset_id}/content?postId=${encodeURIComponent(cover.post_id)}` } : {}),
+          covers: collectionCovers,
+          ...(collectionCovers[0] ? { coverUrl: collectionCovers[0].url } : {}),
         };
       }),
+      ...(next ? { nextCursor: encodeCollectionCursor(next.name, next.id) } : {}),
       posts: await this.projectPosts(this.db, posts.rows, undefined, viewerAccountId),
+      ...(own ? {
+        editable: {
+          bio: storedBio,
+          handle: account.handle,
+          portraitAssetId: account.portrait_asset_id,
+          bioLimit: biographyLimit(account.plan),
+          linksAllowed: linksAllowed(account.plan),
+          bioHidden: storedBio.length > 0 && publicBiography(storedBio, account.plan).length === 0,
+        },
+      } : {}),
     };
+  }
+
+  async updateProfile(account: ActingAccount, body: unknown) {
+    const patch = parseProfilePatch(body);
+    await this.db.transaction(async (client) => {
+      const current = await client.query<{ handle: string | null; bio: string; portrait_asset_id: string | null; plan: string }>(
+        'SELECT handle, bio, portrait_asset_id, plan FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId],
+      );
+      const row = current.rows[0];
+      if (!row) throw new NotFoundException('Account not found.');
+      let handle = row.handle;
+      let bio = row.bio ?? '';
+      let portrait = row.portrait_asset_id;
+      if ('handle' in patch) handle = patch.handle ?? null;
+      if ('bio' in patch) {
+        const limit = biographyLimit(row.plan);
+        const text = (patch.bio ?? '').trim();
+        if (text && !limit) throw new ContentValidationError('A profile bio is available with Plus and above.');
+        if (Array.from(text).length > limit) throw new ContentValidationError(`Keep your bio within ${limit.toLocaleString('en-US')} characters.`);
+        bio = text;
+      }
+      if ('portraitAssetId' in patch) {
+        if (!patch.portraitAssetId) portrait = null;
+        else {
+          const asset = await client.query(
+            "SELECT id FROM media_assets WHERE id=$1 AND account_id=$2 AND kind='image' AND status='ready'",
+            [patch.portraitAssetId, account.accountId],
+          );
+          if (!asset.rows.length) throw new ContentValidationError('Choose a ready photo from your own library.');
+          portrait = patch.portraitAssetId;
+        }
+      }
+      try {
+        await client.query('UPDATE accounts SET handle=$2, bio=$3, portrait_asset_id=$4 WHERE id=$1', [account.accountId, handle, bio, portrait]);
+      } catch (error) {
+        if (uniqueViolation(error)) throw new ContentValidationError('That handle is already in use.');
+        throw error;
+      }
+    });
+    return this.publicProfile(account.accountId, account.accountId);
   }
 
   async listPublicCollections(viewerAccountId?: string) {
@@ -1046,3 +1151,36 @@ type DraftRow = {
   place_id: string | null;
   updated_at: Date | string;
 };
+
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+
+function placeLabel(name: string, country: string) {
+  const region = /^[a-z]{2}$/i.test(country) ? (regionNames.of(country.toUpperCase()) ?? country) : country;
+  return [name.trim(), region].filter(Boolean).join(', ');
+}
+
+function encodeCollectionCursor(name: string, id: string) {
+  return Buffer.from(JSON.stringify({ name: name.toLowerCase(), id }), 'utf8').toString('base64url');
+}
+
+function collectionCursor(value: unknown): { name: string; id: string } | null {
+  const cursor = Array.isArray(value) ? value[0] : value;
+  if (cursor === undefined || cursor === null || cursor === '') return null;
+  value = cursor;
+  if (typeof value !== 'string' || value.length > 500) throw new ContentValidationError('The collection cursor is invalid.');
+  try {
+    const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as { name?: unknown; id?: unknown };
+    if (typeof parsed.name !== 'string' || parsed.name.length > 160) throw new Error('name');
+    return { name: parsed.name.toLowerCase(), id: uuidInput(parsed.id, 'Collection') };
+  } catch (error) {
+    if (error instanceof ContentValidationError) throw error;
+    throw new ContentValidationError('The collection cursor is invalid.');
+  }
+}
+
+function uniqueViolation(error: unknown) {
+  if (!error || typeof error !== 'object') return false;
+  const code = 'code' in error ? String(error.code) : '';
+  const message = 'message' in error ? String(error.message) : '';
+  return code === '23505' || /duplicate key|accounts_handle_lower/i.test(message);
+}
