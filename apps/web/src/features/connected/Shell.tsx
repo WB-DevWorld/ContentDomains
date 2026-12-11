@@ -10,6 +10,7 @@ import { useSession } from "./session";
 import "./v10-shell.css";
 import "./connected.css";
 import { CuratedSessionBanner } from "./Curated";
+import { OrganizationSessionBanner } from "./Organizations";
 
 const destinations = [
   { href: "/", label: "Feed", icon: "home" },
@@ -164,6 +165,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
       </div>
     </div></header>
     <CuratedSessionBanner />
+    <OrganizationSessionBanner />
     <main className="mn-main" id="content" tabIndex={-1}>{children}</main>
     <nav className="mn-mobile-nav" aria-label="Mobile navigation">{destinations.map(item => <NavItem key={item.href} item={item} active={isActive(item)} />)}</nav>
   </div>;

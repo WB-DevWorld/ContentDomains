@@ -182,3 +182,13 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 - The admin health section lists suggestions worked out from counts and worker flags, for example a missing key, a stale worker, an empty credit balance or posts without an article.
 - A rate limit, overload or empty credit from OpenAI or Anthropic no longer uses up an attempt or hands the article to staff. The job waits 5, 10, 20, then every 30 minutes and resumes by itself; the first success clears the notice. Jobs blocked by a missing setting are retried every five minutes.
 - **Agent choices, open to change:** the backoff steps; generating for a post that already has an article rewrites it and keeps the current one if the writer cannot ground a new one; account managers see only managed accounts in the list.
+
+## M-028 · 11 December 2026 · Organisation accounts with a type stated by their owner
+
+**Built for the owner's M-025 request and the M-027 card answer ("Chosen in Matlao, shown as stated").**
+
+- Organisations and roles come only from AccessLobby's read-only membership projection (`GET /v1/my-organizations`, contract `accesslobby.memberships.v0.1`). Matlao keeps a local organisation account linked by the AccessLobby organisation ID. An owner or administrator brings the organisation to Matlao; members can then act for it. Roles map owner to owner, administrator to editor, member to viewer.
+- Acting for an organisation rechecks the membership with AccessLobby on every write and fresh read, and at least every 30 seconds otherwise. It fails closed when AccessLobby is unavailable. An ended membership sends the session back to the person's own account. Opening, the type and an ended membership are audited.
+- The organisation's owner chooses its type from AccessLobby's examples (company or business, supplier, farm, school, agency, manufacturer, retailer, logistics company, nonprofit, professional organisation) or "other" with a short description. Profiles show it as "Farm · as stated", never as verified.
+- **Off by default.** The server needs `MATLAO_ORGANIZATIONS=true`, and AccessLobby must allowlist the Matlao client for `/v1/my-organizations`; whether it does was not checked. A household or informal group is not offered as a type, following AccessLobby's account-types guidance.
+- **Agent choices, open to change:** only owners set the type; administrators can bring an organisation to Matlao; new organisation accounts start on Free; organisation accounts follow the ordinary plan rules.

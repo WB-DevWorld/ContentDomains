@@ -39,6 +39,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
   let subject = 'person-a';
   let personId = 'a5b9cc28-1926-4bb8-a437-9dcf83bc54c3';
   let receiptExpiry = Math.floor(Date.now() / 1000) + 300;
+  let organizations: { id: string; name: string; role: string }[] = [];
   const codes = new Map<string, { nonce: string; challenge: string }>();
   const tokens = async (nonce: string, overrides: { id?: Record<string, any>; access?: Record<string, any> } = {}) => {
     const now = Math.floor(Date.now() / 1000);
@@ -98,6 +99,9 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
           contract: 'accesslobby.peer-session.v0.1', active: mode !== 'revoked',
           expiresAt: receiptExpiry, checkAfterSeconds: 30,
         });
+      } else if (url.pathname === '/identity/v1/my-organizations') {
+        if (mode === 'orgOutage') reply(503, { error: 'unavailable' });
+        else reply(200, { contract: 'accesslobby.memberships.v0.1', person: { id: personId }, organizations });
       } else if (url.pathname === '/identity/v1/session/end') reply(200, {
         contract: 'accesslobby.browser-session.v0.1', ended: true,
       });
@@ -248,6 +252,47 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.deepEqual(await service.switchAccount({ ...mutation, headers: { ...mutation.headers, 'x-csrf-token': inside.csrfToken } }, { accountId: 'own' }), { accountId: me.account.id, managed: false });
     assert.equal((await service.me(first.req)).account.id, me.account.id);
     await db.query("DELETE FROM staff_roles WHERE identity_id=$1", [me.user.id]);
+  });
+  await t.test('organisations come from AccessLobby, are rechecked live, and their owner states the type (M-027)', async () => {
+    const me = await service.me(first.req);
+    const mutation = { headers: { ...first.req.headers, origin, 'x-csrf-token': me.csrfToken }, method: 'POST', originalUrl: '/api/auth/organizations/open' };
+    const farm = newId(), club = newId();
+    organizations = [{ id: farm, name: 'Green Valley Farm', role: 'owner' }, { id: club, name: 'Braiders Guild', role: 'member' }];
+    // Off until the operator enables it: nothing is listed and nothing opens.
+    assert.deepEqual(await service.organizations(first.req), { enabled: false, organizations: [] });
+    await assert.rejects(() => service.openOrganization(mutation, { organizationId: farm }), status(403));
+    process.env.MATLAO_ORGANIZATIONS = 'true';
+    try {
+      const listed = await service.organizations(first.req);
+      assert.deepEqual(listed.organizations.map((item: any) => [item.name, item.role, item.accountId, item.canOpen]), [['Green Valley Farm', 'owner', null, true], ['Braiders Guild', 'member', null, false]]);
+      // A member cannot create the Matlao account; an ID AccessLobby does not list is refused.
+      await assert.rejects(() => service.openOrganization(mutation, { organizationId: club }), status(403));
+      await assert.rejects(() => service.openOrganization(mutation, { organizationId: newId() }), status(403));
+      const opened: any = await service.openOrganization(mutation, { organizationId: farm });
+      const inside = await service.me(first.req);
+      assert.equal(inside.account.id, opened.accountId);
+      assert.equal(inside.account.kind, 'organization');
+      assert.equal(inside.account.displayName, 'Green Valley Farm');
+      assert.equal(inside.capabilities.organizationManagement, true);
+      const csrf = { ...mutation, headers: { ...mutation.headers, 'x-csrf-token': inside.csrfToken } };
+      await assert.rejects(() => service.setOrganizationType(csrf, { type: 'castle' }), status(400));
+      await assert.rejects(() => service.setOrganizationType(csrf, { type: 'other', label: 'x' }), status(400));
+      assert.deepEqual(await service.setOrganizationType(csrf, { type: 'farm' }), { type: { type: 'farm', label: 'Farm', selfDescribed: true } });
+      assert.deepEqual((await service.me(first.req)).account.organizationType, { type: 'farm', label: 'Farm', selfDescribed: true });
+      // A role change in AccessLobby applies at the next live check: an administrator cannot set the type.
+      organizations = [{ id: farm, name: 'Green Valley Farm', role: 'administrator' }];
+      await assert.rejects(() => service.setOrganizationType(csrf, { type: 'retailer' }), status(403));
+      // AccessLobby unavailable: writes fail closed.
+      mode = 'orgOutage';
+      await assert.rejects(() => service.assertMutation(csrf), status(503));
+      mode = 'normal';
+      // Membership ended: the session returns to the person's own account.
+      organizations = [];
+      await assert.rejects(() => service.assertMutation(csrf), status(403));
+      assert.equal((await service.me(first.req)).account.id, me.account.id);
+      const actions = (await db.query<{ action: string }>('SELECT action FROM audit_events WHERE account_id=$1 ORDER BY created_at', [opened.accountId])).rows.map(row => row.action);
+      assert.deepEqual(actions, ['organization.account_created', 'organization.switch_in', 'organization.type_set', 'organization.membership_ended']);
+    } finally { delete process.env.MATLAO_ORGANIZATIONS; organizations = []; }
   });
   await t.test('a negotiated 90-second grace permits 89.999 seconds but refuses exactly 90 seconds', async () => {
     const originalNow = Date.now;

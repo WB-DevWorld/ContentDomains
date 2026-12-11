@@ -411,6 +411,25 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   curated account stops working once the identity loses the role. GET /auth/me
   then returns account.managed:true, capabilities.enquiries:false and, for
   account managers, capabilities.accountManagement:true.
+- Organisation accounts (M-028), off unless the server sets
+  MATLAO_ORGANIZATIONS=true and AccessLobby allowlists Matlao for
+  GET /v1/my-organizations. GET /auth/organizations -> {enabled,activeAccountId,
+  organizations:[{id,name,role,accountId,type,canOpen}]} from a live AccessLobby
+  call (503 when it is unavailable). POST /auth/organizations/open with
+  {organizationId} rechecks the membership live, creates the Matlao organisation
+  account the first time (owner or administrator only) and switches this session
+  into it; roles map owner->owner, administrator->editor, member->viewer. While
+  acting for an organisation, every write and fresh read rechecks the membership
+  with AccessLobby (other reads reuse a check for up to 30 seconds) and fails
+  closed with 503 when AccessLobby is unavailable; an ended membership returns
+  the session to the person's own account with 403. PUT /auth/organization-type
+  with {type,label?} (owner only) sets one of business, supplier, farm, school,
+  agency, manufacturer, retailer, logistics, nonprofit, professional or other
+  (label 2-40 characters). GET /auth/me then returns account.role,
+  account.organizationType {type,label,selfDescribed:true},
+  capabilities.organizations and, for owners, capabilities.organizationManagement
+  true. Public profiles of organisations carry account.organizationType, shown
+  as stated, never as verified. Migration 0021_organisation_accounts.sql.
 - GET /admin/moderation/reasons -> {reasons:[{code,label}]}.
 - GET /admin/moderation -> {items} flagged, hidden and returned posts and
   offerings, newest change first, at most 100.
