@@ -18,6 +18,7 @@ deployment.** The production gate is documented in [Launch status](docs/LAUNCH-S
 
 ## Engineering guides
 
+- [Cursor audit handoff](cursor-handoff/README.md) — dated 11 December audit; the living memory is [docs/handoff](docs/handoff/README.md)
 - [Cursor deployment handoff](docs/CURSOR-HANDOFF.md)
 - [Continue from the current staging state](docs/STAGING-NEXT-STEPS.md)
 - [Latest v10 prototype and connected integration map](docs/PROTOTYPE-V10-INTEGRATION.md)
