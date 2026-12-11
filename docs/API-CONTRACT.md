@@ -224,6 +224,9 @@ ai_assisted value is reserved for a qualified future pipeline.
 GET/POST /posts/:id/comments reads/adds comments. Creation uses
 {clientRequestId,message,parentId?}. A deeper reply is represented at depth
 three with its actual reply addressee retained; the API enforces depth.
+For a signed-in viewer, GET leaves out comments whose author the viewer blocked
+or was blocked by (the viewer's own comments stay). A reply to a hidden comment
+stays, with replyTo null. Feed cards' latestComment follows the same rule.
 
 POST /posts/:id/reports uses {clientRequestId,reason,details?} and returns
 {report:{id,status:"pending"}}. This means received, not moderator-resolved.
