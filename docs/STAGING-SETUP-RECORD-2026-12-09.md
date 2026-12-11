@@ -1,6 +1,68 @@
 # Matlao staging setup record — begun 9 December 2026
 
-## Latest follow-up: Explore grid, 11 December 2026
+## Latest follow-up: public profile and collections, 11 December 2026
+
+Observed about 13:03–13:40 UTC on staging `49.12.212.170`. Production was not
+contacted. API, worker and web are the same source
+`3b7a9d77e056e5e4be8b988433585162644f1bf5` on `feat/production-foundation`,
+pull request 1. That source passed
+[CI run 48784054626](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48784054626).
+The image-publish job did not run because this branch is not `main`. Source,
+CI and the deployed images are separate facts.
+
+| Component | Digest | Image ID |
+| --- | --- | --- |
+| API and worker | `127.0.0.1:5000/matlao-api@sha256:da1966fcf73f5a0d0b1b5d9c1a626518b62c8d349374936adc6f3930b195e80a` | `sha256:2184e747a27516833bfc18c6e2087bac4f47deb133ef16a38559b4d215487822` |
+| Web | `127.0.0.1:5000/matlao-web@sha256:cd7a654c514266222b07c40ebd84e3d288741f216a3dd7dbc99124bb4d4c538b` | `sha256:b2dceaed10b50325e72271970905496d2eb5f1d870f5b2f4035fec4b73353231` |
+
+Readiness reports revision `3b7a9d77e056e5e4be8b988433585162644f1bf5`.
+`ACCESSLOBBY_SESSION_RENEWAL_ENABLED` remains `false`. `AUTH_MODE` remains
+`accesslobby`. Volume `matlao_postgres_data` stayed mounted. Compose recreated
+the Postgres container; the named volume and the row counts did not change.
+Tunnel `8e1f15a820f5` was not recreated; it has been up since
+`2026-12-09T18:27:48Z`.
+
+Migration `0010_account_profiles.sql` applied with checksum
+`96ead271e10e10477b2c6fe5f7236c8adbe00e9e55bff7c6d9d78928a873f6da`. Checksums
+`0001` through `0009` are unchanged. After deploy the database still held 1
+post, 1 published, 4 media files, 0 drafts and 0 saves. Post
+`92be9097-34dc-4b5c-afd3-44fa697dba69` remains the published Hair post at Osu
+(`f446dea4-cbce-46b9-838b-7a5d798bb552`). Collection
+`ff359c81-c804-468d-8695-ce5f9fdfcf2d` is still Braided Hair Ideas. Account
+`9892aed1-19a4-4db1-81f2-2581f0753931` is still InHouse User, personal, Free.
+
+Application rollback is `/opt/matlao/rollback/pre-profile-20261211T130343Z`.
+Its dump is `/opt/matlao/backups/matlao-20261211T130343Z.dump`, sha256
+`688ce33b819c154b8c5112e9f0a3101a0d9c36be456c481b9b73ff7bafc8f6cb`. Do not
+restore that dump over the live database. The previous Explore pins remain in
+the earlier section below.
+
+The protected browser was already signed in as InHouse User. No password was
+typed, nobody signed out, and no second AccessLobby person was created.
+
+| Check | Result |
+| --- | --- |
+| Explore still opens the Hair post | PASS. It links to the profile and to Braided Hair Ideas. |
+| Owner portfolio at 1440×900, 834×1112 and 390×844 | PASS for this account. Initials `IU`, display name InHouse User, no handle, 0 followers, 0 following, 1 collection, 1 post, “Posts from Osu, Ghana”, Edit profile, and Account settings. The cover decoded at 1122×1402. At 390 the album box was 358×354. |
+| Collection at the same three sizes | PASS for this one post. “Published by InHouse User”. No credited-creator line. 1440 used three columns of about 303px. 834 used three columns of about 254px. 390 used one column of 358px. The photo decoded at 1122×1402. |
+| Like and save stay on server state | PASS, then restored. Like became pressed and was released. Save became pressed and was released. The comment count stayed at the existing 1. No new comment was posted. |
+| Owner editor | OPENED AND CLOSED. The handle field was empty. Biography copy said bios are available with Plus and above. Portrait choices were Initials, the Hair image `b6fe67f5-f6f2-4428-bc41-c776b8e395b8`, and `staging-check.jpg` `d14244fb-dc59-4311-9beb-86d62a3a8921`. Nothing was saved, so the public profile is unchanged. |
+| Guest and a second viewer on the live site | NOT RUN. A request without the Access cookie received the Cloudflare Access sign-in page, which is not a guest profile. Guest, blocked, empty, handle and biography behaviour was proven on the disposable fixture and the API tests, not on this account. |
+| Show more on staging | NOT AVAILABLE. There is one collection and one published post. Cursor paging was proven on the disposable database. |
+
+Screenshots of this journey are local only:
+`profile-staging-owner-1440.png`, `profile-staging-owner-834.png`,
+`profile-staging-owner-390.png`, `collection-staging-owner-1440.png`,
+`collection-staging-owner-834.png`, `collection-staging-owner-390.png`,
+and `profile-staging-editor-1440.png`.
+
+This profile is not v10-complete. The live Free account has initials and no
+saved handle or public biography. There is no separate credited-creator field.
+Shop, style classification, waveform and data-saver renditions are not part of
+this release. Saved presentation and post detail are the next separate slices.
+The application as a whole is not v10-complete.
+
+## Earlier follow-up: Explore grid, 11 December 2026
 
 Observed about 11:45–11:52 UTC on staging `49.12.212.170`. Production was not
 contacted. The API and worker run source

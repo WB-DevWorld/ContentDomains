@@ -135,12 +135,16 @@ The source routes include /, /studio/, /library/, /activity/, /me/, /post/?id=,
 /domains/ and /shop/. The mode.ts helpers build post, profile and collection
 links. Catalogue /look/... and /maker/... routes stay unavailable. Connected
 Shop is the empty shelf, not the prototype checkout. Explore, Saved, Community,
-profiles and collections read server state. The connected profile now uses the
-portfolio composition: portrait or initials, name, saved handle, place summary,
-plan-limited biography, follow or owner editing, and collection covers. Opening
-a collection shows that collection's published posts. This is not a v10-complete
-profile until a staging comparison says the composition, controls and server
-state match. Saved and post detail remain separate slices. Shop stays empty.
+profiles and collections read server state. The connected profile uses the
+portfolio composition: portrait or initials, name, a saved handle when one
+exists, place summary, plan-limited biography, follow or owner editing, and
+collection covers. Opening a collection shows that collection's published
+posts. Staging comparison on 11 December 2026 confirmed that composition for
+the signed-in Free owner and the Hair collection. It is not a v10-complete
+profile: the live account has no saved handle or portrait, there is no
+credited-creator field, and guest plus second-viewer checks stayed on the
+disposable fixture. Saved and post detail remain separate slices. Shop stays
+empty.
 
 Retain standalone Next output, private matlao-api rewrites, CSRF, secure cookies,
 private response caching rules, PostgreSQL ownership and the explicit preview
@@ -209,9 +213,11 @@ Existing connected discussions, reports, offerings and participant enquiries sho
 retain their permissions and durable records when restyled. Prices, durations,
 availability, paid placements and sample checkout must not fill missing backend
 fields. Following, likes, private saves and discovery now have source contracts.
-The social contracts are deployed, and the later repair `267e79c` is the running
-release. Guest rendering passed on the existing Hair post. Signed-in likes,
-saves, comments and follows have not been accepted. Organization
+The social contracts are deployed. The running staging pair is source
+`3b7a9d77e056e5e4be8b988433585162644f1bf5`, recorded in the latest section of
+`docs/STAGING-SETUP-RECORD-2026-12-09.md`. The signed-in owner liked and saved
+the Hair post from the collection and then removed both. A new comment was not
+posted. Guest and second-person acceptance remain open. Organization
 publishing, official shop, subscriptions and automated enrichment remain separate work.
 
 ## Bounded implementation sequence
@@ -223,8 +229,8 @@ publishing, official shop, subscriptions and automated enrichment remain separat
 | 3, deployed | Social feed/detail composition and truthful failed-media copy | Existing published Hair post observed; independent-viewer privacy remains open |
 | 4, deployed | Studio submission and human editorial review | One Hair post published with transcript, 381-word article and notification; same-account expiry recovery observed |
 | Acceptance next | Independent-person visibility, privacy, enquiry/report and signup | Use the existing publication and specifically approved additional identities |
-| 5, deployed, member acceptance open | Public profiles/collections, feed modes, follows, likes and private saves | Included in the running repair. Guest For you, Following, Surprise me and the Hair post page passed. Member likes, saves, comments and follows were not run. Portrait, handle, style taxonomy, waveform and full profile/detail layout remain unfinished |
-| 6, in source | Explore, then the remaining Saved, Community and masthead gaps | The connected Explore source now uses the discovery grid, default Hair browsing, text search and domain or location filters. It is not the deployed release until its own staging acceptance. Featured members, the twelve-post shop rail and sample checkout stay off |
+| 5, deployed, owner journey recorded | Public profile and collection portfolio | Staging owner saw initials, Osu, the Hair cover at 1122×1402, and the collection grid at 1440, 834 and 390. Editor opened and closed with no save. Guest and a second viewer were not live. Not v10-complete |
+| 6, Explore deployed; Saved and post detail next | Explore grid, then Saved and post detail | Explore is in the earlier 11 December section. Saved presentation and post detail are the next separate slices. Featured members, the twelve-post shop rail and sample checkout stay off |
 | 7 | Additional organization/commercial capabilities | Server entitlement, consent, money and operational acceptance for each enabled behavior |
 
 The Studio footer says “Your post becomes public after our team reviews and
