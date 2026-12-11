@@ -393,9 +393,9 @@ export class ContentService {
       `SELECT post_id,source FROM article_versions WHERE post_id = ANY($1::uuid[]) GROUP BY post_id,source ORDER BY post_id,min(created_at)`, [ownPostIds],
     ) : { rows: [] as { post_id: string; source: string }[] };
     const articleSources = new Map<string, string[]>();
-    // The creator's history never mentions staff (M-027): staff and reviewer work reads as Matlao's.
+    // The creator's history never mentions staff (M-027): all article work reads as the AI writer's.
     for (const row of sourceRows.rows) {
-      const source = row.source === 'staff' || row.source === 'review' ? 'matlao' : row.source;
+      const source = row.source === 'staff' || row.source === 'review' ? 'ai' : row.source;
       const list = articleSources.get(row.post_id) ?? [];
       if (list[list.length - 1] !== source) articleSources.set(row.post_id, [...list, source]);
     }

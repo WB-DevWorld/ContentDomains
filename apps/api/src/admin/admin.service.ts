@@ -162,7 +162,7 @@ export class AdminService {
           [randomUUID(), post.account_id, `post:${post.id}:video:${visual.id}`],
         );
       }
-      const notificationId = await this.notify(client, post.account_id, `post:${post.id}:published:${version}`, 'post_published', 'Your post is live', 'Matlao published your post and article. Open the post to review the result.', post.id);
+      const notificationId = await this.notify(client, post.account_id, `post:${post.id}:published:${version}`, 'post_published', 'Your post is live', 'Your post and its AI-written article are live. Open the post to review the result.', post.id);
       await this.audit(client, account.identityId, post.account_id, 'admin.post_published', post.id, { previousVersion: post.version, version, articleOrigin: 'human_reviewed', articleWordCount: input.wordCount, factsChecked: true, rightsReviewed: true, transcriptChecked: true });
       return { post: { id: post.id, status: 'published', version, articleOrigin: 'human_reviewed', publishedAt: new Date(published.rows[0]!.published_at).toISOString() }, notificationId };
     });
@@ -291,7 +291,7 @@ export class AdminService {
       // M-023: the AI writer could not ground this live post's article, so staff wrote it.
       if (article !== undefined) {
         const finished = await client.query("UPDATE posts SET article_status='ready',article_origin=coalesce(article_origin,'human_reviewed'),processing_message=NULL WHERE id=$1 AND article_status IN ('needs_staff','writing') RETURNING version", [id]);
-        if (finished.rows.length) await this.notify(client, post.account_id, `post:${id}:article:staff`, 'article_ready', 'Your article is ready', 'Matlao added the article to your post. Open the post to check it, then approve it or edit it.', id);
+        if (finished.rows.length) await this.notify(client, post.account_id, `post:${id}:article:staff`, 'article_ready', 'Your article is ready', 'The AI writer added the article to your post. Open the post to check it, then approve it or edit it.', id);
       }
       await this.audit(client, account.identityId, post.account_id, 'staff.article_edited', id, { article: article !== undefined, keywords: keywords ?? undefined, version: version + 1 });
       return this.staffArticleView(client, id);
