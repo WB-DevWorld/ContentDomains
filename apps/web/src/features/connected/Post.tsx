@@ -102,10 +102,21 @@ function DeletePost({ postId }: { postId: string }) {
 
 // M-018: an AI-assisted article is labelled for everyone. The creator can edit it once
 // the post is live; the label then says the creator edited it.
-function articleLabel(post: Post) {
+function articleLabel(post: Post, owner = false) {
+  // The creator sees who wrote each part (M-025): AI work is the AI writer's, never staff's.
+  if (owner && post.articleSources?.length) return articleHistory(post.articleSources);
   if (post.articleOrigin === "ai_assisted") return post.articleEditedAt ? "AI-assisted article, edited by the creator" : "AI-assisted article";
   if (post.articleOrigin === "human_reviewed") return post.articleEditedAt ? "Reviewed article, edited by the creator" : "Reviewed article";
   return "";
+}
+
+const SOURCE_LABELS: Record<string, string> = { ai: "Written by the AI writer", regenerated: "rewritten by the AI writer", staff: "edited by Matlao staff", review: "written by a Matlao reviewer", creator: "edited by you" };
+function articleHistory(sources: string[]) {
+  const parts = sources.map((source, index) => {
+    const label = SOURCE_LABELS[source] ?? source;
+    return index === 0 ? label.charAt(0).toUpperCase() + label.slice(1) : label;
+  });
+  return parts.join(", then ");
 }
 
 function countWords(text: string) {
@@ -118,7 +129,7 @@ function PostArticle({ post, owner, onSaved }: { post: Post; owner: boolean; onS
   const [text, setText] = useState(post.article ?? "");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
-  const label = articleLabel(post);
+  const label = articleLabel(post, owner);
   const editable = owner && post.status === "published" && typeof post.version === "number";
   const words = countWords(text);
   async function approve() {

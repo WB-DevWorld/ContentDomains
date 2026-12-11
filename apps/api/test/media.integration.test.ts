@@ -453,15 +453,17 @@ test('media custody, private source authorization, retained quotas and worker fe
     assert.equal((await db.query('SELECT status FROM posts WHERE id=$1', [pending.id])).rows[0].status, 'failed');
   });
 
-  await t.test('validated media enters staff review without fabricating content or making the post public', async () => {
+  await t.test('with automatic articles off the post still goes live, staff write its article, and nothing is fabricated (M-025)', async () => {
     const owner = await account(), narration = await asset(owner, { kind: 'audio' }), visual = await asset(owner);
     const pending = await post(owner, narration, [visual]), queued = await job('publish-post', { postId: pending.id });
     await publishPost(database as any, queued);
-    const saved: any = (await db.query('SELECT status,article,narration_transcript,narration_visibility FROM posts WHERE id=$1', [pending.id])).rows[0];
-    assert.equal(saved.status, 'needs_review');
+    const saved: any = (await db.query('SELECT status,article,article_status,narration_transcript,narration_visibility FROM posts WHERE id=$1', [pending.id])).rows[0];
+    assert.equal(saved.status, 'published');
+    assert.equal(saved.article_status, 'needs_staff');
     assert.equal(saved.article, null);
     assert.equal(saved.narration_transcript, null);
     assert.equal(saved.narration_visibility, 'private');
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='write-article' AND payload->>'postId'=$1", [pending.id])).rows[0].n, 0);
   });
 
   await t.test('automatic articles: the post goes live first, the AI article follows, and staff write anything thin or failing', async () => {

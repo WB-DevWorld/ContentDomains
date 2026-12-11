@@ -64,6 +64,8 @@ export type Post = {
   articlePending?: boolean;
   /** Set once the creator has edited an AI-assisted article. */
   articleEditedAt?: string;
+  /** Owner only: who wrote the article, in order: ai, regenerated, staff, review, creator (M-025). */
+  articleSources?: string[];
   /** Owner only: when the creator approved or edited the article, locking staff edits. */
   articleApprovedAt?: string;
   /** Owner only: guards article edits against another tab's change. */

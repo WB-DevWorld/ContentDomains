@@ -386,6 +386,13 @@ export class ContentService {
               OR (b.blocker_account_id=$2 AND b.blocked_account_id=c.account_id)))
        ORDER BY c.post_id, c.created_at DESC, c.id DESC`, [postIds, engagementAccountId ?? null],
     );
+    // Owner only (M-025): who wrote the article, so AI work reads as the AI writer's.
+    const ownPostIds = viewerAccountId ? posts.filter((post) => post.account_id === viewerAccountId).map((post) => post.id) : [];
+    const sourceRows = ownPostIds.length ? await client.query<{ post_id: string; source: string }>(
+      `SELECT post_id,source FROM article_versions WHERE post_id = ANY($1::uuid[]) GROUP BY post_id,source ORDER BY post_id,min(created_at)`, [ownPostIds],
+    ) : { rows: [] as { post_id: string; source: string }[] };
+    const articleSources = new Map<string, string[]>();
+    for (const row of sourceRows.rows) articleSources.set(row.post_id, [...(articleSources.get(row.post_id) ?? []), row.source]);
     const likedRows = engagementAccountId ? await client.query<{ post_id: string }>(
       'SELECT post_id FROM post_likes WHERE account_id=$1 AND post_id = ANY($2::uuid[])', [engagementAccountId, postIds],
     ) : { rows: [] as { post_id: string }[] };
@@ -431,6 +438,7 @@ export class ContentService {
         ...(!post.article && (post.article_status === 'writing' || post.article_status === 'needs_staff') ? { articlePending: true } : {}),
         ...(post.article_edited_at ? { articleEditedAt: dateString(post.article_edited_at) } : {}),
         ...(owner && post.creator_locked_at ? { articleApprovedAt: dateString(post.creator_locked_at) } : {}),
+        ...(owner && articleSources.has(post.id) ? { articleSources: articleSources.get(post.id) } : {}),
         ...(ownOfferKind.has(post.id) ? { ownOfferingKind: ownOfferKind.get(post.id) } : {}),
         ...(owner ? { privateContext: post.private_context, processingMessage: post.processing_message ?? undefined, version: post.version } : {}),
       };

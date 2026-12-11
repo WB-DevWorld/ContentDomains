@@ -158,9 +158,9 @@ DELETE /posts/:id -> {deleted:true}. Owner only. The post leaves every feed,
 profile, collection and direct link at once; its transcript and private context
 are cleared. Its narration can then be deleted from the Library.
 
-The worker validates media. With automatic articles off, the post moves to
-needs_review and human editorial review publishes it with a grounded article.
-With automatic articles on (M-023), the post is published as soon as its media
+The worker validates media. With automatic articles off (M-025), the post is
+still published at once with article_status needs_staff, and staff write its
+article; nothing is fabricated. With automatic articles on (M-023), the post is published as soon as its media
 checks pass, with article_status writing, and a write-article job transcribes
 the narration and writes the article in the background. When it is ready the
 article appears on the post (article_status ready), the creator gets an
@@ -334,8 +334,11 @@ Staff capability is an operator-assigned identity grant, independent of plan.
 - POST /admin/place-requests/:id/approve requires confirmedFine:true and evidence;
   it may merge an existing approved locality or create a reviewed fine locality.
 - GET /admin/settings/articles (admin role only) -> {settings,version,saved,
-  updatedAt,pricesCheckedOn,transcription,typicalArticle,options,worker,
-  lastThirtyDays}. options lists each writer's models with list price, the
+  updatedAt,pricesCheckedOn,transcription,typicalArticle,options,worker,health,
+  lastThirtyDays}. health counts article jobs by kind and status (waiting,
+  running, blocked, or changed in the last 24 hours) and live posts whose
+  article is being written or waits for staff. The worker refreshes its
+  status every minute. The web page is /admin/settings/articles/. options lists each writer's models with list price, the
   admin's price and an estimated cost per article. worker holds only yes/no
   flags for the keys the worker can see, never a key. lastThirtyDays sums the
   estimated cost recorded for each automatic article.

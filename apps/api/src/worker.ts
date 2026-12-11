@@ -113,14 +113,9 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
  let enrichment:Enrichment|null;
  try{enrichment=options.enrichment!==undefined?options.enrichment:loadEnrichment(process.env,stored.rows.length?{writer:settings.writer,model:settings.models[settings.writer]}:undefined);}
  catch(error){if(error instanceof EnrichmentConfigurationError)throw new NeedsConfiguration(error.message);throw error;}
- if(!enrichment){
-  // Automatic articles are off. No transcript or article is fabricated; staff review
-  // supplies grounded transcript/article evidence before publication.
-  await withJobLease(db,job,client=>client.query("UPDATE posts SET status='needs_review',processing_message=$2,updated_at=now() WHERE id=$1 AND version=$3 AND status IN('processing','draft')",[
-   postId,'Your media is saved and validated. Your post is waiting for transcription and article review before publication.',post.version
-  ]));
-  return;
- }
+ // With automatic articles off the post still goes live at once, as on other social
+ // apps (owner decision M-025); staff write its article, and nothing is fabricated.
+ const automatic=Boolean(enrichment);
  // M-023: once the media checks pass the post goes live at once; the AI writer
  // works in the background and the article appears when it is ready.
  await withJobLease(db,job,async client=>{
@@ -133,11 +128,12 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
    return;
   }
   const version=post.version+1;
-  await client.query(`UPDATE posts SET status='published',article_status='writing',processing_message=NULL,version=$2,
-   published_at=coalesce(requested_published_at,now()),updated_at=now() WHERE id=$1`,[postId,version]);
+  await client.query(`UPDATE posts SET status='published',article_status=$3,processing_message=$4,version=$2,
+   published_at=coalesce(requested_published_at,now()),updated_at=now() WHERE id=$1`,[postId,version,automatic?'writing':'needs_staff',
+   automatic?null:'Your post is live. A Matlao reviewer will write its article, and we will let you know when it is ready to check.']);
   for(const visual of assets.rows.filter(a=>a.kind==='video'))
    await client.query("INSERT INTO usage_events(id,account_id,event_key,kind,quantity) VALUES($1,$2,$3,'video_publication',1) ON CONFLICT(event_key) DO NOTHING",[randomUUID(),post.account_id,`post:${postId}:video:${visual.id}`]);
-  await client.query("INSERT INTO jobs(id,kind,payload) VALUES($1,'write-article',$2::jsonb)",[randomUUID(),JSON.stringify({postId})]);
+  if(automatic)await client.query("INSERT INTO jobs(id,kind,payload) VALUES($1,'write-article',$2::jsonb)",[randomUUID(),JSON.stringify({postId})]);
   await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'post_published',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
    [randomUUID(),post.account_id,`post:${postId}:published:${version}`,'Your post is live','Your post is live. Its article is being written, and we will let you know when it is ready to check.',postId]);
  });
@@ -300,6 +296,8 @@ async function runWorker() {
  try {while(!stopping) {
  if(Date.now()>=nextSweep){
   await expirePendingUploads(db).catch(()=>process.stderr.write('Pending-upload expiry sweep failed.\n'));
+  // A heartbeat for the admin settings page: when the worker was last seen and with which keys.
+  await reportArticleServices(db).catch(()=>process.stderr.write('Article service status could not be recorded.\n'));
   nextSweep=Date.now()+60000;
  }
  const lease=randomUUID();

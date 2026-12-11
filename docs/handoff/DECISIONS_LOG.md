@@ -150,3 +150,15 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 
 **Built for the M-023 card answer ("Also reported private messages").** The moderation tools now cover comments (hide, restore, delete, flag), profile photos and bios (hide, restore, delete clears them; the account stays), and private enquiry messages, which staff can read or act on only after a participant reports one. A hidden portrait is no longer served to others. Place reviews in this codebase are staff locality decisions, not member reviews, so there was nothing member-written to add there. Agent choices, open to change: a hidden comment or message shows a placeholder to everyone, including its author; staff may close a message report with no action.
 
+## M-025 · 11 December 2026 · Posts always go live; admin area; creators see AI work as the AI's
+
+**Owner decisions, 11 December 2026 (thread message at 20:23 Accra):** "creator see AI work labelled "Written by the AI writer" or "Rewritten by the AI writer", never as a staff member's work." "If automatic articles are turned off on the server, posts by Creators still go live as in other social media without waiting for a review." "also the automatic article settings, health, writers, etc should be in admin settings." This supersedes the agent choice in M-023 that kept posts in review when automatic articles are off.
+
+- With automatic articles off, a post goes live once its media and narration checks pass and its article waits for staff (`article_status` `needs_staff`). No transcript or article is invented. A narration shared with another post is still held for review.
+- The creator sees the article's history on their own post, for example "Written by the AI writer, then edited by you". The public label stays "AI-assisted article".
+- A new staff area at `/admin/` links to each tool a role can use. Article settings moved to `/admin/settings/articles/` (the old address redirects) and gained a health section: article jobs by status, posts being written or waiting for staff, and a warning when the worker has not checked in for five minutes. The worker now reports every minute.
+
+**Same message, recorded for the next steps (not built in this change):**
+- "an account can be an individual or an organisation (and there are several types of organisations) as you know is done by or in AccessLobby." AccessLobby's current contract has a personal context and flat organisations with owner, administrator and member roles; its account-architecture audit lists company or business, supplier, farm, school, agency, manufacturer, retailer, logistics company, nonprofit and professional organisation as examples, and leaves legal kind and verification open (its Q-004). AccessLobby stores no organisation type yet.
+- Reviews of products and services by people who enquired with the creator or bought in the shop, labelled with how they dealt with the seller, and protection against a seller deleting an offering to erase bad reviews.
+

@@ -583,7 +583,23 @@ export class AdminService {
       pricesCheckedOn: PRICES_CHECKED_ON, transcription: TRANSCRIPTION, typicalArticle: TYPICAL_ARTICLE,
       options: articleEstimates(settings),
       worker: worker ? worker.value : null,
+      health: await this.articleHealth(client),
       lastThirtyDays: spend.rows.map(row => ({ provider: row.writer_provider, model: row.writer_model, runs: Number(row.runs), published: Number(row.published), estimatedCostUsd: Number(row.cost ?? 0) })),
+    };
+  }
+
+  /** Queue and article health for the admin settings page. Counts only, no content. */
+  private async articleHealth(client: SqlClient) {
+    const jobs = await client.query<{ kind: string; status: string; count: string; oldest: Date | string | null }>(
+      `SELECT kind,status,count(*)::text AS count,min(created_at) AS oldest FROM jobs
+       WHERE kind IN ('publish-post','write-article','regenerate-article') AND (status IN ('pending','running','blocked') OR updated_at>now()-interval '24 hours')
+       GROUP BY kind,status ORDER BY kind,status`);
+    const articles = await client.query<{ writing: string; needs_staff: string }>(
+      "SELECT count(*) FILTER (WHERE article_status='writing')::text AS writing,count(*) FILTER (WHERE article_status='needs_staff' AND status='published')::text AS needs_staff FROM posts");
+    return {
+      jobs: jobs.rows.map(row => ({ kind: row.kind, status: row.status, count: Number(row.count), oldest: row.oldest ? new Date(row.oldest).toISOString() : null })),
+      articlesWriting: Number(articles.rows[0]?.writing ?? 0),
+      articlesNeedingStaff: Number(articles.rows[0]?.needs_staff ?? 0),
     };
   }
 
