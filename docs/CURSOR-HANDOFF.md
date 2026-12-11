@@ -1,19 +1,27 @@
 # Cursor: continue Matlao from protected staging and the v10 reference
 
-Read [the setup record](STAGING-SETUP-RECORD-2026-12-09.md) before continuing.
-Protected staging runs `267e79ce24dd512998ac789492a73f77e05f46e1`, qualified by
-[CI run 48766856653](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48766856653).
-That source is the first v10 repair: the media frame, route-aware sign-in and
-account drafts. The earlier social source `93915bb` passed CI 48603883773 and
-remains the application rollback. CI 48592417802 covers only `919bcee`.
-V10 defines the intended UI and UX; build missing backend support instead of
-reducing the reference to fit today's API.
+## MANDATORY INSTRUCTIONS FOR THE NEXT AI AGENT
 
-## Immediate priority: independent-person acceptance
+Read [AGENTS.md](../AGENTS.md), [master memory](handoff/README.md),
+[implementation status](handoff/IMPLEMENTATION_STATUS.md) and [decisions](handoff/DECISIONS_LOG.md)
+in order before any work. Use these working files across tools, even without previous chat.
+Check the current branch and latest dated deployment evidence. Maintain the tracker and
+append decisions as you work. Complete [SESSION END](handoff/README.md#session-end)
+and pass on the [next-agent block](handoff/README.md#mandatory-instructions-for-the-next-ai-agent)
+before handoff. Report any write limitation and supply the full patch.
 
-The first reviewed Hair post is published on protected staging. Its IDs, the
-editorial web digest, the unchanged API/worker image and the encrypted recovery
-drill are in the setup record. Do not upload the Hair files again, approve Osu
+## How to use these operational notes
+
+The [living tracker](handoff/IMPLEMENTATION_STATUS.md) determines the next task.
+Use the newest applicable entry in the [setup record](STAGING-SETUP-RECORD-2026-12-09.md)
+for image identities, migration history and the matching rollback. The first repair
+at `267e79c` and the earlier deployment tables below are historical. Later reports
+cover same-member draft recovery, Explore and owner portfolio checks.
+Never execute old deployment, rollback or acceptance instructions without reconciling them first.
+
+## Independent-person acceptance gate
+
+The first reviewed Hair post is published on protected staging. Its IDs, the component image history and the encrypted recovery drill are in the setup record. Do not upload the Hair files again, approve Osu
 again, or restore an older dump over the live volume. Online renewal stays off.
 
 The remaining live acceptance needs a second verified AccessLobby identity in its
@@ -24,12 +32,10 @@ review denial, ordinary public visibility, and one allowed enquiry or report.
 Self-service registration and email verification remain separate. Production
 `49.13.152.39` stays unqualified.
 
-`91adc57` failed [CI run 48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
-during the web build. `919bcee` passed CI 48592417802 and is included in the
-later source. Staging now runs `267e79c` for the API, worker and web, with
-nine migrations and renewal off. The previous image pair, `93915bb`, remains
-the application rollback. Member draft recovery and a second AccessLobby person
-are still open.
+The earlier [build failure](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
+at `91adc57` and subsequent `919bcee`, `93915bb` and `267e79c` checks are
+historical evidence. A later acceptance record supersedes a prior open item
+only for the exact journey and identity it covers.
 
 ## Current scope and authority
 
@@ -41,7 +47,7 @@ infrastructure work, copy the prototype wholesale or declare every visual and
 commercial proposal finally approved.
 
 Repository: WB-DevWorld/ContentDomains. Branch: feat/production-foundation.
-Read AGENTS.md, PROTOTYPE-V10-INTEGRATION.md, STAGING-SETUP-RECORD-2026-12-09.md,
+After the mandatory reading, consult PROTOTYPE-V10-INTEGRATION.md, STAGING-SETUP-RECORD-2026-12-09.md,
 STAGING-NEXT-STEPS.md, LAUNCH-STATUS.md, API-CONTRACT.md and OPERATIONS.md.
 Fetch the current branch without overwriting local work; coordinate one integration
 owner for shared contracts, migrations and release configuration.
@@ -69,7 +75,7 @@ the earlier ubuntu instructions. Key paths are on the operator's device; this re
 does not establish key availability or a successful connection in another environment.
 See [WINDOWS-SSH.md](WINDOWS-SSH.md) for the matching Windows agent and host aliases.
 
-| Component | Current reported immutable reference |
+| Component | Historical reference at the social release |
 | --- | --- |
 | Web, source 93915bba0789ccd864d8064662400b7ddfe06d6e | 127.0.0.1:5000/matlao-web@sha256:fdc6216e17d17b88e04fd1db3c810abb3030d7fbbbbfe425a705ccc90530e53a |
 | API/worker, same source | 127.0.0.1:5000/matlao-api@sha256:fef982aeb332cb42c7581a6db2108e4a9f759f0c6b469176acbfbe905a988d41 |
@@ -86,7 +92,7 @@ and Studio review copy (84c3393) are retained history within the later editorial
 web release. [CI run 48557403885](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48557403885)
 passed for exact web source bb777a8, including verify and both container jobs;
 publication was skipped. Its separate staging deployment is operator-reported.
-Eight migrations are applied. The first seven checksums are unchanged, and
+Eight migrations were applied at that release. The first seven checksums are unchanged, and
 online renewal remains false. Application rollback uses the previous image pair
 and keeps `0008` plus any social rows. Do not restore the pre-social dump over
 the live volume.
@@ -94,7 +100,7 @@ A reference import or CI run never changes a deployed image identity by itself.
 
 ## Completed infrastructure: continue from this evidence
 
-The latest facts below are operator-reported, not live checks repeated by the
+The dated facts below are operator-reported, not live checks repeated by the
 reference-adoption change:
 
 - Trusted https://staging.matlao.com reaches the existing web service through an
@@ -166,12 +172,14 @@ Do not repeat uploads, locality approval or publication to refresh that evidence
    initiation/completion/resend and return to Matlao separately. Preserve existing
    AccessLobby policy and explicit tester access. The assisted member does not
    establish self-service registration or provider/all-app logout.
-4. **Retain recovery evidence.** The current populated encrypted snapshot is
+4. **Retain recovery evidence.** The earlier populated encrypted snapshot was
    /opt/matlao/backups/20261210T1422ZZ. Earlier 00:11 and 12:13 dumps are historical;
    never restore them over newer live data. Keep the DB volume, authentication key,
    object version references and working tunnel intact. Online renewal stays false.
 
-## Track B: retain the deployed v10 slices and fix observed gaps
+## Track B: historical v10 slice checks and observations
+
+These notes retain earlier scopes. Use the living tracker for work still outstanding.
 
 Start from the existing connected application and the current API. Preserve session,
 CSRF, permissions, durable records, media custody, private routing and server mode.
@@ -188,9 +196,8 @@ Photo/Video labels, query fallback/history, keyboard controls, separate narratio
 and responsive targets. Do not repeat the completed exercise merely to refresh a report.
 
 The social follow-up puts public narration, reporting and the real conversation
-before the article and offering details. The undeployed source adds
-For you, Following and Surprise me. Those modes are not yet on the accepted
-staging release. Latest is not an accepted name for For you. Known failed
+before the article and offering details. The social work added
+For you, Following and Surprise me. Check the later staging entries for acceptance per mode. Latest is not an accepted name for For you. Known failed
 media and ready assets without a usable source show “This file is unavailable.”;
 pending/processing assets show “This file is being prepared.” This resolves the
 earlier failed-item copy follow-up. It does not add handling for every possible
@@ -221,7 +228,7 @@ production data.
    secondary. Preserve real comments, public transcripts and member offering indicators.
    The 10 December correction withdraws “as closely as the existing real API
    allows” and withdraws keeping Latest posts as a substitute for For you.
-   For you, Following and Surprise me are server modes in the undeployed source.
+   For you, Following and Surprise me are server modes with dated staging evidence.
    Ranked pages continue from a frozen anchor rather than an offset.
    A screen is not v10-complete while its layout or a reference control still differs.
 4. **Creation/library and review copy, retained:** 84c3393 implements “Your post
@@ -230,12 +237,10 @@ production data.
    domain, fine locality, private context, rights and per-use privacy consent.
    Preserve the completed one-account publication; independent-person acceptance
    remains open.
-   Completed uploads, created collections and submitted posts persist; unsent form
-   values do not survive a full reload. Preserve that honest distinction and do not
-   import a prototype autosave promise. Optional creator credit needs a real contract.
-5. **Later capability slices:** add real profile metadata, collections/discovery,
-   following, account contexts and commerce only with their server and operational
-   acceptance. Prototype behavior is not evidence these capabilities already exist.
+   Completed uploads, collections, submitted posts and acknowledged Studio drafts
+   persist. Do not extend this guarantee to local files or unsaved form changes. Optional creator credit needs a real contract.
+5. **Later capability slices:** preserve the observed owner profile and Explore journeys.
+   Verify remaining viewer, account and commerce capabilities separately. Prototype behavior is not evidence these capabilities already exist.
 
 The every-twelve-post shopping cadence and hiding commerce in certain feed modes
 remain prototype proposals. They do not silently override country/domain gating,
@@ -246,24 +251,26 @@ Verify changed behavior with meaningful contract/privacy tests and browser check
 at the affected widths, including empty/loading/error states and real account paths.
 Prototype tests alone cannot establish connected UI acceptance. Commit each bounded
 slice and report its exact CI result before packaging. The accumulated frontend
-social release `93915bb` is live and passed CI 48603883773. Further
+social release `93915bb` was previously staged and passed CI 48603883773. Further
 changes should address an observed gap from acceptance, preserve the current
 artifact/configuration rollback pair, and recheck
 affected session/media paths. Never reset the database or recreate infrastructure.
 
 ## Record, rollback and completion
 
+Update the shared tracker and decision history before handing over. Earlier rollback examples below apply only to their named releases.
+
 Keep STAGING-SETUP-RECORD-2026-12-09.md current with resource/configuration identifiers,
 component revisions/digests, actual outcomes, evidence and protected snapshot paths.
 Keep passwords, keys, session tokens, raw recordings and signed URLs out of it.
 
-The current editorial web rollback is
+The historical editorial web rollback was
 /opt/matlao/rollback/pre-editorial-web-20261210T1352Z, with previous web digest
 e2ef8203 and the unchanged API/worker digest f3a35126. The pre-repair 11:52
 snapshot is historical for the earlier API/worker/web repair, not the current
 web-only cutover. See the setup record for complete image identities.
 
-Before a repaired social release, create a fresh snapshot for its matching API,
+For the historical social release, the procedure was to create a fresh snapshot for its matching API,
 worker and web images. Migration 0008 is additive and must be applied with
 ops/migrate-and-grant.mjs, which also grants runtime access. Prove the prior pinned
 release against an upgraded disposable database. Application rollback keeps 0008

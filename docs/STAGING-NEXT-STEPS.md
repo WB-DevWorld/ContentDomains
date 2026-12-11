@@ -1,43 +1,47 @@
 # Matlao staging: continue from protected ingress
 
-Updated after the 11 December 2026 repair release. The setup record is the
-current operator evidence: API, worker and web source `267e79c`, nine
-migrations, one published Hair post for Osu, and renewal off. The previous
-social image pair, `93915bb`, is the application rollback. The 23:50
-zero-account count remains historical. Production is unchanged. Earlier
-observations are not instructions to recreate resources or repeat publication.
+## MANDATORY INSTRUCTIONS FOR THE NEXT AI AGENT
 
-`93915bb` passed CI run
-[48603883773](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48603883773)
-and is the rollback pair, not the running release. The running repair passed
-[CI run 48766856653](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48766856653).
-CI 48592417802 covers only `919bcee`. Guest feed and post checks passed on the
-existing Hair post. Member draft recovery and a second AccessLobby person
-remain open.
+Read [AGENTS.md](../AGENTS.md), [master memory](handoff/README.md),
+[implementation status](handoff/IMPLEMENTATION_STATUS.md) and [decisions](handoff/DECISIONS_LOG.md)
+in order before any work. Use these working files across tools, even without previous chat.
+Check the current branch and latest dated deployment evidence. Maintain the tracker and
+append decisions as you work. Complete [SESSION END](handoff/README.md#session-end)
+and pass on the [next-agent block](handoff/README.md#mandatory-instructions-for-the-next-ai-agent)
+before handoff. Report any write limitation and supply the full patch.
+
+## Historical checklist and live evidence
+
+This checklist was written around the first repair at `267e79c`. The
+[setup record](STAGING-SETUP-RECORD-2026-12-09.md) subsequently recorded
+same-member draft recovery, Explore, migration 0010 and the owner profile journey.
+Use its latest applicable entry for running revisions, images and rollback. Read the
+following sections as procedures and dated evidence. Keep the independent-person
+checks open. Do not repeat completed setup or use an older baseline as a release command.
 
 The earlier frontend exclusion applied only to that prompt. Bounded v10 connected
 frontend integration may proceed in parallel under
 [PROTOTYPE-V10-INTEGRATION.md](PROTOTYPE-V10-INTEGRATION.md). It does not need to
 interrupt the accepted ingress or delay authentication, media and recovery qualification.
 
-## 1. Start from the recorded state
+## 1. Earlier repair baseline for comparison
 
 Read [the setup record](STAGING-SETUP-RECORD-2026-12-09.md) for exact resources,
 protected file locations, evidence limits and rollback references. Read
 [CURSOR-HANDOFF.md](CURSOR-HANDOFF.md) for the execution instruction.
 
-The running web, API and worker are source
+At that point the web, API and worker ran source
 `267e79ce24dd512998ac789492a73f77e05f46e1`, checked by
 [CI run 48766856653](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48766856653).
-The previous pair is web `fdc6216e…` and API/worker `fef982ae…`, source
+The previous pair then was web `fdc6216e…` and API/worker `fef982ae…`, source
 `93915bb`. Earlier image pairs are historical.
 
 The following host/provider observations are **operator-reported**, not live checks
 performed by this documentation update:
 
-| Area | Latest result | Still unaccepted |
+| Area | Earlier repair result | Open at that time |
 | --- | --- | --- |
-| Running stack | Staging 49.12.212.170; API, worker and web 267e79c; nine migrations; renewal false; private matlao-api routing | Member draft recovery and production qualification |
+| Running stack | Staging 49.12.212.170; API, worker and web 267e79c; nine migrations; renewal false; private matlao-api routing | At that time, member draft recovery and production qualification |
 | Protected HTTPS | cloudflared 2026.12.0 tunnel; approved tester reached signed-in feed; unauthorized public requests redirected to Access | Direct connector negative-token evidence and Access-expiry recovery |
 | Public origin bypass | Direct Host/SNI requests returned 404 after disabling the Matlao Traefik route | Do not confuse 404 with a JWT-verifier test |
 | AccessLobby | One personal Free owner account; repeat login/local logout/re-entry and API restart passed; same-account Studio and editorial expiry recovery observed | Different-user recovery, provider revocation/all-app logout and self-service signup |

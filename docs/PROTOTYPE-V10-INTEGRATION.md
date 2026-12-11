@@ -19,23 +19,17 @@ integration can now proceed. Reference adoption itself does not implement the
 interface, replace apps/web, refresh preview mode or deploy a release. Identifying
 a prototype as latest also does not approve every illustrated commercial rule.
 
-The current protected staging release is source `267e79c` for API, worker and
-web, qualified by CI 48766856653, with nine applied migrations and online
-renewal off. `93915bb` remains the application rollback. The protected tunnel,
-verified member, real uploads, approved Osu locality, first human-reviewed Hair
-publication and encrypted isolated role/object/key recovery are accepted as
-recorded. Member draft recovery, independent-person privacy, enquiry/report and
-self-service signup checks remain open. Follow the
-[setup record](STAGING-SETUP-RECORD-2026-12-09.md) for exact digests. The guest
-checks below were repeated on the repair; the earlier member publication
-evidence was not.
+For the latest component revisions and observed journeys, use the
+[tracker](handoff/IMPLEMENTATION_STATUS.md) and [setup record](STAGING-SETUP-RECORD-2026-12-09.md).
+The first repair `267e79c` passed CI 48766856653. Later evidence covers
+same-member drafts, Explore and owner portfolio checks. Independent-person
+privacy, enquiry/report and self-service signup checks remain open.
 
 `91adc57` failed CI run
 [48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
 during the web build. `93915bb` passed
 [48603883773](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48603883773)
-and is the rollback pair. The running repair is `267e79c`. Guest feed and post
-checks passed. Member draft recovery and a second person remain open. Do not restart
+and was the earlier rollback pair. Guest feed and post checks passed on the repair. Do not restart
 completed provisioning or treat reference adoption as deployment or complete v10
 acceptance.
 
@@ -84,10 +78,10 @@ This is an actual source restoration, not a new raspberry recolour.
 
 The connected shell restored the shared v7 mark and v10 warm tokens at
 06d3821e7ef9e94c670483bba24d3207f937f6b2. That historical slice used v8-shell.css
-with warm tokens; the new undeployed masthead uses v10-shell.css. Sign in, Profile
+with warm tokens. The later masthead uses v10-shell.css. Sign in, Profile
 and Create retain real routes. CI run 48382404831 passed on descendant 538dedc; Cursor reported
 responsive browser checks. This slice was included in the historical 84c3393
-release and remains in the current bb777a8 editorial web image.
+release and the subsequent bb777a8 editorial web image.
 The media navigation slice is committed at 3dff8641a62d9d7aca40483ed0fcf151449a677d
 with successful exact-commit CI run 48424822399 and operator-reported local browser
 checks. Social presentation is committed at a23c5ae1adccd20d19ab053ac176f56c0e1c5179;
@@ -129,7 +123,7 @@ The connected application uses SessionProvider, AccessLobby sessions and local
 server authorization. The prototype uses a browser account chooser and simulated
 personal/organization contexts. Do not import that authority model.
 
-The current source adds connected routes beyond the recorded staging release.
+Use the latest staging record for the journeys actually exercised.
 The source routes include /, /studio/, /library/, /activity/, /me/, /post/?id=,
 /explore/, /saved/, /community/, /collections/, /collection/?id=, /profile/?id=,
 /domains/ and /shop/. The mode.ts helpers build post, profile and collection
@@ -175,10 +169,10 @@ query parameters and social metadata.
 
 ### 3. Use genuine account and credit metadata
 
-Connected author data currently contains ID and displayName, not approved portrait
-URLs or handles. The prototype creatorInfo() fallback uses fictional Sena imagery;
+Use handle and portrait values only where returned by the relevant connected
+contract. A post author projection can differ from a profile response. The prototype creatorInfo() fallback uses fictional Sena imagery;
 FeedNote constructs an @label from a display name. Neither is suitable for unknown
-real accounts. Keep neutral initials/display names until server-backed metadata exists.
+real accounts. Keep neutral initials and display names where verified metadata is absent.
 
 Optional credit needs a durable validated contract distinct from publishing ownership,
 service-provider identity and permission to use the media. A display credit is not
@@ -224,7 +218,7 @@ publishing, official shop, subscriptions and automated enrichment remain separat
 
 | Order | Connected change | Acceptance |
 | --- | --- | --- |
-| 1, deployed | Restore v7 mark and v10 tokens; adapt shell/styles | Retained in current bb777a8 editorial web; real routes preserved |
+| 1, deployed | Restore v7 mark and v10 tokens; adapt shell/styles | Retained from the earlier bb777a8 editorial web; real routes preserved |
 | 2, deployed | Shared media-array renderer and public narration | Image/audio processing and playback observed; different-user media denial remains open |
 | 3, deployed | Social feed/detail composition and truthful failed-media copy | Existing published Hair post observed; independent-viewer privacy remains open |
 | 4, deployed | Studio submission and human editorial review | One Hair post published with transcript, 381-word article and notification; same-account expiry recovery observed |
@@ -235,15 +229,14 @@ publishing, official shop, subscriptions and automated enrichment remain separat
 
 The Studio footer says “Your post becomes public after our team reviews and
 approves it.” This matches the worker's needs_review transition and the accepted
-publication. Completed uploads, collections and submitted posts persist. Unsent
-Studio and editorial work survived same-account session recovery in the original
-tab; full reload still loses unsent form/File state. Different-account recovery
-has not been accepted. Do not imply draft autosave, persistent resumable upload,
-cross-reload submission idempotency or enabled online renewal.
+publication. Completed uploads, collections and submitted posts persist. Acknowledged account drafts restored on reload in the later Studio checks.
+An unsaved form, a local File or an in-flight upload has no equivalent guarantee.
+Different-account recovery remains open. Do not imply persistent resumable
+upload, cross-reload submission idempotency or enabled online renewal.
 
 One integration owner manages shared contracts/migrations. Preserve completed
 login, library, publication and encrypted recovery evidence. The next social
-release requires the repaired commit's full CI, migration 0008 and runtime grants,
+release requires the candidate's full CI, applicable migrations and runtime grants,
 a compatible API/worker/web pair, focused browser checks and independent-person
 acceptance. Keep source implementation, image deployment and accepted outcomes
 separate; prototype test counts do not establish them.

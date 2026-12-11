@@ -1,5 +1,12 @@
 # Matlao — production foundation
 
+## Continue work
+
+Start with [AGENTS.md](AGENTS.md), then the [master memory](docs/handoff/README.md),
+[implementation status](docs/handoff/IMPLEMENTATION_STATUS.md) and [decisions](docs/handoff/DECISIONS_LOG.md), in that order.
+Read and update the same files on the working branch. The [next-agent handoff](docs/handoff/README.md#mandatory-instructions-for-the-next-ai-agent)
+is ready to paste into a fresh session.
+
 Matlao is a social PWA for sharing visual inspiration, conversation and local
 discovery. Anyone can participate. Hair is the first content domain.
 
@@ -9,7 +16,7 @@ earlier; v10 is retained for bounded connected integration. The owner clarified
 that the previous frontend exclusion was limited to that earlier prompt. **This is an integration candidate, not evidence of a live production
 deployment.** The production gate is documented in [Launch status](docs/LAUNCH-STATUS.md).
 
-## Start here
+## Engineering guides
 
 - [Cursor deployment handoff](docs/CURSOR-HANDOFF.md)
 - [Continue from the current staging state](docs/STAGING-NEXT-STEPS.md)
@@ -74,7 +81,7 @@ real account creation, publication, storage, moderation or payment.
 
 ## Delivery intent
 
-The immediate target is a controlled release by 11 December 2026, subject to
+The original 11 December 2026 target for a controlled release remains subject to
 actual deployment and acceptance evidence. AccessLobby, B2, DNS, real signup,
 backups and a restore drill must pass before opening the corresponding journey.
 Paid plans, official checkout and promotion guarantees are not sold by this

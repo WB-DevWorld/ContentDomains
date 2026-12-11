@@ -1,5 +1,11 @@
 # Launch status — 10 December 2026
 
+> **Historical launch assessment.** Retain the gates below. For current completion,
+> staging pins and next actions, use the [living tracker](handoff/IMPLEMENTATION_STATUS.md)
+> and the [latest dated setup entry](STAGING-SETUP-RECORD-2026-12-09.md).
+> Subsequent draft, Explore and owner profile results supersede older scope and release
+> statements only where observed. Production qualification remains separate.
+
 The current source repair and its validation are recorded in
 [V10-SOCIAL-REPAIR-2026-12-10.md](V10-SOCIAL-REPAIR-2026-12-10.md).
 That local evidence does not change the operator-accepted staging state below.
