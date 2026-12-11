@@ -357,6 +357,33 @@ test('post-referenced enquiries reject pending third-party placements and rechec
   }
 });
 
+test('a block between the viewer and a provider hides that attached service from the viewer only', async () => {
+  const previousLimit = process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+  process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = '30';
+  try {
+    const { post } = await publishedPost();
+    const remote = await offering(provider, 'service');
+    const response = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'Relevant service examples.' });
+    await sql.query("UPDATE post_attachments SET status='active',reviewed_by=$2,reviewed_at=now() WHERE id=$1", [response.attachment.id, creator.identityId]);
+    assert.equal((await engagement.attachments(post.id, viewer.accountId)).items.length, 1);
+    for (const [blocker, blocked] of [[viewer.accountId, provider.accountId], [provider.accountId, viewer.accountId]]) {
+      await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [blocker, blocked]);
+      assert.equal((await engagement.attachments(post.id, viewer.accountId)).items.length, 0);
+      assert.equal((await engagement.attachments(post.id, outsider.accountId)).items.length, 1);
+      assert.equal((await engagement.attachments(post.id)).items.length, 1);
+      assert.equal((await engagement.attachments(post.id, provider.accountId)).items.length, 1);
+      await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [blocker, blocked]);
+    }
+    await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [viewer.accountId, creator.accountId]);
+    await assert.rejects(engagement.attachments(post.id, viewer.accountId), /Post not found/);
+    await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [viewer.accountId, creator.accountId]);
+    await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.id]);
+  } finally {
+    if (previousLimit === undefined) delete process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+    else process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = previousLimit;
+  }
+});
+
 test('a remote area does not bypass overlapping coverage and unreviewed services remain off the post', async () => {
   const previousLimit = process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
   process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = '30';

@@ -212,7 +212,7 @@ export class ContentController {
   }
 
   @Get('posts/:id/attachments')
-  attachments(@Param('id') id: string) { return this.engagement.attachments(id); }
+  async attachments(@Req() request: Request, @Param('id') id: string) { return this.engagement.attachments(id, await this.optionalAccount(request)); }
 
   @Post('posts/:id/attachment')
   async attach(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {

@@ -330,9 +330,14 @@ export class ContentEngagementService {
     return { removed: true };
   }
 
-  async attachments(idValue: unknown) {
+  async attachments(idValue: unknown, viewerAccountId?: string) {
     const postId = uuidInput(idValue, 'Post');
-    await this.content.requireAccessiblePost(postId, undefined, true);
+    const post = await this.content.requireAccessiblePost(postId, undefined, true);
+    // A block in either direction hides the post's attachments and every provider the
+    // viewer blocked or was blocked by, matching posts and comments (M-014).
+    if (viewerAccountId && viewerAccountId !== post.account_id && await this.content.isBlocked(this.db, viewerAccountId, post.account_id)) {
+      throw new NotFoundException('Post not found.');
+    }
     const result = await this.db.query<{ id: string; offering_id: string; provider_account_id: string; kind: string; provider_plan: string; place_id: string }>(
       `SELECT pa.id,pa.offering_id,pa.provider_account_id,pa.kind,a.plan AS provider_plan,p.place_id
        FROM post_attachments pa JOIN posts p ON p.id=pa.post_id JOIN accounts creator ON creator.id=p.account_id
@@ -344,7 +349,10 @@ export class ContentEngagementService {
          AND NOT EXISTS(SELECT 1 FROM account_blocks b WHERE
            (b.blocker_account_id=p.account_id AND b.blocked_account_id=pa.provider_account_id)
            OR (b.blocker_account_id=pa.provider_account_id AND b.blocked_account_id=p.account_id))))
-       ORDER BY CASE WHEN pa.kind='own' THEN 0 ELSE 1 END,pa.created_at,pa.id LIMIT 100`, [postId],
+       AND ($2::uuid IS NULL OR pa.provider_account_id=$2 OR NOT EXISTS(SELECT 1 FROM account_blocks vb WHERE
+           (vb.blocker_account_id=$2 AND vb.blocked_account_id=pa.provider_account_id)
+           OR (vb.blocker_account_id=pa.provider_account_id AND vb.blocked_account_id=$2)))
+       ORDER BY CASE WHEN pa.kind='own' THEN 0 ELSE 1 END,pa.created_at,pa.id LIMIT 100`, [postId, viewerAccountId ?? null],
     );
     const items = [];
     for (const row of result.rows) {

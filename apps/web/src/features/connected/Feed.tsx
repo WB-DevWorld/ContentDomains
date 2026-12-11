@@ -104,16 +104,19 @@ function FeedConversation({ post }: { post: Post }) {
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const comment = post.latestComment;
+  // The reply target is fixed when the dialog opens, so a feed refresh while typing
+  // cannot silently move the reply to a different comment.
+  const [target, setTarget] = useState<Post["latestComment"] | null>(null);
   useEffect(() => {
     request.current = null;
-    setBody(""); setIssue(""); setBusy(false);
+    setBody(""); setIssue(""); setBusy(false); setTarget(null);
     dialog.current?.close();
     return () => { active.current?.abort(); active.current = null; };
   }, [scope, post.id]);
   async function send(event: FormEvent) {
     event.preventDefault();
     if (!session) { signInHere(); return; }
-    const value = { message: body.trim(), ...(comment ? { parentId: comment.id } : {}) };
+    const value = { message: body.trim(), ...(target ? { parentId: target.id } : {}) };
     if (!value.message || busy || active.current) return;
     const payload = JSON.stringify(value);
     if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
@@ -136,17 +139,18 @@ function FeedConversation({ post }: { post: Post }) {
   }
   return <div className="ma-preview">
     {comment && <div className="ma-preview-note"><b className="ac-monogram" aria-hidden="true">{initials(comment.displayName).slice(0, 1)}</b><p><strong>{comment.displayName}</strong> {comment.body}</p></div>}
-    <button className="ma-preview-link" type="button" aria-haspopup="dialog" onClick={() => { if (!session) { signInHere(); return; } dialog.current?.showModal(); }}>
+    <button className="ma-preview-link" type="button" aria-haspopup="dialog" onClick={() => { if (!session) { signInHere(); return; } if (!dialog.current?.open) { setTarget(comment ?? null); setIssue(""); } dialog.current?.showModal(); }}>
       {comment ? "Reply…" : "Add a comment…"}
       <span className="ma-social-sr">{comment ? " to " + comment.displayName : ""} on {post.caption || "this post"}</span>
     </button>
     <dialog ref={dialog} className="ma-dialog" aria-labelledby={"join-" + post.id} onClick={event => { if (event.target === dialog.current) dialog.current?.close(); }} onCancel={event => { if (busy) event.preventDefault(); }}>
       <form className="dialog-pad" onSubmit={event => void send(event)}>
         <button type="button" className="close-dialog" aria-label="Close comment" onClick={() => dialog.current?.close()}><Icon name="x" /></button>
-        <h2 id={"join-" + post.id}>Join the conversation</h2>
+        <h2 id={"join-" + post.id}>{target ? "Reply to " + target.displayName : "Join the conversation"}</h2>
+        {target && <blockquote className="ma-reply-target" aria-label={"Replying to " + target.displayName}><strong>{target.displayName}</strong> {target.body.length > 160 ? target.body.slice(0, 157) + "…" : target.body}</blockquote>}
         <label>Comment<textarea value={body} onChange={event => setBody(event.target.value)} rows={4} maxLength={2000} required disabled={busy} /></label>
         {issue && <p role="alert">{issue}</p>}
-        <button className="solid-control" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : comment ? "Reply" : "Post comment"}</button>
+        <button className="solid-control" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : target ? "Reply" : "Post comment"}</button>
       </form>
     </dialog>
   </div>;

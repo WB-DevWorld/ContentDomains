@@ -1017,7 +1017,7 @@ export class ContentService {
     return { followers: Number(counts.rows[0]?.followers ?? 0), following: Number(counts.rows[0]?.following ?? 0) };
   }
 
-  private async isBlocked(client: SqlClient, first: string, second: string) {
+  async isBlocked(client: SqlClient, first: string, second: string) {
     const blocked = await client.query(
       `SELECT 1 FROM account_blocks WHERE (blocker_account_id=$1 AND blocked_account_id=$2)
        OR (blocker_account_id=$2 AND blocked_account_id=$1) LIMIT 1`, [first, second],
