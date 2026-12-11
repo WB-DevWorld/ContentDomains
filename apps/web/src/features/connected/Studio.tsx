@@ -19,6 +19,18 @@ const countries = countryCodes.map(code => ({ code, name: regionNames.of(code) |
 const emptyDraftFields = { caption: "", privateContext: "", mediaIds: [] as string[], narrationId: "", narrationVisibility: "public" as const, collectionId: "", placeId: "" };
 const emptyDraftMark = JSON.stringify(emptyDraftFields);
 
+function draftContentMark(draft: { caption?: string; privateContext?: string; mediaIds?: string[]; narrationId?: string | null; narrationVisibility?: string; collectionId?: string | null; place?: { id: string } | null } | null) {
+  return JSON.stringify({
+    caption: draft?.caption ?? "",
+    privateContext: draft?.privateContext ?? "",
+    mediaIds: draft?.mediaIds ?? [],
+    narrationId: draft?.narrationId ?? "",
+    narrationVisibility: draft?.narrationVisibility === "private" ? "private" : "public",
+    collectionId: draft?.collectionId ?? "",
+    placeId: draft?.place?.id ?? "",
+  });
+}
+
 type ServerDraft = {
   generation: string;
   version: number;
@@ -100,7 +112,7 @@ function StudioContent() {
     generationRef.current = draft?.generation ?? null;
     versionRef.current = draft?.version ?? 0;
     setDraftVersion(versionRef.current);
-    baseline.current = JSON.stringify(next);
+    baseline.current = draftContentMark(draft);
   }
   useEffect(() => {
     let cancel = false;
@@ -113,7 +125,7 @@ function StudioContent() {
     setDraftProblem("");
     void api<{ draft: ServerDraft | null }>("/api/studio/draft", { signal: controller.signal }).then(result => {
       if (cancel || controller.signal.aborted || epoch !== sessionWorkEpoch()) return;
-      const choice = draftLoadChoice(markRef.current, emptyDraftMark, Boolean(result.draft));
+      const choice = draftLoadChoice(markRef.current, emptyDraftMark, Boolean(result.draft), result.draft ? draftContentMark(result.draft) : emptyDraftMark);
       if (choice === "review-conflict") {
         setConflictDraft(result.draft);
         loaded.current = true;

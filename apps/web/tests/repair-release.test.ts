@@ -72,12 +72,16 @@ test("data saver and style controls do not claim a capability that is absent", (
 
 test("a draft load keeps newer typing and acknowledges only the saved revision", () => {
   const empty = JSON.stringify({ caption: "" });
+  const saved = JSON.stringify({ caption: "typed" });
   assert.equal(draftLoadChoice(empty, empty, true), "apply-server");
-  assert.equal(draftLoadChoice(JSON.stringify({ caption: "typed" }), empty, true), "review-conflict");
-  assert.equal(draftLoadChoice(JSON.stringify({ caption: "typed" }), empty, false), "keep-local");
+  assert.equal(draftLoadChoice(saved, empty, true), "review-conflict");
+  assert.equal(draftLoadChoice(saved, empty, true, saved), "apply-server");
+  assert.equal(draftLoadChoice(saved, empty, true, JSON.stringify({ caption: "other tab" })), "review-conflict");
+  assert.equal(draftLoadChoice(saved, empty, false), "keep-local");
   assert.equal(draftSaveAcknowledged("a", "a"), true);
   assert.equal(draftSaveAcknowledged("a", "b"), false);
   const studio = read("../src/features/connected/Studio.tsx");
+  assert.match(studio, /draftContentMark\(result\.draft\)/);
   assert.match(studio, /expectedGeneration/);
   assert.match(studio, /Try opening again/);
   assert.match(studio, /setVisibility\(next\.narrationVisibility\)/);
