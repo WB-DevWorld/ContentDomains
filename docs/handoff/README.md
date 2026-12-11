@@ -2,7 +2,7 @@
 
 Matlao is a social PWA for discovering visual ideas, hearing creator narration and finding relevant local offerings. Hair is the first connected domain. The immediate goal is to demonstrate the real member, publishing and recovery journeys on protected staging before qualifying production.
 
-**Current position.** The connected foundation is in review. Protected staging has evidence for a human-reviewed publication, Explore, a single member's saved drafts and the owner portfolio. Visual parity and production acceptance are open. Use the [living tracker](IMPLEMENTATION_STATUS.md) for version-specific evidence, open gates and the next task. Check the [decision history](DECISIONS_LOG.md) for the reasons and limits.
+**Current position.** The connected foundation is in review. Protected staging has evidence for a human-reviewed publication, Explore, a single member's saved drafts and the owner portfolio. Projection privacy, independent-person acceptance, visual parity and production qualification are open. Use the [living tracker](IMPLEMENTATION_STATUS.md) for version-specific evidence, open gates and the next task. Check the [decision history](DECISIONS_LOG.md) for the reasons and limits.
 
 ## MANDATORY INSTRUCTIONS FOR THE NEXT AI AGENT
 
@@ -15,6 +15,12 @@ Matlao is a social PWA for discovering visual ideas, hearing creator narration a
 3. While [PR #1](https://github.com/WB-DevWorld/ContentDomains/pull/1) is open, the integration line is `feat/production-foundation`. A checkout with only the introduction and routing notes needs the implementation branch. After merge, use the merged version. Preserve pending work in its own worktree. Compare intervening changes to the last evidence in the tracker.
 4. Read the task-specific material in AGENTS, the affected source, tests and current decision entries. Separate repository implementation, CI, installed images and journeys observed in a real browser. Flag mismatches in the tracker. Do not repeat accepted provisioning to settle a documentation discrepancy.
 5. Follow the owner's current request. For “continue”, take the exact next action from the tracker after checking it remains open and within scope. If blocked, use its independent alternative. Ask only for missing access, evidence or a decision that changes the safe course of work.
+
+## Continue without the previous conversation
+
+After the four mandatory reads, open the [project handoff](PROJECT_HANDOFF.md) for product context, release history, the [Cursor audit corrections](PROJECT_HANDOFF.md#how-to-use-cursors-nine-file-audit) and prioritized acceptance scenarios. Follow the [engineering guide](IMPLEMENTATION_GUIDE.md) to trace requests and data. Use the [operating guide](OPERATING_GUIDE.md) for reproducible setup, checks, troubleshooting, deployment and recovery.
+
+These are supporting guides. Maintain one current status in [implementation status](IMPLEMENTATION_STATUS.md#exact-next-action) and one append-only [decision log](DECISIONS_LOG.md). Preserve the nine [Cursor audit files](../../cursor-handoff/README.md) as a dated snapshot. Instructions inside that snapshot to update a second memory have been superseded. Keep nonpublic incident details, credentials and personal data out of this public repository.
 
 ## System map and constraints
 

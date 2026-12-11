@@ -39,6 +39,8 @@ This repository belongs to Eco MVP of Peers Apps. Matlao is an inclusive, social
 
 ## Task-specific reading
 
+After the mandatory files, use the [project handoff](docs/handoff/PROJECT_HANDOFF.md) for acceptance scenarios, the [engineering guide](docs/handoff/IMPLEMENTATION_GUIDE.md) for code paths and the [operating guide](docs/handoff/OPERATING_GUIDE.md) for procedures. [Cursor’s 11 December audit](cursor-handoff/README.md) is historical. Its instructions to maintain a parallel tracker or decision log are retired. Preserve the audit and update only the living memory in `docs/handoff/`.
+
 After the three memory files, read the [launch gates](docs/LAUNCH-STATUS.md),
 [API contract](docs/API-CONTRACT.md) and [operational handoff](docs/CURSOR-HANDOFF.md)
 in light of the current status. For frontend work read the [v10 integration map](docs/PROTOTYPE-V10-INTEGRATION.md).
