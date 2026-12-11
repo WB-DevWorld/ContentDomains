@@ -1,3 +1,4 @@
+import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/enrichment.js';
 import { ConflictException, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
@@ -29,7 +30,7 @@ interface PostRow {
   id: string; account_id: string; collection_id: string; domain_id: string; place_id: string;
   caption: string; private_context: string; narration_asset_id: string;
   narration_visibility: 'public' | 'private'; narration_transcript: string | null;
-  article: string | null; article_origin?: 'human_reviewed' | 'ai_assisted' | null; status: string; processing_message: string | null;
+  article: string | null; article_origin?: 'human_reviewed' | 'ai_assisted' | null; article_edited_at?: Date | string | null; status: string; version: number; processing_message: string | null;
   created_at: Date | string; published_at: Date | string | null; updated_at: Date | string;
   display_name: string; collection_name: string; place_name: string;
   parent_name: string | null; region_name: string | null; country_code: string;
@@ -234,6 +235,28 @@ export class ContentService {
     });
   }
 
+  // The creator reviews and edits the published article (M-018). Plain text, at least
+  // 300 words, the same rule staff review follows. Only the owning account may edit.
+  async editArticle(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = uuidInput(idValue, 'Post');
+    const body = objectInput(value);
+    const article = cleanArticle(body.article);
+    if (!article) throw new ContentValidationError('Write the article as plain text, without HTML, in up to 50,000 characters.');
+    if (wordCount(article) < MINIMUM_ARTICLE_WORDS) throw new ContentValidationError('The article needs at least 300 words. Add detail from your narration rather than filler.');
+    if (typeof body.version !== 'number' || !Number.isSafeInteger(body.version)) throw new ContentValidationError('Reload the post before editing its article.');
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ version: number; status: string }>(
+        'SELECT version,status FROM posts WHERE id=$1 AND account_id=$2 FOR UPDATE', [id, account.accountId],
+      );
+      const row = found.rows[0];
+      if (!row || row.status === 'deleted') throw new NotFoundException('Post not found.');
+      if (row.status !== 'published') throw new ContentValidationError('You can edit the article once your post is live.');
+      if (row.version !== body.version) throw new ConflictException('This post changed in another tab. Reload it before editing the article.');
+      await client.query('UPDATE posts SET article=$2,article_edited_at=now(),version=version+1,updated_at=now() WHERE id=$1', [id, article]);
+      return { post: await this.readPost(client, id, account.accountId) };
+    });
+  }
+
   async getPost(id: unknown, viewerAccountId?: string) {
     return { post: await this.readPost(this.db, uuidInput(id, 'Post'), viewerAccountId) };
   }
@@ -338,8 +361,9 @@ export class ContentService {
         ...(narration ? { narration: { ...this.assetDto(narration, post.id), transcript: post.narration_transcript ?? undefined } } : {}),
         ...(post.article ? { article: post.article } : {}),
         ...(post.article_origin ? { articleOrigin: post.article_origin } : {}),
+        ...(post.article_edited_at ? { articleEditedAt: dateString(post.article_edited_at) } : {}),
         ...(ownOfferKind.has(post.id) ? { ownOfferingKind: ownOfferKind.get(post.id) } : {}),
-        ...(owner ? { privateContext: post.private_context, processingMessage: post.processing_message ?? undefined } : {}),
+        ...(owner ? { privateContext: post.private_context, processingMessage: post.processing_message ?? undefined, version: post.version } : {}),
       };
     });
   }

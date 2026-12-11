@@ -12,6 +12,9 @@ import {DeleteObjectCommand,GetObjectCommand,PutObjectCommand} from '@aws-sdk/cl
 import {DatabaseModule,DatabaseService,type SqlClient} from './database.js';
 import {storageClient,storageConfigured,type Asset} from './media.js';
 import {checkStoredLength,inspectProbe} from './media-policy.js';
+import {enrich,EnrichmentConfigurationError,loadEnrichment,type Enrichment,type EnrichmentResult} from './enrichment/enrichment.js';
+import './enrichment/providers.js';
+import {articleCost,storedArticleSettings,type ArticleSettings} from './enrichment/settings.js';
 
 const exec=promisify(execFile);
 @Module({imports:[DatabaseModule]})class WorkerModule{}
@@ -81,7 +84,14 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   }
  } finally{await rm(dir,{recursive:true,force:true});}
 }
-export async function publishPost(db:WorkerDatabase,job:Job) {
+type PublishOptions={enrichment?:Enrichment|null;readNarration?:(asset:Asset)=>Promise<Uint8Array>};
+async function readRendition(asset:Asset):Promise<Uint8Array> {
+ if(!asset.derivative_key)throw new Error('The narration rendition is missing.');
+ const result=await storageClient().send(new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:asset.derivative_key}),{abortSignal:AbortSignal.timeout(45000)});
+ const bytes=await result.Body?.transformToByteArray();if(!bytes)throw new Error('The narration rendition is unavailable.');
+ return bytes;
+}
+export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptions={}) {
  const postId=job.payload.postId;
  const r=await db.query<any>('SELECT p.*,a.plan FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=$1',[postId]);
  const post=r.rows[0];if(!post||!['processing','draft'].includes(post.status))return;
@@ -95,11 +105,62 @@ export async function publishPost(db:WorkerDatabase,job:Job) {
  const narration=assets.rows.find(a=>a.id===post.narration_asset_id);
  if(!narration||Number(narration.duration_seconds)<(post.plan==='Ultra'?30:60))throw new PermanentProcessingFailure('Narration does not meet this plan’s minimum duration.');
  if(post.narration_visibility==='private'&&!['Pro','Max','Ultra'].includes(post.plan))throw new PermanentProcessingFailure('Private narration requires Pro or above. The recording remains private.');
- // Source files are durably stored and validated. No transcript or article is fabricated.
- // The staff review path must supply grounded transcript/article evidence before publication.
- await withJobLease(db,job,client=>client.query("UPDATE posts SET status='needs_review',processing_message=$2,updated_at=now() WHERE id=$1 AND version=$3 AND status IN('processing','draft')",[
-  postId,'Your media is saved and validated. Your post is waiting for transcription and article review before publication.',post.version
- ]));
+ // M-019: a Matlao admin chooses the writer (ChatGPT or Claude) and confirms prices.
+ const stored=await db.query<{value:unknown}>("SELECT value FROM platform_settings WHERE key='articles'");
+ const settings:ArticleSettings=storedArticleSettings(stored.rows[0]?.value);
+ let enrichment:Enrichment|null;
+ try{enrichment=options.enrichment!==undefined?options.enrichment:loadEnrichment(process.env,stored.rows.length?{writer:settings.writer,model:settings.models[settings.writer]}:undefined);}
+ catch(error){if(error instanceof EnrichmentConfigurationError)throw new NeedsConfiguration(error.message);throw error;}
+ if(!enrichment){
+  // Automatic articles are off. No transcript or article is fabricated; staff review
+  // supplies grounded transcript/article evidence before publication.
+  await withJobLease(db,job,client=>client.query("UPDATE posts SET status='needs_review',processing_message=$2,updated_at=now() WHERE id=$1 AND version=$3 AND status IN('processing','draft')",[
+   postId,'Your media is saved and validated. Your post is waiting for transcription and article review before publication.',post.version
+  ]));
+  return;
+ }
+ // M-018: transcribe, write from the creator's own material, and publish automatically.
+ let result:EnrichmentResult;
+ try{
+  const audio=await (options.readNarration??readRendition)(narration);
+  const context=await db.query<{collection_name:string;place_name:string;parent_name:string|null}>(
+   'SELECT c.name AS collection_name,pl.name AS place_name,pl.parent_name FROM posts p JOIN collections c ON c.id=p.collection_id JOIN places pl ON pl.id=p.place_id WHERE p.id=$1',[postId]);
+  const row=context.rows[0];
+  result=await enrich(enrichment,audio,narration.rendered_content_type||narration.content_type,{
+   caption:post.caption??'',privateContext:post.private_context??'',collectionName:row?.collection_name??'',
+   placeName:[row?.place_name,row?.parent_name].filter(Boolean).join(', '),domain:post.domain_id??'hair',
+  });
+ }catch(error){
+  // A provider outage retries; after the last attempt a person reviews instead of the post failing.
+  if(job.attempts<3)throw error;
+  result={kind:'review',transcript:null,message:'Automatic article writing was unavailable. A Matlao reviewer will check your post.',usage:{inputTokens:0,outputTokens:0}};
+ }
+ await withJobLease(db,job,async client=>{
+  const current=await client.query<{status:string;version:number}>('SELECT status,version FROM posts WHERE id=$1 FOR UPDATE',[postId]);
+  const live=current.rows[0];
+  if(!live||!['processing','draft'].includes(live.status)||live.version!==post.version)return;
+  // The cost ledger shown in admin settings. Estimates only; the provider bill is authoritative.
+  const labels=enrichment.labels;
+  if(labels){
+   const usage={audioSeconds:Number(narration.duration_seconds)||0,...result.usage};
+   await client.query(`INSERT INTO article_runs(post_id,outcome,transcribe_provider,transcribe_model,writer_provider,writer_model,audio_seconds,input_tokens,output_tokens,estimated_cost_usd)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[postId,result.kind==='publish'?'published':'review',labels.transcribeProvider,labels.transcribeModel,labels.writerProvider,labels.writerModel,
+    usage.audioSeconds,usage.inputTokens,usage.outputTokens,articleCost(settings,labels.writerModel,usage)]);
+  }
+  const shared=await client.query("SELECT 1 FROM posts WHERE narration_asset_id=$1 AND id<>$2 AND status<>'failed' LIMIT 1",[post.narration_asset_id,postId]);
+  if(result.kind==='review'||shared.rows.length){
+   const message=result.kind==='review'?result.message:'This narration already belongs to another post. A Matlao reviewer will check it.';
+   await client.query("UPDATE posts SET status='needs_review',narration_transcript=coalesce($3,narration_transcript),processing_message=$2,updated_at=now() WHERE id=$1",[postId,message,result.transcript]);
+   return;
+  }
+  const version=post.version+1;
+  await client.query(`UPDATE posts SET narration_transcript=$2,article=$3,status='published',article_origin='ai_assisted',processing_message=NULL,
+   version=$4,published_at=now(),updated_at=now() WHERE id=$1`,[postId,result.transcript,result.article,version]);
+  for(const visual of assets.rows.filter(a=>a.kind==='video'))
+   await client.query("INSERT INTO usage_events(id,account_id,event_key,kind,quantity) VALUES($1,$2,$3,'video_publication',1) ON CONFLICT(event_key) DO NOTHING",[randomUUID(),post.account_id,`post:${postId}:video:${visual.id}`]);
+  await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'post_published',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
+   [randomUUID(),post.account_id,`post:${postId}:published:${version}`,'Your post is live','Your post and its AI-assisted article are live. Open the post to review the article and edit it if you wish.',postId]);
+ });
 }
 
 export async function failJob(db:WorkerDatabase,job:Job,error:unknown):Promise<void> {
@@ -120,10 +181,22 @@ export async function failJob(db:WorkerDatabase,job:Job,error:unknown):Promise<v
  }catch(failure){if(!(failure instanceof LostJobLease))throw failure;}
 }
 
+/**
+ * Tells admin settings which article services this worker can reach. Only yes/no
+ * flags are stored; keys never leave the worker's environment (M-019).
+ */
+export async function reportArticleServices(db:WorkerDatabase,env:NodeJS.ProcessEnv=process.env) {
+ const status={autoArticles:env.MATLAO_AUTO_ARTICLES==='true',transcription:Boolean(env.OPENAI_API_KEY?.trim()),
+  writers:{openai:Boolean(env.OPENAI_API_KEY?.trim()),anthropic:Boolean(env.ANTHROPIC_API_KEY?.trim())},reportedAt:new Date().toISOString()};
+ await db.query(`INSERT INTO platform_settings(key,value) VALUES('article_worker',$1::jsonb)
+  ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=platform_settings.version+1,updated_at=now()`,[JSON.stringify(status)]);
+}
+
 async function runWorker() {
  const app=await NestFactory.createApplicationContext(WorkerModule,{logger:['error','warn']});
  const db=app.get(DatabaseService);
  let stopping=false,nextSweep=0;
+ await reportArticleServices(db).catch(()=>process.stderr.write('Article service status could not be recorded.\n'));
  const stop=()=>{stopping=true;};
  process.on('SIGTERM',stop);process.on('SIGINT',stop);
  const requestedPoll=Number(process.env.WORKER_POLL_MS||2000);

@@ -7,7 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { S3Client } from '@aws-sdk/client-s3';
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { MediaService } from '../dist/media.js';
-import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, withJobLease } from '../dist/worker.js';
+import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, reportArticleServices, withJobLease } from '../dist/worker.js';
 
 test('media custody, private source authorization, retained quotas and worker fencing', async t => {
   const db = new PGlite();
@@ -462,6 +462,65 @@ test('media custody, private source authorization, retained quotas and worker fe
     assert.equal(saved.article, null);
     assert.equal(saved.narration_transcript, null);
     assert.equal(saved.narration_visibility, 'private');
+  });
+
+  await t.test('automatic articles publish a grounded post, and send anything thin or failing to staff review', async () => {
+    const words = (count: number) => Array.from({ length: count }, (_, index) => 'word' + index).join(' ');
+    const fake = (article: string, grounded = true, failure?: Error) => ({
+      transcribe: async () => { if (failure) throw failure; return 'A spoken explanation of the knotless braids.'; },
+      write: async (source: any) => { assert.equal(source.privateContext, ''); assert.match(source.transcript, /knotless/); return { article, grounded }; },
+    });
+    const readNarration = async () => new Uint8Array([1, 2, 3]);
+    const owner = await account();
+
+    const live = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)], 'processing', 'public');
+    await publishPost(database as any, await job('publish-post', { postId: live.id }), { enrichment: fake(words(320)), readNarration });
+    const published: any = (await db.query('SELECT status,article_origin,narration_transcript,article FROM posts WHERE id=$1', [live.id])).rows[0];
+    assert.equal(published.status, 'published');
+    assert.equal(published.article_origin, 'ai_assisted');
+    assert.match(published.narration_transcript, /knotless/);
+    const notice: any = (await db.query("SELECT title,body FROM notifications WHERE post_id=$1 AND kind='post_published'", [live.id])).rows[0];
+    assert.match(notice.body, /review the article/);
+
+    for (const enrichment of [fake(words(120)), fake(words(400), false), fake('<p>' + words(400) + '</p>')]) {
+      const thin = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)]);
+      await publishPost(database as any, await job('publish-post', { postId: thin.id }), { enrichment, readNarration });
+      const held: any = (await db.query('SELECT status,article,narration_transcript FROM posts WHERE id=$1', [thin.id])).rows[0];
+      assert.equal(held.status, 'needs_review');
+      assert.equal(held.article, null);
+      assert.match(held.narration_transcript, /knotless/);
+    }
+
+    const outage = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)]);
+    const broken = fake(words(400), true, new Error('provider down'));
+    await assert.rejects(publishPost(database as any, await job('publish-post', { postId: outage.id }, 1), { enrichment: broken, readNarration }), /provider down/);
+    assert.equal((await db.query('SELECT status FROM posts WHERE id=$1', [outage.id])).rows[0].status, 'processing');
+    await publishPost(database as any, await job('publish-post', { postId: outage.id }, 3), { enrichment: broken, readNarration });
+    assert.equal((await db.query('SELECT status FROM posts WHERE id=$1', [outage.id])).rows[0].status, 'needs_review');
+
+    // The cost ledger records which services ran and an estimate at the admin's prices.
+    const costed = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)]);
+    const labelled = { ...fake(words(330)), labels: { transcribeProvider: 'openai', transcribeModel: 'gpt-transcribe', writerProvider: 'anthropic', writerModel: 'claude-opus-5-5' } };
+    labelled.write = async () => ({ article: words(330), grounded: true, usage: { inputTokens: 1000000, outputTokens: 0 } }) as any;
+    await publishPost(database as any, await job('publish-post', { postId: costed.id }), { enrichment: labelled, readNarration });
+    const run: any = (await db.query('SELECT outcome,writer_provider,writer_model,input_tokens,estimated_cost_usd FROM article_runs WHERE post_id=$1', [costed.id])).rows[0];
+    assert.equal(run.outcome, 'published');
+    assert.equal(run.writer_model, 'claude-opus-5-5');
+    assert.ok(Number(run.estimated_cost_usd) >= 4 && Number(run.estimated_cost_usd) < 4.1);
+
+    await reportArticleServices(database as any, { MATLAO_AUTO_ARTICLES: 'true', OPENAI_API_KEY: 'secret-test-key' });
+    const status: any = (await db.query("SELECT value FROM platform_settings WHERE key='article_worker'")).rows[0].value;
+    assert.deepEqual(status.writers, { openai: true, anthropic: false });
+    assert.ok(!JSON.stringify(status).includes('secret-test-key'));
+
+    const previous = process.env.MATLAO_AUTO_ARTICLES;
+    process.env.MATLAO_AUTO_ARTICLES = 'yes';
+    try {
+      const misconfigured = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)]);
+      await assert.rejects(publishPost(database as any, await job('publish-post', { postId: misconfigured.id })), /must be true or false/);
+    } finally {
+      if (previous === undefined) delete process.env.MATLAO_AUTO_ARTICLES; else process.env.MATLAO_AUTO_ARTICLES = previous;
+    }
   });
 
   await t.test('an expired or replaced worker cannot fail assets or replace a moderator decision', async () => {

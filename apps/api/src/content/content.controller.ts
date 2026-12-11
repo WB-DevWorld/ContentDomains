@@ -126,6 +126,11 @@ export class ContentController {
     return this.content.deletePost(await this.auth.assertMutation(request), id);
   }
 
+  @Patch('posts/:id/article')
+  async editArticle(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.content.editArticle(await this.auth.assertMutation(request), id, body);
+  }
+
   @Get('posts/:id')
   async post(@Req() request: Request, @Param('id') id: string) {
     return this.content.getPost(id, await this.optionalAccount(request));

@@ -36,7 +36,7 @@ const reviewBody = (extra: Record<string, unknown> = {}) => ({
 });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0014_article_settings.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const account of [author, reader, moderator, administrator]) {
@@ -224,4 +224,23 @@ test('revoked staff grants immediately deny further source reads', async () => {
   await sql.query('DELETE FROM staff_roles WHERE identity_id=$1', [moderator.identityId]);
   await assert.rejects(admin.reviewQueue(moderator), /operator-assigned/);
   await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [moderator.identityId]);
+});
+
+test('only an admin chooses the article writer, with prices and a stale-tab guard', async () => {
+  await assert.rejects(admin.articleSettings(moderator), /admin role is required/);
+  await assert.rejects(admin.articleSettings(author), /admin role is required/);
+  const first: any = await admin.articleSettings(administrator);
+  assert.equal(first.version, 0);
+  assert.equal(first.saved, false);
+  assert.equal(first.settings.writer, 'openai');
+  assert.ok(first.options.find((option: any) => option.provider === 'anthropic').models.some((model: any) => model.model === 'claude-opus-5-5'));
+  await assert.rejects(admin.updateArticleSettings(moderator, { version: 0, settings: { writer: 'anthropic' } }), /admin role is required/);
+  await assert.rejects(admin.updateArticleSettings(administrator, { version: 0, settings: { writer: 'gemini' } }), /ChatGPT or Claude/);
+  const saved: any = await admin.updateArticleSettings(administrator, { version: 0, settings: { writer: 'anthropic', models: { anthropic: 'claude-sonnet-5-5' } } });
+  assert.equal(saved.version, 1);
+  assert.equal(saved.settings.writer, 'anthropic');
+  assert.equal(saved.settings.models.anthropic, 'claude-sonnet-5-5');
+  await assert.rejects(admin.updateArticleSettings(administrator, { version: 0, settings: { writer: 'openai' } }), /another tab/);
+  const audit = await sql.query("SELECT action FROM audit_events WHERE action='article_settings.update'");
+  assert.equal(audit.rows.length, 1);
 });

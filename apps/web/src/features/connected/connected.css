@@ -253,3 +253,16 @@ button.mn-continue { display: inline-flex; align-items: center; gap: 8px; min-he
 .ms-hero h1 { font-family: var(--display); font-weight: 600; letter-spacing: -.035em; font-size: clamp(3rem, 8vw, 5.2rem); line-height: .99; margin: .12em 0; }
 .ms-hero > div > small { letter-spacing: .15em; font-weight: 750; color: var(--plum); }
 .ms-empty { margin-top: 2rem; color: var(--muted); }
+/* Admin article settings (M-019) and creator article editing. */
+.ct-settings-provider { display: grid; gap: 10px; padding: 16px 18px; margin-top: 14px; border: 1px solid var(--line); border-radius: 11px; }
+.ct-settings-provider.selected { border-color: var(--plum); }
+.ct-settings-provider .ct-check { margin: 0; }
+.ct-settings-provider select, .ct-settings-prices input { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: white; }
+.ct-settings-provider label:not(.ct-check) { display: grid; gap: 6px; font-size: .84rem; }
+.ct-settings-prices { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: .84rem; }
+.ct-settings-prices th, .ct-settings-prices td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.ct-settings-prices input { width: 7em; }
+.ct-settings-prices small { display: block; color: var(--muted, #6d6761); font-weight: 400; }
+.ct-settings-prices tr.selected th { color: var(--plum); }
+.ct-article-label { display: inline-block; margin: 0 0 12px; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #6d6761); }
+.ct-article-editor textarea { width: 100%; min-height: 22rem; font: inherit; line-height: 1.7; padding: 14px; border: 1px solid var(--line); border-radius: 10px; }

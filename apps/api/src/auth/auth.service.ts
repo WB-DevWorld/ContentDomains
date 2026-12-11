@@ -391,8 +391,8 @@ export class AuthService {
 
   async me(req: AuthRequest) {
     const { session, token, config } = await this.authenticate(req, false);
-    const editorial = await this.db.query<{ allowed: boolean }>(
-      "SELECT EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role IN('admin','moderator')) AS allowed",
+    const editorial = await this.db.query<{ allowed: boolean; admin: boolean }>(
+      "SELECT EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role IN('admin','moderator')) AS allowed,EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin') AS admin",
       [session.identity_id],
     );
     return {
@@ -404,6 +404,7 @@ export class AuthService {
         publishing: ['owner', 'editor'].includes(session.role),
         media: ['B2_ENDPOINT', 'B2_REGION', 'B2_BUCKET', 'B2_ACCESS_KEY_ID', 'B2_SECRET_ACCESS_KEY'].every(key => Boolean(process.env[key])),
         editorialReview: editorial.rows[0]?.allowed === true,
+        platformSettings: editorial.rows[0]?.admin === true,
         enquiries: true, commerce: false, promotions: false, organizationManagement: false,
       },
     };

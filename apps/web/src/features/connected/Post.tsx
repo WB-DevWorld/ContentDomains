@@ -64,7 +64,7 @@ export default function ConnectedPost() {
         {owner ? <DeletePost postId={post.id} /> : <ReportPost postId={post.id} />}
         {post.status === "published" && <Discussion postId={post.id} />}
         <div className="ct-secondary-detail">
-          {post.article && <section className="ct-article"><h2>About this post</h2>{post.articleOrigin === "human_reviewed" && <span className="ct-eyebrow">Reviewed article</span>}<RichView value={post.article} /></section>}
+          {post.article && <PostArticle post={post} owner={owner} onSaved={result.reload} />}
           {post.status === "published" && <PostOfferings post={post} />}
         </div>
       </div>
@@ -91,5 +91,49 @@ function DeletePost({ postId }: { postId: string }) {
   return <section className="ct-delete-post" aria-label="Delete this post">
     {!confirming ? <button className="ct-text-button" type="button" onClick={() => setConfirming(true)}>Delete post</button> : <div className="ct-info" role="alert"><strong>Delete this post?</strong><p>It leaves Matlao straight away and cannot be restored. Its narration stays in your Library, where you can delete it. A narration is never reused on another post.</p><div className="ct-actions"><button className="ct-button" type="button" disabled={busy} onClick={() => void remove()}>{busy ? "Deleting…" : "Delete post"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => setConfirming(false)}>Keep post</button></div></div>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+  </section>;
+}
+
+// M-018: an AI-assisted article is labelled for everyone. The creator can edit it once
+// the post is live; the label then says the creator edited it.
+function articleLabel(post: Post) {
+  if (post.articleOrigin === "ai_assisted") return post.articleEditedAt ? "AI-assisted article, edited by the creator" : "AI-assisted article";
+  if (post.articleOrigin === "human_reviewed") return post.articleEditedAt ? "Reviewed article, edited by the creator" : "Reviewed article";
+  return "";
+}
+
+function countWords(text: string) {
+  return text.split(/\s+/u).filter(word => /[\p{L}\p{N}]/u.test(word)).length;
+}
+
+function PostArticle({ post, owner, onSaved }: { post: Post; owner: boolean; onSaved: () => void }) {
+  const { session } = useSession();
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(post.article ?? "");
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const label = articleLabel(post);
+  const editable = owner && post.status === "published" && typeof post.version === "number";
+  const words = countWords(text);
+  async function save() {
+    if (!session || typeof post.version !== "number") return;
+    setBusy(true); setIssue("");
+    try {
+      await api<{ post: Post }>("/api/posts/" + encodeURIComponent(post.id) + "/article", { method: "PATCH", csrfToken: session.csrfToken, body: { article: text.trim(), version: post.version } });
+      setEditing(false); onSaved();
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  return <section className="ct-article"><h2>About this post</h2>{label && <span className="ct-article-label">{label}</span>}
+    {!editing ? <>
+      <RichView value={post.article ?? ""} />
+      {editable && <button className="ct-text-button" type="button" onClick={() => { setText(post.article ?? ""); setEditing(true); }}>Edit article</button>}
+    </> : <form className="ct-article-editor" onSubmit={event => { event.preventDefault(); void save(); }}>
+      <label htmlFor="article-text" className="ct-field-note">Plain text, at least 300 words, from what you said and know. Do not add facts you are unsure of.</label>
+      <textarea id="article-text" value={text} onChange={event => setText(event.target.value)} maxLength={50000} />
+      <p className="ct-field-note" role="status">{words} {words === 1 ? "word" : "words"}{words < 300 ? ", " + (300 - words) + " more needed" : ""}</p>
+      {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+      <div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || words < 300}>{busy ? "Saving…" : "Save article"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => { setEditing(false); setIssue(""); }}>Cancel</button></div>
+    </form>}
   </section>;
 }

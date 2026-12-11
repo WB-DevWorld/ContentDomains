@@ -14,6 +14,8 @@ export type Session = {
     promotions: boolean;
     organizationManagement: boolean;
     editorialReview?: boolean;
+    /** Admin only: choose the article writer and see its cost (M-019). */
+    platformSettings?: boolean;
   };
 };
 export type Collection = { id: string; name: string };
@@ -52,7 +54,11 @@ export type Post = {
   narrationVisibility: "public" | "private";
   privateContext?: string;
   article?: string;
-  articleOrigin?: string;
+  articleOrigin?: "human_reviewed" | "ai_assisted" | string;
+  /** Set once the creator has edited an AI-assisted article. */
+  articleEditedAt?: string;
+  /** Owner only: guards article edits against another tab's change. */
+  version?: number;
   ownOfferingKind?: "product" | "service";
   likeCount?: number;
   commentCount?: number;

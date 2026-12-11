@@ -7,6 +7,14 @@ for(const key of required)if(!process.env[key]||/CHANGE_ME|REPLACE_ME/.test(proc
 if(process.env.AUTH_MODE!=='accesslobby')problems.push('AUTH_MODE must be accesslobby for a login release');
 if(process.env.ACCESSLOBBY_SESSION_RENEWAL_ENABLED!==undefined&&!['true','false'].includes(process.env.ACCESSLOBBY_SESSION_RENEWAL_ENABLED))problems.push('ACCESSLOBBY_SESSION_RENEWAL_ENABLED must be true or false');
 if(process.env.AUTH_TRUST_CF_CONNECTING_IP!==undefined&&!['true','false'].includes(process.env.AUTH_TRUST_CF_CONNECTING_IP))problems.push('AUTH_TRUST_CF_CONNECTING_IP must be true or false');
+if(process.env.MATLAO_AUTO_ARTICLES!==undefined&&!['true','false'].includes(process.env.MATLAO_AUTO_ARTICLES))problems.push('MATLAO_AUTO_ARTICLES must be true or false');
+if(process.env.MATLAO_AUTO_ARTICLES==='true'){
+ // Transcription always needs OpenAI. Claude needs its own key when an admin chooses it.
+ const provider=process.env.MATLAO_ARTICLE_PROVIDER||'openai';
+ if(!['openai','anthropic'].includes(provider))problems.push('MATLAO_ARTICLE_PROVIDER must be openai or anthropic');
+ if(!process.env.OPENAI_API_KEY||/CHANGE_ME|REPLACE_ME/.test(process.env.OPENAI_API_KEY))problems.push('OPENAI_API_KEY is missing or a placeholder');
+ if(provider==='anthropic'&&(!process.env.ANTHROPIC_API_KEY||/CHANGE_ME|REPLACE_ME/.test(process.env.ANTHROPIC_API_KEY)))problems.push('ANTHROPIC_API_KEY is missing or a placeholder');
+}
 for(const key of ['APP_ORIGIN','ACCESSLOBBY_ISSUER','ACCESSLOBBY_API_URL','B2_ENDPOINT']){
  if(!process.env[key])continue;
  try{

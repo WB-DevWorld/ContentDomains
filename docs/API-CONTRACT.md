@@ -19,13 +19,14 @@ GET /auth/me returns 401 for anonymous requests, or:
   "capabilities": {
     "publishing":true,"media":true,"enquiries":true,
     "commerce":false,"promotions":false,"organizationManagement":false,
-    "editorialReview":false
+    "editorialReview":false,"platformSettings":false
   }
 }
 ```
 
 Publishing means permission to submit; publication still requires valid media
-and review. Media reflects configuration presence, not a completed live B2 test.
+and an article, written automatically or in staff review. platformSettings is
+true for the admin staff role only (M-019). Media reflects configuration presence, not a completed live B2 test.
 Capabilities do not replace authorization on each endpoint.
 expiresAt is the current effective token/receipt/local deadline in UTC. It is not
 a sliding-session promise. Older session responses without it remain readable;
@@ -234,8 +235,23 @@ GET /people lists accounts with a published post. A block also denies the
 published media bytes to the blocked member; the owner and an anonymous reader
 keep the existing public rule.
 
-An articleOrigin of human_reviewed must not be labelled AI generated. The
-ai_assisted value is reserved for a qualified future pipeline.
+An articleOrigin of human_reviewed must not be labelled AI generated. An
+articleOrigin of ai_assisted is shown with an "AI-assisted article" label
+(M-018). articleEditedAt is present once the creator has edited the article.
+The owner's projection also carries version.
+
+PATCH /posts/:id/article with {article,version} lets the creator replace the
+article of their own published post. The article is plain text, no HTML, at
+least 300 words and at most 50,000 characters. A stale version returns 409.
+The response is the owner's post.
+
+Automatic articles (M-018, M-019) run in the worker only when the operator sets
+MATLAO_AUTO_ARTICLES=true. The narration is transcribed by OpenAI, and the
+article is written by ChatGPT or Claude as an admin chose. A grounded article
+of 300 words or more publishes the post with articleOrigin ai_assisted and
+notifies the creator. An empty transcript, an ungrounded, short, refused or
+malformed article, a shared narration, or a provider failure on the last
+attempt sends the post to needs_review with the transcript kept for staff.
 
 ## Comments, reports, blocks and offerings
 
@@ -290,10 +306,21 @@ Staff capability is an operator-assigned identity grant, independent of plan.
 - POST /admin/reports/:id/resolve records a staff disposition and note.
 - POST /admin/place-requests/:id/approve requires confirmedFine:true and evidence;
   it may merge an existing approved locality or create a reviewed fine locality.
+- GET /admin/settings/articles (admin role only) -> {settings,version,saved,
+  updatedAt,pricesCheckedOn,transcription,typicalArticle,options,worker,
+  lastThirtyDays}. options lists each writer's models with list price, the
+  admin's price and an estimated cost per article. worker holds only yes/no
+  flags for the keys the worker can see, never a key. lastThirtyDays sums the
+  estimated cost recorded for each automatic article.
+- PUT /admin/settings/articles (admin role only) with {version,settings:{writer:
+  "openai"|"anthropic",models:{openai,anthropic},prices:{model:{inputPerMillion,
+  outputPerMillion}},transcriptionPerMinute}}. Only listed models are accepted;
+  prices are US dollars between 0 and 10,000. A stale version returns 409. The
+  change is audited.
 - GET /notifications -> {items}, own account only.
 - PATCH /notifications/:id/read marks only that account's notification read.
 
 Review GETs use a fresh provider check and have no ordinary-read outage grace.
 The private source snapshot and staff access are audited. This is an editorial
-workflow, not an unqualified automatic AI publication pipeline.
+workflow; automatic publication is the separate worker path above.
 

@@ -5,6 +5,7 @@ import type { SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { minimumNarrationSeconds, mayKeepNarrationPrivate } from '../content/content.policy.js';
 import { parseReview, record, reviewId, reviewText, reviewVersion } from './admin.policy.js';
+import { ArticleSettingsError, PRICES_CHECKED_ON, TRANSCRIPTION, TYPICAL_ARTICLE, articleEstimates, parseArticleSettings, storedArticleSettings } from '../enrichment/settings.js';
 
 const FINE_KINDS = new Set(['town', 'village', 'hamlet', 'suburb', 'neighbourhood', 'locality']);
 const REVIEWABLE = new Set(['processing', 'needs_review', 'failed']);
@@ -257,6 +258,57 @@ export class AdminService {
     const notification = result.rows[0];
     if (!notification) throw new NotFoundException('Notification not found.');
     return { notification: { id, readAt: new Date(notification.read_at).toISOString() } };
+  }
+
+  /** Article writer choice, prices and spend (M-019). Admins only, not moderators. */
+  async articleSettings(account: ActingAccount) {
+    return this.db.transaction(async (client) => {
+      await this.requireAdmin(client, account);
+      return this.articleSettingsView(client);
+    });
+  }
+
+  async updateArticleSettings(account: ActingAccount, value: unknown) {
+    const body = record(value);
+    const version = body.version;
+    if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) throw new BadRequestException('Reload settings before saving.');
+    let settings;
+    try { settings = parseArticleSettings(body.settings); } catch (error) {
+      if (error instanceof ArticleSettingsError) throw new BadRequestException(error.message);
+      throw error;
+    }
+    return this.db.transaction(async (client) => {
+      await this.requireAdmin(client, account);
+      const current = await client.query<{ version: number }>("SELECT version FROM platform_settings WHERE key='articles' FOR UPDATE");
+      if ((current.rows[0]?.version ?? 0) !== version) throw new ConflictException('Article settings changed in another tab. Reload them before saving.');
+      await client.query(`INSERT INTO platform_settings(key,value,version,updated_by,updated_at) VALUES('articles',$1::jsonb,1,$2,now())
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=platform_settings.version+1,updated_by=excluded.updated_by,updated_at=now()`,
+      [JSON.stringify(settings), account.identityId]);
+      await this.audit(client, account.identityId, account.accountId, 'article_settings.update', 'articles', { writer: settings.writer, model: settings.models[settings.writer] });
+      return this.articleSettingsView(client);
+    });
+  }
+
+  private async articleSettingsView(client: SqlClient) {
+    const rows = await client.query<{ key: string; value: unknown; version: number; updated_at: Date | string }>("SELECT key,value,version,updated_at FROM platform_settings WHERE key IN ('articles','article_worker')");
+    const saved = rows.rows.find(row => row.key === 'articles');
+    const worker = rows.rows.find(row => row.key === 'article_worker');
+    const settings = storedArticleSettings(saved?.value);
+    const spend = await client.query<{ writer_provider: string; writer_model: string; runs: string; published: string; cost: string | null }>(
+      `SELECT writer_provider,writer_model,count(*) AS runs,count(*) FILTER (WHERE outcome='published') AS published,sum(estimated_cost_usd) AS cost
+       FROM article_runs WHERE created_at>now()-interval '30 days' GROUP BY writer_provider,writer_model ORDER BY writer_provider,writer_model`);
+    return {
+      settings, version: saved?.version ?? 0, saved: Boolean(saved), updatedAt: saved ? new Date(saved.updated_at).toISOString() : null,
+      pricesCheckedOn: PRICES_CHECKED_ON, transcription: TRANSCRIPTION, typicalArticle: TYPICAL_ARTICLE,
+      options: articleEstimates(settings),
+      worker: worker ? worker.value : null,
+      lastThirtyDays: spend.rows.map(row => ({ provider: row.writer_provider, model: row.writer_model, runs: Number(row.runs), published: Number(row.published), estimatedCostUsd: Number(row.cost ?? 0) })),
+    };
+  }
+
+  private async requireAdmin(client: SqlClient, account: ActingAccount) {
+    const role = await client.query("SELECT role FROM staff_roles WHERE identity_id=$1 AND role='admin'", [account.identityId]);
+    if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao admin role is required.');
   }
 
   private async requireStaff(client: SqlClient, account: ActingAccount) {

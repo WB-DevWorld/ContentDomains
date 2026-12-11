@@ -33,7 +33,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   initialPlaces = (await content.searchPlaces({ q: '' })).items.length;
@@ -177,6 +177,24 @@ test('an owner deletes a post: it leaves every page, its private text is cleared
   await assert.rejects(content.deletePost(creator, post.id), /Post not found/);
   // A deleted post still holds its narration, so the recording cannot move to a new post.
   await assert.rejects(content.createPost(creator, { ...input, clientRequestId: randomUUID() }), (error: any) => error.code === 'narration_already_used');
+});
+
+test('the creator edits a live article in plain text, with at least 300 words, and nobody else can', async () => {
+  const { post } = await publishedPost();
+  const own = (await content.getPost(post.id, creator.accountId)).post;
+  const article = Array.from({ length: 310 }, (_, index) => 'detail' + index).join(' ');
+  await assert.rejects(content.editArticle(viewer, post.id, { article, version: own.version }), /Post not found/);
+  await assert.rejects(content.editArticle(creator, post.id, { article: 'Too short.', version: own.version }), /at least 300 words/);
+  await assert.rejects(content.editArticle(creator, post.id, { article: '<b>' + article + '</b>', version: own.version }), /without HTML/);
+  await assert.rejects(content.editArticle(creator, post.id, { article, version: own.version + 5 }), /changed in another tab/);
+  const edited = (await content.editArticle(creator, post.id, { article, version: own.version })).post;
+  assert.equal(edited.article, article);
+  assert.ok(edited.articleEditedAt);
+  assert.equal(edited.version, own.version + 1);
+  const guest = (await content.getPost(post.id)).post;
+  assert.equal(guest.article, article);
+  assert.equal('version' in guest, false);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.id]);
 });
 
 test('older data that shares one recording never exposes its private post on a shared page', async () => {
