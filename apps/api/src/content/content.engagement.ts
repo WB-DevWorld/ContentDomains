@@ -14,31 +14,41 @@ const REPORT_REASONS = new Set(['spam', 'scam', 'harassment', 'hate', 'sexual_co
 interface CommentRow {
   id: string; account_id: string; parent_id: string | null; reply_to_id: string | null;
   depth: number; body: string; status: string; created_at: Date | string;
-  display_name: string; reply_to_name: string | null;
+  display_name: string; reply_to_name: string | null; reply_to_account_id?: string | null;
 }
 
 @Injectable()
 export class ContentEngagementService {
   constructor(private readonly db: DatabaseService, private readonly content: ContentService) {}
 
-  async comments(idValue: unknown, query: Record<string, unknown>) {
+  async comments(idValue: unknown, query: Record<string, unknown>, viewerAccountId?: string) {
     const id = uuidInput(idValue, 'Post');
     await this.content.requireAccessiblePost(id, undefined, true);
+    // A block in either direction hides that person's comments from the viewer, as it hides their posts.
+    // Replies to a hidden comment stay, without naming the hidden person.
     const cursor = parseCursor(query.cursor);
     const limit = parseLimit(query.limit);
     const rows = await this.db.query<CommentRow>(
       `SELECT c.id,c.account_id,c.parent_id,c.reply_to_id,c.depth,c.body,c.status,c.created_at,a.display_name,
-       target_actor.display_name AS reply_to_name
+       target_actor.display_name AS reply_to_name, target.account_id AS reply_to_account_id
        FROM post_comments c JOIN accounts a ON a.id=c.account_id
        LEFT JOIN post_comments target ON target.id=c.reply_to_id
        LEFT JOIN accounts target_actor ON target_actor.id=target.account_id
        WHERE c.post_id=$1 AND ($2::timestamptz IS NULL OR (c.created_at,c.id)>($2::timestamptz,$3::uuid))
-       ORDER BY c.created_at,c.id LIMIT $4`, [id, cursor?.createdAt ?? null, cursor?.id ?? null, limit + 1],
+         AND ($5::uuid IS NULL OR c.account_id=$5 OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=c.account_id AND b.blocked_account_id=$5)
+              OR (b.blocker_account_id=$5 AND b.blocked_account_id=c.account_id)))
+       ORDER BY c.created_at,c.id LIMIT $4`, [id, cursor?.createdAt ?? null, cursor?.id ?? null, limit + 1, viewerAccountId ?? null],
     );
+    const hiddenAuthors = viewerAccountId ? new Set((await this.db.query<{ account_id: string }>(
+      `SELECT CASE WHEN blocker_account_id=$1 THEN blocked_account_id ELSE blocker_account_id END AS account_id
+       FROM account_blocks WHERE blocker_account_id=$1 OR blocked_account_id=$1`, [viewerAccountId],
+    )).rows.map((row) => row.account_id)) : new Set<string>();
     const selected = rows.rows.slice(0, limit);
     const last = selected.at(-1);
     return {
-      items: selected.map((row) => this.commentDto(row)),
+      items: selected.map((row) => this.commentDto(row, hiddenAuthors)),
       nextCursor: rows.rows.length > limit && last ? encodeCursor(last.created_at, last.id) : null,
     };
   }
@@ -410,12 +420,13 @@ export class ContentEngagementService {
     return this.commentDto(row.rows[0]);
   }
 
-  private commentDto(row: CommentRow) {
+  private commentDto(row: CommentRow, hiddenAuthors: Set<string> = new Set()) {
     return {
       id: row.id, parentId: row.parent_id, depth: row.depth, status: row.status,
       message: row.status === 'visible' ? row.body : null,
       author: { id: row.account_id, displayName: row.display_name },
-      replyTo: row.reply_to_id ? { id: row.reply_to_id, displayName: row.reply_to_name } : null,
+      replyTo: row.reply_to_id && !(row.reply_to_account_id && hiddenAuthors.has(row.reply_to_account_id))
+        ? { id: row.reply_to_id, displayName: row.reply_to_name } : null,
       createdAt: new Date(row.created_at).toISOString(),
     };
   }

@@ -275,7 +275,11 @@ export class ContentService {
       `SELECT DISTINCT ON (c.post_id) c.post_id, c.id, c.body, c.account_id, a.display_name
        FROM post_comments c JOIN accounts a ON a.id=c.account_id
        WHERE c.post_id = ANY($1::uuid[]) AND c.status='visible' AND c.parent_id IS NULL
-       ORDER BY c.post_id, c.created_at DESC, c.id DESC`, [postIds],
+         AND ($2::uuid IS NULL OR c.account_id=$2 OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=c.account_id AND b.blocked_account_id=$2)
+              OR (b.blocker_account_id=$2 AND b.blocked_account_id=c.account_id)))
+       ORDER BY c.post_id, c.created_at DESC, c.id DESC`, [postIds, engagementAccountId ?? null],
     );
     const likedRows = engagementAccountId ? await client.query<{ post_id: string }>(
       'SELECT post_id FROM post_likes WHERE account_id=$1 AND post_id = ANY($2::uuid[])', [engagementAccountId, postIds],

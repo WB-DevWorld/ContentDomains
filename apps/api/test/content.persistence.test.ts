@@ -192,6 +192,36 @@ test('one recording reused publicly never exposes its private post on a shared p
   await sql.query("UPDATE posts SET status='removed' WHERE id = ANY($1::uuid[])", [[privatePost.id, publicPost.id]]);
 });
 
+test('a block in either direction hides that person\'s comments from the viewer, but not from others', async () => {
+  const people = [actor('Free', 'Blocked commenter'), actor('Free', 'Blocking reader'), actor('Free', 'Third participant')];
+  for (const person of people) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [person.accountId, person.displayName, person.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [person.identityId, 'https://identity.example.test', person.identityId, person.accountId, person.displayName]);
+    await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [person.identityId, person.accountId]);
+  }
+  const [blocked, reader, third] = people;
+  const { post } = await publishedPost(creator);
+  const hidden = (await engagement.createComment(blocked, post.id, { message: 'HIDDEN COMMENT SENTINEL', clientRequestId: randomUUID() })).comment;
+  const reply = (await engagement.createComment(third, post.id, { message: 'A reply that stays visible.', parentId: hidden.id, clientRequestId: randomUUID() })).comment;
+  await engagement.block(reader, blocked.accountId);
+  const forReader = await engagement.comments(post.id, {}, reader.accountId);
+  assert.equal(JSON.stringify(forReader).includes('HIDDEN COMMENT SENTINEL'), false);
+  assert.equal(JSON.stringify(forReader).includes('Blocked commenter'), false);
+  const keptReply = forReader.items.find((item: any) => item.id === reply.id);
+  assert.ok(keptReply);
+  assert.equal(keptReply.replyTo, null);
+  const forBlocked = await engagement.comments(post.id, {}, blocked.accountId);
+  assert.equal(forBlocked.items.some((item: any) => item.id === hidden.id), true);
+  for (const page of [await engagement.comments(post.id, {}), await engagement.comments(post.id, {}, third.accountId)]) {
+    assert.equal(page.items.some((item: any) => item.id === hidden.id), true);
+  }
+  const preview = (await content.listPosts({ limit: '50' }, undefined, reader.accountId)).items.find((item: any) => item.id === post.id);
+  assert.notEqual(preview?.latestComment?.id, hidden.id);
+  const guestPreview = (await content.listPosts({ limit: '50' })).items.find((item: any) => item.id === post.id);
+  assert.equal(guestPreview?.latestComment?.id, hidden.id);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.id]);
+});
+
 test('member offerings remain separate from the feed and require permitted media and tiers', async () => {
   const beforeCount = (await sql.query('SELECT count(*) AS count FROM posts')).rows[0].count;
   const freeProduct = await offering(viewer);

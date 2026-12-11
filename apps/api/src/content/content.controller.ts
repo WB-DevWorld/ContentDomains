@@ -162,8 +162,8 @@ export class ContentController {
   }
 
   @Get('posts/:id/comments')
-  comments(@Param('id') id: string, @Query() query: Record<string, unknown>) {
-    return this.engagement.comments(id, query);
+  async comments(@Req() request: Request, @Param('id') id: string, @Query() query: Record<string, unknown>) {
+    return this.engagement.comments(id, query, await this.optionalAccount(request));
   }
 
   @Post('posts/:id/comments')
