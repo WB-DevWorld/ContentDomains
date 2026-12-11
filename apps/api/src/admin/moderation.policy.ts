@@ -1,0 +1,62 @@
+// Moderation reasons and allowed changes (M-020). The same rules apply to posts,
+// products and services, whoever created them.
+import { BadRequestException } from '@nestjs/common';
+
+export const MODERATION_REASONS = [
+  { code: 'community_guidelines', label: 'Violates Matlao community guidelines' },
+  { code: 'inappropriate', label: 'Inappropriate or offensive content' },
+  { code: 'misleading', label: 'Misleading or inaccurate information' },
+  { code: 'spam', label: 'Spam or repetitive content' },
+  { code: 'intellectual_property', label: 'Copyright or intellectual property concern' },
+  { code: 'fraud', label: 'Suspicious or fraudulent activity' },
+  { code: 'wrong_category', label: 'Incorrect category or classification' },
+  { code: 'duplicate', label: 'Duplicate content' },
+  { code: 'other', label: 'Other (explain in the note)' },
+] as const;
+export type ModerationReason = typeof MODERATION_REASONS[number]['code'];
+
+export const MODERATION_ACTIONS = ['flag', 'unflag', 'return_to_draft', 'hide', 'restore', 'delete'] as const;
+export type ModerationAction = typeof MODERATION_ACTIONS[number];
+export type ModerationTarget = 'post' | 'offering';
+
+/** The public state of each kind of content. */
+export const PUBLIC_STATUS: Record<ModerationTarget, string> = { post: 'published', offering: 'active' };
+
+/** Status after an action, or null when the action does not apply to the current status. */
+export function nextStatus(kind: ModerationTarget, action: ModerationAction, status: string): string | null {
+  const live = PUBLIC_STATUS[kind];
+  if (status === 'deleted' || status === 'removed') return null;
+  switch (action) {
+    case 'flag': case 'unflag': return status;
+    case 'hide': return status === live || status === 'returned' ? 'hidden' : null;
+    case 'return_to_draft': return status === live || status === 'hidden' ? 'returned' : null;
+    case 'restore': return status === 'hidden' || status === 'returned' ? live : null;
+    case 'delete': return 'removed';
+  }
+}
+
+export interface ModerationInput { action: ModerationAction; reason: ModerationReason; note: string; version: number }
+
+export function parseModeration(value: unknown): ModerationInput {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BadRequestException('A JSON object is required.');
+  const body = value as Record<string, unknown>;
+  if (!MODERATION_ACTIONS.includes(body.action as ModerationAction)) throw new BadRequestException('Choose a moderation action.');
+  if (!MODERATION_REASONS.some(reason => reason.code === body.reason)) throw new BadRequestException('Choose a reason from the list.');
+  const note = typeof body.note === 'string' ? body.note.trim() : '';
+  if (note.length > 2000) throw new BadRequestException('Keep the note under 2,000 characters.');
+  if (body.reason === 'other' && note.length < 3) throw new BadRequestException('Explain the reason in the note when you choose Other.');
+  if (typeof body.version !== 'number' || !Number.isSafeInteger(body.version)) throw new BadRequestException('Reload before moderating.');
+  return { action: body.action as ModerationAction, reason: body.reason as ModerationReason, note, version: body.version };
+}
+
+export function reasonLabel(code: string) {
+  return MODERATION_REASONS.find(reason => reason.code === code)?.label ?? code;
+}
+
+/** What the owner is told. Flags are internal and send nothing. */
+export const OWNER_NOTICE: Partial<Record<ModerationAction, { kind: string; title: string; body: string }>> = {
+  hide: { kind: 'content_hidden', title: 'Your content was hidden', body: 'Matlao hid this from public view.' },
+  return_to_draft: { kind: 'content_returned', title: 'Your content was moved back to draft', body: 'Matlao moved this back to draft. It is not public until it is restored.' },
+  restore: { kind: 'content_restored', title: 'Your content is public again', body: 'Matlao restored this to public view.' },
+  delete: { kind: 'content_removed', title: 'Your content was removed', body: 'Matlao removed this.' },
+};

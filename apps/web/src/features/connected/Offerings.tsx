@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
+import { ModerationPanel } from "./Moderation";
 import type { Attachment, MediaItem, Offering, Page, Place, Post, Thread } from "./contracts";
 import { postPath, safeMediaUrl, signInPath } from "./mode";
 import { useResource } from "./resource";
@@ -104,7 +105,7 @@ function OwnAttachment({ postId, current, onChanged }: { postId: string; current
 function OfferingCard({ offering, postId }: { offering: Offering; postId?: string }) {
   const image = offering.media.find(item => item.kind === "image");
   const source = safeMediaUrl(image?.url);
-  return <article className="ct-offering-card">{source && <img src={source} alt={offering.name} loading="lazy" />}<div className="ct-offering-copy"><span className="ct-eyebrow">{offering.kind === "service" ? "Service available" : "Product"}</span><h3>{offering.name}</h3><p className="ct-offering-provider">Offered by {offering.owner.displayName} · {offering.place.name}</p><p className="ct-preserve-text">{offering.description}</p>{offering.kind === "service" && offering.serviceAreas.length > 0 && <p className="ct-field-note">Available in {offering.serviceAreas.map(place => place.name).join(", ")}</p>}{postId && <EnquiryButton offering={offering} postId={postId} />}</div></article>;
+  return <article className="ct-offering-card">{source && <img src={source} alt={offering.name} loading="lazy" />}<div className="ct-offering-copy"><span className="ct-eyebrow">{offering.kind === "service" ? "Service available" : "Product"}</span><h3>{offering.name}</h3><p className="ct-offering-provider">Offered by {offering.owner.displayName} · {offering.place.name}</p><p className="ct-preserve-text">{offering.description}</p>{offering.kind === "service" && offering.serviceAreas.length > 0 && <p className="ct-field-note">Available in {offering.serviceAreas.map(place => place.name).join(", ")}</p>}{postId && <EnquiryButton offering={offering} postId={postId} />}<ModerationPanel kind="offering" id={offering.id} /></div></article>;
 }
 
 function EnquiryButton({ offering, postId }: { offering: Offering; postId: string }) {

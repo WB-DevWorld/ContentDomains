@@ -25,6 +25,18 @@ export class AdminController {
   @Post('admin/place-requests/:id/approve')
   async approvePlace(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.approvePlace(await this.auth.assertMutation(request), id, body); }
 
+  @Get('admin/moderation/reasons')
+  async moderationReasons(@Req() request: Request) { await this.auth.requireFreshAccount(request); return this.admin.moderationReasons(); }
+
+  @Get('admin/moderation')
+  async moderationQueue(@Req() request: Request) { return this.admin.moderationQueue(await this.auth.requireFreshAccount(request)); }
+
+  @Post('admin/moderation/:kind/:id')
+  async moderate(@Req() request: Request, @Param('kind') kind: string, @Param('id') id: string, @Body() body: unknown) { return this.admin.moderate(await this.auth.assertMutation(request), kind, id, body); }
+
+  @Get('admin/moderation/:kind/:id')
+  async moderationHistory(@Req() request: Request, @Param('kind') kind: string, @Param('id') id: string) { return this.admin.moderationHistory(await this.auth.requireFreshAccount(request), kind, id); }
+
   @Get('admin/settings/articles')
   async articleSettings(@Req() request: Request) { return this.admin.articleSettings(await this.auth.requireFreshAccount(request)); }
 

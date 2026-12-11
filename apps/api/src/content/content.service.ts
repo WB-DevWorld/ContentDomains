@@ -165,7 +165,7 @@ export class ContentService {
         const used = await client.query<{ count: string }>(
           `SELECT count(*)::text AS count FROM post_media pm JOIN posts p ON p.id=pm.post_id
            JOIN media_assets m ON m.id=pm.asset_id
-           WHERE p.account_id=$1 AND m.kind='video' AND p.status IN ('processing','needs_review','published','removed')
+           WHERE p.account_id=$1 AND m.kind='video' AND p.status IN ('processing','needs_review','published','removed','hidden','returned')
            AND p.created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')`,
           [account.accountId],
         );

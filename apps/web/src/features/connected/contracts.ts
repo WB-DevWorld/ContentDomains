@@ -42,8 +42,10 @@ export type Post = {
   id: string;
   accountId: string;
   domainId?: string;
-  status: "processing" | "published" | "needs_review" | "failed" | "removed";
+  status: "processing" | "published" | "needs_review" | "failed" | "removed" | "hidden" | "returned";
   caption: string;
+  /** Owner only: why the post is held, hidden or back in draft. */
+  processingMessage?: string;
   createdAt: string;
   publishedAt?: string;
   author: { id: string; displayName: string };

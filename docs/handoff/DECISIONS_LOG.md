@@ -105,3 +105,17 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 - **Dependency:** `@anthropic-ai/sdk` added to `apps/api` (lockfile updated, frozen install passes). OpenAI is called with `fetch`, no new dependency.
 
 [Settings](../../apps/api/src/enrichment/settings.ts) · [OpenAI](../../apps/api/src/enrichment/openai.ts) · [Claude](../../apps/api/src/enrichment/anthropic.ts) · [Migration 0014](../../apps/api/migrations/0014_article_settings.sql) · [Settings page](../../apps/web/src/features/connected/ArticleSettings.tsx).
+
+## M-020 · 11 December 2026 · Staff AI panel, managed accounts, seeding and one moderation system
+
+**Owner specification, 11 December 2026 (thread message at 19:37 Accra), with one card answer.** Recorded in full here because it changes several standing rules. Built in stages; only stage 1 exists so far.
+
+- **Inputs to keyword research and articles:** narration transcript, image and video descriptions, caption, tags and hashtags, domain, categories, location and other post metadata. A post may hold any mix of one or more images and videos.
+- **Staff AI panel (stage 2, not built):** a keyword list visible to staff only, editable by staff with the article, and a regenerate action. On an ordinary member's post staff may edit only the article and keywords, never the creator's own content, and once the creator edits or approves the post staff can no longer edit anything; they can only moderate. Earlier article versions are kept.
+- **Moderation (stage 1, built on `feat/moderation`):** one path for posts, products and services by any account: flag, clear flag, move back to draft, hide, restore and delete, each with a reason from a fixed list ("Other" needs a note), recorded with staff member and time. Hide and draft notify the owner; flags are internal. Staff (admin or moderator) may moderate; whether delete should be admin-only is open.
+- **Managed accounts (stage 3, not built):** a separate role and portal lets staff create accounts, manage them and act as them. These accounts cannot sell, buy or send enquiries; they can follow, post, comment and react; narration is optional for their posts. This is an owner-approved exception to the narration requirement in AGENTS.md for these accounts only. Staff holding the role can always edit everything on these posts; other staff can edit only the article and keywords until a role holder edits or approves, then only moderate.
+- **Seeding (stage 4, not built):** 100 to 500 managed accounts with 20 to 50 posts each, created manually, in batches, by import, CLI or API through the same validation. This supersedes M-017's 50 to 100 accounts with 5 to 20 posts. **Card answer:** seeded profiles carry a visible "Curated by Matlao" label, and their posts keep backdated publication dates of 6 to 10 months. The agent recommended labels with real dates; the owner chose labels with backdates.
+- **Rankings (not built):** top 100 female and top 100 male hairstyles per country for each year 2020 to 2026, West Africa first. The agent will not invent rankings; a data source is an open owner question.
+- **Unchanged:** the follow-20 rule stays.
+- **Open owner questions:** how staff sign in as managed accounts (recommended: audited switch-in from the portal, since AccessLobby is the only login system), the ranking data source, and the keyword source (recommended: the AI writer first).
+

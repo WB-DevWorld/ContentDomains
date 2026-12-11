@@ -36,7 +36,7 @@ const reviewBody = (extra: Record<string, unknown> = {}) => ({
 });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0014_article_settings.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0014_article_settings.sql', '0015_moderation.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const account of [author, reader, moderator, administrator]) {
@@ -243,4 +243,49 @@ test('only an admin chooses the article writer, with prices and a stale-tab guar
   await assert.rejects(admin.updateArticleSettings(administrator, { version: 0, settings: { writer: 'openai' } }), /another tab/);
   const audit = await sql.query("SELECT action FROM audit_events WHERE action='article_settings.update'");
   assert.equal(audit.rows.length, 1);
+});
+
+test('one moderation path flags, hides, returns, restores and deletes posts and offerings with a listed reason', async () => {
+  const { post } = await submittedPost();
+  await admin.publishReviewedPost(moderator, post.id, reviewBody());
+  await assert.rejects(admin.moderate(reader, 'post', post.id, { action: 'hide', reason: 'spam', version: 2 }), /operator-assigned/);
+  await assert.rejects(admin.moderate(moderator, 'post', post.id, { action: 'hide', reason: 'made-up', version: 2 }), /reason from the list/);
+  await assert.rejects(admin.moderate(moderator, 'post', post.id, { action: 'hide', reason: 'other', version: 2 }), /Explain/);
+  const flagged: any = await admin.moderate(moderator, 'post', post.id, { action: 'flag', reason: 'misleading', version: 2 });
+  assert.equal(flagged.content.status, 'published');
+  assert.equal(flagged.content.flagged, true);
+  assert.ok(await content.getPost(post.id, reader.accountId), 'a flag alone keeps the post public');
+  const hidden: any = await admin.moderate(moderator, 'post', post.id, { action: 'hide', reason: 'spam', note: 'Posted three times.', version: 3 });
+  assert.equal(hidden.content.status, 'hidden');
+  assert.equal(hidden.content.flagged, true);
+  await assert.rejects(content.getPost(post.id, reader.accountId), /not found/);
+  assert.equal((await content.getPost(post.id, author.accountId)).post.status, 'hidden');
+  await assert.rejects(admin.moderate(moderator, 'post', post.id, { action: 'restore', reason: 'other', note: 'Checked.', version: 3 }), /changed/);
+  const returned: any = await admin.moderate(moderator, 'post', post.id, { action: 'return_to_draft', reason: 'wrong_category', version: 4 });
+  assert.equal(returned.content.status, 'returned');
+  const restored: any = await admin.moderate(moderator, 'post', post.id, { action: 'restore', reason: 'other', note: 'Category corrected.', version: 5 });
+  assert.equal(restored.content.status, 'published');
+  const notices = (await admin.notifications(author)).items.filter((item: any) => item.postId === post.id).map((item: any) => item.kind);
+  assert.ok(notices.includes('content_hidden') && notices.includes('content_returned') && notices.includes('content_restored'));
+  assert.ok(!notices.includes('content_flagged'));
+  const deleted: any = await admin.moderate(moderator, 'post', post.id, { action: 'delete', reason: 'intellectual_property', version: 6 });
+  assert.equal(deleted.content.status, 'removed');
+  await assert.rejects(admin.moderate(moderator, 'post', post.id, { action: 'restore', reason: 'other', note: 'Undo.', version: 7 }), /does not apply/);
+  const history: any = await admin.moderationHistory(moderator, 'post', post.id);
+  assert.deepEqual(history.items.map((item: any) => item.action), ['delete', 'restore', 'return_to_draft', 'hide', 'flag']);
+  assert.equal(history.items[3].reasonLabel, 'Spam or repetitive content');
+  assert.equal(history.items[3].note, 'Posted three times.');
+
+  const offeringId = randomUUID();
+  await sql.query(`INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id)
+    VALUES($1,$2,$3,'fixture','product','Moderation fixture','A product used only in this isolated test.',$4)`, [offeringId, author.accountId, randomUUID(), placeId]);
+  const offering: any = await admin.moderate(moderator, 'offering', offeringId, { action: 'hide', reason: 'fraud', version: 1 });
+  assert.equal(offering.content.status, 'hidden');
+  assert.equal((await admin.moderate(moderator, 'offering', offeringId, { action: 'restore', reason: 'other', note: 'Seller verified.', version: 2 }) as any).content.status, 'active');
+  const queue: any = await admin.moderationQueue(moderator);
+  assert.ok(!queue.items.some((item: any) => item.id === post.id), 'deleted content leaves the queue');
+  await admin.moderate(moderator, 'offering', offeringId, { action: 'flag', reason: 'duplicate', version: 3 });
+  assert.ok(queue.items.length >= 0 && (await admin.moderationQueue(moderator) as any).items.some((item: any) => item.id === offeringId && item.flagged));
+  await assert.rejects(admin.moderationQueue(reader), /operator-assigned/);
+  assert.equal(admin.moderationReasons().reasons.length, 9);
 });

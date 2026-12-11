@@ -278,3 +278,14 @@ test("AI-assisted articles are labelled, creators can edit them, and only admins
   assert.match(settings, /per article/);
   assert.doesNotMatch(settings, /API_KEY: /);
 });
+
+test("staff moderate posts and offerings with a listed reason, loaded only when opened", () => {
+  const panel = readFileSync(new URL("../src/features/connected/Moderation.tsx", import.meta.url), "utf8");
+  const post = readFileSync(new URL("../src/features/connected/Post.tsx", import.meta.url), "utf8");
+  const offerings = readFileSync(new URL("../src/features/connected/Offerings.tsx", import.meta.url), "utf8");
+  assert.match(panel, /capabilities\.editorialReview === true/);
+  assert.match(panel, /staff && open \?/);
+  assert.match(panel, /Choose a reason/);
+  assert.match(post, /<ModerationPanel kind="post"/);
+  assert.match(offerings, /<ModerationPanel kind="offering"/);
+});

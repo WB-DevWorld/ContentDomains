@@ -317,6 +317,17 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   outputPerMillion}},transcriptionPerMinute}}. Only listed models are accepted;
   prices are US dollars between 0 and 10,000. A stale version returns 409. The
   change is audited.
+- GET /admin/moderation/reasons -> {reasons:[{code,label}]}.
+- GET /admin/moderation -> {items} flagged, hidden and returned posts and
+  offerings, newest change first, at most 100.
+- POST /admin/moderation/:kind/:id, kind post or offering, with {action,reason,
+  note,version}. action is flag, unflag, return_to_draft, hide, restore or
+  delete. reason is a listed code; other needs a note. Hidden and returned
+  content leaves every public projection; the owner still sees it with the
+  reason. Delete sets removed and cannot be restored. A stale version or an
+  action that does not apply returns 409. Hide, draft, restore and delete notify
+  the owner; a flag does not (M-020).
+- GET /admin/moderation/:kind/:id -> {current:{status,version,flagged},items}.
 - GET /notifications -> {items}, own account only.
 - PATCH /notifications/:id/read marks only that account's notification read.
 
