@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { profileSignInReturn, routeReturnTo, safeReturnTo, signupPath } from "../src/features/connected/mode.ts";
 import { filterDomains, normalizeDomainShortlist } from "../src/features/connected/domain-registry.ts";
 import { nextDomainShortlist } from "../src/features/connected/domain-shortlist.ts";
-import { draftLoadChoice, draftSaveAcknowledged } from "../src/features/connected/draft-state.ts";
+import { draftAbsenceChoice, draftLoadChoice, draftSaveAcknowledged } from "../src/features/connected/draft-state.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -78,10 +78,14 @@ test("a draft load keeps newer typing and acknowledges only the saved revision",
   assert.equal(draftLoadChoice(saved, empty, true, saved), "apply-server");
   assert.equal(draftLoadChoice(saved, empty, true, JSON.stringify({ caption: "other tab" })), "review-conflict");
   assert.equal(draftLoadChoice(saved, empty, false), "keep-local");
+  assert.equal(draftAbsenceChoice(saved, empty, true), "review-discarded");
+  assert.equal(draftAbsenceChoice(saved, empty, false), "keep-local");
+  assert.equal(draftAbsenceChoice(empty, empty, true), "keep-local");
   assert.equal(draftSaveAcknowledged("a", "a"), true);
   assert.equal(draftSaveAcknowledged("a", "b"), false);
   const studio = read("../src/features/connected/Studio.tsx");
   assert.match(studio, /draftContentMark\(result\.draft\)/);
+  assert.match(studio, /draftAbsenceChoice\(markRef\.current, emptyDraftMark, Boolean\(generationRef\.current\)\)/);
   assert.match(studio, /expectedGeneration/);
   assert.match(studio, /Try opening again/);
   assert.match(studio, /setVisibility\(next\.narrationVisibility\)/);

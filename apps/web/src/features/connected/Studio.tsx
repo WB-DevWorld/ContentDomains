@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import RichText from "@/features/studio/RichText";
 import { api, ApiError, errorText } from "./api";
-import { draftLoadChoice, draftSaveAcknowledged } from "./draft-state";
+import { draftAbsenceChoice, draftLoadChoice, draftSaveAcknowledged } from "./draft-state";
 import type { Collection, MediaItem, Page, Place, Post } from "./contracts";
 import { UploadPanel, mediaStatus } from "./Library";
 import { isUsableUpload, postPath } from "./mode";
@@ -128,6 +128,12 @@ function StudioContent() {
       const choice = draftLoadChoice(markRef.current, emptyDraftMark, Boolean(result.draft), result.draft ? draftContentMark(result.draft) : emptyDraftMark);
       if (choice === "review-conflict") {
         setConflictDraft(result.draft);
+        loaded.current = true;
+        setDraftState("conflict");
+        return;
+      }
+      if (choice === "keep-local" && draftAbsenceChoice(markRef.current, emptyDraftMark, Boolean(generationRef.current)) === "review-discarded") {
+        setConflictDraft(null);
         loaded.current = true;
         setDraftState("conflict");
         return;
