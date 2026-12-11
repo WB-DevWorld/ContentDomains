@@ -5,6 +5,7 @@ import {
 import { randomUUID, createHmac } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import { readAuthConfig, AuthConfigurationError, type AuthConfig } from './auth.config.js';
+import { loginBudgets } from './login-budget.js';
 import {
   cookie, cookieValue, csrfToken, equalSecret, flowCookieName, hash, randomToken,
   safeReturnTo, seal, sessionCookieName, unseal,
@@ -92,14 +93,16 @@ export class AuthService {
 
   async start(req: AuthRequest, returnTo: unknown, signup: boolean): Promise<{ url: string; setCookie: string }> {
     const { config, client } = this.provider();
-    // Use the actual socket, never an unverified forwarding header, for this additional bounded budget.
+    // Per-client budget plus a global backstop. A forwarding header is used only when the
+    // deployment explicitly trusts Cloudflare's CF-Connecting-IP; see login-budget.ts.
     const minute = Math.floor(Date.now() / 60000);
-    const bucket = createHmac('sha256', config.encryptionKey)
-      .update('login:' + (req.socket?.remoteAddress ?? 'unknown') + ':' + minute).digest('hex');
-    const limited = await this.db.query<{ hits: number }>(
-      'INSERT INTO auth_login_limits(bucket_key,hits,expires_at) VALUES($1,1,now()+interval \'2 minutes\') ' +
-      'ON CONFLICT(bucket_key) DO UPDATE SET hits=auth_login_limits.hits+1 RETURNING hits', [bucket]);
-    if ((limited.rows[0]?.hits ?? 101) > 100) throw new HttpException('Too many sign-in attempts. Try again shortly.', 429);
+    for (const budget of loginBudgets(req, config.trustCloudflareClientIp, minute)) {
+      const bucket = createHmac('sha256', config.encryptionKey).update(budget.key).digest('hex');
+      const limited = await this.db.query<{ hits: number }>(
+        'INSERT INTO auth_login_limits(bucket_key,hits,expires_at) VALUES($1,1,now()+interval \'2 minutes\') ' +
+        'ON CONFLICT(bucket_key) DO UPDATE SET hits=auth_login_limits.hits+1 RETURNING hits', [bucket]);
+      if ((limited.rows[0]?.hits ?? budget.limit + 1) > budget.limit) throw new HttpException('Too many sign-in attempts. Try again shortly.', 429);
+    }
     const state = randomToken();
     const binding = randomToken();
     const nonce = randomToken();

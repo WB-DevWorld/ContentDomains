@@ -7,6 +7,7 @@ export interface AuthConfig {
   encryptionKey: Buffer;
   sessionSeconds: number;
   sessionRenewalEnabled: boolean;
+  trustCloudflareClientIp: boolean;
   secureCookies: boolean;
   callbackUrl: string;
   signedOutUrl: string;
@@ -51,8 +52,12 @@ export function readAuthConfig(env: NodeJS.ProcessEnv = process.env): AuthConfig
   // has been qualified. Issuer discovery alone does not establish that policy.
   const renewal = env.ACCESSLOBBY_SESSION_RENEWAL_ENABLED ?? 'false';
   if (!['true', 'false'].includes(renewal)) throw new AuthConfigurationError('ACCESSLOBBY_SESSION_RENEWAL_ENABLED');
+  // Set true only when every request reaches Matlao through Cloudflare, which overwrites this header.
+  const trustEdge = env.AUTH_TRUST_CF_CONNECTING_IP ?? 'false';
+  if (!['true', 'false'].includes(trustEdge)) throw new AuthConfigurationError('AUTH_TRUST_CF_CONNECTING_IP');
   return {
     origin, issuer, apiUrl, clientId, encryptionKey, sessionSeconds, sessionRenewalEnabled: renewal === 'true',
+    trustCloudflareClientIp: trustEdge === 'true',
     clientSecret: env.ACCESSLOBBY_CLIENT_SECRET || undefined,
     secureCookies: new URL(origin).protocol === 'https:',
     callbackUrl: origin + '/api/auth/callback',
