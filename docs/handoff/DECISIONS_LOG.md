@@ -162,3 +162,11 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 - "an account can be an individual or an organisation (and there are several types of organisations) as you know is done by or in AccessLobby." AccessLobby's current contract has a personal context and flat organisations with owner, administrator and member roles; its account-architecture audit lists company or business, supplier, farm, school, agency, manufacturer, retailer, logistics company, nonprofit and professional organisation as examples, and leaves legal kind and verification open (its Q-004). AccessLobby stores no organisation type yet.
 - Reviews of products and services by people who enquired with the creator or bought in the shop, labelled with how they dealt with the seller, and protection against a seller deleting an offering to erase bad reviews.
 
+## M-026 · 11 December 2026 · Verified product and service reviews that sellers cannot erase
+
+**Built for the owner's request in M-025:** "writing Review should be available on a product or service to users who enquire about creator products and services and in the main app store. other should see that the review was left by someone who purchase in the shop or enquired with the creator. also how will a be creator/seller who want to evade consequently by deleting their service or product so that the bad reviews will also be gone?"
+
+- Only someone who sent an enquiry about the offering can review it, and the review shows "Enquired with the seller". "Bought in the Matlao shop" is reserved for when the shop has checkout; the shop lists nothing today, so no purchase review can be verified yet.
+- Against evasion: reviews belong to the seller as well as the offering. Sellers archive offerings and cannot delete them; archived and Matlao-removed offerings keep their reviews on the seller's profile, marked "no longer listed", and in the seller's overall rating. Sellers cannot edit or remove reviews; they get one public reply each. Only staff remove a review, through the moderation system with a recorded reason.
+- **Agent choices, open to change:** one review per person per offering, editable by its author until moderated; an enquiry ignored by the seller still qualifies; blocked people's reviews are hidden from each other only.
+

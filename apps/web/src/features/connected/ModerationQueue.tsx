@@ -12,7 +12,7 @@ import { Loading, Problem } from "./Shell";
 // profiles and reported private messages (M-023). Hidden items can be restored or
 // deleted here because they no longer open publicly.
 type Item = { kind: ModerationKind; id: string; title: string; status: string; flagged: boolean; owner: string; updatedAt: string; postId?: string; reports?: string[] };
-const KIND_LABEL: Record<ModerationKind, string> = { post: "Post", offering: "Product or service", comment: "Comment", profile: "Profile", message: "Reported private message" };
+const KIND_LABEL: Record<ModerationKind, string> = { post: "Post", offering: "Product or service", comment: "Comment", profile: "Profile", message: "Reported private message", review: "Product or service review" };
 
 export default function ModerationQueue() {
   return <AccountRequired><QueueContent /></AccountRequired>;
@@ -39,7 +39,7 @@ function title(item: Item) {
   if (item.kind === "post" && item.status === "published") return <Link href={postPath(item.id)}>{item.title}</Link>;
   if (item.kind === "comment" && item.postId) return <Link href={postPath(item.postId)}>“{item.title}”</Link>;
   if (item.kind === "profile") return <Link href={profilePath(item.id)}>{item.title}</Link>;
-  if (item.kind === "message") return <>“{item.title}”</>;
+  if (item.kind === "message" || item.kind === "review") return <>“{item.title}”</>;
   return item.title;
 }
 

@@ -14,6 +14,7 @@ import "./v10-social.css";
 import "./v10-profile.css";
 import { CuratedBadge } from "./Curated";
 import { ModerationPanel } from "./Moderation";
+import { SellerReviews } from "./Reviews";
 
 function useSocialRefresh(reload: () => void) {
   const { session } = useSession();
@@ -251,6 +252,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
       {cursor && <button type="button" className="ct-button ct-button-soft" onClick={() => void showMore()} disabled={moreBusy}>{moreBusy ? "Opening…" : "Show more collections"}</button>}
       {moreError && <Problem message={moreError} retry={() => void showMore()} />}
     </section>
+    <SellerReviews sellerId={profile.account.id} />
   </div>;
 }
 

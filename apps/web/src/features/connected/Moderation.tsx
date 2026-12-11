@@ -7,9 +7,9 @@ import { useSession } from "./session";
 // Staff moderation for posts, products, services, comments, profiles and reported
 // private messages (M-020, M-023). Every action needs a reason from the list; the
 // history shows who did what and why.
-export type ModerationKind = "post" | "offering" | "comment" | "profile" | "message";
+export type ModerationKind = "post" | "offering" | "comment" | "profile" | "message" | "review";
 type Kind = ModerationKind;
-const LIVE: Record<Kind, string> = { post: "published", offering: "active", comment: "visible", profile: "visible", message: "visible" };
+const LIVE: Record<Kind, string> = { post: "published", offering: "active", comment: "visible", profile: "visible", message: "visible", review: "visible" };
 const HAS_DRAFT = new Set<Kind>(["post", "offering"]);
 type Reason = { code: string; label: string };
 type History = {

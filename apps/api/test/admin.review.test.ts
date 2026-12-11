@@ -7,6 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { AdminService } from '../dist/admin/admin.service.js';
 import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
+import { ContentReviewService } from '../dist/content/content.reviews.js';
 
 const pg = new PGlite();
 function client(connection: any) {
@@ -36,7 +37,7 @@ const reviewBody = (extra: Record<string, unknown> = {}) => ({
 });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const account of [author, reader, moderator, administrator]) {
@@ -455,3 +456,46 @@ test('comments, profiles and reported private messages share the moderation tool
 });
 
 function outsiderAccount() { return actor('Free', 'Unrelated person'); }
+
+test('reviews need a real enquiry, survive the seller archiving the offering, and only staff can remove them (M-025)', async () => {
+  const reviews = new ContentReviewService(database as any);
+  const seller = actor('Pro', 'Review seller'), buyer = actor('Free', 'Review buyer'), stranger = actor('Free', 'Review stranger');
+  for (const person of [seller, buyer, stranger]) await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [person.accountId, person.displayName, person.plan]);
+  const offeringId = randomUUID(), enquiryId = randomUUID();
+  await sql.query(`INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id)
+    VALUES($1,$2,$3,'fixture','product','Braiding hair pack','A product used only in this isolated test.',$4)`, [offeringId, seller.accountId, randomUUID(), placeId]);
+  await sql.query("INSERT INTO enquiries(id,sender_account_id,recipient_account_id,client_request_id,request_fingerprint,offering_id,offering_snapshot) VALUES($1,$2,$3,$4,'f',$5,'{}'::jsonb)",
+    [enquiryId, buyer.accountId, seller.accountId, randomUUID(), offeringId]);
+
+  await assert.rejects(reviews.writeReview(stranger, offeringId, { rating: 1, body: 'Never dealt with them.' }), /enquired/);
+  await assert.rejects(reviews.writeReview(seller, offeringId, { rating: 5, body: 'Great.' }), /own product/);
+  await assert.rejects(reviews.writeReview(buyer, offeringId, { rating: 6, body: 'Too many stars.' }), /1 to 5/);
+  const written: any = await reviews.writeReview(buyer, offeringId, { rating: 2, body: 'Slow to reply and the colour was wrong.' });
+  assert.equal(written.review.basisLabel, 'Enquired with the seller');
+  const listed: any = await reviews.offeringReviews(offeringId, stranger.accountId);
+  assert.deepEqual(listed.summary, { count: 1, average: 2 });
+  assert.equal(listed.mayReview, false);
+  assert.equal((await reviews.offeringReviews(offeringId, buyer.accountId) as any).mayReview, true);
+
+  // The seller replies once publicly, cannot remove the review, and archiving keeps it.
+  await assert.rejects(reviews.reply(buyer, written.review.id, { body: 'Not mine to answer.' }), /Only the seller/);
+  const replied: any = await reviews.reply(seller, written.review.id, { body: 'Sorry, we have changed suppliers.' });
+  assert.equal(replied.review.sellerReply.body, 'Sorry, we have changed suppliers.');
+  await reviews.setArchived(seller, offeringId, true);
+  await assert.rejects(reviews.setArchived(buyer, offeringId, false), /not found/);
+  const kept: any = await reviews.sellerReviews(seller.accountId, stranger.accountId);
+  assert.equal(kept.items.length, 1);
+  assert.equal(kept.items[0].offeringListed, false);
+  assert.deepEqual(kept.summary, { count: 1, average: 2 });
+  // Even if Matlao removes the listing, the seller's reviews remain.
+  const version = (await sql.query('SELECT version FROM content_offerings WHERE id=$1', [offeringId])).rows[0].version;
+  await sql.query("UPDATE content_offerings SET status='active' WHERE id=$1", [offeringId]);
+  await admin.moderate(moderator, 'offering', offeringId, { action: 'delete', reason: 'fraud', version });
+  assert.equal((await reviews.sellerReviews(seller.accountId) as any).items.length, 1);
+
+  // Only staff remove a review, with a reason, and it leaves the rating.
+  await admin.moderate(moderator, 'review', written.review.id, { action: 'hide', reason: 'inappropriate', version: 2 });
+  assert.deepEqual((await reviews.sellerReviews(seller.accountId) as any).summary, { count: 0, average: null });
+  assert.ok((await admin.moderationQueue(moderator) as any).items.some((item: any) => item.kind === 'review' && item.id === written.review.id));
+  await assert.rejects(reviews.writeReview(buyer, offeringId, { rating: 5, body: 'Changing my story.' }), /not found|moderated/);
+});

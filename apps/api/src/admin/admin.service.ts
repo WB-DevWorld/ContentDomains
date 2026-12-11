@@ -424,6 +424,9 @@ export class AdminService {
            SELECT 'profile',a.id,'Profile photo and bio of '||a.display_name,a.profile_status,a.profile_flagged_at IS NOT NULL,a.display_name,${touched('profile', 'a', 'a.created_at')},NULL::uuid,NULL::text[]
            FROM accounts a WHERE a.profile_flagged_at IS NOT NULL OR a.profile_status='hidden'
            UNION ALL
+           SELECT 'review',r.id,r.body,r.status,r.flagged_at IS NOT NULL,a.display_name,${touched('review', 'r', 'r.created_at')},NULL::uuid,NULL::text[]
+           FROM offering_reviews r JOIN accounts a ON a.id=r.reviewer_account_id WHERE r.flagged_at IS NOT NULL OR r.status='hidden'
+           UNION ALL
            SELECT 'message',m.id,m.body,m.status,m.flagged_at IS NOT NULL,a.display_name,${touched('message', 'm', 'm.created_at')},NULL::uuid,
              ARRAY(SELECT r.reason FROM message_reports r WHERE r.message_id=m.id AND r.status='pending' ORDER BY r.created_at)
            FROM enquiry_messages m JOIN accounts a ON a.id=m.account_id
@@ -652,5 +655,6 @@ const TARGETS: Record<ModerationTarget, { table: string; owner: string; status: 
   offering: { table: 'content_offerings', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'NULL::uuid', touch: true, label: 'Product or service', noun: 'product or service' },
   comment: { table: 'post_comments', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'post_id', touch: false, label: 'Comment', noun: 'comment' },
   profile: { table: 'accounts', owner: 'id', status: 'profile_status', flag: 'profile_flagged_at', version: 'profile_version', post: 'NULL::uuid', touch: false, label: 'Profile', noun: 'profile photo and bio' },
+  review: { table: 'offering_reviews', owner: 'reviewer_account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'NULL::uuid', touch: false, label: 'Review', noun: 'review' },
   message: { table: 'enquiry_messages', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'NULL::uuid', touch: false, label: 'Message', noun: 'message' },
 };

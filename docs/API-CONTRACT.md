@@ -307,6 +307,24 @@ pending_review until their relevance is approved. DELETE removes the caller's
 attachment. PATCH /posts/:id/attachment-policy {allow} is available to the
 post owner on Pro+.
 
+## Product and service reviews (M-026)
+
+- GET /offerings/:id/reviews -> {summary:{count,average},items,mayReview}.
+  Works for listed and archived offerings. Items hide reviewers the viewer has
+  blocked or been blocked by.
+- POST /offerings/:id/reviews with {rating:1-5,body}. Only an account that sent
+  an enquiry about the offering may review it (basis enquiry, label "Enquired
+  with the seller"); basis purchase ("Bought in the Matlao shop") is reserved
+  for when checkout exists. One review per person per offering; posting again
+  edits it. A moderated review cannot be changed. The seller is notified.
+- POST /reviews/:id/reply with {body}: the seller's one public reply, editable.
+- GET /accounts/:id/reviews -> {summary,items} for every visible review the
+  seller received, including offerings that were archived or removed by
+  Matlao (offeringListed:false). The seller's rating counts them all.
+- POST /offerings/:id/archive and /offerings/:id/unarchive (owner). Owners
+  archive, never delete; archiving detaches the offering from posts.
+- Reviews are moderated as kind review through /admin/moderation.
+
 ## Asynchronous enquiries
 
 POST /enquiries:

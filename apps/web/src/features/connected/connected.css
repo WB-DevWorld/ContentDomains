@@ -281,3 +281,13 @@ button.mn-continue { display: inline-flex; align-items: center; gap: 8px; min-he
 .ct-curated-fields { display: grid; gap: .75rem; margin-top: 1rem; }
 .ct-managed-item { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
 .ct-managed-create { display: flex; gap: .75rem; align-items: flex-end; flex-wrap: wrap; }
+
+/* Product and service reviews, M-025 */
+.ct-reviews { margin-top: .75rem; }
+.ct-stars { color: #b7791f; letter-spacing: .05em; }
+.ct-review-list { list-style: none; padding: 0; display: grid; gap: .75rem; }
+.ct-review { border-top: 1px solid rgba(0,0,0,.08); padding-top: .6rem; }
+.ct-review-basis { display: inline-block; margin-left: .35rem; padding: .05rem .45rem; border-radius: 999px; background: #e8f3ec; color: #1f5135; font-size: .72rem; font-weight: 600; }
+.ct-review-reply { margin: .5rem 0 0; padding: .5rem .75rem; border-left: 3px solid rgba(0,0,0,.15); background: rgba(0,0,0,.03); }
+.ct-rating-input { display: flex; gap: .5rem; border: 0; padding: 0; }
+.ct-seller-reviews { margin: 2rem auto; max-width: 52rem; padding: 0 1rem; }
