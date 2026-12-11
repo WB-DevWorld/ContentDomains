@@ -106,7 +106,7 @@ export type EnrichmentResult =
  */
 export async function enrich(enrichment: Enrichment, audio: Uint8Array, contentType: string, source: Omit<ArticleSource, 'transcript'>): Promise<EnrichmentResult> {
   const transcript = (await enrichment.transcribe(audio, contentType)).trim();
-  if (!transcript) return { kind: 'review', transcript: null, message: 'We could not make out the narration automatically. Matlao will add the article.', usage: { inputTokens: 0, outputTokens: 0 } };
+  if (!transcript) return { kind: 'review', transcript: null, message: 'We could not make out the narration automatically. The AI writer will add the article.', usage: { inputTokens: 0, outputTokens: 0 } };
   return writeArticle(enrichment, transcript, source);
 }
 
@@ -117,7 +117,7 @@ export async function writeArticle(enrichment: Pick<Enrichment, 'write'>, transc
   const article = cleanArticle(draft.article);
   const words = article ? wordCount(article) : 0;
   if (!draft.grounded || !article || words < MINIMUM_ARTICLE_WORDS) {
-    return { kind: 'review', transcript, message: 'Your post did not give enough detail for a 300-word article without guessing. Matlao will add the article.', usage };
+    return { kind: 'review', transcript, message: 'Your post did not give enough detail for a 300-word article without guessing. The AI writer will add the article.', usage };
   }
   return { kind: 'publish', transcript, article, words, keywords: draft.keywords ?? [], usage };
 }
