@@ -392,7 +392,12 @@ export class ContentService {
       `SELECT post_id,source FROM article_versions WHERE post_id = ANY($1::uuid[]) GROUP BY post_id,source ORDER BY post_id,min(created_at)`, [ownPostIds],
     ) : { rows: [] as { post_id: string; source: string }[] };
     const articleSources = new Map<string, string[]>();
-    for (const row of sourceRows.rows) articleSources.set(row.post_id, [...(articleSources.get(row.post_id) ?? []), row.source]);
+    // The creator's history never mentions staff (M-027): staff and reviewer work reads as Matlao's.
+    for (const row of sourceRows.rows) {
+      const source = row.source === 'staff' || row.source === 'review' ? 'matlao' : row.source;
+      const list = articleSources.get(row.post_id) ?? [];
+      if (list[list.length - 1] !== source) articleSources.set(row.post_id, [...list, source]);
+    }
     const likedRows = engagementAccountId ? await client.query<{ post_id: string }>(
       'SELECT post_id FROM post_likes WHERE account_id=$1 AND post_id = ANY($2::uuid[])', [engagementAccountId, postIds],
     ) : { rows: [] as { post_id: string }[] };

@@ -360,6 +360,29 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   admin's price and an estimated cost per article. worker holds only yes/no
   flags for the keys the worker can see, never a key. lastThirtyDays sums the
   estimated cost recorded for each automatic article.
+  health also carries providerLimit ({provider,reason,since,lastSeen} or null)
+  when OpenAI or Anthropic last refused for a rate limit, overload or empty
+  credit, and suggestions: [{level:"action"|"info",text,link?}], plain-language
+  steps worked out from counts and worker flags only (M-027).
+- GET /admin/articles?show=needs_article|not_ai|writing|ai|all&before=ISO
+  (admin, moderator, or account manager for managed accounts only) -> {show,
+  items:[{id,title,owner,managed,createdAt,articleStatus,writtenBy,
+  creatorLocked,regenerating,canGenerate,blockedReason}],next}. Live posts,
+  newest first, 100 per page; writtenBy is none, ai, staff, review, creator or
+  unknown. The web page is /admin/articles/.
+- POST /admin/articles/generate with {postIds:[1..100]} -> {queued,results:[{id,
+  queued,kind?:"write"|"rewrite",reason?}]}. A live post with no article gets a
+  write-article job; one with an article gets a regenerate-article job that
+  keeps the current article if the writer cannot ground a new one. Posts the
+  creator approved or edited, and posts already being written, are skipped with
+  a reason (account managers may still rewrite managed posts, M-020). Each
+  queued post is audited. The work is labelled as the AI writer's.
+- Provider limits (M-027): when OpenAI or Anthropic answers with a rate limit,
+  overload or empty credit, the worker puts the job back without using an
+  attempt and tries again after 5, 10, 20 and then every 30 minutes. The post
+  stays live and its article stays "being written". The first success clears
+  the limit. Jobs blocked by a missing server setting are retried every five
+  minutes.
 - PUT /admin/settings/articles (admin role only) with {version,settings:{writer:
   "openai"|"anthropic",models:{openai,anthropic},prices:{model:{inputPerMillion,
   outputPerMillion}},transcriptionPerMinute}}. Only listed models are accepted;

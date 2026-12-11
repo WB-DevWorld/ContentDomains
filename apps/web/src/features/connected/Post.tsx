@@ -110,10 +110,11 @@ function articleLabel(post: Post, owner = false) {
   return "";
 }
 
-const SOURCE_LABELS: Record<string, string> = { ai: "Written by the AI writer", regenerated: "rewritten by the AI writer", staff: "edited by Matlao staff", review: "written by a Matlao reviewer", creator: "edited by you" };
+// The creator's own history. It never mentions staff (M-027); their work reads as Matlao's.
+const SOURCE_LABELS: Record<string, string> = { ai: "Written by the AI writer", regenerated: "rewritten by the AI writer", matlao: "updated by Matlao", creator: "edited by you" };
 function articleHistory(sources: string[]) {
   const parts = sources.map((source, index) => {
-    const label = SOURCE_LABELS[source] ?? source;
+    const label = index === 0 && source === "matlao" ? "written by Matlao" : SOURCE_LABELS[source] ?? "updated by Matlao";
     return index === 0 ? label.charAt(0).toUpperCase() + label.slice(1) : label;
   });
   return parts.join(", then ");
@@ -152,8 +153,8 @@ function PostArticle({ post, owner, onSaved }: { post: Post; owner: boolean; onS
     {!editing ? <>
       <RichView value={post.article ?? ""} />
       {editable && <div className="ct-actions"><button className="ct-text-button" type="button" onClick={() => { setText(post.article ?? ""); setEditing(true); }}>Edit article</button>{!post.articleApprovedAt && <button className="ct-text-button" type="button" disabled={busy} onClick={() => void approve()}>Approve article</button>}</div>}
-      {owner && post.articleApprovedAt && <p className="ct-field-note">You approved this article. Matlao staff can no longer change it.</p>}
-      {editable && !post.articleApprovedAt && <p className="ct-field-note">Until you approve or edit it, Matlao staff may improve this article and its search keywords.</p>}
+      {owner && post.articleApprovedAt && <p className="ct-field-note">You approved this article. Matlao can no longer change it.</p>}
+      {editable && !post.articleApprovedAt && <p className="ct-field-note">Until you approve or edit it, Matlao may improve this article and its search keywords.</p>}
       {!editing && issue && <p className="ct-error-text" role="alert">{issue}</p>}
     </> : <form className="ct-article-editor" onSubmit={event => { event.preventDefault(); void save(); }}>
       <label htmlFor="article-text" className="ct-field-note">Plain text, at least 300 words, from what you said and know. Do not add facts you are unsure of.</label>

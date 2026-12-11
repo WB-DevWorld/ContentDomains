@@ -46,6 +46,15 @@ export function registerWriter(name: string, factory: WriterFactory) { writers.s
 
 export class EnrichmentConfigurationError extends Error {}
 
+/**
+ * A provider refused because of a rate limit, an overload or an exhausted credit or
+ * quota. The work is not wrong: the worker waits and resumes it on its own once the
+ * provider accepts requests again, without using up the job's attempts.
+ */
+export class ProviderLimitError extends Error {
+  constructor(readonly provider: string, readonly reason: 'rate_limit' | 'credit' | 'overloaded', message: string) { super(message); this.name = 'ProviderLimitError'; }
+}
+
 /** The writer an admin chose in settings. Without one, the operator's environment decides. */
 export interface WriterChoice { writer: string; model?: string }
 
@@ -97,7 +106,7 @@ export type EnrichmentResult =
  */
 export async function enrich(enrichment: Enrichment, audio: Uint8Array, contentType: string, source: Omit<ArticleSource, 'transcript'>): Promise<EnrichmentResult> {
   const transcript = (await enrichment.transcribe(audio, contentType)).trim();
-  if (!transcript) return { kind: 'review', transcript: null, message: 'We could not make out the narration automatically. A Matlao reviewer will check it.', usage: { inputTokens: 0, outputTokens: 0 } };
+  if (!transcript) return { kind: 'review', transcript: null, message: 'We could not make out the narration automatically. Matlao will add the article.', usage: { inputTokens: 0, outputTokens: 0 } };
   return writeArticle(enrichment, transcript, source);
 }
 
@@ -108,7 +117,7 @@ export async function writeArticle(enrichment: Pick<Enrichment, 'write'>, transc
   const article = cleanArticle(draft.article);
   const words = article ? wordCount(article) : 0;
   if (!draft.grounded || !article || words < MINIMUM_ARTICLE_WORDS) {
-    return { kind: 'review', transcript, message: 'Your post did not give enough detail for a 300-word article without guessing. A Matlao reviewer will check it.', usage };
+    return { kind: 'review', transcript, message: 'Your post did not give enough detail for a 300-word article without guessing. Matlao will add the article.', usage };
   }
   return { kind: 'publish', transcript, article, words, keywords: draft.keywords ?? [], usage };
 }

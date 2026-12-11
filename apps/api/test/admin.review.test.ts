@@ -499,3 +499,38 @@ test('reviews need a real enquiry, survive the seller archiving the offering, an
   assert.ok((await admin.moderationQueue(moderator) as any).items.some((item: any) => item.kind === 'review' && item.id === written.review.id));
   await assert.rejects(reviews.writeReview(buyer, offeringId, { rating: 5, body: 'Changing my story.' }), /not found|moderated/);
 });
+
+test('staff list live posts by article state and queue AI articles in bulk or one at a time (M-027)', async () => {
+  const live = async (articleText: string | null, source?: string, locked = false) => {
+    const { post } = await submittedPost();
+    await sql.query("UPDATE posts SET status='published',article=$2,article_status=$3,creator_locked_at=$4 WHERE id=$1",
+      [post.id, articleText, articleText ? 'ready' : 'needs_staff', locked ? new Date() : null]);
+    if (articleText && source) await sql.query('INSERT INTO article_versions(post_id,article,keywords,source) VALUES($1,$2,$3,$4)', [post.id, articleText, [], source]);
+    return post.id;
+  };
+  const missing = await live(null), byStaff = await live(article, 'staff'), byAi = await live(article, 'ai'), locked = await live(article, 'creator', true);
+  await assert.rejects(admin.articleList(author, {}), /operator-assigned/);
+  const needs: any = await admin.articleList(moderator, {});
+  assert.equal(needs.show, 'needs_article');
+  assert.ok(needs.items.some((item: any) => item.id === missing && item.writtenBy === 'none' && item.canGenerate));
+  assert.ok(!needs.items.some((item: any) => item.id === byAi));
+  const other: any = await admin.articleList(moderator, { show: 'not_ai' });
+  assert.ok(other.items.some((item: any) => item.id === byStaff && item.writtenBy === 'staff'));
+  assert.ok(other.items.some((item: any) => item.id === locked && !item.canGenerate && /creator/.test(item.blockedReason)));
+  assert.ok(!other.items.some((item: any) => item.id === byAi || item.id === missing));
+  assert.ok((await admin.articleList(moderator, { show: 'ai' }) as any).items.some((item: any) => item.id === byAi));
+
+  await assert.rejects(admin.generateArticles(author, { postIds: [missing] }), /operator-assigned/);
+  await assert.rejects(admin.generateArticles(moderator, { postIds: [] }), /between 1 and 100/);
+  const result: any = await admin.generateArticles(moderator, { postIds: [missing, byStaff, locked] });
+  assert.equal(result.queued, 2);
+  assert.deepEqual(result.results.map((item: any) => [item.id, item.queued, item.kind ?? null]), [[missing, true, 'write'], [byStaff, true, 'rewrite'], [locked, false, null]]);
+  const written: any = (await sql.query('SELECT article_status FROM posts WHERE id=$1', [missing])).rows[0];
+  assert.equal(written.article_status, 'writing');
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM jobs WHERE kind='write-article' AND payload->>'postId'=$1", [missing])).rows[0].n, 1);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM jobs WHERE kind='regenerate-article' AND payload->>'postId'=$1", [byStaff])).rows[0].n, 1);
+  // Asking again while the writer works queues nothing more.
+  const again: any = await admin.generateArticles(moderator, { postIds: [missing, byStaff] });
+  assert.equal(again.queued, 0);
+  assert.ok((await admin.articleList(moderator, { show: 'writing' }) as any).items.some((item: any) => item.id === missing));
+});

@@ -12,7 +12,7 @@ import {DeleteObjectCommand,GetObjectCommand,PutObjectCommand} from '@aws-sdk/cl
 import {DatabaseModule,DatabaseService,type SqlClient} from './database.js';
 import {storageClient,storageConfigured,type Asset} from './media.js';
 import {checkStoredLength,inspectProbe} from './media-policy.js';
-import {enrich,writeArticle,EnrichmentConfigurationError,loadEnrichment,type Enrichment,type EnrichmentResult} from './enrichment/enrichment.js';
+import {enrich,writeArticle,EnrichmentConfigurationError,loadEnrichment,type Enrichment,type EnrichmentResult,ProviderLimitError} from './enrichment/enrichment.js';
 import './enrichment/providers.js';
 import {articleCost,storedArticleSettings,type ArticleSettings} from './enrichment/settings.js';
 
@@ -130,7 +130,7 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
   const version=post.version+1;
   await client.query(`UPDATE posts SET status='published',article_status=$3,processing_message=$4,version=$2,
    published_at=coalesce(requested_published_at,now()),updated_at=now() WHERE id=$1`,[postId,version,automatic?'writing':'needs_staff',
-   automatic?null:'Your post is live. A Matlao reviewer will write its article, and we will let you know when it is ready to check.']);
+   automatic?null:'Your post is live. Matlao will add its article, and we will let you know when it is ready to check.']);
   for(const visual of assets.rows.filter(a=>a.kind==='video'))
    await client.query("INSERT INTO usage_events(id,account_id,event_key,kind,quantity) VALUES($1,$2,$3,'video_publication',1) ON CONFLICT(event_key) DO NOTHING",[randomUUID(),post.account_id,`post:${postId}:video:${visual.id}`]);
   if(automatic)await client.query("INSERT INTO jobs(id,kind,payload) VALUES($1,'write-article',$2::jsonb)",[randomUUID(),JSON.stringify({postId})]);
@@ -156,7 +156,7 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
  catch(error){if(error instanceof EnrichmentConfigurationError)throw new NeedsConfiguration(error.message);throw error;}
  const unnarrated=!post.narration_asset_id;
  let result:EnrichmentResult;
- if(!enrichment)result={kind:'review',transcript:null,message:'Automatic articles were turned off before this article was written. A Matlao reviewer will write it.',usage:{inputTokens:0,outputTokens:0}};
+ if(!enrichment)result={kind:'review',transcript:null,message:'Automatic articles were turned off before this article was written. Matlao will add the article.',usage:{inputTokens:0,outputTokens:0}};
  else try{
   const context=await db.query<{collection_name:string;place_name:string;parent_name:string|null}>(
    'SELECT c.name AS collection_name,pl.name AS place_name,pl.parent_name FROM posts p JOIN collections c ON c.id=p.collection_id JOIN places pl ON pl.id=p.place_id WHERE p.id=$1',[postId]);
@@ -173,8 +173,10 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
   }
  }catch(error){
   // A provider outage retries; after the last attempt staff write the article instead.
+  // A provider limit or empty credit waits and resumes; it never hands the article to staff.
+  if(error instanceof ProviderLimitError)throw error;
   if(job.attempts<3&&!(error instanceof PermanentProcessingFailure))throw error;
-  result={kind:'review',transcript:null,message:'Automatic article writing was unavailable. A Matlao reviewer will write the article.',usage:{inputTokens:0,outputTokens:0}};
+  result={kind:'review',transcript:null,message:'Automatic article writing was unavailable. Matlao will add the article.',usage:{inputTokens:0,outputTokens:0}};
  }
  await withJobLease(db,job,async client=>{
   const current=await client.query<{article_status:string|null;article:string|null;creator_locked_at:Date|null;version:number}>('SELECT article_status,article,creator_locked_at,version FROM posts WHERE id=$1 FOR UPDATE',[postId]);
@@ -201,6 +203,7 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
   await client.query(`UPDATE posts SET narration_transcript=$2,article=$3,article_origin='ai_assisted',article_keywords=$5,article_status='ready',processing_message=NULL,
    version=$4,updated_at=now() WHERE id=$1`,[postId,transcript,result.article,version,result.keywords]);
   await client.query("INSERT INTO article_versions(post_id,article,keywords,source) VALUES($1,$2,$3,'ai')",[postId,result.article,result.keywords]);
+  await client.query("DELETE FROM platform_settings WHERE key='provider_limit'");
   await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'article_ready',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
    [randomUUID(),post.account_id,`post:${postId}:article:ai`,'Your article is ready','The AI-assisted article for your post is now live. Open the post to check it, then approve it or edit it.',postId]);
  });
@@ -250,11 +253,31 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
   await client.query(`UPDATE posts SET article=$2,article_keywords=$3,article_origin='ai_assisted',article_edited_at=NULL,article_regeneration='done',article_regeneration_message=NULL,
    version=version+1,updated_at=now() WHERE id=$1`,[postId,result.article,finalKeywords]);
   await client.query("INSERT INTO article_versions(post_id,article,keywords,source,actor_identity_id) VALUES($1,$2,$3,'regenerated',$4)",[postId,result.article,finalKeywords,job.payload.requestedBy??null]);
+  await client.query("DELETE FROM platform_settings WHERE key='provider_limit'");
  });
 }
 
+/** Minutes to wait before trying a paused job again: 5, 10, 20, then every 30. */
+export function limitBackoffMinutes(pauses:number){return Math.min(30,5*2**Math.max(0,pauses));}
+
 export async function failJob(db:WorkerDatabase,job:Job,error:unknown):Promise<void> {
  if(error instanceof LostJobLease)return;
+ if(error instanceof ProviderLimitError){
+  // Rate limit, overload or no credit: keep the job, do not use an attempt, and try
+  // again later. It resumes by itself once the provider accepts requests (M-027).
+  const pauses=Number((job.payload as Record<string,unknown>).limitPauses??0);
+  try{
+   await withJobLease(db,job,async client=>{
+    await client.query(`UPDATE jobs SET status='pending',last_error=$2,locked_until=NULL,attempts=greatest(attempts-1,0),
+     available_at=now()+make_interval(mins=>$3),payload=payload||jsonb_build_object('limitPauses',$4::int),updated_at=now() WHERE id=$1`,
+     [job.id,`provider_limit: ${error.message} Job ${job.id}.`,limitBackoffMinutes(pauses),pauses+1]);
+    await client.query(`INSERT INTO platform_settings(key,value) VALUES('provider_limit',$1::jsonb)
+     ON CONFLICT(key) DO UPDATE SET value=jsonb_build_object('provider',$2::text,'reason',$3::text,'message',$4::text,'since',coalesce(platform_settings.value->>'since',$5::text),'lastSeen',$5::text),version=platform_settings.version+1,updated_at=now()`,
+     [JSON.stringify({provider:error.provider,reason:error.reason,message:error.message,since:new Date().toISOString(),lastSeen:new Date().toISOString()}),error.provider,error.reason,error.message,new Date().toISOString()]);
+   });
+  }catch(failure){if(!(failure instanceof LostJobLease))throw failure;}
+  return;
+ }
  const waiting=error instanceof WaitForDependency,blocked=error instanceof NeedsConfiguration;
  const permanent=error instanceof PermanentProcessingFailure;
  const failed=!waiting&&!blocked&&(permanent||job.attempts>=3);
@@ -267,7 +290,7 @@ export async function failJob(db:WorkerDatabase,job:Job,error:unknown):Promise<v
    await client.query("UPDATE jobs SET status=$2,last_error=$3,locked_until=NULL,available_at=now()+interval '15 seconds',attempts=CASE WHEN $4 THEN greatest(attempts-1,0) ELSE attempts END,updated_at=now() WHERE id=$1",[job.id,waiting?'pending':blocked?'blocked':failed?'failed':'pending',message,waiting]);
    if(failed&&job.kind==='process-media')await client.query("UPDATE media_assets SET status='failed',updated_at=now() WHERE id=$1 AND status IN('uploaded','processing')",[job.payload.assetId]);
    if((failed||blocked)&&job.kind==='regenerate-article')await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1 AND article_regeneration='pending'",[job.payload.postId,'Regeneration failed: '+detail]);
-   if((failed||blocked)&&job.kind==='write-article')await client.query("UPDATE posts SET article_status='needs_staff',processing_message=$2,updated_at=now() WHERE id=$1 AND article_status='writing'",[job.payload.postId,'Automatic article writing was unavailable. A Matlao reviewer will write the article.']);
+   if((failed||blocked)&&job.kind==='write-article')await client.query("UPDATE posts SET article_status='needs_staff',processing_message=$2,updated_at=now() WHERE id=$1 AND article_status='writing'",[job.payload.postId,'Automatic article writing was unavailable. Matlao will add the article.']);
    if(failed&&job.kind==='publish-post')await client.query("UPDATE posts SET status='failed',processing_message=$2,updated_at=now() WHERE id=$1 AND status IN('processing','draft')",[job.payload.postId,detail+' Job '+job.id+'.']);
   });
  }catch(failure){if(!(failure instanceof LostJobLease))throw failure;}
@@ -284,6 +307,15 @@ export async function reportArticleServices(db:WorkerDatabase,env:NodeJS.Process
   ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=platform_settings.version+1,updated_at=now()`,[JSON.stringify(status)]);
 }
 
+/**
+ * Jobs blocked by missing settings (for example a key not yet set) are tried again
+ * every few minutes, so they resume on their own once the operator fixes the server.
+ */
+export async function resumeBlockedJobs(db:WorkerDatabase){
+ const resumed=await db.query("UPDATE jobs SET status='pending',available_at=now(),updated_at=now() WHERE status='blocked' AND kind IN('publish-post','write-article','regenerate-article') AND updated_at<now()-interval '5 minutes'");
+ return resumed.rowCount??0;
+}
+
 async function runWorker() {
  const app=await NestFactory.createApplicationContext(WorkerModule,{logger:['error','warn']});
  const db=app.get(DatabaseService);
@@ -298,6 +330,7 @@ async function runWorker() {
   await expirePendingUploads(db).catch(()=>process.stderr.write('Pending-upload expiry sweep failed.\n'));
   // A heartbeat for the admin settings page: when the worker was last seen and with which keys.
   await reportArticleServices(db).catch(()=>process.stderr.write('Article service status could not be recorded.\n'));
+  await resumeBlockedJobs(db).catch(()=>process.stderr.write('Blocked jobs could not be resumed.\n'));
   nextSweep=Date.now()+60000;
  }
  const lease=randomUUID();

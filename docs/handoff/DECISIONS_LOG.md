@@ -170,3 +170,15 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 - Against evasion: reviews belong to the seller as well as the offering. Sellers archive offerings and cannot delete them; archived and Matlao-removed offerings keep their reviews on the seller's profile, marked "no longer listed", and in the seller's overall rating. Sellers cannot edit or remove reviews; they get one public reply each. Only staff remove a review, through the moderation system with a recorded reason.
 - **Agent choices, open to change:** one review per person per offering, editable by its author until moderated; an enquiry ignored by the seller still qualifies; blocked people's reviews are hidden from each other only.
 
+
+## M-027 · 11 December 2026 · Articles list, generation in bulk, health suggestions and automatic resume
+
+**Owner decisions, 11 December 2026 (thread message at 20:50 Accra), approving the PR 10 proposals:** "there should be a list so staff know which post have no article or something else wrote and so that they can bulk activate generate the articles or do so one by one." On the creator's article history: "yes never mentioning the staff". On health: "if possible, suggestions of what should be done." "I agree with everything above. they are approved. also start everything else that does not require me or have any other blockers. Also if the limit or credit runs out, restart the activities and tasks automatically when ever the limit or credit is restored."
+
+**Owner card answer, same time, organisation type:** "Chosen in Matlao, shown as stated". The organisation owner chooses the type in Matlao, and it shows as self-described until AccessLobby can verify types.
+
+- `/admin/articles/` lists live posts with no article, being written, written by someone other than the AI writer, or written by the AI writer. Staff generate one post or up to 100 at a time. Posts the creator approved or edited are skipped with a reason.
+- The creator's article history never mentions staff: staff and reviewer work reads as "updated by Matlao" or "written by Matlao". Creator-facing article notices say "Matlao" instead of "a Matlao reviewer".
+- The admin health section lists suggestions worked out from counts and worker flags, for example a missing key, a stale worker, an empty credit balance or posts without an article.
+- A rate limit, overload or empty credit from OpenAI or Anthropic no longer uses up an attempt or hands the article to staff. The job waits 5, 10, 20, then every 30 minutes and resumes by itself; the first success clears the notice. Jobs blocked by a missing setting are retried every five minutes.
+- **Agent choices, open to change:** the backoff steps; generating for a post that already has an article rewrites it and keeps the current one if the writer cannot ground a new one; account managers see only managed accounts in the list.

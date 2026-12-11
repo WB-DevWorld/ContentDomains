@@ -291,3 +291,13 @@ button.mn-continue { display: inline-flex; align-items: center; gap: 8px; min-he
 .ct-review-reply { margin: .5rem 0 0; padding: .5rem .75rem; border-left: 3px solid rgba(0,0,0,.15); background: rgba(0,0,0,.03); }
 .ct-rating-input { display: flex; gap: .5rem; border: 0; padding: 0; }
 .ct-seller-reviews { margin: 2rem auto; max-width: 52rem; padding: 0 1rem; }
+
+/* Admin articles list (M-027). */
+.ct-chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 16px; }
+.ct-chip { border: 1px solid var(--line, #ddd); background: transparent; color: inherit; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .82rem; cursor: pointer; }
+.ct-chip.is-active { background: var(--plum); border-color: var(--plum); color: #fff; }
+.ct-article-bulk, .ct-article-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
+.ct-article-row .ct-check { margin: 0 0 4px; font-size: .92rem; }
+.ct-health-suggestions { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
+.ct-health-suggestions li { padding: 10px 12px; border-radius: 10px; background: var(--soft, rgba(0,0,0,.04)); font-size: .86rem; line-height: 1.6; }
+.ct-health-suggestions li.is-action { border-left: 3px solid var(--plum); }

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { AdminService } from './admin.service.js';
@@ -36,6 +36,12 @@ export class AdminController {
 
   @Post('admin/posts/:id/article/regenerate')
   async staffRegenerateArticle(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.staffRegenerateArticle(await this.auth.assertMutation(request), id, body); }
+
+  @Get('admin/articles')
+  async articleList(@Req() request: Request, @Query() query: Record<string, unknown>) { return this.admin.articleList(await this.auth.requireFreshAccount(request), query); }
+
+  @Post('admin/articles/generate')
+  async generateArticles(@Req() request: Request, @Body() body: unknown) { return this.admin.generateArticles(await this.auth.assertMutation(request), body); }
 
   @Get('admin/managed-accounts')
   async managedAccounts(@Req() request: Request) { return this.admin.managedAccounts(await this.auth.requireFreshAccount(request)); }

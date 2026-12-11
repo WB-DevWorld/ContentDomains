@@ -8,6 +8,10 @@ import { parseReview, record, reviewId, reviewText, reviewVersion } from './admi
 import { MODERATION_REASONS, MODERATION_TARGETS, OWNER_NOTICE, nextStatus, parseModeration, reasonLabel, type ModerationTarget } from './moderation.policy.js';
 import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/enrichment.js';
 import { cleanKeywords } from '../enrichment/prompt.js';
+import { articleSuggestions, type ProviderLimit, type WorkerStatus } from './article-health.js';
+
+const ARTICLE_FILTERS = ['needs_article', 'writing', 'not_ai', 'ai', 'all'] as const;
+type ArticleFilter = typeof ARTICLE_FILTERS[number];
 import { ArticleSettingsError, PRICES_CHECKED_ON, TRANSCRIPTION, TYPICAL_ARTICLE, articleEstimates, parseArticleSettings, storedArticleSettings } from '../enrichment/settings.js';
 
 const FINE_KINDS = new Set(['town', 'village', 'hamlet', 'suburb', 'neighbourhood', 'locality']);
@@ -158,7 +162,7 @@ export class AdminService {
           [randomUUID(), post.account_id, `post:${post.id}:video:${visual.id}`],
         );
       }
-      const notificationId = await this.notify(client, post.account_id, `post:${post.id}:published:${version}`, 'post_published', 'Your post is live', 'A Matlao reviewer published your post and article. Open the post to review the result.', post.id);
+      const notificationId = await this.notify(client, post.account_id, `post:${post.id}:published:${version}`, 'post_published', 'Your post is live', 'Matlao published your post and article. Open the post to review the result.', post.id);
       await this.audit(client, account.identityId, post.account_id, 'admin.post_published', post.id, { previousVersion: post.version, version, articleOrigin: 'human_reviewed', articleWordCount: input.wordCount, factsChecked: true, rightsReviewed: true, transcriptChecked: true });
       return { post: { id: post.id, status: 'published', version, articleOrigin: 'human_reviewed', publishedAt: new Date(published.rows[0]!.published_at).toISOString() }, notificationId };
     });
@@ -287,7 +291,7 @@ export class AdminService {
       // M-023: the AI writer could not ground this live post's article, so staff wrote it.
       if (article !== undefined) {
         const finished = await client.query("UPDATE posts SET article_status='ready',article_origin=coalesce(article_origin,'human_reviewed'),processing_message=NULL WHERE id=$1 AND article_status IN ('needs_staff','writing') RETURNING version", [id]);
-        if (finished.rows.length) await this.notify(client, post.account_id, `post:${id}:article:staff`, 'article_ready', 'Your article is ready', 'A Matlao reviewer wrote the article for your post. Open the post to check it, then approve it or edit it.', id);
+        if (finished.rows.length) await this.notify(client, post.account_id, `post:${id}:article:staff`, 'article_ready', 'Your article is ready', 'Matlao added the article to your post. Open the post to check it, then approve it or edit it.', id);
       }
       await this.audit(client, account.identityId, post.account_id, 'staff.article_edited', id, { article: article !== undefined, keywords: keywords ?? undefined, version: version + 1 });
       return this.staffArticleView(client, id);
@@ -310,6 +314,91 @@ export class AdminService {
       await client.query("INSERT INTO jobs(id,kind,payload) VALUES($1,'regenerate-article',$2::jsonb)", [randomUUID(), JSON.stringify({ postId: id, requestedBy: account.identityId, ...(keywords !== undefined ? { keywords } : {}) })]);
       await this.audit(client, account.identityId, post.account_id, 'staff.article_regenerate_requested', id, { keywords: keywords ?? undefined });
       return this.staffArticleView(client, id);
+    });
+  }
+
+  /**
+   * Live posts by article state, for staff to find posts with no article or with an
+   * article someone other than the AI writer wrote, and to generate them (M-027).
+   */
+  async articleList(account: ActingAccount, query: Record<string, unknown>) {
+    const show = typeof query.show === 'string' && ARTICLE_FILTERS.includes(query.show as ArticleFilter) ? query.show as ArticleFilter : 'needs_article';
+    const before = typeof query.before === 'string' && !Number.isNaN(Date.parse(query.before)) ? new Date(query.before).toISOString() : null;
+    return this.db.transaction(async (client) => {
+      const { managedOnly } = await this.requireArticleStaff(client, account);
+      const rows = await client.query<{ id: string; caption: string | null; created_at: Date | string; article_status: string | null; has_article: boolean; regeneration: string | null;
+        locked: boolean; managed: boolean; display_name: string; written_by: string }>(
+        `WITH live AS (
+           SELECT p.id,p.caption,p.created_at,p.article_status,p.article IS NOT NULL AS has_article,p.article_regeneration AS regeneration,
+             p.creator_locked_at IS NOT NULL AS locked,a.managed,a.display_name,
+             CASE WHEN p.article IS NULL THEN 'none' ELSE coalesce((SELECT CASE WHEN v.source IN ('ai','regenerated') THEN 'ai' ELSE v.source END
+               FROM article_versions v WHERE v.post_id=p.id ORDER BY v.created_at DESC,v.id DESC LIMIT 1),'unknown') END AS written_by
+           FROM posts p JOIN accounts a ON a.id=p.account_id
+           WHERE p.status='published' AND ($1::timestamptz IS NULL OR p.created_at<$1::timestamptz) AND (NOT $3::boolean OR a.managed))
+         SELECT * FROM live WHERE CASE $2::text
+           WHEN 'needs_article' THEN written_by='none'
+           WHEN 'writing' THEN article_status='writing' OR regeneration='pending'
+           WHEN 'not_ai' THEN written_by NOT IN ('ai','none')
+           WHEN 'ai' THEN written_by='ai'
+           ELSE true END
+         ORDER BY created_at DESC,id DESC LIMIT 101`, [before, show, managedOnly]);
+      const items = rows.rows.slice(0, 100).map(row => {
+        const blockedReason = this.generateBlock(row);
+        return { id: row.id, title: (row.caption || 'Untitled post').slice(0, 140), owner: row.display_name, managed: row.managed, createdAt: new Date(row.created_at).toISOString(),
+          articleStatus: row.article_status ?? (row.has_article ? 'ready' : 'none'), writtenBy: row.written_by, creatorLocked: row.locked,
+          regenerating: row.regeneration === 'pending', canGenerate: blockedReason === null, blockedReason };
+      });
+      return { show, items, next: rows.rows.length > 100 ? items[99].createdAt : null };
+    });
+  }
+
+  /** Admins and moderators see every live post; account managers see managed accounts only. */
+  private async requireArticleStaff(client: SqlClient, account: ActingAccount) {
+    const roles = (await client.query<{ role: string }>("SELECT role FROM staff_roles WHERE identity_id=$1 AND role IN ('admin','moderator','account_manager')", [account.identityId])).rows.map(row => row.role);
+    if (!roles.length) throw new ForbiddenException('An operator-assigned Matlao review role is required.');
+    return { managedOnly: !roles.includes('admin') && !roles.includes('moderator'), manager: roles.includes('account_manager') };
+  }
+
+  private generateBlock(row: { article_status: string | null; has_article: boolean; regeneration: string | null; locked: boolean }) {
+    if (row.locked) return 'The creator approved or edited this article.';
+    if (row.article_status === 'writing') return 'The AI writer is already writing this article.';
+    if (row.regeneration === 'pending') return 'A new article is already being written.';
+    return null;
+  }
+
+  /**
+   * Queue AI articles for up to 100 posts. A post with no article gets a first article;
+   * a post with one gets a rewrite that keeps the current article if the writer cannot
+   * ground a new one. Posts the creator approved or edited are skipped, except managed
+   * posts for account managers (M-020). The work is the AI writer's, not staff's.
+   */
+  async generateArticles(account: ActingAccount, value: unknown) {
+    const body = record(value);
+    const ids = Array.isArray(body.postIds) ? [...new Set(body.postIds.map(id => reviewId(id, 'Post')))] : [];
+    if (!ids.length || ids.length > 100) throw new BadRequestException('Choose between 1 and 100 posts.');
+    return this.db.transaction(async (client) => {
+      const { managedOnly, manager } = await this.requireArticleStaff(client, account);
+      const found = await client.query<{ id: string; account_id: string; status: string; article_status: string | null; has_article: boolean; regeneration: string | null; locked: boolean; managed: boolean }>(
+        `SELECT p.id,p.account_id,p.status,p.article_status,p.article IS NOT NULL AS has_article,p.article_regeneration AS regeneration,p.creator_locked_at IS NOT NULL AS locked,a.managed
+         FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=ANY($1::uuid[]) ORDER BY p.id FOR UPDATE OF p`, [ids]);
+      const results: { id: string; queued: boolean; kind?: 'write' | 'rewrite'; reason?: string }[] = [];
+      for (const id of ids) {
+        const post = found.rows.find(row => row.id === id);
+        if (!post || post.status !== 'published') { results.push({ id, queued: false, reason: 'Only live posts can get an AI article.' }); continue; }
+        if (managedOnly && !post.managed) { results.push({ id, queued: false, reason: 'Account managers can only generate articles for managed accounts.' }); continue; }
+        const reason = this.generateBlock({ ...post, locked: post.locked && !(post.managed && manager) });
+        if (reason) { results.push({ id, queued: false, reason }); continue; }
+        if (!post.has_article) {
+          await client.query("UPDATE posts SET article_status='writing',processing_message=NULL,version=version+1,updated_at=now() WHERE id=$1", [id]);
+          await client.query("INSERT INTO jobs(id,kind,payload) VALUES($1,'write-article',$2::jsonb)", [randomUUID(), JSON.stringify({ postId: id, requestedBy: account.identityId })]);
+        } else {
+          await client.query("UPDATE posts SET article_regeneration='pending',article_regeneration_message=NULL,version=version+1,updated_at=now() WHERE id=$1", [id]);
+          await client.query("INSERT INTO jobs(id,kind,payload) VALUES($1,'regenerate-article',$2::jsonb)", [randomUUID(), JSON.stringify({ postId: id, requestedBy: account.identityId })]);
+        }
+        await this.audit(client, account.identityId, post.account_id, 'staff.article_generate_requested', id, { kind: post.has_article ? 'rewrite' : 'write' });
+        results.push({ id, queued: true, kind: post.has_article ? 'rewrite' : 'write' });
+      }
+      return { queued: results.filter(item => item.queued).length, results };
     });
   }
 
@@ -586,23 +675,33 @@ export class AdminService {
       pricesCheckedOn: PRICES_CHECKED_ON, transcription: TRANSCRIPTION, typicalArticle: TYPICAL_ARTICLE,
       options: articleEstimates(settings),
       worker: worker ? worker.value : null,
-      health: await this.articleHealth(client),
+      health: await this.articleHealth(client, (worker?.value ?? null) as WorkerStatus, settings.writer),
       lastThirtyDays: spend.rows.map(row => ({ provider: row.writer_provider, model: row.writer_model, runs: Number(row.runs), published: Number(row.published), estimatedCostUsd: Number(row.cost ?? 0) })),
     };
   }
 
   /** Queue and article health for the admin settings page. Counts only, no content. */
-  private async articleHealth(client: SqlClient) {
+  private async articleHealth(client: SqlClient, worker: WorkerStatus, writer: 'openai' | 'anthropic') {
     const jobs = await client.query<{ kind: string; status: string; count: string; oldest: Date | string | null }>(
       `SELECT kind,status,count(*)::text AS count,min(created_at) AS oldest FROM jobs
        WHERE kind IN ('publish-post','write-article','regenerate-article') AND (status IN ('pending','running','blocked') OR updated_at>now()-interval '24 hours')
        GROUP BY kind,status ORDER BY kind,status`);
     const articles = await client.query<{ writing: string; needs_staff: string }>(
       "SELECT count(*) FILTER (WHERE article_status='writing')::text AS writing,count(*) FILTER (WHERE article_status='needs_staff' AND status='published')::text AS needs_staff FROM posts");
+    const limitRow = await client.query<{ value: ProviderLimit }>("SELECT value FROM platform_settings WHERE key='provider_limit'");
+    const now = new Date();
+    const rows = jobs.rows.map(row => ({ kind: row.kind, status: row.status, count: Number(row.count), oldest: row.oldest ? new Date(row.oldest).toISOString() : null }));
+    const sum = (status: string) => rows.filter(row => row.status === status).reduce((total, row) => total + row.count, 0);
+    const pendingOldest = rows.filter(row => row.status === 'pending' && row.oldest).map(row => Date.parse(row.oldest!)).sort((a, b) => a - b)[0];
+    const counts = { blocked: sum('blocked'), failed: sum('failed'), pendingOldestMinutes: pendingOldest === undefined ? null : (now.getTime() - pendingOldest) / 60_000,
+      articlesWriting: Number(articles.rows[0]?.writing ?? 0), articlesNeedingStaff: Number(articles.rows[0]?.needs_staff ?? 0) };
+    const providerLimit = limitRow.rows[0]?.value ?? null;
     return {
-      jobs: jobs.rows.map(row => ({ kind: row.kind, status: row.status, count: Number(row.count), oldest: row.oldest ? new Date(row.oldest).toISOString() : null })),
-      articlesWriting: Number(articles.rows[0]?.writing ?? 0),
-      articlesNeedingStaff: Number(articles.rows[0]?.needs_staff ?? 0),
+      jobs: rows,
+      articlesWriting: counts.articlesWriting,
+      articlesNeedingStaff: counts.articlesNeedingStaff,
+      providerLimit: providerLimit ? { provider: providerLimit.provider, reason: providerLimit.reason, since: providerLimit.since ?? null, lastSeen: providerLimit.lastSeen ?? null } : null,
+      suggestions: articleSuggestions({ now, worker, writer, limit: providerLimit, counts }),
     };
   }
 

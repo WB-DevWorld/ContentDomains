@@ -7,7 +7,8 @@ import { PGlite } from '@electric-sql/pglite';
 import { S3Client } from '@aws-sdk/client-s3';
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { MediaService } from '../dist/media.js';
-import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, regenerateArticle, writeLiveArticle, reportArticleServices, withJobLease } from '../dist/worker.js';
+import { ProviderLimitError } from '../dist/enrichment/enrichment.js';
+import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, regenerateArticle, writeLiveArticle, reportArticleServices, withJobLease, resumeBlockedJobs, limitBackoffMinutes } from '../dist/worker.js';
 
 test('media custody, private source authorization, retained quotas and worker fencing', async t => {
   const db = new PGlite();
@@ -464,6 +465,43 @@ test('media custody, private source authorization, retained quotas and worker fe
     assert.equal(saved.narration_transcript, null);
     assert.equal(saved.narration_visibility, 'private');
     assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='write-article' AND payload->>'postId'=$1", [pending.id])).rows[0].n, 0);
+  });
+
+  await t.test('a provider limit or empty credit pauses the article and resumes it by itself (M-027)', async () => {
+    const words = (count: number) => Array.from({ length: count }, (_, index) => 'word' + index).join(' ');
+    const readNarration = async () => new Uint8Array([1, 2, 3]);
+    const owner = await account();
+    const paused = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)]);
+    await db.query("UPDATE posts SET status='published',article_status='writing' WHERE id=$1", [paused.id]);
+    const limited = { transcribe: async () => { throw new ProviderLimitError('openai', 'credit', 'OpenAI credit has run out.'); }, write: async () => ({ article: '', grounded: false }) };
+    const queued = await job('write-article', { postId: paused.id }, 3);
+    // Even on the last attempt, a limit never hands the article to staff.
+    const failure = await writeLiveArticle(database as any, queued, { enrichment: limited as any, readNarration }).catch(error => error);
+    assert.ok(failure instanceof ProviderLimitError);
+    await failJob(database as any, queued, failure);
+    const waiting: any = (await db.query("SELECT status,attempts,payload,available_at>now()+interval '4 minutes' AS later FROM jobs WHERE id=$1", [queued.id])).rows[0];
+    assert.equal(waiting.status, 'pending');
+    assert.equal(waiting.attempts, 2, 'the paused try does not count');
+    assert.equal(waiting.payload.limitPauses, 1);
+    assert.equal(waiting.later, true);
+    assert.equal((await db.query('SELECT article_status FROM posts WHERE id=$1', [paused.id])).rows[0].article_status, 'writing');
+    const notice: any = (await db.query("SELECT value FROM platform_settings WHERE key='provider_limit'")).rows[0].value;
+    assert.equal(notice.provider, 'openai');
+    assert.equal(notice.reason, 'credit');
+    assert.deepEqual([0, 1, 2, 3, 9].map(limitBackoffMinutes), [5, 10, 20, 30, 30]);
+
+    // Credit restored: the next try writes the article and clears the notice.
+    const restored = { transcribe: async () => 'A spoken explanation of the knotless braids.', write: async () => ({ article: words(320), grounded: true }) };
+    await writeLiveArticle(database as any, await job('write-article', { postId: paused.id }, 2), { enrichment: restored as any, readNarration });
+    assert.equal((await db.query('SELECT article_status FROM posts WHERE id=$1', [paused.id])).rows[0].article_status, 'ready');
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM platform_settings WHERE key='provider_limit'")).rows[0].n, 0);
+
+    // Jobs blocked by a missing key are tried again after a few minutes.
+    const blocked = randomUUID();
+    await db.query("INSERT INTO jobs(id,kind,payload,status,attempts,updated_at) VALUES($1,'write-article',$2,'blocked',1,now()-interval '10 minutes')", [blocked, JSON.stringify({ postId: paused.id })]);
+    assert.ok(await resumeBlockedJobs(database as any) >= 1);
+    assert.equal((await db.query('SELECT status FROM jobs WHERE id=$1', [blocked])).rows[0].status, 'pending');
+    await db.query('DELETE FROM jobs WHERE id=$1', [blocked]);
   });
 
   await t.test('automatic articles: the post goes live first, the AI article follows, and staff write anything thin or failing', async () => {
