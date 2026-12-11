@@ -22,6 +22,8 @@ export type MediaItem = {
   id: string;
   kind: "image" | "video" | "audio";
   status: "pending" | "uploaded" | "processing" | "ready" | "failed";
+  /** Audio only: true once the recording belongs to a post. Narrations are single-use. */
+  usedAsNarration?: boolean;
   fileName?: string;
   contentType?: string;
   byteLength?: number;

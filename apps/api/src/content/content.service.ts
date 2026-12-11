@@ -146,19 +146,18 @@ export class ContentService {
       await this.requireApprovedPlaces(client, [input.placeId]);
       const assets = await this.ownedAssets(client, account.accountId, [...input.mediaIds, input.narrationId]);
       validatePostAssets(input, plan, assets);
-      const priorUsage = await client.query<{ had_private: boolean; has_public: boolean }>(
-        `SELECT coalesce(bool_or(narration_visibility='private'),false) AS had_private,
-          coalesce(bool_or(narration_visibility='public' AND status IN ('processing','needs_review','published')),false) AS has_public
-         FROM posts WHERE account_id=$1 AND narration_asset_id=$2`, [account.accountId, input.narrationId],
+      // A narration belongs to one post only. It is never reused, public or private,
+      // so its recording and transcript cannot surface through a second post (M-015).
+      // A submission whose processing failed never became visible and does not count.
+      const priorUse = await client.query<{ id: string }>(
+        "SELECT id FROM posts WHERE account_id=$1 AND narration_asset_id=$2 AND status<>'failed' LIMIT 1",
+        [account.accountId, input.narrationId],
       );
-      if (input.narrationVisibility === 'public' && priorUsage.rows[0]?.had_private && !input.allowPublicNarrationReuse) {
+      if (priorUse.rows[0]) {
         throw new ContentValidationError(
-          'This recording was previously used privately. Confirm that you want this same recording to become publicly playable, or choose another recording.',
-          'public_narration_reuse_confirmation_required',
+          'This narration already belongs to another post. Record a new narration for this post.',
+          'narration_already_used',
         );
-      }
-      if (input.narrationVisibility === 'private' && priorUsage.rows[0]?.has_public) {
-        throw new ContentValidationError('This recording is already used in a public post or public submission. Choose a separate recording to keep this narration private.');
       }
       const videoCount = assets.filter((asset) => input.mediaIds.includes(asset.id) && asset.kind === 'video').length;
       if (videoCount && ['Free', 'Basic', 'Plus'].includes(plan)) {
@@ -179,7 +178,7 @@ export class ContentService {
           caption,private_context,narration_asset_id,narration_visibility,rights_confirmed_by,allow_public_narration_reuse,status)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'processing')`,
         [id, account.accountId, input.clientRequestId, requestFingerprint, input.collectionId, input.domainId,
-          input.placeId, input.caption, input.privateContext, input.narrationId, input.narrationVisibility, account.identityId, input.allowPublicNarrationReuse],
+          input.placeId, input.caption, input.privateContext, input.narrationId, input.narrationVisibility, account.identityId, false],
       );
       for (const [position, assetId] of input.mediaIds.entries()) {
         await client.query('INSERT INTO post_media(post_id,asset_id,position) VALUES($1,$2,$3)', [id, assetId, position]);
@@ -201,7 +200,7 @@ export class ContentService {
     if (query.domainId !== undefined && query.domainId !== 'hair') throw new ContentValidationError('This content domain is not available yet.');
     const blockViewer = ownerAccountId ? null : (viewerAccountId ?? null);
     const rows = await this.db.query<PostRow>(
-      `${POST_SELECT} WHERE ${ownerAccountId ? 'p.account_id=$1' : "p.status='published' AND $1::uuid IS NULL"}
+      `${POST_SELECT} WHERE ${ownerAccountId ? "p.account_id=$1 AND p.status<>'deleted'" : "p.status='published' AND $1::uuid IS NULL"}
        AND ($2::timestamptz IS NULL OR (p.created_at,p.id)<($2::timestamptz,$3::uuid))
        AND ($4::uuid IS NULL OR p.place_id=$4) AND p.domain_id='hair'
        AND ($6::uuid IS NULL OR NOT EXISTS (
@@ -217,6 +216,24 @@ export class ContentService {
     return { items, nextCursor: rows.rows.length > limit && last ? encodeCursor(last.created_at, last.id) : null };
   }
 
+  // The owner deletes a post. It leaves every page at once. Its transcript and private
+  // notes are cleared; the row stays so quotas and moderation history remain accurate.
+  // Its narration can then be deleted from the Library (M-015).
+  async deletePost(account: ActingAccount, idValue: unknown) {
+    const id = uuidInput(idValue, 'Post');
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ id: string }>(
+        "SELECT id FROM posts WHERE id=$1 AND account_id=$2 AND status<>'deleted' FOR UPDATE", [id, account.accountId],
+      );
+      if (!found.rows[0]) throw new NotFoundException('Post not found.');
+      await client.query(
+        `UPDATE posts SET status='deleted',deleted_at=now(),version=version+1,narration_transcript=NULL,private_context='',
+         processing_message=NULL,updated_at=now() WHERE id=$1`, [id],
+      );
+      return { deleted: true };
+    });
+  }
+
   async getPost(id: unknown, viewerAccountId?: string) {
     return { post: await this.readPost(this.db, uuidInput(id, 'Post'), viewerAccountId) };
   }
@@ -226,7 +243,7 @@ export class ContentService {
       'SELECT id,account_id,status FROM posts WHERE id=$1', [id],
     );
     const row = post.rows[0];
-    if (!row || (row.status !== 'published' && (publishedOnly || row.account_id !== viewerAccountId))) {
+    if (!row || row.status === 'deleted' || (row.status !== 'published' && (publishedOnly || row.account_id !== viewerAccountId))) {
       throw new NotFoundException('Post not found.');
     }
     return row;
@@ -235,7 +252,7 @@ export class ContentService {
   private async readPost(client: SqlClient, id: string, viewerAccountId?: string) {
     const rows = await client.query<PostRow>(`${POST_SELECT} WHERE p.id=$1`, [id]);
     const post = rows.rows[0];
-    if (!post || (post.status !== 'published' && post.account_id !== viewerAccountId)) throw new NotFoundException('Post not found.');
+    if (!post || post.status === 'deleted' || (post.status !== 'published' && post.account_id !== viewerAccountId)) throw new NotFoundException('Post not found.');
     if (viewerAccountId && viewerAccountId !== post.account_id && await this.isBlocked(client, viewerAccountId, post.account_id)) {
       throw new NotFoundException('Post not found.');
     }
@@ -1117,7 +1134,7 @@ export class ContentService {
   private async presentDraft(client: SqlClient, accountId: string, row: DraftRow) {
     const mediaIds = row.media_ids ?? [];
     const known = mediaIds.length || row.narration_asset_id
-      ? await client.query<{ id: string }>('SELECT id FROM media_assets WHERE account_id=$1 AND id=ANY($2::uuid[])', [accountId, row.narration_asset_id ? [...mediaIds, row.narration_asset_id] : mediaIds])
+      ? await client.query<{ id: string }>("SELECT id FROM media_assets WHERE account_id=$1 AND status<>'deleted' AND id=ANY($2::uuid[])", [accountId, row.narration_asset_id ? [...mediaIds, row.narration_asset_id] : mediaIds])
       : { rows: [] as { id: string }[] };
     const owned = new Set(known.rows.map(item => item.id));
     const collection = row.collection_id

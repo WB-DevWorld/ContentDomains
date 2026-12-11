@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon";
-import { errorText } from "./api";
+import { api, errorText } from "./api";
+import { narrationPlaybackProps } from "./audio-guard";
 import type { MediaItem, Page } from "./contracts";
 import { safeMediaUrl } from "./mode";
 import { useResource } from "./resource";
@@ -24,7 +25,7 @@ function LibraryContent() {
   return <div className="ct-page"><header className="ct-heading"><div><span className="ct-eyebrow">Your creative collection</span><h1>A home for your media.</h1><p>Keep photos, videos and narration together, ready for your next post.</p></div><Link className="ct-button ct-button-soft" href="/studio/">Create a post</Link></header>
     <UploadPanel onUploaded={library.reload} onPending={library.reload} />
     <div className="ct-section-heading"><h2>Your files</h2><button className="ct-text-button" disabled={library.loading} onClick={library.reload}>Refresh</button></div>
-    {library.loading && !library.data ? <Loading text="Opening your library…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : !library.data?.items.length ? <Empty title="Keep the details you love."><p>Add your first photo, clip or spoken explanation above.</p></Empty> : <div className="ct-library-grid">{library.data.items.map(item => <MediaTile key={item.id} item={item} onRecovered={library.reload} />)}</div>}
+    {library.loading && !library.data ? <Loading text="Opening your library…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : !library.data?.items.length ? <Empty title="Keep the details you love."><p>Add your first photo, clip or spoken explanation above.</p></Empty> : <div className="ct-library-grid">{library.data.items.map(item => <MediaTile key={item.id} item={item} onRecovered={library.reload} onDeleted={library.reload} />)}</div>}
   </div>;
 }
 
@@ -104,13 +105,33 @@ function UploadRecovery({ item, onRecovered }: { item: MediaItem; onRecovered(it
   </div>;
 }
 
-export function MediaTile({ item, onRecovered }: { item: MediaItem; onRecovered?(item: MediaItem): void }) {
+export function MediaTile({ item, onRecovered, onDeleted }: { item: MediaItem; onRecovered?(item: MediaItem): void; onDeleted?(): void }) {
   const source = safeMediaUrl(item.url);
   const tile = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const players = Array.from(tile.current?.querySelectorAll("audio,video") ?? []) as HTMLMediaElement[];
     return () => { for (const player of players) player.pause(); };
   }, [source]);
-  return <article ref={tile} className="ct-media-tile"><div className={"ct-media-preview ct-media-" + item.kind}>{source && item.kind === "image" ? <img src={source} alt={item.fileName || "Your uploaded photo"} loading="lazy" /> : source && item.kind === "video" ? <video src={source} controls preload="metadata" playsInline /> : source && item.kind === "audio" ? <audio src={source} controls preload="none" /> : <Icon name={item.kind === "audio" ? "activity" : "studio"} size={32} />}</div><div className="ct-media-description"><strong>{item.fileName || (item.kind === "audio" ? "Spoken explanation" : "Uploaded " + item.kind)}</strong><span className={"ct-status ct-status-" + item.status}>{item.uploadRecovery === "expired" ? "Upload paused" : mediaStatus(item.status)}</span>{typeof item.byteLength === "number" && <small>{(item.byteLength / 1024 / 1024).toFixed(1)} MB{typeof item.durationSeconds === "number" ? " · " + Math.round(item.durationSeconds) + " seconds" : ""}</small>}{onRecovered && item.uploadRecovery && <UploadRecovery item={item} onRecovered={onRecovered} />}</div></article>;
+  return <article ref={tile} className="ct-media-tile"><div className={"ct-media-preview ct-media-" + item.kind}>{source && item.kind === "image" ? <img src={source} alt={item.fileName || "Your uploaded photo"} loading="lazy" /> : source && item.kind === "video" ? <video src={source} controls preload="metadata" playsInline /> : source && item.kind === "audio" ? <audio src={source} controls preload="none" {...narrationPlaybackProps} /> : <Icon name={item.kind === "audio" ? "activity" : "studio"} size={32} />}</div><div className="ct-media-description"><strong>{item.fileName || (item.kind === "audio" ? "Spoken explanation" : "Uploaded " + item.kind)}</strong><span className={"ct-status ct-status-" + item.status}>{item.uploadRecovery === "expired" ? "Upload paused" : mediaStatus(item.status)}</span>{typeof item.byteLength === "number" && <small>{(item.byteLength / 1024 / 1024).toFixed(1)} MB{typeof item.durationSeconds === "number" ? " · " + Math.round(item.durationSeconds) + " seconds" : ""}</small>}{onRecovered && item.uploadRecovery && <UploadRecovery item={item} onRecovered={onRecovered} />}{onDeleted && item.kind === "audio" && <NarrationRemoval item={item} onDeleted={onDeleted} />}</div></article>;
+}
+// A narration is listened to here and deleted here, never downloaded or reused (M-015).
+// One that belongs to a post stays until that post is deleted.
+function NarrationRemoval({ item, onDeleted }: { item: MediaItem; onDeleted(): void }) {
+  const { session } = useSession();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  if (item.usedAsNarration) return <p className="ct-field-note">On a post. Delete that post first to delete this recording.</p>;
+  if (item.status !== "ready" && item.status !== "failed") return null;
+  async function remove() {
+    if (!session) return;
+    setBusy(true); setIssue("");
+    try { await api<{ deleted: boolean }>("/api/media/" + encodeURIComponent(item.id), { method: "DELETE", csrfToken: session.csrfToken }); onDeleted(); }
+    catch (error) { setIssue(errorText(error)); setBusy(false); }
+  }
+  return <div className="ct-media-removal">
+    {!confirming ? <button className="ct-text-button" type="button" onClick={() => setConfirming(true)}>Delete recording</button> : <div role="alert"><p>Delete this recording? It cannot be restored.</p><div className="ct-actions"><button className="ct-button" type="button" disabled={busy} onClick={() => void remove()}>{busy ? "Deleting…" : "Delete"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => setConfirming(false)}>Keep</button></div></div>}
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+  </div>;
 }
 export function mediaStatus(status: string) { return ({ pending: "Upload not confirmed", uploaded: "Received", processing: "Processing", ready: "Ready", failed: "Needs attention" })[status] ?? "Checking"; }

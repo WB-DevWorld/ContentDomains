@@ -146,7 +146,10 @@ test("studio submission waits for human editorial approval and keeps the owned u
   assert.match(studio, /Your post becomes public after our team reviews and approves it\./);
   assert.doesNotMatch(studio, /appear publicly after its media and narration checks/);
   assert.match(studio, /<UploadPanel/);
-  assert.match(studio, /Choose an audio recording/);
+  assert.match(studio, /Choose a new audio recording/);
+  // Narrations are single-use (M-015): used recordings are never offered again.
+  assert.match(studio, /item\.kind === "audio" && !item\.usedAsNarration/);
+  assert.doesNotMatch(studio, /allowPublicNarrationReuse/);
   assert.match(studio, /Open your library/);
   assert.match(studio, /rightsConfirmed: true/);
   assert.match(library, /uploadFile\(/);
@@ -244,4 +247,19 @@ test("the public profile leads with collections and does not invent a handle", (
   assert.match(destinations, /CollectionPostGrid/);
   assert.match(page, /ConnectedOwnerPortfolio/);
   assert.doesNotMatch(page, /ConnectedAccount/);
+});
+
+test('every narration player offers no download and the library can delete unused recordings', () => {
+  const dir = new URL("../src/features/connected/", import.meta.url);
+  for (const name of ["Library.tsx", "Post.tsx", "NarrationPlayer.tsx", "ReviewQueue.tsx"]) {
+    const source = readFileSync(new URL(name, dir), "utf8");
+    const players = source.match(/<audio\b[^>]*?(?:\/>|>)/gs) ?? [];
+    assert.ok(players.length, name + " has an audio player");
+    for (const player of players) assert.match(player, /narrationPlaybackProps/, name);
+  }
+  const guard = readFileSync(new URL("audio-guard.ts", dir), "utf8");
+  assert.match(guard, /controlsList: "nodownload/);
+  const library = readFileSync(new URL("Library.tsx", dir), "utf8");
+  assert.match(library, /Delete that post first/);
+  assert.match(library, /method: "DELETE"/);
 });

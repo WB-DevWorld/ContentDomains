@@ -33,7 +33,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   initialPlaces = (await content.searchPlaces({ q: '' })).items.length;
@@ -144,24 +144,49 @@ test('ownership, real current plan and fine locality are checked before a post o
   await assert.rejects(content.createPost({ ...viewer, plan: 'Ultra' }, viewerInput), /Private narration/);
 });
 
-test('previously private audio requires informed consent before public reuse and existing public audio cannot be labelled private', async () => {
+test('a narration belongs to one post and is never reused, public or private', async () => {
   const privateInput = await postInput(creator, { narrationVisibility: 'private' });
-  await content.createPost(creator, privateInput);
-  const reused = { ...privateInput, clientRequestId: randomUUID(), narrationVisibility: 'public' };
-  await assert.rejects(content.createPost(creator, reused), (error: any) => error.code === 'public_narration_reuse_confirmation_required');
-  const accepted = await content.createPost(creator, { ...reused, allowPublicNarrationReuse: true });
-  const row = await sql.query('SELECT allow_public_narration_reuse FROM posts WHERE id=$1', [accepted.post.id]);
-  assert.equal(row.rows[0].allow_public_narration_reuse, true);
-  await assert.rejects(content.createPost(creator, { ...privateInput, clientRequestId: randomUUID() }), /already used in a public/);
+  const first = await content.createPost(creator, privateInput);
+  // Retrying the same submission still returns the same post.
+  assert.equal((await content.createPost(creator, privateInput)).post.id, first.post.id);
+  for (const narrationVisibility of ['public', 'private']) {
+    await assert.rejects(
+      content.createPost(creator, { ...privateInput, clientRequestId: randomUUID(), mediaIds: [await media(creator)], narrationVisibility, allowPublicNarrationReuse: true }),
+      (error: any) => error.code === 'narration_already_used',
+    );
+  }
+  // A submission whose processing failed never became visible, so its recording may be used again.
+  await sql.query("UPDATE posts SET status='failed' WHERE id=$1", [first.post.id]);
+  const retried = await content.createPost(creator, { ...privateInput, clientRequestId: randomUUID() });
+  assert.notEqual(retried.post.id, first.post.id);
+  const library = await sql.query("SELECT EXISTS(SELECT 1 FROM posts p WHERE p.narration_asset_id=$1 AND p.status<>'failed') AS used", [privateInput.narrationId]);
+  assert.equal(library.rows[0].used, true);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [retried.post.id]);
 });
 
-test('one recording reused publicly never exposes its private post on a shared page', async () => {
+test('an owner deletes a post: it leaves every page, its private text is cleared and others cannot delete it', async () => {
+  const { post, input } = await publishedPost(creator, { narrationVisibility: 'private', privateContext: 'PRIVATE NOTES' });
+  await assert.rejects(content.deletePost(viewer, post.id), /Post not found/);
+  assert.deepEqual(await content.deletePost(creator, post.id), { deleted: true });
+  await assert.rejects(content.getPost(post.id), /Post not found/);
+  await assert.rejects(content.getPost(post.id, creator.accountId), /Post not found/);
+  assert.equal((await content.listPosts({ limit: '50' })).items.some((item: any) => item.id === post.id), false);
+  assert.equal((await content.listPosts({ limit: '50' }, creator.accountId, creator.accountId)).items.some((item: any) => item.id === post.id), false);
+  const row = (await sql.query('SELECT status,narration_transcript,private_context FROM posts WHERE id=$1', [post.id])).rows[0];
+  assert.deepEqual(row, { status: 'deleted', narration_transcript: null, private_context: '' });
+  await assert.rejects(content.deletePost(creator, post.id), /Post not found/);
+  // A deleted post still holds its narration, so the recording cannot move to a new post.
+  await assert.rejects(content.createPost(creator, { ...input, clientRequestId: randomUUID() }), (error: any) => error.code === 'narration_already_used');
+});
+
+test('older data that shares one recording never exposes its private post on a shared page', async () => {
   const privateInput = await postInput(creator, { narrationVisibility: 'private', privateContext: 'PRIVATE CONTEXT SENTINEL' });
   const privatePost = (await content.createPost(creator, privateInput)).post;
-  const publicPost = (await content.createPost(creator, {
-    ...privateInput, clientRequestId: randomUUID(), mediaIds: [await media(creator)], narrationVisibility: 'public',
-    privateContext: '', allowPublicNarrationReuse: true,
-  })).post;
+  // New posts can no longer share a narration (M-015). Before that rule, they could; keep
+  // the projection safe for such rows by creating the second post with a fresh
+  // recording and then pointing it at the shared one.
+  const publicPost = (await content.createPost(creator, await postInput(creator, { narrationVisibility: 'public' }))).post;
+  await sql.query('UPDATE posts SET narration_asset_id=$2 WHERE id=$1', [publicPost.id, privateInput.narrationId]);
   await sql.query("UPDATE posts SET status='published',published_at=now(),narration_transcript=$2 WHERE id=$1", [privatePost.id, 'PRIVATE TRANSCRIPT SENTINEL']);
   await sql.query("UPDATE posts SET status='published',published_at=now(),narration_transcript=$2 WHERE id=$1", [publicPost.id, 'Public transcript of the shared recording.']);
   const pick = (page: { items: any[] }) => {
@@ -558,14 +583,16 @@ test('reusing one video ten times consumes ten lower-tier publication reservatio
   const base = await postInput(viewer, { mediaIds: [await media(viewer, 'video', 40)] });
   let first: any;
   for (let index = 0; index < 10; index++) {
-    const input = { ...base, clientRequestId: `video-reservation-${index}` };
+    // Each post needs its own narration (M-015); only the video is reused.
+    const input = { ...base, clientRequestId: `video-reservation-${index}`, narrationId: await media(viewer, 'audio', 60) };
     const result = await content.createPost(viewer, input);
     if (index === 0) first = { input, result };
   }
   assert.equal((await content.createPost(viewer, first.input)).post.id, first.result.post.id);
-  await assert.rejects(content.createPost(viewer, { ...base, clientRequestId: 'eleventh-video' }), /ten post video uses/);
+  const eleventh = { ...base, clientRequestId: 'eleventh-video', narrationId: await media(viewer, 'audio', 60) };
+  await assert.rejects(content.createPost(viewer, eleventh), /ten post video uses/);
   await sql.query("UPDATE posts SET status='failed' WHERE id=$1", [first.result.post.id]);
-  assert.equal((await content.createPost(viewer, { ...base, clientRequestId: 'eleventh-video' })).post.status, 'processing');
+  assert.equal((await content.createPost(viewer, eleventh)).post.status, 'processing');
 });
 
 function pageIds(page: { items: { id: string }[] }) {

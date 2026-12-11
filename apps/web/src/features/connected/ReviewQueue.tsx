@@ -6,6 +6,7 @@ import RichText, { RichView } from "@/features/studio/RichText";
 import { api, ApiError, errorText } from "./api";
 import type { ReviewPost, ReviewQueueData } from "./contracts";
 import { MediaTile } from "./Library";
+import { narrationPlaybackProps } from "./audio-guard";
 import { postPath, safeMediaUrl } from "./mode";
 import { AccountRequired, useSession } from "./session";
 import { sessionWorkEpoch } from "./session-recovery";
@@ -118,7 +119,7 @@ function ReviewEditor({ post, ready, recheck, onChanged }: { post: ReviewPost; r
   }
   return <div><header className="ct-review-post-heading"><h2>{post.author.displayName}</h2><p>{post.caption}</p><span className="ct-status">{post.status.replaceAll("_", " ")}</span>{post.status === "published" && <Link className="ct-text-link" href={postPath(post.id)}>Open published post ↗</Link>}</header>
     <div className="ct-review-media">{post.media.map(item => <MediaTile key={item.id} item={item} />)}</div>
-    {safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Source recording</h2><p className="ct-field-note">{post.narrationVisibility === "private" ? "Private recording. Review access does not make playback public." : "Public playback will include its equivalent transcript."}</p><audio ref={audio} src={safeMediaUrl(post.narration?.url)} controls preload="none" /></section>}
+    {safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Source recording</h2><p className="ct-field-note">{post.narrationVisibility === "private" ? "Private recording. Review access does not make playback public." : "Public playback will include its equivalent transcript."}</p><audio ref={audio} src={safeMediaUrl(post.narration?.url)} controls preload="none" {...narrationPlaybackProps} /></section>}
     {post.privateContext && <details className="ct-context" open><summary>Private supporting context</summary><RichView value={post.privateContext} /></details>}
     {!sameVersion && <div className="ct-info" role="status"><p>This post changed while you were reviewing it. Your unsent text is still here. Check the latest source before continuing.</p><button type="button" className="ct-button ct-button-soft" disabled={!ready || busy} onClick={() => { setDraft(current => acceptReviewVersion(current, post)); clearIssue(); }}>Review latest version</button></div>}
     {post.status !== "published" && post.status !== "removed" ? <form onSubmit={event => void publish(event)}><fieldset className="ct-form-fields" disabled={busy || !ready || !sameVersion}><label className="ct-field">Accurate transcript<textarea rows={9} value={transcript} onChange={event => setDraft(current => ({ ...current, transcript: event.target.value }))} maxLength={50000} required /></label><label className="ct-check"><input type="checkbox" checked={accuracy} onChange={event => setDraft(current => ({ ...current, accuracy: event.target.checked }))} required /><span>I checked the transcript against the recording, including names and language.</span></label>

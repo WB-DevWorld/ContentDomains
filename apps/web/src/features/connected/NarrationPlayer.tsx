@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { timeLabel } from "../studio/narration";
+import { narrationPlaybackProps } from "./audio-guard";
 import "./post-voice.css";
 
 export type SpokenClip = {
@@ -102,6 +103,7 @@ export function NarrationPlayer({
           ref={player}
           hidden
           data-narration
+          {...narrationPlaybackProps}
           src={audio}
           preload="none"
           onPlay={(event) => onPlay(event.currentTarget)}

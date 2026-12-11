@@ -1,8 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { RichView } from "@/features/studio/RichText";
+import { api, errorText } from "./api";
+import { narrationPlaybackProps } from "./audio-guard";
 import type { Post } from "./contracts";
 import { PublicNarration } from "./Feed";
 import { Discussion, ReportPost } from "./Discussion";
@@ -57,9 +59,9 @@ export default function ConnectedPost() {
       <PostMedia postId={post.id} items={post.media} authorName={post.author.displayName} caption={post.caption} query={query} />
       {post.status === "published" && <PostActions post={post} photoIndex={selectedVisualIndex(query, visualMedia(post.media).length)} />}
       <div className="ct-detail-copy">{post.collection && <Link className="ct-eyebrow" href={collectionPath(post.collection.id)}>{post.collection.name}</Link>}{post.caption && <p className="ct-caption-large">{post.caption}</p>}<PublicNarration post={post} />
-        {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" />{post.narration?.transcript && <details><summary>Your source transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}</section>}
+        {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" {...narrationPlaybackProps} />{post.narration?.transcript && <details><summary>Your source transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}</section>}
         {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}
-        <ReportPost postId={post.id} />
+        {owner ? <DeletePost postId={post.id} /> : <ReportPost postId={post.id} />}
         {post.status === "published" && <Discussion postId={post.id} />}
         <div className="ct-secondary-detail">
           {post.article && <section className="ct-article"><h2>About this post</h2>{post.articleOrigin === "human_reviewed" && <span className="ct-eyebrow">Reviewed article</span>}<RichView value={post.article} /></section>}
@@ -68,4 +70,26 @@ export default function ConnectedPost() {
       </div>
     </article> : null}
   </div>;
+}
+
+// The owner deletes their post. Its narration then becomes deletable from the
+// Library; it can never move to another post (M-015).
+function DeletePost({ postId }: { postId: string }) {
+  const { session } = useSession();
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  async function remove() {
+    if (!session) return;
+    setBusy(true); setIssue("");
+    try {
+      await api<{ deleted: boolean }>("/api/posts/" + encodeURIComponent(postId), { method: "DELETE", csrfToken: session.csrfToken });
+      router.push("/library/");
+    } catch (error) { setIssue(errorText(error)); setBusy(false); }
+  }
+  return <section className="ct-delete-post" aria-label="Delete this post">
+    {!confirming ? <button className="ct-text-button" type="button" onClick={() => setConfirming(true)}>Delete post</button> : <div className="ct-info" role="alert"><strong>Delete this post?</strong><p>It leaves Matlao straight away and cannot be restored. Its narration stays in your Library, where you can delete it. A narration is never reused on another post.</p><div className="ct-actions"><button className="ct-button" type="button" disabled={busy} onClick={() => void remove()}>{busy ? "Deleting…" : "Delete post"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => setConfirming(false)}>Keep post</button></div></div>}
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+  </section>;
 }

@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { S3Client } from '@aws-sdk/client-s3';
-import { UnauthorizedException } from '@nestjs/common';
+import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { MediaService } from '../dist/media.js';
 import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, withJobLease } from '../dist/worker.js';
 
@@ -128,6 +128,45 @@ test('media custody, private source authorization, retained quotas and worker fe
   async function jobsFor(id: string) {
     return (await db.query("SELECT count(*)::int AS count FROM jobs WHERE kind='process-media' AND payload->>'assetId'=$1", [id])).rows[0].count;
   }
+
+  await t.test('the library marks a narration that already belongs to a post', async () => {
+    const owner = await account();
+    const free = await asset(owner, { kind: 'audio' });
+    const used = await asset(owner, { kind: 'audio' });
+    const failedOnly = await asset(owner, { kind: 'audio' });
+    const photo = await asset(owner);
+    await post(owner, used, [photo]);
+    await post(owner, failedOnly, [], 'failed');
+    const items = new Map((await media.list(req(owner))).items.map((item: any) => [item.id, item]));
+    assert.equal(items.get(free).usedAsNarration, false);
+    assert.equal(items.get(used).usedAsNarration, true);
+    assert.equal(items.get(failedOnly).usedAsNarration, false);
+    assert.equal('usedAsNarration' in items.get(photo), false);
+  });
+  await t.test('a narration can be deleted only once no live post uses it, and then never plays again', async () => {
+    const owner = await account(), stranger = await account();
+    const storage = storageFixture();
+    try {
+      const narration = await asset(owner, { kind: 'audio' });
+      const photo = await asset(owner);
+      const live = await post(owner, narration, [photo], 'published', 'public');
+      storage.put('rendered/' + owner + '/' + narration, 'rendered audio');
+      storage.put('originals/' + owner + '/' + narration, 'original audio');
+      await assert.rejects(media.remove(req(stranger), narration), NotFoundException);
+      await assert.rejects(media.remove(req(owner), photo), /Only narration recordings/);
+      await assert.rejects(media.remove(req(owner), narration), (error: any) => error.getResponse().error === 'narration_in_use');
+      await db.query("UPDATE posts SET status='deleted' WHERE id=$1", [live.id]);
+      assert.deepEqual(await media.remove(req(owner), narration), { deleted: true });
+      assert.equal(storage.objects.has('rendered/' + owner + '/' + narration), false);
+      assert.equal(storage.objects.has('originals/' + owner + '/' + narration), false);
+      assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [narration])).rows[0].status, 'deleted');
+      assert.equal((await media.list(req(owner))).items.some((item: any) => item.id === narration), false);
+      await assert.rejects(media.content(req(owner), response(), narration), NotFoundException);
+      await assert.rejects(media.remove(req(owner), narration), NotFoundException);
+    } finally {
+      storage.restore();
+    }
+  });
 
   await t.test('failed and expired reservations remain charged while their objects may be retained', async () => {
     const owner = await account();

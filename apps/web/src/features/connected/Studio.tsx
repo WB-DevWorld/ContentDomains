@@ -61,8 +61,6 @@ function StudioContent() {
   const [caption, setCaption] = useState("");
   const [privateContext, setPrivateContext] = useState("");
   const [visibility, setVisibility] = useState<"public" | "private">("public");
-  const [reuseConfirmationNeeded, setReuseConfirmationNeeded] = useState(false);
-  const [allowPublicReuse, setAllowPublicReuse] = useState(false);
   const [place, setPlace] = useState<Place | null>(null);
   const [rights, setRights] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -91,8 +89,6 @@ function StudioContent() {
   function rememberDraft(draft: ServerDraft | null) {
     editTicket.current += 1;
     setRights(false);
-    setAllowPublicReuse(false);
-    setReuseConfirmationNeeded(false);
     const next = {
       caption: draft?.caption ?? "",
       privateContext: draft?.privateContext ?? "",
@@ -244,15 +240,15 @@ function StudioContent() {
   }
   const minimum = account.plan === "Ultra" ? 30 : 60;
   function changeNarration(value: string) {
-    setNarrationId(value); setReuseConfirmationNeeded(false); setAllowPublicReuse(false);
+    setNarrationId(value);
   }
   function changeVisibility(value: "public" | "private") {
-    setVisibility(value); setReuseConfirmationNeeded(false); setAllowPublicReuse(false);
+    setVisibility(value);
   }
   const privateAllowed = ["Pro", "Max", "Ultra"].includes(account.plan);
   const available = (library.data?.items ?? []).filter(item => isUsableUpload(item.status));
   const visuals = available.filter(item => item.kind !== "audio");
-  const narration = available.find(item => item.id === narrationId && item.kind === "audio");
+  const narration = available.find(item => item.id === narrationId && item.kind === "audio" && !item.usedAsNarration);
   const knownTooShort = typeof narration?.durationSeconds === "number" && narration.durationSeconds < minimum;
   const options = [...(collections.data?.items ?? [])];
   if (newCollection && !options.some(item => item.id === newCollection.id)) options.push(newCollection);
@@ -276,8 +272,7 @@ function StudioContent() {
     if (!mediaIds.length || !narration || knownTooShort || !collectionId || !place || !rights) {
       setIssue("Choose your media, a qualifying spoken explanation, a collection and an approved town or area, then confirm permission."); return;
     }
-    if (reuseConfirmationNeeded && visibility === "public" && !allowPublicReuse) { setIssue("Confirm that you want this recording to become public, or choose a different recording."); return; }
-    const body = { collectionId, domainId: "hair", placeId: place.id, mediaIds, narrationId, narrationVisibility: visibility, caption: caption.trim(), privateContext: privateContext.trim(), rightsConfirmed: true, allowPublicNarrationReuse: visibility === "public" && allowPublicReuse };
+    const body = { collectionId, domainId: "hair", placeId: place.id, mediaIds, narrationId, narrationVisibility: visibility, caption: caption.trim(), privateContext: privateContext.trim(), rightsConfirmed: true };
     const encoded = JSON.stringify(body);
     if (request.current?.payload !== encoded) request.current = { payload: encoded, id: crypto.randomUUID() };
     const operation = new AbortController(); operations.current.add(operation);
@@ -299,7 +294,8 @@ function StudioContent() {
     } catch (error) {
       if (operation.signal.aborted || epoch !== sessionWorkEpoch()) setIssue("Your submission was paused. After signing in, submit again to check the same post.");
       else {
-        if (error instanceof ApiError && error.code === "public_narration_reuse_confirmation_required") setReuseConfirmationNeeded(true);
+        // A narration belongs to one post. Refresh so the used recording leaves the list.
+        if (error instanceof ApiError && error.code === "narration_already_used") { setNarrationId(""); library.reload(); }
         setIssue(errorText(error));
       }
     } finally { operations.current.delete(operation); setBusy(false); }
@@ -316,12 +312,11 @@ function StudioContent() {
         </>}
       </section>
       <section className="ct-form-section"><div className="ct-step-heading"><span>02</span><div><h2>Tell the story</h2><p>Add a separate spoken explanation of at least {minimum} seconds.</p></div></div>
-        <label className="ct-field">Spoken explanation<select value={narrationId} onChange={event => changeNarration(event.target.value)} required><option value="">Choose an audio recording</option>{available.filter(item => item.kind === "audio").map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
+        <label className="ct-field">Spoken explanation<select value={narrationId} onChange={event => changeNarration(event.target.value)} required><option value="">Choose a new audio recording</option>{available.filter(item => item.kind === "audio" && !item.usedAsNarration).map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
         {knownTooShort && <p className="ct-error-text" role="alert">This recording is shorter than {minimum} seconds. Choose a longer explanation.</p>}
-        <p className="ct-field-note">Public audio appears with an equivalent transcript. Your recording will be checked before the post becomes public.</p>
+        <p className="ct-field-note">Each recording belongs to one post only and cannot be downloaded. Public audio appears with an equivalent transcript. Your recording will be checked before the post becomes public.</p>
         {(privateAllowed || visibility === "private") && <label className="ct-check"><input type="checkbox" checked={visibility === "private"} disabled={!privateAllowed && visibility !== "private"} onChange={event => changeVisibility(event.target.checked ? "private" : "public")} /><span>Keep playback private<small>{privateAllowed ? "The recording can still inform the article on your post." : "This plan cannot publish private narration. Turn this off to use public playback."}</small></span></label>}
         {visibility === "private" && !privateAllowed && <p className="ct-error-text" role="status">This draft keeps the recording private. It will not be changed to public unless you turn private playback off.</p>}
-        {reuseConfirmationNeeded && visibility === "public" && <div className="ct-info"><strong>This recording was previously kept private.</strong><p>Publishing it here will make the same recording publicly playable. The earlier post can still be marked private, but this recording’s contents will be public through the new post. You can choose a different recording{privateAllowed ? " or keep playback private" : ""}.</p><label className="ct-check"><input type="checkbox" checked={allowPublicReuse} onChange={event => setAllowPublicReuse(event.target.checked)} /><span>I understand and want to publish this recording publicly.</span></label></div>}
         <label className="ct-field">Caption <span className="ct-optional">Optional</span><textarea rows={3} maxLength={5000} value={caption} onChange={event => setCaption(event.target.value)} placeholder="What would you like people to notice?" /></label>
         <details className="ct-context"><summary>Add more context <span>Optional · private</span></summary><p>Share details that will help explain this post. These notes are not displayed publicly.</p><RichText label="More context" value={privateContext} onChange={setPrivateContext} /></details>
       </section>

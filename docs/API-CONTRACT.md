@@ -38,8 +38,9 @@ Shared logout reports the required issuer confirmation rather than claiming
 all peers have already signed out.
 
 Errors are JSON with a message and an error string. Content errors can include
-public_narration_reuse_confirmation_required. The browser must preserve that
-machine code. A 401 removes the global authenticated session. Library and Studio
+narration_already_used (POST /posts) and narration_in_use (DELETE /media/:id).
+The browser must preserve those machine codes. The older
+public_narration_reuse_confirmation_required code is retired (M-015). A 401 removes the global authenticated session. Library and Studio
 hide and pause their mounted work, preserving unsent input and File objects only
 in the open tab. They restore it only after /auth/me confirms both the same person
 and account. Another identity/account stays locked until the original returns or
@@ -79,13 +80,21 @@ qualification, original absolute deadline, one-use credential claims and fallbac
   object VersionId is pinned for the worker's source read.
 - GET /media/:id/content -> a short-lived signed rendition redirect, authorized
   through ownership or an actual eligible public use.
+- DELETE /media/:id -> {deleted:true}. Owner only, audio only, once the
+  recording is ready or failed. A narration whose post is processing, in review
+  or published returns 409 narration_in_use: delete the post first. The asset is
+  kept as a deleted record for ownership and quota history, its stored files are
+  removed, and it never plays, lists or attaches again. Its storage charge is
+  not yet released.
+- Narration playback is offered without a download control and the signed
+  rendition is served inline. A browser can still capture what it plays.
 - Staff review adds reviewPostId to the media URL. It still requires a current
   staff identity grant, a fresh provider check and exact post linkage.
 
 MediaItem: id, kind, status (pending/uploaded/processing/ready/failed), fileName,
 contentType, byteLength, durationSeconds and url only when ready. The owned list
 adds uploadRecovery (pending/expired) and uploadExpiresAt only for resumable
-reservations; public projections never include those owner recovery hints.
+reservations, and usedAsNarration on audio once a post holds the recording; public projections never include those owner recovery hints.
 A completed upload is not yet decoded or public. Store server IDs for reuse;
 do not treat object URLs or browser storage as durable assets. An uncertain PUT
 or completion preserves its asset/request ID. Recovery checks storage before any
@@ -119,13 +128,22 @@ POST /posts body:
   "narrationVisibility":"public",
   "caption":"Optional description",
   "privateContext":"Optional source context, not a public field",
-  "rightsConfirmed":true,
-  "allowPublicNarrationReuse":false
+  "rightsConfirmed":true
 }
 ```
 
 Response {post} begins processing. Retrying the same request body with the same
 clientRequestId returns the existing post; a different body conflicts.
+
+A narration belongs to one post only (M-015). A recording already held by
+any post, including a deleted one, returns 400 narration_already_used, public or
+private. Only a submission whose processing failed releases its recording.
+allowPublicNarrationReuse is ignored.
+
+DELETE /posts/:id -> {deleted:true}. Owner only. The post leaves every feed,
+profile, collection and direct link at once; its transcript and private context
+are cleared. Its narration can then be deleted from the Library.
+
 The worker validates media and moves the post to needs_review. Human editorial
 review can publish a grounded article; automatic enrichment is not configured.
 

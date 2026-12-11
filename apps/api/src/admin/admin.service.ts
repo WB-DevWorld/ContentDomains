@@ -119,13 +119,12 @@ export class AdminService {
       const duration = narration.duration_seconds === null ? Number.NaN : Number(narration.duration_seconds);
       if (!Number.isFinite(duration) || duration < minimumNarrationSeconds(plan)) throw new ConflictException(`The narration must contain at least ${minimumNarrationSeconds(plan)} seconds of validated audio for the current plan.`);
       if (post.narration_visibility === 'private' && !mayKeepNarrationPrivate(plan)) throw new ConflictException('The current plan cannot publish new private narration. The recording remains private.');
-      const priorUse = await client.query<{ private_use: boolean; public_use: boolean }>(
-        `SELECT coalesce(bool_or(narration_visibility='private'),false) AS private_use,
-          coalesce(bool_or(narration_visibility='public' AND status IN ('processing','needs_review','published')),false) AS public_use
-         FROM posts WHERE account_id=$1 AND narration_asset_id=$2 AND id<>$3`, [post.account_id, post.narration_asset_id, post.id],
+      // Narrations are single-use (M-015). Older data may still share one recording
+      // between posts; never publish a second post that would expose it again.
+      const priorUse = await client.query<{ id: string }>(
+        "SELECT id FROM posts WHERE narration_asset_id=$1 AND id<>$2 AND status<>'failed' LIMIT 1", [post.narration_asset_id, post.id],
       );
-      if (post.narration_visibility === 'public' && priorUse.rows[0]?.private_use && !post.allow_public_narration_reuse) throw new ConflictException('The publisher must explicitly approve public reuse of this previously private recording.');
-      if (post.narration_visibility === 'private' && priorUse.rows[0]?.public_use) throw new ConflictException('This recording is already used publicly. Choose a separate recording before publishing it as private.');
+      if (priorUse.rows[0]) throw new ConflictException('This narration already belongs to another post. The publisher must record a new narration for this post.');
       const version = post.version + 1;
       const published = await client.query<{ published_at: Date }>(
         `UPDATE posts SET narration_transcript=$2,article=$3,status='published',article_origin='human_reviewed',
@@ -163,7 +162,7 @@ export class AdminService {
       const posts = await client.query<{ account_id: string; version: number; status: string }>('SELECT account_id,version,status FROM posts WHERE id=$1 FOR UPDATE', [id]);
       const post = posts.rows[0];
       if (!post) throw new NotFoundException('Post not found.');
-      if (post.version !== version || post.status === 'removed') throw new ConflictException('This post changed. Reload before removing it.');
+      if (post.version !== version || post.status === 'removed' || post.status === 'deleted') throw new ConflictException('This post changed. Reload before removing it.');
       await client.query("UPDATE posts SET status='removed',version=version+1,processing_message=$2,updated_at=now() WHERE id=$1", [id, reason]);
       await client.query("UPDATE post_attachments SET status='inactive',updated_at=now() WHERE post_id=$1", [id]);
       await client.query("UPDATE jobs SET status='completed',lease_token=NULL,locked_until=NULL,updated_at=now() WHERE kind='publish-post' AND payload->>'postId'=$1", [id]);

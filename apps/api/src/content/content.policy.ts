@@ -23,7 +23,6 @@ export interface PostInput {
   caption: string;
   privateContext: string;
   rightsConfirmed: true;
-  allowPublicNarrationReuse: boolean;
 }
 
 export interface OfferingInput {
@@ -115,7 +114,6 @@ export function parsePostInput(value: unknown): PostInput {
     caption: textInput(body.caption, 'Caption', 3000, false),
     privateContext: textInput(body.privateContext, 'Additional context', 20000, false),
     rightsConfirmed: true,
-    allowPublicNarrationReuse: body.allowPublicNarrationReuse === true,
   };
 }
 
@@ -208,12 +206,14 @@ export function validatePostAssets(input: PostInput, plan: string, assets: Asset
     if (!asset || !['image', 'video'].includes(asset.kind)) {
       throw new ContentValidationError('Choose images or videos from your current account library.');
     }
+    if (asset.status === 'deleted') throw new ContentValidationError('A selected file was deleted from your library. Choose another file.');
     if (asset.status === 'failed') throw new ContentValidationError('A selected file failed processing. Upload it again before submitting.');
   }
   const narration = byId.get(input.narrationId);
   if (!narration || narration.kind !== 'audio') {
     throw new ContentValidationError('Choose a separate audio recording from your current account library.');
   }
+  if (narration.status === 'deleted') throw new ContentValidationError('This narration was deleted from your library. Record a new narration for this post.');
   if (narration.status === 'failed') throw new ContentValidationError('Narration processing failed. Upload the recording again.');
   if (narration.status === 'ready') {
     const duration = narration.duration_seconds === null ? Number.NaN : Number(narration.duration_seconds);
