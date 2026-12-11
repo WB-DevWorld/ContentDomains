@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Injectable, Module, NotFoundException, Param, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpException, Injectable, Module, NotFoundException, Param, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client, type HeadObjectCommandOutput } from '@aws-sdk/client-s3';
@@ -152,18 +152,27 @@ export class MediaService {
     [staff.identityId,a.account_id,id,reviewPostId,a.kind]);
    if(!authorized.rows.length)throw new NotFoundException();
   }else{
-   const publicRef=await this.db.query<{allowed:boolean}>(`SELECT EXISTS(
-   SELECT 1 FROM post_media m JOIN posts p ON p.id=m.post_id WHERE m.asset_id=$1 AND p.status='published'
-   UNION ALL SELECT 1 FROM posts p WHERE p.narration_asset_id=$1 AND p.status='published' AND p.narration_visibility='public'
-   UNION ALL SELECT 1 FROM offering_media om JOIN content_offerings o ON o.id=om.offering_id
-    JOIN accounts owner ON owner.id=o.account_id
-    WHERE om.asset_id=$1 AND o.status='active'
-     AND (o.kind='product' OR owner.plan IN ('Basic','Plus','Pro','Max','Ultra'))
-     AND (om.kind='image' OR owner.plan IN ('Pro','Max','Ultra'))
-  ) AS allowed`,[id]);
    let accountId:string|undefined;
-   if(!publicRef.rows[0].allowed){try{accountId=(await this.auth.requireAccount(req)).accountId;}catch{throw new NotFoundException();}}
-   if(!canReadAsset(a.account_id,accountId,publicRef.rows[0].allowed))throw new NotFoundException();
+   try{accountId=(await this.auth.requireAccount(req)).accountId;}
+   catch(error){if(!(error instanceof HttpException)||![401,403].includes(error.getStatus()))throw error;}
+   const publicRef=await this.db.query<{allowed:boolean}>(`SELECT (
+   EXISTS(
+    SELECT 1 FROM post_media m JOIN posts p ON p.id=m.post_id WHERE m.asset_id=$1 AND p.status='published'
+    UNION ALL SELECT 1 FROM posts p WHERE p.narration_asset_id=$1 AND p.status='published' AND p.narration_visibility='public'
+    UNION ALL SELECT 1 FROM offering_media om JOIN content_offerings o ON o.id=om.offering_id
+     JOIN accounts owner ON owner.id=o.account_id
+     WHERE om.asset_id=$1 AND o.status='active'
+      AND (o.kind='product' OR owner.plan IN ('Basic','Plus','Pro','Max','Ultra'))
+      AND (om.kind='image' OR owner.plan IN ('Pro','Max','Ultra'))
+   )
+   AND NOT EXISTS (
+    SELECT 1 FROM account_blocks b
+    WHERE $2::uuid IS NOT NULL
+     AND ((b.blocker_account_id=$3::uuid AND b.blocked_account_id=$2)
+      OR (b.blocker_account_id=$2 AND b.blocked_account_id=$3::uuid))
+   )
+  ) AS allowed`,[id,accountId??null,a.account_id]);
+   if(!canReadAsset(a.account_id,accountId,Boolean(publicRef.rows[0]?.allowed)))throw new NotFoundException();
   }
   const url=await getSignedUrl(storageClient(),new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:a.derivative_key,ResponseContentType:a.rendered_content_type||a.content_type,ResponseCacheControl:'private, no-store'}),{expiresIn:60});
   res.setHeader('Cache-Control','private, no-store');return res.redirect(302,url);

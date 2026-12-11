@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { S3Client } from '@aws-sdk/client-s3';
+import { UnauthorizedException } from '@nestjs/common';
 import { MediaService } from '../dist/media.js';
 import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, withJobLease } from '../dist/worker.js';
 
@@ -42,7 +43,7 @@ test('media custody, private source authorization, retained quotas and worker fe
   const auth = {
     requireAccount: async (req: any) => {
       const accountId = req.accountId;
-      if (!accountId || !identities.has(accountId)) throw new Error('Anonymous fixture');
+      if (!accountId || !identities.has(accountId)) throw new UnauthorizedException('Sign in to continue');
       return { identityId: identities.get(accountId), accountId, plan: 'Pro', displayName: 'Fixture member' };
     },
     requireFreshAccount: async (req: any) => { freshReads++; return auth.requireAccount(req); },
@@ -328,6 +329,11 @@ test('media custody, private source authorization, retained quotas and worker fe
     await assert.rejects(media.content(req(stranger), response(), narration));
     assert.equal((await media.content(req(owner), response(), narration)).status, 302);
     assert.equal((await media.content(req(), response(), visual)).status, 302);
+    await db.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [owner, stranger]);
+    await assert.rejects(media.content(req(stranger), response(), visual));
+    assert.equal((await media.content(req(), response(), visual)).status, 302);
+    assert.equal((await media.content(req(owner), response(), visual)).status, 302);
+    await db.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [owner, stranger]);
     await assert.rejects(media.content(req(staff), response(), narration, published.id));
     await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [identities.get(staff)]);
     const reviewed = await media.content(req(staff), response(), narration, published.id);

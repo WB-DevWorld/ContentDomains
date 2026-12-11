@@ -184,11 +184,19 @@ GET /collections/public lists collections that have a published post.
 Drafts, review-pending posts, private library material, source transcripts and
 supporting context stay out of these projections.
 
-GET /search?q=&area=&style= searches captions, public articles and public
-narration transcripts, plus display names of accounts that have a published
-post. It does not search private context or private transcripts.
-GET /people lists those accounts. A style filter reports styleAvailable:false
-and returns no posts.
+GET /search?q=&area=&domain=&style= lists published posts. An omitted domain is
+Hair. domain=all includes every published domain. Text matches captions,
+public articles, public narration transcripts, collection names, place names
+and display names. It does not search private context or private transcripts.
+area matches a place name or its parent exactly. Blocked accounts, unpublished
+posts and posts that are still processing, failed or removed are left out.
+Continuation uses the published time and post id. The first page also returns
+places that have a matching published post, and people only when text was
+searched. Ready media includes width and height when those were measured.
+A style value reports styleAvailable:false and does not remove posts.
+GET /people lists accounts with a published post. A block also denies the
+published media bytes to the blocked member; the owner and an anonymous reader
+keep the existing public rule.
 
 An articleOrigin of human_reviewed must not be labelled AI generated. The
 ai_assisted value is reserved for a qualified future pipeline.

@@ -1,18 +1,19 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import type { Page, Post, PublicCollection, PublicPerson, PublicProfile, Session } from "./contracts";
-import { api, errorText } from "./api";
 import { ConnectedPostCard } from "./Feed";
 import { collectionPath, profilePath, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
 import { FollowControl } from "./PostActions";
+import { MorePosts, usePostPages } from "./post-pages";
 import { useResource } from "./resource";
 import { useSession } from "./session";
-import { sessionRequestEpoch } from "./session-recovery";
 import { socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
+
+export { ConnectedExplore } from "./ExploreGrid";
 
 function useSocialRefresh(session: Session | null, reload: () => void) {
   const scope = viewerScope(session);
@@ -25,87 +26,6 @@ function useSocialRefresh(session: Session | null, reload: () => void) {
       window.removeEventListener("matlao:comment", changed);
     };
   }, [scope, session, reload]);
-}
-
-function usePostPages<T extends Page<Post>>(path: string | null, scope: string) {
-  const first = useResource<T>(path, scope);
-  const key = scope + "|" + path;
-  type Paging = { key: string; base: T | null; extra: Post[]; cursor: string | null | undefined; busy: boolean; error: string };
-  const [paging, setPaging] = useState<Paging>({ key, base: null, extra: [], cursor: undefined, busy: false, error: "" });
-  const current = useRef({ key, base: first.data });
-  current.current = { key, base: first.data };
-  const pending = useRef<AbortController | null>(null);
-  const active = paging.key === key && paging.base === first.data
-    ? paging : { key, base: first.data, extra: [], cursor: undefined, busy: false, error: "" };
-  useEffect(() => () => {
-    pending.current?.abort();
-    pending.current = null;
-  }, [key, first.data]);
-  const nextCursor = active.cursor === undefined ? first.data?.nextCursor : active.cursor;
-  const seen = new Set<string>();
-  const items = [...(first.data?.items ?? []), ...active.extra].filter(post => !seen.has(post.id) && Boolean(seen.add(post.id)));
-  async function more() {
-    if (!path || !nextCursor || first.loading || pending.current) return;
-    const request = new AbortController();
-    const epoch = sessionRequestEpoch();
-    const base = first.data;
-    const previous = active;
-    pending.current = request;
-    const accepts = () => pending.current === request && !request.signal.aborted &&
-      epoch === sessionRequestEpoch() && current.current.key === key && current.current.base === base;
-    setPaging({ ...previous, key, base, busy: true, error: "" });
-    try {
-      const result = await api<T>(path + (path.includes("?") ? "&" : "?") + "cursor=" + encodeURIComponent(nextCursor), { signal: request.signal });
-      if (!accepts()) return;
-      setPaging({ key, base, extra: [...previous.extra, ...result.items], cursor: result.nextCursor ?? null, busy: false, error: "" });
-    } catch (cause) {
-      if (accepts()) setPaging({ ...previous, key, base, busy: false, error: errorText(cause) });
-    } finally {
-      if (pending.current === request) pending.current = null;
-    }
-  }
-  return { ...first, items, nextCursor, more, moreBusy: active.busy, moreError: active.error };
-}
-
-function MorePosts({ nextCursor, more, busy, error, count }: { nextCursor?: string | null; more(): Promise<void>; busy: boolean; error: string; count: number }) {
-  return <>
-    {error && <Problem message={error} retry={() => void more()} />}
-    {nextCursor && <button className="sf-more-posts" type="button" disabled={busy} onClick={() => void more()}>{busy ? "Opening more posts…" : "Show more posts"}</button>}
-    <p className="sf-sr" role="status" aria-live="polite">Showing {count} posts.</p>
-  </>;
-}
-
-export function ConnectedExplore() {
-  const { session } = useSession();
-  const scope = viewerScope(session);
-  const search = useSearchParams();
-  const q = search.get("q") ?? "";
-  const area = search.get("area") ?? "";
-  const style = search.get("style") ?? "";
-  const params = new URLSearchParams();
-  if (q) params.set("q", q);
-  if (area) params.set("area", area);
-  if (style) params.set("style", style);
-  const result = useResource<{ posts: Post[]; people: PublicPerson[]; styleAvailable?: boolean }>("/api/search?" + params.toString(), scope);
-  const people = useResource<{ items: PublicPerson[] }>(q ? null : "/api/people", scope);
-  useSocialRefresh(session, result.reload);
-  useSocialRefresh(session, people.reload);
-  const directory = q ? result.data?.people ?? [] : people.data?.items ?? [];
-  return <div className="ct-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Explore</span><h1>Find a post or a person</h1></div></header>
-    <form className="ct-inline-form" action="/explore/" method="get" role="search">
-      <input key={q} id="sf-search" name="q" type="search" aria-label="Search posts and creators" placeholder="Search posts and people" defaultValue={q} />
-      <button className="ct-button" type="submit">Search</button>
-    </form>
-    {style && result.data?.styleAvailable === false && <p role="status">Posts are not classified by style yet.</p>}
-    {result.loading && !result.data ? <Loading text="Searching…" /> : result.error ? <Problem message={result.error} retry={result.reload} /> : <>
-      {(q || area) && !result.data?.posts.length && result.data?.styleAvailable !== false && <p>No posts match this search.</p>}
-      <div className="sf-posts">{result.data?.posts.map(post => <ConnectedPostCard key={post.id} post={post} />)}</div>
-    </>}
-    <section><h2>People</h2>
-      {q ? (result.loading && !result.data ? null : directory.length ? <div className="ct-profile-links">{directory.map(person => <Link key={person.id} href={profilePath(person.id)}><strong>{person.displayName}</strong><span>Published posts</span></Link>)}</div> : <p>No published accounts match.</p>) : people.loading && !people.data ? <Loading text="Opening people…" /> : people.error ? <Problem message={people.error} retry={people.reload} /> : directory.length ? <div className="ct-profile-links">{directory.map(person => <Link key={person.id} href={profilePath(person.id)}><strong>{person.displayName}</strong><span>{person.publishedCount} published</span></Link>)}</div> : <p>No published accounts yet.</p>}
-    </section>
-  </div>;
 }
 
 function SavedSignIn() {

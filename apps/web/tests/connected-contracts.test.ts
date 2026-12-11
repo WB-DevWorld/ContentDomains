@@ -206,3 +206,24 @@ test("a lost upload completion response retries the same reservation without reu
     assert.equal(resume.current, null);
   } finally { globalThis.fetch = originalFetch; globalThis.XMLHttpRequest = originalXHR; }
 });
+
+test("explore uses the discovery grid instead of the feed card", () => {
+  const explore = readFileSync(new URL("../src/features/connected/ExploreGrid.tsx", import.meta.url), "utf8");
+  const destinations = readFileSync(new URL("../src/features/connected/Destinations.tsx", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../src/features/connected/v10-explore.css", import.meta.url), "utf8");
+  assert.match(explore, /className="ct-ex-grid"/);
+  assert.match(explore, /postPath\(post\.id\)/);
+  assert.match(explore, /profilePath\(post\.author\.id\)/);
+  assert.match(explore, /collectionPath\(post\.collection\.id\)/);
+  assert.match(explore, /signInPath\(returnTo\)|PostSaveButton/);
+  assert.match(explore, /width=\{width\}/);
+  assert.match(explore, /height=\{height\}/);
+  assert.match(explore, /Processing/);
+  assert.match(explore, /This photo is unavailable/);
+  assert.match(explore, /No published posts yet/);
+  assert.match(explore, /Show more/);
+  assert.doesNotMatch(explore, /ConnectedPostCard/);
+  assert.doesNotMatch(destinations, /ct-explore-posts/);
+  assert.match(styles, /aspect-ratio: 4 \/ 5/);
+  assert.match(styles, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+});

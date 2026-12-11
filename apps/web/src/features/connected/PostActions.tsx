@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import type { Post, PublicProfile, Session } from "./contracts";
+import Icon from "@/components/Icon";
+import type { Post, PublicProfile } from "./contracts";
 import { api, errorText } from "./api";
 import { postPhotoPath } from "./media-selection";
 import { postPath, signInPath } from "./mode";
@@ -210,4 +211,63 @@ export function PostActions({ post, photoIndex = 0 }: { post: Post; photoIndex?:
     </div>
     {(status || manualUrl) && <p className="ma-social-feedback" role="status">{status}{manualUrl && <input readOnly value={manualUrl} aria-label="Post link" onFocus={event => event.target.select()} />}</p>}
   </div>;
+}
+
+export function postExploreTitle(post: Post) {
+  return post.caption.trim() || "Post by " + post.author.displayName;
+}
+
+/** The discovery tile keeps one real save control. Guests get the current Explore address back after sign-in. */
+export function PostSaveButton({ post, returnTo, className = "" }: { post: Post; returnTo: string; className?: string }) {
+  const { status } = useSession();
+  const action = useSocialAction(post.id);
+  const { session, scope } = action;
+  const title = postExploreTitle(post);
+  const [saved, setSaved] = useState(Boolean(post.saved));
+  const [busy, setBusy] = useState(false);
+  const [statusText, setStatusText] = useState("");
+  useEffect(() => { setSaved(Boolean(post.saved)); setStatusText(""); }, [post.id, post.saved, scope]);
+  useEffect(() => { setBusy(false); }, [post.id, scope]);
+  useEffect(() => {
+    function sync(event: Event) {
+      const detail = socialEventDetail(event, session);
+      if (detail?.postId !== post.id || typeof detail.saved !== "boolean") return;
+      setSaved(detail.saved);
+    }
+    window.addEventListener("matlao:save", sync);
+    return () => window.removeEventListener("matlao:save", sync);
+  }, [post.id, scope, session]);
+  async function toggle() {
+    if (!session || busy) return;
+    const attempt = action.begin();
+    if (!attempt) return;
+    const next = !saved;
+    setSaved(next);
+    setBusy(true);
+    setStatusText("");
+    try {
+      const result = await api<{ saved: boolean }>("/api/posts/" + encodeURIComponent(post.id) + "/save", { method: next ? "POST" : "DELETE", csrfToken: session.csrfToken, signal: attempt.controller.signal });
+      if (!action.current(attempt)) return;
+      setSaved(result.saved);
+      window.dispatchEvent(new CustomEvent("matlao:save", { detail: { scope: attempt.scope, postId: post.id, saved: result.saved } }));
+    } catch (error) {
+      if (!action.current(attempt)) return;
+      setSaved(!next);
+      if (!uncertainSocialWrite(error)) { setStatusText(errorText(error)); return; }
+      action.openForNewerAction(attempt);
+      setBusy(false);
+      const confirmed = await confirmPost(post.id, attempt.controller.signal);
+      const decision = socialReadDecision(action.current(attempt), confirmed);
+      if (decision === "ignore") return;
+      if (decision === "uncertain" || !confirmed) { setStatusText(unconfirmedSocialWrite); return; }
+      setSaved(confirmed.saved);
+      window.dispatchEvent(new CustomEvent("matlao:save", { detail: { scope: attempt.scope, postId: post.id, saved: confirmed.saved } }));
+    } finally { if (action.finish(attempt)) setBusy(false); }
+  }
+  if (status === "loading") return <button type="button" className={className} disabled aria-label={"Save " + title}><Icon name="saved" size={19} /></button>;
+  if (!session) return <a className={className} href={signInPath(returnTo)} aria-label={"Sign in to save " + title}><Icon name="saved" size={19} /></a>;
+  return <>
+    <button type="button" className={className} aria-pressed={saved} aria-label={(saved ? "Unsave " : "Save ") + title} disabled={busy} onClick={() => void toggle()}><Icon name="saved" size={19} /></button>
+    {statusText && <span className="ct-ex-save-status" role="status">{statusText}</span>}
+  </>;
 }

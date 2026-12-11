@@ -245,14 +245,14 @@ export class ContentService {
   private async projectPosts(client: SqlClient, posts: PostRow[], viewerAccountId?: string, engagementAccountId = viewerAccountId) {
     if (!posts.length) return [];
     const rows = await client.query<AssetRow & { post_id: string; position: number }>(
-      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,pm.post_id,pm.position
+      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,pm.post_id,pm.position
        FROM post_media pm JOIN media_assets m ON m.id=pm.asset_id
        WHERE pm.post_id=ANY($1::uuid[]) ORDER BY pm.post_id,pm.position`, [posts.map((post) => post.id)],
     );
     // Never retrieve private narration assets for another account's public projection.
     const narrationIds = posts.filter((post) => post.narration_visibility === 'public' || post.account_id === viewerAccountId).map((post) => post.narration_asset_id);
     const narrations = narrationIds.length ? await client.query<AssetRow>(
-      'SELECT id,kind,status,content_type,byte_length,duration_seconds FROM media_assets WHERE id=ANY($1::uuid[])', [narrationIds],
+      'SELECT id,kind,status,content_type,byte_length,duration_seconds,width,height FROM media_assets WHERE id=ANY($1::uuid[])', [narrationIds],
     ) : { rows: [] as AssetRow[] };
     const byNarration = new Map(narrations.rows.map((asset) => [asset.id, asset]));
     const ownOffers = await client.query<{ post_id: string; kind: 'product' | 'service' }>(
@@ -321,12 +321,15 @@ export class ContentService {
     });
   }
 
-  private assetDto(asset: AssetRow, postId?: string, offeringId?: string) {
+  private assetDto(asset: AssetRow & { width?: number | string | null; height?: number | string | null }, postId?: string, offeringId?: string) {
     const scope = postId ? `?postId=${encodeURIComponent(postId)}` : offeringId ? `?offeringId=${encodeURIComponent(offeringId)}` : '';
+    const width = Number(asset.width);
+    const height = Number(asset.height);
     return {
       id: asset.id, kind: asset.kind, status: asset.status, contentType: asset.content_type,
       byteLength: Number(asset.byte_length),
       ...(asset.duration_seconds === null ? {} : { durationSeconds: Number(asset.duration_seconds) }),
+      ...(Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0 ? { width, height } : {}),
       ...(asset.status === 'ready' ? { url: `/api/media/${asset.id}/content${scope}` } : {}),
     };
   }
@@ -755,40 +758,67 @@ export class ContentService {
   async searchPublic(query: Record<string, unknown>, viewerAccountId?: string) {
     const q = textInput(query.q, 'Search', 120, false).trim();
     const area = textInput(query.area, 'Location', 160, false).trim();
+    const domain = query.domain === undefined || query.domain === '' ? 'hair' : parseFeedDomain(query.domain);
     const style = parseFeedStyle(query.style);
     const styleRequested = Boolean(style && style !== 'All styles');
-    if (!q && !area) return { posts: [], people: [], styleAvailable: !styleRequested };
+    const cursor = parseCursor(query.cursor);
+    const limit = parseLimit(query.limit);
     const escaped = q.replace(/[\\%_]/g, '\\$&');
     const pattern = q ? `%${escaped}%` : null;
+    const textMatch = `($1::text IS NULL OR p.caption ILIKE $1 OR coalesce(p.article,'') ILIKE $1
+           OR (p.narration_visibility='public' AND coalesce(p.narration_transcript,'') ILIKE $1)
+           OR c.name ILIKE $1 OR l.name ILIKE $1 OR coalesce(l.parent_name,'') ILIKE $1 OR a.display_name ILIKE $1)`;
+    const blockMatch = `($3::uuid IS NULL OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$3)
+              OR (b.blocker_account_id=$3 AND b.blocked_account_id=p.account_id)))`;
     const posts = await this.db.query<PostRow>(
       `${POST_SELECT}
        WHERE p.status='published'
-         AND ($1::text IS NULL OR p.caption ILIKE $1 OR coalesce(p.article,'') ILIKE $1
-           OR (p.narration_visibility='public' AND coalesce(p.narration_transcript,'') ILIKE $1))
+         AND ${textMatch}
          AND ($2::text IS NULL OR lower(l.name)=lower($2) OR lower(coalesce(l.parent_name,''))=lower($2))
-         AND ($3::uuid IS NULL OR NOT EXISTS (
-           SELECT 1 FROM account_blocks b
-           WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$3)
-              OR (b.blocker_account_id=$3 AND b.blocked_account_id=p.account_id)))
-       ORDER BY p.published_at DESC NULLS LAST, p.id DESC LIMIT 20`,
-      [pattern, area || null, viewerAccountId ?? null],
+         AND ${blockMatch}
+         AND ($6::text = 'all' OR p.domain_id = $6)
+         AND ($4::timestamptz IS NULL OR (p.published_at, p.id) < ($4::timestamptz, $5::uuid))
+       ORDER BY p.published_at DESC NULLS LAST, p.id DESC LIMIT $7`,
+      [pattern, area || null, viewerAccountId ?? null, cursor?.createdAt ?? null, cursor?.id ?? null, domain, limit + 1],
     );
-    const people = pattern ? await this.db.query<{ id: string; display_name: string }>(
+    const selected = posts.rows.slice(0, limit);
+    const last = selected.at(-1);
+    const projected = await this.projectPosts(this.db, selected, undefined, viewerAccountId);
+    const people = pattern && !cursor ? await this.db.query<{ id: string; display_name: string }>(
       `SELECT a.id, a.display_name
        FROM accounts a
        WHERE a.display_name ILIKE $1
-         AND EXISTS (SELECT 1 FROM posts p WHERE p.account_id=a.id AND p.status='published')
+         AND EXISTS (SELECT 1 FROM posts p WHERE p.account_id=a.id AND p.status='published' AND ($3::text = 'all' OR p.domain_id = $3))
          AND ($2::uuid IS NULL OR NOT EXISTS (
            SELECT 1 FROM account_blocks b
            WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$2)
               OR (b.blocker_account_id=$2 AND b.blocked_account_id=a.id)))
        ORDER BY lower(a.display_name), a.id LIMIT 20`,
-      [pattern, viewerAccountId ?? null],
+      [pattern, viewerAccountId ?? null, domain],
     ) : { rows: [] as { id: string; display_name: string }[] };
+    const places = cursor ? { rows: [] as { id: string; name: string; parent_name: string | null; country_code: string }[] } : await this.db.query<{ id: string; name: string; parent_name: string | null; country_code: string }>(
+      `SELECT DISTINCT l.id, l.name, l.parent_name, l.country_code
+       FROM posts p JOIN accounts a ON a.id=p.account_id
+       JOIN collections c ON c.id=p.collection_id JOIN places l ON l.id=p.place_id
+       WHERE p.status='published'
+         AND ${textMatch}
+         AND ($2::uuid IS NULL OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$2)
+              OR (b.blocker_account_id=$2 AND b.blocked_account_id=p.account_id)))
+         AND ($3::text = 'all' OR p.domain_id = $3)
+       ORDER BY l.name, l.id LIMIT 80`,
+      [pattern, viewerAccountId ?? null, domain],
+    );
     return {
-      posts: await this.projectPosts(this.db, posts.rows, undefined, viewerAccountId),
+      posts: projected,
+      items: projected,
       people: people.rows.map((person) => ({ id: person.id, displayName: person.display_name })),
+      places: places.rows.map((place) => ({ id: place.id, name: place.name, parentName: place.parent_name, countryCode: place.country_code.trim() })),
       styleAvailable: !styleRequested,
+      nextCursor: posts.rows.length > limit && last?.published_at ? encodeCursor(last.published_at, last.id) : null,
     };
   }
 

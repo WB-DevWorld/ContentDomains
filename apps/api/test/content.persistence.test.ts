@@ -414,6 +414,57 @@ test('public profiles and collections expose published work only', async () => {
   await assert.rejects(content.publicProfile(outsider.accountId), /not found/);
 });
 
+test('explore lists published posts by default and continues after its anchor', async () => {
+  const older = await publishedPost(creator, { caption: 'Older explore discovery post', privateContext: 'OLDER PRIVATE NOTE' });
+  const newer = await publishedPost(creator, { caption: 'Newer explore discovery post', privateContext: 'NEWER PRIVATE NOTE' });
+  const hidden = await content.createPost(creator, await postInput(creator, { caption: 'Unpublished explore discovery post' }));
+  await sql.query("UPDATE posts SET published_at=$2 WHERE id=$1", [older.post.id, '2098-01-01T00:00:00.000Z']);
+  await sql.query("UPDATE posts SET published_at=$2 WHERE id=$1", [newer.post.id, '2099-01-01T00:00:00.000Z']);
+  const open = await content.searchPublic({ limit: '50' }, outsider.accountId);
+  const ids = open.posts.map((post: { id: string }) => post.id);
+  assert.equal(ids.includes(newer.post.id), true);
+  assert.equal(ids.includes(older.post.id), true);
+  assert.equal(ids.includes(hidden.post.id), false);
+  assert.ok(ids.indexOf(newer.post.id) < ids.indexOf(older.post.id));
+  assert.equal(open.posts.some((post: { privateContext?: string }) => 'privateContext' in post), false);
+  const cursor = Buffer.from(JSON.stringify({ createdAt: '2099-01-01T00:00:00.000Z', id: newer.post.id })).toString('base64url');
+  const next = await content.searchPublic({ cursor, limit: '50' }, outsider.accountId);
+  assert.equal(next.posts.some((post: { id: string }) => post.id === newer.post.id), false);
+  assert.equal(next.posts.some((post: { id: string }) => post.id === older.post.id), true);
+  const named = await content.searchPublic({ q: 'Newer explore discovery' }, outsider.accountId);
+  assert.deepEqual(named.posts.map((post: { id: string }) => post.id), [newer.post.id]);
+  const styled = await content.searchPublic({ style: 'Box braids' }, outsider.accountId);
+  assert.equal(styled.styleAvailable, false);
+  assert.equal(styled.posts.some((post: { id: string }) => post.id === newer.post.id), true);
+  const measured = open.posts.find((post: { id: string; media: { id: string }[] }) => post.id === newer.post.id);
+  await sql.query('UPDATE media_assets SET width=1122, height=1402 WHERE id=$1', [measured.media[0].id]);
+  const sized = await content.searchPublic({ q: 'Newer explore discovery' }, outsider.accountId);
+  assert.equal(sized.posts[0].media[0].width, 1122);
+  assert.equal(sized.posts[0].media[0].height, 1402);
+  assert.equal('privateContext' in sized.posts[0], false);
+  const nails = await publishedPost(creator, { caption: 'Nails explore discovery post' });
+  await sql.query("UPDATE posts SET domain_id='nails' WHERE id=$1", [nails.post.id]);
+  assert.equal((await content.searchPublic({ limit: '50' }, outsider.accountId)).posts.some((post: { id: string }) => post.id === nails.post.id), false);
+  assert.equal((await content.searchPublic({ domain: 'all', limit: '50' }, outsider.accountId)).posts.some((post: { id: string }) => post.id === nails.post.id), true);
+  assert.equal((await content.searchPublic({ domain: 'nails' }, outsider.accountId)).posts.some((post: { id: string }) => post.id === newer.post.id), false);
+  await sql.query("UPDATE posts SET domain_id='hair' WHERE id=$1", [nails.post.id]);
+  assert.equal((await content.searchPublic({ area: 'Test neighbourhood A', q: 'Newer explore discovery' }, outsider.accountId)).posts.some((post: { id: string }) => post.id === newer.post.id), true);
+  assert.equal((await content.searchPublic({ area: 'Missing neighbourhood' }, outsider.accountId)).posts.some((post: { id: string }) => post.id === newer.post.id), false);
+  assert.equal(open.places.some((place: { name: string }) => place.name === 'Test neighbourhood A'), true);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [older.post.id]);
+  assert.equal((await content.searchPublic({ q: 'Older explore discovery' }, outsider.accountId)).posts.length, 0);
+  await sql.query("UPDATE posts SET status='failed' WHERE id=$1", [hidden.post.id]);
+  assert.equal((await content.searchPublic({ q: 'Unpublished explore discovery' }, outsider.accountId)).posts.length, 0);
+  await sql.query("UPDATE posts SET status='published' WHERE id=$1", [older.post.id]);
+  await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [creator.accountId, outsider.accountId]);
+  try {
+    assert.equal((await content.searchPublic({ q: 'Newer explore discovery' }, outsider.accountId)).posts.length, 0);
+  } finally {
+    await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [creator.accountId, outsider.accountId]);
+  }
+  await assert.rejects(content.searchPublic({ domain: 'not-a-domain' }), /not available/);
+});
+
 test('a cursor cannot reveal an unpublished collection, while an exhausted public page remains readable', async () => {
   const { collection } = await content.createCollection(creator, { name: 'Private collection cursor regression' });
   const cursor = Buffer.from(JSON.stringify({ createdAt: '2000-01-01T00:00:00.000Z', id: randomUUID() })).toString('base64url');

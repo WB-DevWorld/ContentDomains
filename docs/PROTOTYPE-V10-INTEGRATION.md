@@ -220,7 +220,7 @@ publishing, official shop, subscriptions and automated enrichment remain separat
 | 4, deployed | Studio submission and human editorial review | One Hair post published with transcript, 381-word article and notification; same-account expiry recovery observed |
 | Acceptance next | Independent-person visibility, privacy, enquiry/report and signup | Use the existing publication and specifically approved additional identities |
 | 5, deployed, member acceptance open | Public profiles/collections, feed modes, follows, likes and private saves | Included in the running repair. Guest For you, Following, Surprise me and the Hair post page passed. Member likes, saves, comments and follows were not run. Portrait, handle, style taxonomy, waveform and full profile/detail layout remain unfinished |
-| 6, next | Explore, then the remaining Saved, Community and masthead gaps | The repair deployed the media frame and guest sign-in. Default Explore still has no published discovery response. Featured members, the twelve-post shop rail and sample checkout stay off |
+| 6, in source | Explore, then the remaining Saved, Community and masthead gaps | The connected Explore source now uses the discovery grid, default Hair browsing, text search and domain or location filters. It is not the deployed release until its own staging acceptance. Featured members, the twelve-post shop rail and sample checkout stay off |
 | 7 | Additional organization/commercial capabilities | Server entitlement, consent, money and operational acceptance for each enabled behavior |
 
 The Studio footer says “Your post becomes public after our team reviews and

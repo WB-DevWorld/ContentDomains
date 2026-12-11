@@ -26,6 +26,8 @@ export type MediaItem = {
   contentType?: string;
   byteLength?: number;
   durationSeconds?: number | null;
+  width?: number;
+  height?: number;
   url?: string;
   transcript?: string;
   /** Owner-only recovery hints. Absent on public projections and processing failures. */
@@ -35,6 +37,7 @@ export type MediaItem = {
 export type Post = {
   id: string;
   accountId: string;
+  domainId?: string;
   status: "processing" | "published" | "needs_review" | "failed" | "removed";
   caption: string;
   createdAt: string;
