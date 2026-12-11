@@ -155,6 +155,43 @@ test('previously private audio requires informed consent before public reuse and
   await assert.rejects(content.createPost(creator, { ...privateInput, clientRequestId: randomUUID() }), /already used in a public/);
 });
 
+test('one recording reused publicly never exposes its private post on a shared page', async () => {
+  const privateInput = await postInput(creator, { narrationVisibility: 'private', privateContext: 'PRIVATE CONTEXT SENTINEL' });
+  const privatePost = (await content.createPost(creator, privateInput)).post;
+  const publicPost = (await content.createPost(creator, {
+    ...privateInput, clientRequestId: randomUUID(), mediaIds: [await media(creator)], narrationVisibility: 'public',
+    privateContext: '', allowPublicNarrationReuse: true,
+  })).post;
+  await sql.query("UPDATE posts SET status='published',published_at=now(),narration_transcript=$2 WHERE id=$1", [privatePost.id, 'PRIVATE TRANSCRIPT SENTINEL']);
+  await sql.query("UPDATE posts SET status='published',published_at=now(),narration_transcript=$2 WHERE id=$1", [publicPost.id, 'Public transcript of the shared recording.']);
+  const pick = (page: { items: any[] }) => {
+    const items = page.items.filter((item) => item.id === privatePost.id || item.id === publicPost.id);
+    assert.equal(items.length, 2);
+    return items;
+  };
+  const pages = [
+    await content.listPosts({ limit: '50' }),
+    await content.listPosts({ limit: '50' }, undefined, viewer.accountId),
+    await content.listPosts({ mode: 'discover', limit: '50' }),
+    await content.listPosts({ mode: 'discover', limit: '50' }, undefined, outsider.accountId),
+  ];
+  for (const page of pages) {
+    for (const item of pick(page)) {
+      if (item.id === privatePost.id) {
+        assert.equal('narration' in item, false);
+        assert.equal('privateContext' in item, false);
+        assert.equal(JSON.stringify(item).includes('SENTINEL'), false);
+      } else {
+        assert.equal(item.narration?.transcript, 'Public transcript of the shared recording.');
+      }
+    }
+  }
+  const owner = (await content.getPost(privatePost.id, creator.accountId)).post;
+  assert.equal(owner.narration?.transcript, 'PRIVATE TRANSCRIPT SENTINEL');
+  assert.equal(owner.privateContext, 'PRIVATE CONTEXT SENTINEL');
+  await sql.query("UPDATE posts SET status='removed' WHERE id = ANY($1::uuid[])", [[privatePost.id, publicPost.id]]);
+});
+
 test('member offerings remain separate from the feed and require permitted media and tiers', async () => {
   const beforeCount = (await sql.query('SELECT count(*) AS count FROM posts')).rows[0].count;
   const freeProduct = await offering(viewer);

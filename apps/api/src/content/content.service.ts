@@ -295,7 +295,9 @@ export class ContentService {
     const followed = new Set(followedRows.rows.map((row) => row.followee_account_id));
     return posts.map((post) => {
       const owner = post.account_id === viewerAccountId;
-      const narration = byNarration.get(post.narration_asset_id);
+      // One recording can be private on one post and public on another. Decide per post,
+      // because the asset map is shared by every post on this page.
+      const narration = post.narration_visibility === 'public' || owner ? byNarration.get(post.narration_asset_id) : undefined;
       const preview = latestComment.get(post.id);
       return {
         id: post.id, accountId: post.account_id, domainId: post.domain_id, status: post.status,
