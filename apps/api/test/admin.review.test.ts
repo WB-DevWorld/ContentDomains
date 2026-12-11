@@ -8,6 +8,7 @@ import { AdminService } from '../dist/admin/admin.service.js';
 import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
 import { ContentReviewService } from '../dist/content/content.reviews.js';
+import { SeedService } from '../dist/admin/seed.service.js';
 
 const pg = new PGlite();
 function client(connection: any) {
@@ -37,7 +38,7 @@ const reviewBody = (extra: Record<string, unknown> = {}) => ({
 });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const account of [author, reader, moderator, administrator]) {
@@ -533,4 +534,50 @@ test('staff list live posts by article state and queue AI articles in bulk or on
   const again: any = await admin.generateArticles(moderator, { postIds: [missing, byStaff] });
   assert.equal(again.queued, 0);
   assert.ok((await admin.articleList(moderator, { show: 'writing' }) as any).items.some((item: any) => item.id === missing));
+});
+
+test('account managers import curated accounts and posts through the Studio validation, with natural dates (M-022)', async () => {
+  const seed = new SeedService(database as any, content);
+  const manager = actor('Free', 'Seed test manager');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [manager.accountId, manager.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [manager.identityId, 'https://review.example.test', manager.identityId, manager.accountId, manager.displayName]);
+  await assert.rejects(seed.importAccounts(manager, { accounts: [{ importKey: 'a', displayName: 'A' }] }), /account manager/);
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [manager.identityId]);
+  await assert.rejects(seed.importAccounts(manager, { accounts: [] }), /between 1 and 100/);
+  const first: any = await seed.importAccounts(manager, { accounts: [{ importKey: 'seed-1', displayName: 'Accra Braids Studio' }, { importKey: '', displayName: 'No key' }, { importKey: 'seed-2', displayName: 'Kumasi Curls', plan: 'Pro' }] });
+  assert.equal(first.created, 2);
+  assert.match(first.results[1].error, /import key/);
+  const again: any = await seed.importAccounts(manager, { accounts: [{ importKey: 'seed-1', displayName: 'Accra Braids Studio' }] });
+  assert.deepEqual([again.created, again.results[0].id, again.results[0].created], [0, first.results[0].id, false]);
+  const curated = first.results[0].id;
+  const stored: any = (await sql.query('SELECT plan,managed,managed_by FROM accounts WHERE id=$1', [curated])).rows[0];
+  assert.deepEqual([stored.plan, stored.managed, stored.managed_by], ['Ultra', true, manager.identityId]);
+
+  const image = async () => {
+    const id = randomUUID();
+    await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,derivative_key,content_type,byte_length,upload_expires_at)
+      VALUES($1,$2,'image','ready',$3,$4,$5,$6,'image/webp',500,now()+interval '1 hour')`, [id, curated, `seed-${id}`, `original/${id}`, `upload/${id}`, `review/${id}`]);
+    return id;
+  };
+  const now = new Date('2026-12-11T12:00:00Z');
+  const posts = [
+    { clientRequestId: 'seed-post-1', collection: 'Knotless braids', placeId, mediaIds: [await image()], caption: 'Waist-length knotless braids.', hashtags: ['knotless'], rightsConfirmed: true },
+    { clientRequestId: 'seed-post-2', collection: 'Knotless braids', placeId, mediaIds: [await image()], publishedAt: '2026-11-30T09:00:00Z', rightsConfirmed: true },
+    { clientRequestId: 'seed-post-3', collection: 'Knotless braids', placeId, mediaIds: [await image()] },
+    { clientRequestId: 'seed-post-4', collection: 'Knotless braids', placeId, mediaIds: [randomUUID()], rightsConfirmed: true },
+  ];
+  const imported: any = await seed.importPosts(manager, curated, { posts }, () => now);
+  assert.equal(imported.created, 2);
+  assert.match(imported.results[2].error, /permission/);
+  assert.ok(imported.results[3].error);
+  const natural = new Date(imported.results[0].publishedAt).getTime();
+  assert.ok(natural <= now.getTime() - 14 * 86400000 && natural >= new Date('2026-02-11T00:00:00Z').getTime(), 'a natural date between 10 months and 2 weeks ago');
+  assert.equal(imported.results[1].publishedAt, '2026-11-30T09:00:00Z');
+  const saved: any = (await sql.query('SELECT account_id,narration_asset_id,hashtags FROM posts WHERE id=$1', [imported.results[0].postId])).rows[0];
+  assert.deepEqual([saved.account_id, saved.narration_asset_id, saved.hashtags], [curated, null, ['knotless']]);
+  // Retrying the same batch creates nothing new.
+  const retried: any = await seed.importPosts(manager, curated, { posts: posts.slice(0, 1) }, () => now);
+  assert.deepEqual([retried.created, retried.results[0].postId, retried.results[0].existing], [0, imported.results[0].postId, true]);
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM posts WHERE account_id=$1', [curated])).rows[0].n, 2);
+  await assert.rejects(seed.importPosts(manager, author.accountId, { posts: posts.slice(0, 1) }), /Curated account not found/);
 });

@@ -192,3 +192,12 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 - The organisation's owner chooses its type from AccessLobby's examples (company or business, supplier, farm, school, agency, manufacturer, retailer, logistics company, nonprofit, professional organisation) or "other" with a short description. Profiles show it as "Farm · as stated", never as verified.
 - **Off by default.** The server needs `MATLAO_ORGANIZATIONS=true`, and AccessLobby must allowlist the Matlao client for `/v1/my-organizations`; whether it does was not checked. A household or informal group is not offered as a type, following AccessLobby's account-types guidance.
 - **Agent choices, open to change:** only owners set the type; administrators can bring an organisation to Matlao; new organisation accounts start on Free; organisation accounts follow the ordinary plan rules.
+
+## M-029 · 11 December 2026 · Seeding curated accounts by import, API and command line
+
+**Built for M-020 stage 4 and the M-022 backdate rules, as approved work that needed nothing more from the owner.**
+
+- Account managers import up to 100 curated accounts per call, each with an import key so a retried batch never duplicates them. New accounts start on Ultra (M-024).
+- Posts are imported up to 50 per call per curated account and go through the same validation as the Studio, then the normal publish and AI-article pipeline. Without a date, a post gets a natural one between 10 months and 2 weeks ago; a given date must be within the last 10 months. A repeated submission reference returns the existing post. Each import is audited.
+- The same service runs from the command line (`node dist/seed-import.js --manager <staff identity id> manifest.json`) for the operator.
+- **Not built, needs the owner:** where seeded photos come from and who holds their rights. Imports use only media already uploaded to the curated account's library and only the text the import supplies; nothing writes captions, facts or rankings.

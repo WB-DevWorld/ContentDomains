@@ -2,10 +2,11 @@ import { Body, Controller, Get, Param, Patch, Post, Put, Query, Req } from '@nes
 import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { AdminService } from './admin.service.js';
+import { SeedService } from './seed.service.js';
 
 @Controller()
 export class AdminController {
-  constructor(private readonly admin: AdminService, private readonly auth: AuthService) {}
+  constructor(private readonly admin: AdminService, private readonly auth: AuthService, private readonly seed: SeedService) {}
 
   @Get('admin/review')
   async queue(@Req() request: Request) { return this.admin.reviewQueue(await this.auth.requireFreshAccount(request)); }
@@ -48,6 +49,12 @@ export class AdminController {
 
   @Post('admin/managed-accounts')
   async createManagedAccount(@Req() request: Request, @Body() body: unknown) { return this.admin.createManagedAccount(await this.auth.assertMutation(request), body); }
+
+  @Post('admin/managed-accounts/import')
+  async importManagedAccounts(@Req() request: Request, @Body() body: unknown) { return this.seed.importAccounts(await this.auth.assertMutation(request), body); }
+
+  @Post('admin/managed-accounts/:id/posts/import')
+  async importManagedPosts(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.seed.importPosts(await this.auth.assertMutation(request), id, body); }
 
   @Put('admin/managed-accounts/:id/plan')
   async setManagedAccountPlan(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.setManagedAccountPlan(await this.auth.assertMutation(request), id, body); }

@@ -411,6 +411,20 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   curated account stops working once the identity loses the role. GET /auth/me
   then returns account.managed:true, capabilities.enquiries:false and, for
   account managers, capabilities.accountManagement:true.
+- Seeding (M-020 stage 4, M-029), account_manager role only.
+  POST /admin/managed-accounts/import with {accounts:[{importKey,displayName,
+  plan?}]} (1-100) -> {created,results:[{importKey,id?,created?,error?}]}. New
+  accounts start on Ultra; a repeated importKey returns the existing account.
+  POST /admin/managed-accounts/:id/posts/import with {posts:[{clientRequestId,
+  collection,placeId,mediaIds,narrationId?,caption?,hashtags?,mediaDescriptions?,
+  publishedAt?,rightsConfirmed:true}]} (1-50) -> {created,results:[{
+  clientRequestId,postId?,existing?,publishedAt?,error?}]}. Each post goes
+  through the Studio validation for curated accounts and then the normal
+  publish and AI-article pipeline. Media must already be in that account's
+  library. Without publishedAt the post gets a natural date between 10 months
+  and 2 weeks ago. A repeated clientRequestId returns the existing post. The
+  same service runs from the command line: node dist/seed-import.js --manager
+  <staff identity id> manifest.json. Migration 0022_seed_import.sql.
 - Organisation accounts (M-028), off unless the server sets
   MATLAO_ORGANIZATIONS=true and AccessLobby allowlists Matlao for
   GET /v1/my-organizations. GET /auth/organizations -> {enabled,activeAccountId,
