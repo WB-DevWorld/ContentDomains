@@ -134,3 +134,13 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 - **Backdate window (supersedes "6 to 10 months" in M-020's card answer):** seeded posts get natural, random original dates between 10 months ago (oldest) and 2 weeks ago (newest), counted from when each is posted. A staff member posting manually as a curated account may pick any date and time within the last 10 months, including now. The server enforces the 10-month limit and refuses future dates; the seeding window lives in `naturalBackdate()` for stage 4.
 - **Agent choices, open to change:** curated sessions cannot open the portal or switch onward, the curated label is shown next to the name on posts, feed cards, Explore tiles and profiles, and a banner shows on every page while a staff member is switched in.
 
+## M-023 · 11 December 2026 · Posts go live before their article; AI work is recorded as the AI's
+
+**Owner decision, 11 December 2026 (thread message at 20:01 Accra):** "after a creator submits their post for the first time, it goes live even while ai writer is still working on the article in the background. the article is published live to the post once its been complete and the creator is informed to go check. even if the article is generated, it should be see as AI action to the staff not as staff action." This supersedes M-018's "a post goes public once its article is ready" for automatic articles.
+
+- With automatic articles on, a post is published once its media and narration checks pass. A separate `write-article` job transcribes and writes; the article then appears on the post and the creator is notified to check it, approve it or edit it.
+- Article versions written by the writer are stored as source `ai` or `regenerated` with no staff identity, and staff screens label them "Written by the AI writer" or "Rewritten by the AI writer" (a staff request is shown as "at X's request", not as X's work).
+- **Agent choices, open to change:** if the writer cannot ground 300 words, refuses or keeps failing, the post stays live without an article and staff write it from the review queue ("Live posts that need an article"); before this change such posts were held back. With automatic articles off, posts still wait for staff review before publication, because nothing would otherwise write the article. A narration that already belongs to another post still holds the post for review.
+
+**Owner card answer, 11 December 2026 (20:03 Accra), moderation scope:** "Also reported private messages". The M-020 moderation tools (flag, hide, restore, delete with listed reasons and history) will extend to comments, place reviews, profile photos and bios, and to private enquiry messages only after someone reports one. Not built yet.
+

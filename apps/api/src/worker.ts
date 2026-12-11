@@ -121,9 +121,47 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
   ]));
   return;
  }
- // M-018: transcribe, write from the creator's own material, and publish automatically.
+ // M-023: once the media checks pass the post goes live at once; the AI writer
+ // works in the background and the article appears when it is ready.
+ await withJobLease(db,job,async client=>{
+  const current=await client.query<{status:string;version:number}>('SELECT status,version FROM posts WHERE id=$1 FOR UPDATE',[postId]);
+  const live=current.rows[0];
+  if(!live||!['processing','draft'].includes(live.status)||live.version!==post.version)return;
+  const shared=unnarrated?{rows:[]}:await client.query("SELECT 1 FROM posts WHERE narration_asset_id=$1 AND id<>$2 AND status<>'failed' LIMIT 1",[post.narration_asset_id,postId]);
+  if(shared.rows.length){
+   await client.query("UPDATE posts SET status='needs_review',processing_message=$2,updated_at=now() WHERE id=$1",[postId,'This narration already belongs to another post. A Matlao reviewer will check it.']);
+   return;
+  }
+  const version=post.version+1;
+  await client.query(`UPDATE posts SET status='published',article_status='writing',processing_message=NULL,version=$2,
+   published_at=coalesce(requested_published_at,now()),updated_at=now() WHERE id=$1`,[postId,version]);
+  for(const visual of assets.rows.filter(a=>a.kind==='video'))
+   await client.query("INSERT INTO usage_events(id,account_id,event_key,kind,quantity) VALUES($1,$2,$3,'video_publication',1) ON CONFLICT(event_key) DO NOTHING",[randomUUID(),post.account_id,`post:${postId}:video:${visual.id}`]);
+  await client.query("INSERT INTO jobs(id,kind,payload) VALUES($1,'write-article',$2::jsonb)",[randomUUID(),JSON.stringify({postId})]);
+  await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'post_published',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
+   [randomUUID(),post.account_id,`post:${postId}:published:${version}`,'Your post is live','Your post is live. Its article is being written, and we will let you know when it is ready to check.',postId]);
+ });
+}
+
+/**
+ * Writes the article for a post that is already live (M-023): transcribe the
+ * narration, write from the creator's own material, then show it on the post and
+ * tell the creator. This is an AI action, recorded as the AI writer's, not staff's.
+ * If the writer cannot ground an article, staff write it instead; the post stays up.
+ */
+export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:PublishOptions={}) {
+ const postId=job.payload.postId;
+ const r=await db.query<any>('SELECT p.*,a.managed FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=$1',[postId]);
+ const post=r.rows[0];if(!post||post.article_status!=='writing')return;
+ const stored=await db.query<{value:unknown}>("SELECT value FROM platform_settings WHERE key='articles'");
+ const settings:ArticleSettings=storedArticleSettings(stored.rows[0]?.value);
+ let enrichment:Enrichment|null;
+ try{enrichment=options.enrichment!==undefined?options.enrichment:loadEnrichment(process.env,stored.rows.length?{writer:settings.writer,model:settings.models[settings.writer]}:undefined);}
+ catch(error){if(error instanceof EnrichmentConfigurationError)throw new NeedsConfiguration(error.message);throw error;}
+ const unnarrated=!post.narration_asset_id;
  let result:EnrichmentResult;
- try{
+ if(!enrichment)result={kind:'review',transcript:null,message:'Automatic articles were turned off before this article was written. A Matlao reviewer will write it.',usage:{inputTokens:0,outputTokens:0}};
+ else try{
   const context=await db.query<{collection_name:string;place_name:string;parent_name:string|null}>(
    'SELECT c.name AS collection_name,pl.name AS place_name,pl.parent_name FROM posts p JOIN collections c ON c.id=p.collection_id JOIN places pl ON pl.id=p.place_id WHERE p.id=$1',[postId]);
   const row=context.rows[0];
@@ -132,38 +170,43 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
    placeName:[row?.place_name,row?.parent_name].filter(Boolean).join(', '),domain:post.domain_id??'hair',
    mediaDescriptions:described.rows.map(item=>item.description),hashtags:post.hashtags??[]};
   if(unnarrated)result=await writeArticle(enrichment,'',source);
-  else result=await enrich(enrichment,await (options.readNarration??readRendition)(narration),narration.rendered_content_type||narration.content_type,source);
+  else{
+   const narration=(await db.query<any>('SELECT * FROM media_assets WHERE id=$1',[post.narration_asset_id])).rows[0];
+   if(!narration)throw new PermanentProcessingFailure('The narration for this post is no longer available.');
+   result=await enrich(enrichment,await (options.readNarration??readRendition)(narration),narration.rendered_content_type||narration.content_type,source);
+  }
  }catch(error){
-  // A provider outage retries; after the last attempt a person reviews instead of the post failing.
-  if(job.attempts<3)throw error;
-  result={kind:'review',transcript:null,message:'Automatic article writing was unavailable. A Matlao reviewer will check your post.',usage:{inputTokens:0,outputTokens:0}};
+  // A provider outage retries; after the last attempt staff write the article instead.
+  if(job.attempts<3&&!(error instanceof PermanentProcessingFailure))throw error;
+  result={kind:'review',transcript:null,message:'Automatic article writing was unavailable. A Matlao reviewer will write the article.',usage:{inputTokens:0,outputTokens:0}};
  }
  await withJobLease(db,job,async client=>{
-  const current=await client.query<{status:string;version:number}>('SELECT status,version FROM posts WHERE id=$1 FOR UPDATE',[postId]);
+  const current=await client.query<{article_status:string|null;article:string|null;creator_locked_at:Date|null;version:number}>('SELECT article_status,article,creator_locked_at,version FROM posts WHERE id=$1 FOR UPDATE',[postId]);
   const live=current.rows[0];
-  if(!live||!['processing','draft'].includes(live.status)||live.version!==post.version)return;
+  if(!live||live.article_status!=='writing')return;
   // The cost ledger shown in admin settings. Estimates only; the provider bill is authoritative.
-  const labels=enrichment.labels;
+  const labels=enrichment?.labels;
   if(labels){
-   const usage={audioSeconds:unnarrated?0:Number(narration.duration_seconds)||0,...result.usage};
+   const audioSeconds=unnarrated?0:Number((await client.query<{duration_seconds:string}>('SELECT duration_seconds FROM media_assets WHERE id=$1',[post.narration_asset_id])).rows[0]?.duration_seconds)||0;
+   const usage={audioSeconds,...result.usage};
    await client.query(`INSERT INTO article_runs(post_id,outcome,transcribe_provider,transcribe_model,writer_provider,writer_model,audio_seconds,input_tokens,output_tokens,estimated_cost_usd)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[postId,result.kind==='publish'?'published':'review',labels.transcribeProvider,labels.transcribeModel,labels.writerProvider,labels.writerModel,
     usage.audioSeconds,usage.inputTokens,usage.outputTokens,articleCost(settings,labels.writerModel,usage)]);
   }
-  const shared=unnarrated?{rows:[]}:await client.query("SELECT 1 FROM posts WHERE narration_asset_id=$1 AND id<>$2 AND status<>'failed' LIMIT 1",[post.narration_asset_id,postId]);
-  if(result.kind==='review'||shared.rows.length){
-   const message=result.kind==='review'?result.message:'This narration already belongs to another post. A Matlao reviewer will check it.';
-   await client.query("UPDATE posts SET status='needs_review',narration_transcript=coalesce($3,narration_transcript),processing_message=$2,updated_at=now() WHERE id=$1",[postId,message,result.transcript]);
+  const transcript=unnarrated?null:result.transcript;
+  // Someone wrote the article by hand while the writer worked: keep theirs.
+  if(result.kind==='review'||live.article||live.creator_locked_at){
+   const done=Boolean(live.article);
+   await client.query(`UPDATE posts SET narration_transcript=coalesce($2,narration_transcript),article_status=$3,processing_message=$4,version=version+1,updated_at=now() WHERE id=$1`,
+    [postId,transcript,done?'ready':'needs_staff',done||result.kind!=='review'?null:result.message]);
    return;
   }
-  const version=post.version+1;
-  await client.query(`UPDATE posts SET narration_transcript=$2,article=$3,status='published',article_origin='ai_assisted',processing_message=NULL,
-   article_keywords=$5,version=$4,published_at=coalesce(requested_published_at,now()),updated_at=now() WHERE id=$1`,[postId,unnarrated?null:result.transcript,result.article,version,result.keywords]);
+  const version=live.version+1;
+  await client.query(`UPDATE posts SET narration_transcript=$2,article=$3,article_origin='ai_assisted',article_keywords=$5,article_status='ready',processing_message=NULL,
+   version=$4,updated_at=now() WHERE id=$1`,[postId,transcript,result.article,version,result.keywords]);
   await client.query("INSERT INTO article_versions(post_id,article,keywords,source) VALUES($1,$2,$3,'ai')",[postId,result.article,result.keywords]);
-  for(const visual of assets.rows.filter(a=>a.kind==='video'))
-   await client.query("INSERT INTO usage_events(id,account_id,event_key,kind,quantity) VALUES($1,$2,$3,'video_publication',1) ON CONFLICT(event_key) DO NOTHING",[randomUUID(),post.account_id,`post:${postId}:video:${visual.id}`]);
-  await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'post_published',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
-   [randomUUID(),post.account_id,`post:${postId}:published:${version}`,'Your post is live','Your post and its AI-assisted article are live. Open the post to review the article and edit it if you wish.',postId]);
+  await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'article_ready',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
+   [randomUUID(),post.account_id,`post:${postId}:article:ai`,'Your article is ready','The AI-assisted article for your post is now live. Open the post to check it, then approve it or edit it.',postId]);
  });
 }
 
@@ -228,6 +271,7 @@ export async function failJob(db:WorkerDatabase,job:Job,error:unknown):Promise<v
    await client.query("UPDATE jobs SET status=$2,last_error=$3,locked_until=NULL,available_at=now()+interval '15 seconds',attempts=CASE WHEN $4 THEN greatest(attempts-1,0) ELSE attempts END,updated_at=now() WHERE id=$1",[job.id,waiting?'pending':blocked?'blocked':failed?'failed':'pending',message,waiting]);
    if(failed&&job.kind==='process-media')await client.query("UPDATE media_assets SET status='failed',updated_at=now() WHERE id=$1 AND status IN('uploaded','processing')",[job.payload.assetId]);
    if((failed||blocked)&&job.kind==='regenerate-article')await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1 AND article_regeneration='pending'",[job.payload.postId,'Regeneration failed: '+detail]);
+   if((failed||blocked)&&job.kind==='write-article')await client.query("UPDATE posts SET article_status='needs_staff',processing_message=$2,updated_at=now() WHERE id=$1 AND article_status='writing'",[job.payload.postId,'Automatic article writing was unavailable. A Matlao reviewer will write the article.']);
    if(failed&&job.kind==='publish-post')await client.query("UPDATE posts SET status='failed',processing_message=$2,updated_at=now() WHERE id=$1 AND status IN('processing','draft')",[job.payload.postId,detail+' Job '+job.id+'.']);
   });
  }catch(failure){if(!(failure instanceof LostJobLease))throw failure;}
@@ -268,6 +312,7 @@ async function runWorker() {
   if(job.attempts>3)throw new PermanentProcessingFailure('Processing stopped after repeated interrupted attempts. Please contact support with the job reference.');
   if(job.kind==='process-media')await processMedia(db,job);
   else if(job.kind==='publish-post')await publishPost(db,job);
+  else if(job.kind==='write-article')await writeLiveArticle(db,job);
   else if(job.kind==='regenerate-article')await regenerateArticle(db,job);
   else throw new NeedsConfiguration('This job kind has no configured handler.');
   await withJobLease(db,job,client=>client.query("UPDATE jobs SET status='completed',locked_until=NULL,last_error=NULL,updated_at=now() WHERE id=$1",[job.id]));

@@ -39,6 +39,9 @@ export class AdminService {
       const posts = await client.query<ReviewPost>(
         `${POST_SOURCE_SELECT} WHERE p.status IN ('processing','needs_review','failed') ORDER BY p.created_at,p.id LIMIT 50`,
       );
+      // M-023: live posts whose article the AI writer could not ground.
+      const articles = await client.query<{ id: string; caption: string; owner: string; updated_at: Date | string }>(
+        "SELECT p.id,p.caption,a.display_name AS owner,p.updated_at FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.article_status='needs_staff' AND p.status='published' ORDER BY p.updated_at,p.id LIMIT 50");
       const reports = await client.query<{ id: string; post_id: string; reason: string; details: string; status: string; created_at: Date }>(
         "SELECT id,post_id,reason,details,status,created_at FROM content_reports WHERE status IN ('pending','reviewing') ORDER BY created_at,id LIMIT 50",
       );
@@ -51,6 +54,7 @@ export class AdminService {
         posts: posts.rows.map((post) => this.postSummary(post)),
         reports: reports.rows.map((report) => ({ id: report.id, postId: report.post_id, reason: report.reason, details: report.details, status: report.status, createdAt: new Date(report.created_at).toISOString() })),
         placeRequests: requests.rows.map((request) => ({ id: request.id, name: request.name, parentName: request.parent_name, countryCode: request.country_code.trim(), status: request.status, createdAt: new Date(request.created_at).toISOString() })),
+        articlesNeeded: articles.rows.map((row) => ({ id: row.id, title: (row.caption || 'Untitled post').slice(0, 140), owner: row.owner, updatedAt: new Date(row.updated_at).toISOString() })),
       };
     });
   }
@@ -260,6 +264,11 @@ export class AdminService {
         creator_locked_at=CASE WHEN $4 THEN coalesce(creator_locked_at,now()) ELSE creator_locked_at END WHERE id=$1`,
         [id, article ?? null, keywords ?? null, post.manager]);
       if (article !== undefined) await client.query("INSERT INTO article_versions(post_id,article,keywords,source,actor_identity_id) SELECT id,article,article_keywords,'staff',$2 FROM posts WHERE id=$1", [id, account.identityId]);
+      // M-023: the AI writer could not ground this live post's article, so staff wrote it.
+      if (article !== undefined) {
+        const finished = await client.query("UPDATE posts SET article_status='ready',article_origin=coalesce(article_origin,'human_reviewed'),processing_message=NULL WHERE id=$1 AND article_status IN ('needs_staff','writing') RETURNING version", [id]);
+        if (finished.rows.length) await this.notify(client, post.account_id, `post:${id}:article:staff`, 'article_ready', 'Your article is ready', 'A Matlao reviewer wrote the article for your post. Open the post to check it, then approve it or edit it.', id);
+      }
       await this.audit(client, account.identityId, post.account_id, 'staff.article_edited', id, { article: article !== undefined, keywords: keywords ?? undefined, version: version + 1 });
       return this.staffArticleView(client, id);
     });

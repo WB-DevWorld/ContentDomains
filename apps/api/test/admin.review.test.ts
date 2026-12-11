@@ -36,7 +36,7 @@ const reviewBody = (extra: Record<string, unknown> = {}) => ({
 });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const account of [author, reader, moderator, administrator]) {
@@ -374,4 +374,20 @@ test('account managers run curated accounts that post without narration, keep ba
   // Moderation still applies to curated content.
   const hidden: any = await admin.moderate(moderator, 'post', post.id, { action: 'hide', reason: 'duplicate', version: edited.post.version });
   assert.equal(hidden.content.status, 'hidden');
+});
+
+test('staff write the article for a live post the AI writer could not ground, and the creator is told (M-023)', async () => {
+  const { post } = await submittedPost();
+  await sql.query("UPDATE posts SET status='published',published_at=now(),article_status='needs_staff',processing_message='A Matlao reviewer will write the article.' WHERE id=$1", [post.id]);
+  const queue: any = await admin.reviewQueue(moderator);
+  assert.ok(queue.articlesNeeded.some((item: any) => item.id === post.id));
+  const version = (await sql.query('SELECT version FROM posts WHERE id=$1', [post.id])).rows[0].version;
+  await admin.staffEditArticle(moderator, post.id, { version, article: reviewBody().article });
+  const saved: any = (await sql.query('SELECT status,article_status,article_origin,processing_message FROM posts WHERE id=$1', [post.id])).rows[0];
+  assert.equal(saved.status, 'published');
+  assert.equal(saved.article_status, 'ready');
+  assert.equal(saved.article_origin, 'human_reviewed');
+  assert.equal(saved.processing_message, null);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM notifications WHERE post_id=$1 AND kind='article_ready'", [post.id])).rows[0].n, 1);
+  assert.ok(!((await admin.reviewQueue(moderator)) as any).articlesNeeded.some((item: any) => item.id === post.id));
 });

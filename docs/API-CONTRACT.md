@@ -158,8 +158,19 @@ DELETE /posts/:id -> {deleted:true}. Owner only. The post leaves every feed,
 profile, collection and direct link at once; its transcript and private context
 are cleared. Its narration can then be deleted from the Library.
 
-The worker validates media and moves the post to needs_review. Human editorial
-review can publish a grounded article; automatic enrichment is not configured.
+The worker validates media. With automatic articles off, the post moves to
+needs_review and human editorial review publishes it with a grounded article.
+With automatic articles on (M-023), the post is published as soon as its media
+checks pass, with article_status writing, and a write-article job transcribes
+the narration and writes the article in the background. When it is ready the
+article appears on the post (article_status ready), the creator gets an
+article_ready notification, and the version is recorded as the AI writer's
+(source ai, no staff identity). If the writer cannot ground an article or keeps
+failing, the post stays live with article_status needs_staff; it is listed in
+GET /admin/review as articlesNeeded, and a staff article edit finishes it and
+notifies the creator. A post whose article is still pending carries
+articlePending:true. A narration shared with another post still goes to
+needs_review before publication.
 
 GET /posts returns public items with cursor pagination; GET /my/posts returns
 the current account's submissions; GET /posts/:id returns {post}. Unpublished

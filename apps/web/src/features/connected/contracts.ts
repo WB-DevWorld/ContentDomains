@@ -60,6 +60,8 @@ export type Post = {
   privateContext?: string;
   article?: string;
   articleOrigin?: "human_reviewed" | "ai_assisted" | string;
+  /** The post is live and its article is still being written (M-023). */
+  articlePending?: boolean;
   /** Set once the creator has edited an AI-assisted article. */
   articleEditedAt?: string;
   /** Owner only: when the creator approved or edited the article, locking staff edits. */
@@ -133,6 +135,8 @@ export type ReviewQueueData = {
   posts: Pick<ReviewPost, "id" | "version" | "status" | "caption" | "createdAt" | "author" | "place" | "narrationVisibility">[];
   reports: { id: string; postId: string; reason: string; details: string; status: string; createdAt: string }[];
   placeRequests: { id: string; name: string; parentName: string; countryCode: string; status: string; createdAt: string }[];
+  /** Live posts whose article the AI writer could not ground; staff write it (M-023). */
+  articlesNeeded?: { id: string; title: string; owner: string; updatedAt: string }[];
 };
 export type Page<T> = { items: T[]; nextCursor?: string | null };
 
