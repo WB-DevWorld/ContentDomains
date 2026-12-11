@@ -29,8 +29,8 @@ own browser session, plus an explicit Cloudflare Access allow for that person.
 Do not share the first member’s login or broaden the current policy. Use that
 identity for different-person recovery isolation, foreign media denial, private
 review denial, ordinary public visibility, and one allowed enquiry or report.
-Self-service registration and email verification remain separate. Production
-`49.13.152.39` stays unqualified.
+Self-service registration and email verification remain separate. The
+production host stays unqualified.
 
 The earlier [build failure](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
 at `91adc57` and subsequent `919bcee`, `93915bb` and `267e79c` checks are
@@ -64,10 +64,10 @@ Use the owner's corrected SSH commands, supplied on 9 December 2026:
 
 ```bash
 # Staging, project matlao
-ssh -i ~/.ssh/hetzner-FLAIROC root@49.12.212.170
+ssh -i <staging-key> root@<staging-host>
 
 # Production, a separate environment
-ssh -i ~/.ssh/prod-hetzner-server root@49.13.152.39
+ssh -i <production-key> root@<production-host>
 ```
 
 Both hosts use root with a different existing private key. These commands supersede
@@ -105,8 +105,8 @@ reference-adoption change:
 
 - Trusted https://staging.matlao.com reaches the existing web service through an
   isolated cloudflared 2026.12.0 tunnel on Matlao's private network.
-- Tunnel 7ae28ebe-d45f-4ae0-aada-2c169b7ee6eb requires Access for team tight-boat-a90d
-  and application a7da0658-dc5e-41c4-acdb-9a4301634ab7. One approved tester is admitted.
+- The tunnel requires Cloudflare Access for the staging team and application
+  (identifiers kept in the private operator record). One approved tester is admitted.
   Keep the actual email in the protected operator record, not public source.
 - The staging DNS record is now the proxied tunnel CNAME. Other zone records were
   unchanged. Direct Matlao-origin requests returned Traefik 404; the old public
@@ -285,7 +285,7 @@ identity, media, publication/privacy/enquiry/reporting and recovery. The hosted
 prototype and connected staging have independent release histories.
 
 Production still needs an approved identity environment and separate application,
-storage/configuration/recovery acceptance. Preserve 49.13.152.39 until those conditions
+storage/configuration/recovery acceptance. Preserve the production host until those conditions
 are satisfied. Do not silently reuse the staging issuer or call a working callback
 the complete commercial launch. Continue from evidence and reforecast the original
 11 December target from remaining dependencies.

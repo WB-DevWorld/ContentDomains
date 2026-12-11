@@ -319,10 +319,10 @@ Indexing: root robots are indexable only when the build is connected and `MATLAO
 
 Not rechecked against the host in this audit. Identifiers are in the latest section of `docs/STAGING-SETUP-RECORD-2026-12-09.md`.
 
-- Staging host `49.12.212.170`. Production host `49.13.152.39` is a different machine and a different key.
-- Origin `https://staging.matlao.com` through tunnel `7ae28ebe-d45f-4ae0-aada-2c169b7ee6eb`, cloudflared 2026.12.0, Access team `tight-boat-a90d`, application `a7da0658-dc5e-41c4-acdb-9a4301634ab7`.
+- The staging host and the production host are different machines with different keys.
+- Origin `https://staging.matlao.com` through the protected tunnel, cloudflared 2026.12.0, and its Cloudflare Access team and application (identifiers kept in the private operator record).
 - Volume `matlao_postgres_data`. API is not published on a host port. `traefik.enable` is false for Matlao.
 - Images for source `267e79c` are on the host-local registry `127.0.0.1:5000`, not the same registry as production.
-- AccessLobby staging client name recorded in `apps/api/src/auth/README.md` is `matlao-staging`, public PKCE, no client secret. The application UUID in that file is `5ce18982-9c43-4a08-ac8f-0b070cedbd87`.
+- AccessLobby staging client name recorded in `apps/api/src/auth/README.md` is `matlao-staging`, public PKCE, no client secret.
 
 Neighboring shops and AccessLobby on that host are out of scope. `shop.matlao.com` returning 525 is recorded as unrelated.

@@ -109,7 +109,7 @@ Implemented as scripts and CI, not as a push-button production deploy:
 - `scripts/check-env.mjs`, `smoke.mjs`, `backup.sh`, `restore-check.sh`, `host-preflight.sh`, `grant-review-role.mjs`
 - `.github/workflows/verify.yml`
 
-Staging deployment itself is operator work on the host. There is no automated deploy job to `49.12.212.170`.
+Staging deployment itself is operator work on the host. There is no automated deploy job to the staging host.
 
 ## Partial
 

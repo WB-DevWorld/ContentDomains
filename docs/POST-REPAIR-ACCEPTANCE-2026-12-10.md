@@ -19,13 +19,13 @@ Keep Cursor's local, uncommitted setup-record changes and reconcile them normall
 | Renewal | `ACCESSLOBBY_SESSION_RENEWAL_ENABLED=false` |
 | Ingress | Existing protected tunnel and private `matlao-api` routing; no API, web or DB host ports; unauthorized public requests redirect to Access |
 | Identity | Existing verified personal Free member; moderator grant now visible as Editorial review and publication |
-| Production | `49.13.152.39` unchanged and separately unqualified |
+| Production | Unchanged and separately unqualified |
 
 The corrected SSH arrangements supplied by the owner remain:
 
 ```text
-Staging:    ssh -i ~/.ssh/hetzner-FLAIROC root@49.12.212.170
-Production: ssh -i ~/.ssh/prod-hetzner-server root@49.13.152.39
+Staging:    ssh -i <staging-key> root@<staging-host>
+Production: ssh -i <production-key> root@<production-host>
 ```
 
 Use the operator's environment and protected keys. Do not copy credentials into

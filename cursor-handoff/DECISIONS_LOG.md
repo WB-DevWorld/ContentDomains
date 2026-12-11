@@ -38,7 +38,7 @@ Each decision below is something a later agent can undo only by repeating the ha
 | Immutable originals, sanitized renditions. | Bytes land in `incoming/`, then a server copy to `originals/`, then a rendition. | Serving the upload bytes as the public file. |
 | Runtime database role cannot grant staff or rewrite migration history. | Verified by `ops/check-database-roles.mjs` and the CI step that runs it. | Using the migrator URL as `DATABASE_URL` for the API. |
 | CI publish is main-only. | `.github/workflows/verify.yml` job `publish`. | Assuming a green pull request updated GHCR or the staging host. |
-| Staging and production are different hosts, keys, issuers, and registries. | Documented SSH targets `49.12.212.170` and `49.13.152.39`. | Copying the staging issuer or the host-local image digest onto production. |
+| Staging and production are different hosts, keys, issuers, and registries. | Documented SSH targets the staging host and the production host. | Copying the staging issuer or the host-local image digest onto production. |
 | Keep personal and organization ownership distinct. | Org sign-in needs a membership-selection contract that does not exist. | A dropdown of account ids posted by the browser. |
 | Neighbor applications on the staging host stay up. | Headless shops and AccessLobby are not this repair. | A Compose project that attaches to their routes or publishes Matlao on a public port. |
 | Secrets stay out of git and out of chat. | Setup notes were redacted after an earlier readable copy. | Pasting `.env`, signed URLs, or the tester's email into docs. |

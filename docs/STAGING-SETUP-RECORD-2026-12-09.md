@@ -2,7 +2,7 @@
 
 ## Latest follow-up: public profile and collections, 11 December 2026
 
-Observed about 13:03–13:40 UTC on staging `49.12.212.170`. Production was not
+Observed about 13:03–13:40 UTC on the staging host. Production was not
 contacted. API, worker and web are the same source
 `3b7a9d77e056e5e4be8b988433585162644f1bf5` on `feat/production-foundation`,
 pull request 1. That source passed
@@ -19,7 +19,7 @@ Readiness reports revision `3b7a9d77e056e5e4be8b988433585162644f1bf5`.
 `ACCESSLOBBY_SESSION_RENEWAL_ENABLED` remains `false`. `AUTH_MODE` remains
 `accesslobby`. Volume `matlao_postgres_data` stayed mounted. Compose recreated
 the Postgres container; the named volume and the row counts did not change.
-Tunnel `8e1f15a820f5` was not recreated; it has been up since
+The tunnel container was not recreated; it has been up since
 `2026-12-09T18:27:48Z`.
 
 Migration `0010_account_profiles.sql` applied with checksum
@@ -28,8 +28,8 @@ Migration `0010_account_profiles.sql` applied with checksum
 post, 1 published, 4 media files, 0 drafts and 0 saves. Post
 `92be9097-34dc-4b5c-afd3-44fa697dba69` remains the published Hair post at Osu
 (`f446dea4-cbce-46b9-838b-7a5d798bb552`). Collection
-`ff359c81-c804-468d-8695-ce5f9fdfcf2d` is still Braided Hair Ideas. Account
-`9892aed1-19a4-4db1-81f2-2581f0753931` is still InHouse User, personal, Free.
+`ff359c81-c804-468d-8695-ce5f9fdfcf2d` is still Braided Hair Ideas. The member account
+is still InHouse User, personal, Free.
 
 Application rollback is `/opt/matlao/rollback/pre-profile-20261211T130343Z`.
 Its dump is `/opt/matlao/backups/matlao-20261211T130343Z.dump`, sha256
@@ -64,7 +64,7 @@ The application as a whole is not v10-complete.
 
 ## Earlier follow-up: Explore grid, 11 December 2026
 
-Observed about 11:45–11:52 UTC on staging `49.12.212.170`. Production was not
+Observed about 11:45–11:52 UTC on the staging host. Production was not
 contacted. The API and worker run source
 `d1468d489a903305639e3df7d6a426add792f1b3`. That source passed
 [CI run 48775327134](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48775327134),
@@ -86,7 +86,7 @@ worker, database or tunnel.
 
 `ACCESSLOBBY_SESSION_RENEWAL_ENABLED` remains `false`. `AUTH_MODE` remains
 `accesslobby`. Volume `matlao_postgres_data` stayed mounted. Tunnel
-`8e1f15a820f5` was not recreated; it has been up since `2026-12-09T18:27:48Z`.
+The tunnel container was not recreated; it has been up since `2026-12-09T18:27:48Z`.
 Migration checksums `0001` through `0009` are unchanged. The migrate container
 for the API release exited 0. After the member checks the database held 1
 published post, 4 media files, 0 drafts and 0 saves. Post
@@ -131,7 +131,7 @@ creation flow remain open.
 
 ## Earlier follow-up: first v10 repair 267e79c
 
-Observed 11 December 2026, about 10:51–11:05 UTC, on staging `49.12.212.170`.
+Observed 11 December 2026, about 10:51–11:05 UTC, on the staging host.
 Production was not contacted. That release ran
 `267e79ce24dd512998ac789492a73f77e05f46e1`. It passed
 [CI run 48766856653](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48766856653),
@@ -148,7 +148,7 @@ Readiness returned that revision. `ACCESSLOBBY_SESSION_RENEWAL_ENABLED` remains
 `false`. `AUTH_MODE` remains `accesslobby`. `traefik.enable` remains false. The
 API alias on `matlao_internal` is still `matlao-api`. The web origin is
 `http://matlao-api:3001`. Volume `matlao_postgres_data` stayed mounted. The
-tunnel container `8e1f15a820f5` was not recreated; it has been up since
+tunnel container was not recreated; it has been up since
 `2026-12-09T18:27:48Z`. No host port was added.
 
 `0009_post_drafts.sql` applied with checksum
@@ -196,7 +196,7 @@ person was not used.
 
 ## Prior follow-up: social release 93915bb
 
-Observed 10 December 2026, about 17:31–17:40 UTC, on staging `49.12.212.170`.
+Observed 10 December 2026, about 17:31–17:40 UTC, on the staging host.
 Production was not contacted. The running source is
 `93915bba0789ccd864d8064662400b7ddfe06d6e`, which includes implementation
 `e48a062e7e2efcade116259f3b187f3f0e734a5a` and record
@@ -266,7 +266,7 @@ hand. The earlier image and narration stayed ready.
 | Place request | `04e7d8f0-7b1a-4112-8741-2f82abc4ac02`, Osu, Accra, Greater Accra, GH |
 | Approved place | `f446dea4-cbce-46b9-838b-7a5d798bb552`, suburb, fine, staff review; review `edc28f83-e202-4ae5-8a26-0db88a3f1821` |
 | Post | `92be9097-34dc-4b5c-afd3-44fa697dba69`, Hair, public narration, version 2, published |
-| Review | `c0e735f4-71ab-43ba-bc74-6d9247463758`, 381 words, human_reviewed, reviewer identity `717525aa-1b8c-44cb-bb20-3c49200b4d63` |
+| Review | `c0e735f4-71ab-43ba-bc74-6d9247463758`, 381 words, human_reviewed |
 | Notification | `8f8368f5-874e-43ec-a407-0d210483f8ec`, “Your post is live” |
 | Public URL | `https://staging.matlao.com/post/?id=92be9097-34dc-4b5c-afd3-44fa697dba69` |
 
@@ -286,8 +286,8 @@ from someone else. Staging remains behind Cloudflare Access.
 
 One live editorial expiry was observed separately from the local fixture tests.
 With the transcript and article unsent, the review tab reached “Sign in again to
-continue” and hid the private review material. After same-account session
-`22e9441b-f0bb-413d-9b39-bd93367485f4`, both drafts were still 2,289 characters
+continue” and hid the private review material. After a new same-account
+session, both drafts were still 2,289 characters
 and matched the submitted text. The attestations were still unchecked. They were
 recorded only after the recovered recording was played and its rendition was
 checked against the draft, and after the image was inspected. Publication used
@@ -421,8 +421,8 @@ The date identifies this record; no additional live observation time is asserted
 | CI | [48432276214](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48432276214) | Runs on exact commit `84c3393`; verify and both container jobs succeeded; publish skipped |
 | Connected shell slice | `06d3821e7ef9e94c670483bba24d3207f937f6b2` | Included in deployed 84c3393; v7 mark/v10 colours |
 | Documentation baseline for this update | `bc8a3d7e618922a6ccfd8a1ae7e2b0294c09289d` | Documentation-only; CI [48436051248](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48436051248) passed verify/containers, publish skipped; not the web binary's source |
-| Staging SSH | `ssh -i ~/.ssh/hetzner-FLAIROC root@49.12.212.170` | Owner correction, 9 December 2026; connection not re-tested for this documentation update |
-| Production SSH | `ssh -i ~/.ssh/prod-hetzner-server root@49.13.152.39` | Owner correction, 9 December 2026; no qualified Matlao deployment reported |
+| Staging SSH | `ssh -i <staging-key> root@<staging-host>` | Owner correction, 9 December 2026; connection not re-tested for this documentation update |
+| Production SSH | `ssh -i <production-key> root@<production-host>` | Owner correction, 9 December 2026; no qualified Matlao deployment reported |
 | Staging hostname | `staging.matlao.com` | Intended application origin |
 | Staging shop | `staging-headless.matlao.com` | Existing service; preserve |
 | Production shop | `headless.matlao.com` | Existing service; preserve |
@@ -533,7 +533,7 @@ operator reported; this historical update did not inspect the host.
 - Compose definition: `ops/compose.yml`; override: `/opt/matlao/staging/compose.routing.yml`.
 - Protected environment: `/etc/matlao/staging.env`; database volume: `matlao_postgres_data`.
 - Web uses `http://matlao-api:3001`; the alias belongs to Matlao's private network.
-- Last reported private API address: `172.31.250.4`; this is an observation, not a fixed dependency.
+- Last reported private API address: a private container address; this is an observation, not a fixed dependency.
 - Connector joins only Matlao's private network; API and PostgreSQL have no host port publication.
 - The old direct public Matlao Traefik route is disabled; direct Host/SNI probes returned 404.
 - API and worker were earlier recreated for B2 settings. The later web-only cutover
@@ -567,12 +567,12 @@ automatically available on production. Preserve service-name routing across rest
 | Resource | Latest operator-reported value |
 | --- | --- |
 | Connector | `cloudflared 2026.12.0`; image `cloudflare/cloudflared@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254`; only `matlao_internal`; restart unless stopped |
-| Tunnel | `7ae28ebe-d45f-4ae0-aada-2c169b7ee6eb` |
-| Access application | `a7da0658-dc5e-41c4-acdb-9a4301634ab7` |
-| Access policy | `59763e30-4309-452e-8cba-065da2bd83d8` |
-| Team | `tight-boat-a90d`; previously activated Zero Trust Free plan |
+| Tunnel | Kept in the private operator record |
+| Access application | Kept in the private operator record |
+| Access policy | Kept in the private operator record |
+| Team | Team name kept in the private operator record; previously activated Zero Trust Free plan |
 | Approved testers | Exactly one; identity retained only in the protected operator record |
-| DNS record | `82c5e4c58d882bd27e1d995e471169a2`; proxied CNAME `7ae28ebe-d45f-4ae0-aada-2c169b7ee6eb.cfargotunnel.com` |
+| DNS record | Proxied CNAME to the tunnel; identifiers kept in the private operator record |
 | Origin enforcement | Access required, exact team and application AUD configured on connector |
 | Shared Traefik | `3.6.7`; no verifier plugin installed; other routes preserved |
 
@@ -590,14 +590,14 @@ the edge may replace it. Missing, forged, expired and wrong-audience JWT tests a
 connector boundary remain unreported. Record those separately from public 302 results.
 
 - [x] Record exact connector image digest, configuration/credential paths and restart policy. Credential file: `/etc/matlao/cloudflared.env` mode 600. Compose: `/opt/matlao/staging/compose.tunnel.yml`, project `matlao-tunnel`.
-- [x] Capture exact CNAME target and effective Access-required/team/AUD readback safely. Read back at 18:27 UTC: `access.required=true`, team `tight-boat-a90d`, application AUD `65c414e4f9e7acbb01e3db2876111b0e76c1aed78d4f2fcdd04d5f81a7b2a5dd`.
+- [x] Capture exact CNAME target and effective Access-required/team/AUD readback safely. Read back at 18:27 UTC: `access.required=true`, team and application AUD matched (values kept in the private operator record).
 - [ ] Record direct connector negative-token evidence without exposing JWTs or credentials.
 - [x] Observe a real callback refusing an unverified identity without local creation.
 - [x] First verified callback/admission/local account/session, operator reported at 23:51 UTC.
 - [ ] Recover correctly after Access authorization expires; this is distinct from the first sign-in.
 - [ ] Snapshot the current tunnel, route, policy and DNS configuration for rollback.
 
-Historical configuration: the staging record previously targeted `164.132.87.74`,
+Historical configuration: the staging record previously targeted an earlier public address,
 the zone used Full, and the host served Traefik's default certificate. The tunnel
 replaced that ingress path. Do not return to A-record/Origin CA repair as a prerequisite.
 Prepared key: `/etc/matlao/origin-tls/staging.matlao.com.key`; expected certificate:
@@ -612,14 +612,14 @@ These activation/readback facts were supplied by the operator. Preserve the exis
 
 | Field | Value |
 | --- | --- |
-| Application UUID | `5ce18982-9c43-4a08-ac8f-0b070cedbd87` |
+| Application UUID | Kept in the private operator record |
 | Name / client ID | `Matlao staging` / `matlao-staging` |
 | State / classification | Active, first-party, hidden, open to authenticated people |
 | Review reference | `MATLAO-STAGING-20261209` |
-| Activation job | `93d702ae-1948-44b7-b79f-17d80a4cf695`; succeeded 15:40:25 UTC, 9 December 2026 |
+| Activation job | Succeeded 15:40:25 UTC, 9 December 2026 |
 | DNS proof name | `_accesslobby-verify.staging.matlao.com`; match recorded |
-| Issuer | `https://iam.accesslobby.realjanelove.com/realms/accesslobby-first-party` |
-| Identity API | `https://api.accesslobby.realjanelove.com` |
+| Issuer | The AccessLobby staging issuer, realm `accesslobby-first-party`; URL kept in the private operator record |
+| Identity API | The AccessLobby identity API; URL kept in the private operator record |
 | Callback | `https://staging.matlao.com/api/auth/callback` |
 | Logout return | `https://staging.matlao.com/` |
 | Client mode | Public; authorization code; PKCE S256; no client secret |
@@ -747,7 +747,7 @@ Production still needs a qualified identity environment and separate application
 | Region | `eu-central-003` |
 | Encryption / Object Lock | Encryption enabled; Object Lock disabled |
 | Runtime key name | `matlao-staging-runtime`, restricted to this bucket |
-| Key ID / scope / expiry | `003cee1cdb2979e0000000007`; bucket `ec3ebe41ccfd5bb2a927091e`; no name prefix; no expiry |
+| Key ID / scope / expiry | Key ID and bucket ID kept in the private operator record; no name prefix; no expiry |
 | Compatibility option | `listAllBucketNames` not enabled, as reported |
 | Environment | Five `B2_*` values installed in `/etc/matlao/staging.env` |
 | Previous environment | `/etc/matlao/staging.env.pre-b2-20261209` |
@@ -863,7 +863,7 @@ rollback choice. Never use compose down -v or automatic database rollback.
 ## 8. Accessible records and protected secrets
 
 Cursor reported these workstation files outside Git:
-`C:\Users\Jane\Desktop\Learning 2026\Cursor\matlao-staging-records\2026-12-09-staging-setup.md`
+`matlao-staging-records\2026-12-09-staging-setup.md` on the owner's workstation
 and `b2-staging.env` in the same folder. The readable Markdown has now been redacted,
 as reported; secrets remain protected. Keep necessary secrets in the environment/vault with
 restricted ACLs and an appropriate encrypted backup; record locations and owners here.

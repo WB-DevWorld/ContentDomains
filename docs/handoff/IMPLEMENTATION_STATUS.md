@@ -48,6 +48,10 @@ For an authorized code change, correct the shared projection if reproduced. Re-r
 
 In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-independent-person-check-safely) once the tester and operator are ready. The next UI slice is the [Saved fixture matrix](PROJECT_HANDOFF.md#saved-comparison-and-test-cases), followed by post detail in a separate change.
 
+## Session handoff · 11 December 2026 · Public repository cleanup
+
+Documentation only, under M-013. Replaced host addresses, SSH key names, Cloudflare and AccessLobby identifiers, B2 key and bucket IDs, member and reviewer identifiers and a workstation path with placeholders across `docs/`, `cursor-handoff/` and the authentication README. Added ignore rules for root working copies and `to sort/`. No application, migration, dependency or deployment change, and no host was contacted. Git history still holds the earlier values. A search of all history for committed passwords, private keys and connection strings found only placeholders and CI test values. The real values belong in the private operator record.
+
 ## Session handoff · 11 December 2026 · Comprehensive review
 
 Reviewed the actual integration tree at `ee24f1f`, the nine-file Cursor audit, historical operator evidence, application logic, tests, CI and migration sequence. Verified 115 selected file contents against Git blob IDs. The [project handoff](PROJECT_HANDOFF.md), [engineering guide](IMPLEMENTATION_GUIDE.md) and [operating guide](OPERATING_GUIDE.md) now support the three shared files. Updated root instructions, navigation and M-010 through M-012. Preserved the original audit. The new priority follows the focused privacy result above.

@@ -6,7 +6,7 @@ a local-owner bypass.
 
 ## Configuration for Cursor
 
-AccessLobby staging application 5ce18982-9c43-4a08-ac8f-0b070cedbd87 / client
+AccessLobby staging client
 matlao-staging is active, with public authorization-code/PKCE S256 and no client
 secret. Protected HTTPS works. Earlier unverified callbacks were refused before
 resolveAndAdmit and created no local account/session.

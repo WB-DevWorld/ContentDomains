@@ -41,7 +41,7 @@ performed by this documentation update:
 
 | Area | Earlier repair result | Open at that time |
 | --- | --- | --- |
-| Running stack | Staging 49.12.212.170; API, worker and web 267e79c; nine migrations; renewal false; private matlao-api routing | At that time, member draft recovery and production qualification |
+| Running stack | Staging host; API, worker and web 267e79c; nine migrations; renewal false; private matlao-api routing | At that time, member draft recovery and production qualification |
 | Protected HTTPS | cloudflared 2026.12.0 tunnel; approved tester reached signed-in feed; unauthorized public requests redirected to Access | Direct connector negative-token evidence and Access-expiry recovery |
 | Public origin bypass | Direct Host/SNI requests returned 404 after disabling the Matlao Traefik route | Do not confuse 404 with a JWT-verifier test |
 | AccessLobby | One personal Free owner account; repeat login/local logout/re-entry and API restart passed; same-account Studio and editorial expiry recovery observed | Different-user recovery, provider revocation/all-app logout and self-service signup |
@@ -77,11 +77,11 @@ old pre-tunnel route file is not a safe replacement for this current snapshot.
 
 | Resource | Recorded identifier |
 | --- | --- |
-| Tunnel | 7ae28ebe-d45f-4ae0-aada-2c169b7ee6eb |
-| Access application | a7da0658-dc5e-41c4-acdb-9a4301634ab7 |
-| Access policy | 59763e30-4309-452e-8cba-065da2bd83d8 |
-| Team | tight-boat-a90d |
-| Proxied CNAME record | 82c5e4c58d882bd27e1d995e471169a2 |
+| Tunnel | Kept in the private operator record |
+| Access application | Kept in the private operator record |
+| Access policy | Kept in the private operator record |
+| Team | Kept in the private operator record |
+| Proxied CNAME record | Kept in the private operator record |
 | Connector | cloudflared 2026.12.0, only Matlao's private network |
 | Approved testers | Exactly one; identity remains in the protected operator record |
 
@@ -92,7 +92,7 @@ policy. Do not invent an audience from an application UUID; use the actual readb
 
 Traefik 3.6.7 received no verifier plugin. The old Matlao route no longer serves
 public traffic. The tunnel path is the chosen ingress; there is no outstanding
-A-record-to-host or Origin CA issuance prerequisite. The earlier 164.132.87.74 DNS
+A-record-to-host or Origin CA issuance prerequisite. The earlier public-address DNS
 target, public 525 and default origin certificate are historical setup findings.
 Keep the zone SSL mode and unrelated DNS/proxy/firewall configuration unchanged.
 
@@ -264,7 +264,7 @@ against the upgraded disposable database before cutover. Application rollback
 leaves additive 0008 and social records in place. Preserve the database volume,
 authentication key and tunnel; never restore stale data as an application rollback.
 
-Production 49.13.152.39 remains separately unqualified: approved identity, app
+The production host remains separately unqualified: approved identity, app
 configuration, storage, ingress, recovery and real journeys are still required.
 The staging-local registry address is not the same registry on production.
 Promote accepted immutable artifacts through an authorized path and verify digests;

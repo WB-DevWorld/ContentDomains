@@ -11,7 +11,7 @@ These are product gates, not a suggestion to rebuild infrastructure.
 3. Provider logout and all-app logout. Ordinary local Sign out is a different check and is already operator-reported as passed.
 4. Member journeys still marked not run: draft save, reload, recovery, and discard on the live account; likes, saves, comments, and follows.
 5. Different-account session recovery. Same-account recovery in the original tab was observed.
-6. Production `49.13.152.39`: its own identity application, ingress, storage, backup, and journeys. Staging success does not transfer.
+6. The production host: its own identity application, ingress, storage, backup, and journeys. Staging success does not transfer.
 7. Online renewal stays off until refresh replay is proven. Do not turn the flag on to stretch the five-minute session.
 8. B2 application key still has broader capability than a runtime key needs (`writeBuckets` is mentioned in the setup narrative). Replace it only with a tested narrower key. Do not revoke the working key first.
 9. Third-party attachments cannot be approved. Enquiry between two real people needs an offering the product rules allow with the current quotas (own offering; third-party quota is 0).

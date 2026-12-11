@@ -3,10 +3,14 @@
 The owner corrected the access details on 9 December 2026. Use these existing
 keys and root accounts; they supersede the earlier ubuntu login instructions.
 
+This repository is public. Host addresses and key file names are written as
+`<staging-host>`, `<production-host>`, `<staging-key>` and `<production-key>`.
+The real values are kept in the private operator record, not in Git.
+
 | Environment | SSH command | Public application |
 | --- | --- | --- |
-| Staging | `ssh -i ~/.ssh/hetzner-FLAIROC root@49.12.212.170` | staging.matlao.com |
-| Production | `ssh -i ~/.ssh/prod-hetzner-server root@49.13.152.39` | matlao.com |
+| Staging | `ssh -i <staging-key> root@<staging-host>` | staging.matlao.com |
+| Production | `ssh -i <production-key> root@<production-host>` | matlao.com |
 
 Cursor already has access to these hosts according to the owner. Test the
 existing access first when host work resumes. This documentation correction did
@@ -34,11 +38,11 @@ Cursor. Load the existing keys for the environments you will operate. Do not
 generate a replacement key if the current one already works.
 
 ```powershell
-ssh-add "$env:USERPROFILE\.ssh\hetzner-FLAIROC"
-ssh-add "$env:USERPROFILE\.ssh\prod-hetzner-server"
+ssh-add "$env:USERPROFILE\.ssh\<staging-key>"
+ssh-add "$env:USERPROFILE\.ssh\<production-key>"
 ssh-add -l
-ssh -i "$env:USERPROFILE\.ssh\hetzner-FLAIROC" -o IdentitiesOnly=yes -o BatchMode=yes root@49.12.212.170 "whoami"
-ssh -i "$env:USERPROFILE\.ssh\prod-hetzner-server" -o IdentitiesOnly=yes -o BatchMode=yes root@49.13.152.39 "whoami"
+ssh -i "$env:USERPROFILE\.ssh\<staging-key>" -o IdentitiesOnly=yes -o BatchMode=yes root@<staging-host> "whoami"
+ssh -i "$env:USERPROFILE\.ssh\<production-key>" -o IdentitiesOnly=yes -o BatchMode=yes root@<production-host> "whoami"
 ```
 
 Both remote identity checks should print root. On a first-ever connection,
@@ -56,16 +60,16 @@ Optional aliases in the existing user SSH config (append; do not overwrite):
 
 ```sshconfig
 Host matlao-staging
-    HostName 49.12.212.170
+    HostName <staging-host>
     User root
-    IdentityFile ~/.ssh/hetzner-FLAIROC
+    IdentityFile <staging-key>
     IdentitiesOnly yes
     ForwardAgent no
 
 Host matlao-production
-    HostName 49.13.152.39
+    HostName <production-host>
     User root
-    IdentityFile ~/.ssh/prod-hetzner-server
+    IdentityFile <production-key>
     IdentitiesOnly yes
     ForwardAgent no
 ```

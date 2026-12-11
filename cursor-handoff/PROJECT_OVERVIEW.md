@@ -54,7 +54,7 @@ Out of scope until separate approval and live prerequisites exist:
 - Self-service media deletion, export, and garbage collection
 - Provider approval of third-party attachments (rows stay `pending_review`; default quotas in `.env.example` are 0)
 - PWA offline caching in connected mode
-- Production host `49.13.152.39`
+- A separate production host
 
 Prices, quotas, and cleanup terms in older blueprints are proposals. `AGENTS.md` says the latest explicit user decision wins. Do not turn a proposal into a checkout.
 

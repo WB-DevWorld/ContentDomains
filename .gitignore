@@ -14,3 +14,11 @@ backups/
 test-results/
 playwright-report/
 
+
+# Local working copies that must never reach this public repository
+/to sort/
+/tmp-*.sh
+/Matlao-*
+/OPERATIONS.md
+/STAGING-SETUP-RECORD-*.md
+/WINDOWS-SSH.md

@@ -35,8 +35,8 @@ The first three rows are the newer record, read from git and the setup record wh
 | Layer | State |
 | --- | --- |
 | Branch when this folder was pushed | `feat/production-foundation` at `52b2690` before this commit. Even with origin at that moment. |
-| Staging, newest operator note | Host `49.12.212.170`. API, worker, and web source `3b7a9d7`. Migration `0010_account_profiles.sql` applied. Renewal off. Same published Hair post. Rollback directory `/opt/matlao/rollback/pre-profile-20261211T130343Z`. This push did not recheck the host. |
-| Production | `49.13.152.39` remains unqualified in that note. |
+| Staging, newest operator note | Staging host. API, worker, and web source `3b7a9d7`. Migration `0010_account_profiles.sql` applied. Renewal off. Same published Hair post. Rollback directory `/opt/matlao/rollback/pre-profile-20261211T130343Z`. This push did not recheck the host. |
+| Production | The production host remains unqualified in that note. |
 | Earlier audit snapshot | HEAD `7cc059f`. Staging then recorded as `267e79c`, nine migrations. An uncommitted Explore diff was in the working tree. Later commits on the branch include Explore and profile work. Re-check `git status` before assuming that diff is still uncommitted. |
 | v10 UI | Reference for intended UI. The profile note says the profile is not v10-complete. |
 
