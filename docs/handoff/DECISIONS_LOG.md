@@ -144,3 +144,9 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 
 **Owner card answer, 11 December 2026 (20:03 Accra), moderation scope:** "Also reported private messages". The M-020 moderation tools (flag, hide, restore, delete with listed reasons and history) will extend to comments, place reviews, profile photos and bios, and to private enquiry messages only after someone reports one. Not built yet.
 
+## M-024 · 11 December 2026 · Curated accounts default to the highest plan; moderation reaches comments, profiles and reported messages
+
+**Owner decision, 11 December 2026 (thread message at 20:08 Accra):** "by default, Curated accounts should have the benefits of the highest paid user plan that does not contradict its rules. also their palns can be normal changed by the account manager role staff." New curated accounts start on Ultra; account managers change the plan from the portal (audited). The curated rules still win over any plan: no selling, buying or enquiries, and narration stays optional.
+
+**Built for the M-023 card answer ("Also reported private messages").** The moderation tools now cover comments (hide, restore, delete, flag), profile photos and bios (hide, restore, delete clears them; the account stays), and private enquiry messages, which staff can read or act on only after a participant reports one. A hidden portrait is no longer served to others. Place reviews in this codebase are staff locality decisions, not member reviews, so there was nothing member-written to add there. Agent choices, open to change: a hidden comment or message shows a placeholder to everyone, including its author; staff may close a message report with no action.
+

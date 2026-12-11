@@ -5,7 +5,7 @@ import type { SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { minimumNarrationSeconds, mayKeepNarrationPrivate } from '../content/content.policy.js';
 import { parseReview, record, reviewId, reviewText, reviewVersion } from './admin.policy.js';
-import { MODERATION_REASONS, OWNER_NOTICE, nextStatus, parseModeration, reasonLabel, type ModerationTarget } from './moderation.policy.js';
+import { MODERATION_REASONS, MODERATION_TARGETS, OWNER_NOTICE, nextStatus, parseModeration, reasonLabel, type ModerationTarget } from './moderation.policy.js';
 import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/enrichment.js';
 import { cleanKeywords } from '../enrichment/prompt.js';
 import { ArticleSettingsError, PRICES_CHECKED_ON, TRANSCRIPTION, TYPICAL_ARTICLE, articleEstimates, parseArticleSettings, storedArticleSettings } from '../enrichment/settings.js';
@@ -195,31 +195,37 @@ export class AdminService {
    */
   async moderate(account: ActingAccount, kindValue: unknown, idValue: unknown, value: unknown) {
     const kind = moderationTarget(kindValue);
-    const id = reviewId(idValue, kind === 'post' ? 'Post' : 'Product or service');
+    const target = TARGETS[kind];
+    const id = reviewId(idValue, target.label);
     const input = parseModeration(value);
     return this.db.transaction(async (client) => {
       await this.requireStaff(client, account);
       if (kind === 'post') await this.lockPublicationJobs(client, id);
-      const table = kind === 'post' ? 'posts' : 'content_offerings';
-      const found = await client.query<{ account_id: string; version: number; status: string; flagged_at: Date | null }>(`SELECT account_id,version,status,flagged_at FROM ${table} WHERE id=$1 FOR UPDATE`, [id]);
+      const found = await client.query<{ account_id: string; version: number; status: string; flagged_at: Date | null; post_id: string | null }>(
+        `SELECT ${target.owner} AS account_id,${target.version} AS version,${target.status} AS status,${target.flag} AS flagged_at,${target.post} AS post_id FROM ${target.table} WHERE id=$1 FOR UPDATE`, [id]);
       const row = found.rows[0];
       if (!row || row.status === 'deleted') throw new NotFoundException('Content not found.');
+      // Private messages stay private unless a participant reported them.
+      if (kind === 'message' && !(await client.query('SELECT 1 FROM message_reports WHERE message_id=$1 LIMIT 1', [id])).rows.length) throw new NotFoundException('Content not found.');
       if (row.version !== input.version) throw new ConflictException('This content changed. Reload before moderating it.');
       const status = nextStatus(kind, input.action, row.status);
       if (status === null) throw new ConflictException('That action does not apply to this content now.');
       if (input.action === 'flag' && row.flagged_at) throw new ConflictException('This content is already flagged.');
       if (input.action === 'unflag' && !row.flagged_at) throw new ConflictException('This content is not flagged.');
-      const flag = input.action === 'flag' ? 'now()' : input.action === 'unflag' ? 'NULL' : 'flagged_at';
+      const flag = input.action === 'flag' ? 'now()' : input.action === 'unflag' ? 'NULL' : target.flag;
       const version = row.version + 1;
-      await client.query(`UPDATE ${table} SET status=$2,flagged_at=${flag},version=$3,updated_at=now() WHERE id=$1`, [id, status, version]);
+      await client.query(`UPDATE ${target.table} SET ${target.status}=$2,${target.flag}=${flag},${target.version}=$3${target.touch ? ',updated_at=now()' : ''} WHERE id=$1`, [id, status, version]);
       if (input.action === 'delete') {
         if (kind === 'post') {
           await client.query("UPDATE post_attachments SET status='inactive',updated_at=now() WHERE post_id=$1", [id]);
           await client.query("UPDATE jobs SET status='completed',lease_token=NULL,locked_until=NULL,updated_at=now() WHERE kind='publish-post' AND payload->>'postId'=$1", [id]);
-        } else {
+        } else if (kind === 'offering') {
           await client.query("UPDATE post_attachments SET status='inactive',updated_at=now() WHERE offering_id=$1", [id]);
+        } else if (kind === 'profile') {
+          await client.query("UPDATE accounts SET bio='',portrait_asset_id=NULL WHERE id=$1", [id]);
         }
       }
+      if (kind === 'message') await client.query("UPDATE message_reports SET status='resolved' WHERE message_id=$1 AND status='pending'", [id]);
       const reason = reasonLabel(input.reason);
       const message = input.note ? `${reason}. ${input.note}` : reason;
       if (kind === 'post' && ['hide', 'return_to_draft', 'delete'].includes(input.action)) {
@@ -229,8 +235,22 @@ export class AdminService {
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [kind, id, row.account_id, input.action, input.reason, input.note, row.status, status, account.identityId]);
       await this.audit(client, account.identityId, row.account_id, `moderation.${input.action}`, id, { kind, reason: input.reason, note: input.note, from: row.status, to: status, version });
       const notice = OWNER_NOTICE[input.action];
-      if (notice) await this.notify(client, row.account_id, `${kind}:${id}:moderation:${version}`, notice.kind, notice.title, `${notice.body} Reason: ${message}`, kind === 'post' ? id : null);
+      if (notice) await this.notify(client, row.account_id, `${kind}:${id}:moderation:${version}`, notice.kind, `${notice.title} (${target.noun})`, `${notice.body} Reason: ${message}`, row.post_id);
       return { content: { kind, id, status, flagged: input.action === 'flag' ? true : input.action === 'unflag' ? false : Boolean(row.flagged_at), version } };
+    });
+  }
+
+  /** Closes a private-message report without any action on the message. */
+  async dismissMessageReports(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = reviewId(idValue, 'Message');
+    const note = typeof record(value).note === 'string' ? String(record(value).note).trim().slice(0, 2000) : '';
+    return this.db.transaction(async (client) => {
+      await this.requireStaff(client, account);
+      const closed = await client.query<{ account_id: string }>(
+        "UPDATE message_reports r SET status='resolved' FROM enquiry_messages m WHERE r.message_id=$1 AND m.id=r.message_id AND r.status='pending' RETURNING m.account_id", [id]);
+      if (!closed.rows.length) throw new NotFoundException('No open report for this message.');
+      await this.audit(client, account.identityId, closed.rows[0].account_id, 'moderation.report_dismissed', id, { kind: 'message', reports: closed.rows.length, note });
+      return { dismissed: closed.rows.length };
     });
   }
 
@@ -344,7 +364,9 @@ export class AdminService {
   async createManagedAccount(account: ActingAccount, value: unknown) {
     const body = record(value);
     const displayName = reviewText(body.displayName, 'Display name', 160);
-    const plan = body.plan === undefined ? 'Free' : body.plan;
+    // Curated accounts start on the highest plan (owner decision, M-024); their own
+    // rules (no selling, buying or enquiries) still apply whatever the plan.
+    const plan = body.plan === undefined ? 'Ultra' : body.plan;
     if (!['Free', 'Basic', 'Plus', 'Pro', 'Max', 'Ultra'].includes(plan as string)) throw new BadRequestException('Choose a plan.');
     return this.db.transaction(async (client) => {
       await this.requireAccountManager(client, account);
@@ -352,6 +374,21 @@ export class AdminService {
       await client.query("INSERT INTO accounts(id,kind,display_name,plan,managed,managed_by) VALUES($1,'personal',$2,$3,true,$4)", [id, displayName, plan, account.identityId]);
       await this.audit(client, account.identityId, id, 'managed.account_created', id, { displayName, plan });
       return { account: { id, displayName, plan, managed: true } };
+    });
+  }
+
+  /** Account managers change a curated account's plan like any other setting (M-024). */
+  async setManagedAccountPlan(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = reviewId(idValue, 'Account');
+    const plan = record(value).plan;
+    if (!['Free', 'Basic', 'Plus', 'Pro', 'Max', 'Ultra'].includes(plan as string)) throw new BadRequestException('Choose a plan.');
+    return this.db.transaction(async (client) => {
+      await this.requireAccountManager(client, account);
+      const found = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 AND managed FOR UPDATE', [id]);
+      if (!found.rows[0]) throw new NotFoundException('Curated account not found.');
+      await client.query('UPDATE accounts SET plan=$2 WHERE id=$1', [id, plan]);
+      await this.audit(client, account.identityId, id, 'managed.plan_changed', id, { from: found.rows[0].plan, to: plan });
+      return { account: { id, plan } };
     });
   }
 
@@ -372,15 +409,29 @@ export class AdminService {
   async moderationQueue(account: ActingAccount) {
     return this.db.transaction(async (client) => {
       await this.requireStaff(client, account);
-      const rows = await client.query<{ kind: string; id: string; title: string; status: string; flagged: boolean; owner: string; updated_at: Date | string }>(
+      const touched = (kind: string, alias: string, fallback: string) => `coalesce((SELECT max(m.created_at) FROM moderation_actions m WHERE m.target_kind='${kind}' AND m.target_id=${alias}.id),${fallback})`;
+      const rows = await client.query<{ kind: string; id: string; title: string; status: string; flagged: boolean; owner: string; updated_at: Date | string; post_id: string | null; reports: string[] | null }>(
         `SELECT * FROM (
-           SELECT 'post' AS kind,p.id,coalesce(nullif(p.caption,''),'Untitled post') AS title,p.status,p.flagged_at IS NOT NULL AS flagged,a.display_name AS owner,p.updated_at
+           SELECT 'post' AS kind,p.id,coalesce(nullif(p.caption,''),'Untitled post') AS title,p.status,p.flagged_at IS NOT NULL AS flagged,a.display_name AS owner,p.updated_at,p.id AS post_id,NULL::text[] AS reports
            FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.flagged_at IS NOT NULL OR p.status IN ('hidden','returned')
            UNION ALL
-           SELECT 'offering',o.id,o.name,o.status,o.flagged_at IS NOT NULL,a.display_name,o.updated_at
+           SELECT 'offering',o.id,o.name,o.status,o.flagged_at IS NOT NULL,a.display_name,o.updated_at,NULL::uuid,NULL::text[]
            FROM content_offerings o JOIN accounts a ON a.id=o.account_id WHERE o.flagged_at IS NOT NULL OR o.status IN ('hidden','returned')
+           UNION ALL
+           SELECT 'comment',c.id,c.body,c.status,c.flagged_at IS NOT NULL,a.display_name,${touched('comment', 'c', 'c.created_at')},c.post_id,NULL::text[]
+           FROM post_comments c JOIN accounts a ON a.id=c.account_id WHERE c.flagged_at IS NOT NULL OR c.status='hidden'
+           UNION ALL
+           SELECT 'profile',a.id,'Profile photo and bio of '||a.display_name,a.profile_status,a.profile_flagged_at IS NOT NULL,a.display_name,${touched('profile', 'a', 'a.created_at')},NULL::uuid,NULL::text[]
+           FROM accounts a WHERE a.profile_flagged_at IS NOT NULL OR a.profile_status='hidden'
+           UNION ALL
+           SELECT 'message',m.id,m.body,m.status,m.flagged_at IS NOT NULL,a.display_name,${touched('message', 'm', 'm.created_at')},NULL::uuid,
+             ARRAY(SELECT r.reason FROM message_reports r WHERE r.message_id=m.id AND r.status='pending' ORDER BY r.created_at)
+           FROM enquiry_messages m JOIN accounts a ON a.id=m.account_id
+           WHERE EXISTS(SELECT 1 FROM message_reports r WHERE r.message_id=m.id) AND (m.flagged_at IS NOT NULL OR m.status='hidden'
+             OR EXISTS(SELECT 1 FROM message_reports r WHERE r.message_id=m.id AND r.status='pending'))
          ) items WHERE status NOT IN ('removed','deleted') ORDER BY updated_at DESC,id LIMIT 100`);
-      return { items: rows.rows.map(row => ({ kind: row.kind, id: row.id, title: row.title.slice(0, 140), status: row.status, flagged: row.flagged, owner: row.owner, updatedAt: new Date(row.updated_at).toISOString() })) };
+      return { items: rows.rows.map(row => ({ kind: row.kind, id: row.id, title: row.title.slice(0, 280), status: row.status, flagged: row.flagged, owner: row.owner, updatedAt: new Date(row.updated_at).toISOString(),
+        ...(row.kind === 'comment' && row.post_id ? { postId: row.post_id } : {}), ...(row.reports?.length ? { reports: row.reports } : {}) })) };
     });
   }
 
@@ -389,10 +440,11 @@ export class AdminService {
     const id = reviewId(idValue, 'Content');
     return this.db.transaction(async (client) => {
       await this.requireStaff(client, account);
-      const table = kind === 'post' ? 'posts' : 'content_offerings';
-      const found = await client.query<{ status: string; version: number; flagged_at: Date | null }>(`SELECT status,version,flagged_at FROM ${table} WHERE id=$1`, [id]);
+      const config = TARGETS[kind];
+      const found = await client.query<{ status: string; version: number; flagged_at: Date | null }>(`SELECT ${config.status} AS status,${config.version} AS version,${config.flag} AS flagged_at FROM ${config.table} WHERE id=$1`, [id]);
       const target = found.rows[0];
       if (!target || target.status === 'deleted') throw new NotFoundException('Content not found.');
+      if (kind === 'message' && !(await client.query('SELECT 1 FROM message_reports WHERE message_id=$1 LIMIT 1', [id])).rows.length) throw new NotFoundException('Content not found.');
       const rows = await client.query<{ id: string; action: string; reason: string; note: string; previous_status: string; new_status: string; created_at: Date | string; actor_name: string | null }>(
         `SELECT m.id,m.action,m.reason,m.note,m.previous_status,m.new_status,m.created_at,i.display_name AS actor_name
          FROM moderation_actions m LEFT JOIN identities i ON i.id=m.actor_identity_id
@@ -574,6 +626,15 @@ export class AdminService {
 }
 
 function moderationTarget(value: unknown): ModerationTarget {
-  if (value === 'post' || value === 'offering') return value;
-  throw new BadRequestException('Choose a post or an offering to moderate.');
+  if (MODERATION_TARGETS.includes(value as ModerationTarget)) return value as ModerationTarget;
+  throw new BadRequestException('Choose something to moderate.');
 }
+
+/** Where each kind of moderated content keeps its state. Identifiers are fixed, never user input. */
+const TARGETS: Record<ModerationTarget, { table: string; owner: string; status: string; flag: string; version: string; post: string; touch: boolean; label: string; noun: string }> = {
+  post: { table: 'posts', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'id', touch: true, label: 'Post', noun: 'post' },
+  offering: { table: 'content_offerings', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'NULL::uuid', touch: true, label: 'Product or service', noun: 'product or service' },
+  comment: { table: 'post_comments', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'post_id', touch: false, label: 'Comment', noun: 'comment' },
+  profile: { table: 'accounts', owner: 'id', status: 'profile_status', flag: 'profile_flagged_at', version: 'profile_version', post: 'NULL::uuid', touch: false, label: 'Profile', noun: 'profile photo and bio' },
+  message: { table: 'enquiry_messages', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'NULL::uuid', touch: false, label: 'Message', noun: 'message' },
+};

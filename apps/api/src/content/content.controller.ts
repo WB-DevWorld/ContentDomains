@@ -181,6 +181,11 @@ export class ContentController {
     return this.content.replyToEnquiry(await this.auth.assertMutation(request), id, body);
   }
 
+  @Post('enquiries/:id/messages/:messageId/report')
+  async reportMessage(@Req() request: Request, @Param('id') id: string, @Param('messageId') messageId: string, @Body() body: unknown) {
+    return this.content.reportEnquiryMessage(await this.auth.assertMutation(request), id, messageId, body);
+  }
+
   @Get('posts/:id/comments')
   async comments(@Req() request: Request, @Param('id') id: string, @Query() query: Record<string, unknown>) {
     return this.engagement.comments(id, query, await this.optionalAccount(request));

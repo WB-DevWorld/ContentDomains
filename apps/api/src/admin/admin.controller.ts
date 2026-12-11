@@ -43,11 +43,17 @@ export class AdminController {
   @Post('admin/managed-accounts')
   async createManagedAccount(@Req() request: Request, @Body() body: unknown) { return this.admin.createManagedAccount(await this.auth.assertMutation(request), body); }
 
+  @Put('admin/managed-accounts/:id/plan')
+  async setManagedAccountPlan(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.setManagedAccountPlan(await this.auth.assertMutation(request), id, body); }
+
   @Get('admin/moderation')
   async moderationQueue(@Req() request: Request) { return this.admin.moderationQueue(await this.auth.requireFreshAccount(request)); }
 
   @Post('admin/moderation/:kind/:id')
   async moderate(@Req() request: Request, @Param('kind') kind: string, @Param('id') id: string, @Body() body: unknown) { return this.admin.moderate(await this.auth.assertMutation(request), kind, id, body); }
+
+  @Post('admin/moderation/message/:id/dismiss')
+  async dismissMessageReports(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.dismissMessageReports(await this.auth.assertMutation(request), id, body); }
 
   @Get('admin/moderation/:kind/:id')
   async moderationHistory(@Req() request: Request, @Param('kind') kind: string, @Param('id') id: string) { return this.admin.moderationHistory(await this.auth.requireFreshAccount(request), kind, id); }

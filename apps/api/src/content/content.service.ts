@@ -12,6 +12,7 @@ import {
 import type { FeedModeName } from './content.policy.js';
 import type { AssetEvidence } from './content.policy.js';
 import { requireDifferentServiceAreas } from './content.attachment-policy.js';
+import { MODERATION_REASONS } from '../admin/moderation.policy.js';
 
 export interface ActingAccount {
   identityId: string;
@@ -636,17 +637,41 @@ export class ContentService {
     });
   }
 
+  /** A participant reports a message the other person sent. Staff can then read it. */
+  async reportEnquiryMessage(account: ActingAccount, enquiryValue: unknown, messageValue: unknown, value: unknown) {
+    const enquiryId = uuidInput(enquiryValue, 'Enquiry');
+    const messageId = uuidInput(messageValue, 'Message');
+    const body = objectInput(value);
+    if (!MODERATION_REASONS.some(reason => reason.code === body.reason)) throw new ContentValidationError('Choose a reason from the list.');
+    const details = textInput(body.details ?? '', 'Details', 2000, false);
+    if (body.reason === 'other' && details.length < 3) throw new ContentValidationError('Explain the reason when you choose Other.');
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ account_id: string }>(
+        `SELECT m.account_id FROM enquiry_messages m JOIN enquiries e ON e.id=m.enquiry_id
+         WHERE m.id=$1 AND m.enquiry_id=$2 AND (e.sender_account_id=$3 OR e.recipient_account_id=$3)`, [messageId, enquiryId, account.accountId]);
+      const message = found.rows[0];
+      if (!message) throw new NotFoundException('Message not found.');
+      if (message.account_id === account.accountId) throw new ContentValidationError('You can only report a message someone else sent.');
+      await client.query(`INSERT INTO message_reports(id,message_id,account_id,reason,details) VALUES($1,$2,$3,$4,$5)
+        ON CONFLICT(message_id,account_id) DO UPDATE SET reason=EXCLUDED.reason,details=EXCLUDED.details,status='pending'`, [randomUUID(), messageId, account.accountId, body.reason, details]);
+      return { reported: true };
+    });
+  }
+
   private async readEnquiry(client: SqlClient, id: string, accountId: string) {
     const rows = await client.query<EnquiryRow>(
       `${ENQUIRY_SELECT} WHERE e.id=$1 AND (e.sender_account_id=$2 OR e.recipient_account_id=$2)`, [id, accountId],
     );
     if (!rows.rows[0]) throw new NotFoundException('Enquiry not found.');
-    const messages = await client.query<{ id: string; account_id: string; body: string; created_at: Date | string }>(
-      'SELECT id,account_id,body,created_at FROM enquiry_messages WHERE enquiry_id=$1 ORDER BY created_at,id LIMIT 500', [id],
+    const messages = await client.query<{ id: string; account_id: string; body: string; status: string; created_at: Date | string; reported: boolean }>(
+      `SELECT m.id,m.account_id,m.body,m.status,m.created_at,EXISTS(SELECT 1 FROM message_reports r WHERE r.message_id=m.id AND r.account_id=$2) AS reported
+       FROM enquiry_messages m WHERE m.enquiry_id=$1 ORDER BY m.created_at,m.id LIMIT 500`, [id, accountId],
     );
     return {
       ...this.enquiryDto(rows.rows[0]),
-      messages: messages.rows.map((message) => ({ id: message.id, accountId: message.account_id, message: message.body, createdAt: dateString(message.created_at) })),
+      // A message Matlao hid or removed after a report shows as a placeholder to both people.
+      messages: messages.rows.map((message) => ({ id: message.id, accountId: message.account_id, message: message.status === 'visible' ? message.body : null,
+        ...(message.status !== 'visible' ? { moderated: true } : {}), ...(message.reported ? { reported: true } : {}), createdAt: dateString(message.created_at) })),
     };
   }
 
@@ -759,9 +784,9 @@ export class ContentService {
   async publicProfile(idValue: unknown, viewerAccountId?: string, query: Record<string, unknown> = {}) {
     const id = uuidInput(idValue, 'Account');
     const accounts = await this.db.query<{
-      id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean;
+      id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean; profile_status?: string;
     }>(
-      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed FROM accounts WHERE id=$1', [id],
+      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed, profile_status FROM accounts WHERE id=$1', [id],
     );
     const account = accounts.rows[0];
     if (!account) throw new NotFoundException('Account not found.');
@@ -838,6 +863,9 @@ export class ContentService {
     );
     const own = viewerAccountId === id;
     const storedBio = account.bio ?? '';
+    // A profile photo and bio Matlao hid stay visible only to their owner (M-023 card answer).
+    const profileHidden = account.profile_status === 'hidden';
+    const showProfile = own || !profileHidden;
     const areas = places.rows.map((place) => placeLabel(place.name, place.country_code));
     return {
       account: {
@@ -847,9 +875,9 @@ export class ContentService {
         handle: account.handle,
         location: areas.length ? 'Posts from ' + areas.join(' · ') : 'No public posts',
         ...(account.managed ? { curated: true } : {}),
-        ...(account.portrait_asset_id ? { portraitUrl: `/api/media/${account.portrait_asset_id}/content` } : {}),
+        ...(account.portrait_asset_id && showProfile ? { portraitUrl: `/api/media/${account.portrait_asset_id}/content` } : {}),
       },
-      bio: biographyParts(storedBio, account.plan),
+      bio: showProfile ? biographyParts(storedBio, account.plan) : [],
       followerCount: counts.followers,
       followingCount: counts.following,
       followedByViewer: followed.rows.length > 0,
@@ -875,6 +903,7 @@ export class ContentService {
           bioLimit: biographyLimit(account.plan),
           linksAllowed: linksAllowed(account.plan),
           bioHidden: storedBio.length > 0 && publicBiography(storedBio, account.plan).length === 0,
+          ...(profileHidden ? { hiddenByMatlao: true } : {}),
         },
       } : {}),
     };

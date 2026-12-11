@@ -9,6 +9,7 @@ import { CuratedBadge } from "./Curated";
 
 // Account-manager portal (M-020): create curated accounts and switch into them.
 // No passwords exist for these accounts; every switch and change is logged.
+const PLANS = ["Free", "Basic", "Plus", "Pro", "Max", "Ultra"];
 type Item = { id: string; displayName: string; plan: string; createdAt: string; managedBy: string; posts: number; published: number };
 
 export default function ManagedAccounts() {
@@ -32,6 +33,13 @@ function Portal() {
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(""); }
   }
+  async function changePlan(id: string, plan: string) {
+    if (!session || busy) return;
+    setBusy("plan:" + id); setIssue("");
+    try { await api(`/api/admin/managed-accounts/${encodeURIComponent(id)}/plan`, { method: "PUT", csrfToken: session.csrfToken, body: { plan } }); list.reload(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(""); }
+  }
   async function switchInto(id: string) {
     if (!session || busy) return;
     setBusy(id); setIssue("");
@@ -42,12 +50,14 @@ function Portal() {
     <header className="ct-heading"><div><span className="ct-eyebrow">Staff</span><h1>Curated accounts</h1><p>Accounts Matlao staff run to seed the community. They are always labelled <CuratedBadge />, cannot sell, buy or send enquiries, and may post without narration. Switching in needs no password, and every action is logged under your name.</p></div><button className="ct-button ct-button-soft" onClick={list.reload} disabled={list.loading}>Refresh</button></header>
     <form className="ct-form-section ct-managed-create" onSubmit={event => void create(event)}>
       <label className="ct-field">New account’s display name<input value={name} onChange={event => setName(event.target.value)} maxLength={160} required disabled={busy === "create"} /></label>
+      <p className="ct-field-note">New curated accounts start on Ultra. You can change the plan below.</p>
       <button className="ct-button" type="submit" disabled={busy === "create" || !name.trim()}>{busy === "create" ? "Creating…" : "Create curated account"}</button>
     </form>
     {issue && <Problem message={issue} />}
     {list.loading && !list.data ? <Loading text="Opening curated accounts…" /> : list.error ? <Problem message={list.error} retry={list.reload} /> : !list.data?.items.length ? <p className="ct-muted">No curated accounts yet.</p> :
       <ul className="ct-moderation-list">{list.data.items.map(item => <li key={item.id} className="ct-form-section ct-managed-item">
-        <div><strong>{item.displayName}</strong><p className="ct-field-note">{item.published} published of {item.posts} posts · created by {item.managedBy} on {new Date(item.createdAt).toLocaleDateString()}</p></div>
+        <div><strong>{item.displayName}</strong><p className="ct-field-note">{item.published} published of {item.posts} posts · created by {item.managedBy} on {new Date(item.createdAt).toLocaleDateString()}</p>
+          <label className="ct-field-note">Plan <select value={item.plan} onChange={event => void changePlan(item.id, event.target.value)} disabled={Boolean(busy)}>{PLANS.map(plan => <option key={plan} value={plan}>{plan}</option>)}</select></label></div>
         <button className="ct-button" type="button" onClick={() => void switchInto(item.id)} disabled={Boolean(busy)}>{busy === item.id ? "Switching…" : "Switch in"}</button>
       </li>)}</ul>}
   </div>;

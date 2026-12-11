@@ -356,7 +356,8 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   article change is kept in article_versions.
 - GET /admin/managed-accounts (account_manager role) -> {items:[{id,displayName,
   plan,createdAt,managedBy,posts,published}]}. POST /admin/managed-accounts with
-  {displayName,plan?} creates a curated account (audited). Account managers may
+  {displayName,plan?} creates a curated account (audited); the plan defaults to
+  Ultra (M-024). PUT /admin/managed-accounts/:id/plan with {plan} changes it. Account managers may
   also edit and regenerate the article and keywords of any curated post, even
   after a manager has locked it.
 - POST /auth/switch-account with {accountId} (a curated account, account_manager
@@ -369,7 +370,8 @@ Staff capability is an operator-assigned identity grant, independent of plan.
 - GET /admin/moderation/reasons -> {reasons:[{code,label}]}.
 - GET /admin/moderation -> {items} flagged, hidden and returned posts and
   offerings, newest change first, at most 100.
-- POST /admin/moderation/:kind/:id, kind post or offering, with {action,reason,
+- POST /admin/moderation/:kind/:id, kind post, offering, comment, profile or
+  message (M-023), with {action,reason,
   note,version}. action is flag, unflag, return_to_draft, hide, restore or
   delete. reason is a listed code; other needs a note. Hidden and returned
   content leaves every public projection; the owner still sees it with the
@@ -377,6 +379,20 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   action that does not apply returns 409. Hide, draft, restore and delete notify
   the owner; a flag does not (M-020).
 - GET /admin/moderation/:kind/:id -> {current:{status,version,flagged},items}.
+- Comments, profiles and messages (M-023): comments and messages move between
+  visible, hidden and removed, with no draft step. A hidden comment or message
+  shows a placeholder to everyone. For a profile, hide removes the photo and
+  bio from everyone but the owner (editable.hiddenByMatlao), restore brings them
+  back, and delete clears them; the account itself stays. A private message can
+  be read or moderated only after a participant reported it; any action
+  resolves its open reports. The queue lists comments (with postId), profiles
+  and reported messages (with the pending report reasons).
+- POST /admin/moderation/message/:id/dismiss closes a message's open reports
+  without acting on it (audited).
+- POST /enquiries/:id/messages/:messageId/report (participant, not the sender)
+  with {reason,details}. reason is a moderation reason code; other needs
+  details. Messages then carry reported:true for the reporter, and
+  message:null with moderated:true once Matlao hid or removed them.
 - GET /notifications -> {items}, own account only.
 - PATCH /notifications/:id/read marks only that account's notification read.
 

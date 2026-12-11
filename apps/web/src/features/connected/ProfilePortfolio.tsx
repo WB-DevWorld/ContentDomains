@@ -13,6 +13,7 @@ import { initials, Loading, Problem } from "./Shell";
 import "./v10-social.css";
 import "./v10-profile.css";
 import { CuratedBadge } from "./Curated";
+import { ModerationPanel } from "./Moderation";
 
 function useSocialRefresh(reload: () => void) {
   const { session } = useSession();
@@ -206,11 +207,12 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
       <div>
         <div className="ct-portfolio-top">
           <div>
-            <h1>{profile.account.displayName}</h1>{profile.account.curated && <CuratedBadge />}
+            <h1>{profile.account.displayName}</h1>{profile.account.curated && <CuratedBadge />}{profile.editable?.hiddenByMatlao && <p className="ct-info">Matlao hid your profile photo and bio from other people. You still see them here.</p>}
             {profile.account.handle && <p className="ct-handle">@{profile.account.handle}</p>}
           </div>
           {own ? <button type="button" className="ct-button" onClick={() => setEditing((open) => !open)} aria-expanded={editing}>{editing ? "Close editor" : "Edit profile"}</button> : <FollowControl accountId={profile.account.id} name={profile.account.displayName} following={profile.followedByViewer} />}
         </div>
+        {!own && <ModerationPanel kind="profile" id={profile.account.id} />}
         <p className="ct-portfolio-counts">
           <span><strong>{profile.followerCount}</strong> {profile.followerCount === 1 ? "follower" : "followers"}</span>
           <span><strong>{profile.followingCount}</strong> following</span>

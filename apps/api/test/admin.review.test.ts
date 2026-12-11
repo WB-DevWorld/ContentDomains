@@ -36,7 +36,7 @@ const reviewBody = (extra: Record<string, unknown> = {}) => ({
 });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const account of [author, reader, moderator, administrator]) {
@@ -330,8 +330,15 @@ test('account managers run curated accounts that post without narration, keep ba
   await assert.rejects(admin.createManagedAccount(moderator, { displayName: 'Not allowed' }), /account manager role/);
   const created: any = await admin.createManagedAccount(manager, { displayName: 'Curated Osu Braids', plan: 'Pro' });
   const curated = { identityId: manager.identityId, accountId: created.account.id, plan: 'Pro', displayName: 'Curated Osu Braids' };
-  assert.equal((await admin.managedAccounts(manager) as any).items[0].id, curated.accountId);
+  assert.ok((await admin.managedAccounts(manager) as any).items.some((item: any) => item.id === curated.accountId));
   await assert.rejects(admin.managedAccounts(moderator), /account manager role/);
+  // M-024: curated accounts start on Ultra; account managers change the plan.
+  const defaulted: any = await admin.createManagedAccount(manager, { displayName: 'Curated default plan' });
+  assert.equal(defaulted.account.plan, 'Ultra');
+  assert.equal(((await admin.setManagedAccountPlan(manager, defaulted.account.id, { plan: 'Max' })) as any).account.plan, 'Max');
+  await assert.rejects(admin.setManagedAccountPlan(moderator, defaulted.account.id, { plan: 'Free' }), /account manager role/);
+  await assert.rejects(admin.setManagedAccountPlan(manager, manager.accountId, { plan: 'Ultra' }), /not found/);
+  await assert.rejects(admin.setManagedAccountPlan(manager, defaulted.account.id, { plan: 'Gold' }), /Choose a plan/);
 
   const photos = [randomUUID(), randomUUID()];
   for (const id of photos) await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,derivative_key,content_type,byte_length,upload_expires_at)
@@ -391,3 +398,60 @@ test('staff write the article for a live post the AI writer could not ground, an
   assert.equal((await sql.query("SELECT count(*)::int AS n FROM notifications WHERE post_id=$1 AND kind='article_ready'", [post.id])).rows[0].n, 1);
   assert.ok(!((await admin.reviewQueue(moderator)) as any).articlesNeeded.some((item: any) => item.id === post.id));
 });
+
+test('comments, profiles and reported private messages share the moderation tools', async () => {
+  const { post } = await submittedPost();
+  await admin.publishReviewedPost(moderator, post.id, reviewBody());
+  const commentId = randomUUID();
+  await sql.query("INSERT INTO post_comments(id,post_id,account_id,client_request_id,depth,body) VALUES($1,$2,$3,$4,1,'A rude comment')", [commentId, post.id, reader.accountId, randomUUID()]);
+  // Comments: hide removes the text for everyone, restore brings it back, no draft step.
+  await assert.rejects(admin.moderate(moderator, 'comment', commentId, { action: 'return_to_draft', reason: 'spam', version: 1 }), /does not apply/);
+  const hidden: any = await admin.moderate(moderator, 'comment', commentId, { action: 'hide', reason: 'inappropriate', version: 1 });
+  assert.equal(hidden.content.status, 'hidden');
+  const comments: any = await engagement.comments(post.id, {}, undefined);
+  assert.equal(comments.items.find((item: any) => item.id === commentId).message, null);
+  assert.ok((await admin.moderationQueue(moderator) as any).items.some((item: any) => item.kind === 'comment' && item.id === commentId && item.postId === post.id));
+  await admin.moderate(moderator, 'comment', commentId, { action: 'restore', reason: 'other', note: 'Context checked.', version: 2 });
+  assert.equal(((await engagement.comments(post.id, {}, undefined)) as any).items.find((item: any) => item.id === commentId).message, 'A rude comment');
+  assert.equal((await admin.moderationHistory(moderator, 'comment', commentId) as any).items.length, 2);
+
+  // Profiles: hiding removes the photo and bio for others; deleting clears them.
+  await sql.query("UPDATE accounts SET bio='Bio under review' WHERE id=$1", [author.accountId]);
+  await admin.moderate(moderator, 'profile', author.accountId, { action: 'hide', reason: 'inappropriate', version: 1 });
+  const publicView: any = await content.publicProfile(author.accountId, reader.accountId);
+  assert.deepEqual(publicView.bio, []);
+  const ownView: any = await content.publicProfile(author.accountId, author.accountId);
+  assert.equal(ownView.editable.hiddenByMatlao, true);
+  await admin.moderate(moderator, 'profile', author.accountId, { action: 'delete', reason: 'inappropriate', version: 2 });
+  const cleared: any = (await sql.query('SELECT bio,portrait_asset_id,profile_status FROM accounts WHERE id=$1', [author.accountId])).rows[0];
+  assert.equal(cleared.bio, '');
+  assert.equal(cleared.portrait_asset_id, null);
+  assert.equal(cleared.profile_status, 'visible');
+
+  // Private messages: staff cannot touch one until a participant reports it.
+  const offeringId = randomUUID(), enquiryId = randomUUID(), messageId = randomUUID();
+  await sql.query(`INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id)
+    VALUES($1,$2,$3,'fixture','product','Message fixture','A product used only in this isolated test.',$4)`, [offeringId, author.accountId, randomUUID(), placeId]);
+  await sql.query("INSERT INTO enquiries(id,sender_account_id,recipient_account_id,client_request_id,request_fingerprint,offering_id,offering_snapshot) VALUES($1,$2,$3,$4,'f',$5,'{}'::jsonb)",
+    [enquiryId, reader.accountId, author.accountId, randomUUID(), offeringId]);
+  await sql.query("INSERT INTO enquiry_messages(id,enquiry_id,account_id,client_request_id,body) VALUES($1,$2,$3,$4,'An abusive private message')", [messageId, enquiryId, reader.accountId, randomUUID()]);
+  await assert.rejects(admin.moderate(moderator, 'message', messageId, { action: 'hide', reason: 'inappropriate', version: 1 }), /not found/);
+  assert.ok(!(await admin.moderationQueue(moderator) as any).items.some((item: any) => item.id === messageId));
+  await assert.rejects(content.reportEnquiryMessage(reader, enquiryId, messageId, { reason: 'inappropriate' }), /someone else sent/);
+  await assert.rejects(content.reportEnquiryMessage(outsiderAccount(), enquiryId, messageId, { reason: 'inappropriate' }), /not found/);
+  await content.reportEnquiryMessage(author, enquiryId, messageId, { reason: 'inappropriate', details: 'Abusive.' });
+  const listed: any = (await admin.moderationQueue(moderator) as any).items.find((item: any) => item.id === messageId);
+  assert.deepEqual(listed.reports, ['inappropriate']);
+  await admin.moderate(moderator, 'message', messageId, { action: 'hide', reason: 'inappropriate', version: 1 });
+  const thread: any = await content.getEnquiry(author, enquiryId);
+  const shown = thread.enquiry.messages.find((item: any) => item.id === messageId);
+  assert.equal(shown.message, null);
+  assert.equal(shown.moderated, true);
+  assert.equal((await sql.query("SELECT status FROM message_reports WHERE message_id=$1", [messageId])).rows[0].status, 'resolved');
+  await content.reportEnquiryMessage(author, enquiryId, messageId, { reason: 'spam' });
+  assert.equal((await admin.dismissMessageReports(moderator, messageId, {}) as any).dismissed, 1);
+  await assert.rejects(admin.dismissMessageReports(moderator, messageId, {}), /No open report/);
+  await assert.rejects(admin.moderate(reader, 'comment', commentId, { action: 'flag', reason: 'spam', version: 3 }), /operator-assigned/);
+});
+
+function outsiderAccount() { return actor('Free', 'Unrelated person'); }

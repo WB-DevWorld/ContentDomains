@@ -106,6 +106,8 @@ export type PublicProfile = {
     bioLimit: number;
     linksAllowed: boolean;
     bioHidden: boolean;
+    /** Matlao hid the photo and bio from others after review. */
+    hiddenByMatlao?: boolean;
   };
 };
 export type PublicCollection = { collection: { id: string; name: string; owner: { id: string; displayName: string } }; items: Post[]; nextCursor?: string | null };
@@ -122,7 +124,8 @@ export type Thread = {
   offering: { id: string; name: string; kind: "product" | "service"; description?: string; place?: Place };
   messages?: Message[];
 };
-export type Message = { id: string; accountId: string; message: string; createdAt: string };
+/** message is null once Matlao hid or removed it after a report. */
+export type Message = { id: string; accountId: string; message: string | null; moderated?: boolean; reported?: boolean; createdAt: string };
 export type Offering = {
   id: string; accountId: string; kind: "product" | "service"; name: string; description: string;
   status: string; version: number; owner: { id: string; displayName: string }; place: Place;
