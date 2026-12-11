@@ -19,6 +19,7 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 import { socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
+import { CuratedBadge } from "./Curated";
 
 export default function ConnectedPost() {
   const search = useSearchParams();
@@ -56,7 +57,7 @@ export default function ConnectedPost() {
   return <div className="ct-page ct-post-page"><Link href="/" className="ct-text-link">← Back to the feed</Link>
     {!id ? <div className="ct-empty"><h1>Open a post from the feed.</h1><Link className="ct-button" href="/">Explore posts</Link></div> : result.loading && !post ? <Loading text="Opening the post…" /> : result.error ? <Problem message={result.error} retry={result.reload} /> : post ? <article>
       {post.status !== "published" && <div className="ct-info" role="status"><strong>{publicationMessage(post.status)}</strong>{post.processingMessage && (post.status === "hidden" || post.status === "returned") && <p>Reason: {post.processingMessage}</p>}<p>This post is not visible in the public feed.</p><button className="ct-text-button" onClick={result.reload} disabled={result.loading}>Check status</button></div>}
-      <header className="ct-post-byline"><Link href={profilePath(post.author.id)} className="ct-avatar" aria-label={"Open " + post.author.displayName + "’s profile"}>{initials(post.author.displayName)}</Link><div><h1><Link href={profilePath(post.author.id)}>{post.author.displayName}</Link></h1><p>{post.place ? [post.place.name, post.place.parentName].filter(Boolean).join(" · ") : ""}</p></div>{post.status === "published" && <FollowControl accountId={post.author.id} name={post.author.displayName} following={Boolean(post.authorFollowed)} />}{post.status === "published" && <button className="ct-text-button" onClick={() => void copy()}>Copy link</button>}</header>
+      <header className="ct-post-byline"><Link href={profilePath(post.author.id)} className="ct-avatar" aria-label={"Open " + post.author.displayName + "’s profile"}>{initials(post.author.displayName)}</Link><div><h1><Link href={profilePath(post.author.id)}>{post.author.displayName}</Link>{post.author.curated && <> <CuratedBadge /></>}</h1><p>{post.place ? [post.place.name, post.place.parentName].filter(Boolean).join(" · ") : ""}</p></div>{post.status === "published" && <FollowControl accountId={post.author.id} name={post.author.displayName} following={Boolean(post.authorFollowed)} />}{post.status === "published" && <button className="ct-text-button" onClick={() => void copy()}>Copy link</button>}</header>
       {copied && <p className="ct-success-text" role="status">{copied}</p>}
       <PostMedia postId={post.id} items={post.media} authorName={post.author.displayName} caption={post.caption} query={query} />
       {post.status === "published" && <PostActions post={post} photoIndex={selectedVisualIndex(query, visualMedia(post.media).length)} />}

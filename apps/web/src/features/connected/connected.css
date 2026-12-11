@@ -274,3 +274,10 @@ button.mn-continue { display: inline-flex; align-items: center; gap: 8px; min-he
 .ct-moderation-body select, .ct-moderation-body textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .ct-moderation-history { margin: 0; padding-left: 18px; font-size: .8rem; line-height: 1.6; }
 .ct-moderation-list { list-style: none; margin: 0; padding: 0; }
+
+/* Curated (staff-managed) accounts, M-020 */
+.ct-curated-badge { display: inline-flex; align-items: center; margin-left: .4rem; padding: .1rem .5rem; border-radius: 999px; background: var(--ct-soft, #f1ece4); color: var(--ct-ink, #2b2118); font-size: .72rem; font-weight: 600; letter-spacing: .01em; vertical-align: middle; white-space: nowrap; }
+.ct-curated-banner { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; padding: .6rem 1rem; background: #fff4d6; border-bottom: 1px solid #ecd9a2; color: #3a2c06; font-size: .9rem; }
+.ct-curated-fields { display: grid; gap: .75rem; margin-top: 1rem; }
+.ct-managed-item { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+.ct-managed-create { display: flex; gap: .75rem; align-items: flex-end; flex-wrap: wrap; }

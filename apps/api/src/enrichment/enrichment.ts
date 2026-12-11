@@ -16,6 +16,9 @@ export interface ArticleSource {
   domain: string;
   /** Staff-edited keywords to steer a regenerated article (M-020). */
   keywords?: string[];
+  /** What the photos and videos show, in post order, and the creator's hashtags (M-020). */
+  mediaDescriptions?: string[];
+  hashtags?: string[];
 }
 
 /** grounded=false means the source cannot honestly support a 300-word article. */
@@ -105,7 +108,7 @@ export async function writeArticle(enrichment: Pick<Enrichment, 'write'>, transc
   const article = cleanArticle(draft.article);
   const words = article ? wordCount(article) : 0;
   if (!draft.grounded || !article || words < MINIMUM_ARTICLE_WORDS) {
-    return { kind: 'review', transcript, message: 'Your narration did not give enough detail for a 300-word article without guessing. A Matlao reviewer will check it.', usage };
+    return { kind: 'review', transcript, message: 'Your post did not give enough detail for a 300-word article without guessing. A Matlao reviewer will check it.', usage };
   }
   return { kind: 'publish', transcript, article, words, keywords: draft.keywords ?? [], usage };
 }

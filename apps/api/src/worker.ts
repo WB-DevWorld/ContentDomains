@@ -93,7 +93,7 @@ async function readRendition(asset:Asset):Promise<Uint8Array> {
 }
 export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptions={}) {
  const postId=job.payload.postId;
- const r=await db.query<any>('SELECT p.*,a.plan FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=$1',[postId]);
+ const r=await db.query<any>('SELECT p.*,a.plan,a.managed FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=$1',[postId]);
  const post=r.rows[0];if(!post||!['processing','draft'].includes(post.status))return;
  const assets=await db.query<any>('SELECT m.* FROM media_assets m WHERE m.id=$1 OR m.id IN(SELECT asset_id FROM post_media WHERE post_id=$2)',[post.narration_asset_id,postId]);
  if(assets.rows.some(a=>a.status==='failed'))throw new PermanentProcessingFailure('One of the media uploads failed or expired. Upload a new file and submit again.');
@@ -103,8 +103,10 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
   throw new WaitForDependency('Waiting for media validation.');
  }
  const narration=assets.rows.find(a=>a.id===post.narration_asset_id);
- if(!narration||Number(narration.duration_seconds)<(post.plan==='Ultra'?30:60))throw new PermanentProcessingFailure('Narration does not meet this plan’s minimum duration.');
- if(post.narration_visibility==='private'&&!['Pro','Max','Ultra'].includes(post.plan))throw new PermanentProcessingFailure('Private narration requires Pro or above. The recording remains private.');
+ // Matlao-managed accounts may post without narration (M-020); everyone else needs it.
+ const unnarrated=!post.narration_asset_id&&post.managed===true;
+ if(!unnarrated&&(!narration||Number(narration.duration_seconds)<(post.plan==='Ultra'?30:60)))throw new PermanentProcessingFailure('Narration does not meet this plan’s minimum duration.');
+ if(!unnarrated&&post.narration_visibility==='private'&&!['Pro','Max','Ultra'].includes(post.plan))throw new PermanentProcessingFailure('Private narration requires Pro or above. The recording remains private.');
  // M-019: a Matlao admin chooses the writer (ChatGPT or Claude) and confirms prices.
  const stored=await db.query<{value:unknown}>("SELECT value FROM platform_settings WHERE key='articles'");
  const settings:ArticleSettings=storedArticleSettings(stored.rows[0]?.value);
@@ -122,14 +124,15 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
  // M-018: transcribe, write from the creator's own material, and publish automatically.
  let result:EnrichmentResult;
  try{
-  const audio=await (options.readNarration??readRendition)(narration);
   const context=await db.query<{collection_name:string;place_name:string;parent_name:string|null}>(
    'SELECT c.name AS collection_name,pl.name AS place_name,pl.parent_name FROM posts p JOIN collections c ON c.id=p.collection_id JOIN places pl ON pl.id=p.place_id WHERE p.id=$1',[postId]);
   const row=context.rows[0];
-  result=await enrich(enrichment,audio,narration.rendered_content_type||narration.content_type,{
-   caption:post.caption??'',privateContext:post.private_context??'',collectionName:row?.collection_name??'',
+  const described=await db.query<{description:string}>("SELECT description FROM post_media WHERE post_id=$1 AND description<>'' ORDER BY position",[postId]);
+  const source={caption:post.caption??'',privateContext:post.private_context??'',collectionName:row?.collection_name??'',
    placeName:[row?.place_name,row?.parent_name].filter(Boolean).join(', '),domain:post.domain_id??'hair',
-  });
+   mediaDescriptions:described.rows.map(item=>item.description),hashtags:post.hashtags??[]};
+  if(unnarrated)result=await writeArticle(enrichment,'',source);
+  else result=await enrich(enrichment,await (options.readNarration??readRendition)(narration),narration.rendered_content_type||narration.content_type,source);
  }catch(error){
   // A provider outage retries; after the last attempt a person reviews instead of the post failing.
   if(job.attempts<3)throw error;
@@ -142,12 +145,12 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
   // The cost ledger shown in admin settings. Estimates only; the provider bill is authoritative.
   const labels=enrichment.labels;
   if(labels){
-   const usage={audioSeconds:Number(narration.duration_seconds)||0,...result.usage};
+   const usage={audioSeconds:unnarrated?0:Number(narration.duration_seconds)||0,...result.usage};
    await client.query(`INSERT INTO article_runs(post_id,outcome,transcribe_provider,transcribe_model,writer_provider,writer_model,audio_seconds,input_tokens,output_tokens,estimated_cost_usd)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[postId,result.kind==='publish'?'published':'review',labels.transcribeProvider,labels.transcribeModel,labels.writerProvider,labels.writerModel,
     usage.audioSeconds,usage.inputTokens,usage.outputTokens,articleCost(settings,labels.writerModel,usage)]);
   }
-  const shared=await client.query("SELECT 1 FROM posts WHERE narration_asset_id=$1 AND id<>$2 AND status<>'failed' LIMIT 1",[post.narration_asset_id,postId]);
+  const shared=unnarrated?{rows:[]}:await client.query("SELECT 1 FROM posts WHERE narration_asset_id=$1 AND id<>$2 AND status<>'failed' LIMIT 1",[post.narration_asset_id,postId]);
   if(result.kind==='review'||shared.rows.length){
    const message=result.kind==='review'?result.message:'This narration already belongs to another post. A Matlao reviewer will check it.';
    await client.query("UPDATE posts SET status='needs_review',narration_transcript=coalesce($3,narration_transcript),processing_message=$2,updated_at=now() WHERE id=$1",[postId,message,result.transcript]);
@@ -155,7 +158,7 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
   }
   const version=post.version+1;
   await client.query(`UPDATE posts SET narration_transcript=$2,article=$3,status='published',article_origin='ai_assisted',processing_message=NULL,
-   article_keywords=$5,version=$4,published_at=now(),updated_at=now() WHERE id=$1`,[postId,result.transcript,result.article,version,result.keywords]);
+   article_keywords=$5,version=$4,published_at=coalesce(requested_published_at,now()),updated_at=now() WHERE id=$1`,[postId,unnarrated?null:result.transcript,result.article,version,result.keywords]);
   await client.query("INSERT INTO article_versions(post_id,article,keywords,source) VALUES($1,$2,$3,'ai')",[postId,result.article,result.keywords]);
   for(const visual of assets.rows.filter(a=>a.kind==='video'))
    await client.query("INSERT INTO usage_events(id,account_id,event_key,kind,quantity) VALUES($1,$2,$3,'video_publication',1) ON CONFLICT(event_key) DO NOTHING",[randomUUID(),post.account_id,`post:${postId}:video:${visual.id}`]);
@@ -177,7 +180,10 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
  const post=r.rows[0];
  if(!post||post.article_regeneration!=='pending')return;
  const finish=(state:'done'|'failed',message:string|null)=>withJobLease(db,job,client=>client.query('UPDATE posts SET article_regeneration=$2,article_regeneration_message=$3,updated_at=now() WHERE id=$1',[postId,state,message]));
- if(post.creator_locked_at){await finish('failed','The creator approved or edited this article, so it can no longer be regenerated.');return;}
+ // Account managers keep editing rights on managed-account posts after their own lock (M-020).
+ const managerRequest=async()=>Boolean(job.payload.requestedBy)&&(await db.query("SELECT 1 FROM accounts a JOIN staff_roles r ON r.identity_id=$2 AND r.role='account_manager' WHERE a.id=$1 AND a.managed",[post.account_id,job.payload.requestedBy])).rows.length>0;
+ const exempt=post.creator_locked_at?await managerRequest():false;
+ if(post.creator_locked_at&&!exempt){await finish('failed','The creator approved or edited this article, so it can no longer be regenerated.');return;}
  const stored=await db.query<{value:unknown}>("SELECT value FROM platform_settings WHERE key='articles'");
  const settings=storedArticleSettings(stored.rows[0]?.value);
  let enrichment:Enrichment|null;
@@ -186,12 +192,13 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
  if(!enrichment){await finish('failed','Automatic articles are turned off on the server.');return;}
  const keywords:string[]=Array.isArray(job.payload.keywords)?job.payload.keywords:post.article_keywords??[];
  const result=await writeArticle(enrichment,post.narration_transcript??'',{caption:post.caption??'',privateContext:post.private_context??'',collectionName:post.collection_name??'',
-  placeName:[post.place_name,post.parent_name].filter(Boolean).join(', '),domain:post.domain_id??'hair',keywords});
+  placeName:[post.place_name,post.parent_name].filter(Boolean).join(', '),domain:post.domain_id??'hair',keywords,
+  mediaDescriptions:(await db.query<{description:string}>("SELECT description FROM post_media WHERE post_id=$1 AND description<>'' ORDER BY position",[postId])).rows.map(item=>item.description),hashtags:post.hashtags??[]});
  await withJobLease(db,job,async client=>{
   const current=await client.query<{version:number;creator_locked_at:Date|null;article_regeneration:string|null}>('SELECT version,creator_locked_at,article_regeneration FROM posts WHERE id=$1 FOR UPDATE',[postId]);
   const live=current.rows[0];
   if(!live||live.article_regeneration!=='pending')return;
-  if(live.creator_locked_at){await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1",[postId,'The creator approved or edited this article first.']);return;}
+  if(live.creator_locked_at&&!exempt&&!(await managerRequest())){await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1",[postId,'The creator approved or edited this article first.']);return;}
   const labels=enrichment.labels;
   if(labels)await client.query(`INSERT INTO article_runs(post_id,outcome,transcribe_provider,transcribe_model,writer_provider,writer_model,audio_seconds,input_tokens,output_tokens,estimated_cost_usd)
    VALUES($1,$2,'none','none',$3,$4,0,$5,$6,$7)`,[postId,result.kind==='publish'?'published':'review',labels.writerProvider,labels.writerModel,result.usage.inputTokens,result.usage.outputTokens,

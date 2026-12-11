@@ -19,6 +19,7 @@ import "./v10-feed.css";
 import "./v10-facets.css";
 import "./v10-post-media.css";
 import "./v10-social.css";
+import { CuratedBadge } from "./Curated";
 
 const allStyles = "All styles";
 
@@ -168,7 +169,7 @@ export function ConnectedPostCard({ post, priority = false }: { post: Post; prio
     <header className="sf-post-head">
       <Link href={profilePath(post.author.id)} aria-label={"Open " + post.author.displayName + "’s profile"}><span className="sf-avatar">{initials(post.author.displayName)}</span></Link>
       <div className="sf-post-by">
-        <Link href={profilePath(post.author.id)}>{post.author.displayName}</Link>
+        <Link href={profilePath(post.author.id)}>{post.author.displayName}</Link>{post.author.curated && <> <CuratedBadge /></>}
         <div>
           {place && <span>{place}</span>}
           {place && when && <span>·</span>}

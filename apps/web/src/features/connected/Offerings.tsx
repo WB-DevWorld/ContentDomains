@@ -18,6 +18,7 @@ function OwnOfferings() {
   const resource = useResource<Page<Offering>>("/api/offerings", session!.account.id);
   const [adding, setAdding] = useState(false);
   const [receipt, setReceipt] = useState("");
+  if (session!.account.managed) return <div className="ct-page ct-narrow"><div className="ct-empty"><h1>Curated accounts don’t sell products or services.</h1><p>They can post, comment, react and follow.</p></div></div>;
   return <div className="ct-page ct-narrow"><header className="ct-heading"><div><span className="ct-eyebrow">On your account</span><h1>What would you like to offer?</h1><p>Keep your products and services here, then attach one to a post after it’s published.</p></div></header>
     {receipt && <p className="ct-success-text" role="status">{receipt}</p>}
     <p className="ct-field-note">Adding an offering does not create a feed post or list it in the official shop. People can send you an enquiry about an attached offering.</p>
@@ -130,6 +131,7 @@ function EnquiryButton({ offering, postId }: { offering: Offering; postId: strin
   }
   if (session?.account.id === offering.accountId) return <span className="ct-field-note">Your offering</span>;
   if (!session) return <a className="ct-button ct-button-soft" href={signInPath(postPath(postId))}>Sign in to send an enquiry</a>;
+  if (session.account.managed) return <span className="ct-field-note">Curated accounts don’t send enquiries.</span>;
   if (!session.capabilities.enquiries) return <span className="ct-field-note">Enquiries are temporarily unavailable.</span>;
   return <><button className="ct-button ct-button-soft" type="button" onClick={() => dialog.current?.showModal()}>Send enquiry</button><dialog ref={dialog} className="ct-dialog" onCancel={event => { if (busy) event.preventDefault(); }}><form onSubmit={event => void send(event)}><h2>Ask about {offering.name}</h2><p>Your enquiry goes to {offering.owner.displayName}. You can return to Activity for their reply.</p><label className="ct-field">Your message<textarea rows={5} value={message} onChange={event => setMessage(event.target.value)} maxLength={5000} required disabled={busy} /></label>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" disabled={busy || !message.trim()} type="submit">{busy ? "Sending enquiry…" : "Send enquiry"}</button><button className="ct-button ct-button-soft" disabled={busy} type="button" onClick={() => dialog.current?.close()}>Cancel</button></div></form></dialog></>;
 }

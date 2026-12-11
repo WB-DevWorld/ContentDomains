@@ -38,6 +38,12 @@ export class AuthController {
     this.privateResponse(res);
     return this.auth.me(req);
   }
+  @Post('switch-account')
+  async switchAccount(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    this.privateResponse(res);
+    return this.auth.switchAccount(req, body);
+  }
+
   @Post('logout')
   async logout(@Req() req: Request, @Body() body: { scope?: unknown } | undefined, @Res({ passthrough: true }) res: Response) {
     this.privateResponse(res);

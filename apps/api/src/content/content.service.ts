@@ -7,7 +7,7 @@ import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed
 import {
   biographyLimit, biographyParts, ContentValidationError, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
   parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput, parseProfilePatch,
-  parseOptionalTag, parsePostInput, parseRankCursor, publicBiography, textInput, uuidInput, validateOfferingAssets, validatePostAssets,
+  parseOptionalTag, parsePostInput, parseRankCursor, hashtagsInput, publicBiography, textInput, uuidInput, validateOfferingAssets, validatePostAssets,
 } from './content.policy.js';
 import type { FeedModeName } from './content.policy.js';
 import type { AssetEvidence } from './content.policy.js';
@@ -27,6 +27,7 @@ interface AssetRow extends AssetEvidence {
   content_type: string; byte_length: string | number;
 }
 interface PostRow {
+  author_managed?: boolean;
   id: string; account_id: string; collection_id: string; domain_id: string; place_id: string;
   caption: string; private_context: string; narration_asset_id: string;
   narration_visibility: 'public' | 'private'; narration_transcript: string | null;
@@ -48,7 +49,7 @@ interface EnquiryRow {
   sender_name: string; recipient_name: string;
 }
 
-const POST_SELECT = `SELECT p.*, a.display_name, c.name AS collection_name,
+const POST_SELECT = `SELECT p.*, a.display_name, a.managed AS author_managed, c.name AS collection_name,
   l.name AS place_name, l.parent_name, l.region_name, l.country_code
   FROM posts p JOIN accounts a ON a.id=p.account_id
   JOIN collections c ON c.id=p.collection_id JOIN places l ON l.id=p.place_id`;
@@ -125,7 +126,8 @@ export class ContentService {
   }
 
   async createPost(account: ActingAccount, value: unknown) {
-    const input = parsePostInput(value);
+    const managed = await this.isManaged(this.db, account.accountId);
+    const input = parsePostInput(value, { managed });
     const requestFingerprint = fingerprint(input);
     return this.db.transaction(async (client) => {
       // Serialize this account's idempotency and quota reservations, not the entire app.
@@ -145,15 +147,15 @@ export class ContentService {
       );
       if (!collection.rows[0]) throw new ContentValidationError('Choose a collection owned by your current account.');
       await this.requireApprovedPlaces(client, [input.placeId]);
-      const assets = await this.ownedAssets(client, account.accountId, [...input.mediaIds, input.narrationId]);
+      const assets = await this.ownedAssets(client, account.accountId, input.narrationId ? [...input.mediaIds, input.narrationId] : input.mediaIds);
       validatePostAssets(input, plan, assets);
       // A narration belongs to one post only. It is never reused, public or private,
       // so its recording and transcript cannot surface through a second post (M-015).
       // A submission whose processing failed never became visible and does not count.
-      const priorUse = await client.query<{ id: string }>(
+      const priorUse = input.narrationId ? await client.query<{ id: string }>(
         "SELECT id FROM posts WHERE account_id=$1 AND narration_asset_id=$2 AND status<>'failed' LIMIT 1",
         [account.accountId, input.narrationId],
-      );
+      ) : { rows: [] };
       if (priorUse.rows[0]) {
         throw new ContentValidationError(
           'This narration already belongs to another post. Record a new narration for this post.',
@@ -176,13 +178,14 @@ export class ContentService {
       const id = randomUUID();
       await client.query(
         `INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,domain_id,place_id,
-          caption,private_context,narration_asset_id,narration_visibility,rights_confirmed_by,allow_public_narration_reuse,status)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'processing')`,
+          caption,private_context,narration_asset_id,narration_visibility,rights_confirmed_by,allow_public_narration_reuse,status,hashtags,requested_published_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'processing',$14,$15)`,
         [id, account.accountId, input.clientRequestId, requestFingerprint, input.collectionId, input.domainId,
-          input.placeId, input.caption, input.privateContext, input.narrationId, input.narrationVisibility, account.identityId, false],
+          input.placeId, input.caption, input.privateContext, input.narrationId, input.narrationVisibility, account.identityId, false,
+          input.hashtags, input.publishedAt],
       );
       for (const [position, assetId] of input.mediaIds.entries()) {
-        await client.query('INSERT INTO post_media(post_id,asset_id,position) VALUES($1,$2,$3)', [id, assetId, position]);
+        await client.query('INSERT INTO post_media(post_id,asset_id,position,description) VALUES($1,$2,$3,$4)', [id, assetId, position, input.mediaDescriptions[assetId] ?? '']);
       }
       await client.query("INSERT INTO jobs(id,kind,payload) VALUES($1,'publish-post',$2::jsonb)", [randomUUID(), JSON.stringify({ postId: id })]);
       return { post: await this.readPost(client, id, account.accountId) };
@@ -276,6 +279,48 @@ export class ContentService {
     });
   }
 
+  /**
+   * Account managers, switched into a managed account, can change everything the
+   * creator wrote on its posts at any time (M-020). Their change locks the post
+   * against other staff. Ordinary members cannot use this.
+   */
+  async editManagedPost(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = uuidInput(idValue, 'Post');
+    const body = objectInput(value);
+    if (typeof body.version !== 'number' || !Number.isSafeInteger(body.version)) throw new ContentValidationError('Reload the post before editing it.');
+    if (!(await this.isManaged(this.db, account.accountId))) throw new ForbiddenException('Only Matlao-managed accounts can edit a published post this way.');
+    const caption = body.caption === undefined ? undefined : textInput(body.caption, 'Caption', 3000, false);
+    const hashtags = body.hashtags === undefined ? undefined : hashtagsInput(body.hashtags);
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ version: number; status: string }>('SELECT version,status FROM posts WHERE id=$1 AND account_id=$2 FOR UPDATE', [id, account.accountId]);
+      const row = found.rows[0];
+      if (!row || row.status === 'deleted') throw new NotFoundException('Post not found.');
+      if (row.version !== body.version) throw new ConflictException('This post changed in another tab. Reload it before editing.');
+      const parsed = body.publishedAt === undefined ? undefined : parsePostInput({ clientRequestId: 'edit', collectionId: randomUUID(), placeId: randomUUID(), mediaIds: [randomUUID()], rightsConfirmed: true, publishedAt: body.publishedAt }, { managed: true }).publishedAt;
+      if (body.mediaDescriptions !== undefined) {
+        const media = await client.query<{ asset_id: string }>('SELECT asset_id FROM post_media WHERE post_id=$1', [id]);
+        const ids = media.rows.map(item => item.asset_id);
+        const descriptions = objectInput(body.mediaDescriptions);
+        for (const [assetId, text] of Object.entries(descriptions)) {
+          if (!ids.includes(assetId)) throw new ContentValidationError('Describe only the photos and videos in this post.');
+          await client.query('UPDATE post_media SET description=$3 WHERE post_id=$1 AND asset_id=$2', [id, assetId, textInput(text, 'Media description', 1000, false)]);
+        }
+      }
+      await client.query(`UPDATE posts SET caption=coalesce($2,caption),hashtags=coalesce($3,hashtags),
+        requested_published_at=CASE WHEN $4::boolean THEN $5::timestamptz ELSE requested_published_at END,
+        published_at=CASE WHEN $4::boolean AND status='published' THEN coalesce($5::timestamptz,published_at) ELSE published_at END,
+        creator_locked_at=coalesce(creator_locked_at,now()),version=version+1,updated_at=now() WHERE id=$1`,
+      [id, caption ?? null, hashtags ?? null, parsed !== undefined, parsed ?? null]);
+      return { post: await this.readPost(client, id, account.accountId) };
+    });
+  }
+
+  /** Staff-managed accounts (M-020): curated, no selling or enquiries, narration optional. */
+  async isManaged(client: Pick<SqlClient, 'query'>, accountId: string): Promise<boolean> {
+    const row = await client.query<{ managed: boolean }>('SELECT managed FROM accounts WHERE id=$1', [accountId]);
+    return row.rows[0]?.managed === true;
+  }
+
   async getPost(id: unknown, viewerAccountId?: string) {
     return { post: await this.readPost(this.db, uuidInput(id, 'Post'), viewerAccountId) };
   }
@@ -366,7 +411,8 @@ export class ContentService {
         id: post.id, accountId: post.account_id, domainId: post.domain_id, status: post.status,
         caption: post.caption, createdAt: dateString(post.created_at),
         updatedAt: dateString(post.updated_at), publishedAt: post.published_at ? dateString(post.published_at) : null,
-        author: { id: post.account_id, displayName: post.display_name },
+        // Seeded staff-run accounts are always labelled for everyone (M-020).
+        author: { id: post.account_id, displayName: post.display_name, ...(post.author_managed ? { curated: true } : {}) },
         collection: { id: post.collection_id, name: post.collection_name },
         place: placeDto({ ...post, id: post.place_id, name: post.place_name }),
         media: rows.rows.filter((asset) => asset.post_id === post.id).map((asset) => this.assetDto(asset, post.id)),
@@ -421,6 +467,7 @@ export class ContentService {
   }
 
   async createOffering(account: ActingAccount, value: unknown) {
+    if (await this.isManaged(this.db, account.accountId)) throw new ForbiddenException('Matlao-managed accounts cannot list products or services.');
     const input = parseOfferingInput(value);
     const requestFingerprint = fingerprint(input);
     return this.db.transaction(async (client) => {
@@ -501,6 +548,7 @@ export class ContentService {
   }
 
   async createEnquiry(account: ActingAccount, value: unknown) {
+    if (await this.isManaged(this.db, account.accountId)) throw new ForbiddenException('Matlao-managed accounts cannot send enquiries.');
     const body = objectInput(value);
     const input = {
       clientRequestId: textInput(body.clientRequestId, 'Enquiry reference', 128),
@@ -709,9 +757,9 @@ export class ContentService {
   async publicProfile(idValue: unknown, viewerAccountId?: string, query: Record<string, unknown> = {}) {
     const id = uuidInput(idValue, 'Account');
     const accounts = await this.db.query<{
-      id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string;
+      id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean;
     }>(
-      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan FROM accounts WHERE id=$1', [id],
+      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed FROM accounts WHERE id=$1', [id],
     );
     const account = accounts.rows[0];
     if (!account) throw new NotFoundException('Account not found.');
@@ -796,6 +844,7 @@ export class ContentService {
         kind: account.kind,
         handle: account.handle,
         location: areas.length ? 'Posts from ' + areas.join(' · ') : 'No public posts',
+        ...(account.managed ? { curated: true } : {}),
         ...(account.portrait_asset_id ? { portraitUrl: `/api/media/${account.portrait_asset_id}/content` } : {}),
       },
       bio: biographyParts(storedBio, account.plan),

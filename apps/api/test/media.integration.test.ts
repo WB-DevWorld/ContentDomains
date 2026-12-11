@@ -531,6 +531,30 @@ test('media custody, private source authorization, retained quotas and worker fe
     assert.equal(kept.article, rewritten.article);
     assert.equal(kept.article_regeneration, 'failed');
 
+    // Curated accounts publish without narration, from captions, media descriptions and
+    // hashtags, on their original date (M-020).
+    const curatedOwner = await account();
+    await db.query('UPDATE accounts SET managed=true WHERE id=$1', [curatedOwner]);
+    const photo = await asset(curatedOwner);
+    const curatedPost = await post(curatedOwner, null as any, [photo]);
+    const original = new Date(Date.now() - 250 * 86400000);
+    await db.query("UPDATE posts SET caption='Knotless braids',hashtags=ARRAY['knotless'],requested_published_at=$2 WHERE id=$1", [curatedPost.id, original]);
+    await db.query("UPDATE post_media SET description='Side view of knotless braids' WHERE post_id=$1", [curatedPost.id]);
+    let curatedSource: any;
+    const silentWriter = { transcribe: async () => { throw new Error('no audio to transcribe'); }, write: async (source: any) => { curatedSource = source; return { article: words(320), grounded: true }; } };
+    await publishPost(database as any, await job('publish-post', { postId: curatedPost.id }), { enrichment: silentWriter, readNarration: async () => { throw new Error('no narration'); } });
+    const curatedLive: any = (await db.query('SELECT status,published_at,narration_transcript FROM posts WHERE id=$1', [curatedPost.id])).rows[0];
+    assert.equal(curatedLive.status, 'published');
+    assert.equal(new Date(curatedLive.published_at).toISOString(), original.toISOString());
+    assert.equal(curatedLive.narration_transcript, null);
+    assert.equal(curatedSource.transcript, '');
+    assert.deepEqual(curatedSource.mediaDescriptions, ['Side view of knotless braids']);
+    assert.deepEqual(curatedSource.hashtags, ['knotless']);
+    // An ordinary account without narration still fails.
+    const plainOwner = await account();
+    const unnarrated = await post(plainOwner, null as any, [await asset(plainOwner)]);
+    await assert.rejects(publishPost(database as any, await job('publish-post', { postId: unnarrated.id }), { enrichment: silentWriter, readNarration }), /minimum duration/);
+
     const previous = process.env.MATLAO_AUTO_ARTICLES;
     process.env.MATLAO_AUTO_ARTICLES = 'yes';
     try {

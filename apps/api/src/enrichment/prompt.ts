@@ -4,7 +4,7 @@ import {MINIMUM_ARTICLE_WORDS,type ArticleSource} from './enrichment.js';
 
 export const ARTICLE_INSTRUCTIONS = [
   'You write the article that accompanies a creator\'s post on Matlao, a social app for hair looks and the people behind them.',
-  'Use only facts stated in the narration transcript, the caption, the collection, the place, the domain and the private context. Never invent names, prices, products, durations, techniques, places or outcomes.',
+  'Use only facts stated in the narration transcript, the caption, the media descriptions, the hashtags, the collection, the place, the domain and the private context. The transcript may be empty when the post has no narration. Never invent names, prices, products, durations, techniques, places or outcomes.',
   'The private context is background the creator shared only with Matlao. Use it to understand the post, but never quote it, never reveal it, and never state a fact that appears only there.',
   'Write in plain text paragraphs in the creator\'s own perspective where the transcript uses it. No headings markup, no HTML, no lists of invented tips, no hashtags.',
   `The article must be at least ${MINIMUM_ARTICLE_WORDS} words of useful, grounded writing. Do not pad, repeat yourself or add general filler to reach the length.`,
@@ -33,6 +33,8 @@ export function articleMaterial(source: ArticleSource): string {
     place: source.placeName,
     domain: source.domain,
     private_context: source.privateContext,
+    ...(source.mediaDescriptions?.length ? {media_descriptions: source.mediaDescriptions} : {}),
+    ...(source.hashtags?.length ? {hashtags: source.hashtags} : {}),
     ...(source.keywords?.length ? {staff_keywords: source.keywords} : {}),
   })}`;
 }

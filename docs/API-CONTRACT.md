@@ -136,6 +136,19 @@ POST /posts body:
 Response {post} begins processing. Retrying the same request body with the same
 clientRequestId returns the existing post; a different body conflicts.
 
+Curated (Matlao-managed) accounts, M-020 and M-022: narrationId may be null,
+mediaIds may hold up to 20 images and videos, and the body may add
+"hashtags":["braids"] (up to 30), "mediaDescriptions":{"media uuid":"text"}
+and "publishedAt":"ISO time". publishedAt is accepted only from a curated
+account, must be within the last 10 calendar months and not in the future
+(a clock up to two minutes fast counts as now); the post shows that date once
+published. Ordinary accounts sending publishedAt get 400. Curated accounts
+cannot create offerings, attach them or send enquiries (403).
+PATCH /posts/:id on a curated account's post edits caption, hashtags,
+mediaDescriptions and publishedAt, and locks the article against non-manager
+staff. Post authors and public profiles from curated accounts carry
+curated:true, shown as "Curated by Matlao".
+
 A narration belongs to one post only (M-015). A recording already held by
 any post, including a deleted one, returns 400 narration_already_used, public or
 private. Only a submission whose processing failed releases its recording.
@@ -330,6 +343,18 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   ground a new one. Both return 409 once the creator has approved or edited the
   article, and for posts that are not live, hidden or back in draft. Each
   article change is kept in article_versions.
+- GET /admin/managed-accounts (account_manager role) -> {items:[{id,displayName,
+  plan,createdAt,managedBy,posts,published}]}. POST /admin/managed-accounts with
+  {displayName,plan?} creates a curated account (audited). Account managers may
+  also edit and regenerate the article and keywords of any curated post, even
+  after a manager has locked it.
+- POST /auth/switch-account with {accountId} (a curated account, account_manager
+  role) or {accountId:"own"} switches this session's active account. No password
+  is involved. Every switch is audited, and every write made while switched in
+  is logged with the staff identity, method and path. A session switched into a
+  curated account stops working once the identity loses the role. GET /auth/me
+  then returns account.managed:true, capabilities.enquiries:false and, for
+  account managers, capabilities.accountManagement:true.
 - GET /admin/moderation/reasons -> {reasons:[{code,label}]}.
 - GET /admin/moderation -> {items} flagged, hidden and returned posts and
   offerings, newest change first, at most 100.

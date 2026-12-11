@@ -95,7 +95,7 @@ export class AdminService {
       const owner = await client.query<{ account_id: string }>('SELECT account_id FROM posts WHERE id=$1', [id]);
       if (!owner.rows[0]) throw new NotFoundException('Post not found.');
       // Match the account-before-post ordering used by content writes.
-      const currentAccount = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [owner.rows[0].account_id]);
+      const currentAccount = await client.query<{ plan: string; managed: boolean }>('SELECT plan,managed FROM accounts WHERE id=$1 FOR UPDATE', [owner.rows[0].account_id]);
       const rows = await client.query<ReviewPost>('SELECT * FROM posts WHERE id=$1 FOR UPDATE', [id]);
       const post = rows.rows[0];
       if (!post || post.account_id !== owner.rows[0].account_id) throw new ConflictException('Post ownership changed. Reload the review.');
@@ -112,28 +112,33 @@ export class AdminService {
       const references = await client.query<{ asset_id: string }>('SELECT asset_id FROM post_media WHERE post_id=$1 ORDER BY position', [post.id]);
       const narration = assets.rows.find((asset) => asset.id === post.narration_asset_id);
       const visuals = assets.rows.filter((asset) => asset.id !== post.narration_asset_id);
-      if (references.rows.length < 1 || references.rows.length > 4 || visuals.length !== references.rows.length || assets.rows.some((asset) => asset.account_id !== post.account_id)) {
+      // Matlao-managed accounts may publish without narration and with up to 20 media (M-020).
+      const unnarrated = !post.narration_asset_id && currentAccount.rows[0]?.managed === true;
+      const maximumMedia = currentAccount.rows[0]?.managed === true ? 20 : 4;
+      if (references.rows.length < 1 || references.rows.length > maximumMedia || visuals.length !== references.rows.length || assets.rows.some((asset) => asset.account_id !== post.account_id)) {
         throw new ConflictException('This post must use the publisher’s own media and a separate recording.');
       }
-      if (!narration || narration.kind !== 'audio' || visuals.some((asset) => !['image','video'].includes(asset.kind))) {
+      if (unnarrated) {
+        if (visuals.some((asset) => !['image','video'].includes(asset.kind))) throw new ConflictException('This post requires valid visual media.');
+      } else if (!narration || narration.kind !== 'audio' || visuals.some((asset) => !['image','video'].includes(asset.kind))) {
         throw new ConflictException('This post requires valid visual media and a separate audio narration.');
       }
       if (assets.rows.some((asset) => asset.status !== 'ready')) throw new ConflictException('Wait until all media have passed server processing.');
       const plan = currentAccount.rows[0]?.plan ?? 'Free';
-      const duration = narration.duration_seconds === null ? Number.NaN : Number(narration.duration_seconds);
-      if (!Number.isFinite(duration) || duration < minimumNarrationSeconds(plan)) throw new ConflictException(`The narration must contain at least ${minimumNarrationSeconds(plan)} seconds of validated audio for the current plan.`);
-      if (post.narration_visibility === 'private' && !mayKeepNarrationPrivate(plan)) throw new ConflictException('The current plan cannot publish new private narration. The recording remains private.');
+      const duration = unnarrated ? Infinity : narration!.duration_seconds === null ? Number.NaN : Number(narration!.duration_seconds);
+      if (!unnarrated && (!Number.isFinite(duration) || duration < minimumNarrationSeconds(plan))) throw new ConflictException(`The narration must contain at least ${minimumNarrationSeconds(plan)} seconds of validated audio for the current plan.`);
+      if (!unnarrated && post.narration_visibility === 'private' && !mayKeepNarrationPrivate(plan)) throw new ConflictException('The current plan cannot publish new private narration. The recording remains private.');
       // Narrations are single-use (M-015). Older data may still share one recording
       // between posts; never publish a second post that would expose it again.
-      const priorUse = await client.query<{ id: string }>(
+      const priorUse = unnarrated ? { rows: [] as { id: string }[] } : await client.query<{ id: string }>(
         "SELECT id FROM posts WHERE narration_asset_id=$1 AND id<>$2 AND status<>'failed' LIMIT 1", [post.narration_asset_id, post.id],
       );
       if (priorUse.rows[0]) throw new ConflictException('This narration already belongs to another post. The publisher must record a new narration for this post.');
       const version = post.version + 1;
       const published = await client.query<{ published_at: Date }>(
         `UPDATE posts SET narration_transcript=$2,article=$3,status='published',article_origin='human_reviewed',
-         processing_message=NULL,version=$4,reviewed_by=$5,reviewed_at=now(),published_at=now(),updated_at=now()
-         WHERE id=$1 RETURNING published_at`, [post.id, input.transcript, input.article, version, account.identityId],
+         processing_message=NULL,version=$4,reviewed_by=$5,reviewed_at=now(),published_at=coalesce(requested_published_at,now()),updated_at=now()
+         WHERE id=$1 RETURNING published_at`, [post.id, unnarrated ? null : input.transcript, input.article, version, account.identityId],
       );
       await client.query(
         `INSERT INTO post_reviews(id,post_id,post_version,reviewer_identity_id,transcript,article,article_word_count,facts_checked,rights_reviewed,transcript_checked)
@@ -232,7 +237,7 @@ export class AdminService {
   async staffArticle(account: ActingAccount, idValue: unknown) {
     const id = reviewId(idValue, 'Post');
     return this.db.transaction(async (client) => {
-      await this.requireStaff(client, account);
+      await this.requireArticleEditor(client, account, id);
       return this.staffArticleView(client, id);
     });
   }
@@ -249,10 +254,11 @@ export class AdminService {
     if (keywords === null) throw new BadRequestException('Send keywords as a list of short phrases.');
     if (article === undefined && keywords === undefined) throw new BadRequestException('Change the article or the keywords.');
     return this.db.transaction(async (client) => {
-      await this.requireStaff(client, account);
-      const post = await this.lockEditablePost(client, id, version);
-      await client.query(`UPDATE posts SET article=coalesce($2,article),article_keywords=coalesce($3,article_keywords),version=version+1,updated_at=now() WHERE id=$1`,
-        [id, article ?? null, keywords ?? null]);
+      await this.requireArticleEditor(client, account, id);
+      const post = await this.lockEditablePost(client, id, version, account);
+      await client.query(`UPDATE posts SET article=coalesce($2,article),article_keywords=coalesce($3,article_keywords),version=version+1,updated_at=now(),
+        creator_locked_at=CASE WHEN $4 THEN coalesce(creator_locked_at,now()) ELSE creator_locked_at END WHERE id=$1`,
+        [id, article ?? null, keywords ?? null, post.manager]);
       if (article !== undefined) await client.query("INSERT INTO article_versions(post_id,article,keywords,source,actor_identity_id) SELECT id,article,article_keywords,'staff',$2 FROM posts WHERE id=$1", [id, account.identityId]);
       await this.audit(client, account.identityId, post.account_id, 'staff.article_edited', id, { article: article !== undefined, keywords: keywords ?? undefined, version: version + 1 });
       return this.staffArticleView(client, id);
@@ -267,8 +273,8 @@ export class AdminService {
     const keywords = body.keywords === undefined ? undefined : cleanKeywords(body.keywords);
     if (keywords === null) throw new BadRequestException('Send keywords as a list of short phrases.');
     return this.db.transaction(async (client) => {
-      await this.requireStaff(client, account);
-      const post = await this.lockEditablePost(client, id, version);
+      await this.requireArticleEditor(client, account, id);
+      const post = await this.lockEditablePost(client, id, version, account);
       if (post.article_regeneration === 'pending') throw new ConflictException('A new article is already being written.');
       if (keywords !== undefined) await client.query('UPDATE posts SET article_keywords=$2 WHERE id=$1', [id, keywords]);
       await client.query("UPDATE posts SET article_regeneration='pending',article_regeneration_message=NULL,version=version+1,updated_at=now() WHERE id=$1", [id]);
@@ -278,15 +284,22 @@ export class AdminService {
     });
   }
 
-  private async lockEditablePost(client: SqlClient, id: string, version: number) {
-    const found = await client.query<{ account_id: string; version: number; status: string; creator_locked_at: Date | null; article_regeneration: string | null }>(
-      'SELECT account_id,version,status,creator_locked_at,article_regeneration FROM posts WHERE id=$1 FOR UPDATE', [id]);
+  /**
+   * Ordinary posts: staff edit the article and keywords until the creator approves or
+   * edits. Managed-account posts: account managers may always edit, and their edit or
+   * approval locks the post against other staff (M-020).
+   */
+  private async lockEditablePost(client: SqlClient, id: string, version: number, account?: ActingAccount) {
+    const found = await client.query<{ account_id: string; version: number; status: string; creator_locked_at: Date | null; article_regeneration: string | null; managed: boolean }>(
+      'SELECT p.account_id,p.version,p.status,p.creator_locked_at,p.article_regeneration,a.managed FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=$1 FOR UPDATE OF p', [id]);
     const post = found.rows[0];
     if (!post || post.status === 'deleted') throw new NotFoundException('Post not found.');
-    if (post.creator_locked_at) throw new ConflictException('The creator approved or edited this article. Staff can now only moderate the post.');
+    const manager = post.managed && account
+      ? (await client.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='account_manager'", [account.identityId])).rows.length > 0 : false;
+    if (post.creator_locked_at && !manager) throw new ConflictException(post.managed ? 'A Matlao account manager approved or edited this post. Other staff can now only moderate it.' : 'The creator approved or edited this article. Staff can now only moderate the post.');
     if (!['published', 'hidden', 'returned'].includes(post.status)) throw new ConflictException('Use the review queue for posts that are not live yet.');
     if (post.version !== version) throw new ConflictException('This post changed. Reload before editing its article.');
-    return post;
+    return { ...post, manager };
   }
 
   private async staffArticleView(client: SqlClient, id: string) {
@@ -303,6 +316,47 @@ export class AdminService {
         regeneration: post.article_regeneration ? { state: post.article_regeneration, message: post.article_regeneration_message } : null },
       versions: versions.rows.map(row => ({ id: row.id, article: row.article, keywords: row.keywords, source: row.source, staff: row.staff, createdAt: new Date(row.created_at).toISOString() })),
     };
+  }
+
+  /** Matlao-managed accounts (M-020 stage 3, M-022). Account managers only. */
+  async managedAccounts(account: ActingAccount) {
+    return this.db.transaction(async (client) => {
+      await this.requireAccountManager(client, account);
+      const rows = await client.query<{ id: string; display_name: string; plan: string; created_at: Date | string; manager: string | null; posts: string; published: string }>(
+        `SELECT a.id,a.display_name,a.plan,a.created_at,i.display_name AS manager,
+           (SELECT count(*) FROM posts p WHERE p.account_id=a.id AND p.status<>'deleted')::text AS posts,
+           (SELECT count(*) FROM posts p WHERE p.account_id=a.id AND p.status='published')::text AS published
+         FROM accounts a LEFT JOIN identities i ON i.id=a.managed_by WHERE a.managed ORDER BY a.created_at DESC,a.id LIMIT 1000`);
+      return { items: rows.rows.map(row => ({ id: row.id, displayName: row.display_name, plan: row.plan, createdAt: new Date(row.created_at).toISOString(),
+        managedBy: row.manager ?? 'Staff member', posts: Number(row.posts), published: Number(row.published) })) };
+    });
+  }
+
+  async createManagedAccount(account: ActingAccount, value: unknown) {
+    const body = record(value);
+    const displayName = reviewText(body.displayName, 'Display name', 160);
+    const plan = body.plan === undefined ? 'Free' : body.plan;
+    if (!['Free', 'Basic', 'Plus', 'Pro', 'Max', 'Ultra'].includes(plan as string)) throw new BadRequestException('Choose a plan.');
+    return this.db.transaction(async (client) => {
+      await this.requireAccountManager(client, account);
+      const id = randomUUID();
+      await client.query("INSERT INTO accounts(id,kind,display_name,plan,managed,managed_by) VALUES($1,'personal',$2,$3,true,$4)", [id, displayName, plan, account.identityId]);
+      await this.audit(client, account.identityId, id, 'managed.account_created', id, { displayName, plan });
+      return { account: { id, displayName, plan, managed: true } };
+    });
+  }
+
+  /** Review staff, or an account manager working on a managed account's post (M-020). */
+  private async requireArticleEditor(client: SqlClient, account: ActingAccount, postId: string) {
+    const allowed = await client.query(
+      `SELECT 1 FROM staff_roles r WHERE r.identity_id=$1 AND (r.role IN ('admin','moderator') OR (r.role='account_manager'
+         AND EXISTS(SELECT 1 FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=$2 AND a.managed)))`, [account.identityId, postId]);
+    if (!allowed.rows.length) throw new ForbiddenException('An operator-assigned Matlao review role is required.');
+  }
+
+  private async requireAccountManager(client: SqlClient, account: ActingAccount) {
+    const role = await client.query("SELECT role FROM staff_roles WHERE identity_id=$1 AND role='account_manager'", [account.identityId]);
+    if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao account manager role is required.');
   }
 
   /** Flagged, hidden and returned content, newest change first. */

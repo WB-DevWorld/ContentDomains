@@ -123,3 +123,14 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 ## M-021 · 11 December 2026 · Staff AI panel built (M-020 stage 2)
 
 **Agent implementation of the owner's M-020 specification, on `feat/staff-article-panel`.** Staff (admin or moderator) can see and edit a post's search keywords and article and queue a regeneration. Regeneration rewrites from the stored transcript, post details and keywords and never re-transcribes. Every article change is kept in `article_versions`. Keywords never reach member or public projections. The creator's "Approve article" or own edit locks the article and keywords against staff, who can then only moderate. Pending the owner's answer on keyword research, the writer itself returns 5 to 15 keywords drawn only from the post material. Image and video descriptions and hashtags are not stored inputs yet; they come with managed accounts (stage 3). [Migration 0016](../../apps/api/migrations/0016_article_keywords.sql) · [staff panel](../../apps/web/src/features/connected/StaffArticle.tsx).
+
+## M-022 · 11 December 2026 · Curated accounts: switch-in, rankings, keyword sources and backdate window
+
+**Owner answers, 11 December 2026 (thread messages at 19:49 and 19:54 Accra).** They answer the open questions in M-020 and change one detail of its card answer.
+
+- **Sign-in as managed accounts:** "Staff with the right role for such accounts switch into the account from the portal, with every action logged, and no passwords to store." Built on `feat/managed-accounts` as the `account_manager` staff role, the `/curated-accounts/` portal and `POST /auth/switch-account`.
+- **Rankings:** top 100 hairstyle rankings for 2020 to 2026 come from search trends, surveys and similar sources. From 2027 there are two rankings: one from Matlao's own activity and one from search trends and surveys. Not built; no ranking may be invented.
+- **Keyword research:** start with keywords from the AI writer, from search trends and from DataForSEO, aimed at local SEO. The project files already ask that each keyword keep its source, geography, language, date and real metrics, and that search volumes are never manufactured. Only the AI writer's keywords exist so far (M-021).
+- **Backdate window (supersedes "6 to 10 months" in M-020's card answer):** seeded posts get natural, random original dates between 10 months ago (oldest) and 2 weeks ago (newest), counted from when each is posted. A staff member posting manually as a curated account may pick any date and time within the last 10 months, including now. The server enforces the 10-month limit and refuses future dates; the seeding window lives in `naturalBackdate()` for stage 4.
+- **Agent choices, open to change:** curated sessions cannot open the portal or switch onward, the curated label is shown next to the name on posts, feed cards, Explore tiles and profiles, and a banner shows on every page while a staff member is switched in.
+

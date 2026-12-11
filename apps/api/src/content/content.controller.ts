@@ -131,6 +131,11 @@ export class ContentController {
     return this.content.editArticle(await this.auth.assertMutation(request), id, body);
   }
 
+  @Patch('posts/:id')
+  async editManagedPost(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.content.editManagedPost(await this.auth.assertMutation(request), id, body);
+  }
+
   @Post('posts/:id/article/approve')
   async approveArticle(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
     return this.content.approveArticle(await this.auth.assertMutation(request), id, body);

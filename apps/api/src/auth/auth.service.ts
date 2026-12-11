@@ -18,6 +18,8 @@ export interface AuthRequest {
   headers: Record<string, string | string[] | undefined>;
   method?: string;
   socket?: { remoteAddress?: string };
+  originalUrl?: string;
+  url?: string;
 }
 export interface AccountContext {
   identityId: string;
@@ -43,12 +45,14 @@ interface FlowRow {
 const time = (value: Date | string): number => new Date(value).getTime();
 const effectiveExpiry = (row: SessionRow): number => Math.min(time(row.expires_at), time(row.receipt_expires_at),
   row.absolute_expires_at === null ? Infinity : time(row.absolute_expires_at));
-const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.display_name AS account_display_name, ' +
+// A Matlao-managed account stays reachable only while the identity still holds the
+// account_manager role, so revoking the role ends access at the next request (M-022).
+const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS account_display_name, ' +
   'i.display_name AS user_display_name, i.accesslobby_person_id AS person_id, i.issuer AS identity_issuer, ' +
   'i.subject AS identity_subject, m.role FROM auth_sessions s ' +
   'JOIN identities i ON i.id=s.identity_id JOIN accounts a ON a.id=s.active_account_id ' +
   'JOIN account_memberships m ON m.identity_id=s.identity_id AND m.account_id=s.active_account_id ' +
-  'WHERE s.token_hash=$1';
+  'WHERE s.token_hash=$1 AND (NOT a.managed OR EXISTS(SELECT 1 FROM staff_roles r WHERE r.identity_id=s.identity_id AND r.role=\'account_manager\'))';
 
 @Injectable()
 export class AuthService {
@@ -383,21 +387,53 @@ export class AuthService {
   async requireFreshAccount(req: AuthRequest): Promise<AccountContext> {
     return this.context((await this.authenticate(req, false, true)).session);
   }
+  /**
+   * Switches this session into a Matlao-managed account, or back to the person's own
+   * account (M-022). Only identities holding the account_manager role can enter a
+   * managed account; no password exists for it. Each switch is audited.
+   */
+  async switchAccount(req: AuthRequest, value: unknown) {
+    const { session } = await this.authenticate(req, true);
+    const body = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    const own = await this.db.query<{ account_id: string }>('SELECT account_id FROM identities WHERE id=$1', [session.identity_id]);
+    const home = own.rows[0]?.account_id;
+    const target = body.accountId === 'own' ? home : typeof body.accountId === 'string' ? body.accountId : '';
+    if (!target || !/^[0-9a-f-]{36}$/i.test(target)) throw new BadRequestException('Choose an account.');
+    return this.db.transaction(async (client) => {
+      if (target !== home) {
+        const allowed = await client.query(
+          `SELECT 1 FROM accounts a WHERE a.id=$1 AND a.managed AND EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$2 AND role='account_manager')`, [target, session.identity_id]);
+        if (!allowed.rows.length) throw new ForbiddenException('Only Matlao account managers can switch into a managed account.');
+        await client.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner') ON CONFLICT(identity_id,account_id) DO NOTHING", [session.identity_id, target]);
+      }
+      await client.query('UPDATE auth_sessions SET active_account_id=$2 WHERE id=$1', [session.id, target]);
+      await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), session.identity_id, target, target === home ? 'managed.switch_back' : 'managed.switch_in', target, JSON.stringify({ from: session.active_account_id })]);
+      return { accountId: target, managed: target !== home };
+    });
+  }
+
   async assertMutation(req: AuthRequest): Promise<AccountContext> {
     const { session } = await this.authenticate(req, true);
     if (!['owner', 'editor'].includes(session.role)) throw new ForbiddenException('This account membership cannot publish changes');
+    // Every change made while switched into a managed account is logged with the staff identity.
+    if ((session as SessionRow & { managed?: boolean }).managed) {
+      await this.db.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), session.identity_id, session.active_account_id, 'managed.request', null, JSON.stringify({ method: req.method, path: String(req.originalUrl ?? req.url ?? '').split('?')[0] })]);
+    }
     return this.context(session);
   }
 
   async me(req: AuthRequest) {
     const { session, token, config } = await this.authenticate(req, false);
-    const editorial = await this.db.query<{ allowed: boolean; admin: boolean }>(
-      "SELECT EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role IN('admin','moderator')) AS allowed,EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin') AS admin",
+    const managed = (session as SessionRow & { managed?: boolean }).managed === true;
+    const editorial = await this.db.query<{ allowed: boolean; admin: boolean; manager: boolean }>(
+      "SELECT EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role IN('admin','moderator')) AS allowed,EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin') AS admin,EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='account_manager') AS manager",
       [session.identity_id],
     );
     return {
       expiresAt: new Date(effectiveExpiry(session)).toISOString(),
-      account: { id: session.active_account_id, displayName: session.account_display_name, kind: session.kind, plan: session.plan },
+      account: { id: session.active_account_id, displayName: session.account_display_name, kind: session.kind, plan: session.plan, ...(managed ? { managed: true } : {}) },
       user: { id: session.identity_id, displayName: session.user_display_name },
       csrfToken: csrfToken(token, config.encryptionKey),
       capabilities: {
@@ -405,7 +441,8 @@ export class AuthService {
         media: ['B2_ENDPOINT', 'B2_REGION', 'B2_BUCKET', 'B2_ACCESS_KEY_ID', 'B2_SECRET_ACCESS_KEY'].every(key => Boolean(process.env[key])),
         editorialReview: editorial.rows[0]?.allowed === true,
         platformSettings: editorial.rows[0]?.admin === true,
-        enquiries: true, commerce: false, promotions: false, organizationManagement: false,
+        accountManagement: editorial.rows[0]?.manager === true,
+        enquiries: !managed, commerce: false, promotions: false, organizationManagement: false,
       },
     };
   }

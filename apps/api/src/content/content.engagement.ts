@@ -274,6 +274,7 @@ export class ContentEngagementService {
   }
 
   async attachOffering(account: ActingAccount, idValue: unknown, value: unknown) {
+    if (await this.content.isManaged(this.db, account.accountId)) throw new ForbiddenException('Matlao-managed accounts cannot attach products or services.');
     const postId = uuidInput(idValue, 'Post');
     const body = objectInput(value);
     const offeringId = uuidInput(body.offeringId, 'Offering');

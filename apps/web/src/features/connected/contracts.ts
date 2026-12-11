@@ -1,5 +1,5 @@
 export type Plan = "Free" | "Basic" | "Plus" | "Pro" | "Max" | "Ultra";
-export type Account = { id: string; displayName: string; kind: string; plan: Plan };
+export type Account = { id: string; displayName: string; kind: string; plan: Plan; /** A Matlao-curated account a staff member has switched into (M-020). */ managed?: boolean };
 export type Session = {
   account: Account;
   user: { id: string; displayName: string };
@@ -16,6 +16,8 @@ export type Session = {
     editorialReview?: boolean;
     /** Admin only: choose the article writer and see its cost (M-019). */
     platformSettings?: boolean;
+    /** Account managers: create curated accounts and switch into them (M-020). */
+    accountManagement?: boolean;
   };
 };
 export type Collection = { id: string; name: string };
@@ -48,8 +50,9 @@ export type Post = {
   processingMessage?: string;
   createdAt: string;
   publishedAt?: string;
-  author: { id: string; displayName: string };
+  author: { id: string; displayName: string; /** Shown as "Curated by Matlao". */ curated?: boolean };
   collection?: Collection;
+  hashtags?: string[];
   place?: Place;
   media: MediaItem[];
   narration?: MediaItem;
@@ -84,7 +87,7 @@ export type FeedPage = Page<Post> & {
 export type ProfileBioPart = { text: string; href?: string };
 export type ProfileCover = { url: string; width?: number; height?: number };
 export type PublicProfile = {
-  account: { id: string; displayName: string; kind: string; handle: string | null; location: string; portraitUrl?: string };
+  account: { id: string; displayName: string; kind: string; handle: string | null; location: string; portraitUrl?: string; curated?: boolean };
   bio: ProfileBioPart[];
   followerCount: number;
   followingCount: number;

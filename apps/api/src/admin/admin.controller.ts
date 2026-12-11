@@ -37,6 +37,12 @@ export class AdminController {
   @Post('admin/posts/:id/article/regenerate')
   async staffRegenerateArticle(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.staffRegenerateArticle(await this.auth.assertMutation(request), id, body); }
 
+  @Get('admin/managed-accounts')
+  async managedAccounts(@Req() request: Request) { return this.admin.managedAccounts(await this.auth.requireFreshAccount(request)); }
+
+  @Post('admin/managed-accounts')
+  async createManagedAccount(@Req() request: Request, @Body() body: unknown) { return this.admin.createManagedAccount(await this.auth.assertMutation(request), body); }
+
   @Get('admin/moderation')
   async moderationQueue(@Req() request: Request) { return this.admin.moderationQueue(await this.auth.requireFreshAccount(request)); }
 

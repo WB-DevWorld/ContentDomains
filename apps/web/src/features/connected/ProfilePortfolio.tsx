@@ -12,6 +12,7 @@ import { socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
 import "./v10-social.css";
 import "./v10-profile.css";
+import { CuratedBadge } from "./Curated";
 
 function useSocialRefresh(reload: () => void) {
   const { session } = useSession();
@@ -205,7 +206,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
       <div>
         <div className="ct-portfolio-top">
           <div>
-            <h1>{profile.account.displayName}</h1>
+            <h1>{profile.account.displayName}</h1>{profile.account.curated && <CuratedBadge />}
             {profile.account.handle && <p className="ct-handle">@{profile.account.handle}</p>}
           </div>
           {own ? <button type="button" className="ct-button" onClick={() => setEditing((open) => !open)} aria-expanded={editing}>{editing ? "Close editor" : "Edit profile"}</button> : <FollowControl accountId={profile.account.id} name={profile.account.displayName} following={profile.followedByViewer} />}

@@ -36,7 +36,7 @@ const reviewBody = (extra: Record<string, unknown> = {}) => ({
 });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const account of [author, reader, moderator, administrator]) {
@@ -319,5 +319,59 @@ test('staff edit keywords and the article, regenerate, and lose editing once the
   await assert.rejects(admin.staffEditArticle(moderator, post.id, { version: approved.post.version, keywords: ['other'] }), /can now only moderate/);
   await assert.rejects(admin.staffRegenerateArticle(moderator, post.id, { version: approved.post.version }), /can now only moderate/);
   const hidden: any = await admin.moderate(moderator, 'post', post.id, { action: 'hide', reason: 'misleading', version: approved.post.version });
+  assert.equal(hidden.content.status, 'hidden');
+});
+
+test('account managers run curated accounts that post without narration, keep backdates and keep editing rights', async () => {
+  const manager = actor('Free', 'Review test account manager');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [manager.accountId, manager.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [manager.identityId, 'https://review.example.test', manager.identityId, manager.accountId, manager.displayName]);
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [manager.identityId]);
+  await assert.rejects(admin.createManagedAccount(moderator, { displayName: 'Not allowed' }), /account manager role/);
+  const created: any = await admin.createManagedAccount(manager, { displayName: 'Curated Osu Braids', plan: 'Pro' });
+  const curated = { identityId: manager.identityId, accountId: created.account.id, plan: 'Pro', displayName: 'Curated Osu Braids' };
+  assert.equal((await admin.managedAccounts(manager) as any).items[0].id, curated.accountId);
+  await assert.rejects(admin.managedAccounts(moderator), /account manager role/);
+
+  const photos = [randomUUID(), randomUUID()];
+  for (const id of photos) await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,derivative_key,content_type,byte_length,upload_expires_at)
+    VALUES($1,$2,'image','ready',$3,$4,$5,$6,'image/webp',500,now()+interval '1 hour')`, [id, curated.accountId, `curated-${id}`, `original/${id}`, `upload/${id}`, `review/${id}`]);
+  const collection = (await content.createCollection(curated, { name: 'Curated braids' })).collection;
+  const backdate = new Date(Date.now() - 200 * 86400000).toISOString();
+  const input = { clientRequestId: randomUUID(), collectionId: collection.id, placeId, mediaIds: photos, caption: 'Knotless braids, shoulder length.', rightsConfirmed: true,
+    hashtags: ['#knotless', 'Osu', 'knotless'], mediaDescriptions: { [photos[0]]: 'Front view of shoulder-length knotless braids.' }, publishedAt: backdate };
+  const { post } = await content.createPost(curated, input);
+  assert.equal(post.status, 'processing');
+  const stored: any = (await sql.query('SELECT narration_asset_id,hashtags,requested_published_at FROM posts WHERE id=$1', [post.id])).rows[0];
+  assert.equal(stored.narration_asset_id, null);
+  assert.deepEqual(stored.hashtags, ['knotless', 'Osu']);
+  assert.equal(new Date(stored.requested_published_at).toISOString(), backdate);
+  assert.equal((await sql.query('SELECT description FROM post_media WHERE post_id=$1 AND asset_id=$2', [post.id, photos[0]])).rows[0] && ((await sql.query('SELECT description FROM post_media WHERE post_id=$1 AND asset_id=$2', [post.id, photos[0]])).rows[0] as any).description, 'Front view of shoulder-length knotless braids.');
+  // Ordinary members still need narration and cannot backdate.
+  const ordinaryCollection = (await content.createCollection(author, { name: `Ordinary ${randomUUID()}` })).collection;
+  await assert.rejects(content.createPost(author, { clientRequestId: randomUUID(), collectionId: ordinaryCollection.id, placeId, mediaIds: [await readyAsset('image')], rightsConfirmed: true }), /Narration/);
+  await assert.rejects(content.createPost(author, { clientRequestId: randomUUID(), collectionId: ordinaryCollection.id, placeId, mediaIds: [await readyAsset('image')], narrationId: await readyAsset('audio'), rightsConfirmed: true, publishedAt: backdate }), /managed accounts/);
+  await assert.rejects(content.createOffering(curated, {}), /cannot list products/);
+  await assert.rejects(content.createEnquiry(curated, {}), /cannot send enquiries/);
+
+  await sql.query("UPDATE posts SET status='needs_review' WHERE id=$1", [post.id]);
+  const published: any = await admin.publishReviewedPost(moderator, post.id, reviewBody({ version: 1, transcript: 'No narration for this curated post.' }));
+  const live: any = (await content.getPost(post.id, reader.accountId)).post;
+  assert.equal(live.author.curated, true);
+  assert.equal(new Date(live.publishedAt).toISOString(), backdate);
+  assert.equal((await sql.query('SELECT narration_transcript FROM posts WHERE id=$1', [post.id])).rows[0] && ((await sql.query('SELECT narration_transcript FROM posts WHERE id=$1', [post.id])).rows[0] as any).narration_transcript, null);
+
+  // Other staff edit keywords until a manager edits; then only the manager can.
+  let version = published.post.version;
+  version = ((await admin.staffEditArticle(moderator, post.id, { version, keywords: ['knotless braids'] })) as any).post.version;
+  version = ((await admin.staffEditArticle(manager, post.id, { version, keywords: ['knotless braids', 'Osu'] })) as any).post.version;
+  await assert.rejects(admin.staffEditArticle(moderator, post.id, { version, keywords: ['other'] }), /account manager approved or edited/);
+  version = ((await admin.staffEditArticle(manager, post.id, { version, keywords: ['knotless braids Osu'] })) as any).post.version;
+  // Managers, switched into the account, can change the creator's words at any time.
+  const edited: any = await content.editManagedPost(curated, post.id, { version, caption: 'Knotless braids, mid-back length.', hashtags: ['knotless'] });
+  assert.equal(edited.post.caption, 'Knotless braids, mid-back length.');
+  await assert.rejects(content.editManagedPost(author, post.id, { version: edited.post.version, caption: 'x' }), /Only Matlao-managed accounts/);
+  // Moderation still applies to curated content.
+  const hidden: any = await admin.moderate(moderator, 'post', post.id, { action: 'hide', reason: 'duplicate', version: edited.post.version });
   assert.equal(hidden.content.status, 'hidden');
 });
