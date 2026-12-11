@@ -1,10 +1,11 @@
 # Cursor: continue Matlao from protected staging and the v10 reference
 
-Read [the social repair record](V10-SOCIAL-REPAIR-2026-12-10.md) before continuing.
-Protected staging runs `93915bba0789ccd864d8064662400b7ddfe06d6e`, qualified by
-[CI run 48603883773](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48603883773).
-That source includes the ranked-feed continuation and the reconciliation review.
-CI 48592417802 covers only `919bcee`.
+Read [the setup record](STAGING-SETUP-RECORD-2026-12-09.md) before continuing.
+Protected staging runs `267e79ce24dd512998ac789492a73f77e05f46e1`, qualified by
+[CI run 48766856653](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48766856653).
+That source is the first v10 repair: the media frame, route-aware sign-in and
+account drafts. The earlier social source `93915bb` passed CI 48603883773 and
+remains the application rollback. CI 48592417802 covers only `919bcee`.
 V10 defines the intended UI and UX; build missing backend support instead of
 reducing the reference to fit today's API.
 
@@ -25,9 +26,9 @@ Self-service registration and email verification remain separate. Production
 
 `91adc57` failed [CI run 48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
 during the web build. `919bcee` passed CI 48592417802 and is included in the
-later source. Staging now runs `93915bb` for the API, worker and web, with
-eight migrations and renewal off. The previous image pair remains the
-application rollback. Member social actions and a second AccessLobby person
+later source. Staging now runs `267e79c` for the API, worker and web, with
+nine migrations and renewal off. The previous image pair, `93915bb`, remains
+the application rollback. Member draft recovery and a second AccessLobby person
 are still open.
 
 ## Current scope and authority

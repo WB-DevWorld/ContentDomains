@@ -1,6 +1,73 @@
 # Matlao staging setup record — begun 9 December 2026
 
-## Latest follow-up: social release 93915bb
+## Latest follow-up: first v10 repair 267e79c
+
+Observed 11 December 2026, about 10:51–11:05 UTC, on staging `49.12.212.170`.
+Production was not contacted. The running source is
+`267e79ce24dd512998ac789492a73f77e05f46e1`. It passed
+[CI run 48766856653](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48766856653),
+including the PostgreSQL migration and grant checks. The image-publish job did
+not run because this branch is not `main`. A later documentation commit is not
+this deployed source.
+
+| Component | Digest | Image ID |
+| --- | --- | --- |
+| API and worker | `127.0.0.1:5000/matlao-api@sha256:92bd927b3311a225cb3610484596cd25b1c74f646df61eabe5f42e4a27e660cb` | `sha256:04fac113b707cf4b55a494d18ec491b7fddbf29e383468ac03ac115f69b6a428` |
+| Web | `127.0.0.1:5000/matlao-web@sha256:faa98ab7d39c2e597d52009e464f00afeb649ce95fbbdad41d1b979a9b9ebe5f` | `sha256:dade67a73007ebdc003fc45e65316214f7a77c35335ecee02d327ee8c0cdddb4` |
+
+Readiness returned that revision. `ACCESSLOBBY_SESSION_RENEWAL_ENABLED` remains
+`false`. `AUTH_MODE` remains `accesslobby`. `traefik.enable` remains false. The
+API alias on `matlao_internal` is still `matlao-api`. The web origin is
+`http://matlao-api:3001`. Volume `matlao_postgres_data` stayed mounted. The
+tunnel container `8e1f15a820f5` was not recreated; it has been up since
+`2026-12-09T18:27:48Z`. No host port was added.
+
+`0009_post_drafts.sql` applied with checksum
+`27c4b2129f8d816a2de3bf3fa423ceb981972d9f98a9e4b506804f664d7fe15f`. The first
+eight checksums are unchanged. The migrate container exited 0. Runtime
+`SELECT`, `INSERT`, `UPDATE` and `DELETE` are granted on `post_drafts`. Runtime
+insert on `schema_migrations`, update on `staff_roles` and delete on
+`audit_events` remain denied. Counts stayed 1 account, 1 post, 1 collection,
+1 place and 4 media. `post_drafts` is empty. Post
+`92be9097-34dc-4b5c-afd3-44fa697dba69` remains published.
+
+Before the env change, an isolated restore of the pre-change dump accepted
+`0009`, kept the first eight checksums, and the previous API image became ready
+on that upgraded schema with revision `93915bb`. That disposable database was
+removed.
+
+Application rollback is
+`/opt/matlao/rollback/pre-repair1-20261211T105139ZZ`. It keeps the previous env,
+compose files, web digest `fdc6216e…` and API digest `fef982ae…`. The pre-change
+dump is `/opt/matlao/backups/matlao-20261211T105139Z.dump`, sha256
+`053754a79c67504e0ab369cb5eba4c6430ad40d93357631318de6c703f699462`. Do not
+restore that dump over the live database. Keep `0009` and any draft rows if the
+application is rolled back.
+
+A guest browser session, already through the existing Access gate, stayed a
+guest. Saved with `?q=braids#kept` put that query and fragment on both Sign in
+and Create an account links. Activity, Studio, Library and Profile client
+navigation updated both link pairs. Back returned to Library and Forward
+returned to Profile with the links following the route. Profile with no `next`
+returns to `/me/`. A supplied next of `/activity/?tab=reports#done` is kept on
+the welcome links. A next of `/api/auth/login` is replaced with `/` on the
+welcome links. The shell links return to the current profile URL.
+
+The existing Hair card was measured in the live browser, not a fixture. At
+1440×900 the photo frame was 610×470 and the decoded image was 1122×1402. At
+834×1112 the frame was 616×555. At 390×844 the frame was 372×412. The creator
+header is above the photo, the voice note sits on the photo, and the actions
+and caption follow it. The photo button uses a zoom cursor and a visible focus
+outline. Data Saver remains disabled and says smaller photos are not available.
+No screen is v10-complete.
+
+Member draft save, reload, recovery and discard were not run. This browser had
+no member session, and a draft write requires a real AccessLobby receipt. The
+server conflict behaviour was proven on a disposable database before release,
+not against the live account. That member journey stays unaccepted. A second
+AccessLobby person was not used.
+
+## Prior follow-up: social release 93915bb
 
 Observed 10 December 2026, about 17:31–17:40 UTC, on staging `49.12.212.170`.
 Production was not contacted. The running source is

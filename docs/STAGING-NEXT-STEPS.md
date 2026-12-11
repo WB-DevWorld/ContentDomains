@@ -1,16 +1,18 @@
 # Matlao staging: continue from protected ingress
 
-Updated after the 10 December 2026 social release. The setup record is the
-current operator evidence: API, worker and web source `93915bb`, eight
+Updated after the 11 December 2026 repair release. The setup record is the
+current operator evidence: API, worker and web source `267e79c`, nine
 migrations, one published Hair post for Osu, and renewal off. The previous
-editorial image pair is the application rollback. The 23:50 zero-account count
-remains historical. Production is unchanged. Earlier observations are not
-instructions to recreate resources or repeat publication.
+social image pair, `93915bb`, is the application rollback. The 23:50
+zero-account count remains historical. Production is unchanged. Earlier
+observations are not instructions to recreate resources or repeat publication.
 
 `93915bb` passed CI run
-[48603883773](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48603883773).
+[48603883773](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48603883773)
+and is the rollback pair, not the running release. The running repair passed
+[CI run 48766856653](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48766856653).
 CI 48592417802 covers only `919bcee`. Guest feed and post checks passed on the
-existing Hair post. Member social actions and a second AccessLobby person
+existing Hair post. Member draft recovery and a second AccessLobby person
 remain open.
 
 The earlier frontend exclusion applied only to that prompt. Bounded v10 connected
@@ -25,17 +27,17 @@ protected file locations, evidence limits and rollback references. Read
 [CURSOR-HANDOFF.md](CURSOR-HANDOFF.md) for the execution instruction.
 
 The running web, API and worker are source
-`93915bba0789ccd864d8064662400b7ddfe06d6e`, checked by
-[CI run 48603883773](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48603883773).
-The previous pair is web `bb777a8` and API/worker `6e29986`. Earlier image pairs
-are historical.
+`267e79ce24dd512998ac789492a73f77e05f46e1`, checked by
+[CI run 48766856653](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48766856653).
+The previous pair is web `fdc6216e…` and API/worker `fef982ae…`, source
+`93915bb`. Earlier image pairs are historical.
 
 The following host/provider observations are **operator-reported**, not live checks
 performed by this documentation update:
 
 | Area | Latest result | Still unaccepted |
 | --- | --- | --- |
-| Running stack | Staging 49.12.212.170; API, worker and web 93915bb; eight migrations; renewal false; private matlao-api routing | Member social acceptance and production qualification |
+| Running stack | Staging 49.12.212.170; API, worker and web 267e79c; nine migrations; renewal false; private matlao-api routing | Member draft recovery and production qualification |
 | Protected HTTPS | cloudflared 2026.12.0 tunnel; approved tester reached signed-in feed; unauthorized public requests redirected to Access | Direct connector negative-token evidence and Access-expiry recovery |
 | Public origin bypass | Direct Host/SNI requests returned 404 after disabling the Matlao Traefik route | Do not confuse 404 with a JWT-verifier test |
 | AccessLobby | One personal Free owner account; repeat login/local logout/re-entry and API restart passed; same-account Studio and editorial expiry recovery observed | Different-user recovery, provider revocation/all-app logout and self-service signup |

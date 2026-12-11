@@ -123,7 +123,9 @@ backend and frontend behavior together, with explicit evidence for each screen.
 
 ## Release boundary and next operator task
 
-Protected staging is now running source
+This section records the 10 December social release. The setup record now has
+the later repair release. At the time of this section, protected staging was
+running source
 `93915bba0789ccd864d8064662400b7ddfe06d6e`. API and worker use
 `127.0.0.1:5000/matlao-api@sha256:fef982aeb332cb42c7581a6db2108e4a9f759f0c6b469176acbfbe905a988d41`.
 Web uses

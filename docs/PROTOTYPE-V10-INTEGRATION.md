@@ -19,21 +19,23 @@ integration can now proceed. Reference adoption itself does not implement the
 interface, replace apps/web, refresh preview mode or deploy a release. Identifying
 a prototype as latest also does not approve every illustrated commercial rule.
 
-The current protected staging release is source `93915bb` for API, worker and
-web, qualified by CI 48603883773, with eight applied migrations and online
-renewal off. The protected tunnel, verified member, real uploads,
-approved Osu locality, first human-reviewed Hair publication and encrypted isolated
-role/object/key recovery are accepted as recorded. Independent-person privacy,
-enquiry/report and self-service signup checks remain open. Follow the
+The current protected staging release is source `267e79c` for API, worker and
+web, qualified by CI 48766856653, with nine applied migrations and online
+renewal off. `93915bb` remains the application rollback. The protected tunnel,
+verified member, real uploads, approved Osu locality, first human-reviewed Hair
+publication and encrypted isolated role/object/key recovery are accepted as
+recorded. Member draft recovery, independent-person privacy, enquiry/report and
+self-service signup checks remain open. Follow the
 [setup record](STAGING-SETUP-RECORD-2026-12-09.md) for exact digests. The guest
-checks below were repeated; the earlier member publication evidence was not.
+checks below were repeated on the repair; the earlier member publication
+evidence was not.
 
 `91adc57` failed CI run
 [48584802174](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48584802174)
 during the web build. `93915bb` passed
 [48603883773](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48603883773)
-and is the running staging release. Guest feed and post checks passed. Member
-social actions and a second person remain open. Do not restart
+and is the rollback pair. The running repair is `267e79c`. Guest feed and post
+checks passed. Member draft recovery and a second person remain open. Do not restart
 completed provisioning or treat reference adoption as deployment or complete v10
 acceptance.
 
@@ -203,9 +205,9 @@ Existing connected discussions, reports, offerings and participant enquiries sho
 retain their permissions and durable records when restyled. Prices, durations,
 availability, paid placements and sample checkout must not fill missing backend
 fields. Following, likes, private saves and discovery now have source contracts.
-The social contracts are deployed in `93915bb`. Guest rendering passed on the
-existing Hair post. Signed-in likes, saves, comments and follows have not been
-accepted. Organization
+The social contracts are deployed, and the later repair `267e79c` is the running
+release. Guest rendering passed on the existing Hair post. Signed-in likes,
+saves, comments and follows have not been accepted. Organization
 publishing, official shop, subscriptions and automated enrichment remain separate work.
 
 ## Bounded implementation sequence
@@ -217,8 +219,8 @@ publishing, official shop, subscriptions and automated enrichment remain separat
 | 3, deployed | Social feed/detail composition and truthful failed-media copy | Existing published Hair post observed; independent-viewer privacy remains open |
 | 4, deployed | Studio submission and human editorial review | One Hair post published with transcript, 381-word article and notification; same-account expiry recovery observed |
 | Acceptance next | Independent-person visibility, privacy, enquiry/report and signup | Use the existing publication and specifically approved additional identities |
-| 5, deployed, member acceptance open | Public profiles/collections, feed modes, follows, likes and private saves | `93915bb` is live. Guest For you, Following, Surprise me and the Hair post page passed. Member likes, saves, comments and follows were not run. Portrait, handle, style taxonomy, waveform and full profile/detail layout remain unfinished |
-| 6, partially deployed | Explore, Saved, Community and the v10 masthead | Saved asks a guest to sign in. Featured members, the twelve-post shop rail and sample checkout stay off. Visual parity and second-person acceptance remain open |
+| 5, deployed, member acceptance open | Public profiles/collections, feed modes, follows, likes and private saves | Included in the running repair. Guest For you, Following, Surprise me and the Hair post page passed. Member likes, saves, comments and follows were not run. Portrait, handle, style taxonomy, waveform and full profile/detail layout remain unfinished |
+| 6, next | Explore, then the remaining Saved, Community and masthead gaps | The repair deployed the media frame and guest sign-in. Default Explore still has no published discovery response. Featured members, the twelve-post shop rail and sample checkout stay off |
 | 7 | Additional organization/commercial capabilities | Server entitlement, consent, money and operational acceptance for each enabled behavior |
 
 The Studio footer says “Your post becomes public after our team reviews and
