@@ -4,7 +4,7 @@ import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed-rank.js';
 import {
-  ContentValidationError, countryCodeInput, encodeCursor, encodeRankCursor, fingerprint, objectInput,
+  ContentValidationError, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, objectInput, parseDraftInput, parseDraftRevision,
   parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput,
   parseOptionalTag, parsePostInput, parseRankCursor, textInput, uuidInput, validateOfferingAssets, validatePostAssets,
 } from './content.policy.js';
@@ -756,8 +756,8 @@ export class ContentService {
     const q = textInput(query.q, 'Search', 120, false).trim();
     const area = textInput(query.area, 'Location', 160, false).trim();
     const style = parseFeedStyle(query.style);
-    if (style && style !== 'All styles') return { posts: [], people: [], styleAvailable: false };
-    if (!q && !area) return { posts: [], people: [], styleAvailable: true };
+    const styleRequested = Boolean(style && style !== 'All styles');
+    if (!q && !area) return { posts: [], people: [], styleAvailable: !styleRequested };
     const escaped = q.replace(/[\\%_]/g, '\\$&');
     const pattern = q ? `%${escaped}%` : null;
     const posts = await this.db.query<PostRow>(
@@ -788,7 +788,7 @@ export class ContentService {
     return {
       posts: await this.projectPosts(this.db, posts.rows, undefined, viewerAccountId),
       people: people.rows.map((person) => ({ id: person.id, displayName: person.display_name })),
-      styleAvailable: true,
+      styleAvailable: !styleRequested,
     };
   }
 
@@ -910,4 +910,109 @@ export class ContentService {
       await requireDifferentServiceAreas(client, offeringId, placement.place_id);
     }
   }
+
+  async readDraft(account: ActingAccount) {
+    const row = await this.db.query<DraftRow>(draftSelectSql, [account.accountId]);
+    return { draft: row.rows[0] ? await this.presentDraft(this.db, account.accountId, row.rows[0]) : null };
+  }
+
+  async saveDraft(account: ActingAccount, value: unknown) {
+    const input = parseDraftInput(value);
+    return this.db.transaction(async (client) => {
+      const locked = await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      if (!locked.rows[0]) throw new NotFoundException('Account not found.');
+      const ids = input.narrationId ? [...input.mediaIds, input.narrationId] : input.mediaIds;
+      if (ids.length) await this.ownedAssets(client, account.accountId, ids);
+      if (input.collectionId) {
+        const collection = await client.query('SELECT id FROM collections WHERE id=$1 AND account_id=$2', [input.collectionId, account.accountId]);
+        if (!collection.rows[0]) throw new ContentValidationError('Choose a collection owned by your current account.');
+      }
+      if (input.placeId) await this.requireApprovedPlaces(client, [input.placeId]);
+      const current = await client.query<DraftRow>(draftSelectSql + ' FOR UPDATE', [account.accountId]);
+      if (!current.rows[0]) {
+        if (input.expectedGeneration !== null || input.expectedVersion !== 0) throw new DraftConflictError(null);
+        const inserted = await client.query<DraftRow>(
+          `INSERT INTO post_drafts(account_id,generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id)
+           VALUES($1,$2,1,$3,$4,$5::uuid[],$6,$7,$8,$9)
+           RETURNING generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,updated_at`,
+          [account.accountId, randomUUID(), input.caption, input.privateContext, input.mediaIds, input.narrationId, input.narrationVisibility, input.collectionId, input.placeId],
+        );
+        return { draft: await this.presentDraft(client, account.accountId, inserted.rows[0]!) };
+      }
+      const row = current.rows[0];
+      if (row.generation !== input.expectedGeneration || row.version !== input.expectedVersion) {
+        throw new DraftConflictError(await this.presentDraft(client, account.accountId, row));
+      }
+      const updated = await client.query<DraftRow>(
+        `UPDATE post_drafts SET version=version+1,caption=$2,private_context=$3,media_ids=$4::uuid[],narration_asset_id=$5,narration_visibility=$6,collection_id=$7,place_id=$8,updated_at=now()
+         WHERE account_id=$1 AND generation=$9 AND version=$10
+         RETURNING generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,updated_at`,
+        [account.accountId, input.caption, input.privateContext, input.mediaIds, input.narrationId, input.narrationVisibility, input.collectionId, input.placeId, input.expectedGeneration, input.expectedVersion],
+      );
+      if (!updated.rows[0]) throw new DraftConflictError(null);
+      return { draft: await this.presentDraft(client, account.accountId, updated.rows[0]!) };
+    });
+  }
+
+  async discardDraft(account: ActingAccount, value: unknown) {
+    const revision = parseDraftRevision(value);
+    return this.db.transaction(async (client) => {
+      const locked = await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      if (!locked.rows[0]) throw new NotFoundException('Account not found.');
+      const current = await client.query<DraftRow>(draftSelectSql + ' FOR UPDATE', [account.accountId]);
+      const row = current.rows[0];
+      if (!row || row.generation !== revision.expectedGeneration || row.version !== revision.expectedVersion) {
+        throw new DraftConflictError(row ? await this.presentDraft(client, account.accountId, row) : null);
+      }
+      const removed = await client.query(
+        'DELETE FROM post_drafts WHERE account_id=$1 AND generation=$2 AND version=$3',
+        [account.accountId, revision.expectedGeneration, revision.expectedVersion],
+      );
+      if (removed.rowCount !== 1) throw new DraftConflictError(null);
+      return { discarded: true };
+    });
+  }
+
+  private async presentDraft(client: SqlClient, accountId: string, row: DraftRow) {
+    const mediaIds = row.media_ids ?? [];
+    const known = mediaIds.length || row.narration_asset_id
+      ? await client.query<{ id: string }>('SELECT id FROM media_assets WHERE account_id=$1 AND id=ANY($2::uuid[])', [accountId, row.narration_asset_id ? [...mediaIds, row.narration_asset_id] : mediaIds])
+      : { rows: [] as { id: string }[] };
+    const owned = new Set(known.rows.map(item => item.id));
+    const collection = row.collection_id
+      ? await client.query<{ id: string }>('SELECT id FROM collections WHERE id=$1 AND account_id=$2', [row.collection_id, accountId])
+      : { rows: [] as { id: string }[] };
+    const place = row.place_id
+      ? await client.query<{ id: string; name: string; parent_name: string | null; country_code: string }>(
+        "SELECT id,name,parent_name,country_code FROM places WHERE id=$1 AND status='approved' AND is_fine=true", [row.place_id])
+      : { rows: [] as { id: string; name: string; parent_name: string | null; country_code: string }[] };
+    const located = place.rows[0];
+    return {
+      generation: row.generation,
+      version: row.version,
+      caption: row.caption,
+      privateContext: row.private_context,
+      mediaIds: mediaIds.filter(id => owned.has(id)),
+      narrationId: row.narration_asset_id && owned.has(row.narration_asset_id) ? row.narration_asset_id : null,
+      narrationVisibility: row.narration_visibility,
+      collectionId: collection.rows[0]?.id ?? null,
+      place: located ? { id: located.id, name: located.name, parentName: located.parent_name, countryCode: located.country_code } : null,
+      updatedAt: dateString(row.updated_at),
+    };
+  }
 }
+
+const draftSelectSql = 'SELECT generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,updated_at FROM post_drafts WHERE account_id=$1';
+
+type DraftRow = {
+  generation: string;
+  version: number;
+  caption: string;
+  private_context: string;
+  media_ids: string[] | null;
+  narration_asset_id: string | null;
+  narration_visibility: 'public' | 'private';
+  collection_id: string | null;
+  place_id: string | null;
+  updated_at: Date | string;
+};

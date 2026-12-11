@@ -1,20 +1,18 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import type { Page, Post, PublicCollection, PublicPerson, PublicProfile, Session } from "./contracts";
 import { api, errorText } from "./api";
-import { feedDomains } from "./domains";
 import { ConnectedPostCard } from "./Feed";
-import { collectionPath, profilePath, signInPath } from "./mode";
+import { collectionPath, profilePath, signInPath, signupPath } from "./mode";
+import { useRouteReturn } from "./route-return";
 import { FollowControl } from "./PostActions";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { sessionRequestEpoch } from "./session-recovery";
 import { socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
-
-const shortlistKey = "matlao:domain-shortlist";
 
 function useSocialRefresh(session: Session | null, reload: () => void) {
   const scope = viewerScope(session);
@@ -110,6 +108,11 @@ export function ConnectedExplore() {
   </div>;
 }
 
+function SavedSignIn() {
+  const here = useRouteReturn("/saved/");
+  return <div className="ct-actions"><a className="ct-button" href={signInPath(here)}>Sign in</a><a className="ct-button ct-button-soft" href={signupPath(here)}>Create an account</a></div>;
+}
+
 export function ConnectedSaved() {
   const { session, status } = useSession();
   const scope = viewerScope(session);
@@ -133,10 +136,9 @@ export function ConnectedSaved() {
     window.addEventListener("matlao:save", changed);
     return () => window.removeEventListener("matlao:save", changed);
   }, [scope, session, saved.reload]);
-  const here = "/saved/";
   return <div className="ct-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Saved</span><h1>Posts you kept</h1><p>Saves stay private to your account.</p></div></header>
-    {status === "loading" ? <Loading text="Opening your account…" /> : !session ? <div className="ct-actions"><a className="ct-button" href={signInPath(here)}>Sign in</a><a className="ct-button ct-button-soft" href={"/api/auth/signup?returnTo=" + encodeURIComponent(here)}>Create an account</a></div> : saved.loading && !saved.data ? <Loading text="Opening saved posts…" /> : saved.error ? <Problem message={saved.error} retry={saved.reload} /> : <>
+    {status === "loading" ? <Loading text="Opening your account…" /> : !session ? <Suspense fallback={<Loading text="Opening sign-in…" />}><SavedSignIn /></Suspense> : saved.loading && !saved.data ? <Loading text="Opening saved posts…" /> : saved.error ? <Problem message={saved.error} retry={saved.reload} /> : <>
       {items.length ? <div className="sf-posts">{items.map(post => <ConnectedPostCard key={post.id} post={post} />)}</div> : <p>{saved.nextCursor ? "No saved posts remain on this page." : "You have not saved a post yet."}</p>}
       <MorePosts nextCursor={saved.nextCursor} more={saved.more} busy={saved.loading || saved.moreBusy} error={saved.moreError} count={items.length} />
     </>}
@@ -194,27 +196,7 @@ export function ConnectedProfile() {
   </div>;
 }
 
-export function ConnectedDomains() {
-  const [saved, setSaved] = useState<string[]>([]);
-  const [savedOnly, setSavedOnly] = useState(false);
-  useEffect(() => {
-    try { setSaved(JSON.parse(localStorage.getItem(shortlistKey) ?? "[]") as string[]); } catch { setSaved([]); }
-  }, []);
-  function toggle(id: string) {
-    const next = saved.includes(id) ? saved.filter(item => item !== id) : [...saved, id];
-    setSaved(next);
-    try { localStorage.setItem(shortlistKey, JSON.stringify(next)); } catch { /* The shortlist stays in memory for this view. */ }
-  }
-  const visible = feedDomains.filter(domain => !savedOnly || saved.includes(domain.id));
-  return <div className="ct-page">
-    <nav aria-label="Breadcrumb"><Link href="/explore/">Explore</Link> <span aria-hidden="true">/</span> <span aria-current="page">Fields of inspiration</span></nav>
-    <header className="ct-heading"><div><h1>What would you like to create?</h1><p>Hair is open. The other fields are visible and not open for publishing yet.</p></div>
-      <button type="button" aria-pressed={savedOnly} onClick={() => setSavedOnly(value => !value)}>Your shortlist <span>{saved.length}</span></button>
-    </header>
-    <p>Your shortlist is saved on this device. It is not an account setting yet.</p>
-    <div className="ct-profile-links">{visible.map(domain => <article key={domain.id}><strong>{domain.name}</strong><span>{domain.id === "hair" ? "Open" : "Not open for publishing yet"}</span><div className="ct-actions">{domain.id === "hair" ? <Link className="ct-button" href="/">Open Hair</Link> : <button type="button" className="ct-button ct-button-soft" aria-pressed={saved.includes(domain.id)} onClick={() => toggle(domain.id)}>{saved.includes(domain.id) ? "Remove from shortlist" : "Add to shortlist"}</button>}</div></article>)}</div>
-  </div>;
-}
+export { ConnectedDomains } from "./DomainBrowser";
 
 export function ConnectedShelf() {
   return <main className="ms-shop">

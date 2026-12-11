@@ -2,7 +2,6 @@
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, type FormEvent, type TouchEvent } from "react";
 import Icon from "@/components/Icon";
-import { useLowData } from "@/components/Media";
 import { api, errorText } from "./api";
 import { dedupeById } from "./feed-page";
 import type { FeedPage, Place, Post, PublicPerson } from "./contracts";
@@ -66,17 +65,20 @@ function FeedMedia({ post, index, setIndex, priority }: { post: Post; index: num
     const step = slideGesture(point.clientX - start.x, point.clientY - start.y);
     if (step) move(step);
   }
-  const paging = visual.length > 1 && <div className="sf-paging">
+  const paging = visual.length > 1 && <div className="sf-paging" role="group" aria-label="Browse photos">
     <button type="button" aria-label="Previous photo" onClick={() => move(-1)}><Icon name="next" style={{ transform: "scaleX(-1)" }} /></button>
     <button type="button" aria-label="Next photo" onClick={() => move(1)}><Icon name="next" /></button>
   </div>;
-  if (item.kind === "video") return <figure className="sf-movie">
+  const playableVideo = item.kind === "video" && item.status !== "failed" && Boolean(safeMediaUrl(item.url));
+  if (playableVideo) return <figure className="sf-movie">
     <PostFrame item={item} label={label} lazy={!priority} />
     {count && <span className="sf-count">{count}</span>}
     {paging}
   </figure>;
-  return <div className={"sf-media" + (visual.length > 1 ? " sf-carousel" : " sf-single")} role="group" aria-roledescription={visual.length > 1 ? "carousel" : undefined} aria-label={visual.length > 1 ? "Post photos" : "Post photo"} tabIndex={0} onKeyDown={event => { if (event.key === "ArrowRight") move(1); if (event.key === "ArrowLeft") move(-1); }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-    <button type="button" className="sf-photo-main" aria-label={"View " + label} onClick={() => dialog.current?.showModal()}><PostFrame item={item} label={label} lazy={!priority} /></button>
+  return <div className={"sf-media" + (visual.length > 1 ? " sf-carousel" : " sf-single")} role="group" aria-roledescription={visual.length > 1 ? "carousel" : undefined} aria-label={visual.length > 1 ? "Post photos" : "Post photo"} onKeyDown={event => { if (event.key === "ArrowRight") move(1); if (event.key === "ArrowLeft") move(-1); }}>
+    <div className="sf-media-panels" data-frame={index} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <button type="button" className="sf-photo-main" aria-label={"View " + label} onClick={() => dialog.current?.showModal()}><PostFrame item={item} label={label} lazy={!priority} /></button>
+    </div>
     {count && <span className="sf-count">{count}</span>}
     {paging}
     <dialog ref={dialog} className="ma-dialog" aria-label={label} onClick={event => { if (event.target === dialog.current) dialog.current?.close(); }}>
@@ -260,7 +262,6 @@ function CommunityAside({ posts }: { posts: Post[] }) {
 function FeedContent() {
   const { session } = useSession();
   const scope = viewerScope(session);
-  const lowData = useLowData();
   const peopleDialog = useRef<HTMLDialogElement>(null);
   const filterDialog = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<"discover" | "following" | "surprise">("discover");
@@ -276,7 +277,7 @@ function FeedContent() {
   const domainId = domain === "Hair" ? "hair" : domain === "All domains" ? "all" : feedDomains.find(item => item.name === domain)?.id;
   const request = feedRequest({
     mode, seed: mode === "surprise" ? surprise : undefined, authorId: authorId || undefined,
-    placeId: placeId || undefined, tag: tag || undefined, domainId, style: style === allStyles ? undefined : style,
+    placeId: placeId || undefined, tag: tag || undefined, domainId,
   });
   const ready = mode !== "surprise" || surprise > 0;
   const feed = useResource<FeedPage>(ready ? request : null, scope);
@@ -368,11 +369,12 @@ function FeedContent() {
           <label>Domain <select value={domain} onChange={event => setDomain(event.target.value)}>{[...feedDomains.map(item => item.name), "All domains"].map(name => <option key={name}>{name}</option>)}</select></label>
           <label>Person or account<select value={authorId} onChange={event => setAuthorId(event.target.value)}><option value="">Everyone</option>{people.map(person => <option key={person.id} value={person.id}>{person.displayName}</option>)}</select></label>
           <nav className="sf-topic-rail" aria-label="Quick topic filters"><div id="quick-chips">
-            {topicStyles.map(name => <button type="button" key={name} aria-pressed={style === name} onClick={() => { setStyle(name); setTag(""); }}>{name}</button>)}
+            {topicStyles.map(name => <button type="button" key={name} aria-pressed={name === allStyles} disabled={name !== allStyles} title={name === allStyles ? undefined : "Style classification is not available yet"}>{name}</button>)}
             {topicTags.map(name => <button type="button" key={name} onClick={() => { setStyle(allStyles); setTag(name); }}>#{name}</button>)}
           </div></nav>
-          <label className="sf-data"><input type="checkbox" checked={lowData.enabled} onChange={event => lowData.change(event.target.checked)} /> Data saver · use smaller photos</label>
-          <label>Style<select value={style} onChange={event => { setStyle(event.target.value); setTag(""); }}>{topicStyles.map(name => <option key={name}>{name}</option>)}</select></label>
+          <p className="sf-data" role="status">Data saver is unavailable. Smaller photos are not ready, so the feed uses the current image.</p>
+          <label>Style<select value={allStyles} disabled aria-describedby="style-unavailable">{topicStyles.map(name => <option key={name}>{name}</option>)}</select></label>
+          <p id="style-unavailable">Style classification is not available yet. These choices do not filter posts.</p>
           <label>Post location<select value={placeId} onChange={event => setPlaceId(event.target.value)}><option value="">All locations</option>{knownPlaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           <label>Hashtag<select value={tag} onChange={event => setTag(event.target.value)}><option value="">All hashtags</option>{tags.map(name => <option value={name} key={name}>#{name}</option>)}</select></label>
           <div className="sf-filter-actions">

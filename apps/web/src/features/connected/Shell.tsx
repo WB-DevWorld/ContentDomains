@@ -1,11 +1,11 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import Icon, { BrandMark, type IconName } from "@/components/Icon";
-import { useLowData } from "@/components/Media";
 import { api, errorText } from "./api";
-import { safeReturnTo, signInPath } from "./mode";
+import { safeReturnTo, signInPath, signupPath } from "./mode";
+import { useRouteReturn } from "./route-return";
 import { useSession } from "./session";
 import "./v10-shell.css";
 import "./connected.css";
@@ -38,34 +38,20 @@ function NavItem({ item, active }: { item: Destination; active: boolean }) {
 }
 
 function GuestLinks({ here }: { here: string }) {
-  function preserveCurrentRoute(event: MouseEvent<HTMLAnchorElement>, signup = false) {
-    const current = safeReturnTo(location.pathname + location.search + location.hash);
-    event.currentTarget.href = signup ? "/api/auth/signup?returnTo=" + encodeURIComponent(current) : signInPath(current);
-  }
+  const destination = safeReturnTo(here);
   return <>
-    <a href={signInPath(here)} onClick={preserveCurrentRoute} onAuxClick={preserveCurrentRoute}><Icon name="user" size={19} />Sign in</a>
-    <a href={"/api/auth/signup?returnTo=" + encodeURIComponent(safeReturnTo(here))} onClick={event => preserveCurrentRoute(event, true)} onAuxClick={event => preserveCurrentRoute(event, true)}><Icon name="plus" size={19} />Create an account</a>
+    <a href={signInPath(destination)}><Icon name="user" size={19} />Sign in</a>
+    <a href={signupPath(destination)}><Icon name="plus" size={19} />Create an account</a>
   </>;
 }
 
 function GuestRouteLinks({ pathname }: { pathname: string }) {
-  const search = useSearchParams();
-  const [hash, setHash] = useState("");
-  useEffect(() => {
-    const sync = () => setHash(location.hash);
-    sync();
-    window.addEventListener("hashchange", sync);
-    window.addEventListener("popstate", sync);
-    return () => { window.removeEventListener("hashchange", sync); window.removeEventListener("popstate", sync); };
-  }, [pathname, search]);
-  const query = search.toString();
-  return <GuestLinks here={pathname + (query ? "?" + query : "") + hash} />;
+  return <GuestLinks here={useRouteReturn(pathname)} />;
 }
 
 export default function ConnectedShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { session, status, reauthenticating, reauthenticate } = useSession();
-  const lowData = useLowData();
   const recovering = status === "expired" || status === "error" || reauthenticating;
   const desktopItems = [destinations[0], destinations[1], extraDestinations[0], extraDestinations[1]];
   const accountMenu = useRef<HTMLDetailsElement>(null);
@@ -149,12 +135,12 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         <Link href="/shop/"><Icon name="bag" size={19} />Shop</Link>
         <Link href="/community/"><Icon name="makers" size={19} />Community</Link>
         <Link href="/domains/"><Icon name="grid" size={19} />Fields of inspiration</Link>
-        <button type="button" role="switch" aria-checked={lowData.enabled} aria-label="Data saver" onClick={event => { event.preventDefault(); event.stopPropagation(); lowData.change(!lowData.enabled); }}>
-          <Icon name="leaf" size={20} />Data saver<i aria-hidden="true" />
+        <button type="button" disabled aria-disabled="true">
+          <Icon name="leaf" size={20} />Data saver unavailable
         </button>
         {session && <button type="button" onClick={() => void signOut()} disabled={signingOut}>{signingOut ? "Signing out…" : "Sign out"}</button>}
         {signOutIssue && <small role="alert">{signOutIssue}</small>}
-        <small>Data saver is kept on this device. Smaller images are not available yet.</small>
+        <small>Smaller photos are not available yet, so this does not change the image.</small>
       </div>
     </details>;
   return <div className="mn-social-shell ct-shell" data-feed={pathname === "/"}>

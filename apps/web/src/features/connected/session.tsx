@@ -1,8 +1,9 @@
 "use client";
-import { Activity, createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Activity, Suspense, createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, errorText } from "./api";
 import { parseSession, type Session } from "./contracts";
-import { signInPath } from "./mode";
+import { signInPath, signupPath } from "./mode";
+import { useRouteReturn } from "./route-return";
 import {
   accountRecoveryView, createSessionMonitor, initialSessionState, isReauthenticationMessage,
   sameSessionOwner, sessionExpiry, sessionOwnerKey, sessionRequestEpoch, type SessionState,
@@ -141,9 +142,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 }
 export const useSession = () => useContext(Context);
 
+function GuestPromptLinks() {
+  const to = useRouteReturn();
+  return <div className="ct-empty"><span className="ct-eyebrow">Your Matlao</span><h1>Make room for your ideas.</h1><p>Sign in to share posts, keep your media and follow up on enquiries.</p><div className="ct-actions"><a className="ct-button" href={signInPath(to)}>Sign in</a><a className="ct-button ct-button-soft" href={signupPath(to)}>Create an account</a></div></div>;
+}
+
 function GuestPrompt() {
-  const to = typeof location === "undefined" ? "/" : location.pathname + location.search;
-  return <div className="ct-empty"><span className="ct-eyebrow">Your Matlao</span><h1>Make room for your ideas.</h1><p>Sign in to share posts, keep your media and follow up on enquiries.</p><div className="ct-actions"><a className="ct-button" href={signInPath(to)}>Sign in</a><a className="ct-button ct-button-soft" href={"/api/auth/signup?returnTo=" + encodeURIComponent(to)}>Create an account</a></div></div>;
+  return <Suspense fallback={<div className="ct-empty" role="status">Opening sign-in…</div>}><GuestPromptLinks /></Suspense>;
 }
 
 function SessionRecovery({ retained = false, differentAccount = false, discard }: { retained?: boolean; differentAccount?: boolean; discard?: () => void }) {

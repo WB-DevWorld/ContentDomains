@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import RichText from "@/features/studio/RichText";
 import { api, ApiError, errorText } from "./api";
+import { draftLoadChoice, draftSaveAcknowledged } from "./draft-state";
 import type { Collection, MediaItem, Page, Place, Post } from "./contracts";
 import { UploadPanel, mediaStatus } from "./Library";
 import { isUsableUpload, postPath } from "./mode";
@@ -15,6 +16,20 @@ import { Loading, Problem } from "./Shell";
 const countryCodes = "AF AL DZ AS AD AO AI AQ AG AR AM AW AU AT AZ BS BH BD BB BY BE BZ BJ BM BT BO BQ BA BW BV BR IO BN BG BF BI CV KH CM CA KY CF TD CL CN CX CC CO KM CG CD CK CR CI HR CU CW CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FK FO FJ FI FR GF PF TF GA GM GE DE GH GI GR GL GD GP GU GT GG GN GW GY HT HM VA HN HK HU IS IN ID IR IQ IE IM IL IT JM JP JE JO KZ KE KI KP KR KW KG LA LV LB LS LR LY LI LT LU MO MG MW MY MV ML MT MH MQ MR MU YT MX FM MD MC MN ME MS MA MZ MM NA NR NP NL NC NZ NI NE NG NU NF MK MP NO OM PK PW PS PA PG PY PE PH PN PL PT PR QA RE RO RU RW BL SH KN LC MF PM VC WS SM ST SA SN RS SC SL SG SX SK SI SB SO ZA GS SS ES LK SD SR SJ SE CH SY TW TJ TZ TH TL TG TK TO TT TN TR TM TC TV UG UA AE GB US UM UY UZ VU VE VN VG VI WF EH YE ZM ZW".split(" ");
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
 const countries = countryCodes.map(code => ({ code, name: regionNames.of(code) || code })).sort((a, b) => a.name.localeCompare(b.name));
+const emptyDraftFields = { caption: "", privateContext: "", mediaIds: [] as string[], narrationId: "", narrationVisibility: "public" as const, collectionId: "", placeId: "" };
+const emptyDraftMark = JSON.stringify(emptyDraftFields);
+
+type ServerDraft = {
+  generation: string;
+  version: number;
+  caption: string;
+  privateContext: string;
+  mediaIds: string[];
+  narrationId: string | null;
+  narrationVisibility: "public" | "private";
+  collectionId: string | null;
+  place: { id: string; name: string; parentName?: string | null; countryCode: string } | null;
+};
 
 export default function ConnectedStudio() { return <AccountRequired preserveOnExpiry><StudioContent /></AccountRequired>; }
 
@@ -42,10 +57,173 @@ function StudioContent() {
   const [issue, setIssue] = useState("");
   const request = useRef<{ payload: string; id: string } | null>(null);
   const operations = useRef(new Set<AbortController>());
+  const [draftVersion, setDraftVersion] = useState(0);
+  const [draftState, setDraftState] = useState<"loading" | "saved" | "saving" | "failed" | "conflict">("loading");
+  const [draftProblem, setDraftProblem] = useState<"load" | "save" | "">("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [conflictDraft, setConflictDraft] = useState<ServerDraft | null>(null);
+  const draftFields = { caption, privateContext, mediaIds, narrationId, narrationVisibility: visibility, collectionId, placeId: place?.id ?? "" };
+  const draftMark = JSON.stringify(draftFields);
+  const baseline = useRef<string | null>(null);
+  const loaded = useRef(false);
+  const versionRef = useRef(0);
+  const generationRef = useRef<string | null>(null);
+  const editTicket = useRef(0);
+  const markRef = useRef(draftMark);
+  const savingRef = useRef(false);
+  markRef.current = draftMark;
   useEffect(() => () => {
     for (const operation of operations.current) operation.abort();
     operations.current.clear();
   }, []);
+  function rememberDraft(draft: ServerDraft | null) {
+    editTicket.current += 1;
+    setRights(false);
+    setAllowPublicReuse(false);
+    setReuseConfirmationNeeded(false);
+    const next = {
+      caption: draft?.caption ?? "",
+      privateContext: draft?.privateContext ?? "",
+      mediaIds: draft?.mediaIds ?? [],
+      narrationId: draft?.narrationId ?? "",
+      narrationVisibility: draft?.narrationVisibility === "private" ? "private" as const : "public" as const,
+      collectionId: draft?.collectionId ?? "",
+      placeId: draft?.place?.id ?? "",
+    };
+    setCaption(next.caption);
+    setPrivateContext(next.privateContext);
+    setMediaIds(next.mediaIds);
+    setNarrationId(next.narrationId);
+    setVisibility(next.narrationVisibility);
+    setCollectionId(next.collectionId);
+    setPlace(draft?.place ? { id: draft.place.id, name: draft.place.name, parentName: draft.place.parentName ?? undefined, countryCode: draft.place.countryCode } : null);
+    generationRef.current = draft?.generation ?? null;
+    versionRef.current = draft?.version ?? 0;
+    setDraftVersion(versionRef.current);
+    baseline.current = JSON.stringify(next);
+  }
+  useEffect(() => {
+    let cancel = false;
+    const epoch = sessionWorkEpoch();
+    const controller = new AbortController();
+    operations.current.add(controller);
+    editTicket.current += 1;
+    loaded.current = false;
+    setDraftState("loading");
+    setDraftProblem("");
+    void api<{ draft: ServerDraft | null }>("/api/studio/draft", { signal: controller.signal }).then(result => {
+      if (cancel || controller.signal.aborted || epoch !== sessionWorkEpoch()) return;
+      const choice = draftLoadChoice(markRef.current, emptyDraftMark, Boolean(result.draft));
+      if (choice === "review-conflict") {
+        setConflictDraft(result.draft);
+        loaded.current = true;
+        setDraftState("conflict");
+        return;
+      }
+      if (choice === "keep-local") {
+        generationRef.current = null;
+        versionRef.current = 0;
+        setDraftVersion(0);
+        baseline.current = emptyDraftMark;
+        loaded.current = true;
+        setDraftState("saved");
+        return;
+      }
+      rememberDraft(result.draft);
+      loaded.current = true;
+      setConflictDraft(null);
+      setDraftState("saved");
+    }).catch(error => {
+      if (cancel || controller.signal.aborted || epoch !== sessionWorkEpoch()) return;
+      if (error instanceof Error && error.name === "AbortError") return;
+      loaded.current = false;
+      setDraftProblem("load");
+      setDraftState("failed");
+    });
+    return () => { cancel = true; controller.abort(); operations.current.delete(controller); };
+  }, [account.id, loadAttempt]);
+  async function persistDraft(mark = markRef.current) {
+    if (status !== "authenticated" || !session || savingRef.current || !loaded.current || draftState === "conflict" || busy) return;
+    const ticket = editTicket.current;
+    const epoch = sessionWorkEpoch();
+    const fields = JSON.parse(mark) as typeof draftFields;
+    const controller = new AbortController();
+    operations.current.add(controller);
+    savingRef.current = true;
+    setDraftState("saving");
+    setDraftProblem("");
+    let followUp = false;
+    try {
+      const result = await api<{ draft: ServerDraft }>("/api/studio/draft", {
+        method: "PUT", csrfToken: session.csrfToken, signal: controller.signal,
+        body: {
+          expectedGeneration: generationRef.current,
+          expectedVersion: versionRef.current,
+          caption: fields.caption,
+          privateContext: fields.privateContext,
+          mediaIds: fields.mediaIds,
+          narrationId: fields.narrationId || null,
+          narrationVisibility: fields.narrationVisibility,
+          collectionId: fields.collectionId || null,
+          placeId: fields.placeId || null,
+        },
+      });
+      if (controller.signal.aborted || epoch !== sessionWorkEpoch() || ticket !== editTicket.current) return;
+      generationRef.current = result.draft.generation;
+      versionRef.current = result.draft.version;
+      setDraftVersion(result.draft.version);
+      baseline.current = mark;
+      setConflictDraft(null);
+      if (draftSaveAcknowledged(mark, markRef.current)) setDraftState("saved");
+      else followUp = true;
+    } catch (error) {
+      if (controller.signal.aborted || epoch !== sessionWorkEpoch() || ticket !== editTicket.current) return;
+      if (error instanceof ApiError && error.code === "draft_conflict") {
+        const details = error.details as { draft?: ServerDraft | null } | undefined;
+        setConflictDraft(details?.draft ?? null);
+        setDraftState("conflict");
+      } else { setDraftProblem("save"); setDraftState("failed"); }
+    } finally {
+      operations.current.delete(controller);
+      savingRef.current = false;
+      if (followUp && loaded.current && ticket === editTicket.current && epoch === sessionWorkEpoch()) void persistDraft(markRef.current);
+    }
+  }
+  useEffect(() => {
+    if (!loaded.current || status !== "authenticated" || busy || draftState === "conflict" || draftState === "loading") return;
+    if (draftMark === baseline.current) return;
+    const timer = setTimeout(() => { void persistDraft(draftMark); }, 400);
+    return () => clearTimeout(timer);
+  }, [draftMark, status, draftState, account.id, busy]);
+  async function discardDraft() {
+    if (status !== "authenticated" || !session) return;
+    const generation = generationRef.current;
+    const version = versionRef.current;
+    const epoch = sessionWorkEpoch();
+    editTicket.current += 1;
+    if (!generation || version < 1) {
+      rememberDraft(null);
+      loaded.current = true;
+      setDraftState("saved");
+      setIssue("");
+      return;
+    }
+    try {
+      await api("/api/studio/draft", { method: "DELETE", csrfToken: session.csrfToken, body: { expectedGeneration: generation, expectedVersion: version } });
+      if (epoch !== sessionWorkEpoch()) return;
+      rememberDraft(null);
+      loaded.current = true;
+      setDraftState("saved");
+      setIssue("");
+    } catch (error) {
+      if (epoch !== sessionWorkEpoch()) return;
+      if (error instanceof ApiError && error.code === "draft_conflict") {
+        const details = error.details as { draft?: ServerDraft | null } | undefined;
+        setConflictDraft(details?.draft ?? null);
+        setDraftState("conflict");
+      } else { setIssue(errorText(error)); setDraftProblem("save"); setDraftState("failed"); }
+    }
+  }
   const minimum = account.plan === "Ultra" ? 30 : 60;
   function changeNarration(value: string) {
     setNarrationId(value); setReuseConfirmationNeeded(false); setAllowPublicReuse(false);
@@ -86,12 +264,18 @@ function StudioContent() {
     if (request.current?.payload !== encoded) request.current = { payload: encoded, id: crypto.randomUUID() };
     const operation = new AbortController(); operations.current.add(operation);
     const epoch = sessionWorkEpoch();
+    const draftGeneration = generationRef.current;
+    const draftRevision = versionRef.current;
     setBusy(true); setIssue("");
     try {
       const result = await api<{ post: Post }>("/api/posts", { method: "POST", csrfToken: session!.csrfToken, signal: operation.signal, body: { ...body, clientRequestId: request.current.id } });
       if (operation.signal.aborted || epoch !== sessionWorkEpoch()) {
         setIssue("Your submission was paused. After signing in, submit again to check the same post.");
         return;
+      }
+      if (draftGeneration && draftRevision >= 1) {
+        try { await api("/api/studio/draft", { method: "DELETE", csrfToken: session!.csrfToken, body: { expectedGeneration: draftGeneration, expectedVersion: draftRevision } }); }
+        catch { /* The post exists. A newer draft in another tab stays in place. */ }
       }
       router.push(postPath(result.post.id));
     } catch (error) {
@@ -117,7 +301,8 @@ function StudioContent() {
         <label className="ct-field">Spoken explanation<select value={narrationId} onChange={event => changeNarration(event.target.value)} required><option value="">Choose an audio recording</option>{available.filter(item => item.kind === "audio").map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
         {knownTooShort && <p className="ct-error-text" role="alert">This recording is shorter than {minimum} seconds. Choose a longer explanation.</p>}
         <p className="ct-field-note">Public audio appears with an equivalent transcript. Your recording will be checked before the post becomes public.</p>
-        {privateAllowed && <label className="ct-check"><input type="checkbox" checked={visibility === "private"} onChange={event => changeVisibility(event.target.checked ? "private" : "public")} /><span>Keep playback private<small>The recording can still inform the article on your post.</small></span></label>}
+        {(privateAllowed || visibility === "private") && <label className="ct-check"><input type="checkbox" checked={visibility === "private"} disabled={!privateAllowed && visibility !== "private"} onChange={event => changeVisibility(event.target.checked ? "private" : "public")} /><span>Keep playback private<small>{privateAllowed ? "The recording can still inform the article on your post." : "This plan cannot publish private narration. Turn this off to use public playback."}</small></span></label>}
+        {visibility === "private" && !privateAllowed && <p className="ct-error-text" role="status">This draft keeps the recording private. It will not be changed to public unless you turn private playback off.</p>}
         {reuseConfirmationNeeded && visibility === "public" && <div className="ct-info"><strong>This recording was previously kept private.</strong><p>Publishing it here will make the same recording publicly playable. The earlier post can still be marked private, but this recording’s contents will be public through the new post. You can choose a different recording{privateAllowed ? " or keep playback private" : ""}.</p><label className="ct-check"><input type="checkbox" checked={allowPublicReuse} onChange={event => setAllowPublicReuse(event.target.checked)} /><span>I understand and want to publish this recording publicly.</span></label></div>}
         <label className="ct-field">Caption <span className="ct-optional">Optional</span><textarea rows={3} maxLength={5000} value={caption} onChange={event => setCaption(event.target.value)} placeholder="What would you like people to notice?" /></label>
         <details className="ct-context"><summary>Add more context <span>Optional · private</span></summary><p>Share details that will help explain this post. These notes are not displayed publicly.</p><RichText label="More context" value={privateContext} onChange={setPrivateContext} /></details>
@@ -128,7 +313,7 @@ function StudioContent() {
         <details className="ct-context"><summary>Create a collection</summary><div className="ct-inline-form"><label className="ct-field">Collection name<input value={collectionName} onChange={event => setCollectionName(event.target.value)} maxLength={80} /></label><button className="ct-button ct-button-soft" type="button" disabled={collectionBusy || !collectionName.trim()} onClick={() => void addCollection()}>{collectionBusy ? "Creating…" : "Add collection"}</button></div>{collectionError && <p className="ct-error-text" role="alert">{collectionError}</p>}</details>
         <PlacePicker value={place} onChange={setPlace} />
       </section>
-      <section className="ct-form-section ct-submit-section"><label className="ct-check"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} required /><span>I have permission to share this media and recording, including permission from people who appear in them.</span></label><p className="ct-field-note">Uploaded files stay in your library. The details in this form are saved when you submit your post.</p>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || !mediaIds.length || !narrationId || !collectionId || !place || !rights || knownTooShort}>{busy ? "Submitting your post…" : "Submit post"}</button><Link className="ct-text-link" href="/library/">Open your library</Link></div><p className="ct-field-note">Your post becomes public after our team reviews and approves it.</p></section>
+      <section className="ct-form-section ct-submit-section"><label className="ct-check"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} required /><span>I have permission to share this media and recording, including permission from people who appear in them.</span></label><p className="ct-field-note">Uploaded files stay in your library. Caption, private notes, selected files, collection and place are saved to this account. Permission is asked again after you reload.</p><p role="status">{draftState === "loading" ? "Opening your draft…" : draftState === "saving" ? "Saving draft…" : draftState === "failed" ? (draftProblem === "load" ? "Could not open your draft." : "Could not save this draft.") : draftState === "conflict" ? (conflictDraft ? "This draft changed in another tab." : "This draft was discarded in another tab.") : draftVersion > 0 && draftMark === baseline.current ? "Draft saved to your account." : "A draft is saved to your account when you add details."}</p>{draftState === "failed" && <button className="ct-text-button" type="button" onClick={() => { if (draftProblem === "load") setLoadAttempt(attempt => attempt + 1); else void persistDraft(); }}>{draftProblem === "load" ? "Try opening again" : "Try saving again"}</button>}{draftState === "conflict" && <div className="ct-actions"><button className="ct-button" type="button" onClick={() => { rememberDraft(conflictDraft); setConflictDraft(null); loaded.current = true; setDraftState("saved"); }}>Use the saved draft</button><button className="ct-button ct-button-soft" type="button" onClick={() => { generationRef.current = conflictDraft?.generation ?? null; versionRef.current = conflictDraft?.version ?? 0; setDraftVersion(versionRef.current); setConflictDraft(null); baseline.current = null; loaded.current = true; setDraftState("saved"); }}>Keep this tab</button></div>}<button className="ct-text-button" type="button" onClick={() => void discardDraft()}>Discard draft</button>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || !mediaIds.length || !narrationId || !collectionId || !place || !rights || knownTooShort}>{busy ? "Submitting your post…" : "Submit post"}</button><Link className="ct-text-link" href="/library/">Open your library</Link></div><p className="ct-field-note">Your post becomes public after our team reviews and approves it. Discarding a draft does not delete library files.</p></section>
     </fieldset></form>
   </div>;
 }
@@ -145,6 +330,11 @@ export function PlacePicker({ value, onChange }: { value: Place | null; onChange
   const [issue, setIssue] = useState("");
   const operation = useRef<AbortController | null>(null);
   useEffect(() => () => operation.current?.abort(), []);
+  useEffect(() => {
+    if (!value) return;
+    setCountry(value.countryCode);
+    setQuery(value.name);
+  }, [value]);
   useEffect(() => { const timer = setTimeout(() => setSearch(query.trim()), 250); return () => clearTimeout(timer); }, [query]);
   const places = useResource<Page<Place>>(search.length >= 2 && !value ? "/api/places?q=" + encodeURIComponent(search) + "&countryCode=" + country : null);
   async function requestPlace() {

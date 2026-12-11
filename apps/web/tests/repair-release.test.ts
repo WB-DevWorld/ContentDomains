@@ -1,0 +1,85 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { profileSignInReturn, routeReturnTo, safeReturnTo, signupPath } from "../src/features/connected/mode.ts";
+import { filterDomains, normalizeDomainShortlist } from "../src/features/connected/domain-registry.ts";
+import { nextDomainShortlist } from "../src/features/connected/domain-shortlist.ts";
+import { draftLoadChoice, draftSaveAcknowledged } from "../src/features/connected/draft-state.ts";
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("the shared feed card restores the in-flow media frame", () => {
+  const feed = read("../src/features/connected/Feed.tsx");
+  const css = read("../src/features/connected/v10-post-media.css");
+  assert.match(feed, /className="sf-media-panels" data-frame=\{index\}/);
+  assert.match(feed, /className="sf-photo-main"/);
+  assert.match(css, /\.sf-media-panels \{[\s\S]*aspect-ratio: 4\/4\.55/);
+  assert.match(css, /\.sf-photo-main \{[\s\S]*position: absolute/);
+  assert.doesNotMatch(feed, /min-height:\s*\d+px/);
+});
+
+test("sign-in links follow the current route and profile has its own fallback", () => {
+  assert.equal(routeReturnTo("/activity/", "", "#updates"), "/activity/#updates");
+  assert.equal(routeReturnTo("/studio/", "draft=1", ""), "/studio/?draft=1");
+  assert.equal(routeReturnTo("/library/", "?kept=1", "#files"), "/library/?kept=1#files");
+  assert.equal(safeReturnTo("/api/auth/login"), "/");
+  assert.equal(safeReturnTo("/account/"), "/");
+  assert.equal(profileSignInReturn(null, false), "/me/");
+  assert.equal(profileSignInReturn("/saved/?tab=posts#kept", true), "/saved/?tab=posts#kept");
+  assert.equal(profileSignInReturn("/api/auth/callback", true), "/");
+  assert.equal(profileSignInReturn("https://evil.example/", true), "/");
+  assert.match(signupPath("/me/"), /returnTo=%2Fme%2F/);
+  const prompt = read("../src/features/connected/session.tsx");
+  const account = read("../src/features/connected/Account.tsx");
+  const route = read("../src/features/connected/route-return.tsx");
+  const saved = read("../src/features/connected/Destinations.tsx");
+  assert.match(route, /usePathname\(\)/);
+  assert.match(route, /useSearchParams\(\)/);
+  assert.match(route, /location\.hash/);
+  assert.match(prompt, /useRouteReturn\(\)/);
+  assert.match(saved, /useRouteReturn\("\/saved\/"\)/);
+  assert.doesNotMatch(prompt, /location\.pathname \+ location\.search/);
+  assert.match(account, /profileSignInReturn/);
+});
+
+test("domain shortlist ignores malformed storage and keeps titles separate from actions", () => {
+  for (const raw of ["null", "{\"hair\":true}", "\"hair\"", "not-json", ""]) assert.deepEqual(normalizeDomainShortlist(raw), []);
+  assert.deepEqual(normalizeDomainShortlist("[\"hair\",\"nope\",\"hair\"]"), ["hair"]);
+  assert.deepEqual(JSON.parse(nextDomainShortlist("[]", "nails")), ["nails"]);
+  assert.deepEqual(JSON.parse(nextDomainShortlist("[\"nails\"]", "nails")), []);
+  assert.equal(filterDomains("kente", "All fields").some(domain => domain.id === "tailoring"), true);
+  assert.equal(filterDomains("", "Technology").every(domain => domain.family === "Technology"), true);
+  const browser = read("../src/features/connected/DomainBrowser.tsx");
+  const links = read("../src/features/connected/connected.css");
+  assert.match(browser, /<h3>\{domain\.name\}<\/h3>/);
+  assert.match(browser, /Not open for publishing yet/);
+  assert.match(browser, /className="md-primary"/);
+  assert.doesNotMatch(browser, /ct-profile-links/);
+  assert.match(links, /\.ct-profile-links > a \{/);
+  assert.doesNotMatch(links, /\.ct-profile-links a \{/);
+});
+
+test("data saver and style controls do not claim a capability that is absent", () => {
+  const feed = read("../src/features/connected/Feed.tsx");
+  const shell = read("../src/features/connected/Shell.tsx");
+  assert.match(feed, /Smaller photos are not ready/);
+  assert.match(feed, /Style classification is not available yet/);
+  assert.match(feed, /disabled=\{name !== allStyles\}/);
+  assert.doesNotMatch(feed, /use smaller photos/);
+  assert.match(shell, /Smaller photos are not available yet/);
+  assert.doesNotMatch(shell, /role="switch" aria-checked=\{lowData/);
+});
+
+test("a draft load keeps newer typing and acknowledges only the saved revision", () => {
+  const empty = JSON.stringify({ caption: "" });
+  assert.equal(draftLoadChoice(empty, empty, true), "apply-server");
+  assert.equal(draftLoadChoice(JSON.stringify({ caption: "typed" }), empty, true), "review-conflict");
+  assert.equal(draftLoadChoice(JSON.stringify({ caption: "typed" }), empty, false), "keep-local");
+  assert.equal(draftSaveAcknowledged("a", "a"), true);
+  assert.equal(draftSaveAcknowledged("a", "b"), false);
+  const studio = read("../src/features/connected/Studio.tsx");
+  assert.match(studio, /expectedGeneration/);
+  assert.match(studio, /Try opening again/);
+  assert.match(studio, /setVisibility\(next\.narrationVisibility\)/);
+  assert.match(studio, /will not be changed to public/);
+});

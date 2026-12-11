@@ -3,15 +3,17 @@ import { sessionRequestEpoch } from "./session-recovery.ts";
 export class ApiError extends Error {
   status: number;
   code?: string;
-  constructor(message: string, status: number, code?: string) {
+  details?: unknown;
+  constructor(message: string, status: number, code?: string, details?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
-type Options = { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; csrfToken?: string; signal?: AbortSignal; timeoutMs?: number };
+type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; csrfToken?: string; signal?: AbortSignal; timeoutMs?: number };
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
   if (!path.startsWith("/api/") || /[\\\r\n]/.test(path)) throw new ApiError("This request is unavailable.", 400);
   const method = options.method ?? "GET";
@@ -55,7 +57,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
         response.status === 403 ? "This account cannot make that change." :
         response.status === 404 ? "This item is unavailable." :
         response.status === 429 ? "Please wait a moment before trying again." : "This request could not be completed. Please try again.";
-      throw new ApiError(message, response.status, nested?.code ?? details.code ?? (typeof details.error === "string" ? details.error : undefined));
+      throw new ApiError(message, response.status, nested?.code ?? details.code ?? (typeof details.error === "string" ? details.error : undefined), body);
     }
     return body as T;
   } catch (error) {

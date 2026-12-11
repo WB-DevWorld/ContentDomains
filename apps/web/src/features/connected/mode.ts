@@ -16,6 +16,24 @@ export function signInPath(returnTo = "/") {
   return "/api/auth/login?returnTo=" + encodeURIComponent(safeReturnTo(returnTo));
 }
 
+export function signupPath(returnTo = "/") {
+  return "/api/auth/signup?returnTo=" + encodeURIComponent(safeReturnTo(returnTo));
+}
+
+/** The current route, including a query and fragment, after open-redirect checks. */
+export function routeReturnTo(pathname: string, search = "", hash = "") {
+  const path = pathname.startsWith("/") ? pathname : "/";
+  const query = !search || search === "?" ? "" : search.startsWith("?") ? search : "?" + search;
+  const fragment = !hash || hash === "#" ? "" : hash.startsWith("#") ? hash : "#" + hash;
+  return safeReturnTo(path + query + fragment);
+}
+
+/** Profile sign-in returns to /me/ when the page did not ask for another destination. */
+export function profileSignInReturn(next: string | null | undefined, supplied: boolean) {
+  if (!supplied) return safeReturnTo("/me/");
+  return safeReturnTo(next);
+}
+
 export function postPath(id: string) {
   return "/post/?id=" + encodeURIComponent(id);
 }

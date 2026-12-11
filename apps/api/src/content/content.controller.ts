@@ -1,17 +1,22 @@
 import {
   ArgumentsHost, Body, Catch, Controller, Delete, ExceptionFilter, Get, HttpException,
-  Param, Patch, Post, Query, Req, UseFilters,
+  Param, Patch, Post, Put, Query, Req, UseFilters,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { ContentService } from './content.service.js';
 import { ContentEngagementService } from './content.engagement.js';
-import { ContentValidationError, uuidInput } from './content.policy.js';
+import { ContentValidationError, DraftConflictError, uuidInput } from './content.policy.js';
 
-@Catch(ContentValidationError)
+@Catch(ContentValidationError, DraftConflictError)
 export class ContentValidationFilter implements ExceptionFilter {
-  catch(error: ContentValidationError, host: ArgumentsHost) {
-    host.switchToHttp().getResponse<Response>().status(400).json({ error: error.code, message: error.message });
+  catch(error: ContentValidationError | DraftConflictError, host: ArgumentsHost) {
+    const response = host.switchToHttp().getResponse<Response>();
+    if (error instanceof DraftConflictError) {
+      response.status(409).json({ error: error.code, message: error.message, draft: error.draft });
+      return;
+    }
+    response.status(400).json({ error: error.code, message: error.message });
   }
 }
 
@@ -92,6 +97,21 @@ export class ContentController {
   @Post('posts')
   async createPost(@Req() request: Request, @Body() body: unknown) {
     return this.content.createPost(await this.auth.assertMutation(request), body);
+  }
+
+  @Get('studio/draft')
+  async readDraft(@Req() request: Request) {
+    return this.content.readDraft(await this.auth.requireAccount(request));
+  }
+
+  @Put('studio/draft')
+  async saveDraft(@Req() request: Request, @Body() body: unknown) {
+    return this.content.saveDraft(await this.auth.assertMutation(request), body);
+  }
+
+  @Delete('studio/draft')
+  async discardDraft(@Req() request: Request, @Body() body: unknown) {
+    return this.content.discardDraft(await this.auth.assertMutation(request), body);
   }
 
   @Get('posts/:id')

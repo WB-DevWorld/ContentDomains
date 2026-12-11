@@ -94,9 +94,9 @@ body.ct-app {
 .ct-profile-heading h1 { margin: 8px 0; font-family: var(--display); font-weight: 550; font-size: 2.7rem; }
 .ct-profile-heading p { color: var(--muted); margin: 0; font-size: .87rem; }
 .ct-profile-links { display: grid; gap: 14px; margin-bottom: 30px; }
-.ct-profile-links a { display: grid; gap: 7px; padding: 20px 22px; background: white; border: 1px solid var(--line); border-radius: 10px; }
-.ct-profile-links a:hover { border-color: #bb91aa; }
-.ct-profile-links a span { color: var(--muted); font-size: .86rem; }
+.ct-profile-links > a { display: grid; gap: 7px; padding: 20px 22px; background: white; border: 1px solid var(--line); border-radius: 10px; color: inherit; }
+.ct-profile-links > a:hover { border-color: #bb91aa; }
+.ct-profile-links > a > span { color: var(--muted); font-size: .86rem; }
 .ct-composer { max-width: 840px; }
 .ct-form-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
 .ct-form-section { padding: 28px 30px; margin-bottom: 24px; background: white; border: 1px solid var(--line); border-radius: 13px; }

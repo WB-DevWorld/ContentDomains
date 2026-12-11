@@ -17,7 +17,9 @@ test("connected shell matches the v10 masthead and keeps real sign-in", () => {
   const shop = readFileSync(new URL("../src/app/shop/page.tsx", import.meta.url), "utf8");
   assert.match(shell, /v10-shell.css/);
   assert.match(shell, /className="mn-post-link"/);
-  assert.match(shell, /signInPath\(here\)/);
+  assert.match(shell, /signInPath\(destination\)/);
+  assert.match(shell, /signupPath\(destination\)/);
+  assert.doesNotMatch(shell, /use smaller photos/);
   assert.match(shell, /Continue session/);
   assert.match(shell, /Sign out/);
   assert.match(shell, /\/explore\//);

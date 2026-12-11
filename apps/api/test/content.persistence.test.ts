@@ -33,7 +33,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0008_social.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0008_social.sql', '0009_post_drafts.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   initialPlaces = (await content.searchPlaces({ q: '' })).items.length;
@@ -622,4 +622,73 @@ test('hydration rechecks publication, blocks and follows without skipping the ne
     await sql.query('DELETE FROM account_follows WHERE follower_account_id=$1 AND followee_account_id=$2', [viewer.accountId, provider.accountId]);
   });
   await engagement.setFollow(viewer, provider.accountId, true);
+});
+
+test('a studio draft stays with its owner, conflicts by generation, and discard leaves media in place', async () => {
+  const image = await media(creator);
+  const secondImage = await media(creator);
+  const narration = await media(creator, 'audio', 90);
+  const before = Number((await sql.query<{ count: string }>('SELECT count(*)::text AS count FROM media_assets')).rows[0].count);
+  const blank = { expectedGeneration: null, expectedVersion: 0, privateContext: '', mediaIds: [] as string[], narrationVisibility: 'public' as const };
+  assert.equal((await content.readDraft(creator)).draft, null);
+  const saved = await content.saveDraft(creator, {
+    ...blank, caption: 'Kept caption', privateContext: 'Private note',
+    mediaIds: [image, secondImage], narrationId: narration, collectionId, placeId: firstPlace,
+  });
+  assert.equal(saved.draft.version, 1);
+  assert.equal(typeof saved.draft.generation, 'string');
+  assert.deepEqual(saved.draft.mediaIds, [image, secondImage]);
+  assert.equal(saved.draft.narrationVisibility, 'public');
+  assert.equal(saved.draft.privateContext, 'Private note');
+  assert.equal(Object.hasOwn(saved.draft, 'rightsConfirmed'), false);
+  const viewerDraft = await content.saveDraft(viewer, { ...blank, caption: 'Viewer only', privateContext: 'Viewer secret' });
+  assert.equal(viewerDraft.draft.caption, 'Viewer only');
+  assert.equal((await content.readDraft(creator)).draft?.caption, 'Kept caption');
+  assert.equal((await content.readDraft(viewer)).draft?.privateContext, 'Viewer secret');
+  await assert.rejects(() => content.saveDraft(viewer, {
+    ...blank, caption: 'Borrowed', mediaIds: [image],
+  }), /owned by your current account/);
+  await assert.rejects(() => content.saveDraft(creator, {
+    ...blank, caption: 'Stale tab',
+  }), (error: any) => error.code === 'draft_conflict' && error.draft.generation === saved.draft.generation);
+  const newer = await content.saveDraft(creator, {
+    expectedGeneration: saved.draft.generation, expectedVersion: 1, caption: 'Newer caption', privateContext: 'Private note',
+    mediaIds: [secondImage, image], narrationId: narration, narrationVisibility: 'private', collectionId, placeId: firstPlace,
+  });
+  assert.equal(newer.draft.version, 2);
+  assert.equal(newer.draft.generation, saved.draft.generation);
+  assert.equal(newer.draft.narrationVisibility, 'private');
+  assert.deepEqual(newer.draft.mediaIds, [secondImage, image]);
+  await assert.rejects(() => content.saveDraft(creator, {
+    expectedGeneration: saved.draft.generation, expectedVersion: 1, caption: 'Old tab', privateContext: '', mediaIds: [image], narrationVisibility: 'public',
+  }), (error: any) => error.draft.caption === 'Newer caption' && error.draft.narrationVisibility === 'private');
+  await assert.rejects(() => content.saveDraft(creator, {
+    expectedGeneration: saved.draft.generation, expectedVersion: 2, caption: 'No consent stored', privateContext: '', mediaIds: [], narrationVisibility: 'public', rightsConfirmed: true,
+  }), /not stored in the draft/);
+  const raced = await Promise.allSettled([
+    content.saveDraft(outsider, { ...blank, caption: 'Outsider first' }),
+    content.saveDraft(outsider, { ...blank, caption: 'Outsider second' }),
+  ]);
+  const created = raced.filter((item): item is PromiseFulfilledResult<any> => item.status === 'fulfilled');
+  const refused = raced.filter(item => item.status === 'rejected');
+  assert.equal(created.length, 1);
+  assert.equal(refused.length, 1);
+  assert.equal((refused[0] as PromiseRejectedResult).reason.code, 'draft_conflict');
+  assert.equal((await content.readDraft(outsider)).draft?.caption, created[0].value.draft.caption);
+  await assert.rejects(() => content.discardDraft(creator, { expectedGeneration: saved.draft.generation, expectedVersion: 1 }), (error: any) => error.code === 'draft_conflict' && error.draft.version === 2);
+  assert.equal((await content.readDraft(creator)).draft?.caption, 'Newer caption');
+  await content.discardDraft(creator, { expectedGeneration: newer.draft.generation, expectedVersion: newer.draft.version });
+  assert.equal((await content.readDraft(creator)).draft, null);
+  const replacement = await content.saveDraft(creator, { ...blank, caption: 'Replacement', narrationVisibility: 'private' });
+  await assert.rejects(() => content.saveDraft(creator, {
+    expectedGeneration: newer.draft.generation, expectedVersion: newer.draft.version, caption: 'Resurrected', privateContext: '', mediaIds: [], narrationVisibility: 'public',
+  }), (error: any) => error.code === 'draft_conflict' && error.draft.generation === replacement.draft.generation);
+  assert.equal((await content.readDraft(creator)).draft?.caption, 'Replacement');
+  assert.equal((await content.readDraft(creator)).draft?.narrationVisibility, 'private');
+  await content.discardDraft(creator, { expectedGeneration: replacement.draft.generation, expectedVersion: replacement.draft.version });
+  assert.equal((await content.readDraft(viewer)).draft?.caption, 'Viewer only');
+  assert.equal((await sql.query('SELECT id FROM media_assets WHERE id=$1', [image])).rows.length, 1);
+  assert.equal(Number((await sql.query<{ count: string }>('SELECT count(*)::text AS count FROM media_assets')).rows[0].count), before);
+  await content.discardDraft(viewer, { expectedGeneration: viewerDraft.draft.generation, expectedVersion: viewerDraft.draft.version });
+  await content.discardDraft(outsider, { expectedGeneration: created[0].value.draft.generation, expectedVersion: created[0].value.draft.version });
 });

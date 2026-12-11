@@ -119,6 +119,73 @@ export function parsePostInput(value: unknown): PostInput {
   };
 }
 
+export class DraftConflictError extends Error {
+  readonly code = 'draft_conflict';
+  readonly draft: Record<string, unknown> | null;
+  constructor(draft: Record<string, unknown> | null) {
+    super('This draft was saved in another tab. Choose which version to keep.');
+    this.name = 'DraftConflictError';
+    this.draft = draft;
+  }
+}
+
+export interface DraftInput {
+  expectedGeneration: string | null;
+  expectedVersion: number;
+  caption: string;
+  privateContext: string;
+  mediaIds: string[];
+  narrationId: string | null;
+  narrationVisibility: NarrationVisibility;
+  collectionId: string | null;
+  placeId: string | null;
+}
+
+export interface DraftRevision {
+  expectedGeneration: string;
+  expectedVersion: number;
+}
+
+export function parseDraftInput(value: unknown): DraftInput {
+  const body = objectInput(value);
+  if ('rightsConfirmed' in body || 'rights' in body) {
+    throw new ContentValidationError('Permission is confirmed when you submit, not stored in the draft.');
+  }
+  const rawGeneration = body.expectedGeneration;
+  const expectedGeneration = rawGeneration === null || rawGeneration === undefined ? null : uuidInput(rawGeneration, 'Draft');
+  const expected = body.expectedVersion;
+  if (typeof expected !== 'number' || !Number.isInteger(expected) || expected < 0 || expected > 1_000_000) {
+    throw new ContentValidationError('The draft version is invalid.');
+  }
+  const narrationVisibility = body.narrationVisibility ?? 'public';
+  if (narrationVisibility !== 'public' && narrationVisibility !== 'private') {
+    throw new ContentValidationError('Choose public or private narration.');
+  }
+  const mediaIds = body.mediaIds === undefined ? [] : idList(body.mediaIds, 'Post media', 0, 4);
+  const narrationId = body.narrationId ? uuidInput(body.narrationId, 'Narration') : null;
+  if (narrationId && mediaIds.includes(narrationId)) throw new ContentValidationError('Use a separate audio recording for narration.');
+  return {
+    expectedGeneration,
+    expectedVersion: expected,
+    caption: textInput(body.caption, 'Caption', 5000, false),
+    privateContext: textInput(body.privateContext, 'Additional context', 20000, false),
+    mediaIds,
+    narrationId,
+    narrationVisibility,
+    collectionId: body.collectionId ? uuidInput(body.collectionId, 'Collection') : null,
+    placeId: body.placeId ? uuidInput(body.placeId, 'Locality') : null,
+  };
+}
+
+export function parseDraftRevision(value: unknown): DraftRevision {
+  const body = objectInput(value);
+  const expected = body.expectedVersion;
+  if (typeof expected !== 'number' || !Number.isInteger(expected) || expected < 1 || expected > 1_000_000) {
+    throw new ContentValidationError('The draft version is invalid.');
+  }
+  return { expectedGeneration: uuidInput(body.expectedGeneration, 'Draft'), expectedVersion: expected };
+}
+
 export function fingerprint(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
