@@ -1,9 +1,76 @@
 # Matlao staging setup record — begun 9 December 2026
 
-## Latest follow-up: first v10 repair 267e79c
+## Latest follow-up: Explore grid, 11 December 2026
+
+Observed about 11:45–11:52 UTC on staging `49.12.212.170`. Production was not
+contacted. The API and worker run source
+`d1468d489a903305639e3df7d6a426add792f1b3`. That source passed
+[CI run 48775327134](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48775327134),
+including the PostgreSQL migration and grant checks. The image-publish job did
+not run because this branch is not `main`.
+
+The web image is the later source
+`20c6bb8a0bb42c5ac2e105df7bbb3aa29e647006`. It passed
+[CI run 48776394027](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48776394027).
+Readiness still reports the API revision
+`d1468d489a903305639e3df7d6a426add792f1b3`. Source, CI and the two deployed
+images are separate facts. The web-only update did not recreate the API,
+worker, database or tunnel.
+
+| Component | Digest | Image ID |
+| --- | --- | --- |
+| API and worker | `127.0.0.1:5000/matlao-api@sha256:86ed4b42d1770e3ef524de55d5d45540184466f6e7c343bf9837255cbd7fefc7` | `sha256:47d027ffd3aac3047d0f11d47024c5a72c0353d85d891e8ed48b5d434123be0b` |
+| Web | `127.0.0.1:5000/matlao-web@sha256:a7d905498770c3c90c91625b68fb39318a69d69425be60f065b4e490dcc4b4e7` | `sha256:2ef78cee41e7843793af6c257e3ba2136a9dadb84eb20794a29122d137d6224b` |
+
+`ACCESSLOBBY_SESSION_RENEWAL_ENABLED` remains `false`. `AUTH_MODE` remains
+`accesslobby`. Volume `matlao_postgres_data` stayed mounted. Tunnel
+`8e1f15a820f5` was not recreated; it has been up since `2026-12-09T18:27:48Z`.
+Migration checksums `0001` through `0009` are unchanged. The migrate container
+for the API release exited 0. After the member checks the database held 1
+published post, 4 media files, 0 drafts and 0 saves. Post
+`92be9097-34dc-4b5c-afd3-44fa697dba69` remains the published Hair post at Osu.
+
+Application rollback for the API release is
+`/opt/matlao/rollback/pre-explore-20261211T114521Z`. Its dump is
+`/opt/matlao/backups/matlao-20261211T114521Z.dump`, sha256
+`3d75b7a3133b91ab5c47159880a0c00391c054644c026f48e603964d6f64d38e`. Do not
+restore that dump over the live database. The web-only rollback copy is
+`/opt/matlao/rollback/pre-web-20c6bb8-20261211T115109Z`.
+
+The existing InHouse User member completed the Studio draft checks in the
+protected browser. No second AccessLobby person was used.
+
+| Step | Result |
+| --- | --- |
+| 1. Unsent draft from owned library media | PASS. `staging-check.jpg` and `staging-narration.wav` were selected. No new upload. Rights stayed unchecked and Submit stayed disabled. |
+| 2. Acknowledged server persistence | PASS. The account row reached the saved caption and private note. Posts stayed 1 and media stayed 4. |
+| 3. Reload restores the draft | PASS. Caption, private note, selected files, collection and Osu returned. Rights returned unchecked. The Free plan has no private-narration control, so visibility stayed public. |
+| 4. Leave and return | PASS. Library still listed all four files. Studio restored the same draft. |
+| 5. Session expiry and same-account recovery | FAIL on `267e79c`, then fixed. The open form was kept and the same account signed in again, but the first release called the unchanged server draft a change from another tab. Commit `570ff00` recognizes a matching draft. That fix is in the deployed web. |
+| 6. Two tabs | PASS. The second tab saved a new caption. Keep this tab kept the first caption and then showed the real conflict. Use the saved draft adopted the server copy. |
+| 7. Discard | PASS. The form cleared. Library media remained. A reload stayed empty. |
+| 8. A previous save must not recreate a discarded draft | FAIL on the first web, then fixed. A preserved tab later inserted a new row. Commit `20c6bb8` blocks that insert. The leftover row was discarded on the updated web and did not return. |
+| 9. No accidental publication or quota copy | PASS. Submit was never used. Posts stayed 1 and media stayed 4. |
+
+Explore was checked on the protected site as a guest and as the same member.
+The default Hair page shows the published post without a search. The photo
+decoded at 1122×1402. The tile was 361×452 at 1440×900, 253×316 at 834×1112
+and 173×217 at 390×844, each at 4/5. A nonsense query and the Nails domain
+returned no posts. Searching Osu returned the Hair post. The guest save link
+returned to `/explore/?q=Osu`. The signed-in save persisted after reload and
+was then removed, leaving `post_saves` empty. There is only one published post,
+so Show more was not available on staging. Continuation, blocked accounts and
+unpublished posts were proven on the disposable database. Style choices do not
+filter posts.
+
+This is not a v10-complete application. Public profile layout, collection
+covers, Saved presentation, post detail, Library organization and the stepped
+creation flow remain open.
+
+## Earlier follow-up: first v10 repair 267e79c
 
 Observed 11 December 2026, about 10:51–11:05 UTC, on staging `49.12.212.170`.
-Production was not contacted. The running source is
+Production was not contacted. That release ran
 `267e79ce24dd512998ac789492a73f77e05f46e1`. It passed
 [CI run 48766856653](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48766856653),
 including the PostgreSQL migration and grant checks. The image-publish job did
@@ -61,11 +128,9 @@ and caption follow it. The photo button uses a zoom cursor and a visible focus
 outline. Data Saver remains disabled and says smaller photos are not available.
 No screen is v10-complete.
 
-Member draft save, reload, recovery and discard were not run. This browser had
-no member session, and a draft write requires a real AccessLobby receipt. The
-server conflict behaviour was proven on a disposable database before release,
-not against the live account. That member journey stays unaccepted. A second
-AccessLobby person was not used.
+At the time of the `267e79c` release, this browser had not yet run the member
+draft journey. The later section records that journey. A second AccessLobby
+person was not used.
 
 ## Prior follow-up: social release 93915bb
 
@@ -592,8 +657,9 @@ The five-minute observation is a material workflow constraint, not evidence of
 seamless renewal. Source review at web 84c3393 shows a protected API 401 clears
 SessionProvider and unmounts Studio; unsent values/request ID and upload retry state
 are only in memory. Direct signed PUT can complete before authenticated /complete
-fails. That loss/recovery path has not been observed live: test once with disposable
-form content during real media acceptance and preserve account ownership on re-entry.
+fails. Account draft recovery was later completed by the existing member and is
+recorded in the latest section. A direct signed upload that finishes after
+authenticated completion fails was not part of that check.
 
 Use [STAGING-NEXT-STEPS.md](STAGING-NEXT-STEPS.md) for the remaining media,
 publication, expiry-recovery and independent-user work. Keep [ACCESSLOBBY-EMAIL-VERIFICATION.md](ACCESSLOBBY-EMAIL-VERIFICATION.md)
