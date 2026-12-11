@@ -14,6 +14,7 @@ import {storageClient,storageConfigured,type Asset} from './media.js';
 import {checkStoredLength,inspectProbe} from './media-policy.js';
 import {enrich,writeArticle,EnrichmentConfigurationError,loadEnrichment,type Enrichment,type EnrichmentResult,ProviderLimitError} from './enrichment/enrichment.js';
 import './enrichment/providers.js';
+import {loadImageGenerator,type ImageGenerator} from './enrichment/images.js';
 import {articleCost,storedArticleSettings,type ArticleSettings} from './enrichment/settings.js';
 
 const exec=promisify(execFile);
@@ -84,6 +85,32 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   }
  } finally{await rm(dir,{recursive:true,force:true});}
 }
+/**
+ * Make a realistic photo from a staff prompt for a curated account (M-030), store it
+ * like an upload and hand it to the ordinary media pipeline, which strips metadata
+ * and re-encodes it. A provider limit pauses and resumes like article jobs.
+ */
+export async function generateImage(db:WorkerDatabase,job:Job,options:{generator?:ImageGenerator|null;store?:(key:string,bytes:Uint8Array,contentType:string)=>Promise<void>}={}){
+ const assetId=job.payload.assetId;
+ const asset=(await db.query<any>('SELECT * FROM media_assets WHERE id=$1',[assetId])).rows[0];
+ if(!asset||asset.status!=='pending'||asset.source!=='ai_generated'||!asset.generation_prompt)return;
+ let generator:ImageGenerator|null;
+ try{generator=options.generator!==undefined?options.generator:loadImageGenerator(process.env,asset.generation_model??undefined);}
+ catch(error){if(error instanceof EnrichmentConfigurationError)throw new NeedsConfiguration(error.message);throw error;}
+ if(!generator)throw new NeedsConfiguration('Making photos with AI needs OPENAI_API_KEY on the worker.');
+ if(!options.store&&!storageConfigured())throw new NeedsConfiguration('Media storage configuration is required.');
+ const settings=(asset.generation_options??{}) as {size?:string;quality?:string};
+ const image=await generator.generate({prompt:asset.generation_prompt,size:(settings.size??'1024x1536') as any,quality:(settings.quality??'high') as any});
+ const store=options.store??(async(key:string,bytes:Uint8Array,contentType:string)=>{await storageClient().send(new PutObjectCommand({Bucket:process.env.B2_BUCKET,Key:key,Body:bytes,ContentType:contentType,CacheControl:'private, no-store'}),{abortSignal:AbortSignal.timeout(45000)});});
+ await store(asset.object_key,image.bytes,image.contentType);
+ await withJobLease(db,job,async client=>{
+  const updated=await client.query(`UPDATE media_assets SET status='uploaded',byte_length=$2,content_type=$3,generation_model=$4,generation_tokens=$5,updated_at=now()
+   WHERE id=$1 AND status='pending'`,[assetId,image.bytes.byteLength,image.contentType,image.model,image.inputTokens+image.outputTokens]);
+  if(updated.rowCount)await client.query("INSERT INTO jobs(kind,payload) SELECT 'process-media',$1::jsonb WHERE NOT EXISTS(SELECT 1 FROM jobs WHERE kind='process-media' AND payload->>'assetId'=$2)",[JSON.stringify({assetId}),assetId]);
+  await client.query("DELETE FROM platform_settings WHERE key='provider_limit'");
+ });
+}
+
 type PublishOptions={enrichment?:Enrichment|null;readNarration?:(asset:Asset)=>Promise<Uint8Array>};
 async function readRendition(asset:Asset):Promise<Uint8Array> {
  if(!asset.derivative_key)throw new Error('The narration rendition is missing.');
@@ -288,6 +315,7 @@ export async function failJob(db:WorkerDatabase,job:Job,error:unknown):Promise<v
  try {
   await withJobLease(db,job,async client=>{
    await client.query("UPDATE jobs SET status=$2,last_error=$3,locked_until=NULL,available_at=now()+interval '15 seconds',attempts=CASE WHEN $4 THEN greatest(attempts-1,0) ELSE attempts END,updated_at=now() WHERE id=$1",[job.id,waiting?'pending':blocked?'blocked':failed?'failed':'pending',message,waiting]);
+   if(failed&&job.kind==='generate-image')await client.query("UPDATE media_assets SET status='failed',updated_at=now() WHERE id=$1 AND status='pending'",[job.payload.assetId]);
    if(failed&&job.kind==='process-media')await client.query("UPDATE media_assets SET status='failed',updated_at=now() WHERE id=$1 AND status IN('uploaded','processing')",[job.payload.assetId]);
    if((failed||blocked)&&job.kind==='regenerate-article')await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1 AND article_regeneration='pending'",[job.payload.postId,'Regeneration failed: '+detail]);
    if((failed||blocked)&&job.kind==='write-article')await client.query("UPDATE posts SET article_status='needs_staff',processing_message=$2,updated_at=now() WHERE id=$1 AND article_status='writing'",[job.payload.postId,'Automatic article writing was paused. The AI writer will add the article.']);
@@ -312,7 +340,7 @@ export async function reportArticleServices(db:WorkerDatabase,env:NodeJS.Process
  * every few minutes, so they resume on their own once the operator fixes the server.
  */
 export async function resumeBlockedJobs(db:WorkerDatabase){
- const resumed=await db.query("UPDATE jobs SET status='pending',available_at=now(),updated_at=now() WHERE status='blocked' AND kind IN('publish-post','write-article','regenerate-article') AND updated_at<now()-interval '5 minutes'");
+ const resumed=await db.query("UPDATE jobs SET status='pending',available_at=now(),updated_at=now() WHERE status='blocked' AND kind IN('publish-post','write-article','regenerate-article','generate-image') AND updated_at<now()-interval '5 minutes'");
  return resumed.rowCount??0;
 }
 
@@ -345,6 +373,7 @@ async function runWorker() {
   else if(job.kind==='publish-post')await publishPost(db,job);
   else if(job.kind==='write-article')await writeLiveArticle(db,job);
   else if(job.kind==='regenerate-article')await regenerateArticle(db,job);
+  else if(job.kind==='generate-image')await generateImage(db,job);
   else throw new NeedsConfiguration('This job kind has no configured handler.');
   await withJobLease(db,job,client=>client.query("UPDATE jobs SET status='completed',locked_until=NULL,last_error=NULL,updated_at=now() WHERE id=$1",[job.id]));
  }catch(error){

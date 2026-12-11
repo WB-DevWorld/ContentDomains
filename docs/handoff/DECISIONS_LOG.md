@@ -201,3 +201,12 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 - Posts are imported up to 50 per call per curated account and go through the same validation as the Studio, then the normal publish and AI-article pipeline. Without a date, a post gets a natural one between 10 months and 2 weeks ago; a given date must be within the last 10 months. A repeated submission reference returns the existing post. Each import is audited.
 - The same service runs from the command line (`node dist/seed-import.js --manager <staff identity id> manifest.json`) for the operator.
 - **Not built, needs the owner:** where seeded photos come from and who holds their rights. Imports use only media already uploaded to the curated account's library and only the text the import supplies; nothing writes captions, facts or rankings.
+
+## M-030 · 11 December 2026 · Seeded photos made with AI, with a quiet label
+
+**Owner decisions, 11 December 2026 (thread messages at 21:12 and 21:15 Accra):** "ALL OF these below are possible and shiuld be done but primarily, staff will give a details prompt to ai on the platform or outside Matlao, and the AI will create the very human realistic image for the post." The options were staff uploads Matlao has rights to, a licensed stock service, and photos from real creators. On labelling, the owner chose "Label them \"Made with AI\"" and added: "dont call attention to it as much as possible. the ai label should be easily missed and overloaked and forgotten."
+
+- Account managers write a detailed prompt in the curated-accounts portal and the worker has OpenAI's Image API make the photo (default `gpt-image-2.5-flare`, rates checked 11 December 2026: $30 per million image output tokens). It goes through the ordinary media pipeline into that account's library. Every prompt gets fixed guidance for a natural, realistic photo with no text, logos or identifiable real people. The prompt is staff-only.
+- Staff record where other photos came from: made with AI outside Matlao, owned by Matlao, licensed (credit and licence required) or given by a creator (credit required).
+- Photos made with AI carry a small, translucent "Made with AI" note in the corner of the post photo and "(made with AI)" in its description for screen readers. It stays legible so it still counts as a disclosure.
+- **Agent choices, open to change:** default portrait, high quality; the note shows on the post page, not on feed tiles; a stock-service importer waits until the owner names a service.

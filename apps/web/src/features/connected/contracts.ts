@@ -43,6 +43,8 @@ export type MediaItem = {
   /** Owner-only recovery hints. Absent on public projections and processing failures. */
   uploadRecovery?: "pending" | "expired";
   uploadExpiresAt?: string;
+  /** A small, unobtrusive note on AI-made photos (M-030). */
+  madeWithAi?: boolean;
 };
 export type Post = {
   id: string;

@@ -18,7 +18,7 @@ type Fetch = typeof fetch;
 
 /** A provider error that never carries the key or the creator's words. */
 /** 429 means a rate limit or, with insufficient_quota, an exhausted credit; 5xx overload resumes too. */
-async function openAIFailure(operation: string, response: Response): Promise<Error> {
+export async function openAIFailure(operation: string, response: Response): Promise<Error> {
   if (response.status === 429 || response.status === 503 || response.status === 529) {
     let code = '';
     try { code = String(((await response.json()) as {error?: {code?: unknown; type?: unknown}}).error?.code ?? ''); } catch { /* no body */ }

@@ -4,6 +4,7 @@ import { loadEnrichment, ProviderLimitError } from '../dist/enrichment/enrichmen
 import '../dist/enrichment/providers.js';
 import { openAITranscriber, openAIWriter, parseArticleResponse, DEFAULT_OPENAI_ARTICLE_MODEL, DEFAULT_TRANSCRIBE_MODEL } from '../dist/enrichment/openai.js';
 import { claudeWriter } from '../dist/enrichment/anthropic.js';
+import { openAIImageGenerator, loadImageGenerator, IMAGE_GUIDANCE, imageEstimateUsd } from '../dist/enrichment/images.js';
 import { articleCost, articleEstimates, defaultArticleSettings, parseArticleSettings } from '../dist/enrichment/settings.js';
 
 const source = { transcript: 'I braided these knotless braids in Osu.', caption: 'Knotless', privateContext: 'Client asked for no photos of her face.', collectionName: 'Braids', placeName: 'Osu, Accra', domain: 'hair' };
@@ -101,4 +102,21 @@ test('admin settings accept only listed models and sane prices, and estimate eac
   const options = articleEstimates(chosen);
   assert.deepEqual(options.map(option => option.provider), ['openai', 'anthropic']);
   assert.ok(options.every(option => option.models.every(model => model.estimatePerArticle > 0)));
+});
+
+test('AI photos for curated accounts: one OpenAI image request, realism guidance, limits pause (M-030)', async () => {
+  let sent: any, url = '';
+  const png = Buffer.alloc(4000, 7).toString('base64');
+  const generator = openAIImageGenerator({ apiKey: 'secret-key-value', fetch: (async (target: string, init: any) => { url = target; sent = JSON.parse(init.body); return new Response(JSON.stringify({ data: [{ b64_json: png }], usage: { input_tokens: 120, output_tokens: 6000 } })); }) as any });
+  const image = await generator.generate({ prompt: 'A woman in Accra with shoulder-length knotless braids, smiling in a salon chair, warm afternoon light.', size: '1024x1536', quality: 'high' });
+  assert.match(url, /\/images\/generations$/);
+  assert.equal(sent.model, 'gpt-image-2.5-flare');
+  assert.equal(sent.size, '1024x1536');
+  assert.ok(sent.prompt.startsWith('A woman in Accra') && sent.prompt.endsWith(IMAGE_GUIDANCE));
+  assert.deepEqual([image.bytes.byteLength, image.inputTokens, image.outputTokens, image.contentType], [4000, 120, 6000, 'image/png']);
+  assert.equal(imageEstimateUsd(0, 1_000_000), 30);
+  const empty = openAIImageGenerator({ apiKey: 'secret-key-value', fetch: (async () => new Response('{"error":{"code":"insufficient_quota"}}', { status: 429 })) as any });
+  await assert.rejects(empty.generate({ prompt: 'x'.repeat(30), size: '1024x1024', quality: 'medium' }), (error: any) => error instanceof ProviderLimitError && error.reason === 'credit' && !error.message.includes('secret-key-value'));
+  assert.equal(loadImageGenerator({}), null);
+  assert.throws(() => loadImageGenerator({ OPENAI_API_KEY: 'k', MATLAO_IMAGE_MODEL: 'made-up' }), /MATLAO_IMAGE_MODEL/);
 });

@@ -8,7 +8,7 @@ import { S3Client } from '@aws-sdk/client-s3';
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { MediaService } from '../dist/media.js';
 import { ProviderLimitError } from '../dist/enrichment/enrichment.js';
-import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, regenerateArticle, writeLiveArticle, reportArticleServices, withJobLease, resumeBlockedJobs, limitBackoffMinutes } from '../dist/worker.js';
+import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, regenerateArticle, writeLiveArticle, reportArticleServices, withJobLease, resumeBlockedJobs, limitBackoffMinutes, generateImage } from '../dist/worker.js';
 
 test('media custody, private source authorization, retained quotas and worker fencing', async t => {
   const db = new PGlite();
@@ -465,6 +465,32 @@ test('media custody, private source authorization, retained quotas and worker fe
     assert.equal(saved.narration_transcript, null);
     assert.equal(saved.narration_visibility, 'private');
     assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='write-article' AND payload->>'postId'=$1", [pending.id])).rows[0].n, 0);
+  });
+
+  await t.test('the worker makes an AI photo, stores it like an upload and hands it to the media pipeline (M-030)', async () => {
+    const owner = await account();
+    await db.query('UPDATE accounts SET managed=true WHERE id=$1', [owner]);
+    const id = randomUUID();
+    await db.query(`INSERT INTO media_assets(id,account_id,kind,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,source,generation_prompt,generation_options)
+      VALUES($1,$2,'image','ai.png',$3,$4,'image/png',4000000,now()+interval '7 days','ai_generated','A realistic photo of short locs in Cape Coast at golden hour.','{"size":"1024x1024","quality":"high"}')`,
+    [id, owner, `originals/${owner}/${id}`, `incoming/${owner}/${id}`]);
+    let stored = '';
+    const generator = { generate: async (request: any) => { assert.equal(request.size, '1024x1024'); return { bytes: new Uint8Array(5000), contentType: 'image/png', model: 'gpt-image-2.5-flare', inputTokens: 100, outputTokens: 6000 }; } };
+    await generateImage(database as any, await job('generate-image', { assetId: id }), { generator, store: async (key: string) => { stored = key; } });
+    assert.equal(stored, `originals/${owner}/${id}`);
+    const saved: any = (await db.query('SELECT status,byte_length,generation_model,generation_tokens FROM media_assets WHERE id=$1', [id])).rows[0];
+    assert.deepEqual([saved.status, Number(saved.byte_length), saved.generation_model, saved.generation_tokens], ['uploaded', 5000, 'gpt-image-2.5-flare', 6100]);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='process-media' AND payload->>'assetId'=$1", [id])).rows[0].n, 1);
+    // Without a key the job waits for the operator instead of failing.
+    const other = randomUUID();
+    await db.query(`INSERT INTO media_assets(id,account_id,kind,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,source,generation_prompt)
+      VALUES($1,$2,'image','ai.png',$3,$4,'image/png',4000000,now()+interval '7 days','ai_generated','Another realistic photo prompt for testing.')`, [other, owner, `originals/${owner}/${other}`, `incoming/${owner}/${other}`]);
+    const waiting = await job('generate-image', { assetId: other });
+    const failure = await generateImage(database as any, waiting, { generator: null, store: async () => {} }).catch(error => error);
+    assert.match(failure.message, /OPENAI_API_KEY/);
+    await failJob(database as any, waiting, failure);
+    assert.equal((await db.query('SELECT status FROM jobs WHERE id=$1', [waiting.id])).rows[0].status, 'blocked');
+    assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [other])).rows[0].status, 'pending');
   });
 
   await t.test('a provider limit or empty credit pauses the article and resumes it by itself (M-027)', async () => {

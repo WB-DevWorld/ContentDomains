@@ -425,6 +425,24 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   and 2 weeks ago. A repeated clientRequestId returns the existing post. The
   same service runs from the command line: node dist/seed-import.js --manager
   <staff identity id> manifest.json. Migration 0022_seed_import.sql.
+- AI photos and media sources (M-030), account_manager role only.
+  POST /admin/managed-accounts/:id/media/generate with {prompt (20-4000
+  characters), size?: "1024x1536"|"1024x1024"|"1536x1024", quality?:
+  "medium"|"high"|"xhigh"} -> {asset:{id,status:"pending",source:"ai_generated"}}
+  queues a generate-image job. The worker asks OpenAI's Image API
+  (gpt-image-2.5-flare by default, MATLAO_IMAGE_MODEL may choose
+  gpt-image-2.5-sunburst) with OPENAI_API_KEY, stores the image like an upload
+  and runs the ordinary media pipeline; the photo then appears in that
+  account's library. Missing key: the job waits and retries every five minutes.
+  Rate limit or empty credit: it pauses and resumes like article jobs.
+  GET /admin/managed-accounts/:id/media/generated -> {items:[{id,status,prompt,
+  model,options,estimatedCostUsd,createdAt}]}. PUT
+  /admin/managed-accounts/:id/media/:assetId/source with {source:"ai_external"|
+  "owned"|"licensed"|"creator"|"upload",credit?,licence?}: licensed needs credit
+  and licence, creator needs credit; photos made with AI in Matlao keep their
+  source. Post media made with AI (in Matlao or outside) carry madeWithAi:true,
+  shown as a small "Made with AI" note on the photo. The prompt is never in a
+  public or member projection. Migration 0023_media_sources.sql.
 - Organisation accounts (M-028), off unless the server sets
   MATLAO_ORGANIZATIONS=true and AccessLobby allowlists Matlao for
   GET /v1/my-organizations. GET /auth/organizations -> {enabled,activeAccountId,

@@ -301,3 +301,8 @@ button.mn-continue { display: inline-flex; align-items: center; gap: 8px; min-he
 .ct-health-suggestions { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
 .ct-health-suggestions li { padding: 10px 12px; border-radius: 10px; background: var(--soft, rgba(0,0,0,.04)); font-size: .86rem; line-height: 1.6; }
 .ct-health-suggestions li.is-action { border-left: 3px solid var(--plum); }
+.ct-ai-photos { margin-top: 10px; display: grid; gap: 8px; }
+.ct-ai-photos textarea { width: 100%; font: inherit; }
+/* M-030: a quiet note, legible but out of the way. */
+.ct-ai-frame { position: relative; }
+.ct-ai-note { position: absolute; right: 8px; bottom: 8px; font-size: .64rem; line-height: 1; padding: 3px 6px; border-radius: 999px; background: rgba(0,0,0,.32); color: rgba(255,255,255,.85); pointer-events: none; }

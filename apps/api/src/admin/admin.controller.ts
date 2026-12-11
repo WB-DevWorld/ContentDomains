@@ -56,6 +56,15 @@ export class AdminController {
   @Post('admin/managed-accounts/:id/posts/import')
   async importManagedPosts(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.seed.importPosts(await this.auth.assertMutation(request), id, body); }
 
+  @Post('admin/managed-accounts/:id/media/generate')
+  async generateManagedImage(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.seed.generateImage(await this.auth.assertMutation(request), id, body); }
+
+  @Get('admin/managed-accounts/:id/media/generated')
+  async generatedManagedImages(@Req() request: Request, @Param('id') id: string) { return this.seed.generatedImages(await this.auth.requireFreshAccount(request), id); }
+
+  @Put('admin/managed-accounts/:id/media/:assetId/source')
+  async recordManagedMediaSource(@Req() request: Request, @Param('id') id: string, @Param('assetId') assetId: string, @Body() body: unknown) { return this.seed.recordSource(await this.auth.assertMutation(request), id, assetId, body); }
+
   @Put('admin/managed-accounts/:id/plan')
   async setManagedAccountPlan(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.setManagedAccountPlan(await this.auth.assertMutation(request), id, body); }
 

@@ -38,7 +38,7 @@ const reviewBody = (extra: Record<string, unknown> = {}) => ({
 });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const account of [author, reader, moderator, administrator]) {
@@ -580,4 +580,33 @@ test('account managers import curated accounts and posts through the Studio vali
   assert.deepEqual([retried.created, retried.results[0].postId, retried.results[0].existing], [0, imported.results[0].postId, true]);
   assert.equal((await sql.query('SELECT count(*)::int AS n FROM posts WHERE account_id=$1', [curated])).rows[0].n, 2);
   await assert.rejects(seed.importPosts(manager, author.accountId, { posts: posts.slice(0, 1) }), /Curated account not found/);
+});
+
+test('staff have the AI make photos for curated accounts and record where other photos came from (M-030)', async () => {
+  const seed = new SeedService(database as any, content);
+  const manager = actor('Free', 'Image test manager');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [manager.accountId, manager.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [manager.identityId, 'https://review.example.test', manager.identityId, manager.accountId, manager.displayName]);
+  const curated: any = (await (async () => { await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [manager.identityId]); return seed.importAccounts(manager, { accounts: [{ importKey: 'image-1', displayName: 'Tamale Twists' }] }); })()).results[0].id;
+  const prompt = 'A young man in Tamale with neat two-strand twists, natural window light, casual shirt, everyday street behind him.';
+  await assert.rejects(seed.generateImage(author, curated, { prompt }), /account manager/);
+  await assert.rejects(seed.generateImage(manager, curated, { prompt: 'too short' }), /20 to 4,000/);
+  await assert.rejects(seed.generateImage(manager, curated, { prompt, size: '9x9' }), /square, portrait or landscape/);
+  await assert.rejects(seed.generateImage(manager, author.accountId, { prompt }), /Curated account not found/);
+  const made: any = await seed.generateImage(manager, curated, { prompt, size: '1024x1024' });
+  const asset: any = (await sql.query('SELECT account_id,status,source,generation_prompt,generation_options FROM media_assets WHERE id=$1', [made.asset.id])).rows[0];
+  assert.deepEqual([asset.account_id, asset.status, asset.source, asset.generation_prompt, asset.generation_options.size], [curated, 'pending', 'ai_generated', prompt, '1024x1024']);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM jobs WHERE kind='generate-image' AND payload->>'assetId'=$1", [made.asset.id])).rows[0].n, 1);
+  const listed: any = await seed.generatedImages(manager, curated);
+  assert.deepEqual(listed.items.map((item: any) => [item.id, item.status]), [[made.asset.id, 'pending']]);
+  await assert.rejects(seed.recordSource(manager, curated, made.asset.id, { source: 'owned' }), /made with AI in Matlao/);
+
+  const upload = randomUUID();
+  await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at)
+    VALUES($1,$2,'image','ready','photo.jpg',$3,$4,'image/jpeg',500,now()+interval '1 hour')`, [upload, curated, `original/${upload}`, `upload/${upload}`]);
+  await assert.rejects(seed.recordSource(manager, curated, upload, { source: 'licensed', credit: 'A photographer' }), /licence/);
+  await assert.rejects(seed.recordSource(manager, curated, upload, { source: 'creator' }), /credit/);
+  await assert.rejects(seed.recordSource(manager, curated, upload, { source: 'stolen' }), /Choose where/);
+  assert.deepEqual((await seed.recordSource(manager, curated, upload, { source: 'licensed', credit: 'A photographer', licence: 'Standard stock licence, ref 123' }) as any).asset.source, 'licensed');
+  assert.deepEqual((await seed.recordSource(manager, curated, upload, { source: 'ai_external' }) as any).asset, { id: upload, source: 'ai_external', credit: null, licence: null });
 });

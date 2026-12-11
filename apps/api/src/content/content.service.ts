@@ -351,7 +351,7 @@ export class ContentService {
   private async projectPosts(client: SqlClient, posts: PostRow[], viewerAccountId?: string, engagementAccountId = viewerAccountId) {
     if (!posts.length) return [];
     const rows = await client.query<AssetRow & { post_id: string; position: number }>(
-      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,pm.post_id,pm.position
+      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,m.source,pm.post_id,pm.position
        FROM post_media pm JOIN media_assets m ON m.id=pm.asset_id
        WHERE pm.post_id=ANY($1::uuid[]) ORDER BY pm.post_id,pm.position`, [posts.map((post) => post.id)],
     );
@@ -451,7 +451,7 @@ export class ContentService {
     });
   }
 
-  private assetDto(asset: AssetRow & { width?: number | string | null; height?: number | string | null }, postId?: string, offeringId?: string) {
+  private assetDto(asset: AssetRow & { width?: number | string | null; height?: number | string | null; source?: string | null }, postId?: string, offeringId?: string) {
     const scope = postId ? `?postId=${encodeURIComponent(postId)}` : offeringId ? `?offeringId=${encodeURIComponent(offeringId)}` : '';
     const width = Number(asset.width);
     const height = Number(asset.height);
@@ -461,6 +461,8 @@ export class ContentService {
       ...(asset.duration_seconds === null ? {} : { durationSeconds: Number(asset.duration_seconds) }),
       ...(Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0 ? { width, height } : {}),
       ...(asset.status === 'ready' ? { url: `/api/media/${asset.id}/content${scope}` } : {}),
+      // A small "Made with AI" note on AI-made photos (M-030). The prompt is never projected.
+      ...(asset.source === 'ai_generated' || asset.source === 'ai_external' ? { madeWithAi: true } : {}),
     };
   }
 
