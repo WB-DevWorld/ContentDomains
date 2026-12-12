@@ -150,6 +150,8 @@ export type ReviewQueueData = {
   placeRequests: { id: string; name: string; parentName: string; countryCode: string; status: string; createdAt: string }[];
   /** Live posts whose article the AI writer could not ground; staff write it (M-023). */
   articlesNeeded?: { id: string; title: string; owner: string; updatedAt: string }[];
+  /** Another account's service on a post, waiting for staff before anyone else sees it. */
+  serviceAttachments?: { id: string; postId: string; postTitle: string; creator: string; provider: string; providerPlan: string; service: { name: string; description: string }; relevanceNote: string; createdAt: string }[];
 };
 export type Page<T> = { items: T[]; nextCursor?: string | null };
 
