@@ -464,3 +464,19 @@ fieldset.ct-form-section > legend + * { clear: both; }
 @media (prefers-reduced-motion: reduce) { .ct-recorder-dot.live { animation: none; } }
 .ct-recorder-meter { width: 100%; height: 6px; accent-color: var(--plum); }
 .ct-recorder-audio { width: 100%; }
+
+/* Account › Settings */
+.ct-settings { margin-top: 28px; }
+.ct-settings-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 13px; background: white; }
+.ct-settings-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; }
+.ct-settings-list li + li { border-top: 1px solid var(--line); }
+.ct-settings-list li > div { display: grid; gap: 2px; min-width: 0; }
+.ct-settings-list strong { font-size: .92rem; }
+.ct-settings-list small { color: var(--muted); font-size: .8rem; line-height: 1.5; }
+.ct-settings-list .ct-text-link { flex: none; }
+.ct-switch { flex: none; position: relative; width: 46px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: #d9cfd4; transition: background 150ms; }
+.ct-switch span { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: white; box-shadow: 0 1px 2px #0003; transition: transform 150ms; }
+.ct-switch[aria-checked="true"] { background: var(--plum); }
+.ct-switch[aria-checked="true"] span { transform: translateX(18px); }
+.ct-switch:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .ct-switch, .ct-switch span { transition: none; } }

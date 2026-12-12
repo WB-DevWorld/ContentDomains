@@ -54,6 +54,8 @@ Required for login:
 NODE_ENV=production, APP_ORIGIN, DATABASE_URL, AUTH_MODE=accesslobby,
 ACCESSLOBBY_ISSUER, ACCESSLOBBY_API_URL, ACCESSLOBBY_CLIENT_ID,
 AUTH_ENCRYPTION_KEY and the registered client secret when applicable.
+Optional: ACCESSLOBBY_ACCOUNT_URL, the https address of AccessLobby's member account
+page. Account › Settings links to it for name, email and password; unset hides the link.
 AI keys in admin settings (M-046): set MATLAO_SETTINGS_ENCRYPTION_KEY (32 random bytes,
 base64, e.g. `openssl rand -base64 32`) once in the environment file shared by the API and
 worker, then recreate both. Admins then save OpenAI and Anthropic keys and the automatic

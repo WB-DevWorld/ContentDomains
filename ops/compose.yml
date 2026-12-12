@@ -69,6 +69,8 @@ services:
       ACCESSLOBBY_API_URL: ${ACCESSLOBBY_API_URL:-}
       ACCESSLOBBY_CLIENT_ID: ${ACCESSLOBBY_CLIENT_ID:-}
       ACCESSLOBBY_CLIENT_SECRET: ${ACCESSLOBBY_CLIENT_SECRET:-}
+      # Optional: AccessLobby's member account page, linked from Account › Settings.
+      ACCESSLOBBY_ACCOUNT_URL: ${ACCESSLOBBY_ACCOUNT_URL:-}
       AUTH_ENCRYPTION_KEY: ${AUTH_ENCRYPTION_KEY:-}
       # Seals AI keys that admins save in Matlao (M-046). API and worker need the same value.
       MATLAO_SETTINGS_ENCRYPTION_KEY: ${MATLAO_SETTINGS_ENCRYPTION_KEY:-}
