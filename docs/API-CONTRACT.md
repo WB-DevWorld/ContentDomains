@@ -749,3 +749,20 @@ Migration 0034. A Max and Ultra benefit, plus staff picks. Numbers come from
   /admin/featured/:id/end: staff picks as before, at most 10 open staff picks.
 - PUT /admin/featured/settings (admin, recent password, CSRF): the whole
   settings object; daily may not exceed monthly. Audited with before and after.
+
+### App install (M-053, M-060)
+
+Settings live in `commercial_settings` key `install` (migration 0037): `{ bar,
+moments, menu, phoneCode, hideDays }`, defaults all `true` and 7.
+
+- GET /install/settings (public): `{ settings }`.
+- POST /install/events `{ event, route, place }` (public, no sign-in, no CSRF):
+  adds one to today's UTC tally in `install_counts`. `event` is one of shown,
+  tapped, accepted, declined, hidden, installed, launched, guide, phone_code;
+  `route` one of the web app's install routes; `place` one of bar, moment,
+  menu, guide, app. Nothing about the person is stored. Over 120 steps an hour
+  from one address, steps are dropped and `{ counted: false }` is returned.
+- GET /admin/install?days=1-365 (moderator or admin): `{ days, settings,
+  totals: [{ event, route, place, count }], weekly: [{ week, event, count }] }`.
+- PUT /admin/install/settings (admin, recent password, CSRF): the settings
+  object; `hideDays` 1-30. Audited with before and after.

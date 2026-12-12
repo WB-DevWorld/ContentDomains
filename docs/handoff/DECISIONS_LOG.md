@@ -458,3 +458,13 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
   - owner-only reads
   - video and audio
 - **Accepted trade-off:** a public photo that is later made private, deleted or blocked can stay on a device that already loaded it for up to a day. A signed link copied from a browser keeps working for up to two days.
+
+## M-060 · 12 December 2026 · Install offer switches, anonymous install counts and a phone code
+
+**Owner instruction, 12 December 2026 (23:09–23:10 Accra):** carry on with every pending task that does not need the owner, and merge pending PRs. The install plan the owner agreed (M-053) listed admin switches, install counts and a desktop phone code as the next pieces.
+
+- Admins switch the install bar, moments, the account menu entry and the computer phone code on or off, and set the hide period (1 to 30 days), at `/admin/install/`. The defaults are the owner's rule: everything on and 7 days. With every setting, the offer still returns after the hide period until Matlao is installed; there is no permanent dismissal.
+- The app reports install steps (shown, tapped, steps opened, accepted, declined, installed, hidden, opened as an app, phone code shown) as anonymous daily totals by browser route and place. No account, device, cookie or address is stored; a hash of the address is held in memory only, for an hourly budget of 120 steps. "Shown", "opened as an app" and "phone code shown" count once a day per device and place.
+- Computers get "Get it on your phone" with a QR code of the site address, drawn on the device by a small encoder in the web app (no new dependency, no network request).
+- **Agent choices, open to change:** the budget of 120 steps an hour per address; staff (moderators) can see counts while only admins change settings; settings live in `commercial_settings` beside the featured settings.
+

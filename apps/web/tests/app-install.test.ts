@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { HIDE_MS, INSTALLED_MARK_MS, chromeIntentUrl, hideUntil, installRoute, installSteps, isInstalled, offerText, showsOffer, storedTime, type InstallRoute } from "../src/features/connected/install-rules.ts";
+import { DEFAULT_SETTINGS, hideLabel, isComputer, readSettings, HIDE_MS, INSTALLED_MARK_MS, chromeIntentUrl, hideUntil, installRoute, installSteps, isInstalled, offerText, showsOffer, storedTime, type InstallRoute } from "../src/features/connected/install-rules.ts";
 
 const read = (path: string) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const day = 24 * 60 * 60 * 1000;
@@ -97,7 +97,8 @@ test("wording says what happens, and every route has steps", () => {
 
 test("the offer has no permanent dismissal and the menu entry stays until install", () => {
   const offer = read("src/features/connected/InstallOffer.tsx");
-  assert.match(offer, /Hide for 7 days/);
+  assert.match(offer, /hideLabel\(switches\.hideDays\)/);
+  assert.match(read("src/features/connected/install-rules.ts"), /`Hide for \$\{days\} days`/);
   assert.doesNotMatch(offer, /Don.t show again|Never|aria-label="Dismiss/);
   const shell = read("src/features/connected/Shell.tsx");
   assert.match(shell, /<InstallOffer \/>/);
@@ -119,4 +120,23 @@ test("the app worker never stores pages, API answers or media, and does not use 
   assert.equal(manifest.display, "standalone");
   assert.deepEqual(manifest.shortcuts.map((item: { url: string }) => item.url), ["/studio/", "/saved/", "/activity/"]);
   assert.match(read("public/offline.html"), /You're offline/);
+});
+
+test("admin settings: the owner's defaults apply unless the server sends well-formed values", () => {
+  assert.deepEqual(DEFAULT_SETTINGS, { bar: true, moments: true, menu: true, phoneCode: true, hideDays: 7 });
+  assert.deepEqual(readSettings(null), DEFAULT_SETTINGS);
+  assert.deepEqual(readSettings({ settings: { bar: false, hideDays: 99, menu: "no" } }), { ...DEFAULT_SETTINGS, bar: false });
+  assert.equal(readSettings({ settings: { hideDays: 14 } }).hideDays, 14);
+  assert.equal(hideLabel(), "Hide for 7 days");
+  assert.equal(hideLabel(1), "Hide for 1 day");
+  assert.equal(hideUntil(now, 14) - now, 14 * day);
+  assert.equal(storedTime(String(now + 20 * day), now, "hidden", 14), now + 14 * day);
+});
+
+test("only computers are offered the phone code", () => {
+  assert.equal(isComputer({ userAgent: agents.windowsChrome }), true);
+  assert.equal(isComputer({ userAgent: agents.macSafari, maxTouchPoints: 0 }), true);
+  assert.equal(isComputer({ userAgent: agents.ipad, maxTouchPoints: 5 }), false);
+  assert.equal(isComputer({ userAgent: agents.androidChrome }), false);
+  assert.equal(isComputer({ userAgent: agents.iphoneSafari }), false);
 });
