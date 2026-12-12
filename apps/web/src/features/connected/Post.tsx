@@ -70,6 +70,7 @@ export default function ConnectedPost() {
         {post.status === "published" && <Discussion postId={post.id} />}
         <div className="ct-secondary-detail">
           {post.article && <PostArticle post={post} owner={owner} onSaved={result.reload} />}
+          {!post.article && post.articlePending && <section className="ct-article"><h2>About this post</h2><p className="ct-muted">{owner ? "Your article is being written. We’ll let you know when it’s ready to check." : "The article for this post is on its way."}</p></section>}
           {post.status === "published" && <PostOfferings post={post} />}
         </div>
       </div>
@@ -101,10 +102,22 @@ function DeletePost({ postId }: { postId: string }) {
 
 // M-018: an AI-assisted article is labelled for everyone. The creator can edit it once
 // the post is live; the label then says the creator edited it.
-function articleLabel(post: Post) {
+function articleLabel(post: Post, owner = false) {
+  // The creator sees who wrote each part (M-025): AI work is the AI writer's, never staff's.
+  if (owner && post.articleSources?.length) return articleHistory(post.articleSources);
   if (post.articleOrigin === "ai_assisted") return post.articleEditedAt ? "AI-assisted article, edited by the creator" : "AI-assisted article";
   if (post.articleOrigin === "human_reviewed") return post.articleEditedAt ? "Reviewed article, edited by the creator" : "Reviewed article";
   return "";
+}
+
+// The creator's own history. It never mentions staff (M-027): article work reads as the AI writer's.
+const SOURCE_LABELS: Record<string, string> = { ai: "written by the AI writer", regenerated: "rewritten by the AI writer", creator: "edited by you" };
+function articleHistory(sources: string[]) {
+  const parts = sources.map((source, index) => {
+    const label = source === "ai" && index > 0 ? "rewritten by the AI writer" : SOURCE_LABELS[source] ?? "updated by the AI writer";
+    return index === 0 ? label.charAt(0).toUpperCase() + label.slice(1) : label;
+  });
+  return parts.join(", then ");
 }
 
 function countWords(text: string) {
@@ -117,7 +130,7 @@ function PostArticle({ post, owner, onSaved }: { post: Post; owner: boolean; onS
   const [text, setText] = useState(post.article ?? "");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
-  const label = articleLabel(post);
+  const label = articleLabel(post, owner);
   const editable = owner && post.status === "published" && typeof post.version === "number";
   const words = countWords(text);
   async function approve() {
@@ -140,8 +153,8 @@ function PostArticle({ post, owner, onSaved }: { post: Post; owner: boolean; onS
     {!editing ? <>
       <RichView value={post.article ?? ""} />
       {editable && <div className="ct-actions"><button className="ct-text-button" type="button" onClick={() => { setText(post.article ?? ""); setEditing(true); }}>Edit article</button>{!post.articleApprovedAt && <button className="ct-text-button" type="button" disabled={busy} onClick={() => void approve()}>Approve article</button>}</div>}
-      {owner && post.articleApprovedAt && <p className="ct-field-note">You approved this article. Matlao staff can no longer change it.</p>}
-      {editable && !post.articleApprovedAt && <p className="ct-field-note">Until you approve or edit it, Matlao staff may improve this article and its search keywords.</p>}
+      {owner && post.articleApprovedAt && <p className="ct-field-note">You approved this article. The AI writer can no longer change it.</p>}
+      {editable && !post.articleApprovedAt && <p className="ct-field-note">Until you approve or edit it, the AI writer may improve this article and its search keywords.</p>}
       {!editing && issue && <p className="ct-error-text" role="alert">{issue}</p>}
     </> : <form className="ct-article-editor" onSubmit={event => { event.preventDefault(); void save(); }}>
       <label htmlFor="article-text" className="ct-field-note">Plain text, at least 300 words, from what you said and know. Do not add facts you are unsure of.</label>

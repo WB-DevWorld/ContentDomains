@@ -11,7 +11,8 @@ type View = {
   post: { id: string; status: string; version: number; article: string; keywords: string[]; articleOrigin: string | null; creatorLockedAt: string | null; regeneration: { state: string; message: string | null } | null };
   versions: { id: string; article: string; keywords: string[]; source: string; staff: string | null; createdAt: string }[];
 };
-const SOURCES: Record<string, string> = { ai: "AI", regenerated: "AI, regenerated", staff: "Staff edit", creator: "Creator edit", review: "Staff review" };
+// Articles the AI writer produced are AI actions, never shown as a staff member's work (M-023).
+const SOURCES: Record<string, string> = { ai: "Written by the AI writer", regenerated: "Rewritten by the AI writer", staff: "Staff edit", creator: "Creator edit", review: "Staff review" };
 const words = (text: string) => text.split(/\s+/u).filter(word => /[\p{L}\p{N}]/u.test(word)).length;
 
 export function StaffArticlePanel({ postId, onChanged }: { postId: string; onChanged: () => void }) {
@@ -44,7 +45,7 @@ export function StaffArticlePanel({ postId, onChanged }: { postId: string; onCha
   const base = "/api/admin/posts/" + encodeURIComponent(postId) + "/article";
   const locked = Boolean(view?.post.creatorLockedAt);
   const pending = view?.post.regeneration?.state === "pending";
-  return <section className="ct-moderation" aria-label="Staff article and keywords">
+  return <section id="staff-article" className="ct-moderation" aria-label="Staff article and keywords">
     <button className="ct-text-button" type="button" onClick={() => setOpen(value => !value)} aria-expanded={open}>{open ? "Close article and keywords" : "Article and keywords (staff)"}</button>
     {open && <div className="ct-moderation-body">
       {resource.error && <p className="ct-error-text" role="alert">{resource.error}</p>}
@@ -62,7 +63,7 @@ export function StaffArticlePanel({ postId, onChanged }: { postId: string; onCha
         <button className="ct-button" type="button" disabled={busy || locked || words(article) < 300} onClick={() => void send(base, "PUT", { article: article.trim() }, "Article saved. The earlier version is kept below.")}>Save article</button>
         {issue && <p className="ct-error-text" role="alert">{issue}</p>}
         {receipt && <p className="ct-success-text" role="status">{receipt}</p>}
-        {!!view.versions.length && <details><summary>Earlier versions ({view.versions.length})</summary><ol className="ct-moderation-history">{view.versions.map(version => <li key={version.id}><strong>{SOURCES[version.source] ?? version.source}</strong>{version.staff ? ` by ${version.staff}` : ""}, {new Date(version.createdAt).toLocaleString()} · {words(version.article)} words{!locked && <> · <button className="ct-text-button" type="button" onClick={() => { setArticle(version.article); setKeywords(version.keywords.join("\n")); }}>Load into editor</button></>}</li>)}</ol></details>}
+        {!!view.versions.length && <details><summary>Earlier versions ({view.versions.length})</summary><ol className="ct-moderation-history">{view.versions.map(version => <li key={version.id}><strong>{SOURCES[version.source] ?? version.source}</strong>{version.staff ? (version.source === "regenerated" ? ` at ${version.staff}’s request` : ` by ${version.staff}`) : ""}, {new Date(version.createdAt).toLocaleString()} · {words(version.article)} words{!locked && <> · <button className="ct-text-button" type="button" onClick={() => { setArticle(version.article); setKeywords(version.keywords.join("\n")); }}>Load into editor</button></>}</li>)}</ol></details>}
       </>}
     </div>}
   </section>;

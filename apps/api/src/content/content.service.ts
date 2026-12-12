@@ -1,3 +1,4 @@
+import { organizationTypeView } from '../auth/organization-types.js';
 import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/enrichment.js';
 import { ConflictException, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -6,12 +7,13 @@ import type { SqlClient } from '../database.js';
 import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed-rank.js';
 import {
   biographyLimit, biographyParts, ContentValidationError, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
-  parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput, parseProfilePatch,
+  MAX_LIST_OFFSET, encodeOffsetCursor, parseOffsetCursor, parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput, parseProfilePatch,
   parseOptionalTag, parsePostInput, parseRankCursor, hashtagsInput, publicBiography, textInput, uuidInput, validateOfferingAssets, validatePostAssets,
 } from './content.policy.js';
 import type { FeedModeName } from './content.policy.js';
 import type { AssetEvidence } from './content.policy.js';
 import { requireDifferentServiceAreas } from './content.attachment-policy.js';
+import { MODERATION_REASONS } from '../admin/moderation.policy.js';
 
 export interface ActingAccount {
   identityId: string;
@@ -31,7 +33,7 @@ interface PostRow {
   id: string; account_id: string; collection_id: string; domain_id: string; place_id: string;
   caption: string; private_context: string; narration_asset_id: string;
   narration_visibility: 'public' | 'private'; narration_transcript: string | null;
-  article: string | null; article_origin?: 'human_reviewed' | 'ai_assisted' | null; article_edited_at?: Date | string | null; creator_locked_at?: Date | string | null; status: string; version: number; processing_message: string | null;
+  article: string | null; article_origin?: 'human_reviewed' | 'ai_assisted' | null; article_edited_at?: Date | string | null; article_status?: string | null; creator_locked_at?: Date | string | null; status: string; version: number; processing_message: string | null;
   created_at: Date | string; published_at: Date | string | null; updated_at: Date | string;
   display_name: string; collection_name: string; place_name: string;
   parent_name: string | null; region_name: string | null; country_code: string;
@@ -349,7 +351,7 @@ export class ContentService {
   private async projectPosts(client: SqlClient, posts: PostRow[], viewerAccountId?: string, engagementAccountId = viewerAccountId) {
     if (!posts.length) return [];
     const rows = await client.query<AssetRow & { post_id: string; position: number }>(
-      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,pm.post_id,pm.position
+      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,m.source,m.small_key,m.small_width,m.small_height,pm.post_id,pm.position
        FROM post_media pm JOIN media_assets m ON m.id=pm.asset_id
        WHERE pm.post_id=ANY($1::uuid[]) ORDER BY pm.post_id,pm.position`, [posts.map((post) => post.id)],
     );
@@ -385,6 +387,18 @@ export class ContentService {
               OR (b.blocker_account_id=$2 AND b.blocked_account_id=c.account_id)))
        ORDER BY c.post_id, c.created_at DESC, c.id DESC`, [postIds, engagementAccountId ?? null],
     );
+    // Owner only (M-025): who wrote the article, so AI work reads as the AI writer's.
+    const ownPostIds = viewerAccountId ? posts.filter((post) => post.account_id === viewerAccountId).map((post) => post.id) : [];
+    const sourceRows = ownPostIds.length ? await client.query<{ post_id: string; source: string }>(
+      `SELECT post_id,source FROM article_versions WHERE post_id = ANY($1::uuid[]) GROUP BY post_id,source ORDER BY post_id,min(created_at)`, [ownPostIds],
+    ) : { rows: [] as { post_id: string; source: string }[] };
+    const articleSources = new Map<string, string[]>();
+    // The creator's history never mentions staff (M-027): all article work reads as the AI writer's.
+    for (const row of sourceRows.rows) {
+      const source = row.source === 'staff' || row.source === 'review' ? 'ai' : row.source;
+      const list = articleSources.get(row.post_id) ?? [];
+      if (list[list.length - 1] !== source) articleSources.set(row.post_id, [...list, source]);
+    }
     const likedRows = engagementAccountId ? await client.query<{ post_id: string }>(
       'SELECT post_id FROM post_likes WHERE account_id=$1 AND post_id = ANY($2::uuid[])', [engagementAccountId, postIds],
     ) : { rows: [] as { post_id: string }[] };
@@ -426,15 +440,18 @@ export class ContentService {
         ...(narration ? { narration: { ...this.assetDto(narration, post.id), transcript: post.narration_transcript ?? undefined } } : {}),
         ...(post.article ? { article: post.article } : {}),
         ...(post.article_origin ? { articleOrigin: post.article_origin } : {}),
+        // M-023: a live post whose article is still being written.
+        ...(!post.article && (post.article_status === 'writing' || post.article_status === 'needs_staff') ? { articlePending: true } : {}),
         ...(post.article_edited_at ? { articleEditedAt: dateString(post.article_edited_at) } : {}),
         ...(owner && post.creator_locked_at ? { articleApprovedAt: dateString(post.creator_locked_at) } : {}),
+        ...(owner && articleSources.has(post.id) ? { articleSources: articleSources.get(post.id) } : {}),
         ...(ownOfferKind.has(post.id) ? { ownOfferingKind: ownOfferKind.get(post.id) } : {}),
         ...(owner ? { privateContext: post.private_context, processingMessage: post.processing_message ?? undefined, version: post.version } : {}),
       };
     });
   }
 
-  private assetDto(asset: AssetRow & { width?: number | string | null; height?: number | string | null }, postId?: string, offeringId?: string) {
+  private assetDto(asset: AssetRow & { width?: number | string | null; height?: number | string | null; source?: string | null; small_key?: string | null; small_width?: number | null; small_height?: number | null }, postId?: string, offeringId?: string) {
     const scope = postId ? `?postId=${encodeURIComponent(postId)}` : offeringId ? `?offeringId=${encodeURIComponent(offeringId)}` : '';
     const width = Number(asset.width);
     const height = Number(asset.height);
@@ -444,6 +461,10 @@ export class ContentService {
       ...(asset.duration_seconds === null ? {} : { durationSeconds: Number(asset.duration_seconds) }),
       ...(Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0 ? { width, height } : {}),
       ...(asset.status === 'ready' ? { url: `/api/media/${asset.id}/content${scope}` } : {}),
+      // Data Saver and feed tiles: the 720-pixel rendition, with its real size.
+      ...(asset.status === 'ready' && asset.small_key ? { smallUrl: `/api/media/${asset.id}/content${scope ? scope + '&' : '?'}size=small`, ...(asset.small_width && asset.small_height ? { smallWidth: Number(asset.small_width), smallHeight: Number(asset.small_height) } : {}) } : {}),
+      // A small "Made with AI" note on AI-made photos (M-030). The prompt is never projected.
+      ...(asset.source === 'ai_generated' || asset.source === 'ai_external' ? { madeWithAi: true } : {}),
     };
   }
 
@@ -634,17 +655,41 @@ export class ContentService {
     });
   }
 
+  /** A participant reports a message the other person sent. Staff can then read it. */
+  async reportEnquiryMessage(account: ActingAccount, enquiryValue: unknown, messageValue: unknown, value: unknown) {
+    const enquiryId = uuidInput(enquiryValue, 'Enquiry');
+    const messageId = uuidInput(messageValue, 'Message');
+    const body = objectInput(value);
+    if (!MODERATION_REASONS.some(reason => reason.code === body.reason)) throw new ContentValidationError('Choose a reason from the list.');
+    const details = textInput(body.details ?? '', 'Details', 2000, false);
+    if (body.reason === 'other' && details.length < 3) throw new ContentValidationError('Explain the reason when you choose Other.');
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ account_id: string }>(
+        `SELECT m.account_id FROM enquiry_messages m JOIN enquiries e ON e.id=m.enquiry_id
+         WHERE m.id=$1 AND m.enquiry_id=$2 AND (e.sender_account_id=$3 OR e.recipient_account_id=$3)`, [messageId, enquiryId, account.accountId]);
+      const message = found.rows[0];
+      if (!message) throw new NotFoundException('Message not found.');
+      if (message.account_id === account.accountId) throw new ContentValidationError('You can only report a message someone else sent.');
+      await client.query(`INSERT INTO message_reports(id,message_id,account_id,reason,details) VALUES($1,$2,$3,$4,$5)
+        ON CONFLICT(message_id,account_id) DO UPDATE SET reason=EXCLUDED.reason,details=EXCLUDED.details,status='pending'`, [randomUUID(), messageId, account.accountId, body.reason, details]);
+      return { reported: true };
+    });
+  }
+
   private async readEnquiry(client: SqlClient, id: string, accountId: string) {
     const rows = await client.query<EnquiryRow>(
       `${ENQUIRY_SELECT} WHERE e.id=$1 AND (e.sender_account_id=$2 OR e.recipient_account_id=$2)`, [id, accountId],
     );
     if (!rows.rows[0]) throw new NotFoundException('Enquiry not found.');
-    const messages = await client.query<{ id: string; account_id: string; body: string; created_at: Date | string }>(
-      'SELECT id,account_id,body,created_at FROM enquiry_messages WHERE enquiry_id=$1 ORDER BY created_at,id LIMIT 500', [id],
+    const messages = await client.query<{ id: string; account_id: string; body: string; status: string; created_at: Date | string; reported: boolean }>(
+      `SELECT m.id,m.account_id,m.body,m.status,m.created_at,EXISTS(SELECT 1 FROM message_reports r WHERE r.message_id=m.id AND r.account_id=$2) AS reported
+       FROM enquiry_messages m WHERE m.enquiry_id=$1 ORDER BY m.created_at,m.id LIMIT 500`, [id, accountId],
     );
     return {
       ...this.enquiryDto(rows.rows[0]),
-      messages: messages.rows.map((message) => ({ id: message.id, accountId: message.account_id, message: message.body, createdAt: dateString(message.created_at) })),
+      // A message Matlao hid or removed after a report shows as a placeholder to both people.
+      messages: messages.rows.map((message) => ({ id: message.id, accountId: message.account_id, message: message.status === 'visible' ? message.body : null,
+        ...(message.status !== 'visible' ? { moderated: true } : {}), ...(message.reported ? { reported: true } : {}), createdAt: dateString(message.created_at) })),
     };
   }
 
@@ -757,9 +802,9 @@ export class ContentService {
   async publicProfile(idValue: unknown, viewerAccountId?: string, query: Record<string, unknown> = {}) {
     const id = uuidInput(idValue, 'Account');
     const accounts = await this.db.query<{
-      id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean;
+      id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean; profile_status?: string; organization_type?: string | null; organization_business_category?: string | null;
     }>(
-      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed FROM accounts WHERE id=$1', [id],
+      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed, profile_status, organization_type, organization_business_category FROM accounts WHERE id=$1', [id],
     );
     const account = accounts.rows[0];
     if (!account) throw new NotFoundException('Account not found.');
@@ -797,9 +842,9 @@ export class ContentService {
     );
     const page = collections.rows.slice(0, 24);
     const next = collections.rows.length > 24 ? page[page.length - 1] : undefined;
-    const covers = await this.db.query<{ collection_id: string; post_id: string; asset_id: string; width: number | null; height: number | null; ordinal: string }>(
-      `SELECT collection_id, post_id, asset_id, width, height, ordinal FROM (
-         SELECT c.id AS collection_id, p.id AS post_id, m.id AS asset_id, m.width, m.height,
+    const covers = await this.db.query<{ collection_id: string; post_id: string; asset_id: string; width: number | null; height: number | null; ordinal: string; has_small: boolean; small_width: number | null; small_height: number | null }>(
+      `SELECT collection_id, post_id, asset_id, width, height, ordinal, has_small, small_width, small_height FROM (
+         SELECT c.id AS collection_id, p.id AS post_id, m.id AS asset_id, m.width, m.height, m.small_key IS NOT NULL AS has_small, m.small_width, m.small_height,
                 row_number() OVER (PARTITION BY c.id ORDER BY p.published_at DESC NULLS LAST, p.id DESC, pm.position, m.id) AS ordinal
          FROM collections c
          JOIN posts p ON p.collection_id=c.id AND p.status='published'
@@ -815,8 +860,10 @@ export class ContentService {
       const width = Number(cover.width);
       const height = Number(cover.height);
       const item = {
-        url: `/api/media/${cover.asset_id}/content?postId=${encodeURIComponent(cover.post_id)}`,
-        ...(Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0 ? { width, height } : {}),
+        // Album covers are small tiles, so they use the small rendition when it exists.
+        url: `/api/media/${cover.asset_id}/content?postId=${encodeURIComponent(cover.post_id)}${cover.has_small ? '&size=small' : ''}`,
+        ...(cover.has_small && cover.small_width && cover.small_height ? { width: Number(cover.small_width), height: Number(cover.small_height) }
+          : Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0 ? { width, height } : {}),
       };
       const list = coversByCollection.get(cover.collection_id) ?? [];
       list.push(item);
@@ -836,6 +883,9 @@ export class ContentService {
     );
     const own = viewerAccountId === id;
     const storedBio = account.bio ?? '';
+    // A profile photo and bio Matlao hid stay visible only to their owner (M-023 card answer).
+    const profileHidden = account.profile_status === 'hidden';
+    const showProfile = own || !profileHidden;
     const areas = places.rows.map((place) => placeLabel(place.name, place.country_code));
     return {
       account: {
@@ -845,9 +895,11 @@ export class ContentService {
         handle: account.handle,
         location: areas.length ? 'Posts from ' + areas.join(' · ') : 'No public posts',
         ...(account.managed ? { curated: true } : {}),
-        ...(account.portrait_asset_id ? { portraitUrl: `/api/media/${account.portrait_asset_id}/content` } : {}),
+        // Described by the organisation's owner, shown as self-described, never verified (M-028).
+        ...(account.kind === 'organization' && (account.organization_type || account.organization_business_category) ? { organizationType: organizationTypeView(account.organization_type ?? null, account.organization_business_category ?? null) } : {}),
+        ...(account.portrait_asset_id && showProfile ? { portraitUrl: `/api/media/${account.portrait_asset_id}/content` } : {}),
       },
-      bio: biographyParts(storedBio, account.plan),
+      bio: showProfile ? biographyParts(storedBio, account.plan) : [],
       followerCount: counts.followers,
       followingCount: counts.following,
       followedByViewer: followed.rows.length > 0,
@@ -873,6 +925,7 @@ export class ContentService {
           bioLimit: biographyLimit(account.plan),
           linksAllowed: linksAllowed(account.plan),
           bioHidden: storedBio.length > 0 && publicBiography(storedBio, account.plan).length === 0,
+          ...(profileHidden ? { hiddenByMatlao: true } : {}),
         },
       } : {}),
     };
@@ -918,7 +971,8 @@ export class ContentService {
     return this.publicProfile(account.accountId, account.accountId);
   }
 
-  async listPublicCollections(viewerAccountId?: string) {
+  async listPublicCollections(viewerAccountId?: string, query: Record<string, unknown> = {}) {
+    const offset = parseOffsetCursor(query.cursor);
     const rows = await this.db.query<{ id: string; name: string; account_id: string; display_name: string; published_count: string }>(
       `SELECT c.id, c.name, c.account_id, a.display_name, count(p.id)::text AS published_count
        FROM collections c
@@ -930,14 +984,17 @@ export class ContentService {
             OR (b.blocker_account_id=$1 AND b.blocked_account_id=a.id)))
        GROUP BY c.id, c.name, c.account_id, a.display_name
        ORDER BY max(p.published_at) DESC NULLS LAST, c.id
-       LIMIT 40`,
-      [viewerAccountId ?? null],
+       LIMIT 41 OFFSET $2`,
+      [viewerAccountId ?? null, offset],
     );
+    const more = rows.rows.length > 40 && offset + 40 <= MAX_LIST_OFFSET;
+    rows.rows = rows.rows.slice(0, 40);
     return {
       items: rows.rows.map((row) => ({
         id: row.id, name: row.name, publishedCount: Number(row.published_count),
         owner: { id: row.account_id, displayName: row.display_name },
       })),
+      nextCursor: more ? encodeOffsetCursor(offset + 40) : null,
     };
   }
 
@@ -1046,6 +1103,7 @@ export class ContentService {
   async listPeople(query: Record<string, unknown>, viewerAccountId?: string) {
     const q = textInput(query.q, 'Search', 120, false).trim();
     const escaped = q.replace(/[\\%_]/g, '\\$&');
+    const offset = parseOffsetCursor(query.cursor);
     const rows = await this.db.query<{ id: string; display_name: string; published_count: string }>(
       `SELECT a.id, a.display_name, count(p.id)::text AS published_count
        FROM accounts a
@@ -1057,10 +1115,12 @@ export class ContentService {
               OR (b.blocker_account_id=$2 AND b.blocked_account_id=a.id)))
        GROUP BY a.id, a.display_name
        ORDER BY max(p.published_at) DESC NULLS LAST, a.id
-       LIMIT 40`,
-      [q ? `%${escaped}%` : null, viewerAccountId ?? null],
+       LIMIT 41 OFFSET $3`,
+      [q ? `%${escaped}%` : null, viewerAccountId ?? null, offset],
     );
-    return { items: rows.rows.map((row) => ({ id: row.id, displayName: row.display_name, publishedCount: Number(row.published_count) })) };
+    const more = rows.rows.length > 40 && offset + 40 <= MAX_LIST_OFFSET;
+    return { items: rows.rows.slice(0, 40).map((row) => ({ id: row.id, displayName: row.display_name, publishedCount: Number(row.published_count) })),
+      nextCursor: more ? encodeOffsetCursor(offset + 40) : null };
   }
 
   private async followingAccounts(viewerAccountId?: string) {

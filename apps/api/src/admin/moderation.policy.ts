@@ -1,5 +1,6 @@
 // Moderation reasons and allowed changes (M-020). The same rules apply to posts,
-// products and services, whoever created them.
+// products, services, comments, profiles and reported private messages, whoever
+// created them (M-023 card answer).
 import { BadRequestException } from '@nestjs/common';
 
 export const MODERATION_REASONS = [
@@ -17,10 +18,13 @@ export type ModerationReason = typeof MODERATION_REASONS[number]['code'];
 
 export const MODERATION_ACTIONS = ['flag', 'unflag', 'return_to_draft', 'hide', 'restore', 'delete'] as const;
 export type ModerationAction = typeof MODERATION_ACTIONS[number];
-export type ModerationTarget = 'post' | 'offering';
+export type ModerationTarget = 'post' | 'offering' | 'comment' | 'profile' | 'message' | 'review';
+export const MODERATION_TARGETS: readonly ModerationTarget[] = ['post', 'offering', 'comment', 'profile', 'message', 'review'];
 
 /** The public state of each kind of content. */
-export const PUBLIC_STATUS: Record<ModerationTarget, string> = { post: 'published', offering: 'active' };
+export const PUBLIC_STATUS: Record<ModerationTarget, string> = { post: 'published', offering: 'active', comment: 'visible', profile: 'visible', message: 'visible', review: 'visible' };
+/** Only posts and offerings have a draft to go back to. */
+const HAS_DRAFT = new Set<ModerationTarget>(['post', 'offering']);
 
 /** Status after an action, or null when the action does not apply to the current status. */
 export function nextStatus(kind: ModerationTarget, action: ModerationAction, status: string): string | null {
@@ -29,9 +33,10 @@ export function nextStatus(kind: ModerationTarget, action: ModerationAction, sta
   switch (action) {
     case 'flag': case 'unflag': return status;
     case 'hide': return status === live || status === 'returned' ? 'hidden' : null;
-    case 'return_to_draft': return status === live || status === 'hidden' ? 'returned' : null;
+    case 'return_to_draft': return HAS_DRAFT.has(kind) && (status === live || status === 'hidden') ? 'returned' : null;
     case 'restore': return status === 'hidden' || status === 'returned' ? live : null;
-    case 'delete': return 'removed';
+    // A profile is not removed: deleting clears its photo and bio and leaves the account.
+    case 'delete': return kind === 'profile' ? live : 'removed';
   }
 }
 

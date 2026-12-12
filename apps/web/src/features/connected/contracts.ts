@@ -1,5 +1,7 @@
 export type Plan = "Free" | "Basic" | "Plus" | "Pro" | "Max" | "Ultra";
-export type Account = { id: string; displayName: string; kind: string; plan: Plan; /** A Matlao-curated account a staff member has switched into (M-020). */ managed?: boolean };
+export type Account = { id: string; displayName: string; kind: string; plan: Plan; /** A Matlao-curated account a staff member has switched into (M-020). */ managed?: boolean;
+  /** Organisation context only (M-027): local role mapped from AccessLobby, and the owner's stated type. */
+  role?: "owner" | "editor" | "viewer"; organizationType?: { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string } | null };
 export type Session = {
   account: Account;
   user: { id: string; displayName: string };
@@ -18,6 +20,8 @@ export type Session = {
     platformSettings?: boolean;
     /** Account managers: create curated accounts and switch into them (M-020). */
     accountManagement?: boolean;
+    /** The server lets people act for their AccessLobby organisations (M-027). */
+    organizations?: boolean;
   };
 };
 export type Collection = { id: string; name: string };
@@ -39,6 +43,10 @@ export type MediaItem = {
   /** Owner-only recovery hints. Absent on public projections and processing failures. */
   uploadRecovery?: "pending" | "expired";
   uploadExpiresAt?: string;
+  /** A small, unobtrusive note on AI-made photos (M-030). */
+  madeWithAi?: boolean;
+  /** The 720-pixel Data Saver rendition and its real size, when it exists. */
+  smallUrl?: string; smallWidth?: number; smallHeight?: number;
 };
 export type Post = {
   id: string;
@@ -60,8 +68,12 @@ export type Post = {
   privateContext?: string;
   article?: string;
   articleOrigin?: "human_reviewed" | "ai_assisted" | string;
+  /** The post is live and its article is still being written (M-023). */
+  articlePending?: boolean;
   /** Set once the creator has edited an AI-assisted article. */
   articleEditedAt?: string;
+  /** Owner only: who wrote the article, in order: ai, regenerated, staff, review, creator (M-025). */
+  articleSources?: string[];
   /** Owner only: when the creator approved or edited the article, locking staff edits. */
   articleApprovedAt?: string;
   /** Owner only: guards article edits against another tab's change. */
@@ -87,7 +99,7 @@ export type FeedPage = Page<Post> & {
 export type ProfileBioPart = { text: string; href?: string };
 export type ProfileCover = { url: string; width?: number; height?: number };
 export type PublicProfile = {
-  account: { id: string; displayName: string; kind: string; handle: string | null; location: string; portraitUrl?: string; curated?: boolean };
+  account: { id: string; displayName: string; kind: string; handle: string | null; location: string; portraitUrl?: string; curated?: boolean; organizationType?: { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string } };
   bio: ProfileBioPart[];
   followerCount: number;
   followingCount: number;
@@ -104,6 +116,8 @@ export type PublicProfile = {
     bioLimit: number;
     linksAllowed: boolean;
     bioHidden: boolean;
+    /** Matlao hid the photo and bio from others after review. */
+    hiddenByMatlao?: boolean;
   };
 };
 export type PublicCollection = { collection: { id: string; name: string; owner: { id: string; displayName: string } }; items: Post[]; nextCursor?: string | null };
@@ -120,7 +134,8 @@ export type Thread = {
   offering: { id: string; name: string; kind: "product" | "service"; description?: string; place?: Place };
   messages?: Message[];
 };
-export type Message = { id: string; accountId: string; message: string; createdAt: string };
+/** message is null once Matlao hid or removed it after a report. */
+export type Message = { id: string; accountId: string; message: string | null; moderated?: boolean; reported?: boolean; createdAt: string };
 export type Offering = {
   id: string; accountId: string; kind: "product" | "service"; name: string; description: string;
   status: string; version: number; owner: { id: string; displayName: string }; place: Place;
@@ -133,6 +148,10 @@ export type ReviewQueueData = {
   posts: Pick<ReviewPost, "id" | "version" | "status" | "caption" | "createdAt" | "author" | "place" | "narrationVisibility">[];
   reports: { id: string; postId: string; reason: string; details: string; status: string; createdAt: string }[];
   placeRequests: { id: string; name: string; parentName: string; countryCode: string; status: string; createdAt: string }[];
+  /** Live posts whose article the AI writer could not ground; staff write it (M-023). */
+  articlesNeeded?: { id: string; title: string; owner: string; updatedAt: string }[];
+  /** Another account's service on a post, waiting for staff before anyone else sees it. */
+  serviceAttachments?: { id: string; postId: string; postTitle: string; creator: string; provider: string; providerPlan: string; service: { name: string; description: string }; relevanceNote: string; createdAt: string }[];
 };
 export type Page<T> = { items: T[]; nextCursor?: string | null };
 
