@@ -458,7 +458,6 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
   - owner-only reads
   - video and audio
 - **Accepted trade-off:** a public photo that is later made private, deleted or blocked can stay on a device that already loaded it for up to a day. A signed link copied from a browser keeps working for up to two days.
-
 ## M-052 · 12 December 2026 · Plans, prices and billing through headless WooCommerce
 
 **Owner decision, 12 December 2026 (20:44 Accra), in the project chat:** "Use all the AI suggestions from that chat. also the numebrs and prices and rules shopuld be configuable by the admin. we also decided that woocommerce headless.matlao.com and staging-headless.matloa.com will handle payment providers and billing and manual momo can be permitted since it can auto subsubrie." Recorded with M-050 (the same approval, as it applies to Featured members). **Supersedes** the hold in M-006 and M-017 on prices, quotas and billing, and the M-038 line that WooCommerce is not on the launch path.
@@ -490,7 +489,6 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Admin > Shop** sets where the shop sells, delivery countries, pickup and its desk, domains, and the FLAIROC links (https on flairoc.com only), and lists orders needing a staff step: send a delivery quote, mark dispatched or collected; refunds are made in WooCommerce and arrive by webhook.
 - **On staging with `MATLAO_BILLING_MODE=simulate` and no WooCommerce** (M-056), the API serves v10's six sample products, labelled, and the v10 simulated steps (goods payment, delivery quote, delivery payment, refund confirmation), recorded on the server. Production never offers them.
 - **Agent choices, open to change:** delivery area is free text (the prototype listed sample areas); the shopping country stays a per-device preference as in v10; a WooCommerce product tagged `no-pickup` cannot be collected; only simple products are sold; staff steps need the admin role (no separate shop-operator role yet); curated accounts do not buy.
-
 
 ## M-060 · 12 December 2026 · Install offer switches, anonymous install counts and a phone code
 
