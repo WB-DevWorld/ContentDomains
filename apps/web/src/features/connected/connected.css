@@ -311,3 +311,6 @@ button.mn-continue { display: inline-flex; align-items: center; gap: 8px; min-he
 /* M-030: a quiet note, legible but out of the way. */
 .ct-ai-frame { position: relative; }
 .ct-ai-note { position: absolute; right: 8px; bottom: 8px; font-size: .64rem; line-height: 1; padding: 3px 6px; border-radius: 999px; background: rgba(0,0,0,.32); color: rgba(255,255,255,.85); pointer-events: none; }
+.ct-ranking { display: grid; gap: 10px; padding-left: 1.6em; margin: 18px 0; }
+.ct-ranking li strong { display: block; }
+.ct-ranking li small { display: block; color: var(--muted, #6d6761); font-size: .82rem; }

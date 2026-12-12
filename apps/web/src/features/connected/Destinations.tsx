@@ -7,6 +7,9 @@ import { ConnectedPostCard } from "./Feed";
 import { collectionPath, profilePath, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
 import { CollectionPostGrid } from "./ProfilePortfolio";
+import { CollectionPrivacy } from "./CollectionPrivacy";
+
+const VISIBILITY_LABEL = { private: "Only you can see this", person: "Shared with one person", link: "Shared by link" } as const;
 import { MorePosts, usePages, usePostPages } from "./post-pages";
 import { useSession } from "./session";
 import { socialEventDetail, viewerScope } from "./social-scope";
@@ -88,15 +91,18 @@ export function ConnectedCollections() {
 
 export function ConnectedPublicCollection() {
   const { session } = useSession();
-  const id = useSearchParams().get("id");
-  const result = usePostPages<PublicCollection>(id ? "/api/collections/" + encodeURIComponent(id) : null, viewerScope(session));
+  const search = useSearchParams();
+  const id = search.get("id");
+  const key = search.get("key");
+  const result = usePostPages<PublicCollection>(id ? "/api/collections/" + encodeURIComponent(id) + (key ? "?key=" + encodeURIComponent(key) : "") : null, viewerScope(session));
   useSocialRefresh(session, result.reload);
   const collection = result.data?.collection;
   const missing = Boolean(result.error && /not found/i.test(result.error));
   return <div className="ct-page ct-collection-page">
     {!id ? <p>Open a collection from a profile.</p> : result.loading && !result.data ? <Loading text="Opening the collection…" /> : missing ? <section><h1>This collection is unavailable.</h1><Link className="ct-portfolio-back" href="/collections/">All collections</Link></section> : result.error ? <Problem message={result.error} retry={result.reload} /> : collection ? <>
       <Link className="ct-portfolio-back" href={profilePath(collection.owner.id)}><span aria-hidden="true">‹</span> All collections</Link>
-      <header className="ct-heading"><div><h1>{collection.name}</h1><p>Published by <Link href={profilePath(collection.owner.id)}>{collection.owner.displayName}</Link></p></div></header>
+      <header className="ct-heading"><div><h1>{collection.name}</h1><p>Published by <Link href={profilePath(collection.owner.id)}>{collection.owner.displayName}</Link>{collection.visibility && collection.visibility !== "public" ? <> · {VISIBILITY_LABEL[collection.visibility]}</> : null}</p></div></header>
+      {session?.account.id === collection.owner.id && <CollectionPrivacy collectionId={collection.id} onChanged={result.reload} />}
       {result.items.length ? <CollectionPostGrid posts={result.items} /> : <p>This collection has no available posts.</p>}
       <MorePosts nextCursor={result.nextCursor} more={result.more} busy={result.loading || result.moreBusy} error={result.moreError} count={result.items.length} label="Show more" />
     </> : null}

@@ -63,6 +63,11 @@ export class ContentController {
     return this.engagement.setFollow(await this.auth.assertMutation(request), id, false);
   }
 
+  @Patch('collections/:id/visibility')
+  async setCollectionVisibility(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.content.setCollectionVisibility(await this.auth.assertMutation(request), id, body);
+  }
+
   @Post('collections')
   async createCollection(@Req() request: Request, @Body() body: unknown) {
     return this.content.createCollection(await this.auth.assertMutation(request), body);

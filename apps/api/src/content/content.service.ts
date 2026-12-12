@@ -1,7 +1,7 @@
 import { organizationTypeView } from '../auth/organization-types.js';
 import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/enrichment.js';
 import { ConflictException, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed-rank.js';
@@ -75,10 +75,47 @@ export class ContentService {
   constructor(private readonly db: DatabaseService) {}
 
   async listCollections(account: ActingAccount) {
-    const result = await this.db.query<{ id: string; name: string }>(
-      'SELECT id,name FROM collections WHERE account_id=$1 ORDER BY lower(name),id', [account.accountId],
+    const result = await this.db.query<CollectionPrivacyRow & { id: string; name: string }>(
+      `SELECT c.id,c.name,c.visibility,c.link_token,c.shared_with_account_id,s.display_name AS shared_with_name
+       FROM collections c LEFT JOIN accounts s ON s.id=c.shared_with_account_id WHERE c.account_id=$1 ORDER BY lower(c.name),c.id`, [account.accountId],
     );
-    return { items: result.rows };
+    return { items: result.rows.map((row) => ({ id: row.id, name: row.name, ...collectionPrivacyView(row) })) };
+  }
+
+  /**
+   * Who can see a collection (M-036). Public is the default; Basic and above may make
+   * it private, Plus and above may share it with one account, Pro and above may share
+   * it with anyone who has the link. A plan that later drops keeps the stricter
+   * setting rather than exposing the collection.
+   */
+  async setCollectionVisibility(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = uuidInput(idValue, 'Collection');
+    const body = objectInput(value);
+    const visibility = body.visibility;
+    if (!['public', 'private', 'person', 'link'].includes(visibility as string)) throw new ContentValidationError('Choose public, private, one person or anyone with the link.');
+    const needed = COLLECTION_PLAN[visibility as string];
+    return this.db.transaction(async (client) => {
+      const plan = (await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR SHARE', [account.accountId])).rows[0]?.plan ?? 'Free';
+      if (PLAN_ORDER.indexOf(plan) < PLAN_ORDER.indexOf(needed)) throw new ForbiddenException(`${needed} or above is required for this setting.`);
+      const current = (await client.query<{ link_token: string | null }>('SELECT link_token FROM collections WHERE id=$1 AND account_id=$2 FOR UPDATE', [id, account.accountId])).rows[0];
+      if (!current) throw new NotFoundException('Collection not found.');
+      let shared: string | null = null;
+      if (visibility === 'person') {
+        shared = uuidInput(body.sharedWithAccountId, 'Account');
+        if (shared === account.accountId) throw new ContentValidationError('Choose someone other than yourself.');
+        const exists = await client.query('SELECT 1 FROM accounts WHERE id=$1', [shared]);
+        if (!exists.rows.length) throw new NotFoundException('That account was not found.');
+        if (await this.isBlocked(client, account.accountId, shared)) throw new ForbiddenException('You cannot share with an account you have blocked or that has blocked you.');
+      }
+      // A new link is made when link sharing starts or when the owner asks for a fresh one.
+      const token = visibility === 'link' ? (current.link_token && body.newLink !== true ? current.link_token : randomBytes(24).toString('base64url')) : null;
+      const updated = await client.query<CollectionPrivacyRow & { id: string; name: string }>(
+        `UPDATE collections c SET visibility=$3,shared_with_account_id=$4,link_token=$5 WHERE c.id=$1 AND c.account_id=$2
+         RETURNING c.id,c.name,c.visibility,c.link_token,c.shared_with_account_id,(SELECT display_name FROM accounts WHERE id=$4) AS shared_with_name`,
+        [id, account.accountId, visibility, shared, token]);
+      const row = updated.rows[0];
+      return { collection: { id: row.id, name: row.name, ...collectionPrivacyView(row) } };
+    });
   }
 
   async createCollection(account: ActingAccount, value: unknown) {
@@ -978,7 +1015,7 @@ export class ContentService {
        FROM collections c
        JOIN accounts a ON a.id=c.account_id
        JOIN posts p ON p.collection_id=c.id AND p.status='published'
-       WHERE ($1::uuid IS NULL OR NOT EXISTS (
+       WHERE c.visibility='public' AND ($1::uuid IS NULL OR NOT EXISTS (
          SELECT 1 FROM account_blocks b
          WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$1)
             OR (b.blocker_account_id=$1 AND b.blocked_account_id=a.id)))
@@ -1002,12 +1039,16 @@ export class ContentService {
     const id = uuidInput(idValue, 'Collection');
     const cursor = parseCursor(query.cursor);
     const limit = query.limit === undefined || query.limit === '' ? 12 : parseLimit(query.limit);
-    const rows = await this.db.query<{ id: string; name: string; account_id: string; display_name: string }>(
-      `SELECT c.id, c.name, c.account_id, a.display_name
+    const key = typeof query.key === 'string' && query.key.length <= 128 ? query.key : null;
+    const rows = await this.db.query<{ id: string; name: string; account_id: string; display_name: string; visibility: string }>(
+      `SELECT c.id, c.name, c.account_id, a.display_name, c.visibility
        FROM collections c JOIN accounts a ON a.id=c.account_id
        WHERE c.id=$1 AND ($2::uuid=c.account_id OR EXISTS (
-         SELECT 1 FROM posts p WHERE p.collection_id=c.id AND p.status='published'))`,
-      [id, viewerAccountId ?? null],
+         SELECT 1 FROM posts p WHERE p.collection_id=c.id AND p.status='published'))
+       AND (c.visibility='public' OR $2::uuid=c.account_id
+         OR (c.visibility='person' AND c.shared_with_account_id=$2::uuid)
+         OR (c.visibility='link' AND c.link_token=$3::text))`,
+      [id, viewerAccountId ?? null, key],
     );
     const collection = rows.rows[0];
     if (!collection) throw new NotFoundException('Collection not found.');
@@ -1027,7 +1068,7 @@ export class ContentService {
     const selected = posts.rows.slice(0, limit);
     const last = selected.at(-1);
     return {
-      collection: { id: collection.id, name: collection.name, owner: { id: collection.account_id, displayName: collection.display_name } },
+      collection: { id: collection.id, name: collection.name, visibility: collection.visibility, owner: { id: collection.account_id, displayName: collection.display_name } },
       items: await this.projectPosts(this.db, selected, undefined, viewerAccountId),
       nextCursor: posts.rows.length > limit && last ? encodeCursor(last.created_at, last.id) : null,
     };
@@ -1359,4 +1400,13 @@ function uniqueViolation(error: unknown) {
   const code = 'code' in error ? String(error.code) : '';
   const message = 'message' in error ? String(error.message) : '';
   return code === '23505' || /duplicate key|accounts_handle_lower/i.test(message);
+}
+
+const PLAN_ORDER = ['Free', 'Basic', 'Plus', 'Pro', 'Max', 'Ultra'];
+const COLLECTION_PLAN: Record<string, string> = { public: 'Free', private: 'Basic', person: 'Plus', link: 'Pro' };
+type CollectionPrivacyRow = { visibility: string; link_token: string | null; shared_with_account_id: string | null; shared_with_name: string | null };
+function collectionPrivacyView(row: CollectionPrivacyRow) {
+  return { visibility: row.visibility,
+    ...(row.visibility === 'person' ? { sharedWith: { id: row.shared_with_account_id, displayName: row.shared_with_name } } : {}),
+    ...(row.visibility === 'link' ? { linkKey: row.link_token } : {}) };
 }

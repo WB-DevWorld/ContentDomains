@@ -57,7 +57,7 @@ export function Discussion({ postId }: { postId: string }) {
   </section>;
 }
 
-export function ReportPost({ postId }: { postId: string }) {
+export function ReportPost({ postId, attachmentId, label = "Report this post" }: { postId: string; attachmentId?: string; label?: string }) {
   const { session, status } = useSession();
   const dialog = useRef<HTMLDialogElement>(null);
   const [reason, setReason] = useState("");
@@ -69,7 +69,7 @@ export function ReportPost({ postId }: { postId: string }) {
   async function send(event: FormEvent) {
     event.preventDefault();
     if (!session || !reason || busy) return;
-    const value = { reason, details: details.trim() };
+    const value = { reason, details: details.trim(), ...(attachmentId ? { attachmentId } : {}) };
     const payload = JSON.stringify(value);
     if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
     setBusy(true); setIssue("");
@@ -79,7 +79,7 @@ export function ReportPost({ postId }: { postId: string }) {
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  return <div className="ct-report-area">{session ? <button className="ct-text-button" type="button" onClick={() => dialog.current?.showModal()}>Report this post</button> : status !== "loading" && <a className="ct-text-link" href={signInPath(postPath(postId))}>Report this post</a>}{receipt && <p className="ct-success-text" role="status">{receipt}</p>}
-    <dialog ref={dialog} className="ct-dialog" onCancel={event => { if (busy) event.preventDefault(); }}><form onSubmit={event => void send(event)}><h2>Report this post</h2><p>Tell us what needs a closer look.</p><label className="ct-field">Reason<select value={reason} onChange={event => setReason(event.target.value)} required disabled={busy}><option value="">Choose a reason</option>{reportReasons.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label><label className="ct-field">More details <span className="ct-optional">Optional</span><textarea rows={4} maxLength={1200} value={details} onChange={event => setDetails(event.target.value)} disabled={busy} /></label>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" disabled={busy || !reason} type="submit">{busy ? "Sending report…" : "Send report"}</button><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button></div></form></dialog>
+  return <div className="ct-report-area">{session ? <button className="ct-text-button" type="button" onClick={() => dialog.current?.showModal()}>{label}</button> : status !== "loading" && <a className="ct-text-link" href={signInPath(postPath(postId))}>{label}</a>}{receipt && <p className="ct-success-text" role="status">{receipt}</p>}
+    <dialog ref={dialog} className="ct-dialog" onCancel={event => { if (busy) event.preventDefault(); }}><form onSubmit={event => void send(event)}><h2>{label}</h2><p>{attachmentId ? "Tell us what is wrong with this service on the post. Matlao staff will look at the service, the post and your reasons." : "Tell us what needs a closer look."}</p><label className="ct-field">Reason<select value={reason} onChange={event => setReason(event.target.value)} required disabled={busy}><option value="">Choose a reason</option>{reportReasons.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label><label className="ct-field">More details <span className="ct-optional">Optional</span><textarea rows={4} maxLength={1200} value={details} onChange={event => setDetails(event.target.value)} disabled={busy} /></label>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" disabled={busy || !reason} type="submit">{busy ? "Sending report…" : "Send report"}</button><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button></div></form></dialog>
   </div>;
 }

@@ -34,7 +34,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   initialPlaces = (await content.searchPlaces({ q: '' })).items.length;
@@ -403,7 +403,7 @@ test('a block between the viewer and a provider hides that attached service from
   }
 });
 
-test('a remote area does not bypass overlapping coverage and unreviewed services remain off the post', async () => {
+test('a remote area does not bypass overlapping coverage and an eligible service goes on the post straight away', async () => {
   const previousLimit = process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
   process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = '30';
   try {
@@ -412,9 +412,7 @@ test('a remote area does not bypass overlapping coverage and unreviewed services
     await assert.rejects(engagement.attachOffering(provider, post.id, { offeringId: overlapping.id, relevanceNote: 'Relevant service examples.' }), /Same-area/);
     const remote = await offering(provider, 'service');
     const response = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'Relevant service examples.' });
-    assert.equal(response.attachment.status, 'pending_review');
-    assert.equal((await engagement.attachments(post.id)).items.length, 0);
-    await sql.query("UPDATE post_attachments SET status='active',reviewed_by=$2,reviewed_at=now() WHERE id=$1", [response.attachment.id, creator.identityId]);
+    assert.equal(response.attachment.status, 'active');
     assert.equal((await engagement.attachments(post.id)).items.length, 1);
     await engagement.setAttachmentPolicy(creator, post.id, { allow: false });
     assert.equal((await engagement.attachments(post.id)).items.length, 0);
@@ -951,7 +949,7 @@ test('a profile keeps its handle, portrait and plan-limited biography on the act
   assert.equal(cleared.editable.bio, '');
 });
 
-test('staff approve or decline another account\'s service on a post before anyone sees it', async () => {
+test('services go live at once; a report brings the attachment to staff, who can remove it', async () => {
   const previous = process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
   process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = '30';
   const admin = new AdminService(database as any);
@@ -962,30 +960,35 @@ test('staff approve or decline another account\'s service on a post before anyon
   try {
     const { post } = await publishedPost();
     const remote = await offering(provider, 'service');
-    const pending = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'These braiding examples match this style.' });
-    assert.equal((await engagement.attachments(post.id, viewer.accountId)).items.length, 0);
+    const attached = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'These braiding examples match this style.' });
+    assert.equal(attached.attachment.status, 'active');
+    assert.equal((await engagement.attachments(post.id, viewer.accountId)).items.length, 1, 'no approval step');
+    await assert.rejects(engagement.report(viewer, post.id, { clientRequestId: randomUUID(), reason: 'spam', attachmentId: randomUUID() }), /not on this post/);
+    await engagement.report(viewer, post.id, { clientRequestId: randomUUID(), reason: 'spam', details: 'This salon is not related to the post.', attachmentId: attached.attachment.id });
     const queue: any = await admin.reviewQueue(staff);
-    const listed = queue.serviceAttachments.find((item: any) => item.id === pending.attachment.id);
-    assert.equal(listed.relevanceNote, 'These braiding examples match this style.');
-    await assert.rejects(admin.reviewServiceAttachment(viewer, pending.attachment.id, { decision: 'approve' }), /review role is required/);
-    await assert.rejects(admin.reviewServiceAttachment(staff, pending.attachment.id, { decision: 'maybe' }), /approve or decline/);
-    // The creator turned attachments off meanwhile: approval is refused with the reason.
-    await engagement.setAttachmentPolicy(creator, post.id, { allow: false });
-    await sql.query("UPDATE post_attachments SET status='pending_review' WHERE id=$1", [pending.attachment.id]);
-    await assert.rejects(admin.reviewServiceAttachment(staff, pending.attachment.id, { decision: 'approve' }), /turned off service attachments/);
-    await engagement.setAttachmentPolicy(creator, post.id, { allow: true });
-    await sql.query("UPDATE post_attachments SET status='pending_review' WHERE id=$1", [pending.attachment.id]);
-    assert.deepEqual((await admin.reviewServiceAttachment(staff, pending.attachment.id, { decision: 'approve' }) as any).attachment.status, 'active');
-    assert.equal((await engagement.attachments(post.id, viewer.accountId)).items.length, 1);
-    await assert.rejects(admin.reviewServiceAttachment(staff, pending.attachment.id, { decision: 'decline' }), /already decided/);
+    const reported = queue.reports.find((item: any) => item.attachment?.id === attached.attachment.id);
+    assert.equal(reported.reason, 'spam');
+    assert.equal(reported.attachment.relevanceNote, 'These braiding examples match this style.');
+    assert.equal(reported.attachment.status, 'active');
+    assert.ok(reported.postTitle);
+    await assert.rejects(admin.reviewServiceAttachment(viewer, attached.attachment.id, { decision: 'remove' }), /review role is required/);
+    await assert.rejects(admin.reviewServiceAttachment(staff, attached.attachment.id, { decision: 'maybe' }), /approve, decline or remove/);
+    assert.equal((await admin.reviewServiceAttachment(staff, attached.attachment.id, { decision: 'remove', note: 'Not related to this style.' }) as any).attachment.status, 'inactive');
+    assert.equal((await engagement.attachments(post.id, viewer.accountId)).items.length, 0);
+    await assert.rejects(admin.reviewServiceAttachment(staff, attached.attachment.id, { decision: 'remove' }), /no longer on the post/);
     const told: any = (await sql.query("SELECT title FROM notifications WHERE account_id=$1 AND kind='service_attachment'", [provider.accountId])).rows;
-    assert.deepEqual(told.map((row: any) => row.title), ['Your service is on the post']);
-    // Declining frees the provider's allowance and is audited.
+    assert.deepEqual(told.map((row: any) => row.title), ['Your service was removed from a post']);
+    // A request left waiting from before M-036 can still be decided, with every rule checked again.
     const second = (await publishedPost()).post;
-    const other = await engagement.attachOffering(provider, second.id, { offeringId: remote.id, relevanceNote: 'Also relevant examples.' });
-    assert.equal((await admin.reviewServiceAttachment(staff, other.attachment.id, { decision: 'decline', note: 'The examples show a different style.' }) as any).attachment.status, 'inactive');
+    const legacy = await engagement.attachOffering(provider, second.id, { offeringId: remote.id, relevanceNote: 'Also relevant examples.' });
+    await sql.query("UPDATE post_attachments SET status='pending_review' WHERE id=$1", [legacy.attachment.id]);
+    assert.ok((await admin.reviewQueue(staff) as any).serviceAttachments.some((item: any) => item.id === legacy.attachment.id));
+    await engagement.setAttachmentPolicy(creator, second.id, { allow: false });
+    await sql.query("UPDATE post_attachments SET status='pending_review' WHERE id=$1", [legacy.attachment.id]);
+    await assert.rejects(admin.reviewServiceAttachment(staff, legacy.attachment.id, { decision: 'approve' }), /turned off service attachments/);
+    assert.equal((await admin.reviewServiceAttachment(staff, legacy.attachment.id, { decision: 'decline' }) as any).attachment.status, 'inactive');
     const actions = (await sql.query("SELECT action FROM audit_events WHERE actor_id=$1 AND action LIKE 'admin.service_attachment_%' ORDER BY created_at", [staff.identityId])).rows.map((row: any) => row.action);
-    assert.deepEqual(actions, ['admin.service_attachment_approved', 'admin.service_attachment_declined']);
+    assert.deepEqual(actions, ['admin.service_attachment_removed', 'admin.service_attachment_declined']);
   } finally {
     if (previous === undefined) delete process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
     else process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = previous;
@@ -1003,4 +1006,47 @@ test('people and collections lists page past 40, with bounded page links', async
   assert.deepEqual((await content.listPeople({ cursor: encodeOffsetCursor(40) }) as any).items, []);
   await assert.rejects(content.listPeople({ cursor: encodeOffsetCursor(999999) }), /no longer valid/);
   await assert.rejects(content.listPublicCollections(undefined, { cursor: 'not-a-cursor' }), /no longer valid/);
+});
+
+test('collection visibility follows the plan and limits who can open the collection', async () => {
+  const { post } = await publishedPost();
+  const collectionId = (await sql.query('SELECT collection_id FROM posts WHERE id=$1', [post.id])).rows[0].collection_id as string;
+  const path = (visibility: string, extra: Record<string, unknown> = {}) => content.setCollectionVisibility(creator, collectionId, { visibility, ...extra });
+  try {
+    await assert.rejects(content.setCollectionVisibility(viewer, collectionId, { visibility: 'private' }), /Basic or above/);
+    await sql.query("UPDATE accounts SET plan='Basic' WHERE id=$1", [viewer.accountId]);
+    await assert.rejects(content.setCollectionVisibility({ ...viewer, plan: 'Basic' }, collectionId, { visibility: 'private' }), /Collection not found/, 'only the owner');
+    await assert.rejects(path('everyone'), /Choose public/);
+    assert.equal((await path('private')).collection.visibility, 'private');
+    await assert.rejects(content.publicCollection(collectionId, {}, viewer.accountId), /not found/);
+    await assert.rejects(content.publicCollection(collectionId, {}), /not found/);
+    assert.equal((await content.publicCollection(collectionId, {}, creator.accountId)).collection.visibility, 'private');
+    assert.ok(!(await content.listPublicCollections()).items.some((item: any) => item.id === collectionId));
+    await assert.rejects(path('person'), /Account/);
+    await assert.rejects(path('person', { sharedWithAccountId: creator.accountId }), /someone other than yourself/);
+    const shared = await path('person', { sharedWithAccountId: viewer.accountId });
+    assert.deepEqual(shared.collection.sharedWith, { id: viewer.accountId, displayName: viewer.displayName });
+    assert.ok((await content.publicCollection(collectionId, {}, viewer.accountId)).items.some((item: any) => item.id === post.id));
+    await assert.rejects(content.publicCollection(collectionId, {}, provider.accountId), /not found/);
+    const linked = await path('link');
+    const key = linked.collection.linkKey as string;
+    assert.match(key, /^[A-Za-z0-9_-]{32}$/);
+    assert.equal((await path('link')).collection.linkKey, key, 'saving again keeps the link');
+    assert.ok((await content.publicCollection(collectionId, { key })).items.some((item: any) => item.id === post.id), 'signed out with the link');
+    await assert.rejects(content.publicCollection(collectionId, { key: key.slice(1) + 'x' }), /not found/);
+    await assert.rejects(content.publicCollection(collectionId, {}, viewer.accountId), /not found/, 'no longer shared with one person');
+    const fresh = (await path('link', { newLink: true })).collection.linkKey;
+    assert.notEqual(fresh, key);
+    await assert.rejects(content.publicCollection(collectionId, { key }), /not found/, 'the old link stops working');
+    await sql.query("UPDATE accounts SET plan='Plus' WHERE id=$1", [creator.accountId]);
+    await assert.rejects(content.setCollectionVisibility({ ...creator, plan: 'Plus' }, collectionId, { visibility: 'link', newLink: true }), /Pro or above/);
+    assert.equal((await content.listCollections(creator)).items.find((item: any) => item.id === collectionId).visibility, 'link', 'a lower plan keeps the stricter setting');
+    await sql.query("UPDATE accounts SET plan='Pro' WHERE id=$1", [creator.accountId]);
+    assert.equal((await path('public')).collection.visibility, 'public');
+    assert.ok((await content.publicCollection(collectionId, {})).items.some((item: any) => item.id === post.id));
+  } finally {
+    await sql.query("UPDATE accounts SET plan='Pro' WHERE id=$1", [creator.accountId]);
+    await sql.query("UPDATE accounts SET plan='Free' WHERE id=$1", [viewer.accountId]);
+    await sql.query("UPDATE collections SET visibility='public',shared_with_account_id=NULL,link_token=NULL WHERE id=$1", [collectionId]);
+  }
 });
