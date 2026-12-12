@@ -897,6 +897,18 @@ The owner signed in through Cloudflare Access and AccessLobby in their own Edge;
 - The built-in browser of the Claude desktop app cannot pass Cloudflare's sign-in check; use a normal browser.
 - Not checked: any change of data, a second person, phones.
 
+## 7d. 12 December 2026 first automatic release, `36a07f4`
+
+Operator: Claude, on the owner's PC through the owner's SSH key. Times UTC.
+
+- The hardened scripts from PR 38 were installed at about 14:52 with no release running; the previous copies and settings are in `/opt/matlao/staging/scripts-before-m039/`. `MATLAO_BACKUP_KEEP_DAYS` is unset, so every backup is kept.
+- `8cf90ff` (the PR 38 merge) never had CI on GitHub (no checks, no workflow runs; cause unknown). The timer refused it as pending, correctly; its changes shipped in `36a07f4`.
+- **The timer started the release itself** at 14:54:36 and finished at 14:56:12 with success. Backup `matlao-20261212T145436Z.dump`, checksum OK, restore check passed (27 migrations, 1 account, 1 post). Live and ready report `36a07f4`; smoke passed; services healthy, no restarts or error lines; `/admin/`, `/admin/users/`, `/library/` and `/moderation/` return 200; counts unchanged. API and worker `sha256:0a58874e09b5a11263ad3feedd6c4d17c77b5df226389f1935aeeb2df50ca825`, web `sha256:19ae7223b2ca56dfc17535923f2f588e2fd0cf9afbf61366f80b70e82511e846`. Rollback file `/opt/matlao/staging/rollback-pre-36a07f4-20261212T145436Z.txt`.
+- The release cleanup removed five old source folders (`3b7a9d7`, `20c6bb8`, `d1468d4`, `267e79c`, `93915bb`), each checked clean first and refetchable from Git.
+- **Disk:** 20 GB free of 75 GB. Docker reports 24.3 GB in volumes no container uses, 2.0 GB reclaimable images and 1.75 GB build cache. The host runs other apps (one unused volume is named as a ToolTrack staging database), so nothing there is deleted without a reviewed list and the owner's approval.
+- **Gaps found and fixed on `ops/deploy-retry-limit`:** "no CI at all" was reported as pending; a release that failed before the switch would be retried every five minutes.
+- **Not proven:** automatic rollback and the failed-release record; the first scheduled nightly backup (13 December 02:30).
+
 ## 8. Accessible records and protected secrets
 
 Cursor reported these workstation files outside Git:

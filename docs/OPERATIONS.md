@@ -198,7 +198,9 @@ Host settings are in `/etc/matlao/deploy.conf` (paths only, no secrets). The log
 by the rollback; use the recorded recovery point only after a person has reviewed it.
 
 A commit whose release failed is listed in `failed-revisions` in the state folder and the
-timer does not try it again; fix the cause, then retry by hand with `--sha`. After a
+timer does not try it again; one that keeps stopping before the switch (backup, restore
+check or build) is given up after three attempts (`deploy-attempts`). A commit with no CI
+checks at all shows `ci=none` in the status file and waits for the next merge; fix the cause, then retry by hand with `--sha`. After a
 successful release the script keeps the three newest build folders and Matlao image tags
 (`MATLAO_KEEP_RELEASES`, at least 2, always including the running and previous release).
 Blobs in the local registry are not garbage-collected; watch free disk space.
