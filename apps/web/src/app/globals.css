@@ -1267,3 +1267,13 @@ button[hidden] {
 .mn-surface > .mn-post-link {
   justify-self: start;
 }
+
+/* Visually hidden, still read by assistive technology (v10 .sf-sr, restored). */
+.sf-sr {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+}

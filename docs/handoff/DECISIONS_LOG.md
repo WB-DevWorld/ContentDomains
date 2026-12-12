@@ -416,3 +416,12 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Agent choices, open to change:** moments (first post, first save, first follow) each show once per device and only while the offer is not hidden; the 30-day lapse of the installed mark; wording.
 - **Known gap:** on iPhone and iPad, Safari cannot see a Home Screen app, so a signed-out visitor who installed but still uses Safari sees the offer every 7 days. An account-level installed record (and an optional "I've installed it" choice) awaits the owner.
 
+## M-054 · 12 December 2026 · Design system standard and v10 parity baseline
+
+**Owner request, 12 December 2026 (17:47 Accra):** an exhaustive v10 prototype-to-staging audit, discovery of Matlao's design and system architecture, official standards, and implemented improvements, with five documents in the repository.
+
+- [docs/design/](../design/README.md) holds the prototype audit, the parity report, the design system, the architecture review and the implementation log. The design system is the standard for interface work, under M-043 (v10 governs appearance, Chameleon governs behaviour) and M-041 (compact admin).
+- **Parity baseline:** staging is not at v10 parity. Of 56 in-scope items, 18 were exact, 28 present with differences, 8 missing and 2 unverified when observed (17:55 to 18:00 UTC). Commerce surfaces are excluded by decision, not counted as gaps.
+- **Tokens:** `apps/web/src/app/tokens.css` adds semantic tokens (`--color-*`, `--text-*`, `--space-*`, `--radius-*`, `--shadow-*`, `--duration-*`) over the v10 primitives without changing any pixel. New and edited CSS uses semantic tokens; literals migrate file by file. Ported `v10-*.css` files stay diffable against the prototype; connected-only adaptations go in `connected.css`.
+- **Agent choices, open to change:** the token names and the four standard breakpoints (1140, 900, 760, 420); the 24px minimum target with 44px for primary touch targets; keeping both neutral families until the owner compares them side by side; aligning the feed people row left until it is full.
+- **Fixed:** the `.sf-sr` visually hidden utility (never ported, so hidden headings and counts were visible on staging); the unstyled Health table on Admin > Article writer.
