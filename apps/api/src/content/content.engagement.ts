@@ -1,3 +1,4 @@
+import { postSeenSql } from './privacy.js';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
@@ -61,7 +62,7 @@ export class ContentEngagementService {
     const requestedParentId = body.parentId ? uuidInput(body.parentId, 'Parent comment') : null;
     return this.db.transaction(async (client) => {
       await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
-      const post = await client.query<{ account_id: string }>("SELECT account_id FROM posts WHERE id=$1 AND status='published' AND (visibility='public' OR account_id=$2 OR (visibility='person' AND shared_with_account_id=$2)) FOR SHARE", [postId, account.accountId]);
+      const post = await client.query<{ account_id: string }>(`SELECT account_id FROM posts p WHERE p.id=$1 AND p.status='published' AND ${postSeenSql('$2')} FOR SHARE`, [postId, account.accountId]);
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
       const previous = await client.query<{ id: string; body: string; reply_to_id: string | null }>(
@@ -233,7 +234,7 @@ export class ContentEngagementService {
     return this.db.transaction(async (client) => {
       await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
       const post = await client.query<{ account_id: string }>(
-        "SELECT account_id FROM posts WHERE id=$1 AND status='published' AND (visibility='public' OR account_id=$2 OR (visibility='person' AND shared_with_account_id=$2)) FOR SHARE", [postId, account.accountId],
+        `SELECT account_id FROM posts p WHERE p.id=$1 AND p.status='published' AND ${postSeenSql('$2')} FOR SHARE`, [postId, account.accountId],
       );
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
@@ -255,7 +256,7 @@ export class ContentEngagementService {
         return { saved: false };
       }
       const post = await client.query<{ account_id: string }>(
-        "SELECT account_id FROM posts WHERE id=$1 AND status='published' AND (visibility='public' OR account_id=$2 OR (visibility='person' AND shared_with_account_id=$2)) FOR SHARE", [postId, account.accountId],
+        `SELECT account_id FROM posts p WHERE p.id=$1 AND p.status='published' AND ${postSeenSql('$2')} FOR SHARE`, [postId, account.accountId],
       );
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);

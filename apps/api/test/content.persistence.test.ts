@@ -34,7 +34,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_share_lists_domain_rankings.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   initialPlaces = (await content.searchPlaces({ q: '' })).items.length;
@@ -1016,16 +1016,16 @@ test('collection visibility follows the plan and limits who can open the collect
     await assert.rejects(content.setCollectionVisibility(viewer, collectionId, { visibility: 'private' }), /Basic or above/);
     await sql.query("UPDATE accounts SET plan='Basic' WHERE id=$1", [viewer.accountId]);
     await assert.rejects(content.setCollectionVisibility({ ...viewer, plan: 'Basic' }, collectionId, { visibility: 'private' }), /Collection not found/, 'only the owner');
-    await assert.rejects(path('everyone'), /Choose public/);
+    await assert.rejects(path('everyone'), /Choose everyone/);
     assert.equal((await path('private')).collection.visibility, 'private');
     await assert.rejects(content.publicCollection(collectionId, {}, viewer.accountId), /not found/);
     await assert.rejects(content.publicCollection(collectionId, {}), /not found/);
     assert.equal((await content.publicCollection(collectionId, {}, creator.accountId)).collection.visibility, 'private');
     assert.ok(!(await content.listPublicCollections()).items.some((item: any) => item.id === collectionId));
-    await assert.rejects(path('person'), /Account/);
-    await assert.rejects(path('person', { sharedWithAccountId: creator.accountId }), /someone other than yourself/);
+    await assert.rejects(path('person'), /at least one person/);
+    await assert.rejects(path('person', { sharedWithAccountId: creator.accountId }), /other than yourself/);
     const shared = await path('person', { sharedWithAccountId: viewer.accountId });
-    assert.deepEqual(shared.collection.sharedWith, { id: viewer.accountId, displayName: viewer.displayName });
+    assert.deepEqual(shared.collection.sharedWith.map((person: any) => person.id), [viewer.accountId]);
     assert.ok((await content.publicCollection(collectionId, {}, viewer.accountId)).items.some((item: any) => item.id === post.id));
     await assert.rejects(content.publicCollection(collectionId, {}, provider.accountId), /not found/);
     const linked = await path('link');
@@ -1096,10 +1096,62 @@ test('a library item set to private drops out of a public post for everyone but 
     assert.equal((await content.getPost(post.id, viewer.accountId)).post.media.some((item: any) => item.id === photo.id), false);
     assert.equal((await content.getPost(post.id)).post.media.some((item: any) => item.id === photo.id), false);
     assert.equal((await content.getPost(post.id, creator.accountId)).post.media.some((item: any) => item.id === photo.id), true);
-    await sql.query("UPDATE media_assets SET visibility='person',shared_with_account_id=$2 WHERE id=$1", [photo.id, viewer.accountId]);
+    await sql.query("UPDATE media_assets SET visibility='person' WHERE id=$1", [photo.id]);
+    await sql.query('INSERT INTO media_shares(asset_id,account_id) VALUES($1,$2)', [photo.id, viewer.accountId]);
     assert.equal((await content.getPost(post.id, viewer.accountId)).post.media.some((item: any) => item.id === photo.id), true);
     assert.equal((await content.getPost(post.id, provider.accountId)).post.media.some((item: any) => item.id === photo.id), false);
   } finally {
-    await sql.query("UPDATE media_assets SET visibility='public',shared_with_account_id=NULL WHERE id=$1", [photo.id]);
+    await sql.query("UPDATE media_assets SET visibility='public' WHERE id=$1", [photo.id]);
+    await sql.query('DELETE FROM media_shares WHERE asset_id=$1', [photo.id]);
+  }
+});
+
+test('a collection, post or file can be shared with a list of people found by name or username', async () => {
+  const { post } = await publishedPost(creator, { caption: 'Share list check ' + randomUUID().slice(0, 8) });
+  const collectionId = (await sql.query('SELECT collection_id FROM posts WHERE id=$1', [post.id])).rows[0].collection_id as string;
+  try {
+    const found = await content.findPeopleToShare(creator, { q: 'Test view' });
+    assert.ok(found.items.some((person: any) => person.id === viewer.accountId));
+    assert.ok(!found.items.some((person: any) => person.id === creator.accountId), 'never yourself');
+    assert.deepEqual((await content.findPeopleToShare(creator, { q: 'x' })).items, []);
+    const shared = await content.setPostVisibility(creator, post.id, { visibility: 'person', sharedWithAccountIds: [viewer.accountId, provider.accountId] });
+    assert.deepEqual(shared.post.sharedWith.map((person: any) => person.id).sort(), [viewer.accountId, provider.accountId].sort());
+    assert.ok((await content.getPost(post.id, viewer.accountId)).post);
+    assert.ok((await content.getPost(post.id, provider.accountId)).post);
+    await content.setPostVisibility(creator, post.id, { visibility: 'person', sharedWithAccountIds: [viewer.accountId] });
+    await assert.rejects(content.getPost(post.id, provider.accountId), /Post not found/, 'removed from the list');
+    await assert.rejects(content.setPostVisibility(creator, post.id, { visibility: 'person', sharedWithAccountIds: Array.from({ length: 101 }, () => randomUUID()) }), /up to 100/);
+    // The collection's setting reaches every post and file only when the owner chooses it.
+    await content.setPostVisibility(creator, post.id, { visibility: 'public' });
+    await content.setCollectionVisibility(creator, collectionId, { visibility: 'private', applyTo: 'each' });
+    assert.ok((await content.getPost(post.id, viewer.accountId)).post, 'each post keeps its own setting');
+    const before = await content.collectionPrivacyImpact(creator, collectionId);
+    assert.ok(before.posts >= 1 && before.postsWithOtherSettings >= 1 && before.postsFollowing === 0);
+    const applied = await content.setCollectionVisibility(creator, collectionId, { visibility: 'person', sharedWithAccountIds: [viewer.accountId], applyTo: 'everything' });
+    assert.ok(applied.postsFollowing >= 1);
+    const followed = (await content.getPost(post.id, viewer.accountId)).post;
+    assert.equal(followed.visibility, 'person');
+    await assert.rejects(content.getPost(post.id, provider.accountId), /Post not found/);
+    assert.equal((await content.getPost(post.id, creator.accountId)).post.privacy.follows, 'collection');
+    assert.ok((await sql.query("SELECT count(*)::int AS n FROM media_assets m JOIN post_media pm ON pm.asset_id=m.id WHERE pm.post_id=$1 AND m.privacy_from<>'post'", [post.id])).rows[0].n === 0, 'its files follow the post');
+    // A link on the collection opens following posts too, with the collection's key.
+    const key = (await content.setCollectionVisibility(creator, collectionId, { visibility: 'link' })).collection.linkKey as string;
+    const viaCollection = await content.publicCollection(collectionId, { key });
+    const card = viaCollection.items.find((item: any) => item.id === post.id);
+    assert.ok(card, 'the following post is listed for link holders');
+    assert.ok(card.media.every((item: any) => !item.url || item.url.includes('key=' + encodeURIComponent(key))));
+    assert.ok((await content.getPost(post.id, undefined, key)).post);
+    // Changing the post itself stops it following; 'each' lets its files keep their own.
+    await content.setPostVisibility(creator, post.id, { visibility: 'private', applyTo: 'each' });
+    const impact = await content.postPrivacyImpact(creator, post.id);
+    assert.equal(impact.followsCollection, false);
+    assert.equal(impact.filesFollowing, 0);
+    await assert.rejects(content.getPost(post.id, undefined, key), /Post not found/);
+  } finally {
+    await sql.query("UPDATE collections SET visibility='public',link_token=NULL WHERE id=$1", [collectionId]);
+    await sql.query('DELETE FROM collection_shares WHERE collection_id=$1', [collectionId]);
+    await sql.query("UPDATE posts SET visibility='public',link_token=NULL,privacy_from='own' WHERE collection_id=$1", [collectionId]);
+    await sql.query('DELETE FROM post_shares WHERE post_id=$1', [post.id]);
+    await sql.query("UPDATE media_assets SET privacy_from='own' WHERE id IN (SELECT asset_id FROM post_media WHERE post_id=$1)", [post.id]);
   }
 });

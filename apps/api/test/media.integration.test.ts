@@ -167,7 +167,7 @@ test('media custody, private source authorization, retained quotas and worker fe
     assert.equal((await media.content(req(owner), response(), photo)).status, 302);
     // One person: only that account, and it opens on its own.
     const shared = await media.setVisibility(req(owner), photo, { visibility: 'person', sharedWithAccountId: friend });
-    assert.equal(shared.media.privacy.sharedWith.id, friend);
+    assert.deepEqual(shared.media.privacy.sharedWith.map((person: any) => person.id), [friend]);
     assert.equal((await media.content(req(friend), response(), photo)).status, 302);
     await assert.rejects(media.content(req(stranger), response(), photo), NotFoundException);
     // Link: anyone with the item's own link, signed in or not; a new link retires the old one.
@@ -180,7 +180,7 @@ test('media custody, private source authorization, retained quotas and worker fe
     assert.notEqual(renewed.media.privacy.linkKey, firstKey);
     await assert.rejects(media.content(req(), response(), narration, undefined, undefined, undefined, firstKey), NotFoundException);
     assert.equal((await media.list(req(owner))).items.find((item: any) => item.id === narration).privacy.linkKey, renewed.media.privacy.linkKey);
-    await assert.rejects(media.setVisibility(req(owner), photo, { visibility: 'everyone' }), /Choose public/);
+    await assert.rejects(media.setVisibility(req(owner), photo, { visibility: 'everyone' }), /Choose everyone/);
   });
   await t.test('a narration can be deleted only once no live post uses it, and then never plays again', async () => {
     const owner = await account(), stranger = await account();
