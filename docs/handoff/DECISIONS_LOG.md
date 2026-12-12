@@ -274,3 +274,43 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - `/rankings/` shows the published hairstyle rankings from M-034, with sources, method and evidence.
 - **Agent choices, open to change:** the one chosen account is picked by pasting a profile link; a library file's link opens only the file, and a link-only file inside a post shows only to its owner; only public posts take third-party services; the owner sees who a post is shared with, others see only that it is limited; a new link retires the old one.
 - **Not built:** a people picker for the one chosen account, and a share page for a single library file.
+
+## M-036 · 12 December 2026 · Moderation platform contract, accepted in part
+
+**Owner request, 12 December 2026:** "Also setup all that is needed for all types of account moderation (and every other types of Moderations on Matlao app) and all kinds of moderations on Matlao; ensure they also dont conflict with AccessLobby and ownership or features and fuctions is not breached or duplicated or confused between AccessLobby and Matlao."
+
+**Owner decisions, 12 December 2026, 09:08 Accra (accepted):**
+
+- **Scope:** "This should be designed and built for AccessLobby and all apps that connects to it. Especially for our ecosystem of peer apps." The rules are one platform contract in AccessLobby ADR 024 and its peer moderation guide. [Matlao's implementation](../MODERATION-BOUNDARY.md) follows it.
+- **Verification:** "Individual and organisation verifications are handled by ZeroTrust Verify. Even other peer app send the task or the individuals and organisations to ZeroTrust Verify for verification and background checks." Matlao sends tasks to ZeroTrust Verify. It never verifies anyone or runs background checks itself.
+- **"Yes hide."** When AccessLobby suspends a person, Matlao hides that person's public content and restores it when the suspension is lifted. On closure, the content is hidden permanently, then Matlao's retention rules apply.
+- **"Yes that split."** Matlao staff hear appeals about Matlao's own actions. AccessLobby operators hear appeals about platform-wide actions.
+- **"Yes."** Matlao staff may refer a person to AccessLobby. Only an AccessLobby operator decides.
+
+**Companion records:** AccessLobby [ADR 024](https://github.com/WB-DevWorld/AccessLobby/blob/docs/adr-024-moderation-boundary-20261212/docs/adr/024-moderation-boundary.md), [peer moderation guide](https://github.com/WB-DevWorld/AccessLobby/blob/docs/adr-024-moderation-boundary-20261212/docs/peers/moderation.md) and AccessLobby decision MOD-001, all in PR 160.
+
+**Proposed, not accepted:**
+
+- **Ownership.** AccessLobby owns platform standing, ZeroTrust Verify owns verification, and Matlao owns Matlao standing and everything else in Matlao. No status with the same meaning exists in two places.
+- **Extend, don't duplicate:**
+  - Account history goes in `moderation_actions` (new target `account`).
+  - Current sanctions go in a new `account_sanctions` table.
+  - `content_reports` is extended to every target, keeping `attachment_id` from M-037.
+  - `message_reports` stays separate.
+  - The member and staff reason lists merge.
+  - Notices reuse `notifications`.
+  - Signal holds and a labelled copy of AccessLobby standing go in `accesslobby_standing`.
+- **Signals:** Matlao reads the AccessLobby `error` codes. It uses `organizationStatus` in `accesslobby.memberships.v0.2` (being added in AccessLobby PR 158) and, when built, `accesslobby.standing.v0.1`.
+- **Referrals:** `accesslobby.moderation-referral.v0.1` carries IDs, a category and a summary, never content, message text or the reporter's identity.
+
+**Open:** Thirteen Matlao decisions (design section 10) and the open AccessLobby decisions in ADR 024 section 9. Phases M1 to M6 take 22–37 engineering days. M1, hiding content on an AccessLobby suspension, comes first because the owner's decision applies now.
+
+**Alternatives considered:**
+
+- Keeping a suspended person's content visible. This was the earlier recommendation; the owner chose to hide it.
+- Using AccessLobby admission grants as Matlao's ban tool. Rejected because admission is broad entry, not moderation.
+- Mirroring AccessLobby suspension as a Matlao sanction. Rejected because it would duplicate a status.
+- Sending reported content to AccessLobby. Rejected because AccessLobby never holds app content.
+- Verifying in Matlao. Rejected by the owner's ZeroTrust Verify decision.
+
+_Numbering:_ M-036 was reserved for this proposal, so it follows M-037 in the file.
