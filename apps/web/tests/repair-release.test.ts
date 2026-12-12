@@ -32,7 +32,7 @@ test("sign-in links follow the current route and profile has its own fallback", 
   const prompt = read("../src/features/connected/session.tsx");
   const account = read("../src/features/connected/Account.tsx");
   const route = read("../src/features/connected/route-return.tsx");
-  const saved = read("../src/features/connected/Destinations.tsx");
+  const saved = read("../src/features/connected/Saved.tsx");
   assert.match(route, /usePathname\(\)/);
   assert.match(route, /useSearchParams\(\)/);
   assert.match(route, /location\.hash/);

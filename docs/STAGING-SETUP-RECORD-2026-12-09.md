@@ -940,6 +940,9 @@ Operator: Claude, on the owner's PC through the owner's SSH key and the owner's 
 - **Renewal turned off again at 17:04:20** (one line, dated copy of the env file kept; API recreated on the same image, healthy, smoke passed) until the fix is released and retested. People on staging sign in again about every five minutes until then. `SESSION_LIFETIME_SECONDS` stays 3600.
 - Sign-out at 17:03:56 ended the session, cleared the stored renewal token and private requests returned 401.
 
+- **Retest after the fix (`09c2753`, released 17:16:06, backup and restore check passed):** renewal on again at 17:16:08. One Admin User session (signed in 17:20:08) renewed 9 of 9 times between 17:23:41 and 17:52:12, including 12 concurrent requests, a token issued in the second after the request (renewal 4, which the old code would have refused), and API recreations at 17:34 and 17:49. No "Session renewal ended a session" lines and no API or worker errors.
+- **Settings key:** `MATLAO_SETTINGS_ENCRYPTION_KEY` added at 17:49:13 (generated on the server, not displayed, dated copy of the env file kept). ops/compose.yml passed it only to the API, so the worker could not read saved keys; fixed on `fix/worker-settings-key`. No AI keys saved.
+
 ## 8. Accessible records and protected secrets
 
 Cursor reported these workstation files outside Git:

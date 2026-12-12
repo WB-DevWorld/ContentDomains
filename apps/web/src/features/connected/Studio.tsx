@@ -12,6 +12,7 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { sessionWorkEpoch } from "./session-recovery";
 import { Loading, Problem } from "./Shell";
+import "./v10-studio.css";
 
 const countryCodes = "AF AL DZ AS AD AO AI AQ AG AR AM AW AU AT AZ BS BH BD BB BY BE BZ BJ BM BT BO BQ BA BW BV BR IO BN BG BF BI CV KH CM CA KY CF TD CL CN CX CC CO KM CG CD CK CR CI HR CU CW CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FK FO FJ FI FR GF PF TF GA GM GE DE GH GI GR GL GD GP GU GT GG GN GW GY HT HM VA HN HK HU IS IN ID IR IQ IE IM IL IT JM JP JE JO KZ KE KI KP KR KW KG LA LV LB LS LR LY LI LT LU MO MG MW MY MV ML MT MH MQ MR MU YT MX FM MD MC MN ME MS MA MZ MM NA NR NP NL NC NZ NI NE NG NU NF MK MP NO OM PK PW PS PA PG PY PE PH PN PL PT PR QA RE RO RU RW BL SH KN LC MF PM VC WS SM ST SA SN RS SC SL SG SX SK SI SB SO ZA GS SS ES LK SD SR SJ SE CH SY TW TJ TZ TH TL TG TK TO TT TN TR TM TC TV UG UA AE GB US UM UY UZ VU VE VN VG VI WF EH YE ZM ZW".split(" ");
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
@@ -42,6 +43,8 @@ type ServerDraft = {
   collectionId: string | null;
   place: { id: string; name: string; parentName?: string | null; countryCode: string } | null;
 };
+
+const STEPS = ["Media", "Narration", "Details", "Review"] as const;
 
 export default function ConnectedStudio() { return <AccountRequired preserveOnExpiry><StudioContent /></AccountRequired>; }
 
@@ -257,6 +260,24 @@ function StudioContent() {
   const knownTooShort = typeof narration?.durationSeconds === "number" && narration.durationSeconds < minimum;
   const options = [...(collections.data?.items ?? [])];
   if (newCollection && !options.some(item => item.id === newCollection.id)) options.push(newCollection);
+  // v10 creation in four steps. Every field stays mounted, so the server draft keeps working
+  // exactly as before; only the visible step changes.
+  const [step, setStep] = useState(0);
+  const [stepProblem, setStepProblem] = useState("");
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
+  const complete = [mediaIds.length > 0, curated || (Boolean(narrationId) && !knownTooShort), Boolean(collectionId && place && rights), false];
+  const stepMessages = ["Choose at least one photo or clip to continue.", `Choose a spoken explanation of at least ${minimum} seconds to continue.`, "Choose a collection and a place, and confirm you have permission to share, to continue."];
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    document.getElementById("studio-step-" + step)?.focus();
+  }, [step]);
+  function go(next: number) {
+    if (next > step && !complete.slice(0, next).every(Boolean)) { setStepProblem(stepMessages[complete.findIndex(done => !done)] ?? ""); return; }
+    setStepProblem(""); moved.current = true; setStep(next);
+  }
+  const selectedCollection = options.find(item => item.id === collectionId);
 
   async function addCollection() {
     if (status !== "authenticated" || !collectionName.trim() || collectionBusy) return;
@@ -273,6 +294,8 @@ function StudioContent() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    // Pressing Enter in an earlier step moves on instead of publishing unseen.
+    if (step !== 3) { go(Math.min(step + 1, 3)); return; }
     if (status !== "authenticated" || busy || !session!.capabilities.publishing) return;
     if (!mediaIds.length || (!curated && !narration) || (narrationId && !narration) || knownTooShort || !collectionId || !place || !rights) {
       setIssue(curated ? "Choose your media, a collection and an approved town or area, then confirm permission." : "Choose your media, a qualifying spoken explanation, a collection and an approved town or area, then confirm permission."); return;
@@ -314,14 +337,15 @@ function StudioContent() {
   return <div className="ct-page ct-composer"><header className="ct-heading"><div><span className="ct-eyebrow">Share something that inspires you</span><h1>There’s more to the look.</h1><p>Add your media, tell the story and place it in the world.</p></div></header>
     {!session!.capabilities.publishing && <p className="ct-info">Posting is temporarily unavailable. You can still visit your library.</p>}
     <form onSubmit={event => void submit(event)}><fieldset className="ct-form-fields" disabled={status !== "authenticated" || busy || !session!.capabilities.publishing}>
-      <section className="ct-form-section"><div className="ct-step-heading"><span>01</span><div><h2>Start with the visual</h2><p>Choose photos or clips from your library.</p></div></div>
+      <nav className="st-steps" aria-label="Publishing steps">{STEPS.map((label, index) => <button key={label} type="button" aria-current={index === step ? "step" : undefined} disabled={index > step && !complete.slice(0, index).every(Boolean)} onClick={() => go(index)}><span aria-hidden="true">{complete[index] ? "✓" : index + 1}</span>{label}{complete[index] ? <span className="ct-sr"> (done)</span> : null}</button>)}</nav>
+      <section className="ct-form-section" hidden={step !== 0}><div className="ct-step-heading"><span>01</span><div><h2 id="studio-step-0" tabIndex={-1}>Start with the visual</h2><p>Choose photos or clips from your library.</p></div></div>
         <UploadPanel onUploaded={library.reload} />
         {library.loading && !library.data ? <Loading text="Opening your media…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : <>
           <div className="ct-select-heading"><span>Your photos & clips</span><button type="button" className="ct-text-button" onClick={library.reload}>Refresh library</button></div>
-          {!visuals.length ? <p className="ct-muted">Upload a photo or video above. Files appear here after their upload is confirmed.</p> : <div className="ct-asset-choices">{visuals.map(item => <label className={"ct-asset-choice" + (mediaIds.includes(item.id) ? " selected" : "")} key={item.id}><input type="checkbox" checked={mediaIds.includes(item.id)} onChange={event => setMediaIds(ids => event.target.checked ? [...ids, item.id] : ids.filter(id => id !== item.id))} /><span><strong>{item.fileName || "Your " + item.kind}</strong><small>{mediaStatus(item.status)}</small></span></label>)}</div>}
+          {!visuals.length ? <p className="ct-muted">Upload a photo or video above. Files appear here after their upload is confirmed.</p> : <div className="ct-asset-choices">{visuals.map(item => <label className={"ct-asset-choice" + (mediaIds.includes(item.id) ? " selected" : "")} key={item.id}><input type="checkbox" checked={mediaIds.includes(item.id)} onChange={event => setMediaIds(ids => event.target.checked ? [...ids, item.id] : ids.filter(id => id !== item.id))} />{item.kind === "image" && item.url ? <img src={item.url} alt="" loading="lazy" /> : <span className="ct-asset-kind" aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}<span><strong>{item.fileName || "Your " + item.kind}</strong><small>{mediaStatus(item.status)}</small></span></label>)}</div>}
         </>}
       </section>
-      <section className="ct-form-section"><div className="ct-step-heading"><span>02</span><div><h2>Tell the story</h2><p>{curated ? `Narration is optional for curated accounts. If you add one, it must be at least ${minimum} seconds.` : `Add a separate spoken explanation of at least ${minimum} seconds.`}</p></div></div>
+      <section className="ct-form-section" hidden={step !== 1}><div className="ct-step-heading"><span>02</span><div><h2 id="studio-step-1" tabIndex={-1}>Tell the story</h2><p>{curated ? `Narration is optional for curated accounts. If you add one, it must be at least ${minimum} seconds.` : `Add a separate spoken explanation of at least ${minimum} seconds.`}</p></div></div>
         <label className="ct-field">Spoken explanation<select value={narrationId} onChange={event => changeNarration(event.target.value)} required={!curated}><option value="">{curated ? "No narration" : "Choose a new audio recording"}</option>{available.filter(item => item.kind === "audio" && !item.usedAsNarration).map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
         {knownTooShort && <p className="ct-error-text" role="alert">This recording is shorter than {minimum} seconds. Choose a longer explanation.</p>}
         {curated && <CuratedFields mediaIds={mediaIds} media={visuals} hashtags={hashtags} setHashtags={setHashtags} descriptions={descriptions} setDescriptions={setDescriptions} originalDate={originalDate} setOriginalDate={setOriginalDate} />}
@@ -331,13 +355,26 @@ function StudioContent() {
         <label className="ct-field">Caption <span className="ct-optional">Optional</span><textarea rows={3} maxLength={5000} value={caption} onChange={event => setCaption(event.target.value)} placeholder="What would you like people to notice?" /></label>
         <details className="ct-context"><summary>Add more context <span>Optional · private</span></summary><p>Share details that will help explain this post. These notes are not displayed publicly.</p><RichText label="More context" value={privateContext} onChange={setPrivateContext} /></details>
       </section>
-      <section className="ct-form-section"><div className="ct-step-heading"><span>03</span><div><h2>Give it a place</h2><p>Keep related posts together and select the town, neighbourhood or area associated with this post.</p></div></div>
+      <section className="ct-form-section" hidden={step !== 2}><div className="ct-step-heading"><span>03</span><div><h2 id="studio-step-2" tabIndex={-1}>Give it a place</h2><p>Keep related posts together and select the town, neighbourhood or area associated with this post.</p></div></div>
         <label className="ct-field">Collection<select required value={collectionId} onChange={event => setCollectionId(event.target.value)}><option value="">Choose a collection</option>{options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         {collections.error && <Problem message={collections.error} retry={collections.reload} />}
         <details className="ct-context"><summary>Create a collection</summary><div className="ct-inline-form"><label className="ct-field">Collection name<input value={collectionName} onChange={event => setCollectionName(event.target.value)} maxLength={80} /></label><button className="ct-button ct-button-soft" type="button" disabled={collectionBusy || !collectionName.trim()} onClick={() => void addCollection()}>{collectionBusy ? "Creating…" : "Add collection"}</button></div>{collectionError && <p className="ct-error-text" role="alert">{collectionError}</p>}</details>
         <PlacePicker value={place} onChange={setPlace} />
+        <label className="ct-check"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} required /><span>I have permission to share this media and recording, including permission from people who appear in them.</span></label>
       </section>
-      <section className="ct-form-section ct-submit-section"><label className="ct-check"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} required /><span>I have permission to share this media and recording, including permission from people who appear in them.</span></label><p className="ct-field-note">Uploaded files stay in your library. Caption, private notes, selected files, collection and place are saved to this account. Permission is asked again after you reload.</p><p role="status">{draftState === "loading" ? "Opening your draft…" : draftState === "saving" ? "Saving draft…" : draftState === "failed" ? (draftProblem === "load" ? "Could not open your draft." : "Could not save this draft.") : draftState === "conflict" ? (conflictDraft ? "This draft changed in another tab." : "This draft was discarded in another tab.") : draftVersion > 0 && draftMark === baseline.current ? "Draft saved to your account." : "A draft is saved to your account when you add details."}</p>{draftState === "failed" && <button className="ct-text-button" type="button" onClick={() => { if (draftProblem === "load") setLoadAttempt(attempt => attempt + 1); else void persistDraft(); }}>{draftProblem === "load" ? "Try opening again" : "Try saving again"}</button>}{draftState === "conflict" && <div className="ct-actions"><button className="ct-button" type="button" onClick={() => { rememberDraft(conflictDraft); setConflictDraft(null); loaded.current = true; setDraftState("saved"); }}>Use the saved draft</button><button className="ct-button ct-button-soft" type="button" onClick={() => { generationRef.current = conflictDraft?.generation ?? null; versionRef.current = conflictDraft?.version ?? 0; setDraftVersion(versionRef.current); setConflictDraft(null); baseline.current = null; loaded.current = true; setDraftState("saved"); }}>Keep this tab</button></div>}<button className="ct-text-button" type="button" onClick={() => void discardDraft()}>Discard draft</button>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || !mediaIds.length || (!curated && !narrationId) || !collectionId || !place || !rights || knownTooShort}>{busy ? "Submitting your post…" : "Submit post"}</button><Link className="ct-text-link" href="/library/">Open your library</Link></div><p className="ct-field-note">Your post goes live as soon as its media checks pass. Its article is written in the background from your narration, automatically or by a Matlao reviewer, and we let you know when it is ready to check. Discarding a draft does not delete library files.</p></section>
+      <section className="ct-form-section ct-submit-section" hidden={step !== 3}><div className="ct-step-heading"><span>04</span><div><h2 id="studio-step-3" tabIndex={-1}>Review your post</h2><p>Check everything before it goes live. You can go back to any step.</p></div></div>
+        <dl className="ct-review-summary">
+          <div><dt>Photos and clips</dt><dd>{mediaIds.length ? mediaIds.length + (mediaIds.length === 1 ? " selected" : " selected") : "None yet"}</dd></div>
+          <div><dt>Spoken explanation</dt><dd>{narration ? (narration.fileName || "Recording") + (typeof narration.durationSeconds === "number" ? " · " + Math.round(narration.durationSeconds) + " sec" : "") + (visibility === "private" ? " · private playback" : " · public, with transcript") : curated ? "None (optional for curated accounts)" : "Missing"}</dd></div>
+          <div><dt>Caption</dt><dd>{caption.trim() || "No caption"}</dd></div>
+          <div><dt>Collection</dt><dd>{selectedCollection?.name ?? "Missing"}</dd></div>
+          <div><dt>Post location</dt><dd>{place ? [place.name, place.parentName].filter(Boolean).join(", ") : "Missing"}</dd></div>
+          <div><dt>Posted by</dt><dd>{account.displayName}</dd></div>
+          <div><dt>Sharing permission</dt><dd>{rights ? "Confirmed by you" : "Missing"}</dd></div>
+        </dl><p className="ct-field-note">Uploaded files stay in your library. Caption, private notes, selected files, collection and place are saved to this account. Permission is asked again after you reload.</p><p role="status">{draftState === "loading" ? "Opening your draft…" : draftState === "saving" ? "Saving draft…" : draftState === "failed" ? (draftProblem === "load" ? "Could not open your draft." : "Could not save this draft.") : draftState === "conflict" ? (conflictDraft ? "This draft changed in another tab." : "This draft was discarded in another tab.") : draftVersion > 0 && draftMark === baseline.current ? "Draft saved to your account." : "A draft is saved to your account when you add details."}</p>{draftState === "failed" && <button className="ct-text-button" type="button" onClick={() => { if (draftProblem === "load") setLoadAttempt(attempt => attempt + 1); else void persistDraft(); }}>{draftProblem === "load" ? "Try opening again" : "Try saving again"}</button>}{draftState === "conflict" && <div className="ct-actions"><button className="ct-button" type="button" onClick={() => { rememberDraft(conflictDraft); setConflictDraft(null); loaded.current = true; setDraftState("saved"); }}>Use the saved draft</button><button className="ct-button ct-button-soft" type="button" onClick={() => { generationRef.current = conflictDraft?.generation ?? null; versionRef.current = conflictDraft?.version ?? 0; setDraftVersion(versionRef.current); setConflictDraft(null); baseline.current = null; loaded.current = true; setDraftState("saved"); }}>Keep this tab</button></div>}<button className="ct-text-button" type="button" onClick={() => void discardDraft()}>Discard draft</button>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || !mediaIds.length || (!curated && !narrationId) || !collectionId || !place || !rights || knownTooShort}>{busy ? "Submitting your post…" : "Submit post"}</button><Link className="ct-text-link" href="/library/">Open your library</Link></div><p className="ct-field-note">Your post goes live as soon as its media checks pass. Its article is written in the background from your narration, automatically or by a Matlao reviewer, and we let you know when it is ready to check. Discarding a draft does not delete library files.</p></section>
+      {stepProblem && <p className="ct-error-text" role="alert">{stepProblem}</p>}
+      {step < 3 && <div className="ct-actions ct-step-actions">{step > 0 && <button className="ct-button ct-button-soft" type="button" onClick={() => go(step - 1)}>Back</button>}<button className="ct-button" type="button" onClick={() => go(step + 1)}>Continue</button></div>}
+      {step === 3 && <div className="ct-actions ct-step-actions"><button className="ct-button ct-button-soft" type="button" onClick={() => go(2)}>Back</button></div>}
     </fieldset></form>
   </div>;
 }

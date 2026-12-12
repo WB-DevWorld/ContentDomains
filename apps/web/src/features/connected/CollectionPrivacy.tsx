@@ -1,24 +1,35 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api, errorText } from "./api";
 import { collectionPath, postPath } from "./mode";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { Problem } from "./Shell";
 
-// Who can see a collection, a post or a library file (M-037). Each has its own setting,
-// public by default; a collection's setting does not hide the posts in it. The server checks the plan on every change.
+// Who can see a collection, a post or a library file (M-037, share lists). Each has its own
+// setting, public by default. A collection's setting reaches its posts and their files only
+// when the owner chooses "everything inside"; the server checks the plan on every change.
 export type Visibility = "public" | "private" | "person" | "link";
-export type Privacy = { visibility: Visibility; sharedWith?: { id: string | null; displayName: string | null }; linkKey?: string };
+export type SharedPerson = { id: string; displayName: string; handle?: string | null };
+export type Privacy = { visibility: Visibility; sharedWith?: SharedPerson[] | { id: string | null; displayName: string | null }; linkKey?: string; follows?: "collection" | "post" };
 const OPTIONS: { value: Visibility; label: string; plan: string; note: string }[] = [
   { value: "public", label: "Everyone", plan: "Free", note: "Anyone can find and open it." },
   { value: "private", label: "Only me", plan: "Basic", note: "Only you can open it." },
-  { value: "person", label: "One person", plan: "Plus", note: "You and one account you choose." },
+  { value: "person", label: "Chosen people", plan: "Plus", note: "You and the people you add, up to 100." },
   { value: "link", label: "Anyone with the link", plan: "Pro", note: "Anyone who has the link, signed in or not. It is not listed anywhere." },
 ];
 const PLANS = ["Free", "Basic", "Plus", "Pro", "Max", "Ultra"];
-const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-export const VISIBILITY_LABEL: Record<Exclude<Visibility, "public">, string> = { private: "Only you can see this", person: "Shared with one person", link: "Shared by link" };
+export const VISIBILITY_LABEL: Record<Exclude<Visibility, "public">, string> = { private: "Only you can see this", person: "Shared with chosen people", link: "Shared by link" };
+
+/** Older answers carried one person as an object; newer ones carry a list. */
+export function sharedList(value: Privacy["sharedWith"]): SharedPerson[] {
+  if (!value) return [];
+  if (Array.isArray(value)) return value;
+  return value.id ? [{ id: value.id, displayName: value.displayName ?? "One account" }] : [];
+}
+
+type CollectionImpact = { posts: number; postsFollowing: number; postsWithOtherSettings: number; files: number; filesWithOwnSettings: number };
+type PostImpact = { followsCollection: boolean; collection: { name: string; visibility: Visibility }; files: number; filesFollowing: number; filesWithOtherSettings: number };
 
 export function CollectionPrivacy({ collectionId, onChanged }: { collectionId: string; onChanged(): void }) {
   const { session } = useSession();
@@ -26,11 +37,13 @@ export function CollectionPrivacy({ collectionId, onChanged }: { collectionId: s
   const current = owned.data?.items.find(item => item.id === collectionId);
   if (!current) return null;
   return <PrivacyControl noun="collection" endpoint={"/api/collections/" + encodeURIComponent(collectionId) + "/visibility"} current={current}
+    impactPath={"/api/collections/" + encodeURIComponent(collectionId) + "/privacy-impact"}
     linkFor={key => collectionPath(collectionId) + "&key=" + encodeURIComponent(key)} onChanged={() => { owned.reload(); onChanged(); }} />;
 }
 
 export function PostPrivacy({ postId, current, onChanged }: { postId: string; current: Privacy; onChanged(): void }) {
   return <PrivacyControl noun="post" endpoint={"/api/posts/" + encodeURIComponent(postId) + "/visibility"} current={current}
+    impactPath={"/api/posts/" + encodeURIComponent(postId) + "/privacy-impact"}
     linkFor={key => postPath(postId) + "&key=" + encodeURIComponent(key)} onChanged={onChanged} />;
 }
 
@@ -41,35 +54,91 @@ export function MediaPrivacy({ mediaId, current, onChanged }: { mediaId: string;
     linkFor={key => "/api/media/" + encodeURIComponent(mediaId) + "/content?mediaKey=" + encodeURIComponent(key)} onChanged={onChanged} />;
 }
 
-function PrivacyControl({ noun, endpoint, current, linkFor, onChanged }: { noun: string; endpoint: string; current: Privacy; linkFor(key: string): string; onChanged(): void }) {
+/** Find people by name or username and keep a list of up to 100. */
+function PeoplePicker({ people, onChange }: { people: SharedPerson[]; onChange(next: SharedPerson[]): void }) {
   const { session } = useSession();
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SharedPerson[]>([]);
+  const [issue, setIssue] = useState("");
+  const listId = useId();
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2 || !session) { setResults([]); return; }
+    const request = new AbortController();
+    const timer = setTimeout(() => {
+      api<{ items: SharedPerson[] }>("/api/people/share-search?q=" + encodeURIComponent(q), { signal: request.signal })
+        .then(found => { setResults(found.items); setIssue(""); })
+        .catch(error => { if (!request.signal.aborted) setIssue(errorText(error)); });
+    }, 250);
+    return () => { clearTimeout(timer); request.abort(); };
+  }, [query, session]);
+  const chosen = new Set(people.map(person => person.id));
+  return <div className="ct-share-people">
+    <label className="ct-field">Add people<input type="search" value={query} placeholder="Name or @username" aria-controls={listId} onChange={event => setQuery(event.target.value)} /></label>
+    {query.trim().length >= 2 && <ul id={listId} className="ct-share-results" aria-label="People found">
+      {results.filter(person => !chosen.has(person.id)).map(person => <li key={person.id}><button type="button" className="ct-text-button" disabled={people.length >= 100} onClick={() => { onChange([...people, person]); setQuery(""); }}>Add {person.displayName}{person.handle ? " · @" + person.handle : ""}</button></li>)}
+      {!results.length && !issue && <li className="ct-field-note">No one found yet. Try another name.</li>}
+    </ul>}
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {people.length ? <ul className="ct-share-chips" aria-label="Shared with">
+      {people.map(person => <li key={person.id}><span>{person.displayName}{person.handle ? " · @" + person.handle : ""}</span><button type="button" aria-label={"Remove " + person.displayName} onClick={() => onChange(people.filter(other => other.id !== person.id))}>Remove</button></li>)}
+    </ul> : <p className="ct-field-note">No one added yet.</p>}
+    <p className="ct-field-note" role="status">{people.length} of 100 people.</p>
+  </div>;
+}
+
+function plural(count: number, one: string, many: string) { return count + " " + (count === 1 ? one : many); }
+
+function PrivacyControl({ noun, endpoint, current, impactPath, linkFor, onChanged }: { noun: "collection" | "post" | "file"; endpoint: string; current: Privacy; impactPath?: string; linkFor(key: string): string; onChanged(): void }) {
+  const { session } = useSession();
+  const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState<Visibility | null>(null);
-  const [person, setPerson] = useState("");
+  const [people, setPeople] = useState<SharedPerson[] | null>(null);
+  const [applyTo, setApplyTo] = useState<"everything" | "each">("everything");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [receipt, setReceipt] = useState("");
+  const impact = useResource<CollectionImpact & PostImpact>(open && impactPath ? impactPath : null, session?.account.id ?? "guest");
   if (!session) return null;
   const plan = PLANS.indexOf(session.account.plan ?? "Free");
   const selected = choice ?? current.visibility;
+  const list = people ?? sharedList(current.sharedWith);
+  const inside = noun === "collection" ? (impact.data?.posts ?? 0) : noun === "post" ? (impact.data?.files ?? 0) : 0;
   async function save(newLink = false) {
     if (!session || busy) return;
-    const sharedWithAccountId = selected === "person" ? (person.match(UUID)?.[0] ?? current.sharedWith?.id ?? undefined) : undefined;
-    if (selected === "person" && !sharedWithAccountId) { setIssue("Paste the profile link of the person you want to share with."); return; }
+    if (selected === "person" && !list.length) { setIssue("Add at least one person to share with."); return; }
     setBusy(true); setIssue(""); setReceipt("");
     try {
-      await api(endpoint, { method: "PATCH", csrfToken: session.csrfToken, body: { visibility: selected, ...(sharedWithAccountId ? { sharedWithAccountId } : {}), ...(newLink ? { newLink: true } : {}) } });
-      setReceipt(newLink ? "Made a new link. The old one no longer works." : "Saved."); setChoice(null); setPerson(""); onChanged();
+      await api(endpoint, { method: "PATCH", csrfToken: session.csrfToken, body: {
+        visibility: selected,
+        ...(selected === "person" ? { sharedWithAccountIds: list.map(person => person.id) } : {}),
+        ...(inside > 0 ? { applyTo } : {}),
+        ...(newLink ? { newLink: true } : {}),
+      } });
+      setReceipt(newLink ? "Made a new link. The old one no longer works." : "Saved. " + (inside > 0 && applyTo === "everything" ? (noun === "collection" ? "Every post in this collection and its files now follow this setting." : "Every file in this post now follows this setting.") : ""));
+      setChoice(null); setPeople(null); onChanged(); impact.reload();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
   const link = current.visibility === "link" && current.linkKey && typeof window !== "undefined" ? window.location.origin + linkFor(current.linkKey) : "";
-  return <details className="ct-context"><summary>Who can see this {noun} · {OPTIONS.find(option => option.value === current.visibility)?.label}</summary>
+  const label = OPTIONS.find(option => option.value === current.visibility)?.label;
+  return <details className="ct-context" onToggle={event => setOpen((event.target as HTMLDetailsElement).open)}><summary>Who can see this {noun} · {label}{current.follows ? " · follows its " + current.follows : ""}</summary>
     <fieldset className="ct-form-fields" disabled={busy}>
+      <legend className="ct-field-note">Now: {label}{current.visibility === "person" ? " (" + plural(sharedList(current.sharedWith).length, "person", "people") + ")" : ""}. You can change this at any time.</legend>
+      {current.follows === "collection" && noun === "post" && <p className="ct-field-note">This post follows its collection{impact.data?.collection ? " “" + impact.data.collection.name + "”" : ""}. Saving a setting here gives it its own setting instead.</p>}
+      {current.follows === "post" && noun === "file" && <p className="ct-field-note">This file follows the post it is in. Saving a setting here gives it its own setting instead.</p>}
       {OPTIONS.map(option => { const allowed = plan >= PLANS.indexOf(option.plan); return <label key={option.value} className="ct-check"><input type="radio" name={"visibility-" + endpoint} checked={selected === option.value} disabled={!allowed} onChange={() => setChoice(option.value)} />
         <span><strong>{option.label}</strong><small> · {option.note}{!allowed ? ` ${option.plan} and above.` : ""}</small></span></label>; })}
-      {selected === "person" && <label className="ct-field">Their profile link{current.sharedWith?.displayName ? <small> · now shared with {current.sharedWith.displayName}</small> : null}<input value={person} placeholder="Paste the link to their Matlao profile" onChange={event => setPerson(event.target.value)} /></label>}
+      {selected === "person" && <PeoplePicker people={list} onChange={setPeople} />}
       {link && <p className="ct-field-note">Link: <a className="ct-text-link" href={link}>{link}</a></p>}
-      {noun === "collection" && selected !== "public" && <p className="ct-field-note">Each post keeps its own setting. Posts that are public still show in the feed and search.</p>}
+      {inside > 0 && <fieldset className="ct-form-fields ct-apply-to">
+        <legend><strong>{noun === "collection" ? "Posts in this collection" : "Files in this post"}</strong></legend>
+        <p className="ct-field-note">{noun === "collection"
+          ? plural(impact.data!.posts, "post", "posts") + " and " + plural(impact.data!.files, "file", "files") + ". " + (impact.data!.postsWithOtherSettings ? plural(impact.data!.postsWithOtherSettings, "post has", "posts have") + " a different setting now." : "")
+          : plural(impact.data!.files, "file", "files") + ". " + (impact.data!.filesWithOtherSettings ? plural(impact.data!.filesWithOtherSettings, "file has", "files have") + " a different setting now." : "")}</p>
+        <label className="ct-check"><input type="radio" name={"apply-" + endpoint} checked={applyTo === "everything"} onChange={() => setApplyTo("everything")} /><span><strong>Apply to everything inside</strong><small> · they follow this setting, now and when it changes.</small></span></label>
+        <label className="ct-check"><input type="radio" name={"apply-" + endpoint} checked={applyTo === "each"} onChange={() => setApplyTo("each")} /><span><strong>Let each keep its own setting</strong><small> · only this {noun} changes.</small></span></label>
+      </fieldset>}
       {issue && <Problem message={issue} />}
       {receipt && <p className="ct-success-text" role="status">{receipt}</p>}
       <div className="ct-actions"><button className="ct-button ct-button-soft" type="button" onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button>
