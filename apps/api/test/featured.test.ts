@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
-import { AdminService } from '../dist/admin/admin.service.js';
+import { FeaturedService } from '../dist/content/featured.service.js';
 import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
 
@@ -19,7 +19,8 @@ const sql = client(pg);
 const database = { ...sql, transaction: (fn: any) => pg.transaction((tx) => fn(client(tx))) };
 const content = new ContentService(database as any);
 const engagement = new ContentEngagementService(database as any, content);
-const admin = new AdminService(database as any);
+const featured = new FeaturedService(database as any, content);
+const admin = { featureMember: (a: any, b: any) => featured.staffFeature(a, b), featuredList: (a: any) => featured.staffList(a), endFeature: (a: any, id: any) => featured.staffEnd(a, id) };
 const actor = (plan: string, displayName: string) => ({ identityId: randomUUID(), accountId: randomUUID(), plan, displayName });
 const author = actor('Pro', 'Featured test member');
 const second = actor('Free', 'Featured second member');
@@ -81,25 +82,25 @@ test('only staff feature members, with limits, and the public list shows open pu
   const audit = await sql.query("SELECT action FROM audit_events WHERE resource_id=$1", [feature.id]);
   assert.deepEqual(audit.rows.map((row: any) => row.action), ['admin.member_featured']);
 
-  const guest = await content.featuredMembers({});
+  const guest = await featured.list({});
   assert.deepEqual(guest.items.map((item: any) => item.member.id), [author.accountId]);
   assert.equal(guest.items[0].post.id, postId);
   const text = JSON.stringify(guest);
   assert.equal(text.includes('PRIVATE CONTEXT SENTINEL'), false);
   assert.equal('narration' in guest.items[0].post && guest.items[0].post.narration !== undefined, false);
-  assert.equal((await content.featuredMembers({ country: 'GH' })).items.length, 1);
-  assert.equal((await content.featuredMembers({ country: 'NG' })).items.length, 0);
-  await assert.rejects(content.featuredMembers({ country: 'Ghana' }), /two-letter/);
+  assert.equal((await featured.list({ country: 'GH' })).items.length, 1);
+  assert.equal((await featured.list({ country: 'NG' })).items.length, 0);
+  await assert.rejects(featured.list({ country: 'Ghana' }), /two-letter/);
 
   // A block in either direction hides the member from that viewer only.
   await engagement.block(reader, author.accountId);
-  assert.equal((await content.featuredMembers({}, reader.accountId)).items.length, 0);
+  assert.equal((await featured.list({}, reader.accountId)).items.length, 0);
   await engagement.block(reader, author.accountId, true);
-  assert.equal((await content.featuredMembers({}, reader.accountId)).items.length, 1);
+  assert.equal((await featured.list({}, reader.accountId)).items.length, 1);
 
   // A post that stops being public leaves the rail without ending the feature.
   await sql.query("UPDATE posts SET visibility='private' WHERE id=$1", [postId]);
-  assert.equal((await content.featuredMembers({})).items.length, 0);
+  assert.equal((await featured.list({})).items.length, 0);
   await sql.query("UPDATE posts SET visibility='public' WHERE id=$1", [postId]);
 
   const listed = await admin.featuredList(administrator);
@@ -107,7 +108,7 @@ test('only staff feature members, with limits, and the public list shows open pu
   assert.equal(listed.items[0].open, true);
   await admin.endFeature(moderator, feature.id);
   await admin.endFeature(moderator, feature.id);
-  assert.equal((await content.featuredMembers({})).items.length, 0);
+  assert.equal((await featured.list({})).items.length, 0);
   assert.equal((await admin.featuredList(moderator)).items[0].open, false);
   assert.equal((await sql.query("SELECT count(*)::int AS n FROM audit_events WHERE resource_id=$1 AND action='admin.feature_ended'", [feature.id])).rows[0].n, 1);
   await assert.rejects(admin.endFeature(reader, feature.id), /operator-assigned/);
@@ -121,7 +122,7 @@ test('only a published public post can be featured, an expired feature frees the
   const postId = await publishedPost(second, 'public');
   const first = (await admin.featureMember(moderator, { postId, days: 2 })).feature;
   await sql.query("UPDATE featured_members SET starts_at=now()-interval '3 days', ends_at=now()-interval '1 day' WHERE id=$1", [first.id]);
-  assert.equal((await content.featuredMembers({})).items.some((item: any) => item.id === first.id), false);
+  assert.equal((await featured.list({})).items.some((item: any) => item.id === first.id), false);
   const again = (await admin.featureMember(moderator, { postId, days: 2 })).feature;
   assert.notEqual(again.id, first.id);
   // Fill the remaining slots with other members.
@@ -133,6 +134,104 @@ test('only a published public post can be featured, an expired feature frees the
   }
   const extra = actor('Free', 'Featured one too many');
   await addAccount(extra);
-  await assert.rejects(admin.featureMember(moderator, { postId: await publishedPost(extra, 'public'), days: 1 }), /Up to 10/);
-  assert.equal((await content.featuredMembers({})).items.length, 10);
+  await assert.rejects(admin.featureMember(moderator, { postId: await publishedPost(extra, 'public'), days: 1 }), /up to 10 members/);
+  assert.equal((await featured.list({})).items.length, 10);
+});
+
+test('Max and Ultra members activate within their allowances, and plans, claims and reuse are enforced', async () => {
+  // End every open feature from earlier tests so the rail only holds this test's members.
+  await sql.query("UPDATE featured_members SET ended_at=now() WHERE ended_at IS NULL");
+  const free = actor('Free', 'Featured free member');
+  const max = actor('Max', 'Featured max member');
+  const ultra = actor('Ultra', 'Featured ultra member');
+  for (const account of [free, max, ultra]) await addAccount(account);
+
+  await assert.rejects(featured.activate(free, { postId: await publishedPost(free, 'public') }), /Max and Ultra/);
+
+  const old = await publishedPost(max, 'public');
+  await sql.query("UPDATE posts SET published_at=now()-interval '2 days' WHERE id=$1", [old]);
+  await assert.rejects(featured.activate(max, { postId: old }), /within 24 hours/);
+  await assert.rejects(featured.activate(max, { postId: await publishedPost(ultra, 'public') }), /Post not found/);
+
+  const first = await publishedPost(max, 'public');
+  const status = await featured.activate(max, { postId: first });
+  assert.equal(status.usedMonth, 1);
+  assert.equal(status.remainingToday, 0);
+  assert.deepEqual(status.current.postIds, [first]);
+  assert.equal(status.current.source, 'member');
+  assert.ok(new Date(status.current.endsAt).getTime() - Date.now() > 23 * 3600e3);
+  await assert.rejects(featured.activate(max, { postId: first }), /already been used/);
+  await assert.rejects(featured.activate(max, { postId: await publishedPost(max, 'public') }), /one post a day/);
+
+  // Ultra: two a day, and the second keeps the first post behind the same circle.
+  const u1 = await publishedPost(ultra, 'public');
+  const u2 = await publishedPost(ultra, 'public');
+  await featured.activate(ultra, { postId: u1 });
+  const extended = await featured.activate(ultra, { postId: u2 });
+  assert.deepEqual(extended.current.postIds, [u2, u1]);
+  assert.equal(extended.usedToday, 2);
+  await assert.rejects(featured.activate(ultra, { postId: await publishedPost(ultra, 'public') }), /2 posts a day/);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM featured_members WHERE account_id=$1", [ultra.accountId])).rows[0].n, 1);
+  assert.deepEqual((await sql.query("SELECT action FROM audit_events WHERE account_id=$1 AND action LIKE 'featured.%' ORDER BY created_at", [ultra.accountId])).rows.map((r: any) => r.action).sort(), ['featured.activated', 'featured.extended']);
+
+  const rail = await featured.list({}, reader.accountId);
+  const ultraItem = rail.items.find((item: any) => item.member.id === ultra.accountId);
+  assert.deepEqual(ultraItem.posts.map((post: any) => post.id), [u2, u1]);
+  assert.ok(rail.items.some((item: any) => item.member.id === max.accountId));
+
+  // A downgrade below Max hides a member's own feature without deleting it.
+  await sql.query("UPDATE accounts SET plan='Pro' WHERE id=$1", [max.accountId]);
+  assert.equal((await featured.list({})).items.some((item: any) => item.member.id === max.accountId), false);
+  await sql.query("UPDATE accounts SET plan='Max' WHERE id=$1", [max.accountId]);
+
+  // Staff-featured members cannot stack a member activation on top.
+  const staffPick = actor('Max', 'Featured staff-picked max');
+  await addAccount(staffPick);
+  await featured.staffFeature(moderator, { postId: await publishedPost(staffPick, 'public'), days: 1 });
+  await assert.rejects(featured.activate(staffPick, { postId: await publishedPost(staffPick, 'public') }), /Matlao team is already featuring you/);
+});
+
+test('appearances are capped per viewer, never count the member, and rotate the rail fairly', async () => {
+  await sql.query("UPDATE featured_members SET ended_at=now() WHERE ended_at IS NULL");
+  const a = actor('Max', 'Rotation member A');
+  const b = actor('Max', 'Rotation member B');
+  for (const account of [a, b]) await addAccount(account);
+  await featured.activate(a, { postId: await publishedPost(a, 'public') });
+  await featured.activate(b, { postId: await publishedPost(b, 'public') });
+  const items = (await featured.list({})).items;
+  const featureA = items.find((item: any) => item.member.id === a.accountId).id;
+  const featureB = items.find((item: any) => item.member.id === b.accountId).id;
+  assert.equal((await featured.record(reader, { kind: 'seen', ids: [featureA] })).counted, 1);
+  assert.equal((await featured.record(reader, { kind: 'seen', ids: [featureA] })).counted, 1);
+  assert.equal((await featured.record(reader, { kind: 'seen', ids: [featureA] })).counted, 0);
+  assert.equal((await featured.record(a, { kind: 'seen', ids: [featureA] })).counted, 0);
+  await featured.record(reader, { kind: 'open', ids: [featureA] });
+  await assert.rejects(featured.record(reader, { kind: 'click', ids: [featureA] }), /seen or open/);
+  // A has two counted appearances, B none, so B comes first.
+  const order = (await featured.list({})).items.map((item: any) => item.id);
+  assert.ok(order.indexOf(featureB) < order.indexOf(featureA));
+  const mine = await featured.status(a);
+  assert.equal(mine.current.appearances, 2);
+  assert.equal(mine.current.viewers, 1);
+  assert.equal(mine.current.opens, 1);
+});
+
+test('only admins change featured settings, and invalid numbers are refused', async () => {
+  const current = await featured.settings();
+  assert.equal(current.monthly.Max, 20);
+  assert.equal(current.monthly.Ultra, 60);
+  assert.equal(current.windowHours, 24);
+  const changed = { ...current, monthly: { ...current.monthly, Max: 0 } };
+  await assert.rejects(featured.updateSettings(moderator, changed), /admin role/);
+  await assert.rejects(featured.updateSettings(administrator, { ...current, daily: { ...current.daily, Max: 30 } }), /cannot be more than a month/);
+  await assert.rejects(featured.updateSettings(administrator, { ...current, windowHours: 0 }), /from 1 to 720/);
+  await assert.rejects(featured.updateSettings(administrator, { ...current, monthly: { ...current.monthly, Gold: 5 } }), /unknown plan/);
+  const saved = await featured.updateSettings(administrator, { ...changed, daily: { ...current.daily, Max: 0 } });
+  assert.equal(saved.settings.monthly.Max, 0);
+  const max = actor('Max', 'Featured settings max');
+  await addAccount(max);
+  await assert.rejects(featured.activate(max, { postId: await publishedPost(max, 'public') }), /Max and Ultra/);
+  const audit = await sql.query("SELECT metadata FROM audit_events WHERE action='admin.featured_settings'");
+  assert.equal(audit.rows[0].metadata.before.monthly.Max, 20);
+  await featured.updateSettings(administrator, current);
 });

@@ -356,16 +356,21 @@ test("saved uses the v10 tile grid with server search, a full count and private 
   assert.doesNotMatch(saved, /on this device/);
 });
 
-test("featured members are staff-chosen, hide when empty and never mention payment", () => {
+test("featured members is a Max and Ultra benefit that counts real views and hides when empty", () => {
   const rail = readFileSync(new URL("../src/features/connected/Featured.tsx", import.meta.url), "utf8");
   const admin = readFileSync(new URL("../src/features/connected/FeaturedAdmin.tsx", import.meta.url), "utf8");
   const feed = readFileSync(new URL("../src/features/connected/Feed.tsx", import.meta.url), "utf8");
-  assert.match(rail, /Chosen by the Matlao team/);
+  const post = readFileSync(new URL("../src/features/connected/Post.tsx", import.meta.url), "utf8");
+  assert.match(rail, /A Max and Ultra benefit · 24-hour rotation/);
   assert.match(rail, /if \(!items\.length\) return null/);
-  assert.doesNotMatch(rail, /Paid membership benefit/);
+  assert.match(rail, /entry\.intersectionRatio >= 0\.5/);
+  assert.match(rail, /viewer === item\.member\.id/);
+  assert.match(rail, /Extend your featured window until/);
+  assert.match(rail, /Quiet areas can show none/);
   assert.match(feed, /mode === "discover" && !selected && <FeaturedMembers \/>/);
-  assert.match(admin, /\/api\/admin\/featured/);
-  assert.match(admin, /Members don’t pay for this/);
+  assert.match(post, /owner && post\.status === "published" && <FeaturePost postId=\{post\.id\} \/>/);
+  assert.match(admin, /\/api\/admin\/featured\/settings/);
+  assert.match(admin, /session\?\.capabilities\.platformSettings && list\.data && <SettingsForm/);
   assert.match(rail, /\/\^\[A-Za-z\]\{2\}\$\/\.test\(country\)/);
 });
 

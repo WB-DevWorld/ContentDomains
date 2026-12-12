@@ -61,3 +61,10 @@
 .mb-feature-post { display: flex; align-items: center; gap: 12px; color: var(--ink); font-weight: 600; }
 .mb-feature-post img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; flex: none; }
 .mb-feature-profile { color: var(--plum); font-weight: 650; justify-self: start; }
+.mb-model small { color: var(--muted); }
+.ct-featured-post { margin: 16px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: #faf5f8; }
+.ct-featured-post h2 { margin: 0 0 6px; font-size: 1.05rem; }
+.ct-featured-post p { margin: 0 0 10px; }
+.ct-featured-settings { margin: 12px 0 18px; }
+.ct-featured-settings summary { cursor: pointer; font-weight: 650; padding: 6px 0; }
+.ct-featured-settings input[type="number"] { width: 6em; }
