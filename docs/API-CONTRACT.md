@@ -322,6 +322,13 @@ returns {report:{id,status:"pending"}}. This means received, not
 moderator-resolved. attachmentId reports a third-party service attached to that
 post (400 when it is not on the post); the staff queue then shows the
 attachment with the post and the reasons.
+POST /comments/:id/reports and POST /accounts/:id/reports (a profile) use
+{reason,details?} with the same reasons and return
+{report:{id,status:"pending"}}. Only someone else's visible comment on a post
+the reporter can open, or someone else's profile. One report per member and
+item; sending again updates the reason and reopens it. Staff see open reasons
+in GET /admin/moderation; acting on the item or closing the report tells each
+reporter that it was reviewed (notification kind report_reviewed).
 POST or DELETE /accounts/:id/block controls new contact without erasing
 participants' existing enquiry records.
 
@@ -595,6 +602,9 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   and reported messages (with the pending report reasons).
 - POST /admin/moderation/message/:id/dismiss closes a message's open reports
   without acting on it (audited).
+- POST /admin/moderation/comment/:id/dismiss and POST
+  /admin/moderation/profile/:id/dismiss close member reports without action
+  ({note?} -> {dismissed}); 404 when none is open.
 - POST /enquiries/:id/messages/:messageId/report (participant, not the sender)
   with {reason,details}. reason is a moderation reason code; other needs
   details. Messages then carry reported:true for the reporter, and

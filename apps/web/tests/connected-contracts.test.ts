@@ -393,3 +393,14 @@ test("photo tiles use the small rendition whenever the server made one", () => {
   for (const source of sources) assert.match(source, /tileImageUrl\(/);
   assert.doesNotMatch(sources[0], /<img src=\{readyImage\.url\}/);
 });
+
+test("members report someone else's comment or profile and staff can close it (launch checklist 2.3)", () => {
+  const discussion = readFileSync(new URL("../src/features/connected/Discussion.tsx", import.meta.url), "utf8");
+  const profile = readFileSync(new URL("../src/features/connected/ProfilePortfolio.tsx", import.meta.url), "utf8");
+  const queue = readFileSync(new URL("../src/features/connected/ModerationQueue.tsx", import.meta.url), "utf8");
+  assert.match(discussion, /comment\.author\.id !== session\.account\.id && <ReportMember kind="comment"/);
+  assert.match(discussion, /"\/api\/comments\/"/);
+  assert.match(discussion, /"\/api\/accounts\/"/);
+  assert.match(profile, /\{!own && <ReportMember kind="profile"/);
+  assert.match(queue, /\/api\/admin\/moderation\/\$\{kind\}\//);
+});
