@@ -67,7 +67,7 @@ function ExploreFrame({ post, first }: { post: Post; first: boolean }) {
   </span>;
 }
 
-function ExploreTile({ post, first, returnTo, areaHref }: { post: Post; first: boolean; returnTo: string; areaHref: (name: string) => string }) {
+export function ExploreTile({ post, first, returnTo, areaHref }: { post: Post; first: boolean; returnTo: string; areaHref: (name: string) => string }) {
   const title = postExploreTitle(post);
   return <article className="ct-ex-tile" aria-label={title + " by " + post.author.displayName}>
     <div className="ct-ex-cover">

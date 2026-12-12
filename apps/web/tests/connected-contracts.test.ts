@@ -316,3 +316,16 @@ test("studio publishes in four steps and reviews before submitting", () => {
   assert.match(studio, /if \(step !== 3\) \{ go\(/);
   assert.ok(studio.indexOf("I have permission to share") < studio.indexOf("Review your post"));
 });
+
+test("saved uses the v10 tile grid with server search, a full count and private wording", () => {
+  const saved = readFileSync(new URL("../src/features/connected/Saved.tsx", import.meta.url), "utf8");
+  assert.match(saved, /className="ct-ex-grid"/);
+  assert.match(saved, /ExploreTile/);
+  assert.doesNotMatch(saved, /ConnectedPostCard/);
+  assert.match(saved, /"\/api\/saved" \+ \(q \? "\?q=" \+ encodeURIComponent\(q\)/);
+  assert.match(saved, /saved\.data\?\.total/);
+  assert.match(saved, /Only you can see what you save/);
+  assert.match(saved, /No saved posts match/);
+  assert.match(saved, /Discover posts/);
+  assert.doesNotMatch(saved, /on this device/);
+});

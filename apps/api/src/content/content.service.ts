@@ -63,6 +63,14 @@ const ENQUIRY_SELECT = `SELECT e.*, sender.display_name AS sender_name, recipien
   FROM enquiries e JOIN accounts sender ON sender.id=e.sender_account_id
   JOIN accounts recipient ON recipient.id=e.recipient_account_id`;
 
+/** Up to eight lower-case words from a saved-posts search, each at most 60 characters. */
+export function savedSearchTerms(value: unknown): string[] {
+  if (value === undefined || value === null || value === '') return [];
+  if (typeof value !== 'string') throw new ContentValidationError('Search must be text.');
+  return value.normalize('NFKC').toLowerCase().trim().split(/\s+/u)
+    .map(term => term.replace(/^#/u, '')).filter(Boolean).slice(0, 8).map(term => term.slice(0, 60));
+}
+
 function placeDto(row: PlaceRow) {
   return {
     id: row.id, name: row.name, parentName: row.parent_name ?? undefined,
@@ -875,22 +883,37 @@ export class ContentService {
   async listSaved(account: ActingAccount, query: Record<string, unknown>) {
     const cursor = parseCursor(query.cursor);
     const limit = parseLimit(query.limit);
-    const rows = await this.db.query<PostRow & { saved_at: Date | string }>(
-      `${POST_SELECT.replace('SELECT p.*', 'SELECT p.*, s.created_at AS saved_at')}
-       JOIN post_saves s ON s.post_id=p.id
-       WHERE s.account_id=$1 AND p.status='published' AND (p.visibility='public' OR (p.visibility='person' AND p.shared_with_account_id=$1))
-         AND ($2::timestamptz IS NULL OR (s.created_at,p.id)<($2::timestamptz,$3::uuid))
+    const terms = savedSearchTerms(query.q);
+    // Search covers only text every viewer of the post can already see: caption, publisher,
+    // collection, place and hashtags. Private narration, transcripts and context are never searched.
+    const searchable = `lower(concat_ws(' ', p.caption, a.display_name, c.name, l.name, l.parent_name, array_to_string(p.hashtags, ' ')))`;
+    const where = `s.account_id=$1 AND p.status='published' AND (p.visibility='public' OR (p.visibility='person' AND p.shared_with_account_id=$1))
          AND NOT EXISTS (
            SELECT 1 FROM account_blocks b
            WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$1)
               OR (b.blocker_account_id=$1 AND b.blocked_account_id=p.account_id))
-       ORDER BY s.created_at DESC, p.id DESC LIMIT $4`,
-      [account.accountId, cursor?.createdAt ?? null, cursor?.id ?? null, limit + 1],
+         AND ${searchable} LIKE ALL($2::text[])`;
+    const patterns = terms.map(term => '%' + term.replace(/[\\%_]/g, character => '\\' + character) + '%');
+    const rows = await this.db.query<PostRow & { saved_at: Date | string }>(
+      `${POST_SELECT.replace('SELECT p.*', 'SELECT p.*, s.created_at AS saved_at')}
+       JOIN post_saves s ON s.post_id=p.id
+       WHERE ${where}
+         AND ($3::timestamptz IS NULL OR (s.created_at,p.id)<($3::timestamptz,$4::uuid))
+       ORDER BY s.created_at DESC, p.id DESC LIMIT $5`,
+      [account.accountId, patterns, cursor?.createdAt ?? null, cursor?.id ?? null, limit + 1],
     );
     const selected = rows.rows.slice(0, limit);
     const items = await this.projectPosts(this.db, selected, undefined, account.accountId);
     const last = selected.at(-1);
-    return { items, nextCursor: rows.rows.length > limit && last ? encodeCursor(last.saved_at, last.id) : null };
+    // The total counts every matching save across all pages, so the page can say how many exist
+    // without treating the loaded pages as the whole list.
+    const total = cursor ? undefined : Number((await this.db.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM post_saves s JOIN posts p ON p.id=s.post_id
+       JOIN accounts a ON a.id=p.account_id JOIN collections c ON c.id=p.collection_id JOIN places l ON l.id=p.place_id
+       WHERE ${where}`,
+      [account.accountId, patterns],
+    )).rows[0]?.count ?? 0);
+    return { items, nextCursor: rows.rows.length > limit && last ? encodeCursor(last.saved_at, last.id) : null, ...(total === undefined ? {} : { total }), query: terms.join(' ') };
   }
 
   async publicProfile(idValue: unknown, viewerAccountId?: string, query: Record<string, unknown> = {}) {
