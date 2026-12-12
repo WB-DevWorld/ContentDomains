@@ -13,7 +13,7 @@ import { ModerationPanel } from "./Moderation";
 import { StaffArticlePanel } from "./StaffArticle";
 import { PostOfferings } from "./Offerings";
 import { PostPrivacy, VISIBILITY_LABEL } from "./CollectionPrivacy";
-import { postPhotoPath, selectedVisualIndex, visualMedia } from "./media-selection";
+import { postPhotoPath, selectedVisualIndex, tileImageUrl, visualMedia } from "./media-selection";
 import { collectionPath, postPath, profilePath, publicationMessage, safeMediaUrl } from "./mode";
 import { FollowControl, PostActions, postExploreTitle } from "./PostActions";
 import { PostMedia } from "./PostMedia";
@@ -85,7 +85,8 @@ function PostPanel({ post, linkKey }: { post: Post; linkKey?: string }) {
 
 function relatedCover(post: Post) {
   const image = post.media.find(item => item.kind === "image" && item.status === "ready" && item.url);
-  return image ? <img src={image.url} alt="" width={image.width ?? 4} height={image.height ?? 5} loading="lazy" decoding="async" /> : <span className="ld-related-empty">{post.media.some(item => item.kind === "video") ? "Video" : "No photo"}</span>;
+  const source = safeMediaUrl(tileImageUrl(image));
+  return image && source ? <img src={source} alt="" width={image.width ?? 4} height={image.height ?? 5} loading="lazy" decoding="async" /> : <span className="ld-related-empty">{post.media.some(item => item.kind === "video") ? "Video" : "No photo"}</span>;
 }
 
 /** More from this creator, more like this and something different (GET /posts/:id/related). */

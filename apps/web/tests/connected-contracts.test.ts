@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { api, ApiError } from "../src/features/connected/api.ts";
 import { parseSession } from "../src/features/connected/contracts.ts";
-import { mediaWaitCopy, postPhotoPath, selectedVisualIndex, slideGesture, slideIndex, visualCountLabel, visualItemLabel, visualMedia } from "../src/features/connected/media-selection.ts";
+import { mediaWaitCopy, postPhotoPath, selectedVisualIndex, slideGesture, slideIndex, tileImageUrl, visualCountLabel, visualItemLabel, visualMedia } from "../src/features/connected/media-selection.ts";
 import { feedRequest, passwordCheckPath, isUsableUpload, postPath, publicationMessage, safeMediaUrl, safeReturnTo } from "../src/features/connected/mode.ts";
 import { orderComments, type Comment } from "../src/features/connected/comment-model.ts";
 import { fileKind, uploadFile, validateUploadTarget, type UploadReservation } from "../src/features/connected/upload.ts";
@@ -380,4 +380,13 @@ test("narration waveform bars are scaled to fit the player", () => {
   assert.match(player, /style=\{\{ height: waveformBarPx\(height\) \}\}/);
   assert.match(player, /Math\.round\(3 \+ value \* 0\.17\)/);
   assert.match(css, /\.mv-wave \{ height: 20px; overflow: hidden; \}/);
+});
+
+test("photo tiles use the small rendition whenever the server made one", () => {
+  assert.equal(tileImageUrl({ url: "/api/media/a/content", smallUrl: "/api/media/a/content?size=small" }), "/api/media/a/content?size=small");
+  assert.equal(tileImageUrl({ url: "/api/media/a/content" }), "/api/media/a/content");
+  assert.equal(tileImageUrl(undefined), undefined);
+  const sources = ["ExploreGrid.tsx", "Feed.tsx", "Post.tsx"].map(name => readFileSync(new URL("../src/features/connected/" + name, import.meta.url), "utf8"));
+  for (const source of sources) assert.match(source, /tileImageUrl\(/);
+  assert.doesNotMatch(sources[0], /<img src=\{readyImage\.url\}/);
 });

@@ -11,6 +11,43 @@ import { encodeCursor, parseCursor, type FeedCursor } from './content/content.po
 import { checkSharedPeople, linkKey, newLinkToken, parseSharedIds, parseVisibility, postSeenSql, privacyView, replaceShares, requirePlanFor, sharedPeople } from './content/privacy.js';
 // M-037: a post's own privacy decides who may load its media.
 const POST_SEEN=postSeenSql('$2::uuid','$4::text');
+/** Whether a viewer ($2, optional) may see the asset ($1) through a public use; $3 is its owner, $4 a post link key. */
+const PUBLIC_REF_SQL=`SELECT EXISTS (
+    SELECT 1 FROM account_blocks b
+    WHERE $2::uuid IS NOT NULL
+     AND ((b.blocker_account_id=$3::uuid AND b.blocked_account_id=$2)
+      OR (b.blocker_account_id=$2 AND b.blocked_account_id=$3::uuid))
+   ) AS blocked,(
+   EXISTS(
+    SELECT 1 FROM post_media m JOIN posts p ON p.id=m.post_id WHERE m.asset_id=$1 AND p.status='published' AND ${POST_SEEN}
+    UNION ALL SELECT 1 FROM posts p WHERE p.narration_asset_id=$1 AND p.status='published' AND p.narration_visibility='public' AND ${POST_SEEN}
+    UNION ALL SELECT 1 FROM offering_media om JOIN content_offerings o ON o.id=om.offering_id
+     JOIN accounts owner ON owner.id=o.account_id
+     WHERE om.asset_id=$1 AND o.status='active'
+      AND (o.kind='product' OR owner.plan IN ('Basic','Plus','Pro','Max','Ultra'))
+      AND (om.kind='image' OR owner.plan IN ('Pro','Max','Ultra'))
+    UNION ALL SELECT 1 FROM accounts portrait
+     WHERE portrait.portrait_asset_id=$1 AND portrait.id=$3::uuid AND portrait.profile_status='visible'
+   )
+   AND NOT EXISTS (
+    SELECT 1 FROM account_blocks b
+    WHERE $2::uuid IS NOT NULL
+     AND ((b.blocker_account_id=$3::uuid AND b.blocked_account_id=$2)
+      OR (b.blocker_account_id=$2 AND b.blocked_account_id=$3::uuid))
+   )
+  ) AS allowed`;
+/** Public photos stay in the viewer's browser for a day (owner decision M-059, 12 December 2026). */
+export const PUBLIC_PHOTO_MAX_AGE=86400;
+
+/**
+ * Cache headers for a media read. A public photo's redirect is kept for a day and its signed link
+ * lives two days, so a kept redirect never points at an expired link. Everything else is never kept.
+ */
+export function mediaCaching(publicPhoto:boolean){
+ return publicPhoto
+  ?{redirect:`private, max-age=${PUBLIC_PHOTO_MAX_AGE}`,object:`private, max-age=${PUBLIC_PHOTO_MAX_AGE}, immutable`,linkSeconds:PUBLIC_PHOTO_MAX_AGE*2}
+  :{redirect:'private, no-store',object:'private, no-store',linkSeconds:60};
+}
 
 export interface Asset {
  id:string;account_id:string;kind:'image'|'video'|'audio';status:string;file_name:string;object_key:string;original_version_id?:string|null;upload_key:string;derivative_key:string|null;content_type:string;rendered_content_type:string|null;byte_length:string|number;duration_seconds:string|number|null;upload_expires_at:Date;
@@ -232,6 +269,7 @@ export class MediaService {
   uuid(id);
   const r=await this.db.query<Asset>('SELECT * FROM media_assets WHERE id=$1',[id]);
   const a=r.rows[0];if(!a||a.status!=='ready'||!a.derivative_key)throw new NotFoundException();
+  let publicPhoto=false;
   if(reviewPostId!==undefined){
    uuid(reviewPostId);
    const staff=await this.auth.requireFreshAccount(req);
@@ -248,30 +286,7 @@ export class MediaService {
    let accountId:string|undefined;
    try{accountId=(await this.auth.requireAccount(req)).accountId;}
    catch(error){if(!(error instanceof HttpException)||![401,403].includes(error.getStatus()))throw error;}
-   const publicRef=await this.db.query<{allowed:boolean;blocked:boolean}>(`SELECT EXISTS (
-    SELECT 1 FROM account_blocks b
-    WHERE $2::uuid IS NOT NULL
-     AND ((b.blocker_account_id=$3::uuid AND b.blocked_account_id=$2)
-      OR (b.blocker_account_id=$2 AND b.blocked_account_id=$3::uuid))
-   ) AS blocked,(
-   EXISTS(
-    SELECT 1 FROM post_media m JOIN posts p ON p.id=m.post_id WHERE m.asset_id=$1 AND p.status='published' AND ${POST_SEEN}
-    UNION ALL SELECT 1 FROM posts p WHERE p.narration_asset_id=$1 AND p.status='published' AND p.narration_visibility='public' AND ${POST_SEEN}
-    UNION ALL SELECT 1 FROM offering_media om JOIN content_offerings o ON o.id=om.offering_id
-     JOIN accounts owner ON owner.id=o.account_id
-     WHERE om.asset_id=$1 AND o.status='active'
-      AND (o.kind='product' OR owner.plan IN ('Basic','Plus','Pro','Max','Ultra'))
-      AND (om.kind='image' OR owner.plan IN ('Pro','Max','Ultra'))
-    UNION ALL SELECT 1 FROM accounts portrait
-     WHERE portrait.portrait_asset_id=$1 AND portrait.id=$3::uuid AND portrait.profile_status='visible'
-   )
-   AND NOT EXISTS (
-    SELECT 1 FROM account_blocks b
-    WHERE $2::uuid IS NOT NULL
-     AND ((b.blocker_account_id=$3::uuid AND b.blocked_account_id=$2)
-      OR (b.blocker_account_id=$2 AND b.blocked_account_id=$3::uuid))
-   )
-  ) AS allowed`,[id,accountId??null,a.account_id,linkParam(key)]);
+   const publicRef=await this.db.query<{allowed:boolean;blocked:boolean}>(PUBLIC_REF_SQL,[id,accountId??null,a.account_id,linkParam(key)]);
    // M-037: the item's own setting applies first. Shared with one account or by its own
    // link, it opens on its own; otherwise it also needs a public use such as a post.
    // A file that follows its post is treated like a public one here: the post decides.
@@ -280,11 +295,17 @@ export class MediaService {
    const direct=sharedWithViewer||(visibility==='link'&&linkParam(mediaKey)!==null&&a.link_token===mediaKey);
    const seen=visibility==='public'?Boolean(publicRef.rows[0]?.allowed):direct&&!publicRef.rows[0]?.blocked;
    if(!canReadAsset(a.account_id,accountId,seen))throw new NotFoundException();
+   // M-059: a photo that anyone signed out could open right now may stay on the device for a day.
+   // Private, shared, link-only, staff-review and owner-only reads stay uncached.
+   if(a.kind==='image'&&visibility==='public'&&publicRef.rows[0]?.allowed&&linkParam(key)===null&&linkParam(mediaKey)===null){
+    publicPhoto=Boolean((await this.db.query<{allowed:boolean}>(PUBLIC_REF_SQL,[id,null,a.account_id,null])).rows[0]?.allowed);
+   }
   }
   // ?size=small serves the Data Saver rendition when it exists, otherwise the normal one.
   const small=size==='small'&&a.kind==='image'?(a as Asset&{small_key?:string|null}).small_key:null;
-  const url=await getSignedUrl(storageClient(),new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:small||a.derivative_key,ResponseContentType:small?'image/webp':a.rendered_content_type||a.content_type,ResponseCacheControl:'private, no-store',ResponseContentDisposition:'inline'}),{expiresIn:60});
-  res.setHeader('Cache-Control','private, no-store');return res.redirect(302,url);
+  const caching=mediaCaching(publicPhoto);
+  const url=await getSignedUrl(storageClient(),new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:small||a.derivative_key,ResponseContentType:small?'image/webp':a.rendered_content_type||a.content_type,ResponseCacheControl:caching.object,ResponseContentDisposition:'inline'}),{expiresIn:caching.linkSeconds});
+  res.setHeader('Cache-Control',caching.redirect);return res.redirect(302,url);
  }
 }
 @Controller('media')
