@@ -297,6 +297,21 @@ export class ContentController {
     return this.engagement.reportMember(await this.auth.assertMutation(request), 'profile', id, body);
   }
 
+  @Delete('comments/:id')
+  async deleteComment(@Req() request: Request, @Param('id') id: string) {
+    return this.engagement.deleteComment(await this.auth.assertMutation(request), id);
+  }
+
+  @Get('me/blocks')
+  async blocks(@Req() request: Request) {
+    return this.engagement.blocks(await this.auth.requireAccount(request));
+  }
+
+  @Get('me/reports')
+  async myReports(@Req() request: Request) {
+    return this.engagement.myReports(await this.auth.requireAccount(request));
+  }
+
   @Post('accounts/:id/block')
   async block(@Req() request: Request, @Param('id') id: string) {
     return this.engagement.block(await this.auth.assertMutation(request), id);

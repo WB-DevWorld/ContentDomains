@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ReportReceipts } from "./Safety";
 import { api, errorText } from "./api";
 import type { Page, Thread } from "./contracts";
 import { useResource } from "./resource";
@@ -14,7 +15,7 @@ function ActivityContent() {
   const { session } = useSession();
   const parameters = useSearchParams();
   const selected = parameters.get("thread");
-  const tab = selected || parameters.get("tab") === "enquiries" ? "enquiries" : "updates";
+  const tab = selected || parameters.get("tab") === "enquiries" ? "enquiries" : parameters.get("tab") === "reports" ? "reports" : "updates";
   const enabled = session!.capabilities.enquiries;
   const inbox = useResource<Page<Thread>>(enabled ? "/api/enquiries" : null, session!.account.id);
   const detail = useResource<{ enquiry: Thread }>(enabled && selected ? "/api/enquiries/" + encodeURIComponent(selected) : null, session!.account.id);
@@ -42,9 +43,9 @@ function ActivityContent() {
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  return <div className="ct-page"><header className="ct-heading ct-type-account"><div><span className="ct-eyebrow">Keep the conversation going</span><h1>Your activity.</h1><p>Publication updates, questions and replies, all in one place.</p></div>{tab === "enquiries" && <button className="ct-button ct-button-soft" onClick={() => { inbox.reload(); detail.reload(); }} disabled={!enabled || inbox.loading || detail.loading}>Refresh</button>}</header>
-    <nav className="ct-tabs" aria-label="Activity views"><Link href="/activity/" aria-current={tab === "updates" ? "page" : undefined}>Updates</Link><Link href="/activity/?tab=enquiries" aria-current={tab === "enquiries" ? "page" : undefined}>Enquiries</Link></nav>
-    {tab === "updates" ? <Notifications /> : !enabled ? <p className="ct-info">Enquiries are temporarily unavailable.</p> : <div className="ct-inbox-layout"><section className="ct-inbox-list" aria-label="Your enquiries">
+  return <div className="ct-page"><header className="ct-heading ct-type-account"><div><span className="ct-eyebrow">Keep the conversation going</span><h1>Your activity.</h1><p>Publication updates, questions and replies, and your reports, all in one place.</p></div>{tab === "enquiries" && <button className="ct-button ct-button-soft" onClick={() => { inbox.reload(); detail.reload(); }} disabled={!enabled || inbox.loading || detail.loading}>Refresh</button>}</header>
+    <nav className="ct-tabs" aria-label="Activity views"><Link href="/activity/" aria-current={tab === "updates" ? "page" : undefined}>Updates</Link><Link href="/activity/?tab=enquiries" aria-current={tab === "enquiries" ? "page" : undefined}>Enquiries</Link><Link href="/activity/?tab=reports" aria-current={tab === "reports" ? "page" : undefined}>Reports</Link></nav>
+    {tab === "updates" ? <Notifications /> : tab === "reports" ? <ReportReceipts /> : !enabled ? <p className="ct-info">Enquiries are temporarily unavailable.</p> : <div className="ct-inbox-layout"><section className="ct-inbox-list" aria-label="Your enquiries">
       {inbox.loading && !inbox.data ? <Loading text="Opening your enquiries…" /> : inbox.error ? <Problem message={inbox.error} retry={inbox.reload} /> : !inbox.data?.items.length ? <Empty title="Room for a conversation."><p>Enquiries involving your account will appear here.</p></Empty> : inbox.data.items.map(thread => <Link href={"/activity/?thread=" + encodeURIComponent(thread.id)} key={thread.id} className={"ct-thread-row" + (selected === thread.id ? " selected" : "")} aria-current={selected === thread.id ? "page" : undefined}><strong>{thread.offering.name}</strong><span>{otherParticipant(thread, session!.account.id)}</span><small>{dateLabel(thread.updatedAt ?? thread.createdAt)}{["closed", "reported"].includes(thread.status) ? " · " + thread.status : ""}</small></Link>)}
     </section><section className="ct-thread-panel" aria-label="Enquiry conversation">
       {!selected ? <div className="ct-thread-placeholder"><h2>A little detail makes a difference.</h2><p>Select an enquiry to read the conversation.</p></div> : detail.loading && !detail.data ? <Loading text="Opening the conversation…" /> : detail.error ? <Problem message={detail.error} retry={detail.reload} /> : enquiry ? <><header><span className="ct-eyebrow">Enquiry</span><h2>{enquiry.offering.name}</h2><p>{otherParticipant(enquiry, session!.account.id)}</p></header><div className="ct-messages">{(enquiry.messages ?? []).map(message => <article className={"ct-message" + (message.accountId === session!.account.id ? " own" : "")} key={message.id}><strong>{message.accountId === enquiry.sender.id ? enquiry.sender.displayName : enquiry.recipient.displayName}</strong><p>{message.message ?? "This message was removed by Matlao."}</p><time dateTime={message.createdAt}>{dateLabel(message.createdAt)}</time>{message.accountId !== session!.account.id && message.message !== null && <ReportMessage enquiryId={enquiry.id} messageId={message.id} reported={Boolean(message.reported)} onDone={detail.reload} />}</article>)}</div>

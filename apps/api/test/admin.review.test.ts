@@ -38,7 +38,7 @@ const reviewBody = (extra: Record<string, unknown> = {}) => ({
 });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0038_member_reports.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0038_member_reports.sql', '0040_member_safety.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const account of [author, reader, moderator, administrator]) {
@@ -493,6 +493,43 @@ test('members report a comment or a profile, staff see the reasons, and each rep
   await assert.rejects(admin.dismissMemberReports(moderator, 'post', post.id, {}), /Not found/);
   // A hidden comment can no longer be reported.
   await assert.rejects(engagement.reportMember(moderator, 'comment', commentId, { reason: 'spam' }), /not found/);
+});
+
+test('authors delete their own comments, members list their blocks and read their report receipts', async () => {
+  const { post } = await submittedPost();
+  await admin.publishReviewedPost(moderator, post.id, reviewBody());
+  const own: any = await engagement.createComment(reader, post.id, { message: 'I will take this back.', clientRequestId: randomUUID() });
+  const ownId = own.comment?.id ?? own.id;
+  const other: any = await engagement.createComment(author, post.id, { message: 'Someone else wrote this.', clientRequestId: randomUUID() });
+  const otherId = other.comment?.id ?? other.id;
+  await engagement.reportMember(author, 'comment', ownId, { reason: 'spam' });
+  // Only the author can delete; others get not found.
+  await assert.rejects(engagement.deleteComment(reader, otherId), /not found/);
+  const deleted: any = await engagement.deleteComment(reader, ownId);
+  assert.equal(deleted.comment.status, 'deleted');
+  // Deleting again is harmless; the comment keeps its place but loses its text.
+  await engagement.deleteComment(reader, ownId);
+  const listed: any = await engagement.comments(post.id, {}, author.accountId);
+  const row = listed.items.find((item: any) => item.id === ownId);
+  assert.equal(row.status, 'deleted');
+  assert.equal(row.message, null);
+  // Its open report closes, it leaves the staff queue and the reporter's receipt says so.
+  assert.equal((await sql.query('SELECT status,resolved_by FROM member_reports WHERE target_id=$1', [ownId])).rows[0].resolved_by, 'author_deleted');
+  assert.equal((await admin.moderationQueue(moderator) as any).items.some((item: any) => item.id === ownId), false);
+  const receipts: any = await engagement.myReports(author);
+  assert.equal(receipts.items.find((item: any) => item.targetId === ownId).state, 'closed');
+  assert.equal((await engagement.myReports(reader) as any).items.some((item: any) => item.targetId === ownId), false);
+  // Post reports appear too, with only the reporter's own words.
+  await engagement.report(reader, post.id, { reason: 'misleading_content', details: 'Wrong place.', clientRequestId: randomUUID() });
+  const mine: any = await engagement.myReports(reader);
+  assert.deepEqual([mine.items[0].kind, mine.items[0].state, mine.items[0].details], ['post', 'received', 'Wrong place.']);
+  assert.ok(mine.items.some((item: any) => item.kind === 'profile' && item.state === 'reviewed'));
+  // Blocks are listed newest first and unblocking removes them.
+  assert.deepEqual((await engagement.blocks(reader) as any).items, []);
+  await engagement.block(reader, author.accountId);
+  assert.deepEqual((await engagement.blocks(reader) as any).items.map((item: any) => item.displayName), [author.displayName]);
+  await engagement.block(reader, author.accountId, true);
+  assert.deepEqual((await engagement.blocks(reader) as any).items, []);
 });
 
 test('reviews need a real enquiry, survive the seller archiving the offering, and only staff can remove them (M-025)', async () => {
