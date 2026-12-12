@@ -81,7 +81,7 @@ body.ct-app {
 .ct-upload-progress progress { width: 100%; accent-color: var(--plum); }
 .ct-library-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
 .ct-media-tile { border: 1px solid var(--line); border-radius: 12px; background: white; overflow: hidden; }
-.ct-media-preview { height: 205px; background: #f0eae8; display: grid; place-items: center; color: var(--plum); }
+.ct-media-preview { height: 205px; background: #f0eae8; display: grid; grid-template: minmax(0, 100%) / minmax(0, 100%); place-items: center; overflow: hidden; color: var(--plum); }
 .ct-media-preview img, .ct-media-preview video { width: 100%; height: 100%; object-fit: contain; }
 .ct-media-preview audio { width: calc(100% - 20px); }
 .ct-media-description { display: grid; gap: 9px; padding: 17px; }
