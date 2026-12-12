@@ -195,6 +195,10 @@ asset/revision and test retry/seeking across the real delivery URL lifetime.
 Responsive images likewise derive -sm.webp fixture names. Connected MediaItem has one
 authorized URL, not that rendition convention. Add actual size/dimension/rendition
 metadata before promising Data Saver savings; never manufacture private object paths.
+Update 11 December 2026: photos now get a server-made 720-pixel WebP next to the
+1600-pixel one (migration 0024, older photos backfilled by the worker). Media carry
+smallUrl, smallWidth and smallHeight; PostFrame uses them in srcset, and Data Saver
+(a device preference that follows Save-Data until changed) loads only the small one.
 
 ### 5. Connect social and commercial surfaces honestly
 

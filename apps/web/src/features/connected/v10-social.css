@@ -531,3 +531,16 @@
     transition: none;
   }
 }
+
+/* The comment a feed reply answers, captured when the dialog opens. */
+.ma-reply-target {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-left: 3px solid currentColor;
+  border-radius: 4px;
+  background: rgba(42, 32, 38, 0.05);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.ma-reply-target strong { margin-right: 4px; }

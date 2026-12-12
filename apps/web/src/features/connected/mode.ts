@@ -74,6 +74,8 @@ export function publicationMessage(status: string) {
   if (status === "needs_review") return "Your post is waiting for review.";
   if (status === "failed") return "Your post needs attention before it can be published.";
   if (status === "removed") return "This post has been removed.";
+  if (status === "hidden") return "Matlao hid this post from public view.";
+  if (status === "returned") return "Matlao moved this post back to draft.";
   return "Your post was received. Its media and narration are being checked before publication.";
 }
 

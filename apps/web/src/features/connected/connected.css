@@ -63,6 +63,8 @@ body.ct-app {
 .ct-problem p { margin: 0 0 10px; }
 .ct-info { padding: 17px 20px; color: #60495a; background: #f1eaf0; border: 1px solid #e2d5de; border-radius: 9px; font-size: .88rem; line-height: 1.65; margin: 20px 0; }
 .ct-info p { margin: 5px 0; }
+.ct-info.is-warning { color: #6b3a1c; background: #fbefe4; border-color: #efcfb2; }
+.ct-inline-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .ct-error-text { color: #8b382e; line-height: 1.6; font-size: .87rem; }
 .ct-success-text { color: #3c624c; line-height: 1.6; font-size: .87rem; }
 .ct-muted { color: var(--muted); font-size: .87rem; line-height: 1.7; }
@@ -253,3 +255,59 @@ button.mn-continue { display: inline-flex; align-items: center; gap: 8px; min-he
 .ms-hero h1 { font-family: var(--display); font-weight: 600; letter-spacing: -.035em; font-size: clamp(3rem, 8vw, 5.2rem); line-height: .99; margin: .12em 0; }
 .ms-hero > div > small { letter-spacing: .15em; font-weight: 750; color: var(--plum); }
 .ms-empty { margin-top: 2rem; color: var(--muted); }
+/* Admin article settings (M-019) and creator article editing. */
+.ct-settings-provider { display: grid; gap: 10px; padding: 16px 18px; margin-top: 14px; border: 1px solid var(--line); border-radius: 11px; }
+.ct-settings-provider.selected { border-color: var(--plum); }
+.ct-settings-provider .ct-check { margin: 0; }
+.ct-settings-provider select, .ct-settings-prices input { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: white; }
+.ct-settings-provider label:not(.ct-check) { display: grid; gap: 6px; font-size: .84rem; }
+.ct-settings-prices { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: .84rem; }
+.ct-settings-prices th, .ct-settings-prices td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.ct-settings-prices input { width: 7em; }
+.ct-settings-prices small { display: block; color: var(--muted, #6d6761); font-weight: 400; }
+.ct-settings-prices tr.selected th { color: var(--plum); }
+.ct-plain-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; font-size: .84rem; }
+.ct-research .ct-settings-prices { display: block; overflow-x: auto; }
+.ct-research .ct-inline-fields { align-items: end; }
+.ct-article-label { display: inline-block; margin: 0 0 12px; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #6d6761); }
+.ct-article-editor textarea { width: 100%; min-height: 22rem; font: inherit; line-height: 1.7; padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
+/* Staff moderation (M-020). */
+.ct-moderation { margin-top: 18px; }
+.ct-moderation-body { display: grid; gap: 12px; margin-top: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 11px; background: white; }
+.ct-moderation-body form { display: grid; gap: 10px; }
+.ct-moderation-body label { display: grid; gap: 6px; font-size: .84rem; }
+.ct-moderation-body select, .ct-moderation-body textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.ct-moderation-history { margin: 0; padding-left: 18px; font-size: .8rem; line-height: 1.6; }
+.ct-moderation-list { list-style: none; margin: 0; padding: 0; }
+
+/* Curated (staff-managed) accounts, M-020 */
+.ct-curated-badge { display: inline-flex; align-items: center; margin-left: .4rem; padding: .1rem .5rem; border-radius: 999px; background: var(--ct-soft, #f1ece4); color: var(--ct-ink, #2b2118); font-size: .72rem; font-weight: 600; letter-spacing: .01em; vertical-align: middle; white-space: nowrap; }
+.ct-curated-banner { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; padding: .6rem 1rem; background: #fff4d6; border-bottom: 1px solid #ecd9a2; color: #3a2c06; font-size: .9rem; }
+.ct-curated-fields { display: grid; gap: .75rem; margin-top: 1rem; }
+.ct-managed-item { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+.ct-managed-create { display: flex; gap: .75rem; align-items: flex-end; flex-wrap: wrap; }
+
+/* Product and service reviews, M-025 */
+.ct-reviews { margin-top: .75rem; }
+.ct-stars { color: #b7791f; letter-spacing: .05em; }
+.ct-review-list { list-style: none; padding: 0; display: grid; gap: .75rem; }
+.ct-review { border-top: 1px solid rgba(0,0,0,.08); padding-top: .6rem; }
+.ct-review-basis { display: inline-block; margin-left: .35rem; padding: .05rem .45rem; border-radius: 999px; background: #e8f3ec; color: #1f5135; font-size: .72rem; font-weight: 600; }
+.ct-review-reply { margin: .5rem 0 0; padding: .5rem .75rem; border-left: 3px solid rgba(0,0,0,.15); background: rgba(0,0,0,.03); }
+.ct-rating-input { display: flex; gap: .5rem; border: 0; padding: 0; }
+.ct-seller-reviews { margin: 2rem auto; max-width: 52rem; padding: 0 1rem; }
+
+/* Admin articles list (M-027). */
+.ct-chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 16px; }
+.ct-chip { border: 1px solid var(--line, #ddd); background: transparent; color: inherit; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .82rem; cursor: pointer; }
+.ct-chip.is-active { background: var(--plum); border-color: var(--plum); color: #fff; }
+.ct-article-bulk, .ct-article-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
+.ct-article-row .ct-check { margin: 0 0 4px; font-size: .92rem; }
+.ct-health-suggestions { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
+.ct-health-suggestions li { padding: 10px 12px; border-radius: 10px; background: var(--soft, rgba(0,0,0,.04)); font-size: .86rem; line-height: 1.6; }
+.ct-health-suggestions li.is-action { border-left: 3px solid var(--plum); }
+.ct-ai-photos { margin-top: 10px; display: grid; gap: 8px; }
+.ct-ai-photos textarea { width: 100%; font: inherit; }
+/* M-030: a quiet note, legible but out of the way. */
+.ct-ai-frame { position: relative; }
+.ct-ai-note { position: absolute; right: 8px; bottom: 8px; font-size: .64rem; line-height: 1; padding: 3px 6px; border-radius: 999px; background: rgba(0,0,0,.32); color: rgba(255,255,255,.85); pointer-events: none; }

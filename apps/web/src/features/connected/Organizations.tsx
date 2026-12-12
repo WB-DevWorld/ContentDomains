@@ -1,0 +1,110 @@
+"use client";
+import { useState } from "react";
+import { api, errorText } from "./api";
+import { useResource } from "./resource";
+import { useSession } from "./session";
+
+// Organisation accounts (M-027, M-028). Organisations and roles come from AccessLobby and
+// are rechecked live. The owner states the organisation's kind and what it does. Kinds are
+// AccessLobby's ten shared kinds (its ADR 023, accepted by the owner), shown as
+// self-described, never as verified.
+export type OrganizationType = { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string };
+type Listed = { id: string; name: string; role: "owner" | "administrator" | "member"; accountId: string | null; type: OrganizationType | null; canOpen: boolean };
+const ROLE: Record<Listed["role"], string> = { owner: "Owner", administrator: "Administrator", member: "Member" };
+export const ORGANIZATION_TYPES: { value: string; label: string }[] = [
+  { value: "business", label: "Business or company" },
+  { value: "sole_proprietor", label: "Just me, such as an independent hairdresser" },
+  { value: "nonprofit", label: "Charity, NGO or nonprofit" },
+  { value: "educational_institution", label: "School or training centre" },
+  { value: "association", label: "Professional or trade association" },
+  { value: "cooperative", label: "Cooperative of producers or traders" },
+  { value: "community_organization", label: "Local community group" },
+  { value: "government_institution", label: "Government body or public agency" },
+  { value: "project_organization", label: "Temporary project or initiative" },
+  { value: "informal_group", label: "Small team without incorporation" },
+];
+
+/** "Business · Hair salon · Self-described". Never presented as verified. */
+export function OrganizationTypeBadge({ type }: { type: OrganizationType }) {
+  const parts = [type.label, type.businessCategory].filter(Boolean).join(" · ");
+  return <span className="ct-curated-badge" title="Described by the organisation's owner. Not verified.">{parts} · Self-described</span>;
+}
+
+/** Shown on every page while the person is acting for an organisation. */
+export function OrganizationSessionBanner() {
+  const { session } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  if (!session || session.account.kind !== "organization") return null;
+  async function back() {
+    if (!session || busy) return;
+    setBusy(true); setIssue("");
+    try { await api("/api/auth/switch-account", { method: "POST", csrfToken: session.csrfToken, body: { accountId: "own" } }); location.replace("/account/"); }
+    catch (error) { setIssue(errorText(error)); setBusy(false); }
+  }
+  return <div className="ct-curated-banner" role="status">
+    <span>You are acting for <strong>{session.account.displayName}</strong>{session.account.role ? `, as ${session.account.role === "owner" ? "an owner" : session.account.role === "editor" ? "an administrator" : "a member"}` : ""}.</span>
+    <button type="button" className="ct-button ct-button-soft" onClick={() => void back()} disabled={busy}>{busy ? "Switching…" : "Return to my own account"}</button>
+    {issue && <small role="alert">{issue}</small>}
+  </div>;
+}
+
+/** On the account page: open an AccessLobby organisation, or set its type as its owner. */
+export function OrganizationsPanel() {
+  const { session } = useSession();
+  const enabled = session?.capabilities.organizations === true;
+  const inside = session?.account.kind === "organization";
+  const list = useResource<{ enabled: boolean; organizations: Listed[] }>(enabled && !inside ? "/api/auth/organizations" : null, session?.user.id ?? "public");
+  const [busy, setBusy] = useState("");
+  const [issue, setIssue] = useState("");
+  if (!session || !enabled) return null;
+  if (inside) return session.capabilities.organizationManagement ? <OrganizationTypeForm /> : null;
+  async function open(id: string) {
+    if (!session || busy) return;
+    setBusy(id); setIssue("");
+    try { await api("/api/auth/organizations/open", { method: "POST", csrfToken: session.csrfToken, body: { organizationId: id } }); location.replace("/account/"); }
+    catch (error) { setIssue(errorText(error)); setBusy(""); }
+  }
+  const items = list.data?.organizations ?? [];
+  return <section className="ct-form-section"><h2>Your organisations</h2>
+    <p className="ct-field-note">Organisations you belong to in AccessLobby. Open one to post and act for it in Matlao. Your role comes from AccessLobby.</p>
+    {list.loading && !list.data ? <p className="ct-muted">Checking AccessLobby…</p> : list.error ? <p className="ct-error-text" role="alert">{list.error}</p> : !items.length ? <p className="ct-muted">You are not a member of any organisation in AccessLobby.</p> :
+      <ul className="ct-moderation-list">{items.map(item => <li key={item.id}>
+        <strong>{item.name}</strong>{item.type && <> <OrganizationTypeBadge type={item.type} /></>}
+        <p className="ct-field-note">{ROLE[item.role]}{!item.accountId ? " · not on Matlao yet" : ""}</p>
+        {item.canOpen ? <button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void open(item.id)}>{busy === item.id ? "Opening…" : item.accountId ? "Act for this organisation" : "Bring this organisation to Matlao"}</button>
+          : <small className="ct-field-note">An owner or administrator must bring it to Matlao first.</small>}
+      </li>)}</ul>}
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+  </section>;
+}
+
+function OrganizationTypeForm() {
+  const { session, refresh } = useSession();
+  const current = session?.account.organizationType ?? null;
+  const [type, setType] = useState(current?.type ?? "");
+  const [category, setCategory] = useState(current?.businessCategory ?? "");
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const [receipt, setReceipt] = useState("");
+  const categoryText = category.trim();
+  const valid = (Boolean(type) || categoryText.length >= 2) && (categoryText.length === 0 || categoryText.length >= 2);
+  async function save() {
+    if (!session || busy || !valid) return;
+    setBusy(true); setIssue(""); setReceipt("");
+    try {
+      await api("/api/auth/organization-type", { method: "PUT", csrfToken: session.csrfToken, body: { type: type || null, businessCategory: categoryText || null } });
+      setReceipt("Saved. Your profile shows this as self-described.");
+      refresh();
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  return <section className="ct-form-section"><h2>About this organisation</h2>
+    <p className="ct-field-note">Say what kind of organisation this is and what it does. Your profile shows it as self-described; Matlao does not verify it.</p>
+    <label>Kind of organisation <select value={type} onChange={event => setType(event.target.value)}><option value="">Not stated</option>{ORGANIZATION_TYPES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+    <label>What it does <input value={category} maxLength={80} placeholder="For example, hair salon" onChange={event => setCategory(event.target.value)} /></label>
+    <p><button className="ct-button" type="button" disabled={busy || !valid} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button></p>
+    {receipt && <p className="ct-field-note" role="status">{receipt}</p>}
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+  </section>;
+}
