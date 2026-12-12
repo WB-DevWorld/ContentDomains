@@ -157,6 +157,7 @@ export class BillingService {
       if (!acc.rows[0]) throw new NotFoundException('Account not found.');
       if (acc.rows[0].managed) throw new ForbiddenException('Curated accounts do not buy plans; an account manager sets them.');
       if (!owner) throw new ForbiddenException('Only the account owner can change its plan.');
+      if (plan !== 'Free' && await this.deletionPending(client, account.accountId)) throw new ConflictException('This account is being deleted. Cancel the deletion request before choosing a plan.');
       const found = await client.query<SubscriptionRow>('SELECT * FROM account_subscriptions WHERE account_id=$1 FOR UPDATE', [account.accountId]);
       const row = found.rows[0] && found.rows[0].status !== 'ended' ? found.rows[0] : null;
       const term = row ? termOf(row) : null;
@@ -346,10 +347,16 @@ export class BillingService {
   async runCycle() {
     const settings = await loadSettings(this.db);
     const now = this.now();
-    const result = { reminders: 0, grace: 0, lapsed: 0, scheduled: 0, reconciled: 0, voided: 0, cleanupDue: 0 };
+    const result = { reminders: 0, grace: 0, lapsed: 0, scheduled: 0, reconciled: 0, voided: 0, cleanupDue: 0, deleted: 0 };
+    const deletions = await this.deletionStates(this.db);
+    // A finished account deletion (M-062) ends billing: membership ends, unpaid orders close, nothing renews.
+    for (const accountId of deletions.completed) {
+      if (await this.endForDeletion(accountId)) result.deleted++;
+    }
     const subs = await this.db.query<SubscriptionRow>("SELECT * FROM account_subscriptions WHERE status IN ('active','grace','lapsed')");
     for (const row of subs.rows) {
-      const outcome = await this.advance(row, settings.billing, now);
+      if (deletions.completed.has(row.account_id)) continue;
+      const outcome = await this.advance(row, settings.billing, now, deletions.open.has(row.account_id));
       for (const key of Object.keys(outcome) as (keyof typeof outcome)[]) result[key] += outcome[key];
     }
     if (this.woo()) {
@@ -368,8 +375,46 @@ export class BillingService {
     return result;
   }
 
-  private async advance(row: SubscriptionRow, billing: BillingSettings, now: number) {
-    const out = { reminders: 0, grace: 0, lapsed: 0, scheduled: 0, reconciled: 0, voided: 0, cleanupDue: 0 };
+  /**
+   * Account deletion requests (M-062, migration 0042). Works before and after that
+   * migration: without the table there are no requests.
+   */
+  private async deletionStates(client: Pick<SqlClient, 'query'>) {
+    const open = new Set<string>(), completed = new Set<string>();
+    const exists = await client.query<{ ok: boolean }>("SELECT to_regclass('account_deletions') IS NOT NULL AS ok");
+    if (!exists.rows[0]?.ok) return { open, completed };
+    const rows = await client.query<{ account_id: string; completed: boolean }>(
+      `SELECT d.account_id,(d.completed_at IS NOT NULL) AS completed FROM account_deletions d
+       WHERE d.cancelled_at IS NULL AND (d.completed_at IS NULL OR EXISTS (
+         SELECT 1 FROM account_subscriptions s WHERE s.account_id=d.account_id AND s.status<>'ended'
+         UNION ALL SELECT 1 FROM billing_invoices i WHERE i.account_id=d.account_id AND i.status IN ('open','awaiting_payment')))`);
+    for (const row of rows.rows) (row.completed ? completed : open).add(row.account_id);
+    return { open, completed };
+  }
+
+  /** True when the account has an open deletion request (M-062). */
+  async deletionPending(client: Pick<SqlClient, 'query'>, accountId: string) {
+    return (await this.deletionStates(client)).open.has(accountId);
+  }
+
+  private async endForDeletion(accountId: string) {
+    const orders: number[] = [];
+    const changed = await this.db.transaction(async (client) => {
+      await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [accountId]);
+      const ended = await client.query("UPDATE account_subscriptions SET status='ended',version=version+1,updated_at=now() WHERE account_id=$1 AND status<>'ended' RETURNING account_id", [accountId]);
+      const voided = await client.query<{ woo_order_id: string | null }>(
+        "UPDATE billing_invoices SET status='void',note='Account deleted.',updated_at=now() WHERE account_id=$1 AND status IN ('open','awaiting_payment') RETURNING woo_order_id", [accountId]);
+      for (const row of voided.rows) if (row.woo_order_id) orders.push(Number(row.woo_order_id));
+      const any = (ended.rowCount ?? 0) + (voided.rowCount ?? 0) > 0;
+      if (any) await audit(client, null, accountId, 'billing.ended_for_deletion', { subscriptionEnded: (ended.rowCount ?? 0) > 0, invoicesVoided: voided.rowCount ?? 0 });
+      return any;
+    });
+    for (const id of orders) await this.woo()?.cancelOrder(id).catch(() => undefined);
+    return changed;
+  }
+
+  private async advance(row: SubscriptionRow, billing: BillingSettings, now: number, deletionPending = false) {
+    const out = { reminders: 0, grace: 0, lapsed: 0, scheduled: 0, reconciled: 0, voided: 0, cleanupDue: 0, deleted: 0 };
     const term = termOf(row);
     const due = paidThrough(term);
     return this.db.transaction(async (client) => {
@@ -405,7 +450,8 @@ export class BillingService {
       // On the day the grace period ends, the move-to-Free notice replaces the reminder.
       const lapsing = now >= due + billing.graceDays * DAY;
       const reached = lapsing ? [] : billing.reminderDays.filter((offset) => now >= due + offset * DAY && now < due + (offset + 1) * DAY);
-      for (const offset of reached.slice(-1)) {
+      // No renewal reminders while the member is deleting the account (M-062).
+      for (const offset of deletionPending ? [] : reached.slice(-1)) {
         const when = offset < 0 ? `on ${day(due)}` : offset === 0 ? 'today' : `${offset} day${offset === 1 ? '' : 's'} ago`;
         const graceEnd = day(due + billing.graceDays * DAY);
         const text = offset < 0 ? `Your ${term.plan} plan renews ${when}. Renew from Membership to keep its benefits.`
