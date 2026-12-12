@@ -232,3 +232,13 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 - OpenAI's pricing page lists GPT Image 2.6 (Flare and Sunburst) at the same prices as 2.5, so both are offered; the default stays GPT Image 2.5 Flare until an admin changes it.
 - **Agent choices, open to change:** one budget for all features rather than one per feature; the 3-times limit for automatic price changes; months in UTC; staff-requested articles count as rewrites.
 - **Not checked:** no request to the real pricing pages was made from the app; the API and worker need outbound HTTPS to `developers.openai.com` and `platform.claude.com`.
+
+## M-033 · 12 December 2026 · Finishing the audit items: service approvals, follow sync and paging
+
+**Owner instruction, 11 December 2026 (21:25 Accra):** "Start everything else that does not require me or have any other blockers." These were the open audit items with no owner decision outstanding.
+
+- Staff now decide third-party services that creators asked to add to someone else's post. They appear in the review queue with the post, the provider and the relevance note. Approval re-checks the current state (post published, service active, provider on Plus or higher, post owner still allows attachments, no block either way) so a stale request cannot go live. The provider is told the outcome, and each decision is audited.
+- A Follow button now agrees with every other Follow button for the same person on the page after any of them changes.
+- The people list, public collections and the media Library now page instead of stopping at a fixed number. The Library uses newest-first keyset paging in pages of 200; people and collections use pages of 40 and stop after 2000 rows.
+- **Agent choices, open to change:** page sizes; the 2000-row limit; the decline note is optional and stays staff-only.
+- **Not done:** the follow-count item waits for account suspension, which does not exist yet.

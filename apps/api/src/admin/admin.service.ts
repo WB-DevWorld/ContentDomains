@@ -56,14 +56,65 @@ export class AdminService {
       const requests = await client.query<{ id: string; name: string; parent_name: string; country_code: string; status: string; created_at: Date }>(
         "SELECT id,name,parent_name,country_code,status,created_at FROM place_requests WHERE status='pending' ORDER BY created_at,id LIMIT 50",
       );
-      await this.audit(client, account.identityId, account.accountId, 'admin.review_queue_read', null, { posts: posts.rows.length, reports: reports.rows.length, placeRequests: requests.rows.length });
+      // Another account's service on a post waits for staff before anyone else sees it.
+      const services = await client.query<{ id: string; post_id: string; caption: string; creator: string; provider: string; provider_plan: string; offering_name: string; offering_description: string; relevance_note: string; created_at: Date | string }>(
+        `SELECT pa.id,pa.post_id,p.caption,creator.display_name AS creator,provider.display_name AS provider,provider.plan AS provider_plan,
+           o.name AS offering_name,o.description AS offering_description,pa.relevance_note,pa.created_at
+         FROM post_attachments pa JOIN posts p ON p.id=pa.post_id JOIN accounts creator ON creator.id=p.account_id
+         JOIN accounts provider ON provider.id=pa.provider_account_id JOIN content_offerings o ON o.id=pa.offering_id
+         WHERE pa.status='pending_review' AND pa.kind='third_party_service' ORDER BY pa.created_at,pa.id LIMIT 50`);
+      await this.audit(client, account.identityId, account.accountId, 'admin.review_queue_read', null, { posts: posts.rows.length, reports: reports.rows.length, placeRequests: requests.rows.length, serviceAttachments: services.rows.length });
       return {
         manualReview: true,
         posts: posts.rows.map((post) => this.postSummary(post)),
         reports: reports.rows.map((report) => ({ id: report.id, postId: report.post_id, reason: report.reason, details: report.details, status: report.status, createdAt: new Date(report.created_at).toISOString() })),
         placeRequests: requests.rows.map((request) => ({ id: request.id, name: request.name, parentName: request.parent_name, countryCode: request.country_code.trim(), status: request.status, createdAt: new Date(request.created_at).toISOString() })),
         articlesNeeded: articles.rows.map((row) => ({ id: row.id, title: (row.caption || 'Untitled post').slice(0, 140), owner: row.owner, updatedAt: new Date(row.updated_at).toISOString() })),
+        serviceAttachments: services.rows.map((row) => ({ id: row.id, postId: row.post_id, postTitle: (row.caption || 'Untitled post').slice(0, 140), creator: row.creator,
+          provider: row.provider, providerPlan: row.provider_plan, service: { name: row.offering_name, description: row.offering_description.slice(0, 600) },
+          relevanceNote: row.relevance_note, createdAt: new Date(row.created_at).toISOString() })),
       };
+    });
+  }
+
+  /**
+   * Staff approve or decline another account's service on a post. A paid plan is not
+   * a relevance approval, so these wait for a person. Every rule is checked again at
+   * approval, the decision is audited and the provider is told.
+   */
+  async reviewServiceAttachment(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = reviewId(idValue, 'Attachment');
+    const body = record(value);
+    if (body.decision !== 'approve' && body.decision !== 'decline') throw new BadRequestException('Choose approve or decline.');
+    const note = body.note === undefined ? '' : reviewText(body.note, 'Note', 500, false);
+    return this.db.transaction(async (client) => {
+      await this.requireStaff(client, account);
+      const found = await client.query<{ id: string; post_id: string; provider_account_id: string; creator_id: string; creator_plan: string; allow: boolean; post_status: string; provider_plan: string; offering_status: string; offering_kind: string; name: string }>(
+        `SELECT pa.id,pa.post_id,pa.provider_account_id,p.account_id AS creator_id,creator.plan AS creator_plan,p.allow_service_attachments AS allow,p.status AS post_status,
+           provider.plan AS provider_plan,o.status AS offering_status,o.kind AS offering_kind,o.name
+         FROM post_attachments pa JOIN posts p ON p.id=pa.post_id JOIN accounts creator ON creator.id=p.account_id
+         JOIN accounts provider ON provider.id=pa.provider_account_id JOIN content_offerings o ON o.id=pa.offering_id
+         WHERE pa.id=$1 AND pa.kind='third_party_service' FOR UPDATE OF pa`, [id]);
+      const row = found.rows[0];
+      if (!row) throw new NotFoundException('Service attachment not found.');
+      const current = (await client.query<{ status: string }>('SELECT status FROM post_attachments WHERE id=$1', [id])).rows[0]!.status;
+      if (current !== 'pending_review') throw new ConflictException('This service attachment was already decided or withdrawn.');
+      if (body.decision === 'approve') {
+        const blocked = await client.query(`SELECT 1 FROM account_blocks WHERE (blocker_account_id=$1 AND blocked_account_id=$2) OR (blocker_account_id=$2 AND blocked_account_id=$1) LIMIT 1`, [row.creator_id, row.provider_account_id]);
+        const reason = row.post_status !== 'published' ? 'The post is no longer live.'
+          : row.offering_status !== 'active' || row.offering_kind !== 'service' ? 'The service is no longer active.'
+          : !['Plus', 'Pro', 'Max', 'Ultra'].includes(row.provider_plan) ? 'The provider’s plan no longer allows attaching services to other people’s posts.'
+          : ['Pro', 'Max', 'Ultra'].includes(row.creator_plan) && !row.allow ? 'The creator has turned off service attachments on this post.'
+          : blocked.rows.length ? 'The creator and the provider have blocked each other.' : null;
+        if (reason) throw new ConflictException(reason + ' Decline it instead.');
+      }
+      const status = body.decision === 'approve' ? 'active' : 'inactive';
+      await client.query('UPDATE post_attachments SET status=$2,reviewed_by=$3,reviewed_at=now(),updated_at=now() WHERE id=$1', [id, status, account.identityId]);
+      await this.audit(client, account.identityId, row.provider_account_id, body.decision === 'approve' ? 'admin.service_attachment_approved' : 'admin.service_attachment_declined', id, { postId: row.post_id, note: note || undefined });
+      await this.notify(client, row.provider_account_id, `attachment:${id}:${body.decision}:${Date.now()}`, 'service_attachment', body.decision === 'approve' ? 'Your service is on the post' : 'Your service was not added',
+        body.decision === 'approve' ? `Matlao approved “${row.name}” on the post. People can now see it there.`
+          : `Matlao did not add “${row.name}” to the post.${note ? ' ' + note : ''} Your allowance is free to use again.`, row.post_id);
+      return { attachment: { id, status } };
     });
   }
 

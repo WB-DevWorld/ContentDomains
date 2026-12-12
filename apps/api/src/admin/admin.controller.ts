@@ -20,6 +20,9 @@ export class AdminController {
   @Post('admin/posts/:id/remove')
   async remove(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.removePost(await this.auth.assertMutation(request), id, body); }
 
+  @Post('admin/service-attachments/:id/review')
+  async reviewServiceAttachment(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.reviewServiceAttachment(await this.auth.assertMutation(request), id, body); }
+
   @Post('admin/reports/:id/resolve')
   async resolveReport(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.resolveReport(await this.auth.assertMutation(request), id, body); }
 

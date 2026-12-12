@@ -7,11 +7,12 @@ import { DatabaseService, type SqlClient } from './database.js';
 import { AuthModule } from './auth/auth.module.js';
 import { AuthService } from './auth/auth.service.js';
 import { canReadAsset, checkStoredLength, validateUpload } from './media-policy.js';
+import { encodeCursor, parseCursor, type FeedCursor } from './content/content.policy.js';
 
 export interface Asset {
  id:string;account_id:string;kind:'image'|'video'|'audio';status:string;file_name:string;object_key:string;original_version_id?:string|null;upload_key:string;derivative_key:string|null;content_type:string;rendered_content_type:string|null;byte_length:string|number;duration_seconds:string|number|null;upload_expires_at:Date;
 }
-type OwnedAsset=Asset&{has_processing_history:boolean;used_as_narration:boolean};
+type OwnedAsset=Asset&{created_at:Date|string;has_processing_history:boolean;used_as_narration:boolean};
 type UploadPermission={id:string;uploadUrl:string;headers:Record<string,string>;expiresInSeconds:number};
 function recoverable(a:Asset,hasProcessingHistory:boolean):boolean {
  return !hasProcessingHistory&&!a.derivative_key&&a.duration_seconds===null&&
@@ -43,13 +44,19 @@ function uuid(value:string):string { if(typeof value!=='string'||!/^[a-f\d]{8}-[
 @Injectable()
 export class MediaService {
  constructor(private readonly db:DatabaseService,private readonly auth:AuthService){}
- async list(req:Request) {
+ async list(req:Request,cursorValue?:string) {
   const actor=await this.auth.requireAccount(req);
+  // Pages of 200, newest first; the cursor is the last file's time and ID.
+  let cursor:FeedCursor|null;
+  try{cursor=parseCursor(cursorValue);}catch(error){throw new BadRequestException((error as Error).message);}
   // A narration belongs to one post (M-015). Studio offers only unused recordings.
   const result=await this.db.query<OwnedAsset>(`SELECT m.*,EXISTS(SELECT 1 FROM jobs j WHERE j.kind='process-media' AND j.payload->>'assetId'=m.id::text) AS has_processing_history,
    EXISTS(SELECT 1 FROM posts p WHERE p.narration_asset_id=m.id AND p.status<>'failed') AS used_as_narration
-   FROM media_assets m WHERE m.account_id=$1 AND m.status<>'deleted' ORDER BY m.created_at DESC LIMIT 200`,[actor.accountId]);
-  return {items:result.rows.map(a=>({...assetDto(a),...(a.kind==='audio'?{usedAsNarration:Boolean(a.used_as_narration)}:{}),...(recoverable(a,a.has_processing_history)?{
+   FROM media_assets m WHERE m.account_id=$1 AND m.status<>'deleted'
+    AND ($2::timestamptz IS NULL OR (m.created_at,m.id)<($2::timestamptz,$3::uuid))
+   ORDER BY m.created_at DESC,m.id DESC LIMIT 201`,[actor.accountId,cursor?.createdAt??null,cursor?.id??null]);
+  const page=result.rows.slice(0,200),last=page.at(-1);
+  return {nextCursor:result.rows.length>200&&last?encodeCursor(last.created_at,last.id):null,items:page.map(a=>({...assetDto(a),...(a.kind==='audio'?{usedAsNarration:Boolean(a.used_as_narration)}:{}),...(recoverable(a,a.has_processing_history)?{
    uploadRecovery:new Date(a.upload_expires_at).getTime()<=Date.now()?'expired':'pending',uploadExpiresAt:new Date(a.upload_expires_at).toISOString()
   }:{})}))};
  }
@@ -211,7 +218,7 @@ export class MediaService {
 @Controller('media')
 class MediaController {
  constructor(private readonly media:MediaService){}
- @Get() list(@Req() req:Request){return this.media.list(req);}
+ @Get() list(@Req() req:Request,@Query('cursor') cursor?:string){return this.media.list(req,cursor);}
  @Post('uploads') begin(@Req() req:Request,@Body() body:unknown){return this.media.begin(req,body);}
  @Post(':id/resume') resume(@Req() req:Request,@Param('id') id:string){return this.media.resume(req,id);}
  @Post(':id/complete') complete(@Req() req:Request,@Param('id') id:string){return this.media.complete(req,id);}

@@ -32,8 +32,8 @@ export class ContentController {
   }
 
   @Get('collections/public')
-  async publicCollections(@Req() request: Request) {
-    return this.content.listPublicCollections(await this.optionalAccount(request));
+  async publicCollections(@Req() request: Request, @Query() query: Record<string, unknown>) {
+    return this.content.listPublicCollections(await this.optionalAccount(request), query);
   }
 
   @Get('collections/:id')

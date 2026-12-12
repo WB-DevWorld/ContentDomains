@@ -7,7 +7,7 @@ import type { SqlClient } from '../database.js';
 import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed-rank.js';
 import {
   biographyLimit, biographyParts, ContentValidationError, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
-  parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput, parseProfilePatch,
+  MAX_LIST_OFFSET, encodeOffsetCursor, parseOffsetCursor, parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput, parseProfilePatch,
   parseOptionalTag, parsePostInput, parseRankCursor, hashtagsInput, publicBiography, textInput, uuidInput, validateOfferingAssets, validatePostAssets,
 } from './content.policy.js';
 import type { FeedModeName } from './content.policy.js';
@@ -971,7 +971,8 @@ export class ContentService {
     return this.publicProfile(account.accountId, account.accountId);
   }
 
-  async listPublicCollections(viewerAccountId?: string) {
+  async listPublicCollections(viewerAccountId?: string, query: Record<string, unknown> = {}) {
+    const offset = parseOffsetCursor(query.cursor);
     const rows = await this.db.query<{ id: string; name: string; account_id: string; display_name: string; published_count: string }>(
       `SELECT c.id, c.name, c.account_id, a.display_name, count(p.id)::text AS published_count
        FROM collections c
@@ -983,14 +984,17 @@ export class ContentService {
             OR (b.blocker_account_id=$1 AND b.blocked_account_id=a.id)))
        GROUP BY c.id, c.name, c.account_id, a.display_name
        ORDER BY max(p.published_at) DESC NULLS LAST, c.id
-       LIMIT 40`,
-      [viewerAccountId ?? null],
+       LIMIT 41 OFFSET $2`,
+      [viewerAccountId ?? null, offset],
     );
+    const more = rows.rows.length > 40 && offset + 40 <= MAX_LIST_OFFSET;
+    rows.rows = rows.rows.slice(0, 40);
     return {
       items: rows.rows.map((row) => ({
         id: row.id, name: row.name, publishedCount: Number(row.published_count),
         owner: { id: row.account_id, displayName: row.display_name },
       })),
+      nextCursor: more ? encodeOffsetCursor(offset + 40) : null,
     };
   }
 
@@ -1099,6 +1103,7 @@ export class ContentService {
   async listPeople(query: Record<string, unknown>, viewerAccountId?: string) {
     const q = textInput(query.q, 'Search', 120, false).trim();
     const escaped = q.replace(/[\\%_]/g, '\\$&');
+    const offset = parseOffsetCursor(query.cursor);
     const rows = await this.db.query<{ id: string; display_name: string; published_count: string }>(
       `SELECT a.id, a.display_name, count(p.id)::text AS published_count
        FROM accounts a
@@ -1110,10 +1115,12 @@ export class ContentService {
               OR (b.blocker_account_id=$2 AND b.blocked_account_id=a.id)))
        GROUP BY a.id, a.display_name
        ORDER BY max(p.published_at) DESC NULLS LAST, a.id
-       LIMIT 40`,
-      [q ? `%${escaped}%` : null, viewerAccountId ?? null],
+       LIMIT 41 OFFSET $3`,
+      [q ? `%${escaped}%` : null, viewerAccountId ?? null, offset],
     );
-    return { items: rows.rows.map((row) => ({ id: row.id, displayName: row.display_name, publishedCount: Number(row.published_count) })) };
+    const more = rows.rows.length > 40 && offset + 40 <= MAX_LIST_OFFSET;
+    return { items: rows.rows.slice(0, 40).map((row) => ({ id: row.id, displayName: row.display_name, publishedCount: Number(row.published_count) })),
+      nextCursor: more ? encodeOffsetCursor(offset + 40) : null };
   }
 
   private async followingAccounts(viewerAccountId?: string) {

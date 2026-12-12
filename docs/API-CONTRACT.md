@@ -61,7 +61,8 @@ qualification, original absolute deadline, one-use credential claims and fallbac
 
 ## Library
 
-- GET /media -> {items: MediaItem[]}, own account only.
+- GET /media?cursor= -> {items: MediaItem[], nextCursor}, own account only,
+  newest first in pages of 200. nextCursor is null on the last page.
 - POST /media/uploads with {kind,fileName,contentType,byteLength,clientRequestId?}
   -> {id,uploadUrl,headers,expiresInSeconds}.
   New clients retain a stable UUID before sending. Repeating that account-scoped
@@ -241,6 +242,9 @@ limit, is rejected. The response is the owner's profile.
 GET /collections remains the owner-only list.
 GET /collections/:id returns one collection and its published posts.
 GET /collections/public lists collections that have a published post.
+It and GET /people return {items, nextCursor} in pages of 40; pass
+?cursor= to continue. Paging stops after 2000 rows, and a malformed cursor
+returns 400 "This page link is no longer valid. Start from the beginning."
 Drafts, review-pending posts, private library material, source transcripts and
 supporting context stay out of these projections. Posts do not carry a separate
 credited-creator field; the author is the publisher.
@@ -303,7 +307,13 @@ GET /posts/:id/attachments returns active permitted attachments. POST
 /posts/:id/attachment with offeringId attaches an owned offering; an owned post
 has only one owned offering. Third-party service requests need relevanceNote
 and examples, current plan/quota, geography and blocks; they remain
-pending_review until their relevance is approved. DELETE removes the caller's
+pending_review until their relevance is approved. GET /admin/review lists them
+as serviceAttachments. POST /admin/service-attachments/:id/review (staff) with
+{decision:'approve'|'decline', note?} decides once (409 if already decided).
+Approval re-checks that the post is published, the service is active, the
+provider is still on Plus or higher, the post owner still allows attachments
+and neither blocks the other; the provider is notified either way and the
+decision is audited. DELETE removes the caller's
 attachment. PATCH /posts/:id/attachment-policy {allow} is available to the
 post owner on Pro+.
 
@@ -341,7 +351,8 @@ This is persisted correspondence, with no socket or live-chat claim.
 
 Staff capability is an operator-assigned identity grant, independent of plan.
 
-- GET /admin/review -> {manualReview:true,posts,reports,placeRequests}.
+- GET /admin/review -> {manualReview:true,posts,reports,placeRequests,
+  serviceAttachments}.
 - GET /admin/posts/:id -> {post} including authorized private review sources.
 - POST /admin/posts/:id/review with {version,transcript,article,
   factsChecked:true,rightsReviewed:true,transcriptChecked:true}.
