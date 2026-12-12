@@ -242,3 +242,14 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 - The people list, public collections and the media Library now page instead of stopping at a fixed number. The Library uses newest-first keyset paging in pages of 200; people and collections use pages of 40 and stop after 2000 rows.
 - **Agent choices, open to change:** page sizes; the 2000-row limit; the decline note is optional and stays staff-only.
 - **Not done:** the follow-count item waits for account suspension, which does not exist yet.
+
+## M-034 · 12 December 2026 · Keyword research records and sourced hairstyle rankings
+
+**Built for the owner's answers in M-022:** keyword research starts "with keywords from the AI writer, from search trends and from DataForSEO, aimed at local SEO", and top 100 hairstyle rankings for 2020 to 2026 "come from search trends, surveys and similar sources", with "no ranking" invented. The project files ask that each keyword keep its source, geography, language, date and real metrics, and that search volumes are never manufactured.
+
+- Staff (admins and moderators) import keyword rows exported from search trends or DataForSEO at `/admin/research/`. Each import records the source, a description of where it came from, country, language, an optional locality, the date it was read and the period it covers. Metrics are kept exactly as reported. Search trends rows take only relative interest (0 to 100); DataForSEO rows take volume, competition and cost per click. The database refuses metrics a source does not measure, and an empty cell stays empty.
+- The AI writer's keywords stay on posts and are shown grouped by country with the number of posts. They have no metrics.
+- Rankings are one list per country, year and audience (female or male), each with named sources, a description of the method and evidence on every entry. A list may be shorter than 100 when the sources rank fewer. Staff prepare drafts; only an admin publishes or withdraws. Published lists are public at `GET /rankings`.
+- The database already allows a separate Matlao-activity ranking for 2027 onward; it is not built and cannot be typed in.
+- **Agent choices, open to change:** staff paste exports instead of Matlao calling DataForSEO directly, because that needs the owner's DataForSEO account and is a paid service that the M-032 controls would have to cover; one import is up to 2000 rows; moderators may import and draft; female and male are the two audiences, as the owner wrote them.
+- **Not built:** a direct DataForSEO or trends connection, use of these keywords by the AI writer, and a public rankings page in the app.
