@@ -448,3 +448,19 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .ct-receipt-state { font-weight: 700; color: var(--plum); }
 .ct-receipt-reviewed, .ct-receipt-closed { color: var(--ink); }
 .ct-safety-subject { margin: 0 0 6px; font-weight: 650; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* Studio: record the spoken explanation and capture from the camera (v10) */
+.ct-capture { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 12px; }
+.ct-capture small { color: var(--muted); font-size: .78rem; }
+.ct-capture input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.ct-recorder { display: grid; gap: 12px; margin: 18px 0 22px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
+.ct-recorder-row { display: flex; align-items: center; gap: 14px; }
+.ct-recorder-copy { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.ct-recorder-copy strong { font-size: .95rem; }
+.ct-recorder-copy > span { color: var(--muted); font-size: .84rem; }
+.ct-recorder-time { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ct-recorder-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--soft-plum); border: 2px solid var(--plum); }
+.ct-recorder-dot.live { background: #b42346; border-color: #b42346; animation: ct-recorder-pulse 1.2s ease-in-out infinite; }
+@keyframes ct-recorder-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .ct-recorder-dot.live { animation: none; } }
+.ct-recorder-meter { width: 100%; height: 6px; accent-color: var(--plum); }
+.ct-recorder-audio { width: 100%; }
