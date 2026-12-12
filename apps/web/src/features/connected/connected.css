@@ -415,3 +415,7 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .ct-makers .ct-maker-initial { flex: 0 0 clamp(75px, 8vw, 118px); height: 123px; display: grid; place-items: center; border-radius: 9px; background: var(--brand-cream, #ffe4c6); color: var(--brand-plum, #5d2748); font: 600 2.2rem/1 var(--font-display); }
 .ct-makers .maker-tile h2 { font: 600 1.6rem/1.05 var(--font-display); letter-spacing: -0.03em; }
 @media (max-width: 760px) { .ct-makers .ct-maker-initial { flex-basis: 90px; height: 105px; } }
+
+/* Data Saver: open one post photo at full quality (like X's "Load high quality"). */
+.ct-full-quality { display: inline-flex; align-items: center; justify-self: start; align-self: start; width: fit-content; min-height: 36px; margin: 8px 15px 0; padding: 6px 14px; border: 1px solid var(--color-border-field, #958490); border-radius: 999px; background: #fff; color: var(--plum); font: 650 .82rem/1 var(--font-body); cursor: pointer; }
+.ct-full-quality:hover { background: var(--color-bg-subtle, #f6f4ef); }
