@@ -483,12 +483,15 @@ test('likes are idempotent and real, and saves stay private to the account that 
 test('saved search matches visible text across every page, counts all matches and never searches private narration', async () => {
   const searcher = actor('Free', 'Saved search viewer');
   await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [searcher.accountId, searcher.displayName, searcher.plan]);
+  const created: string[] = [];
   const match = await publishedPost(creator, { caption: 'Zigzag cornrows for the weekend' });
+  created.push(match.post.id);
   await sql.query("UPDATE posts SET narration_transcript='secretword only in narration', hashtags=ARRAY['zigzag'] WHERE id=$1", [match.post.id]);
   await engagement.setSave(searcher, match.post.id, true);
   // Newer saves fill the first page so the only match sits on a later page.
   for (let index = 0; index < 3; index++) {
     const other = await publishedPost(creator, { caption: 'Plain braids ' + index });
+    created.push(other.post.id);
     await engagement.setSave(searcher, other.post.id, true);
   }
   const unfiltered = await content.listSaved(searcher, { limit: '2' });
@@ -503,6 +506,8 @@ test('saved search matches visible text across every page, counts all matches an
   assert.equal((await content.listSaved(searcher, { q: '100%_' })).total, 0);
   assert.equal((await content.listSaved(outsider, { q: 'zigzag' })).total, 0);
   await assert.rejects(content.listSaved(searcher, { q: ['zigzag'] }), /Search must be text/);
+  // Keep later feed tests independent of these fixtures.
+  await sql.query("UPDATE posts SET status='removed' WHERE id = ANY($1::uuid[])", [created]);
 });
 
 test('an account can remove only its own save after publication is removed or its creator blocks it', async () => {
