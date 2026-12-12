@@ -208,12 +208,12 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
   const version=post.version+1;
   await client.query(`UPDATE posts SET status='published',article_status=$3,processing_message=$4,version=$2,
    published_at=coalesce(requested_published_at,now()),updated_at=now() WHERE id=$1`,[postId,version,automatic?'writing':'needs_staff',
-   automatic?null:'Your post is live. The AI writer will add its article, and we will let you know when it is ready to check.']);
+   automatic?null:'Your post is live. The Matlao team will add its article, and we will let you know when it is ready to check.']);
   for(const visual of assets.rows.filter(a=>a.kind==='video'))
    await client.query("INSERT INTO usage_events(id,account_id,event_key,kind,quantity) VALUES($1,$2,$3,'video_publication',1) ON CONFLICT(event_key) DO NOTHING",[randomUUID(),post.account_id,`post:${postId}:video:${visual.id}`]);
   if(automatic)await client.query("INSERT INTO jobs(id,kind,payload) VALUES($1,'write-article',$2::jsonb)",[randomUUID(),JSON.stringify({postId})]);
   await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'post_published',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
-   [randomUUID(),post.account_id,`post:${postId}:published:${version}`,'Your post is live','Your post is live. Its article is being written, and we will let you know when it is ready to check.',postId]);
+   [randomUUID(),post.account_id,`post:${postId}:published:${version}`,'Your post is live',automatic?'Your post is live. Its article is being written, and we will let you know when it is ready to check.':'Your post is live. The Matlao team will add its article, and we will let you know when it is ready to check.',postId]);
  });
 }
 
@@ -238,7 +238,7 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
  if(enrichment&&!(await loadAiControls(db)).controls.features[feature])enrichment=null;
  if(enrichment){const block=await aiBlock(db,feature);if(block)throw new NeedsConfiguration(block);}
  let result:EnrichmentResult;
- if(!enrichment)result={kind:'review',transcript:null,message:'Automatic articles were turned off before this article was written. The AI writer will add the article.',usage:{inputTokens:0,outputTokens:0}};
+ if(!enrichment)result={kind:'review',transcript:null,message:'Automatic articles were turned off before this article was written. The Matlao team will add the article.',usage:{inputTokens:0,outputTokens:0}};
  else try{
   const context=await db.query<{collection_name:string;place_name:string;parent_name:string|null}>(
    'SELECT c.name AS collection_name,pl.name AS place_name,pl.parent_name FROM posts p JOIN collections c ON c.id=p.collection_id JOIN places pl ON pl.id=p.place_id WHERE p.id=$1',[postId]);
@@ -258,7 +258,7 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
   // A provider limit or empty credit waits and resumes; it never hands the article to staff.
   if(error instanceof ProviderLimitError)throw error;
   if(job.attempts<3&&!(error instanceof PermanentProcessingFailure))throw error;
-  result={kind:'review',transcript:null,message:'Automatic article writing was paused. The AI writer will add the article.',usage:{inputTokens:0,outputTokens:0}};
+  result={kind:'review',transcript:null,message:'Automatic article writing was paused. The Matlao team will add the article.',usage:{inputTokens:0,outputTokens:0}};
  }
  await withJobLease(db,job,async client=>{
   const current=await client.query<{article_status:string|null;article:string|null;creator_locked_at:Date|null;version:number}>('SELECT article_status,article,creator_locked_at,version FROM posts WHERE id=$1 FOR UPDATE',[postId]);
@@ -378,7 +378,7 @@ export async function failJob(db:WorkerDatabase,job:Job,error:unknown):Promise<v
    // so its post keeps waiting instead of being handed to staff or marked failed.
    if(failed&&job.kind==='regenerate-article')await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1 AND article_regeneration='pending'",[job.payload.postId,'Regeneration failed: '+detail]);
    if(blocked&&job.kind==='regenerate-article')await client.query("UPDATE posts SET article_regeneration_message=$2 WHERE id=$1 AND article_regeneration='pending'",[job.payload.postId,'Waiting: '+detail]);
-   if(failed&&job.kind==='write-article')await client.query("UPDATE posts SET article_status='needs_staff',processing_message=$2,updated_at=now() WHERE id=$1 AND article_status='writing'",[job.payload.postId,'Automatic article writing was paused. The AI writer will add the article.']);
+   if(failed&&job.kind==='write-article')await client.query("UPDATE posts SET article_status='needs_staff',processing_message=$2,updated_at=now() WHERE id=$1 AND article_status='writing'",[job.payload.postId,'Automatic article writing was paused. The Matlao team will add the article.']);
    if(failed&&job.kind==='publish-post')await client.query("UPDATE posts SET status='failed',processing_message=$2,updated_at=now() WHERE id=$1 AND status IN('processing','draft')",[job.payload.postId,detail+' Job '+job.id+'.']);
   });
  }catch(failure){if(!(failure instanceof LostJobLease))throw failure;}

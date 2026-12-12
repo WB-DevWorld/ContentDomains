@@ -76,3 +76,28 @@ function PrivacyControl({ noun, endpoint, current, linkFor, onChanged }: { noun:
         {current.visibility === "link" && <button className="ct-text-button" type="button" onClick={() => void save(true)}>Make a new link</button>}</div>
     </fieldset></details>;
 }
+
+// The owner deletes an empty collection (M-042). Posts must be moved or deleted first;
+// the server checks again and explains what is left.
+export function CollectionRemoval({ collectionId, postCount }: { collectionId: string; postCount: number }) {
+  const { session } = useSession();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  if (!session) return null;
+  async function remove() {
+    if (!session) return;
+    setBusy(true); setIssue("");
+    try { await api("/api/collections/" + encodeURIComponent(collectionId), { method: "DELETE", csrfToken: session.csrfToken }); location.assign("/me/"); }
+    catch (error) { setIssue(errorText(error)); setBusy(false); }
+  }
+  return <div className="ct-media-removal">
+    {!confirming ? <button className="ct-text-button" type="button" onClick={() => setConfirming(true)}>Delete collection</button>
+      : <div role="alert">{postCount > 0
+        ? <p>This collection still has posts. Move them to another collection or delete them first; deleting a collection never deletes posts.</p>
+        : <p>Delete this collection? It leaves your profile and its link stops working. Its name becomes free to use again. This cannot be undone.</p>}
+        <div className="ct-actions">{postCount === 0 && <button className="ct-button" type="button" disabled={busy} onClick={() => void remove()}>{busy ? "Deleting…" : "Delete"}</button>}<button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => setConfirming(false)}>Keep</button></div></div>}
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+  </div>;
+}
+

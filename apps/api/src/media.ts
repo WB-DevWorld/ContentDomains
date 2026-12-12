@@ -61,12 +61,13 @@ export class MediaService {
   try{cursor=parseCursor(cursorValue);}catch(error){throw new BadRequestException((error as Error).message);}
   // A narration belongs to one post (M-015). Studio offers only unused recordings.
   const result=await this.db.query<OwnedAsset>(`SELECT m.*,(SELECT display_name FROM accounts s WHERE s.id=m.shared_with_account_id) AS shared_with_name,EXISTS(SELECT 1 FROM jobs j WHERE j.kind='process-media' AND j.payload->>'assetId'=m.id::text) AS has_processing_history,
-   EXISTS(SELECT 1 FROM posts p WHERE p.narration_asset_id=m.id AND p.status<>'failed') AS used_as_narration
+   EXISTS(SELECT 1 FROM posts p WHERE p.narration_asset_id=m.id AND p.status NOT IN('failed','removed','deleted')) AS used_as_narration,
+   EXISTS(SELECT 1 FROM post_media pm JOIN posts p ON p.id=pm.post_id WHERE pm.asset_id=m.id AND p.status NOT IN('failed','removed','deleted')) AS used_on_post
    FROM media_assets m WHERE m.account_id=$1 AND m.status<>'deleted'
     AND ($2::timestamptz IS NULL OR (m.created_at,m.id)<($2::timestamptz,$3::uuid))
    ORDER BY m.created_at DESC,m.id DESC LIMIT 201`,[actor.accountId,cursor?.createdAt??null,cursor?.id??null]);
   const page=result.rows.slice(0,200),last=page.at(-1);
-  return {nextCursor:result.rows.length>200&&last?encodeCursor(last.created_at,last.id):null,items:page.map(a=>({...assetDto(a),privacy:privacyDto(a),...(a.kind==='audio'?{usedAsNarration:Boolean(a.used_as_narration)}:{}),...(recoverable(a,a.has_processing_history)?{
+  return {nextCursor:result.rows.length>200&&last?encodeCursor(last.created_at,last.id):null,items:page.map(a=>({...assetDto(a),privacy:privacyDto(a),...(a.kind==='audio'?{usedAsNarration:Boolean(a.used_as_narration)}:{usedOnPost:Boolean((a as OwnedAsset&{used_on_post?:boolean}).used_on_post)}),...(recoverable(a,a.has_processing_history)?{
    uploadRecovery:new Date(a.upload_expires_at).getTime()<=Date.now()?'expired':'pending',uploadExpiresAt:new Date(a.upload_expires_at).toISOString()
   }:{})}))};
  }
@@ -162,18 +163,27 @@ export class MediaService {
   const deleted=await this.db.transaction(async c=>{
    const r=await c.query<Asset>("SELECT * FROM media_assets WHERE id=$1 AND account_id=$2 AND status<>'deleted' FOR UPDATE",[id,actor.accountId]);
    const a=r.rows[0];if(!a)throw new NotFoundException();
-   if(a.kind!=='audio')throw new BadRequestException('Only narration recordings can be deleted from the library for now.');
-   if(!['ready','failed'].includes(a.status))throw new ConflictException('Wait until this recording finishes uploading and processing, then delete it.');
-   const inUse=await c.query("SELECT 1 FROM posts WHERE narration_asset_id=$1 AND status NOT IN('failed','removed','deleted') LIMIT 1",[id]);
-   if(inUse.rows.length)throw new ConflictException({message:'This narration belongs to a post. Delete that post first, then delete the recording.',error:'narration_in_use'});
+   const noun=a.kind==='audio'?'recording':a.kind==='video'?'video':'photo';
+   if(!['ready','failed'].includes(a.status))throw new ConflictException(`Wait until this ${noun} finishes uploading and processing, then delete it.`);
+   if(a.kind==='audio'){
+    const inUse=await c.query("SELECT 1 FROM posts WHERE narration_asset_id=$1 AND status NOT IN('failed','removed','deleted') LIMIT 1",[id]);
+    if(inUse.rows.length)throw new ConflictException({message:'This narration belongs to a post. Delete that post first, then delete the recording.',error:'narration_in_use'});
+    await c.query('UPDATE post_drafts SET narration_asset_id=NULL WHERE account_id=$2 AND narration_asset_id=$1',[id,actor.accountId]);
+   }else{
+    // M-042: a photo or video on a live, draft or in-review post stays until that post is deleted.
+    const onPost=await c.query("SELECT 1 FROM post_media pm JOIN posts p ON p.id=pm.post_id WHERE pm.asset_id=$1 AND p.status NOT IN('failed','removed','deleted') LIMIT 1",[id]);
+    if(onPost.rows.length)throw new ConflictException({message:`This ${noun} is on a post. Delete that post first, then delete the ${noun}.`,error:'media_in_use'});
+    await c.query('UPDATE post_drafts SET media_ids=array_remove(media_ids,$1::uuid) WHERE account_id=$2',[id,actor.accountId]);
+   }
    await c.query("UPDATE media_assets SET status='deleted',deleted_at=now(),updated_at=now() WHERE id=$1",[id]);
+   await c.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',[randomUUID(),actor.identityId,actor.accountId,'media.deleted_by_owner',id,JSON.stringify({kind:a.kind})]);
    return a;
   });
   // Remove the stored files after the tombstone commits. A failed storage call
   // leaves an unreachable object: nothing serves a deleted recording.
   if(storageConfigured()){
    const s3=storageClient();
-   const keys:{Key:string;VersionId?:string}[]=[{Key:deleted.object_key,...(deleted.original_version_id?{VersionId:deleted.original_version_id}:{})},{Key:deleted.upload_key},...(deleted.derivative_key?[{Key:deleted.derivative_key}]:[])];
+   const keys:{Key:string;VersionId?:string}[]=[{Key:deleted.object_key,...(deleted.original_version_id?{VersionId:deleted.original_version_id}:{})},{Key:deleted.upload_key},...(deleted.derivative_key?[{Key:deleted.derivative_key}]:[]),...((deleted as Asset&{small_key?:string|null}).small_key?[{Key:(deleted as Asset&{small_key:string}).small_key}]:[])];
    await Promise.all(keys.map(k=>s3.send(new DeleteObjectCommand({Bucket:process.env.B2_BUCKET,...k}),{abortSignal:AbortSignal.timeout(5000)}).catch(()=>{})));
   }
   return {deleted:true};

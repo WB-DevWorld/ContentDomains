@@ -182,7 +182,7 @@ test('media custody, private source authorization, retained quotas and worker fe
     assert.equal((await media.list(req(owner))).items.find((item: any) => item.id === narration).privacy.linkKey, renewed.media.privacy.linkKey);
     await assert.rejects(media.setVisibility(req(owner), photo, { visibility: 'everyone' }), /Choose public/);
   });
-  await t.test('a narration can be deleted only once no live post uses it, and then never plays again', async () => {
+  await t.test('a narration, photo or video can be deleted only once no live post uses it, and then never plays again (M-015, M-042)', async () => {
     const owner = await account(), stranger = await account();
     const storage = storageFixture();
     try {
@@ -192,10 +192,19 @@ test('media custody, private source authorization, retained quotas and worker fe
       storage.put('rendered/' + owner + '/' + narration, 'rendered audio');
       storage.put('originals/' + owner + '/' + narration, 'original audio');
       await assert.rejects(media.remove(req(stranger), narration), NotFoundException);
-      await assert.rejects(media.remove(req(owner), photo), /Only narration recordings/);
+      await assert.rejects(media.remove(req(owner), photo), (error: any) => error.getResponse().error === 'media_in_use');
       await assert.rejects(media.remove(req(owner), narration), (error: any) => error.getResponse().error === 'narration_in_use');
+      const before: any = await media.list(req(owner));
+      assert.equal(before.items.find((item: any) => item.id === narration).usedAsNarration, true);
+      assert.equal(before.items.find((item: any) => item.id === photo).usedOnPost, true);
       await db.query("UPDATE posts SET status='deleted' WHERE id=$1", [live.id]);
+      // M-042: once the post is deleted the library no longer says the recording is on a post.
+      const after: any = await media.list(req(owner));
+      assert.equal(after.items.find((item: any) => item.id === narration).usedAsNarration, false);
+      assert.equal(after.items.find((item: any) => item.id === photo).usedOnPost, false);
       assert.deepEqual(await media.remove(req(owner), narration), { deleted: true });
+      assert.deepEqual(await media.remove(req(owner), photo), { deleted: true });
+      assert.equal((await db.query("SELECT count(*)::int AS n FROM audit_events WHERE action='media.deleted_by_owner' AND resource_id IN ($1,$2)", [narration, photo])).rows[0].n, 2);
       assert.equal(storage.objects.has('rendered/' + owner + '/' + narration), false);
       assert.equal(storage.objects.has('originals/' + owner + '/' + narration), false);
       assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [narration])).rows[0].status, 'deleted');

@@ -909,6 +909,16 @@ Operator: Claude, on the owner's PC through the owner's SSH key. Times UTC.
 - **Gaps found and fixed on `ops/deploy-retry-limit`:** "no CI at all" was reported as pending; a release that failed before the switch would be retried every five minutes.
 - **Not proven:** automatic rollback and the failed-release record; the first scheduled nightly backup (13 December 02:30).
 
+## 7e. 12 December 2026 admin account, `74d453d` and the test-post journey
+
+Operator: Claude, on the owner's PC through the owner's SSH key and the owner's connected browser. Times UTC.
+
+- **Admin account (owner-approved):** identity "Admin User" (first Matlao sign-in 15:04:33, after its email was verified in AccessLobby) granted `admin` with `scripts/grant-review-role.mjs` at 15:05:49 and moved from Free to Ultra at 15:05:50 (`operator.plan_changed`, `paid: false`). InHouse User unchanged (Free, moderator).
+- **Release `74d453d` (PR 42)** started by the timer at 15:20:29, deployed 15:21:52. Backup `matlao-20261212T152029Z.dump` checked and restore-checked; health, revision and smoke passed; counts unchanged; rollback file `rollback-pre-74d453d-20261212T152029Z.txt`. The restore check no longer leaves a volume (83 before and after).
+- **Test post (owner-approved):** a generated 16 KB PNG and a 100-second generated WAV uploaded and became Ready; draft autosave, a new collection and the place search worked; publish went live in about 10 seconds; shown in feed, profile and to guests; hidden with a reason (gone from feed, guests 404, listed in Moderation with history); restored; deleted. The recording was deleted through the app's own API because the Library still called it "on a post" (fixed on `fix/test-post-findings`). The test photo and the test collection could not be deleted (no feature yet) and were set to Only me; they are kept to test the new deletion.
+- **Findings:** sessions end after about five minutes because `ACCESSLOBBY_SESSION_RENEWAL_ENABLED=false` (owner decision pending); the post promised an AI article although automatic articles are off and no AI keys are set; with no transcript the public voice note player stays hidden; publish and delete left no audit row.
+- **Old Docker volumes:** the owner decided on 12 December to delete none of them.
+
 ## 8. Accessible records and protected secrets
 
 Cursor reported these workstation files outside Git:

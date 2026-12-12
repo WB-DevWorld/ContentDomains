@@ -114,16 +114,19 @@ export function MediaTile({ item, onRecovered, onDeleted, onPrivacyChanged }: { 
     const players = Array.from(tile.current?.querySelectorAll("audio,video") ?? []) as HTMLMediaElement[];
     return () => { for (const player of players) player.pause(); };
   }, [source]);
-  return <article ref={tile} className="ct-media-tile"><div className={"ct-media-preview ct-media-" + item.kind}>{source && item.kind === "image" ? <img src={source} alt={item.fileName || "Your uploaded photo"} loading="lazy" /> : source && item.kind === "video" ? <video src={source} controls preload="metadata" playsInline /> : source && item.kind === "audio" ? <audio src={source} controls preload="none" {...narrationPlaybackProps} /> : <Icon name={item.kind === "audio" ? "activity" : "studio"} size={32} />}</div><div className="ct-media-description"><strong>{item.fileName || (item.kind === "audio" ? "Spoken explanation" : "Uploaded " + item.kind)}</strong><span className={"ct-status ct-status-" + item.status}>{item.uploadRecovery === "expired" ? "Upload paused" : mediaStatus(item.status)}</span>{typeof item.byteLength === "number" && <small>{(item.byteLength / 1024 / 1024).toFixed(1)} MB{typeof item.durationSeconds === "number" ? " · " + Math.round(item.durationSeconds) + " seconds" : ""}</small>}{onRecovered && item.uploadRecovery && <UploadRecovery item={item} onRecovered={onRecovered} />}{onDeleted && item.kind === "audio" && <NarrationRemoval item={item} onDeleted={onDeleted} />}{onPrivacyChanged && item.status !== "pending" && <MediaPrivacy mediaId={item.id} current={item.privacy ?? { visibility: "public" }} onChanged={onPrivacyChanged} />}</div></article>;
+  return <article ref={tile} className="ct-media-tile"><div className={"ct-media-preview ct-media-" + item.kind}>{source && item.kind === "image" ? <img src={source} alt={item.fileName || "Your uploaded photo"} loading="lazy" /> : source && item.kind === "video" ? <video src={source} controls preload="metadata" playsInline /> : source && item.kind === "audio" ? <audio src={source} controls preload="none" {...narrationPlaybackProps} /> : <Icon name={item.kind === "audio" ? "activity" : "studio"} size={32} />}</div><div className="ct-media-description"><strong>{item.fileName || (item.kind === "audio" ? "Spoken explanation" : "Uploaded " + item.kind)}</strong><span className={"ct-status ct-status-" + item.status}>{item.uploadRecovery === "expired" ? "Upload paused" : mediaStatus(item.status)}</span>{typeof item.byteLength === "number" && <small>{(item.byteLength / 1024 / 1024).toFixed(1)} MB{typeof item.durationSeconds === "number" ? " · " + Math.round(item.durationSeconds) + " seconds" : ""}</small>}{onRecovered && item.uploadRecovery && <UploadRecovery item={item} onRecovered={onRecovered} />}{onDeleted && <MediaRemoval item={item} onDeleted={onDeleted} />}{onPrivacyChanged && item.status !== "pending" && <MediaPrivacy mediaId={item.id} current={item.privacy ?? { visibility: "public" }} onChanged={onPrivacyChanged} />}</div></article>;
 }
 // A narration is listened to here and deleted here, never downloaded or reused (M-015).
 // One that belongs to a post stays until that post is deleted.
-function NarrationRemoval({ item, onDeleted }: { item: MediaItem; onDeleted(): void }) {
+// The owner deletes a file from the Library (M-015, M-042). A recording or a photo or
+// video that is still on a post stays until that post is deleted.
+function MediaRemoval({ item, onDeleted }: { item: MediaItem; onDeleted(): void }) {
   const { session } = useSession();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
-  if (item.usedAsNarration) return <p className="ct-field-note">On a post. Delete that post first to delete this recording.</p>;
+  const noun = item.kind === "audio" ? "recording" : item.kind === "video" ? "video" : "photo";
+  if (item.usedAsNarration || item.usedOnPost) return <p className="ct-field-note">On a post. Delete that post first to delete this {noun}.</p>;
   if (item.status !== "ready" && item.status !== "failed") return null;
   async function remove() {
     if (!session) return;
@@ -132,7 +135,7 @@ function NarrationRemoval({ item, onDeleted }: { item: MediaItem; onDeleted(): v
     catch (error) { setIssue(errorText(error)); setBusy(false); }
   }
   return <div className="ct-media-removal">
-    {!confirming ? <button className="ct-text-button" type="button" onClick={() => setConfirming(true)}>Delete recording</button> : <div role="alert"><p>Delete this recording? It cannot be restored.</p><div className="ct-actions"><button className="ct-button" type="button" disabled={busy} onClick={() => void remove()}>{busy ? "Deleting…" : "Delete"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => setConfirming(false)}>Keep</button></div></div>}
+    {!confirming ? <button className="ct-text-button" type="button" onClick={() => setConfirming(true)}>Delete {noun}</button> : <div role="alert"><p>Delete this {noun}? It is removed from your library and storage and cannot be restored. If it is in your unfinished post, it is taken out of it.</p><div className="ct-actions"><button className="ct-button" type="button" disabled={busy} onClick={() => void remove()}>{busy ? "Deleting…" : "Delete"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => setConfirming(false)}>Keep</button></div></div>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
   </div>;
 }

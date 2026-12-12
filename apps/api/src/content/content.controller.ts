@@ -127,6 +127,11 @@ export class ContentController {
     return this.content.discardDraft(await this.auth.assertMutation(request), body);
   }
 
+  @Delete('collections/:id')
+  async deleteCollection(@Req() request: Request, @Param('id') id: string) {
+    return this.content.deleteCollection(await this.auth.assertMutation(request), id);
+  }
+
   @Delete('posts/:id')
   async deletePost(@Req() request: Request, @Param('id') id: string) {
     return this.content.deletePost(await this.auth.assertMutation(request), id);
