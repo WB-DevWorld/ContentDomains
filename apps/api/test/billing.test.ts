@@ -246,7 +246,7 @@ test('a downgrade waits for the period end and staff-given plans are left alone'
   assert.equal(run.cleanupDue, 1);
 });
 
-test('staging can simulate a payment like v10; the production origin refuses simulation (M-053)', async () => {
+test('staging can simulate a payment like v10; the production origin refuses simulation (M-056)', async () => {
   const sim = new BillingService(database as any, { env: { MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://staging.example.test' }, now: () => clock });
   const prod = new BillingService(database as any, { env: { MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://matlao.com' }, now: () => clock });
   assert.equal(((await prod.catalog()) as any).checkout.available, false);

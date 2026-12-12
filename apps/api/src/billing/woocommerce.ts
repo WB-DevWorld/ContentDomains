@@ -26,7 +26,7 @@ export function isProductionOrigin(env: NodeJS.ProcessEnv = process.env): boolea
 
 /**
  * off: no purchases. simulate: staging only, the v10 prototype's labelled simulated
- * payment, recorded on the server, never on the production origin (owner, M-053).
+ * payment, recorded on the server, never on the production origin (owner, M-056).
  * test/live: real WooCommerce orders (test or live gateway settings in WooCommerce).
  */
 export function billingMode(env: NodeJS.ProcessEnv = process.env): BillingMode {
