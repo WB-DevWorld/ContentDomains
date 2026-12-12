@@ -6,7 +6,7 @@ import { api, errorText } from "./api";
 import { dedupeById } from "./feed-page";
 import type { FeedPage, Place, Post, PublicPerson } from "./contracts";
 import { feedDomains, topicStyles, topicTags } from "./domains";
-import { postPhotoPath, slideGesture, slideIndex, visualCountLabel, visualItemLabel, visualMedia } from "./media-selection";
+import { postPhotoPath, slideGesture, slideIndex, tileImageUrl, visualCountLabel, visualItemLabel, visualMedia } from "./media-selection";
 import { collectionPath, feedRequest, postPath, profilePath, safeMediaUrl } from "./mode";
 import { NarrationPlayer } from "./NarrationPlayer";
 import { FollowControl, PostActions, signInHere } from "./PostActions";
@@ -250,7 +250,7 @@ function CommunityAside({ posts }: { posts: Post[] }) {
     {comments.length > 0 && <section className="sf-chat-list"><h2>Conversations</h2>{comments.map(post => {
       const comment = post.latestComment!;
       const image = visualMedia(post.media).find(item => item.kind === "image");
-      const source = safeMediaUrl(image?.url);
+      const source = safeMediaUrl(tileImageUrl(image));
       return <Link key={post.id} href={postPath(post.id) + "#comments"} className="sf-talking">
         <div className="sf-bubble"><span className="sf-who"><b aria-hidden="true">{initials(comment.displayName).slice(0, 1)}</b><strong>{comment.displayName}</strong></span><span className="sf-thought">{comment.body}</span></div>
         {source && <img width="62" height="72" src={source} alt={post.caption || "Post"} loading="lazy" decoding="async" />}
@@ -259,7 +259,7 @@ function CommunityAside({ posts }: { posts: Post[] }) {
     {collage.length > 0 && <section className="sf-grid-section"><div><h2>More to explore</h2><Link href="/explore/">See all <Icon name="next" size={15} /></Link></div>
       <div className="sf-collage">{collage.map(post => {
         const image = visualMedia(post.media).find(item => item.kind === "image");
-        const source = safeMediaUrl(image?.url);
+        const source = safeMediaUrl(tileImageUrl(image));
         return source ? <Link key={post.id} href={postPath(post.id)} aria-label={(post.caption || "Post") + " posted by " + post.author.displayName}><img src={source} width={160} height={152} loading="lazy" alt={post.caption || "Post"} /></Link> : null;
       })}</div>
     </section>}
