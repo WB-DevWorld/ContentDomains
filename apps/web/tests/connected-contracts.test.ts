@@ -324,6 +324,17 @@ test("privacy controls share with a list of people and ask before changing what 
   assert.doesNotMatch(privacy, /Paste the profile link/);
 });
 
+test("studio publishes in four steps and reviews before submitting", () => {
+  const studio = readFileSync(new URL("../src/features/connected/Studio.tsx", import.meta.url), "utf8");
+  assert.match(studio, /const STEPS = \["Media", "Narration", "Details", "Review"\]/);
+  assert.match(studio, /aria-label="Publishing steps"/);
+  assert.match(studio, /aria-current=\{index === step \? "step" : undefined\}/);
+  for (const index of [0, 1, 2, 3]) assert.match(studio, new RegExp(`hidden=\\{step !== ${index}\\}`));
+  assert.match(studio, /Review your post/);
+  assert.match(studio, /if \(step !== 3\) \{ go\(/);
+  assert.ok(studio.indexOf("I have permission to share") < studio.indexOf("Review your post"));
+});
+
 test("saved uses the v10 tile grid with server search, a full count and private wording", () => {
   const saved = readFileSync(new URL("../src/features/connected/Saved.tsx", import.meta.url), "utf8");
   assert.match(saved, /className="ct-ex-grid"/);
