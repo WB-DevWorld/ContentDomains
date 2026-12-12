@@ -61,13 +61,32 @@ export function signInHere() {
   location.assign(signInPath(here));
 }
 
+/**
+ * The latest follow state this tab confirmed with the server, per viewer and account.
+ * A follow button that mounts later (another page, a cached list) starts from it, so
+ * two buttons for the same person never disagree.
+ */
+const confirmedFollows = new Map<string, boolean>();
+if (typeof window !== "undefined") window.addEventListener("matlao:follow", event => {
+  const detail = (event as CustomEvent<{ scope?: string; accountId?: string; following?: unknown }>).detail;
+  if (detail?.scope && detail.accountId && typeof detail.following === "boolean") confirmedFollows.set(detail.scope + "|" + detail.accountId, detail.following);
+});
+
 export function FollowControl({ accountId, name, following }: { accountId: string; name: string; following: boolean }) {
   const action = useSocialAction(accountId);
   const { session, scope } = action;
-  const [state, setState] = useState(following);
+  const known = () => confirmedFollows.get(scope + "|" + accountId) ?? following;
+  const [state, setState] = useState(known);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
-  useEffect(() => { setState(following); setIssue(""); }, [following, accountId, scope]);
+  const shown = useRef({ following, accountId, scope });
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = { following, accountId, scope };
+    // A new server value wins; otherwise keep what this tab last confirmed.
+    if (before.accountId !== accountId || before.scope !== scope) { setState(known()); setIssue(""); return; }
+    if (before.following !== following) { confirmedFollows.set(scope + "|" + accountId, following); setState(following); setIssue(""); }
+  }, [following, accountId, scope]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setBusy(false); }, [accountId, scope]);
   useEffect(() => {
     function sync(event: Event) {

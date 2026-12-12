@@ -11,8 +11,9 @@ import {
   safeReturnTo, seal, sessionCookieName, unseal,
 } from './auth.crypto.js';
 import {
-  AccessLobbyClient, ProviderRejected, ProviderUnavailable, type PersonAndReceipt, type VerifiedLogin,
+  AccessLobbyClient, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type VerifiedLogin,
 } from './accesslobby.client.js';
+import { ORGANIZATION_TYPES, cleanBusinessCategory, organizationTypeView } from './organization-types.js';
 
 export interface AuthRequest {
   headers: Record<string, string | string[] | undefined>;
@@ -38,6 +39,7 @@ interface SessionRow {
   renewal_attempted_at: Date | string | null; person_id: string; identity_issuer: string; identity_subject: string;
   last_verified_at: Date | string; check_after_seconds: number; offline_grace_seconds: number;
   kind: string; plan: string; account_display_name: string; user_display_name: string; role: string;
+  organization_id: string | null; organization_type: string | null; organization_business_category: string | null; home_account_id: string;
 }
 interface FlowRow {
   nonce: string; verifier_ciphertext: string; return_to: string; issuer: string; client_id: string;
@@ -45,9 +47,14 @@ interface FlowRow {
 const time = (value: Date | string): number => new Date(value).getTime();
 const effectiveExpiry = (row: SessionRow): number => Math.min(time(row.expires_at), time(row.receipt_expires_at),
   row.absolute_expires_at === null ? Infinity : time(row.absolute_expires_at));
+/** Organisation contexts stay off until the operator enables them and AccessLobby allowlists Matlao. */
+const organizationsEnabled = () => process.env.MATLAO_ORGANIZATIONS === 'true';
+const ORGANIZATION_ROLES: Record<OrganizationMembership['role'], string> = { owner: 'owner', administrator: 'editor', member: 'viewer' };
+const organizationChecks = new Map<string, { at: number; role: string }>();
 // A Matlao-managed account stays reachable only while the identity still holds the
 // account_manager role, so revoking the role ends access at the next request (M-022).
 const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS account_display_name, ' +
+  'a.accesslobby_organization_id AS organization_id, a.organization_type, a.organization_business_category, i.account_id AS home_account_id, ' +
   'i.display_name AS user_display_name, i.accesslobby_person_id AS person_id, i.issuer AS identity_issuer, ' +
   'i.subject AS identity_subject, m.role FROM auth_sessions s ' +
   'JOIN identities i ON i.id=s.identity_id JOIN accounts a ON a.id=s.active_account_id ' +
@@ -226,8 +233,11 @@ export class AuthService {
     const token = this.token(req, config);
     const row = (await this.db.query<SessionRow>(SESSION_SQL, [hash(token)])).rows[0];
     this.assertCurrentSession(row, config);
-    // Organization activation requires a separate live membership selection contract. Never infer it from a posted ID.
-    if (row.kind !== 'personal') throw new ForbiddenException('Organization sign-in is not enabled in this release');
+    // An organisation context exists only through openOrganization, after a live AccessLobby
+    // membership check, and is rechecked in authenticate. Never inferred from a posted ID.
+    if (row.kind !== 'personal' && !(row.kind === 'organization' && organizationsEnabled() && row.organization_id)) {
+      throw new ForbiddenException('Organization sign-in is not enabled in this release');
+    }
     return { session: row, token, config, client };
   }
 
@@ -294,7 +304,7 @@ export class AuthService {
             current.renewal_attempt_id !== attemptId || current.person_id !== person.personId ||
             current.subject !== login.subject || current.provider_sid !== login.sid ||
             current.absolute_expires_at === null || time(current.absolute_expires_at) !== time(session.absolute_expires_at!) ||
-            current.kind !== 'personal' || Date.now() < started || Date.now() >= expiresAt ||
+            (current.kind !== 'personal' && current.kind !== 'organization') || Date.now() < started || Date.now() >= expiresAt ||
             Date.now() >= oldStatus.expiresAt * 1000) throw new ProviderRejected('Session changed during renewal');
         const updated = await tx.query(
           'UPDATE auth_sessions SET receipt_ciphertext=$4,access_token_ciphertext=$5,id_token_ciphertext=$6,' +
@@ -372,6 +382,7 @@ export class AuthService {
       if (current.session.credential_generation !== session.credential_generation + (renewed ? 1 : 0)) {
         forceFresh = true; continue;
       }
+      if (current.session.kind === 'organization') await this.checkOrganization(current.session, current.config, current.client, mutation || forceFresh);
       return current;
     }
     throw new ServiceUnavailableException('Session verification is temporarily unavailable');
@@ -413,6 +424,122 @@ export class AuthService {
     });
   }
 
+  /**
+   * Live membership check for an organisation context (accesslobby.memberships.v0.1).
+   * Writes and fresh reads always ask AccessLobby; other reads reuse a check for up
+   * to 30 seconds. Unavailable fails closed. An ended membership returns the session
+   * to the person's own account; a changed role updates the local membership.
+   */
+  private async checkOrganization(session: SessionRow, config: AuthConfig, client: AccessLobbyClient, live: boolean) {
+    const key = session.id + ':' + session.active_account_id;
+    const cached = organizationChecks.get(key);
+    if (!live && cached && Date.now() - cached.at < 30000 && cached.role === session.role) return;
+    let memberships: OrganizationMembership[];
+    try { memberships = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
+    catch (error) {
+      organizationChecks.delete(key);
+      if (error instanceof ProviderRejected) throw new ServiceUnavailableException('AccessLobby did not confirm your organisation membership. Sign in again to act for this organisation.');
+      throw new ServiceUnavailableException('Your organisation membership could not be checked. Try again shortly.');
+    }
+    const membership = memberships.find(item => item.id === session.organization_id);
+    if (!membership) {
+      organizationChecks.delete(key);
+      await this.db.transaction(async tx => {
+        await tx.query('UPDATE auth_sessions SET active_account_id=$2 WHERE id=$1 AND active_account_id=$3', [session.id, session.home_account_id, session.active_account_id]);
+        await tx.query('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [session.identity_id, session.active_account_id]);
+        await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+          [randomUUID(), session.identity_id, session.active_account_id, 'organization.membership_ended', session.active_account_id, '{}']);
+      });
+      throw new ForbiddenException('You are no longer a member of this organisation in AccessLobby. You are back on your own account.');
+    }
+    const role = ORGANIZATION_ROLES[membership.role];
+    if (role !== session.role) {
+      await this.db.query('UPDATE account_memberships SET role=$3 WHERE identity_id=$1 AND account_id=$2', [session.identity_id, session.active_account_id, role]);
+      session.role = role;
+    }
+    organizationChecks.set(key, { at: Date.now(), role });
+    if (organizationChecks.size > 5000) organizationChecks.delete(organizationChecks.keys().next().value!);
+  }
+
+  /** The person's AccessLobby organisations, with the Matlao account for each if one exists. */
+  async organizations(req: AuthRequest) {
+    if (!organizationsEnabled()) return { enabled: false, organizations: [] };
+    const { session, config, client } = await this.authenticate(req, false, true);
+    let memberships: OrganizationMembership[];
+    try { memberships = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
+    catch (error) { this.convertProviderError(error); }
+    const linked = memberships!.length ? await this.db.query<{ id: string; organization_id: string; display_name: string; organization_type: string | null; organization_business_category: string | null }>(
+      'SELECT id,accesslobby_organization_id AS organization_id,display_name,organization_type,organization_business_category FROM accounts WHERE accesslobby_organization_id=ANY($1::uuid[])', [memberships!.map(item => item.id)]) : { rows: [] };
+    return {
+      enabled: true,
+      activeAccountId: session.active_account_id,
+      organizations: memberships!.map(item => {
+        const account = linked.rows.find(row => row.organization_id === item.id);
+        return { id: item.id, name: item.name, role: item.role, accountId: account?.id ?? null,
+          type: account ? organizationTypeView(account.organization_type, account.organization_business_category) : null,
+          canOpen: Boolean(account) || item.role !== 'member' };
+      }),
+    };
+  }
+
+  /**
+   * Act for an AccessLobby organisation in Matlao. Owners and administrators may open
+   * it the first time, which creates its Matlao account; members can join a Matlao
+   * account that already exists. The membership is checked live and the switch audited.
+   */
+  async openOrganization(req: AuthRequest, value: unknown) {
+    if (!organizationsEnabled()) throw new ForbiddenException('Organization sign-in is not enabled in this release');
+    const { session, config, client } = await this.authenticate(req, true);
+    const body = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    const organizationId = typeof body.organizationId === 'string' ? body.organizationId.toLowerCase() : '';
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(organizationId)) throw new BadRequestException('Choose an organisation.');
+    let memberships: OrganizationMembership[];
+    try { memberships = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
+    catch (error) { this.convertProviderError(error); }
+    const membership = memberships!.find(item => item.id === organizationId);
+    if (!membership) throw new ForbiddenException('AccessLobby does not list you as a member of this organisation.');
+    const role = ORGANIZATION_ROLES[membership.role];
+    return this.db.transaction(async tx => {
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['organization\n' + organizationId]);
+      let account = (await tx.query<{ id: string }>('SELECT id FROM accounts WHERE accesslobby_organization_id=$1', [organizationId])).rows[0]?.id;
+      if (!account) {
+        if (membership.role === 'member') throw new ForbiddenException('An owner or administrator of this organisation must open it in Matlao first.');
+        account = randomUUID();
+        await tx.query("INSERT INTO accounts(id,kind,display_name,plan,accesslobby_organization_id) VALUES($1,'organization',$2,'Free',$3)", [account, membership.name, organizationId]);
+        await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+          [randomUUID(), session.identity_id, account, 'organization.account_created', account, JSON.stringify({ organizationId })]);
+      }
+      await tx.query('INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,$3) ON CONFLICT(identity_id,account_id) DO UPDATE SET role=excluded.role', [session.identity_id, account, role]);
+      await tx.query('UPDATE auth_sessions SET active_account_id=$2 WHERE id=$1', [session.id, account]);
+      await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), session.identity_id, account, 'organization.switch_in', account, JSON.stringify({ from: session.active_account_id, role: membership.role })]);
+      organizationChecks.set(session.id + ':' + account, { at: Date.now(), role });
+      return { accountId: account, organizationId, role: membership.role };
+    });
+  }
+
+  /**
+   * The organisation's owner states its kind and business category (M-028). Matlao uses
+   * AccessLobby's ten shared kinds and shows both as self-described.
+   */
+  async setOrganizationType(req: AuthRequest, value: unknown) {
+    const { session } = await this.authenticate(req, true);
+    if (session.kind !== 'organization') throw new BadRequestException('Switch to the organisation first.');
+    if (session.role !== 'owner') throw new ForbiddenException('Only an owner of the organisation can describe it.');
+    const body = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    const type = body.type === null || body.type === '' ? null : typeof body.type === 'string' ? body.type : '';
+    if (type !== null && !(ORGANIZATION_TYPES as readonly string[]).includes(type)) throw new BadRequestException('Choose a kind of organisation from the list.');
+    const category = cleanBusinessCategory(body.businessCategory ?? null);
+    if (category === undefined) throw new BadRequestException('Describe what the organisation does in 2 to 80 characters, or leave it empty.');
+    if (type === null && category === null) throw new BadRequestException('Choose a kind of organisation or say what it does.');
+    await this.db.transaction(async tx => {
+      await tx.query('UPDATE accounts SET organization_type=$2,organization_business_category=$3,organization_type_set_at=now() WHERE id=$1', [session.active_account_id, type, category]);
+      await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), session.identity_id, session.active_account_id, 'organization.type_set', session.active_account_id, JSON.stringify({ type, businessCategory: category })]);
+    });
+    return { type: organizationTypeView(type, category) };
+  }
+
   async assertMutation(req: AuthRequest): Promise<AccountContext> {
     const { session } = await this.authenticate(req, true);
     if (!['owner', 'editor'].includes(session.role)) throw new ForbiddenException('This account membership cannot publish changes');
@@ -433,7 +560,8 @@ export class AuthService {
     );
     return {
       expiresAt: new Date(effectiveExpiry(session)).toISOString(),
-      account: { id: session.active_account_id, displayName: session.account_display_name, kind: session.kind, plan: session.plan, ...(managed ? { managed: true } : {}) },
+      account: { id: session.active_account_id, displayName: session.account_display_name, kind: session.kind, plan: session.plan, ...(managed ? { managed: true } : {}),
+        ...(session.kind === 'organization' ? { role: session.role, organizationType: organizationTypeView(session.organization_type, session.organization_business_category) } : {}) },
       user: { id: session.identity_id, displayName: session.user_display_name },
       csrfToken: csrfToken(token, config.encryptionKey),
       capabilities: {
@@ -442,7 +570,8 @@ export class AuthService {
         editorialReview: editorial.rows[0]?.allowed === true,
         platformSettings: editorial.rows[0]?.admin === true,
         accountManagement: editorial.rows[0]?.manager === true,
-        enquiries: !managed, commerce: false, promotions: false, organizationManagement: false,
+        enquiries: !managed, commerce: false, promotions: false, organizationManagement: session.kind === 'organization' && session.role === 'owner',
+        organizations: organizationsEnabled(),
       },
     };
   }

@@ -39,6 +39,7 @@ export interface PersonAndReceipt {
   checkAfterSeconds: number;
   offlineGraceSeconds: number;
 }
+export interface OrganizationMembership { id: string; name: string; role: 'owner' | 'administrator' | 'member' }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const integer = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x > 0;
 const text = (x: unknown, max = 1024): x is string => typeof x === 'string' && x.length > 0 && x.length <= max;
@@ -254,6 +255,27 @@ export class AccessLobbyClient {
       personId: me.data.person.id, receipt: receipt.receipt, expiresAt: receipt.expiresAt,
       checkAfterSeconds: receipt.checkAfterSeconds, offlineGraceSeconds: receipt.offlineGraceSeconds,
     };
+  }
+
+  /**
+   * AccessLobby's read-only membership projection (accesslobby.memberships.v0.1).
+   * It is for choosing a context only; callers recheck it before acting as an
+   * organisation and fail closed when it is unavailable.
+   */
+  async myOrganizations(accessToken: string, personId: string): Promise<OrganizationMembership[]> {
+    const result = await this.request(this.config.apiUrl + '/v1/my-organizations', { headers: { accept: 'application/json', authorization: 'Bearer ' + accessToken } });
+    if (result.response.status === 401 || result.response.status === 403) throw new ProviderRejected('Organization memberships denied');
+    if (!result.response.ok) throw new ProviderUnavailable('Organization memberships unavailable');
+    const data = result.data;
+    if (data.contract !== 'accesslobby.memberships.v0.1' || data.person?.id !== personId || !Array.isArray(data.organizations) || data.organizations.length > 200) {
+      throw new ProviderUnavailable('Organization membership contract unavailable');
+    }
+    return data.organizations.map((item: any) => {
+      if (!text(item?.id, 36) || !uuid.test(item.id) || !text(item?.name, 200) || !['owner', 'administrator', 'member'].includes(item?.role)) {
+        throw new ProviderUnavailable('Organization membership contract unavailable');
+      }
+      return { id: item.id.toLowerCase(), name: item.name.trim().slice(0, 120), role: item.role };
+    });
   }
 
   async checkReceipt(receipt: string, maximumExpiry: number): Promise<{ active: boolean; expiresAt: number; checkAfterSeconds: number }> {

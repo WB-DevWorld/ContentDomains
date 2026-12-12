@@ -1,3 +1,4 @@
+import { organizationTypeView } from '../auth/organization-types.js';
 import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/enrichment.js';
 import { ConflictException, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -6,7 +7,7 @@ import type { SqlClient } from '../database.js';
 import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed-rank.js';
 import {
   biographyLimit, biographyParts, ContentValidationError, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
-  parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput, parseProfilePatch,
+  MAX_LIST_OFFSET, encodeOffsetCursor, parseOffsetCursor, parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput, parseProfilePatch,
   parseOptionalTag, parsePostInput, parseRankCursor, hashtagsInput, publicBiography, textInput, uuidInput, validateOfferingAssets, validatePostAssets,
 } from './content.policy.js';
 import type { FeedModeName } from './content.policy.js';
@@ -350,7 +351,7 @@ export class ContentService {
   private async projectPosts(client: SqlClient, posts: PostRow[], viewerAccountId?: string, engagementAccountId = viewerAccountId) {
     if (!posts.length) return [];
     const rows = await client.query<AssetRow & { post_id: string; position: number }>(
-      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,pm.post_id,pm.position
+      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,m.source,m.small_key,m.small_width,m.small_height,pm.post_id,pm.position
        FROM post_media pm JOIN media_assets m ON m.id=pm.asset_id
        WHERE pm.post_id=ANY($1::uuid[]) ORDER BY pm.post_id,pm.position`, [posts.map((post) => post.id)],
     );
@@ -450,7 +451,7 @@ export class ContentService {
     });
   }
 
-  private assetDto(asset: AssetRow & { width?: number | string | null; height?: number | string | null }, postId?: string, offeringId?: string) {
+  private assetDto(asset: AssetRow & { width?: number | string | null; height?: number | string | null; source?: string | null; small_key?: string | null; small_width?: number | null; small_height?: number | null }, postId?: string, offeringId?: string) {
     const scope = postId ? `?postId=${encodeURIComponent(postId)}` : offeringId ? `?offeringId=${encodeURIComponent(offeringId)}` : '';
     const width = Number(asset.width);
     const height = Number(asset.height);
@@ -460,6 +461,10 @@ export class ContentService {
       ...(asset.duration_seconds === null ? {} : { durationSeconds: Number(asset.duration_seconds) }),
       ...(Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0 ? { width, height } : {}),
       ...(asset.status === 'ready' ? { url: `/api/media/${asset.id}/content${scope}` } : {}),
+      // Data Saver and feed tiles: the 720-pixel rendition, with its real size.
+      ...(asset.status === 'ready' && asset.small_key ? { smallUrl: `/api/media/${asset.id}/content${scope ? scope + '&' : '?'}size=small`, ...(asset.small_width && asset.small_height ? { smallWidth: Number(asset.small_width), smallHeight: Number(asset.small_height) } : {}) } : {}),
+      // A small "Made with AI" note on AI-made photos (M-030). The prompt is never projected.
+      ...(asset.source === 'ai_generated' || asset.source === 'ai_external' ? { madeWithAi: true } : {}),
     };
   }
 
@@ -797,9 +802,9 @@ export class ContentService {
   async publicProfile(idValue: unknown, viewerAccountId?: string, query: Record<string, unknown> = {}) {
     const id = uuidInput(idValue, 'Account');
     const accounts = await this.db.query<{
-      id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean; profile_status?: string;
+      id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean; profile_status?: string; organization_type?: string | null; organization_business_category?: string | null;
     }>(
-      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed, profile_status FROM accounts WHERE id=$1', [id],
+      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed, profile_status, organization_type, organization_business_category FROM accounts WHERE id=$1', [id],
     );
     const account = accounts.rows[0];
     if (!account) throw new NotFoundException('Account not found.');
@@ -837,9 +842,9 @@ export class ContentService {
     );
     const page = collections.rows.slice(0, 24);
     const next = collections.rows.length > 24 ? page[page.length - 1] : undefined;
-    const covers = await this.db.query<{ collection_id: string; post_id: string; asset_id: string; width: number | null; height: number | null; ordinal: string }>(
-      `SELECT collection_id, post_id, asset_id, width, height, ordinal FROM (
-         SELECT c.id AS collection_id, p.id AS post_id, m.id AS asset_id, m.width, m.height,
+    const covers = await this.db.query<{ collection_id: string; post_id: string; asset_id: string; width: number | null; height: number | null; ordinal: string; has_small: boolean; small_width: number | null; small_height: number | null }>(
+      `SELECT collection_id, post_id, asset_id, width, height, ordinal, has_small, small_width, small_height FROM (
+         SELECT c.id AS collection_id, p.id AS post_id, m.id AS asset_id, m.width, m.height, m.small_key IS NOT NULL AS has_small, m.small_width, m.small_height,
                 row_number() OVER (PARTITION BY c.id ORDER BY p.published_at DESC NULLS LAST, p.id DESC, pm.position, m.id) AS ordinal
          FROM collections c
          JOIN posts p ON p.collection_id=c.id AND p.status='published'
@@ -855,8 +860,10 @@ export class ContentService {
       const width = Number(cover.width);
       const height = Number(cover.height);
       const item = {
-        url: `/api/media/${cover.asset_id}/content?postId=${encodeURIComponent(cover.post_id)}`,
-        ...(Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0 ? { width, height } : {}),
+        // Album covers are small tiles, so they use the small rendition when it exists.
+        url: `/api/media/${cover.asset_id}/content?postId=${encodeURIComponent(cover.post_id)}${cover.has_small ? '&size=small' : ''}`,
+        ...(cover.has_small && cover.small_width && cover.small_height ? { width: Number(cover.small_width), height: Number(cover.small_height) }
+          : Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0 ? { width, height } : {}),
       };
       const list = coversByCollection.get(cover.collection_id) ?? [];
       list.push(item);
@@ -888,6 +895,8 @@ export class ContentService {
         handle: account.handle,
         location: areas.length ? 'Posts from ' + areas.join(' · ') : 'No public posts',
         ...(account.managed ? { curated: true } : {}),
+        // Described by the organisation's owner, shown as self-described, never verified (M-028).
+        ...(account.kind === 'organization' && (account.organization_type || account.organization_business_category) ? { organizationType: organizationTypeView(account.organization_type ?? null, account.organization_business_category ?? null) } : {}),
         ...(account.portrait_asset_id && showProfile ? { portraitUrl: `/api/media/${account.portrait_asset_id}/content` } : {}),
       },
       bio: showProfile ? biographyParts(storedBio, account.plan) : [],
@@ -962,7 +971,8 @@ export class ContentService {
     return this.publicProfile(account.accountId, account.accountId);
   }
 
-  async listPublicCollections(viewerAccountId?: string) {
+  async listPublicCollections(viewerAccountId?: string, query: Record<string, unknown> = {}) {
+    const offset = parseOffsetCursor(query.cursor);
     const rows = await this.db.query<{ id: string; name: string; account_id: string; display_name: string; published_count: string }>(
       `SELECT c.id, c.name, c.account_id, a.display_name, count(p.id)::text AS published_count
        FROM collections c
@@ -974,14 +984,17 @@ export class ContentService {
             OR (b.blocker_account_id=$1 AND b.blocked_account_id=a.id)))
        GROUP BY c.id, c.name, c.account_id, a.display_name
        ORDER BY max(p.published_at) DESC NULLS LAST, c.id
-       LIMIT 40`,
-      [viewerAccountId ?? null],
+       LIMIT 41 OFFSET $2`,
+      [viewerAccountId ?? null, offset],
     );
+    const more = rows.rows.length > 40 && offset + 40 <= MAX_LIST_OFFSET;
+    rows.rows = rows.rows.slice(0, 40);
     return {
       items: rows.rows.map((row) => ({
         id: row.id, name: row.name, publishedCount: Number(row.published_count),
         owner: { id: row.account_id, displayName: row.display_name },
       })),
+      nextCursor: more ? encodeOffsetCursor(offset + 40) : null,
     };
   }
 
@@ -1090,6 +1103,7 @@ export class ContentService {
   async listPeople(query: Record<string, unknown>, viewerAccountId?: string) {
     const q = textInput(query.q, 'Search', 120, false).trim();
     const escaped = q.replace(/[\\%_]/g, '\\$&');
+    const offset = parseOffsetCursor(query.cursor);
     const rows = await this.db.query<{ id: string; display_name: string; published_count: string }>(
       `SELECT a.id, a.display_name, count(p.id)::text AS published_count
        FROM accounts a
@@ -1101,10 +1115,12 @@ export class ContentService {
               OR (b.blocker_account_id=$2 AND b.blocked_account_id=a.id)))
        GROUP BY a.id, a.display_name
        ORDER BY max(p.published_at) DESC NULLS LAST, a.id
-       LIMIT 40`,
-      [q ? `%${escaped}%` : null, viewerAccountId ?? null],
+       LIMIT 41 OFFSET $3`,
+      [q ? `%${escaped}%` : null, viewerAccountId ?? null, offset],
     );
-    return { items: rows.rows.map((row) => ({ id: row.id, displayName: row.display_name, publishedCount: Number(row.published_count) })) };
+    const more = rows.rows.length > 40 && offset + 40 <= MAX_LIST_OFFSET;
+    return { items: rows.rows.slice(0, 40).map((row) => ({ id: row.id, displayName: row.display_name, publishedCount: Number(row.published_count) })),
+      nextCursor: more ? encodeOffsetCursor(offset + 40) : null };
   }
 
   private async followingAccounts(viewerAccountId?: string) {

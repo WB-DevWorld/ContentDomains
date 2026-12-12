@@ -12,6 +12,10 @@ import { articleSuggestions, type ProviderLimit, type WorkerStatus } from './art
 
 const ARTICLE_FILTERS = ['needs_article', 'writing', 'not_ai', 'ai', 'all'] as const;
 type ArticleFilter = typeof ARTICLE_FILTERS[number];
+import { AI_FEATURES, AI_FEATURE_LABELS, AiControlsError, aiBlock, loadAiControls, monthSpend, parseAiControls } from '../enrichment/ai-controls.js';
+import { AUTO_APPLY_FACTOR, PRICE_SOURCES, refreshCheck } from '../enrichment/price-check.js';
+import { applyStoredPrices, runPriceCheck, storedPriceCheck } from '../enrichment/price-update.js';
+import { IMAGE_MODELS } from '../enrichment/images.js';
 import { ArticleSettingsError, PRICES_CHECKED_ON, TRANSCRIPTION, TYPICAL_ARTICLE, articleEstimates, parseArticleSettings, storedArticleSettings } from '../enrichment/settings.js';
 
 const FINE_KINDS = new Set(['town', 'village', 'hamlet', 'suburb', 'neighbourhood', 'locality']);
@@ -52,14 +56,65 @@ export class AdminService {
       const requests = await client.query<{ id: string; name: string; parent_name: string; country_code: string; status: string; created_at: Date }>(
         "SELECT id,name,parent_name,country_code,status,created_at FROM place_requests WHERE status='pending' ORDER BY created_at,id LIMIT 50",
       );
-      await this.audit(client, account.identityId, account.accountId, 'admin.review_queue_read', null, { posts: posts.rows.length, reports: reports.rows.length, placeRequests: requests.rows.length });
+      // Another account's service on a post waits for staff before anyone else sees it.
+      const services = await client.query<{ id: string; post_id: string; caption: string; creator: string; provider: string; provider_plan: string; offering_name: string; offering_description: string; relevance_note: string; created_at: Date | string }>(
+        `SELECT pa.id,pa.post_id,p.caption,creator.display_name AS creator,provider.display_name AS provider,provider.plan AS provider_plan,
+           o.name AS offering_name,o.description AS offering_description,pa.relevance_note,pa.created_at
+         FROM post_attachments pa JOIN posts p ON p.id=pa.post_id JOIN accounts creator ON creator.id=p.account_id
+         JOIN accounts provider ON provider.id=pa.provider_account_id JOIN content_offerings o ON o.id=pa.offering_id
+         WHERE pa.status='pending_review' AND pa.kind='third_party_service' ORDER BY pa.created_at,pa.id LIMIT 50`);
+      await this.audit(client, account.identityId, account.accountId, 'admin.review_queue_read', null, { posts: posts.rows.length, reports: reports.rows.length, placeRequests: requests.rows.length, serviceAttachments: services.rows.length });
       return {
         manualReview: true,
         posts: posts.rows.map((post) => this.postSummary(post)),
         reports: reports.rows.map((report) => ({ id: report.id, postId: report.post_id, reason: report.reason, details: report.details, status: report.status, createdAt: new Date(report.created_at).toISOString() })),
         placeRequests: requests.rows.map((request) => ({ id: request.id, name: request.name, parentName: request.parent_name, countryCode: request.country_code.trim(), status: request.status, createdAt: new Date(request.created_at).toISOString() })),
         articlesNeeded: articles.rows.map((row) => ({ id: row.id, title: (row.caption || 'Untitled post').slice(0, 140), owner: row.owner, updatedAt: new Date(row.updated_at).toISOString() })),
+        serviceAttachments: services.rows.map((row) => ({ id: row.id, postId: row.post_id, postTitle: (row.caption || 'Untitled post').slice(0, 140), creator: row.creator,
+          provider: row.provider, providerPlan: row.provider_plan, service: { name: row.offering_name, description: row.offering_description.slice(0, 600) },
+          relevanceNote: row.relevance_note, createdAt: new Date(row.created_at).toISOString() })),
       };
+    });
+  }
+
+  /**
+   * Staff approve or decline another account's service on a post. A paid plan is not
+   * a relevance approval, so these wait for a person. Every rule is checked again at
+   * approval, the decision is audited and the provider is told.
+   */
+  async reviewServiceAttachment(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = reviewId(idValue, 'Attachment');
+    const body = record(value);
+    if (body.decision !== 'approve' && body.decision !== 'decline') throw new BadRequestException('Choose approve or decline.');
+    const note = body.note === undefined ? '' : reviewText(body.note, 'Note', 500, false);
+    return this.db.transaction(async (client) => {
+      await this.requireStaff(client, account);
+      const found = await client.query<{ id: string; post_id: string; provider_account_id: string; creator_id: string; creator_plan: string; allow: boolean; post_status: string; provider_plan: string; offering_status: string; offering_kind: string; name: string }>(
+        `SELECT pa.id,pa.post_id,pa.provider_account_id,p.account_id AS creator_id,creator.plan AS creator_plan,p.allow_service_attachments AS allow,p.status AS post_status,
+           provider.plan AS provider_plan,o.status AS offering_status,o.kind AS offering_kind,o.name
+         FROM post_attachments pa JOIN posts p ON p.id=pa.post_id JOIN accounts creator ON creator.id=p.account_id
+         JOIN accounts provider ON provider.id=pa.provider_account_id JOIN content_offerings o ON o.id=pa.offering_id
+         WHERE pa.id=$1 AND pa.kind='third_party_service' FOR UPDATE OF pa`, [id]);
+      const row = found.rows[0];
+      if (!row) throw new NotFoundException('Service attachment not found.');
+      const current = (await client.query<{ status: string }>('SELECT status FROM post_attachments WHERE id=$1', [id])).rows[0]!.status;
+      if (current !== 'pending_review') throw new ConflictException('This service attachment was already decided or withdrawn.');
+      if (body.decision === 'approve') {
+        const blocked = await client.query(`SELECT 1 FROM account_blocks WHERE (blocker_account_id=$1 AND blocked_account_id=$2) OR (blocker_account_id=$2 AND blocked_account_id=$1) LIMIT 1`, [row.creator_id, row.provider_account_id]);
+        const reason = row.post_status !== 'published' ? 'The post is no longer live.'
+          : row.offering_status !== 'active' || row.offering_kind !== 'service' ? 'The service is no longer active.'
+          : !['Plus', 'Pro', 'Max', 'Ultra'].includes(row.provider_plan) ? 'The provider’s plan no longer allows attaching services to other people’s posts.'
+          : ['Pro', 'Max', 'Ultra'].includes(row.creator_plan) && !row.allow ? 'The creator has turned off service attachments on this post.'
+          : blocked.rows.length ? 'The creator and the provider have blocked each other.' : null;
+        if (reason) throw new ConflictException(reason + ' Decline it instead.');
+      }
+      const status = body.decision === 'approve' ? 'active' : 'inactive';
+      await client.query('UPDATE post_attachments SET status=$2,reviewed_by=$3,reviewed_at=now(),updated_at=now() WHERE id=$1', [id, status, account.identityId]);
+      await this.audit(client, account.identityId, row.provider_account_id, body.decision === 'approve' ? 'admin.service_attachment_approved' : 'admin.service_attachment_declined', id, { postId: row.post_id, note: note || undefined });
+      await this.notify(client, row.provider_account_id, `attachment:${id}:${body.decision}:${Date.now()}`, 'service_attachment', body.decision === 'approve' ? 'Your service is on the post' : 'Your service was not added',
+        body.decision === 'approve' ? `Matlao approved “${row.name}” on the post. People can now see it there.`
+          : `Matlao did not add “${row.name}” to the post.${note ? ' ' + note : ''} Your allowance is free to use again.`, row.post_id);
+      return { attachment: { id, status } };
     });
   }
 
@@ -309,6 +364,8 @@ export class AdminService {
       await this.requireArticleEditor(client, account, id);
       const post = await this.lockEditablePost(client, id, version, account);
       if (post.article_regeneration === 'pending') throw new ConflictException('A new article is already being written.');
+      const blocked = await aiBlock(client, 'rewrites');
+      if (blocked) throw new ConflictException(blocked);
       if (keywords !== undefined) await client.query('UPDATE posts SET article_keywords=$2 WHERE id=$1', [id, keywords]);
       await client.query("UPDATE posts SET article_regeneration='pending',article_regeneration_message=NULL,version=version+1,updated_at=now() WHERE id=$1", [id]);
       await client.query("INSERT INTO jobs(id,kind,payload) VALUES($1,'regenerate-article',$2::jsonb)", [randomUUID(), JSON.stringify({ postId: id, requestedBy: account.identityId, ...(keywords !== undefined ? { keywords } : {}) })]);
@@ -378,6 +435,9 @@ export class AdminService {
     if (!ids.length || ids.length > 100) throw new BadRequestException('Choose between 1 and 100 posts.');
     return this.db.transaction(async (client) => {
       const { managedOnly, manager } = await this.requireArticleStaff(client, account);
+      // Admin AI settings (M-032): staff-requested articles count as rewrites.
+      const blocked = await aiBlock(client, 'rewrites');
+      if (blocked) throw new ConflictException(blocked);
       const found = await client.query<{ id: string; account_id: string; status: string; article_status: string | null; has_article: boolean; regeneration: string | null; locked: boolean; managed: boolean }>(
         `SELECT p.id,p.account_id,p.status,p.article_status,p.article IS NOT NULL AS has_article,p.article_regeneration AS regeneration,p.creator_locked_at IS NOT NULL AS locked,a.managed
          FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=ANY($1::uuid[]) ORDER BY p.id FOR UPDATE OF p`, [ids]);
@@ -677,6 +737,84 @@ export class AdminService {
       worker: worker ? worker.value : null,
       health: await this.articleHealth(client, (worker?.value ?? null) as WorkerStatus, settings.writer),
       lastThirtyDays: spend.rows.map(row => ({ provider: row.writer_provider, model: row.writer_model, runs: Number(row.runs), published: Number(row.published), estimatedCostUsd: Number(row.cost ?? 0) })),
+    };
+  }
+
+  /**
+   * On/off switches, prices, monthly budget and spend for every AI feature that costs
+   * money (M-032). Admins only. The operator's environment keys still apply.
+   */
+  async aiSettings(account: ActingAccount) {
+    return this.db.transaction(async (client) => {
+      await this.requireAdmin(client, account);
+      return this.aiSettingsView(client);
+    });
+  }
+
+  async updateAiSettings(account: ActingAccount, value: unknown) {
+    const body = record(value);
+    const version = body.version;
+    if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) throw new BadRequestException('Reload settings before saving.');
+    let controls;
+    try { controls = parseAiControls(body.controls); } catch (error) {
+      if (error instanceof AiControlsError) throw new BadRequestException(error.message);
+      throw error;
+    }
+    return this.db.transaction(async (client) => {
+      await this.requireAdmin(client, account);
+      const current = await client.query<{ version: number }>("SELECT version FROM platform_settings WHERE key='ai_controls' FOR UPDATE");
+      if ((current.rows[0]?.version ?? 0) !== version) throw new ConflictException('AI settings changed in another tab. Reload them before saving.');
+      await client.query(`INSERT INTO platform_settings(key,value,version,updated_by,updated_at) VALUES('ai_controls',$1::jsonb,1,$2,now())
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=platform_settings.version+1,updated_by=excluded.updated_by,updated_at=now()`,
+      [JSON.stringify(controls), account.identityId]);
+      await this.audit(client, account.identityId, account.accountId, 'ai_settings.update', 'ai_controls', { features: controls.features, imageModel: controls.imageModel, monthlyBudgetUsd: controls.monthlyBudgetUsd, autoUpdatePrices: controls.autoUpdatePrices });
+      return this.aiSettingsView(client);
+    });
+  }
+
+  /** Read the providers' published prices now and show what differs. Nothing changes yet. */
+  async checkAiPrices(account: ActingAccount) {
+    await this.db.transaction(client => this.requireAdmin(client, account));
+    await runPriceCheck(this.db);
+    return this.db.transaction(async (client) => {
+      await this.audit(client, account.identityId, account.accountId, 'ai_settings.prices_checked', 'ai_price_check', {});
+      return this.aiSettingsView(client);
+    });
+  }
+
+  /** Apply published prices from the last check, all of them or the chosen ones. */
+  async applyAiPrices(account: ActingAccount, value: unknown) {
+    const body = record(value);
+    const keys = body.keys === undefined ? undefined : Array.isArray(body.keys) && body.keys.every(key => typeof key === 'string' && key.length <= 100) && body.keys.length <= 50 ? body.keys as string[] : null;
+    if (keys === null) throw new BadRequestException('Choose prices from the last check.');
+    return this.db.transaction(async (client) => {
+      await this.requireAdmin(client, account);
+      const check = await storedPriceCheck(client);
+      if (!check) throw new ConflictException('Check prices first.');
+      if (Date.now() - Date.parse(check.checkedAt) > 7 * 24 * 60 * 60 * 1000) throw new ConflictException('The last price check is more than a week old. Check prices again first.');
+      const result = await applyStoredPrices(client, { automatic: false, keys, actor: account.identityId });
+      await this.audit(client, account.identityId, account.accountId, 'ai_settings.prices_applied', 'ai_price_check', { applied: result.applied });
+      return { ...(await this.aiSettingsView(client)), applied: result.applied };
+    });
+  }
+
+  private async aiSettingsView(client: SqlClient) {
+    const { controls, version, saved } = await loadAiControls(client);
+    const articles = storedArticleSettings((await client.query<{ value: unknown }>("SELECT value FROM platform_settings WHERE key='articles'")).rows[0]?.value);
+    const worker = (await client.query<{ value: WorkerStatus }>("SELECT value FROM platform_settings WHERE key='article_worker'")).rows[0]?.value ?? null;
+    const spend = await monthSpend(client);
+    const check = await storedPriceCheck(client);
+    const budget = controls.monthlyBudgetUsd;
+    return {
+      controls, version, saved,
+      features: AI_FEATURES.map(feature => ({ feature, label: AI_FEATURE_LABELS[feature], on: controls.features[feature], spentThisMonthUsd: spend.byFeature[feature] })),
+      spend: { monthStart: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString(), totalUsd: spend.totalUsd, budgetUsd: budget,
+        remainingUsd: budget === null ? null : Math.max(0, Math.round((budget - spend.totalUsd) * 1e6) / 1e6), budgetReached: budget !== null && spend.totalUsd >= budget },
+      imageModels: [...IMAGE_MODELS],
+      // Whether the worker has the keys a feature needs. Yes/no only; keys never leave the server.
+      operator: worker ? { autoArticles: worker.autoArticles, openai: worker.writers?.openai ?? false, anthropic: worker.writers?.anthropic ?? false, reportedAt: worker.reportedAt } : null,
+      priceCheck: check ? refreshCheck(check, articles, controls) : null,
+      priceSources: PRICE_SOURCES, autoApplyFactor: AUTO_APPLY_FACTOR,
     };
   }
 

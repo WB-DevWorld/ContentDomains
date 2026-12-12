@@ -357,6 +357,24 @@ export function parseCursor(value: unknown): FeedCursor | null {
   }
 }
 
+/**
+ * Lists ordered by an aggregate (people and collections by their latest post) page by
+ * position. Positions are bounded, so a cursor cannot ask for an unbounded scan.
+ */
+export const MAX_LIST_OFFSET = 2000;
+export function encodeOffsetCursor(offset: number): string {
+  return Buffer.from(JSON.stringify({ offset })).toString('base64url');
+}
+export function parseOffsetCursor(value: unknown): number {
+  if (value === undefined || value === '') return 0;
+  try {
+    if (typeof value !== 'string' || value.length > 100) throw new Error();
+    const offset = (JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as { offset?: unknown }).offset;
+    if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0 || offset > MAX_LIST_OFFSET) throw new Error();
+    return offset;
+  } catch { throw new ContentValidationError('This page link is no longer valid. Start from the beginning.'); }
+}
+
 export function encodeCursor(createdAt: Date | string, id: string): string {
   return Buffer.from(JSON.stringify({ createdAt: new Date(createdAt).toISOString(), id })).toString('base64url');
 }
