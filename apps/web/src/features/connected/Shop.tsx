@@ -1,0 +1,249 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { api, errorText } from "./api";
+import { useResource } from "./resource";
+import { useSession } from "./session";
+import { viewerScope } from "./social-scope";
+import "./v10-shop.css";
+
+// The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
+// stock come from WooCommerce through the API; the bag and orders live on the server.
+// On staging (M-056) the API serves v10's sample shelf and simulated payment steps,
+// labelled as such; production only ever opens real WooCommerce checkout pages.
+export type Product = { id: string; title: string; description: string; category: string; price: number; currency: string; stock: number; image: string | null; pickup: boolean; sample: boolean };
+type External = { id: string; category: string; title: string; url: string };
+export type Catalog = {
+  settings: { officialEnabled: boolean; officialCountries: string[]; deliveryCountries: string[]; pickupEnabled: boolean; pickupDesk: string; externalEnabled: boolean; externalCountries: string[]; externalCategories: string[]; externalProducts: External[]; domains: string[]; countries: Record<string, string> };
+  products: Product[]; source: "woocommerce" | "sample" | "none"; reason: string | null; payments: { simulated: boolean; mode: string };
+};
+type Line = { productId: string; title: string; quantity: number; unitPrice: number; available: boolean; stock: number; pickup: boolean };
+type Stage = "awaiting-payment" | "awaiting-quote" | "quote-ready" | "delivery-due" | "ready-to-dispatch" | "dispatched" | "pickup" | "collected" | "refund-pending" | "refunded" | "cancelled" | "needs-review";
+type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; country: string; area: string; lines: { title: string; quantity: number; unitPrice: number }[]; goods: number; currency: string; simulated: boolean; goodsPaymentUrl: string | null; quote: number | null; deliveryPaymentUrl: string | null; deliveryPaidAt: string | null; refund: number | null; note: string | null; createdAt: string };
+type Bag = { lines: Line[]; total: number; orders: Order[] };
+
+const stages: Record<Stage, string> = {
+  "awaiting-payment": "Waiting for payment",
+  "awaiting-quote": "Waiting for delivery quote",
+  "quote-ready": "Delivery quote ready",
+  "delivery-due": "Delivery payment due",
+  "ready-to-dispatch": "Ready for dispatch",
+  dispatched: "Dispatched",
+  pickup: "Paid · ready for pickup",
+  collected: "Collected",
+  "refund-pending": "Cancelled · refund pending",
+  refunded: "Cancelled · refunded",
+  cancelled: "Cancelled",
+  "needs-review": "Being checked by the shop",
+};
+export const money = (total: number) => "GHS " + total.toLocaleString("en-GH");
+
+// The shopping country is a browsing preference on this device, as in v10.
+const MARKET_KEY = "matlao:shopping-country";
+const MARKET_EVENT = "matlao:shopping-country";
+function subscribe(refresh: () => void) { window.addEventListener(MARKET_EVENT, refresh); window.addEventListener("storage", refresh); return () => { window.removeEventListener(MARKET_EVENT, refresh); window.removeEventListener("storage", refresh); }; }
+export function useMarket() { return useSyncExternalStore(subscribe, () => { try { return localStorage.getItem(MARKET_KEY) || "GH"; } catch { return "GH"; } }, () => "GH"); }
+function writeMarket(country: string) { try { localStorage.setItem(MARKET_KEY, country); } catch { /* preference only */ } window.dispatchEvent(new Event(MARKET_EVENT)); }
+
+export function useCatalog() { return useResource<Catalog>("/api/shop", "shop"); }
+export function permitted(catalog: Catalog | null | undefined, market: string, domain = "Hair") {
+  if (!catalog || !catalog.settings.officialEnabled || !catalog.settings.officialCountries.includes(market) || !catalog.settings.domains.includes(domain)) return [];
+  return catalog.products;
+}
+export function externalFor(catalog: Catalog | null | undefined, market: string, domain = "Hair") {
+  if (!catalog) return [];
+  const s = catalog.settings;
+  if (!s.externalEnabled || !s.externalCountries.includes(market) || !s.domains.includes(domain)) return [];
+  return s.externalProducts.filter(p => s.externalCategories.includes(p.category));
+}
+
+function OrderReceipt({ order, act, busy }: { order: Order; act(order: Order, action: string): void; busy: boolean }) {
+  const stage = order.stage;
+  const paid = order.goods + (order.deliveryPaidAt && order.quote ? order.quote : 0);
+  return <article className="ms-receipt">
+    <header><small>{order.simulated ? "Simulated order" : "Order"} · {order.id.slice(0, 8).toUpperCase()}</small><h3>{stages[stage]}</h3></header>
+    <p>{order.lines.map(l => l.quantity + " × " + l.title).join(", ")}</p>
+    <small>{order.area}</small>
+    <dl>
+      <div><dt>{stage === "awaiting-payment" ? "Goods to pay" : "Goods paid"}</dt><dd>{money(order.goods)}</dd></div>
+      {order.quote !== null && <div><dt>{order.deliveryPaidAt ? "Delivery paid" : "Delivery quote"}</dt><dd>{money(order.quote)}</dd></div>}
+      {(stage === "refund-pending" || stage === "refunded") && order.refund !== null && <div><dt>{stage === "refunded" ? "Full refund confirmed" : "Full refund initiated"}</dt><dd>{money(order.refund)}</dd></div>}
+    </dl>
+    {stage === "awaiting-payment" && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl} target="_blank" rel="noopener">Pay {money(order.goods)} on checkout</a>}
+    {stage === "awaiting-quote" && <>{order.simulated ? <><p>Goods payment recorded. Simulate the shop issuing a quote to continue.</p><button disabled={busy} onClick={() => act(order, "issue-quote")}>Simulate delivery quote</button></> : <p>Goods paid. The shop will send your delivery quote.</p>}</>}
+    {stage === "quote-ready" && <><p>The quote covers delivery to {order.area}. Accept to review the separate payment.</p><button disabled={busy} className="ms-primary" onClick={() => act(order, "accept-quote")}>Accept quote</button></>}
+    {stage === "delivery-due" && (order.simulated
+      ? <button disabled={busy} className="ms-primary" onClick={() => act(order, "pay-delivery")}>Simulate delivery payment · {money(order.quote ?? 0)}</button>
+      : order.deliveryPaymentUrl && <a className="ms-primary ms-pay" href={order.deliveryPaymentUrl} target="_blank" rel="noopener">Pay delivery · {money(order.quote ?? 0)}</a>)}
+    {(stage === "quote-ready" || stage === "delivery-due") && <button disabled={busy} onClick={() => act(order, "decline-quote")}>Decline, cancel and refund goods</button>}
+    {["awaiting-quote", "quote-ready", "delivery-due"].includes(stage) && <button disabled={busy} onClick={() => act(order, "switch-pickup")}>Switch to pickup</button>}
+    {stage === "refund-pending" && order.simulated && <button disabled={busy} onClick={() => act(order, "confirm-refund")}>Simulate refund confirmation</button>}
+    {stage === "refund-pending" && !order.simulated && <p>The shop refunds the full amount to how you paid. You’ll get a notification when it’s done.</p>}
+    {stage === "needs-review" && <p>{order.note ?? "The shop is checking this payment."}</p>}
+    <details><summary>Payment record</summary>
+      <p>Goods · {money(order.goods)}</p>
+      {order.deliveryPaidAt && order.quote !== null && <p>Delivery · {money(order.quote)}</p>}
+      {stage === "refunded" && order.refund !== null && <p>Refund · {money(order.refund)}</p>}
+      <small>Final net payment · {money(stage === "refunded" ? 0 : stage === "awaiting-payment" ? 0 : paid)}</small>
+    </details>
+  </article>;
+}
+
+export default function Shop() {
+  const { session } = useSession();
+  const market = useMarket();
+  const catalog = useCatalog();
+  const bagResource = useResource<Bag>(session ? "/api/shop/bag" : null, viewerScope(session));
+  const [bag, setBag] = useState<Bag | null>(null);
+  const [category, setCategory] = useState("All");
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [method, setMethod] = useState<"delivery" | "pickup">("delivery");
+  const [destination, setDestination] = useState("GH");
+  const [area, setArea] = useState("");
+  const [accept, setAccept] = useState(false);
+  useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
+  useEffect(() => {
+    const value = new URLSearchParams(location.search).get("category");
+    if (value) setCategory(value);
+  }, []);
+  const data = catalog.data;
+  const settings = data?.settings;
+  const products = permitted(data, market);
+  const external = externalFor(data, market);
+  const categories = Array.from(new Set(products.map(p => p.category)));
+  const hasStore = products.length > 0 || Boolean(settings?.officialEnabled && settings.officialCountries.includes(market) && data?.reason);
+  const hasExternal = external.length > 0;
+  const lines = bag?.lines ?? [];
+  const qty = lines.reduce((sum, l) => sum + l.quantity, 0);
+  const total = bag?.total ?? 0;
+  const unavailableLines = lines.some(l => !l.available || !products.some(p => p.id === l.productId));
+  const countries = settings?.countries ?? { GH: "Ghana" };
+  const simulated = data?.payments.simulated === true;
+
+  async function run(job: () => Promise<unknown>, message = "") {
+    if (busy) return;
+    setBusy(true); setStatus("");
+    try { await job(); setStatus(message); }
+    catch (error) { setStatus(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  function needSignIn() {
+    if (session) return false;
+    setStatus("Sign in to use your bag and see your orders.");
+    return true;
+  }
+  const setQuantity = (id: string, quantity: number, message = "") => run(async () => {
+    const next = await api<Bag>(`/api/shop/bag/${encodeURIComponent(id)}`, { method: "PUT", csrfToken: session!.csrfToken, body: { quantity } });
+    setBag(next);
+  }, message);
+  async function checkout() {
+    if (needSignIn()) return;
+    await run(async () => {
+      const order = await api<Order>("/api/shop/checkout", { method: "POST", csrfToken: session!.csrfToken, body: { method, market, country: destination, area, accept, bagSnapshot: JSON.stringify(lines.map(l => [l.productId, l.quantity, l.unitPrice])) } });
+      setAccept(false);
+      bagResource.reload();
+      if (order.goodsPaymentUrl) window.open(order.goodsPaymentUrl, "_blank", "noopener");
+      requestAnimationFrame(() => document.getElementById("ms-orders")?.scrollIntoView({ behavior: "instant" }));
+    }, simulated ? "Simulated payment recorded. No money moved." : "Checkout opened in a new tab. Your order updates here once the payment is confirmed.");
+  }
+  function act(order: Order, action: string) {
+    void run(async () => {
+      const next = await api<Order>(`/api/shop/orders/${encodeURIComponent(order.id)}/steps`, { method: "POST", csrfToken: session!.csrfToken, body: { action } });
+      if (next.deliveryPaymentUrl && action === "accept-quote") window.open(next.deliveryPaymentUrl, "_blank", "noopener");
+      bagResource.reload();
+    });
+  }
+
+  return <main className="ms-shop">
+    <header className="ms-hero">
+      <div><small>MATLAO SHOP</small><h1>The styling shelf</h1><p>Tools and finishing touches for your next look.</p></div>
+      <label>Shopping country
+        <select value={market} onChange={event => { writeMarket(event.target.value); setCategory("All"); setAccept(false); }}>
+          {Object.entries(countries).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+      </label>
+    </header>
+    {simulated && <p className="ms-preview">Staging preview: products are v10 samples and payments are simulated on the server. No money moves.</p>}
+    {data?.reason && <p className="ms-preview">{data.reason}</p>}
+    {(products.length > 0 || hasExternal) && <nav className="ms-tabs" aria-label="Shop categories">
+      {["All", ...categories, ...(hasExternal ? ["FLAIROC"] : [])].map(c => <button type="button" aria-pressed={category === c} key={c} onClick={() => setCategory(c)}>{c}</button>)}
+      {qty > 0 && <a href="#ms-bag">Bag ({qty})</a>}
+    </nav>}
+    {products.length > 0 && category !== "FLAIROC" && <section>
+      <div className="ms-heading"><h2>Matlao essentials</h2><small>Official shop · {countries[market] ?? market}</small></div>
+      <div className="ms-products">
+        {products.filter(p => category === "All" || category === p.category).map(p => {
+          const inBag = lines.find(l => l.productId === p.id)?.quantity ?? 0;
+          return <article id={"item-" + p.id} key={p.id}>
+            {p.image ? <img src={p.image} alt={p.title} width={400} height={400} loading="lazy" /> : <div className="ms-noimage" aria-hidden="true" />}
+            <div>
+              <small>{p.category}</small>
+              <h3>{p.title}</h3>
+              <p>{p.description}</p>
+              <div className="ms-buy">
+                <strong>{money(p.price)}</strong>
+                <button disabled={busy || inBag >= p.stock} aria-label={"Add " + p.title + " to bag"} onClick={() => { if (!needSignIn()) void setQuantity(p.id, inBag + 1, "Added " + p.title + " to your bag."); }}>Add <span aria-hidden="true">+</span></button>
+              </div>
+            </div>
+          </article>;
+        })}
+      </div>
+    </section>}
+    {hasExternal && (category === "All" || category === "FLAIROC") && <section className="ms-external">
+      <div className="ms-heading"><h2>From FLAIROC</h2><small>External shop · {settings?.externalCategories.join(", ")}</small></div>
+      {external.map(p => <a key={p.id} href={p.url} target="_blank" rel="noopener noreferrer">
+        <span><small>FLAIROC International</small><strong>{p.title}</strong></span>
+        <span>View on FLAIROC ↗<span className="ms-sr"> (opens in a new tab)</span></span>
+      </a>)}
+    </section>}
+    {data && !hasStore && !hasExternal && <p className="ms-preview">The shop hasn’t opened in {countries[market] ?? market}. You can still review previous orders below.</p>}
+    {products.length > 0 && <section id="ms-bag" className="ms-bag">
+      <div className="ms-heading"><h2>Your bag</h2><small>{qty} {qty === 1 ? "item" : "items"}</small></div>
+      {!session ? <p><Link href="/account/">Sign in</Link> to use your bag.</p> : !lines.length ? <p>Your bag is empty.</p> : <>
+        <ul>{lines.map(l => <li key={l.productId}>
+          <span><strong>{l.title}</strong><small>{money(l.unitPrice)} each</small></span>
+          <div className="ms-stepper">
+            <button disabled={busy} aria-label={"Remove one " + l.title} onClick={() => void setQuantity(l.productId, l.quantity - 1)}>−</button>
+            <span>{l.quantity}</span>
+            <button disabled={busy || l.quantity >= l.stock} aria-label={"Add one " + l.title} onClick={() => void setQuantity(l.productId, l.quantity + 1)}>+</button>
+          </div>
+          <strong>{money(l.quantity * l.unitPrice)}</strong>
+        </li>)}</ul>
+        {unavailableLines && <p role="status">An item is no longer offered in this market. Remove it from the bag to continue.</p>}
+        <form onSubmit={event => { event.preventDefault(); void checkout(); }}>
+          <label>Receive your order
+            <select value={method} onChange={event => { setMethod(event.target.value as typeof method); setAccept(false); }}>
+              <option value="delivery">Prepaid delivery · quote follows</option>
+              {settings?.pickupEnabled && <option value="pickup">Pickup · {settings.pickupDesk}</option>}
+            </select>
+          </label>
+          {method === "delivery" && <>
+            <div className="ms-fields">
+              <label>Delivery country
+                <select value={destination} onChange={event => { setDestination(event.target.value); setAccept(false); }}>
+                  {Object.entries(countries).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              </label>
+              {settings?.deliveryCountries.includes(destination) && <label>Delivery area
+                <input required value={area} maxLength={120} placeholder="Neighbourhood or town" onChange={event => { setArea(event.target.value); setAccept(false); }} />
+              </label>}
+            </div>
+            {!settings?.deliveryCountries.includes(destination)
+              ? <p role="status">Delivery to this destination is unavailable. Choose an eligible destination or pickup.</p>
+              : <p>Today covers the goods. Delivery is quoted separately. Declining cancels the order and starts a full goods refund. Dispatch waits for both payments.</p>}
+          </>}
+          <label className="ms-consent"><input type="checkbox" checked={accept} onChange={event => setAccept(event.target.checked)} required /> {method === "delivery" ? "I understand the separate delivery quote." : `I’ll collect at the ${settings?.pickupDesk ?? "pickup desk"}.`}</label>
+          <button className="ms-primary" disabled={busy || unavailableLines || !accept || (method === "delivery" && (area.trim().length < 2 || !settings?.deliveryCountries.includes(destination)))}>
+            {simulated ? "Simulate goods payment" : "Pay for goods"} · {money(total)}
+          </button>
+        </form>
+      </>}
+    </section>}
+    <div role="status" aria-live="polite" className={status ? "ms-toast" : ""}>{status}</div>
+    {session && <section id="ms-orders">
+      <div className="ms-heading"><h2>Your orders</h2><small>{session.account.displayName}</small></div>
+      {bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} />) : <p>No orders yet.</p>}
+    </section>}
+  </main>;
+}

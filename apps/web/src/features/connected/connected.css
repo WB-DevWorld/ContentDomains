@@ -389,6 +389,10 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .ap-intervals legend { font-size: .78rem; color: var(--muted); margin-bottom: 4px; }
 .ap-check { margin-left: 6px; padding: 3px 8px; font-size: .72rem; }
 @media (prefers-reduced-motion: reduce) { .mb-intervals button, .mb-plan { transition: none; } }
+
+/* Adaptations for real products (M-057): a product may arrive without an image. */
+.ms-noimage { display: block; aspect-ratio: 1; background: var(--soft-plum, #f1e8ef); }
+.ms-pay { display: inline-block; text-decoration: none; }
 /* v10 spreads the people row with space-between because its sample feed always has five
    people. With fewer real people the row breaks apart, so keep the v10 gap and start
    aligned until the row is as full as v10's (Post + five people + People = 7 items). */

@@ -121,6 +121,41 @@ export class WooClient {
     });
   }
 
+  /** Published products, for the official shop (M-056). */
+  listProducts(): Promise<WooProduct[]> {
+    return this.call<WooProduct[]>('GET', '/products?status=publish&per_page=100&orderby=menu_order&order=asc');
+  }
+
+  /** A goods order. WooCommerce prices the lines itself, so totals come from WooCommerce. */
+  createGoodsOrder(input: { shopOrderId: string; accountId: string; environment: string; lines: { productId: number; quantity: number }[]; email: string | null; name: string; note: string }): Promise<WooOrder> {
+    const [first, ...rest] = input.name.trim().split(/\s+/);
+    return this.call<WooOrder>('POST', '/orders', {
+      status: 'pending', set_paid: false, created_via: 'matlao', customer_note: input.note,
+      billing: { first_name: first ?? '', last_name: rest.join(' '), email: input.email ?? '' },
+      line_items: input.lines.map((line) => ({ product_id: line.productId, quantity: line.quantity })),
+      meta_data: [
+        { key: '_matlao_shop_order', value: input.shopOrderId },
+        { key: '_matlao_account', value: input.accountId },
+        { key: '_matlao_environment', value: input.environment },
+      ],
+    });
+  }
+
+  /** A delivery charge linked to a goods order: one fee line, its own payment. */
+  createDeliveryOrder(input: { shopOrderId: string; goodsOrderId: number; amount: number; currency: string; environment: string; email: string | null; name: string }): Promise<WooOrder> {
+    const [first, ...rest] = input.name.trim().split(/\s+/);
+    return this.call<WooOrder>('POST', '/orders', {
+      status: 'pending', set_paid: false, created_via: 'matlao', currency: input.currency,
+      billing: { first_name: first ?? '', last_name: rest.join(' '), email: input.email ?? '' },
+      fee_lines: [{ name: `Delivery for order ${input.goodsOrderId}`, total: input.amount.toFixed(2), tax_status: 'none' }],
+      meta_data: [
+        { key: '_matlao_shop_delivery', value: input.shopOrderId },
+        { key: '_matlao_goods_order', value: String(input.goodsOrderId) },
+        { key: '_matlao_environment', value: input.environment },
+      ],
+    });
+  }
+
   getOrder(id: number): Promise<WooOrder> { return this.call<WooOrder>('GET', `/orders/${id}`); }
 
   cancelOrder(id: number): Promise<WooOrder> { return this.call<WooOrder>('PUT', `/orders/${id}`, { status: 'cancelled' }); }
@@ -136,6 +171,13 @@ export class WooClient {
 }
 
 export class WooUnavailable extends Error {}
+
+export type WooProduct = {
+  id: number; name: string; status: string; type: string; short_description?: string; description?: string;
+  price: string; regular_price?: string; purchasable?: boolean; stock_status?: string; stock_quantity?: number | null; manage_stock?: boolean;
+  images?: { src: string; alt?: string }[]; categories?: { id: number; name: string; slug: string }[]; tags?: { name: string; slug: string }[];
+  shipping_class?: string;
+};
 
 export function metaValue(order: WooOrder, key: string): string | null {
   const found = order.meta_data?.find((entry) => entry.key === key);

@@ -140,6 +140,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         {session ? null : status !== "loading" && <Suspense fallback={<GuestLinks here={pathname} />}><GuestRouteLinks pathname={pathname} /></Suspense>}
         <Link href="/me/"><Icon name="user" size={19} />Profile</Link>
         <Link href="/library/"><Icon name="collection" size={19} />Media library</Link>
+        <Link href="/shop/"><Icon name="bag" size={19} />Shop</Link>
         {session && !session.account.managed && <Link href="/plans/"><Icon name="plus" size={19} />{session.account.plan === "Free" ? "Upgrade" : "Manage membership"}</Link>}
         <Link href="/community/"><Icon name="makers" size={19} />Community</Link>
         <Link href="/domains/"><Icon name="grid" size={19} />Fields of inspiration</Link>

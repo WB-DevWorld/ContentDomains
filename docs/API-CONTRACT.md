@@ -769,3 +769,17 @@ Payments run through headless WooCommerce; see [BILLING-WOOCOMMERCE.md](BILLING-
 | `PUT /api/admin/billing/settings` | Admin, recent password | Saves reminder days, grace and cleanup days, intervals and the checkout switch; audited `admin.billing_changed`. |
 | `POST /api/admin/billing/invoices/:id/check` | Admin, CSRF | Reads the WooCommerce order now. |
 | `POST /api/admin/billing/invoices/:id/resolve` `{note}` | Admin, recent password | Closes an invoice that needed a person, with what was done. |
+
+## Official shop (M-057)
+
+| Method and path | Who | Result |
+| --- | --- | --- |
+| `GET /api/shop` | Anyone | Market settings (countries, delivery, pickup, FLAIROC links, domains), products in stock (`id` is `woo-<n>` or, on simulated staging, `sample-<name>`), `source` (`woocommerce`, `sample`, `none`), `reason`, `payments.simulated`. |
+| `GET /api/shop/bag` | Signed in | Bag lines with current price and availability, total, and the last 30 orders. |
+| `PUT /api/shop/bag/:productId` `{quantity}` | Signed in, CSRF | Sets a quantity (0 removes); checks stock and that the shop is open. |
+| `POST /api/shop/checkout` `{method, market, country, area, accept, bagSnapshot}` | Signed in, CSRF | Rechecks the bag and makes the order: a WooCommerce goods order with `goodsPaymentUrl`, or on simulated staging an order already paid. |
+| `POST /api/shop/orders/:id/steps` `{action}` | Order owner, CSRF | `accept-quote` (makes the WooCommerce delivery order), `decline-quote`, `switch-pickup`; on simulated orders also `issue-quote`, `pay-delivery`, `confirm-refund`. |
+| `GET /api/admin/shop` · `PUT /api/admin/shop/settings` | Admin (settings: recent password) | Settings, catalogue source and orders; saves settings, audited `admin.shop_changed`. |
+| `POST /api/admin/shop/orders/:id/steps` `{action, amount?}` | Admin, CSRF | `issue-quote` with an amount, `dispatch`, `collected`, and `confirm-refund` for simulated orders. |
+
+WooCommerce order webhooks for shop orders arrive at `POST /api/billing/woocommerce/webhook` (M-052).

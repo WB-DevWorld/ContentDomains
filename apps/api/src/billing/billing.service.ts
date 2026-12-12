@@ -49,6 +49,10 @@ export class BillingService {
     this.now = options?.now ?? Date.now;
   }
 
+  private readonly orderHandlers: ((orderId: number) => Promise<string | null>)[] = [];
+  /** Lets other WooCommerce order owners (the shop) receive the same verified webhook. */
+  onOtherOrder(handler: (orderId: number) => Promise<string | null>) { this.orderHandlers.push(handler); }
+
   private woo(): WooClient | null {
     const config = wooConfig(this.env);
     return config ? new WooClient(config, this.fetcher) : null;
@@ -256,7 +260,13 @@ export class BillingService {
     if (orderId === null) return { received: true };
     const invoice = await this.db.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE woo_order_id=$1', [orderId]);
     if (!invoice.rows[0]) {
-      await this.db.query("UPDATE billing_events SET outcome='not_matlao' WHERE id=$1", [seen.rows[0].id]);
+      // Shop orders share this webhook (M-056).
+      let outcome = 'not_matlao';
+      for (const handler of this.orderHandlers) {
+        const handled = await handler(orderId);
+        if (handled) { outcome = handled; break; }
+      }
+      await this.db.query('UPDATE billing_events SET outcome=$2 WHERE id=$1', [seen.rows[0].id, outcome]);
       return { received: true };
     }
     const outcome = await this.reconcileInvoice(invoice.rows[0]);

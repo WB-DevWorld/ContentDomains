@@ -37,6 +37,10 @@ Staging uses `https://staging-headless.matlao.com`; production uses `https://hea
 - With the worker clock past the due date, reminders arrive, the 7-day grace holds, then the account moves to Free; paying late keeps the anniversary.
 - Production stays `MATLAO_BILLING_MODE` unset until these pass and the owner approves.
 
+## The official shop (M-057)
+
+The same connection serves the shop: published simple products appear on `/shop/`, each checkout makes a WooCommerce goods order with line items, and an accepted delivery quote makes a separate delivery order. The same `order.updated` webhook moves shop orders. Refund declined-delivery orders in WooCommerce; the refund arrives by webhook. Tag a product `no-pickup` to require delivery.
+
 ## Not built yet
 
 Automatic deletion at the cleanup day (needs the itemised retention review), enforcement of allowances other than monthly video publications, storage and processing top-ups, USD prices, tax lines (VAT/NHIL) and invoices as documents.
