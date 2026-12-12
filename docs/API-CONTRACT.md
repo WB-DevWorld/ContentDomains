@@ -451,6 +451,10 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   Ultra (M-024). PUT /admin/managed-accounts/:id/plan with {plan} changes it. Account managers may
   also edit and regenerate the article and keywords of any curated post, even
   after a manager has locked it.
+- GET /auth/callback that cannot finish redirects (303) to
+  /signin-problem/?reason=not_admitted|unavailable|expired instead of returning
+  JSON (M-041). Only those fixed codes are used; nothing from the provider is
+  reflected. Other errors still return the JSON error envelope.
 - GET /admin/users?q=&offset= (admin role) -> {items:[{id,kind,displayName,handle,
   plan,curated,createdAt,posts,people:[{id,displayName,email,role,staffRoles}]}],
   total,nextOffset,plans}. q matches account name, username, sign-in name or email;

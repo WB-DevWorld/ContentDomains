@@ -304,3 +304,11 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - The separate admin account is an AccessLobby identity the owner creates and signs in with once; the operator then grants it `admin` with `scripts/grant-review-role.mjs` and sets the Ultra plan, both audited.
 - **Agent choices, open to change:** staff roles stay read-only to the running app, so roles are shown but granted by the operator command. The owner was asked whether admins should grant roles on screen instead; until they answer, that safeguard does not change.
 
+## M-041 · 12 December 2026 · Compact admin pages in the v10 style; explained sign-in refusals
+
+**Owner instruction, 12 December 2026 (14:57 Accra):** "Remember to maintain the UI consistency and rules from version 10 (v10 prototype) even in the admin/operator pages... also make the UI for the admin more compact since it is a management system not a normal general frontend user of a app..."
+
+- Staff pages (`/admin/**`, `/moderation/`, `/review-queue/`, `/curated-accounts/`, `/settings/articles/`) keep the v10 mark, colours, type and components but use denser spacing, smaller headings and table rows, scoped by the shell's `data-admin` attribute so member pages are unchanged. Every staff page shows one Admin tab bar with the links the person's roles allow. New admin screens follow this.
+- A sign-in that AccessLobby returns but Matlao cannot finish now lands on `/signin-problem/` with plain steps (most often: verify your email) instead of raw JSON. Found when the owner's new admin identity was refused before its email was verified.
+- `scripts/restore-check.sh` now removes its throwaway container's volume (`docker rm -fv`); each check had left about 50 MB behind on staging.
+

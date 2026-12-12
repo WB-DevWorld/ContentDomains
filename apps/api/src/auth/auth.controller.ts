@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Post, Put, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service.js';
 
@@ -29,7 +29,16 @@ export class AuthController {
   @Get('callback')
   async callback(@Req() req: Request, @Query() query: Record<string, unknown>, @Res() res: Response) {
     this.privateResponse(res);
-    const completed = await this.auth.callback(req, query);
+    let completed: Awaited<ReturnType<AuthService['callback']>>;
+    try { completed = await this.auth.callback(req, query); }
+    catch (error) {
+      // A person who reaches this from AccessLobby gets an explained page, not raw JSON.
+      // Only a fixed reason code goes in the URL; nothing from the provider is reflected.
+      const reason = signInProblem(error);
+      if (!reason) throw error;
+      res.redirect(303, '/signin-problem/?reason=' + reason);
+      return;
+    }
     res.setHeader('Set-Cookie', completed.cookies);
     res.redirect(303, completed.location);
   }
@@ -67,4 +76,11 @@ export class AuthController {
     res.setHeader('Set-Cookie', ended.setCookie);
     return ended.result;
   }
+}
+
+export function signInProblem(error: unknown): 'not_admitted' | 'unavailable' | 'expired' | null {
+  if (error instanceof ForbiddenException) return 'not_admitted';
+  if (error instanceof ServiceUnavailableException) return 'unavailable';
+  if (error instanceof BadRequestException) return 'expired';
+  return null;
 }
