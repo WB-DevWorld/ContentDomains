@@ -2,10 +2,11 @@ import { Body, Controller, Get, Param, Patch, Post, Put, Query, Req } from '@nes
 import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { AdminService } from './admin.service.js';
+import { SeedService } from './seed.service.js';
 
 @Controller()
 export class AdminController {
-  constructor(private readonly admin: AdminService, private readonly auth: AuthService) {}
+  constructor(private readonly admin: AdminService, private readonly auth: AuthService, private readonly seed: SeedService) {}
 
   @Get('admin/review')
   async queue(@Req() request: Request) { return this.admin.reviewQueue(await this.auth.requireFreshAccount(request)); }
@@ -18,6 +19,9 @@ export class AdminController {
 
   @Post('admin/posts/:id/remove')
   async remove(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.removePost(await this.auth.assertMutation(request), id, body); }
+
+  @Post('admin/service-attachments/:id/review')
+  async reviewServiceAttachment(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.reviewServiceAttachment(await this.auth.assertMutation(request), id, body); }
 
   @Post('admin/reports/:id/resolve')
   async resolveReport(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.resolveReport(await this.auth.assertMutation(request), id, body); }
@@ -49,6 +53,21 @@ export class AdminController {
   @Post('admin/managed-accounts')
   async createManagedAccount(@Req() request: Request, @Body() body: unknown) { return this.admin.createManagedAccount(await this.auth.assertMutation(request), body); }
 
+  @Post('admin/managed-accounts/import')
+  async importManagedAccounts(@Req() request: Request, @Body() body: unknown) { return this.seed.importAccounts(await this.auth.assertMutation(request), body); }
+
+  @Post('admin/managed-accounts/:id/posts/import')
+  async importManagedPosts(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.seed.importPosts(await this.auth.assertMutation(request), id, body); }
+
+  @Post('admin/managed-accounts/:id/media/generate')
+  async generateManagedImage(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.seed.generateImage(await this.auth.assertMutation(request), id, body); }
+
+  @Get('admin/managed-accounts/:id/media/generated')
+  async generatedManagedImages(@Req() request: Request, @Param('id') id: string) { return this.seed.generatedImages(await this.auth.requireFreshAccount(request), id); }
+
+  @Put('admin/managed-accounts/:id/media/:assetId/source')
+  async recordManagedMediaSource(@Req() request: Request, @Param('id') id: string, @Param('assetId') assetId: string, @Body() body: unknown) { return this.seed.recordSource(await this.auth.assertMutation(request), id, assetId, body); }
+
   @Put('admin/managed-accounts/:id/plan')
   async setManagedAccountPlan(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.setManagedAccountPlan(await this.auth.assertMutation(request), id, body); }
 
@@ -69,6 +88,18 @@ export class AdminController {
 
   @Put('admin/settings/articles')
   async updateArticleSettings(@Req() request: Request, @Body() body: unknown) { return this.admin.updateArticleSettings(await this.auth.assertMutation(request), body); }
+
+  @Get('admin/settings/ai')
+  async aiSettings(@Req() request: Request) { return this.admin.aiSettings(await this.auth.requireFreshAccount(request)); }
+
+  @Put('admin/settings/ai')
+  async updateAiSettings(@Req() request: Request, @Body() body: unknown) { return this.admin.updateAiSettings(await this.auth.assertMutation(request), body); }
+
+  @Post('admin/settings/ai/prices/check')
+  async checkAiPrices(@Req() request: Request) { return this.admin.checkAiPrices(await this.auth.assertMutation(request)); }
+
+  @Post('admin/settings/ai/prices/apply')
+  async applyAiPrices(@Req() request: Request, @Body() body: unknown) { return this.admin.applyAiPrices(await this.auth.assertMutation(request), body); }
 
   @Get('notifications')
   async notifications(@Req() request: Request) { return this.admin.notifications(await this.auth.requireAccount(request)); }

@@ -6,6 +6,7 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { Loading, Problem } from "./Shell";
 import { CuratedBadge } from "./Curated";
+import { AiPhotos } from "./AiPhotos";
 
 // Account-manager portal (M-020): create curated accounts and switch into them.
 // No passwords exist for these accounts; every switch and change is logged.
@@ -57,7 +58,8 @@ function Portal() {
     {list.loading && !list.data ? <Loading text="Opening curated accounts…" /> : list.error ? <Problem message={list.error} retry={list.reload} /> : !list.data?.items.length ? <p className="ct-muted">No curated accounts yet.</p> :
       <ul className="ct-moderation-list">{list.data.items.map(item => <li key={item.id} className="ct-form-section ct-managed-item">
         <div><strong>{item.displayName}</strong><p className="ct-field-note">{item.published} published of {item.posts} posts · created by {item.managedBy} on {new Date(item.createdAt).toLocaleDateString()}</p>
-          <label className="ct-field-note">Plan <select value={item.plan} onChange={event => void changePlan(item.id, event.target.value)} disabled={Boolean(busy)}>{PLANS.map(plan => <option key={plan} value={plan}>{plan}</option>)}</select></label></div>
+          <label className="ct-field-note">Plan <select value={item.plan} onChange={event => void changePlan(item.id, event.target.value)} disabled={Boolean(busy)}>{PLANS.map(plan => <option key={plan} value={plan}>{plan}</option>)}</select></label>
+          <AiPhotos accountId={item.id} /></div>
         <button className="ct-button" type="button" onClick={() => void switchInto(item.id)} disabled={Boolean(busy)}>{busy === item.id ? "Switching…" : "Switch in"}</button>
       </li>)}</ul>}
   </div>;

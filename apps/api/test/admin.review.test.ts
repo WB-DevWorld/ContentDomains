@@ -8,6 +8,7 @@ import { AdminService } from '../dist/admin/admin.service.js';
 import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
 import { ContentReviewService } from '../dist/content/content.reviews.js';
+import { SeedService } from '../dist/admin/seed.service.js';
 
 const pg = new PGlite();
 function client(connection: any) {
@@ -37,7 +38,7 @@ const reviewBody = (extra: Record<string, unknown> = {}) => ({
 });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const account of [author, reader, moderator, administrator]) {
@@ -533,4 +534,133 @@ test('staff list live posts by article state and queue AI articles in bulk or on
   const again: any = await admin.generateArticles(moderator, { postIds: [missing, byStaff] });
   assert.equal(again.queued, 0);
   assert.ok((await admin.articleList(moderator, { show: 'writing' }) as any).items.some((item: any) => item.id === missing));
+});
+
+test('account managers import curated accounts and posts through the Studio validation, with natural dates (M-022)', async () => {
+  const seed = new SeedService(database as any, content);
+  const manager = actor('Free', 'Seed test manager');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [manager.accountId, manager.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [manager.identityId, 'https://review.example.test', manager.identityId, manager.accountId, manager.displayName]);
+  await assert.rejects(seed.importAccounts(manager, { accounts: [{ importKey: 'a', displayName: 'A' }] }), /account manager/);
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [manager.identityId]);
+  await assert.rejects(seed.importAccounts(manager, { accounts: [] }), /between 1 and 100/);
+  const first: any = await seed.importAccounts(manager, { accounts: [{ importKey: 'seed-1', displayName: 'Accra Braids Studio' }, { importKey: '', displayName: 'No key' }, { importKey: 'seed-2', displayName: 'Kumasi Curls', plan: 'Pro' }] });
+  assert.equal(first.created, 2);
+  assert.match(first.results[1].error, /import key/);
+  const again: any = await seed.importAccounts(manager, { accounts: [{ importKey: 'seed-1', displayName: 'Accra Braids Studio' }] });
+  assert.deepEqual([again.created, again.results[0].id, again.results[0].created], [0, first.results[0].id, false]);
+  const curated = first.results[0].id;
+  const stored: any = (await sql.query('SELECT plan,managed,managed_by FROM accounts WHERE id=$1', [curated])).rows[0];
+  assert.deepEqual([stored.plan, stored.managed, stored.managed_by], ['Ultra', true, manager.identityId]);
+
+  const image = async () => {
+    const id = randomUUID();
+    await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,derivative_key,content_type,byte_length,upload_expires_at)
+      VALUES($1,$2,'image','ready',$3,$4,$5,$6,'image/webp',500,now()+interval '1 hour')`, [id, curated, `seed-${id}`, `original/${id}`, `upload/${id}`, `review/${id}`]);
+    return id;
+  };
+  const now = new Date('2026-12-11T12:00:00Z');
+  const posts = [
+    { clientRequestId: 'seed-post-1', collection: 'Knotless braids', placeId, mediaIds: [await image()], caption: 'Waist-length knotless braids.', hashtags: ['knotless'], rightsConfirmed: true },
+    { clientRequestId: 'seed-post-2', collection: 'Knotless braids', placeId, mediaIds: [await image()], publishedAt: '2026-11-30T09:00:00Z', rightsConfirmed: true },
+    { clientRequestId: 'seed-post-3', collection: 'Knotless braids', placeId, mediaIds: [await image()] },
+    { clientRequestId: 'seed-post-4', collection: 'Knotless braids', placeId, mediaIds: [randomUUID()], rightsConfirmed: true },
+  ];
+  const imported: any = await seed.importPosts(manager, curated, { posts }, () => now);
+  assert.equal(imported.created, 2);
+  assert.match(imported.results[2].error, /permission/);
+  assert.ok(imported.results[3].error);
+  const natural = new Date(imported.results[0].publishedAt).getTime();
+  assert.ok(natural <= now.getTime() - 14 * 86400000 && natural >= new Date('2026-02-11T00:00:00Z').getTime(), 'a natural date between 10 months and 2 weeks ago');
+  assert.equal(imported.results[1].publishedAt, '2026-11-30T09:00:00Z');
+  const saved: any = (await sql.query('SELECT account_id,narration_asset_id,hashtags FROM posts WHERE id=$1', [imported.results[0].postId])).rows[0];
+  assert.deepEqual([saved.account_id, saved.narration_asset_id, saved.hashtags], [curated, null, ['knotless']]);
+  // Retrying the same batch creates nothing new.
+  const retried: any = await seed.importPosts(manager, curated, { posts: posts.slice(0, 1) }, () => now);
+  assert.deepEqual([retried.created, retried.results[0].postId, retried.results[0].existing], [0, imported.results[0].postId, true]);
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM posts WHERE account_id=$1', [curated])).rows[0].n, 2);
+  await assert.rejects(seed.importPosts(manager, author.accountId, { posts: posts.slice(0, 1) }), /Curated account not found/);
+});
+
+test('staff have the AI make photos for curated accounts and record where other photos came from (M-030)', async () => {
+  const seed = new SeedService(database as any, content);
+  const manager = actor('Free', 'Image test manager');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [manager.accountId, manager.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [manager.identityId, 'https://review.example.test', manager.identityId, manager.accountId, manager.displayName]);
+  const curated: any = (await (async () => { await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [manager.identityId]); return seed.importAccounts(manager, { accounts: [{ importKey: 'image-1', displayName: 'Tamale Twists' }] }); })()).results[0].id;
+  const prompt = 'A young man in Tamale with neat two-strand twists, natural window light, casual shirt, everyday street behind him.';
+  await assert.rejects(seed.generateImage(author, curated, { prompt }), /account manager/);
+  await assert.rejects(seed.generateImage(manager, curated, { prompt: 'too short' }), /20 to 4,000/);
+  await assert.rejects(seed.generateImage(manager, curated, { prompt, size: '9x9' }), /square, portrait or landscape/);
+  await assert.rejects(seed.generateImage(manager, author.accountId, { prompt }), /Curated account not found/);
+  const made: any = await seed.generateImage(manager, curated, { prompt, size: '1024x1024' });
+  const asset: any = (await sql.query('SELECT account_id,status,source,generation_prompt,generation_options FROM media_assets WHERE id=$1', [made.asset.id])).rows[0];
+  assert.deepEqual([asset.account_id, asset.status, asset.source, asset.generation_prompt, asset.generation_options.size], [curated, 'pending', 'ai_generated', prompt, '1024x1024']);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM jobs WHERE kind='generate-image' AND payload->>'assetId'=$1", [made.asset.id])).rows[0].n, 1);
+  const listed: any = await seed.generatedImages(manager, curated);
+  assert.deepEqual(listed.items.map((item: any) => [item.id, item.status]), [[made.asset.id, 'pending']]);
+  await assert.rejects(seed.recordSource(manager, curated, made.asset.id, { source: 'owned' }), /made with AI in Matlao/);
+
+  const upload = randomUUID();
+  await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at)
+    VALUES($1,$2,'image','ready','photo.jpg',$3,$4,'image/jpeg',500,now()+interval '1 hour')`, [upload, curated, `original/${upload}`, `upload/${upload}`]);
+  await assert.rejects(seed.recordSource(manager, curated, upload, { source: 'licensed', credit: 'A photographer' }), /licence/);
+  await assert.rejects(seed.recordSource(manager, curated, upload, { source: 'creator' }), /credit/);
+  await assert.rejects(seed.recordSource(manager, curated, upload, { source: 'stolen' }), /Choose where/);
+  assert.deepEqual((await seed.recordSource(manager, curated, upload, { source: 'licensed', credit: 'A photographer', licence: 'Standard stock licence, ref 123' }) as any).asset.source, 'licensed');
+  assert.deepEqual((await seed.recordSource(manager, curated, upload, { source: 'ai_external' }) as any).asset, { id: upload, source: 'ai_external', credit: null, licence: null });
+});
+
+test('admins turn AI features off, set a monthly budget and apply checked prices (M-032)', async () => {
+  await assert.rejects(admin.aiSettings(moderator), /admin role is required/);
+  const first: any = await admin.aiSettings(administrator);
+  assert.equal(first.version, 0);
+  assert.deepEqual(first.features.map((item: any) => [item.feature, item.on]), [['articles', true], ['rewrites', true], ['images', true]]);
+  assert.equal(first.spend.budgetUsd, null);
+  await assert.rejects(admin.updateAiSettings(moderator, { version: 0, controls: {} }), /admin role is required/);
+  await assert.rejects(admin.updateAiSettings(administrator, { version: 0, controls: { features: { images: 'off' } } }), /on or off/);
+  const off: any = await admin.updateAiSettings(administrator, { version: 0, controls: { features: { rewrites: false, images: false } } });
+  assert.equal(off.version, 1);
+  await assert.rejects(admin.updateAiSettings(administrator, { version: 0, controls: {} }), /another tab/);
+
+  // Rewrites off: staff cannot queue AI articles.
+  const { post } = await submittedPost();
+  await sql.query("UPDATE posts SET status='published',article=NULL,article_status='needs_staff' WHERE id=$1", [post.id]);
+  await assert.rejects(admin.generateArticles(moderator, { postIds: [post.id] }), /turned off in admin AI settings/);
+  // Images off: account managers cannot ask for AI photos.
+  const seed = new SeedService(database as any, content);
+  const manager = actor('Free', 'AI controls manager');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [manager.accountId, manager.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [manager.identityId, 'https://review.example.test', manager.identityId, manager.accountId, manager.displayName]);
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [manager.identityId]);
+  const curated: any = (await seed.importAccounts(manager, { accounts: [{ importKey: 'ai-controls-1', displayName: 'Kumasi Braids' }] })).results[0].id;
+  const prompt = 'A woman in Kumasi with neat knotless braids, soft daylight, an ordinary street behind her.';
+  await assert.rejects(seed.generateImage(manager, curated, { prompt }), /turned off in admin AI settings/);
+
+  // A budget already spent stops new work even with every feature on.
+  await sql.query("INSERT INTO article_runs(post_id,outcome,transcribe_provider,transcribe_model,writer_provider,writer_model,audio_seconds,input_tokens,output_tokens,estimated_cost_usd) VALUES($1,'published','openai','gpt-transcribe','openai','gpt-6.2-sol',60,1000,2000,3)", [post.id]);
+  const budget: any = await admin.updateAiSettings(administrator, { version: 1, controls: { monthlyBudgetUsd: 2 } });
+  assert.deepEqual([budget.spend.totalUsd >= 3, budget.spend.budgetReached, budget.spend.remainingUsd], [true, true, 0]);
+  await assert.rejects(seed.generateImage(manager, curated, { prompt }), /budget has been reached/);
+  const raised: any = await admin.updateAiSettings(administrator, { version: 2, controls: { monthlyBudgetUsd: 1000 } });
+  assert.equal(raised.spend.budgetReached, false);
+  assert.ok((await seed.generateImage(manager, curated, { prompt }) as any).asset.id);
+
+  // Prices from the server's own check are applied; nothing is taken from the browser.
+  await assert.rejects(admin.applyAiPrices(administrator, {}), /Check prices first/);
+  const check = { checkedAt: new Date().toISOString(), sources: [], items: [
+    { key: 'writer:gpt-6.2-sol', kind: 'writer', provider: 'openai', model: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', current: { inputPerMillion: 2, outputPerMillion: 10 }, published: { inputPerMillion: 2.5, outputPerMillion: 11 }, changed: true },
+    { key: 'image:gpt-image-2.5-flare', kind: 'image', provider: 'openai', model: 'gpt-image-2.5-flare', label: 'gpt-image-2.5-flare', current: { textInputPerMillion: 5, imageOutputPerMillion: 30 }, published: { textInputPerMillion: 5, imageOutputPerMillion: 33 }, changed: true },
+  ] };
+  await sql.query("INSERT INTO platform_settings(key,value) VALUES('ai_price_check',$1::jsonb)", [JSON.stringify(check)]);
+  const shown: any = await admin.aiSettings(administrator);
+  assert.deepEqual(shown.priceCheck.items.map((item: any) => item.changed), [true, true]);
+  await assert.rejects(admin.applyAiPrices(moderator, {}), /admin role is required/);
+  const applied: any = await admin.applyAiPrices(administrator, { keys: ['writer:gpt-6.2-sol', 'image:gpt-image-2.5-flare'] });
+  assert.deepEqual(applied.applied, ['writer:gpt-6.2-sol', 'image:gpt-image-2.5-flare']);
+  assert.equal(applied.controls.imagePrices['gpt-image-2.5-flare'].imageOutputPerMillion, 33);
+  assert.deepEqual(applied.priceCheck.items.map((item: any) => item.changed), [false, false]);
+  assert.equal((await admin.articleSettings(administrator) as any).settings.prices['gpt-6.2-sol'].inputPerMillion, 2.5);
+  const actions = (await sql.query("SELECT action FROM audit_events WHERE action LIKE 'ai_settings.%' ORDER BY created_at")).rows.map((row: any) => row.action);
+  assert.deepEqual(actions, ['ai_settings.update', 'ai_settings.update', 'ai_settings.update', 'ai_settings.prices_applied']);
 });

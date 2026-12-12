@@ -4,9 +4,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import { api, errorText } from "./api";
 import { narrationPlaybackProps } from "./audio-guard";
-import type { MediaItem, Page } from "./contracts";
+import type { MediaItem } from "./contracts";
 import { safeMediaUrl } from "./mode";
-import { useResource } from "./resource";
+import { MorePosts, usePages } from "./post-pages";
 import { AccountRequired, useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
 import { fileKind, matchesUploadFile, resumeUpload, uploadFile, type UploadReservation } from "./upload";
@@ -15,8 +15,8 @@ import { sessionWorkEpoch } from "./session-recovery";
 export default function ConnectedLibrary() { return <AccountRequired preserveOnExpiry><LibraryContent /></AccountRequired>; }
 function LibraryContent() {
   const { session, status } = useSession();
-  const library = useResource<Page<MediaItem>>("/api/media", session!.account.id);
-  const pending = library.data?.items.some(item => ["pending", "uploaded", "processing"].includes(item.status));
+  const library = usePages<MediaItem>("/api/media", session!.account.id);
+  const pending = library.items.some(item => ["pending", "uploaded", "processing"].includes(item.status));
   useEffect(() => {
     if (!pending || status !== "authenticated") return;
     const timer = setInterval(() => { if (!document.hidden) library.reload(); }, 10000);
@@ -25,7 +25,8 @@ function LibraryContent() {
   return <div className="ct-page"><header className="ct-heading"><div><span className="ct-eyebrow">Your creative collection</span><h1>A home for your media.</h1><p>Keep photos, videos and narration together, ready for your next post.</p></div><Link className="ct-button ct-button-soft" href="/studio/">Create a post</Link></header>
     <UploadPanel onUploaded={library.reload} onPending={library.reload} />
     <div className="ct-section-heading"><h2>Your files</h2><button className="ct-text-button" disabled={library.loading} onClick={library.reload}>Refresh</button></div>
-    {library.loading && !library.data ? <Loading text="Opening your library…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : !library.data?.items.length ? <Empty title="Keep the details you love."><p>Add your first photo, clip or spoken explanation above.</p></Empty> : <div className="ct-library-grid">{library.data.items.map(item => <MediaTile key={item.id} item={item} onRecovered={library.reload} onDeleted={library.reload} />)}</div>}
+    {library.loading && !library.data ? <Loading text="Opening your library…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : !library.items.length ? <Empty title="Keep the details you love."><p>Add your first photo, clip or spoken explanation above.</p></Empty> : <><div className="ct-library-grid">{library.items.map(item => <MediaTile key={item.id} item={item} onRecovered={library.reload} onDeleted={library.reload} />)}</div>
+      <MorePosts nextCursor={library.nextCursor} more={library.more} busy={library.loading || library.moreBusy} error={library.moreError} count={library.items.length} label="Show older files" noun={["file", "files"]} /></>}
   </div>;
 }
 
