@@ -930,6 +930,16 @@ Operator: Claude, on the owner's PC through the owner's SSH key and the owner's 
 - **Owner deletion checks:** the leftover test photo and test collection were deleted with the new buttons; confirmations were clear; guests get 404 for both; `media.deleted_by_owner` (15:49:19) and `collection.deleted_by_owner` (15:49:51) recorded. Live content is back to 2 accounts, 1 published post, 4 ready media files and 1 collection; marked-deleted rows remain by design.
 - **Finding:** Admin > Users counted deleted posts (fixed on `fix/admin-live-post-count`, now "Live posts").
 
+## 7g. 12 December 2026 password checks, renewal retest and a renewal timing bug
+
+Operator: Claude, on the owner's PC through the owner's SSH key and the owner's connected browser. Times UTC.
+
+- **Releases:** `417a089` (PR 46, migration 0029) by the timer at 16:27:49, deployed 16:29:16; `883fe1c` (PR 47, migration 0030) deployed 16:39:52. Each: backup checksum and restore check passed, health and smoke passed, counts unchanged, rollback file written. Admin > Keys opens and says saving is not set up yet (`MATLAO_SETTINGS_ENCRYPTION_KEY` not added).
+- **Password checks (M-045) passed:** Admin User's remembered AccessLobby sign-in (password from 14:47:25) was refused for staff and sent to a password check; after the owner typed it, `provider_auth_time` was 16:44:50 and the session limit 17:44:50; renewals changed neither. At 17:01 Delete photo was refused with "Enter your password to continue" and nothing changed; after the password at 17:01:44 the second try deleted it (`media.deleted_by_owner` 17:03:12).
+- **Renewal with AccessLobby reuse rejection on:** renewals at 16:48:26 (12 concurrent requests, all 200, one renewal), 16:52:17 and 16:55:48 worked; the session survived an API restart (16:52:26–16:52:42). The renewal at 16:59:48 ended the session although AccessLobby accepted it: Matlao rounded the request time down and capped the new sign-in at that second plus `expires_in`, so tokens issued in the next second produced a receipt one second "too long", which was refused. Estimated 2–7% of renewals. Fixed on `fix/renewal-second-rounding` (cap from the time the answer arrives, rounded up; regression test; a reason line in the API log).
+- **Renewal turned off again at 17:04:20** (one line, dated copy of the env file kept; API recreated on the same image, healthy, smoke passed) until the fix is released and retested. People on staging sign in again about every five minutes until then. `SESSION_LIFETIME_SECONDS` stays 3600.
+- Sign-out at 17:03:56 ended the session, cleared the stored renewal token and private requests returned 401.
+
 ## 8. Accessible records and protected secrets
 
 Cursor reported these workstation files outside Git:

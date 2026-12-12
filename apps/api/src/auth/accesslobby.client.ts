@@ -181,7 +181,11 @@ export class AccessLobbyClient {
     // This bounded profile requires the provider's replacement, never reuse of
     // the old value. Distinct bytes do not prove provider replay enforcement.
     if (!credential.refreshToken || credential.refreshToken === refreshToken) throw new ProviderRejected('Session renewal rejected');
-    const expiresAt = Math.min(login.expiresAt, requestedAt + result.data.expires_in);
+    // The provider issued these tokens no later than now. Rounding the request time down
+    // instead cut a token issued in the next second one second short, and its receipt
+    // was then refused as outliving the sign-in (staging, 12 December 2026).
+    const answeredAt = Math.ceil(Date.now() / 1000);
+    const expiresAt = Math.min(login.expiresAt, answeredAt + result.data.expires_in);
     if (expiresAt <= Math.floor(Date.now() / 1000)) throw new ProviderRejected('Session renewal expired');
     return { ...login, ...credential, expiresAt };
   }

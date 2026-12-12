@@ -348,7 +348,10 @@ export class AuthService {
         if (updated.rowCount !== 1) throw new ProviderRejected('Session changed during renewal');
         return true;
       });
-    } catch {
+    } catch (error) {
+      // A reason for the operator, never a token or provider text: provider errors carry fixed messages.
+      process.stderr.write('Session renewal ended a session: ' + (error instanceof ProviderRejected || error instanceof ProviderUnavailable
+        ? error.message : error instanceof Error ? error.name : 'unknown') + '\n');
       // Once claimed, even an ambiguous transport failure requires a new code
       // flow. No retry of the consumed credential, cookie write or draft replay.
       await this.db.query('UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,now()),' +
