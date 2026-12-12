@@ -348,6 +348,47 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .ct-sign-out { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: 18px; }
 .ct-sign-out p { flex-basis: 100%; margin: 0; }
 
+/* Membership and Admin > Plans (M-052): v10 plans page look, compact admin grid. */
+.mb-page { max-width: 760px; }
+.mb-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin: 0 0 16px; }
+.mb-card h2 { font-size: 1.05rem; margin: 0 0 8px; }
+.mb-card h3 { font-size: 1rem; margin: 16px 0 4px; }
+.mb-card p { margin: 6px 0; line-height: 1.55; }
+.mb-card summary { cursor: pointer; font-weight: 650; color: var(--plum); }
+.mb-test { padding: 8px 12px; border-radius: 8px; background: var(--soft-plum); color: var(--plum); font-size: .85rem; font-weight: 620; }
+.mb-waiting { border-color: var(--plum); }
+.mb-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.mb-intervals { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 99px; margin: 4px 0 14px; }
+.mb-intervals button { border: 0; background: none; padding: 6px 14px; border-radius: 99px; font: inherit; font-size: .85rem; color: var(--muted); cursor: pointer; }
+.mb-intervals button[aria-pressed="true"] { background: var(--plum); color: #fff; }
+.mb-plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.mb-plan { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; color: var(--ink); cursor: pointer; }
+.mb-plan[aria-checked="true"] { border-color: var(--plum); box-shadow: inset 0 0 0 1px var(--plum); }
+.mb-plan span { font-size: .9rem; } .mb-plan small { color: var(--muted); }
+.mb-rows { display: grid; gap: 2px; margin: 10px 0 0; }
+.mb-rows div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: .87rem; }
+.mb-rows dd { margin: 0; font-weight: 650; }
+.mb-fine { display: block; color: var(--muted); font-size: .8rem; margin-top: 8px; }
+.mb-notice { color: var(--plum); font-weight: 620; }
+.mb-history { list-style: none; margin: 0; padding: 0; }
+.mb-history li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: .85rem; }
+.ap-section { margin: 0 0 22px; }
+.ap-section h2 { font-size: .95rem; margin: 0 0 8px; }
+.ap-facts { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 8px; font-size: .82rem; }
+.ap-facts dt { color: var(--muted); font-size: .75rem; } .ap-facts dd { margin: 0; font-weight: 620; }
+.ap-switch { display: flex; gap: 8px; align-items: center; font-size: .85rem; font-weight: 620; }
+.ap-hint { display: block; color: var(--muted); font-size: .75rem; margin-top: 4px; }
+.ap-grid input[type="number"] { width: 84px; }
+.ap-grid input.ap-wide { width: 100%; min-width: 260px; }
+.ap-grid th[scope="row"] { text-transform: none; letter-spacing: 0; font-size: .78rem; color: var(--ink); background: none; }
+.ap-save { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.ap-save small { color: var(--muted); font-size: .75rem; }
+.ap-rules { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; }
+.ap-rules .ct-field { margin: 0; min-width: 160px; }
+.ap-intervals { border: 0; padding: 0; margin: 0; display: flex; gap: 12px; font-size: .82rem; }
+.ap-intervals legend { font-size: .78rem; color: var(--muted); margin-bottom: 4px; }
+.ap-check { margin-left: 6px; padding: 3px 8px; font-size: .72rem; }
+@media (prefers-reduced-motion: reduce) { .mb-intervals button, .mb-plan { transition: none; } }
 /* v10 spreads the people row with space-between because its sample feed always has five
    people. With fewer real people the row breaks apart, so keep the v10 gap and start
    aligned until the row is as full as v10's (Post + five people + People = 7 items). */

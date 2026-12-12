@@ -28,9 +28,9 @@ const config: NextConfig = {
   async rewrites() {
     return {
       beforeFiles: [
-        // Every v10 page goes on staging (M-055). Plans arrives with the billing work (M-052) and
-        // Promote with its campaign API; until then they open the unavailable page, not a 404.
-        ...["plans", "promote"].map(path => ({ source: `/${path}/:path*`, destination: "/unavailable/" })),
+        // Every v10 page goes on staging (M-055). Plans is live (M-052); Promote arrives with its
+        // campaign API and until then opens the unavailable page, not a 404.
+        ...["promote"].map(path => ({ source: `/${path}/:path*`, destination: "/unavailable/" })),
         // v10's responsive preview harness is a static page.
         { source: "/views/", destination: "/views/index.html" },
         { source: "/api/:path*", destination: apiOrigin.origin + "/api/:path*" },

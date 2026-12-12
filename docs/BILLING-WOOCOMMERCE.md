@@ -1,0 +1,42 @@
+# Plans and billing through headless WooCommerce
+
+**12 December 2026 · M-052.** How plan payments work and how to connect a WooCommerce installation. Owner decision and reasons are in the [decision log](handoff/DECISIONS_LOG.md).
+
+## How it works
+
+| Step | Who | What happens |
+| --- | --- | --- |
+| Choose | Member, `/plans/` | Matlao quotes from the admin's prices (`GET /api/plans`, `POST /api/billing/quote`). Downgrades and interval changes are scheduled; nothing is charged. |
+| Invoice | Matlao API | `POST /api/billing/choose` makes one invoice and one pending WooCommerce order (fee line, `_matlao_invoice`, `_matlao_account`, `_matlao_environment` meta) and returns WooCommerce's order-pay page. |
+| Pay | Member, WooCommerce | Any gateway WooCommerce offers: card or MoMo through a provider plugin, or manual MoMo. |
+| Manual MoMo | Staff, WooCommerce admin | The order waits **On hold**. Staff check the transfer and set the order to **Processing** or **Completed**. |
+| Confirm | WooCommerce → Matlao | The `order.updated` webhook arrives at `/api/billing/woocommerce/webhook`. Matlao checks the signature, then reads the order back and checks invoice, currency and amount before starting the plan. The worker also checks waiting orders every five minutes. |
+| Renew | Matlao worker | Reminders (default 7, 3, 1 days before, on the day, 2, 3, 5, 7 after) go to Notifications. After the grace days the account moves to Free; cleanup is recorded at the cleanup day but nothing is deleted yet. |
+
+Matlao is the only scheduler. Do not install WooCommerce Subscriptions for plans: two schedulers would bill the same period twice.
+
+## Simulated payments on staging
+
+With `MATLAO_BILLING_MODE=simulate` the Membership page works like the v10 prototype: choosing a plan makes an invoice and a labelled **Simulate payment** button completes it on the server (audited as `simulated`, notification says no money moved). Nothing is sent to WooCommerce. The API refuses this mode when `APP_ORIGIN` is matlao.com or www.matlao.com, so production can never simulate. Switch staging to `test` once WooCommerce is connected. `ops/compose.yml` passes `MATLAO_BILLING_MODE` and the `WOOCOMMERCE_*` values to both the API and the worker with empty defaults, so nothing changes until a value is set in the server env file.
+
+## Connect a WooCommerce installation
+
+Staging uses `https://staging-headless.matlao.com`; production uses `https://headless.matlao.com`. Never point one environment at the other's shop.
+
+1. **REST key.** WooCommerce → Settings → Advanced → REST API → Add key, for a dedicated shop-manager user, permission **Read/Write**. Put the values in the API and worker environment as `WOOCOMMERCE_CONSUMER_KEY` and `WOOCOMMERCE_CONSUMER_SECRET`, and the shop origin as `WOOCOMMERCE_URL`.
+2. **Webhook.** WooCommerce → Settings → Advanced → Webhooks → Add: topic **Order updated**, delivery URL `https://<matlao host>/api/billing/woocommerce/webhook`, a long random secret. Put the same secret in `WOOCOMMERCE_WEBHOOK_SECRET`. The webhook's first delivery is an unsigned ping, which Matlao accepts.
+3. **Access gates.** If the shop is behind Cloudflare Access, create a service token for Matlao and set `WOOCOMMERCE_ACCESS_CLIENT_ID` and `WOOCOMMERCE_ACCESS_CLIENT_SECRET`. If Matlao staging is behind Cloudflare Access, add a bypass for the exact path `/api/billing/woocommerce/webhook` only; members must also be able to open the shop's `/checkout/order-pay/` pages.
+4. **Gateways.** Configure payment plugins in WooCommerce, in test mode on staging. For manual MoMo, enable an offline method (for example *Direct bank transfer* or *Cheque*) renamed "Mobile Money (manual)" with the MoMo number and reference instructions; its orders go On hold until staff confirm them. Set the shop currency to GHS.
+5. **Switch on.** Set `MATLAO_BILLING_MODE=test` on staging (`live` only with the owner's approval), restart the API and worker, then turn on **Let members buy plans** in Admin > Plans.
+
+## Acceptance on staging before real charging
+
+- A test card payment and a manual MoMo order (On hold, then Processing) each start the plan once; a second delivery of the same webhook changes nothing.
+- A wrong total, a cancelled-then-paid order and a refund appear under "Payments that need a person".
+- A webhook with a wrong secret is refused (403).
+- With the worker clock past the due date, reminders arrive, the 7-day grace holds, then the account moves to Free; paying late keeps the anniversary.
+- Production stays `MATLAO_BILLING_MODE` unset until these pass and the owner approves.
+
+## Not built yet
+
+Automatic deletion at the cleanup day (needs the itemised retention review), enforcement of allowances other than monthly video publications, storage and processing top-ups, USD prices, tax lines (VAT/NHIL) and invoices as documents.
