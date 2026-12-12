@@ -71,6 +71,17 @@ const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS ac
   'JOIN account_memberships m ON m.identity_id=s.identity_id AND m.account_id=s.active_account_id ' +
   'WHERE s.token_hash=$1 AND (NOT a.managed OR EXISTS(SELECT 1 FROM staff_roles r WHERE r.identity_id=s.identity_id AND r.role=\'account_manager\'))';
 
+/** Renewal starts this long before a token runs out. Five minutes, not 90 seconds, so a
+ * background tab, whose timers browsers slow to about once a minute, still gets several
+ * chances before expiry (staging, 12 December: a hidden tab missed a 90-second window). */
+export const RENEWAL_WINDOW_MS = 5 * 60 * 1000;
+/** At most half of the current token's life, so short tokens are not renewed on every request.
+ * renewal_attempted_at is set when each generation starts (sign-in or the renewal claim). */
+function renewalWindow(session: SessionRow): number {
+  if (session.renewal_attempted_at === null) return 90000;
+  return Math.max(90000, Math.min(RENEWAL_WINDOW_MS, (effectiveExpiry(session) - time(session.renewal_attempted_at)) / 2));
+}
+
 @Injectable()
 export class AuthService {
   private runtime?: { config: AuthConfig; client: AccessLobbyClient };
@@ -283,7 +294,7 @@ export class AuthService {
     return config.sessionRenewalEnabled && !!session.refresh_token_ciphertext && !!session.oidc_nonce &&
       session.absolute_expires_at !== null && time(session.absolute_expires_at) > effectiveExpiry(session) &&
       session.refresh_expires_at !== null && time(session.refresh_expires_at) > now &&
-      effectiveExpiry(session) - now <= 90000 &&
+      effectiveExpiry(session) - now <= renewalWindow(session) &&
       (session.renewal_attempted_at === null || now - time(session.renewal_attempted_at) >= 30000);
   }
 

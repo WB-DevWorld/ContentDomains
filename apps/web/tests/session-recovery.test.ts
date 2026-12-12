@@ -287,3 +287,14 @@ test("older session responses remain compatible and malformed deadlines cannot s
   assert.equal(sessionExpiry(session({ expiresAt: "bad" })), 0);
   assert.equal(sessionExpiry(session({ expiresAt: "" })), 0);
 });
+
+test("a hidden tab checks in only inside the server's renewal window", async () => {
+  const { renewalSoon, RENEWAL_WINDOW_MS } = await import("../src/features/connected/session-recovery.ts");
+  const now = Date.parse("2026-12-12T20:30:00.000Z");
+  const at = (ms: number) => ({ expiresAt: new Date(now + ms).toISOString() }) as unknown as Session;
+  assert.equal(RENEWAL_WINDOW_MS, 5 * 60 * 1000);
+  assert.equal(renewalSoon(at(4 * 60 * 1000), now), true);
+  assert.equal(renewalSoon(at(6 * 60 * 1000), now), false);
+  assert.equal(renewalSoon(at(-1000), now), false, "an expired session waits for the person");
+  assert.equal(renewalSoon(null, now), false);
+});

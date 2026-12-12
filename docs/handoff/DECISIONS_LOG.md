@@ -376,3 +376,11 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - The account menu and the account page offer "Sign out of Matlao" and "Sign out of all apps". The second uses the existing `all_connected_apps` scope and opens AccessLobby's sign-out page; if AccessLobby cannot be reached, Matlao says so instead of claiming every app signed out.
 - Every sign-out sets an HttpOnly marker cookie for 30 days and 1 hour (AccessLobby's longest sign-in plus its revocation margin). While it is present, the next Matlao sign-in sends `prompt=login`, so AccessLobby asks for the password and the person can choose another account. It is an ordinary sign-in, not a password check (no `max_age=0`, no `auth_time` limit). A completed sign-in clears the marker. Create an account is unchanged.
 - **Agent choices, open to change:** the wording of the two buttons and the shared-computer hint; the marker lasting 30 days and 1 hour; the marker living in the browser rather than the database, so a different browser is not affected.
+
+## M-049 · 12 December 2026 · Renewal starts earlier and background tabs check in; an expired session is not renewed
+
+**Staging finding, 12 December 2026 (20:35 UTC):** an Admin User session in a background Matlao tab ran out within its one-hour limit. The page checked in only while visible, and the server renewed only in the last 90 seconds of a 15-minute token, so no request arrived inside that window. No renewal failed; none was attempted.
+
+- Renewal now starts up to five minutes before a token runs out, capped at half the token's life so short tokens are not renewed on every request. A hidden tab checks in while its session is inside that window, so switching tabs or minimising the browser no longer ends the sign-in.
+- Unchanged on purpose: a session whose token has already run out is not renewed. Renewal still needs the old AccessLobby receipt to be valid, so a closed browser or a sleeping computer that misses the window still ends the session, and the person uses "Continue session", which needs no password while AccessLobby remembers them. Renewing after expiry would rest on the refresh token alone; that changes the security model agreed with AccessLobby and needs the owner's and AccessLobby's decision.
+- **Agent choices, open to change:** the five-minute window and the half-life cap.

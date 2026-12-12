@@ -245,6 +245,21 @@ test('online renewal uses signed tokens, one-use database claims and fresh recei
       assert.equal(new Date(updated.expires_at).getTime(), new Date(updated.receipt_expires_at).getTime());
     } finally { mode = 'normal'; }
   });
+  await t.test('renewal starts early enough for a background tab, but not on every request', async () => {
+    // Test tokens last five minutes, so the window is half of that: 150 seconds.
+    const f = await login();
+    const old = await row(f.req);
+    const before = refreshPosts;
+    now = new Date(old.expires_at).getTime() - 160 * 1000;
+    await f.service.me(f.req);
+    assert.equal(refreshPosts, before, 'not due with more than half the token left');
+    now = new Date(old.expires_at).getTime() - 140 * 1000;
+    await f.service.me(f.req);
+    const updated = await row(f.req);
+    assert.equal(refreshPosts - before, 1, 'due well before the old 90-second window');
+    assert.equal(updated.credential_generation, old.credential_generation + 1);
+    assert.ok(new Date(updated.expires_at).getTime() > new Date(old.expires_at).getTime());
+  });
   await t.test('disabled, missing, offline and unbounded refresh credentials keep short legacy sessions', async () => {
     for (const options of [{ enabled: false }, { tokenMode: 'missing_refresh' }, { tokenMode: 'offline_refresh' }, { tokenMode: 'unbounded_refresh' }]) {
       const f = await login(options);
