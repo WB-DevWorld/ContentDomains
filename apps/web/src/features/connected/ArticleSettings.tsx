@@ -20,10 +20,15 @@ type SettingsView = {
   typicalArticle: { audioMinutes: number; inputTokens: number; outputTokens: number };
   options: ProviderOption[];
   worker: { autoArticles: boolean; transcription: boolean; writers: Record<Provider, boolean>; reportedAt: string } | null;
+  health?: { jobs: { kind: string; status: string; count: number; oldest: string | null }[]; articlesWriting: number; articlesNeedingStaff: number;
+    providerLimit?: { provider: string; reason: "rate_limit" | "credit" | "overloaded"; since: string | null; lastSeen: string | null } | null;
+    suggestions?: { level: "action" | "info"; text: string; link?: string }[] };
   lastThirtyDays: { provider: string; model: string; runs: number; published: number; estimatedCostUsd: number }[];
 };
 
 const money = (value: number) => "$" + (value < 0.01 ? value.toFixed(4) : value.toFixed(value < 1 ? 3 : 2));
+
+const JOB_LABELS: Record<string, string> = { "publish-post": "Publish a post", "write-article": "Write an article", "regenerate-article": "Rewrite an article" };
 
 export default function ArticleSettings() {
   return <AccountRequired><ArticleSettingsContent /></AccountRequired>;
@@ -67,11 +72,20 @@ function ArticleSettingsContent() {
 
     <section className="ct-info" role="status">
       {!worker ? <p>The worker has not reported yet. Automatic articles stay off until it does.</p> : <>
-        <strong>{worker.autoArticles ? "Automatic articles are on." : "Automatic articles are off. Every post goes to staff review."}</strong>
+        <strong>{worker.autoArticles ? "Automatic articles are on." : "Automatic articles are off. Posts still go live; Matlao staff write their articles."}</strong>
         <p>Server keys: OpenAI {worker.writers.openai ? "set" : "missing"} · Anthropic {worker.writers.anthropic ? "set" : "missing"}. Reported {new Date(worker.reportedAt).toLocaleString()}.</p>
+        {Date.now() - new Date(worker.reportedAt).getTime() > 5 * 60_000 && <p className="ct-error-text">The worker has not checked in for over five minutes. Posts may not be processed until the operator restarts it.</p>}
         <p className="ct-field-note">The operator turns this on and sets the keys on the server (MATLAO_AUTO_ARTICLES, OPENAI_API_KEY, ANTHROPIC_API_KEY). Keys are never shown or stored here.</p>
       </>}
     </section>
+
+    {view.health && <section className="ct-form-section"><h2>Health</h2>
+      {!!view.health.suggestions?.length && <><h3>What to do</h3><ul className="ct-health-suggestions">{view.health.suggestions.map(item => <li key={item.text} className={item.level === "action" ? "is-action" : undefined}>{item.text}{item.link && <> <Link className="ct-text-link" href={item.link}>Open</Link></>}</li>)}</ul></>}
+      {view.health.providerLimit && <p className="ct-field-note">Paused since {view.health.providerLimit.since ? new Date(view.health.providerLimit.since).toLocaleString() : "recently"}; last limit seen {view.health.providerLimit.lastSeen ? new Date(view.health.providerLimit.lastSeen).toLocaleString() : "recently"}. Articles resume by themselves.</p>}
+      <p>{view.health.articlesWriting} article{view.health.articlesWriting === 1 ? "" : "s"} being written · <Link className="ct-text-link" href="/admin/articles/">{view.health.articlesNeedingStaff} live post{view.health.articlesNeedingStaff === 1 ? "" : "s"} with no article yet</Link></p>
+      {!view.health.jobs.length ? <p className="ct-field-note">No article jobs in the last 24 hours.</p> : <table className="ct-table"><thead><tr><th>Job</th><th>Status</th><th>Count</th><th>Oldest</th></tr></thead><tbody>{view.health.jobs.map(row => <tr key={row.kind + row.status}><td>{JOB_LABELS[row.kind] ?? row.kind}</td><td>{row.status}</td><td>{row.count}</td><td>{row.oldest ? new Date(row.oldest).toLocaleString() : ""}</td></tr>)}</tbody></table>}
+      <p className="ct-field-note">Counts cover waiting, running and blocked jobs, and anything that changed in the last 24 hours. Blocked jobs usually mean a missing server key.</p>
+    </section>}
 
     <form className="ct-form" onSubmit={event => { event.preventDefault(); void save(); }}>
       <fieldset className="ct-form-section"><legend><h2>Article writer</h2></legend>

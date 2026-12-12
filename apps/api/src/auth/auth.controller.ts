@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service.js';
 
@@ -42,6 +42,22 @@ export class AuthController {
   async switchAccount(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     this.privateResponse(res);
     return this.auth.switchAccount(req, body);
+  }
+
+  @Get('organizations')
+  async organizations(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    this.privateResponse(res);
+    return this.auth.organizations(req);
+  }
+  @Post('organizations/open')
+  async openOrganization(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    this.privateResponse(res);
+    return this.auth.openOrganization(req, body);
+  }
+  @Put('organization-type')
+  async organizationType(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    this.privateResponse(res);
+    return this.auth.setOrganizationType(req, body);
   }
 
   @Post('logout')
