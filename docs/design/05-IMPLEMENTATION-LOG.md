@@ -28,7 +28,7 @@ Branch `fix/v10-design-foundations`, started on `main` `09c2753`, rebased onto `
 | Check | Result |
 | --- | --- |
 | `pnpm typecheck` (web) | Passed (before and after rebase) |
-| `pnpm test` (web) | 68 passed on `febf1ff`; 69 passed, 0 failed after rebasing on `dfa6fd4` (post detail and Saved merged) |
+| `pnpm test` (web) | 68 passed on `febf1ff`; 69 after rebasing on `dfa6fd4`; 71 passed, 0 failed after merging `main` `2985b65` (stepped Studio and share lists) |
 | `pnpm build` (web, `INTERNAL_API_ORIGIN` pointing at a local stand-in) | Passed, all routes built |
 | Browser check (headless Chrome, local build, stand-in API) | Fixes visible as described at 1440 and 390; no horizontal overflow on 15 routes at 1440, 834, 390 |
 | Staging | **Not deployed by this work.** Merging to `main` releases to staging automatically (M-038); merge only when the "Review and fix Matlao web app" thread is not testing on staging. After release, check Feed, Explore and Admin > Article writer on staging. |

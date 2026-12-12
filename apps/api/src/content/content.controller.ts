@@ -91,6 +91,21 @@ export class ContentController {
     return this.content.searchPublic(query, await this.optionalAccount(request));
   }
 
+  @Get('people/share-search')
+  async shareSearch(@Req() request: Request, @Query() query: Record<string, unknown>) {
+    return this.content.findPeopleToShare(await this.auth.requireAccount(request), query);
+  }
+
+  @Get('collections/:id/privacy-impact')
+  async collectionPrivacyImpact(@Req() request: Request, @Param('id') id: string) {
+    return this.content.collectionPrivacyImpact(await this.auth.requireAccount(request), id);
+  }
+
+  @Get('posts/:id/privacy-impact')
+  async postPrivacyImpact(@Req() request: Request, @Param('id') id: string) {
+    return this.content.postPrivacyImpact(await this.auth.requireAccount(request), id);
+  }
+
   @Get('people')
   async people(@Req() request: Request, @Query() query: Record<string, unknown>) {
     return this.content.listPeople(query, await this.optionalAccount(request));
