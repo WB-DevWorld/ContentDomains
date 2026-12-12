@@ -793,3 +793,11 @@ Payments run through headless WooCommerce; see [BILLING-WOOCOMMERCE.md](BILLING-
 | `POST /api/admin/shop/orders/:id/steps` `{action, amount?}` | Admin, CSRF | `issue-quote` with an amount, `dispatch`, `collected`, and `confirm-refund` for simulated orders. |
 
 WooCommerce order webhooks for shop orders arrive at `POST /api/billing/woocommerce/webhook` (M-052).
+
+## Notifications on devices (M-061)
+
+- `GET /api/push/key` → `{ publicKey }` (base64url VAPID key). 503 when the server has no settings encryption key.
+- `POST /api/push/subscriptions` (signed in) with the browser's `PushSubscription` JSON `{ endpoint, keys: { p256dh, auth } }`. The endpoint must be https on a known push service. A device already saved moves to the current member. At most 10 devices per member; the oldest goes.
+- `DELETE /api/push/subscriptions` (signed in) with `{ endpoint }`.
+- `GET /api/notification-settings` and `PUT /api/notification-settings` (signed in) → `{ replies, posts, featured, followers }`, each true or false; unknown keys are refused.
+- Push payload, read by `/app-sw.js`: `{ title, body, url, tag, unread }`. `url` is a Matlao path; anything else opens `/activity/`.

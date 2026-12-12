@@ -1,0 +1,99 @@
+"use client";
+import { useEffect, useState } from "react";
+import { api, errorText } from "./api";
+import { openInstallGuide } from "./InstallOffer";
+import { useSession } from "./session";
+
+// Notifications on this device (M-061). Permission is asked only when the member presses
+// the button, never on arrival. The server keeps quiet hours and a daily limit.
+type Groups = { replies: boolean; posts: boolean; featured: boolean; followers: boolean };
+const GROUPS: [keyof Groups, string][] = [
+  ["replies", "Comments on your posts and replies to you"],
+  ["posts", "Your posts: published, article ready, review results"],
+  ["featured", "When Matlao features you"],
+  ["followers", "New followers, as one summary at 7 PM"],
+];
+
+type State = "checking" | "unsupported" | "install-first" | "blocked" | "off" | "on" | "busy";
+
+function iPhoneWithoutInstall() {
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const installed = window.matchMedia?.("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return apple && !installed;
+}
+
+function keyBytes(value: string) {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (value.length % 4)) % 4);
+  return Uint8Array.from(atob(padded), char => char.charCodeAt(0));
+}
+
+export default function PushSettings() {
+  const { session } = useSession();
+  const [state, setState] = useState<State>("checking");
+  const [groups, setGroups] = useState<Groups | null>(null);
+  const [issue, setIssue] = useState("");
+  useEffect(() => {
+    (navigator as Navigator & { clearAppBadge?: () => Promise<void> }).clearAppBadge?.().catch(() => {});
+    if (!("serviceWorker" in navigator) || !("Notification" in window) || !("PushManager" in window)) { setState(iPhoneWithoutInstall() ? "install-first" : "unsupported"); return; }
+    if (Notification.permission === "denied") { setState("blocked"); return; }
+    void navigator.serviceWorker.getRegistration().then(async registration => {
+      const subscription = await registration?.pushManager.getSubscription();
+      setState(subscription && Notification.permission === "granted" ? "on" : "off");
+    }).catch(() => setState("off"));
+  }, []);
+  useEffect(() => {
+    if (!session) return;
+    void api<{ settings: Groups }>("/api/notification-settings").then(result => setGroups(result.settings)).catch(() => {});
+  }, [session]);
+  if (!session || state === "checking") return null;
+
+  async function turnOn() {
+    if (!session) return;
+    setIssue("");
+    // Asked straight from the press, as iPhone and iPad require.
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") { setState(permission === "denied" ? "blocked" : "off"); return; }
+    setState("busy");
+    try {
+      const { publicKey } = await api<{ publicKey: string }>("/api/push/key");
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
+      await api("/api/push/subscriptions", { method: "POST", csrfToken: session.csrfToken, body: subscription.toJSON() });
+      setState("on");
+    } catch (error) { setIssue(errorText(error)); setState("off"); }
+  }
+  async function turnOff() {
+    if (!session) return;
+    setIssue(""); setState("busy");
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+      const subscription = await registration?.pushManager.getSubscription();
+      if (subscription) {
+        await api("/api/push/subscriptions", { method: "DELETE", csrfToken: session.csrfToken, body: { endpoint: subscription.endpoint } }).catch(() => {});
+        await subscription.unsubscribe();
+      }
+      setState("off");
+    } catch (error) { setIssue(errorText(error)); setState("on"); }
+  }
+  async function setGroup(key: keyof Groups, value: boolean) {
+    if (!session || !groups) return;
+    const next = { ...groups, [key]: value };
+    setGroups(next); setIssue("");
+    try { setGroups((await api<{ settings: Groups }>("/api/notification-settings", { method: "PUT", csrfToken: session.csrfToken, body: next })).settings); }
+    catch (error) { setGroups(groups); setIssue(errorText(error)); }
+  }
+
+  return <section className="ct-push" aria-labelledby="ct-push-title">
+    <h3 id="ct-push-title">Notifications on this device</h3>
+    {state === "unsupported" && <p>This browser can’t show Matlao notifications. Your updates still appear here.</p>}
+    {state === "install-first" && <><p>On iPhone and iPad, notifications work once Matlao is on your Home Screen.</p><button type="button" className="ct-button ct-button-soft" onClick={() => openInstallGuide()}>Show me how</button></>}
+    {state === "blocked" && <p>Notifications are blocked for Matlao in this browser’s settings. Allow them there, then come back.</p>}
+    {(state === "off" || state === "busy") && <><p>Get replies, comments and news about your posts, even when Matlao is closed.</p><button type="button" className="ct-button" disabled={state === "busy"} onClick={() => void turnOn()}>{state === "busy" ? "Turning on…" : "Turn on notifications"}</button></>}
+    {state === "on" && <><p>On for this device. <button type="button" className="ct-text-button" onClick={() => void turnOff()}>Turn off on this device</button></p></>}
+    {groups && <fieldset className="ct-push-groups"><legend>What to send</legend>
+      {GROUPS.map(([key, label]) => <label key={key}><input type="checkbox" checked={groups[key]} onChange={event => void setGroup(key, event.target.checked)} /> {label}</label>)}
+    </fieldset>}
+    <p className="ct-field-note">Quiet from 10 PM to 7 AM. At most 5 a day; several updates at once arrive as one. These choices apply to all your devices.</p>
+    {issue && <p role="alert">{issue}</p>}
+  </section>;
+}

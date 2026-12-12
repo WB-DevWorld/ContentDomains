@@ -241,6 +241,8 @@ export class FeaturedService {
         `INSERT INTO featured_members(id,account_id,post_id,source,country_code,ends_at,created_by) VALUES($1,$2,$3,'staff',$4,now() + make_interval(days => $5::int),$6) RETURNING ends_at`,
         [id, post.account_id, postId, code, days, account.identityId])).rows[0]!;
       await this.audit(client, account.identityId, post.account_id, 'admin.member_featured', id, { postId, days, countryCode: code });
+      await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'featured','You are featured',$4,$5) ON CONFLICT(event_key) DO NOTHING`,
+        [randomUUID(), post.account_id, `featured:${id}`, 'Matlao picked your post for the featured members at the top of the feed.', postId]);
       return { feature: { id, memberId: post.account_id, postId, countryCode: code, endsAt: iso(row.ends_at) } };
     });
   }
