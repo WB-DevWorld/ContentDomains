@@ -139,6 +139,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         <Link href="/shop/"><Icon name="bag" size={19} />Shop</Link>
         <Link href="/community/"><Icon name="makers" size={19} />Community</Link>
         <Link href="/domains/"><Icon name="grid" size={19} />Fields of inspiration</Link>
+        {session && (session.capabilities.editorialReview || session.capabilities.platformSettings || session.capabilities.accountManagement) && <Link href="/admin/"><Icon name="info" size={19} />Admin</Link>}
         <button type="button" role="switch" aria-checked={dataSaver} onClick={() => setDataSaver(!dataSaver)}>
           <Icon name="leaf" size={20} />Data saver {dataSaver ? "on" : "off"}
         </button>

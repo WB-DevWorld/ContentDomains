@@ -3,10 +3,17 @@ import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { AdminService } from './admin.service.js';
 import { SeedService } from './seed.service.js';
+import { UsersService } from './users.service.js';
 
 @Controller()
 export class AdminController {
-  constructor(private readonly admin: AdminService, private readonly auth: AuthService, private readonly seed: SeedService) {}
+  constructor(private readonly admin: AdminService, private readonly auth: AuthService, private readonly seed: SeedService, private readonly users: UsersService) {}
+
+  @Get('admin/users')
+  async listUsers(@Req() request: Request, @Query() query: Record<string, unknown>) { return this.users.list(await this.auth.requireFreshAccount(request), query); }
+
+  @Put('admin/users/:id/plan')
+  async setUserPlan(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.users.setPlan(await this.auth.assertMutation(request), id, body); }
 
   @Get('admin/review')
   async queue(@Req() request: Request) { return this.admin.reviewQueue(await this.auth.requireFreshAccount(request)); }
