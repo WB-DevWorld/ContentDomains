@@ -1,0 +1,70 @@
+/* Ported from references/prototypes/v10/src/features/membership/benefits.css (.mb-placement to .mb-circles button). */
+.mb-placement {
+  margin: 1rem 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+}
+.mb-placement h2 {
+  margin: 0 0 4px;
+  font: 650 1.1rem var(--sans);
+}
+.mb-placement small {
+  color: var(--muted);
+}
+.mb-circles {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+}
+.mb-circles a {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  text-align: center;
+  color: var(--ink);
+  font-size: 0.8rem;
+}
+.mb-circle {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 52px;
+  height: 52px;
+  color: white;
+  background: var(--plum);
+  font-size: 1.1rem;
+  font-weight: 650;
+}
+.mb-model {
+  margin-top: 14px;
+  background: #faf5f8;
+  border-radius: 12px;
+  padding: 12px;
+}
+.mb-circles button {
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8rem;
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+}
+/* Connected additions: the featured post link and profile link inside the open member. */
+.mb-placement .mb-circles button { min-width: 64px; max-width: 88px; text-align: center; overflow-wrap: anywhere; }
+.mb-placement .mb-circles button[aria-expanded="true"] .mb-circle { outline: 3px solid var(--plum-dark); outline-offset: 2px; }
+.mb-model { display: grid; gap: 8px; }
+.mb-feature-post { display: flex; align-items: center; gap: 12px; color: var(--ink); font-weight: 600; }
+.mb-feature-post img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; flex: none; }
+.mb-feature-profile { color: var(--plum); font-weight: 650; justify-self: start; }
+.mb-model small { color: var(--muted); }
+.ct-featured-post { margin: 16px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: #faf5f8; }
+.ct-featured-post h2 { margin: 0 0 6px; font-size: 1.05rem; }
+.ct-featured-post p { margin: 0 0 10px; }
+.ct-featured-settings { margin: 12px 0 18px; }
+.ct-featured-settings summary { cursor: pointer; font-weight: 650; padding: 6px 0; }
+.ct-featured-settings input[type="number"] { width: 6em; }

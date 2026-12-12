@@ -33,7 +33,7 @@ interface PlaceRow {
 interface AssetRow extends AssetEvidence {
   content_type: string; byte_length: string | number;
 }
-interface PostRow {
+export interface PostRow {
   author_managed?: boolean;
   id: string; account_id: string; collection_id: string; domain_id: string; place_id: string;
   caption: string; private_context: string; narration_asset_id: string;
@@ -57,7 +57,7 @@ interface EnquiryRow {
   sender_name: string; recipient_name: string;
 }
 
-const POST_SELECT = `SELECT p.*, a.display_name, a.managed AS author_managed, c.name AS collection_name,
+export const POST_SELECT = `SELECT p.*, a.display_name, a.managed AS author_managed, c.name AS collection_name,
   l.name AS place_name, l.parent_name, l.region_name, l.country_code
   FROM posts p JOIN accounts a ON a.id=p.account_id
   JOIN collections c ON c.id=p.collection_id JOIN places l ON l.id=p.place_id`;
@@ -513,6 +513,11 @@ export class ContentService {
       { kind: 'different', title: 'Explore something different', items: await project(different) },
     ].filter(group => group.items.length);
     return { groups };
+  }
+
+  /** Public projection for posts selected elsewhere (featured members). Same rules as the feed. */
+  async projectPublicPosts(rows: PostRow[], viewerAccountId?: string) {
+    return rows.length ? this.projectPosts(this.db, rows, undefined, viewerAccountId) : [];
   }
 
   async requireAccessiblePost(id: string, viewerAccountId?: string, publishedOnly = false, key?: unknown) {
