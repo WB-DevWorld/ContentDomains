@@ -18,7 +18,23 @@ The brief mentions bench, DocTypes and Redis workers. Those are Frappe/ERPNext c
 | Sign-in | AccessLobby (the only identity authority) | AGENTS.md |
 | Shop | Separate headless WordPress/WooCommerce sites, not called by Matlao code today | outside this repo |
 
-Commerce stays off (AGENTS.md: prices unapproved, M-017). WooCommerce is therefore **not** on the launch path.
+Commerce stays off (AGENTS.md: prices unapproved, M-017). WooCommerce is therefore **not** on the first launch path; securing both shop backends follows the 9 December access review as a separate milestone.
+
+## Earlier decisions this plan follows
+
+The project files and repository memory already settle most launch questions. This plan reuses them instead of asking again.
+
+| Decision | Source |
+| --- | --- |
+| Launch a usable Matlao slice with replaceable interim services, then move one capability at a time to the peer apps. Do not wait for the whole peer suite. | Owner's 8 December revision, recorded in the Blueprint and Ecosystem Audit |
+| AccessLobby is the only identity authority; Matlao keeps its own sessions and per-record permissions. | AGENTS.md; Blueprint audit |
+| Staging is `staging.matlao.com` with shop `staging-headless.matlao.com`; production is `matlao.com` with shop `headless.matlao.com`. Staging never points at the production shop. | Headless WooCommerce Access Review, 9 Dec; OPERATIONS.md |
+| WooCommerce is the interim official catalogue and order authority in its own database; member offerings stay separate from the official shop; FLAIROC stays external. Checkout, billing and promotions stay off until approved. | Product and Commercial Design v2; Blueprint audit; M-017 |
+| Both WooCommerce backends get the same headless security baseline (Access on admin, service identity for APIs, narrow payment callbacks), qualified on staging first. | Headless WooCommerce Access Review; Secure Headless WordPress |
+| Launch gates still open: self-service registration and email verification, provider logout and revocation, narrower B2 runtime key, moderation and support, terms and privacy, monitoring and an accountable operator. | LAUNCH-STATUS.md; Matlao Handoff 11 Dec |
+| Seed 50–100 staff-managed accounts with 5–20 curated Hair image posts each, clearly labelled; no seed videos or member offerings. | Blueprint audit; M-020, M-029 |
+| The original delivery plan named Thursday 17 December 2026 as the first accepted user release. | Peers Apps MVP Master Plan, 7 Dec |
+| Commerce runs through CommerceEngine (Medusa) in the longer term; WooCommerce is interim. Not on this launch path. | CommerceEngine Backend Connection |
 
 ## Current state
 
@@ -54,6 +70,7 @@ Times are Accra (UTC). Each step is reversible unless marked **approval**.
 | Sat 12 Dec, evening | Add a staging deployment workflow (GitHub Actions → staging over SSH with a deploy-only key, or a pull-based script on the host) and a nightly checksummed backup with off-host copy. | A merge to main reaches staging by itself and is smoke-tested. |
 | Sun 13 Dec | **Approval:** fix production's backup (owner rotates the storage key); confirm which AccessLobby serves production. | Backup succeeds once and is retrieved. |
 | Sun 13 Dec | **Approval:** first production deployment as an isolated Compose project (internal network, no host ports, Traefik route, separate database volume, separate B2 bucket). Invite-only behind Cloudflare Access until sign-in is live. | Smoke tests pass on matlao.com; backup and restore check pass. |
+| Sun–Mon | Terms, privacy and support pages; error alerts and uptime checks; seeded curated accounts on production (M-029 import). | Pages live; an alert reaches the owner. |
 | Mon 14 Dec | Open matlao.com publicly once AccessLobby production sign-up is live; production smoke and a real sign-in. | A new person signs up, signs in, uploads and publishes. |
 
 If AccessLobby production is not ready by Monday, the honest milestone is an invite-only production release on matlao.com, not a public one.
