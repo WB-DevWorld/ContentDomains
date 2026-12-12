@@ -10,11 +10,29 @@ export const HIDE_MS = HIDE_DAYS * DAY;
 // app, the mark lapses and the offer returns within this period.
 export const INSTALLED_MARK_MS = 30 * DAY;
 
+export type InstallSettings = { bar: boolean; moments: boolean; menu: boolean; phoneCode: boolean; hideDays: number };
+export const DEFAULT_SETTINGS: InstallSettings = { bar: true, moments: true, menu: true, phoneCode: true, hideDays: HIDE_DAYS };
+
+/** Accepts the server's settings only when they are well formed; otherwise the owner's defaults apply. */
+export function readSettings(value: unknown): InstallSettings {
+  const record = (value && typeof value === "object" ? (value as { settings?: unknown }).settings : null) as Record<string, unknown> | null;
+  if (!record || typeof record !== "object") return DEFAULT_SETTINGS;
+  const flag = (key: keyof InstallSettings) => (typeof record[key] === "boolean" ? record[key] as boolean : DEFAULT_SETTINGS[key] as boolean);
+  const days = Number.isInteger(record.hideDays) && (record.hideDays as number) >= 1 && (record.hideDays as number) <= 30 ? record.hideDays as number : HIDE_DAYS;
+  return { bar: flag("bar"), moments: flag("moments"), menu: flag("menu"), phoneCode: flag("phoneCode"), hideDays: days };
+}
+
 export const storageKeys = {
   hiddenUntil: "matlao:install-hidden-until",
   installedAt: "matlao:installed-at",
   moments: "matlao:install-moments",
+  counted: "matlao:install-counted",
 } as const;
+
+export type InstallEvent = "shown" | "tapped" | "accepted" | "declined" | "hidden" | "installed" | "launched" | "guide" | "phone_code";
+export type InstallPlace = "bar" | "moment" | "menu" | "guide" | "app";
+/** Steps counted at most once a day per device and place, so the tally reads as people rather than page views. */
+export const ONCE_A_DAY: InstallEvent[] = ["shown", "launched", "phone_code"];
 
 export type InstallRoute =
   | "prompt"          // The browser can open its install dialog from our button.
@@ -84,17 +102,26 @@ export function showsOffer(state: InstallState) {
   return state.hiddenUntil === null || state.hiddenUntil <= state.now;
 }
 
-/** "Hide for 7 days" always hides for exactly 7 days from now. There is no permanent dismissal. */
-export function hideUntil(now: number) {
-  return now + HIDE_MS;
+/** "Hide for 7 days" always hides for exactly the set number of days from now (7 by the owner's rule; admins may change it, M-060). There is no permanent dismissal. */
+export function hideUntil(now: number, days = HIDE_DAYS) {
+  return now + days * DAY;
 }
 
-/** Reads a stored number defensively: anything unusable counts as absent. A hide date far in the future is clamped to 7 days. */
-export function storedTime(value: string | null, now: number, kind: "hidden" | "installed"): number | null {
+/** A computer rather than a phone or tablet: offered the code to open Matlao on a phone. */
+export function isComputer(env: Pick<InstallEnvironment, "userAgent" | "maxTouchPoints">) {
+  return !isAppleTouch({ ...env, hasPrompt: false, hasWebInstall: false }) && !/Android|Mobile/.test(env.userAgent);
+}
+
+export function hideLabel(days = HIDE_DAYS) {
+  return days === 1 ? "Hide for 1 day" : `Hide for ${days} days`;
+}
+
+/** Reads a stored number defensively: anything unusable counts as absent. A hide date further ahead than the hide period is clamped to it. */
+export function storedTime(value: string | null, now: number, kind: "hidden" | "installed", hideDays = HIDE_DAYS): number | null {
   if (value === null || !/^\d{1,16}$/.test(value)) return null;
   const time = Number(value);
   if (!Number.isSafeInteger(time)) return null;
-  if (kind === "hidden") return Math.min(time, now + HIDE_MS);
+  if (kind === "hidden") return Math.min(time, now + hideDays * DAY);
   return time;
 }
 
