@@ -101,14 +101,26 @@ sed -i -e "s|^APP_REVISION=.*|APP_REVISION=$sha|" -e "s|^MATLAO_API_IMAGE=.*|MAT
 rollback() {
   log "Release failed: $1. Restoring $current."
   cp -p "$MATLAO_ENV_FILE.pre-$short-$stamp" "$MATLAO_ENV_FILE"
-  compose_old up -d --remove-orphans api worker web </dev/null || true
+  compose_old up -d --no-deps --remove-orphans api worker web </dev/null || true
   status "failed $sha: $1; rolled back to $current $(date -u +%FT%TZ)"
   printf '%s\n' "$sha" >> "$failed_list"
   exit 1
 }
-compose_new up -d --remove-orphans postgres migrate api worker web </dev/null || rollback "compose up or migrations"
+# The database keeps running across releases. Its bind-mounted init script lives in
+# each revision's source folder, so a plain `up` saw a changed path and recreated
+# PostgreSQL on every release (staging, 12 December). --no-recreate starts it only if
+# it is missing; changing its image or settings stays an operator step. The app
+# services use --no-deps so their depends_on cannot recreate it either.
+compose_new up -d --no-recreate --wait postgres </dev/null || rollback "database start"
+db_running_image="$(docker inspect --format '{{.Config.Image}}' "$(compose_new ps -q postgres)" 2>/dev/null || true)"
+db_wanted_image="$(compose_new config --images 2>/dev/null | grep -m1 '^postgres' || true)"
+[ -z "$db_wanted_image" ] || [ "$db_running_image" = "$db_wanted_image" ] ||
+  log "Note: the database runs $db_running_image but compose.yml now asks for $db_wanted_image. Recreating it is an operator step."
+compose_new up -d --no-deps --force-recreate migrate </dev/null || rollback "compose up or migrations"
+docker wait "$(compose_new ps -a -q migrate)" >/dev/null || rollback "migrations did not finish"
 migrate_exit="$(docker inspect --format '{{.State.ExitCode}}' "$(compose_new ps -a -q migrate)")"
 [ "$migrate_exit" = 0 ] || rollback "migrations exited $migrate_exit"
+compose_new up -d --no-deps --remove-orphans api worker web </dev/null || rollback "compose up"
 for _ in $(seq 1 40); do
   unhealthy="$(for c in api web; do docker inspect --format '{{.State.Health.Status}}' "$(compose_new ps -q "$c")"; done | grep -vc '^healthy$' || true)"
   [ "$unhealthy" = 0 ] && break; sleep 3
@@ -128,9 +140,13 @@ status "deployed $sha $(date -u +%FT%TZ) recovery_point=$dump"
 # removes Matlao's own build folders and image tags only, never other projects' images.
 keep="${MATLAO_KEEP_RELEASES:-3}"; [ "$keep" -ge 2 ] 2>/dev/null || keep=3
 prev_short="${current:0:7}"
+# The running database still mounts its init script from the release that created it
+# (it is no longer recreated each release), so that folder must survive cleanup or the
+# database would fail to start after its next restart.
+db_short="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/docker-entrypoint-initdb.d/10-matlao-roles.sh"}}{{.Source}}{{end}}{{end}}' "$(compose_new ps -q postgres)" 2>/dev/null | sed -n 's|.*/src-\([^/]*\)/ops/init-database.sh$|\1|p')"
 ls -1dt "$MATLAO_BUILD_ROOT"/src-* 2>/dev/null | tail -n +"$((keep + 1))" | while read -r old; do
   old_short="${old##*/src-}"
-  [ "$old_short" = "$short" ] || [ "$old_short" = "$prev_short" ] && continue
+  [ "$old_short" = "$short" ] || [ "$old_short" = "$prev_short" ] || [ "$old_short" = "$db_short" ] && continue
   old_sha="$(git -C "$old" rev-parse HEAD 2>/dev/null || true)"
   git -C "$MATLAO_SRC" worktree remove --force "$old" 2>/dev/null || rm -rf -- "$old"
   if [[ "$old_sha" =~ ^[0-9a-f]{40}$ ]]; then
