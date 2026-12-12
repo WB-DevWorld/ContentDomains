@@ -216,6 +216,10 @@ server never invents either.
 POST and DELETE /posts/:id/like return {liked,likeCount}. POST and DELETE
 /posts/:id/save return {saved}. Both are idempotent for a published post.
 GET /saved lists the caller's own saves. Saves are private to that account.
+Optional q (up to eight words, a leading # ignored) keeps saves whose caption,
+publisher, collection, place or hashtags contain every word. Private narration,
+transcripts and context are never searched. The first page adds total, the
+number of matching saves across all pages, and query, the words used.
 A client that loses the response reads GET /posts/:id or GET /accounts/:id/profile
 and shows that result. It does not repeat the write or keep a guessed state.
 If that read also fails, the outcome stays unconfirmed.

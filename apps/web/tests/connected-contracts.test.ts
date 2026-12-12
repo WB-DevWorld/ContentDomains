@@ -316,3 +316,16 @@ test("privacy controls share with a list of people and ask before changing what 
   assert.match(privacy, /of 100 people/);
   assert.doesNotMatch(privacy, /Paste the profile link/);
 });
+
+test("saved uses the v10 tile grid with server search, a full count and private wording", () => {
+  const saved = readFileSync(new URL("../src/features/connected/Saved.tsx", import.meta.url), "utf8");
+  assert.match(saved, /className="ct-ex-grid"/);
+  assert.match(saved, /ExploreTile/);
+  assert.doesNotMatch(saved, /ConnectedPostCard/);
+  assert.match(saved, /"\/api\/saved" \+ \(q \? "\?q=" \+ encodeURIComponent\(q\)/);
+  assert.match(saved, /saved\.data\?\.total/);
+  assert.match(saved, /Only you can see what you save/);
+  assert.match(saved, /No saved posts match/);
+  assert.match(saved, /Discover posts/);
+  assert.doesNotMatch(saved, /on this device/);
+});
