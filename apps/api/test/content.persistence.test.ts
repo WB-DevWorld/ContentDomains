@@ -480,6 +480,42 @@ test('likes are idempotent and real, and saves stay private to the account that 
   assert.equal((await content.listSaved(outsider, {})).items.some((item: { id: string }) => item.id === post.id), false);
 });
 
+test('related posts group the creator, similar and different work, and respect privacy and blocks', async () => {
+  const other = actor('Free', 'Related other creator');
+  for (const account of [other]) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [account.accountId, account.displayName, account.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [account.identityId, 'https://identity.example.test', account.identityId, account.accountId, account.displayName]);
+    await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [account.identityId, account.accountId]);
+  }
+  const otherCollection = (await content.createCollection(other, { name: 'Other related collection' })).collection.id;
+  const base = await publishedPost(creator, { caption: 'Related base' });
+  await sql.query("UPDATE posts SET hashtags=ARRAY['relatedtag'] WHERE id=$1", [base.post.id]);
+  const mine = await publishedPost(creator, { caption: 'Related same creator' });
+  const alike = await publishedPost(other, { caption: 'Related alike', collectionId: otherCollection, placeId: secondPlace });
+  await sql.query("UPDATE posts SET hashtags=ARRAY['RelatedTag'] WHERE id=$1", [alike.post.id]);
+  const unlike = await publishedPost(other, { caption: 'Related unlike', collectionId: otherCollection, placeId: secondPlace });
+  const hidden = await publishedPost(other, { caption: 'Related private', collectionId: otherCollection, placeId: secondPlace });
+  await sql.query("UPDATE posts SET visibility='private', hashtags=ARRAY['relatedtag'] WHERE id=$1", [hidden.post.id]);
+  const related = await content.relatedPosts(base.post.id, viewer.accountId);
+  const ids = (kind: string) => (related.groups.find((group: any) => group.kind === kind)?.items ?? []).map((item: any) => item.id);
+  assert.ok(ids('creator').includes(mine.post.id));
+  assert.ok(!ids('creator').includes(base.post.id));
+  assert.ok(ids('similar').includes(alike.post.id));
+  assert.ok(ids('different').includes(unlike.post.id));
+  const all = related.groups.flatMap((group: any) => group.items.map((item: any) => item.id));
+  assert.ok(!all.includes(hidden.post.id));
+  for (const item of related.groups.flatMap((group: any) => group.items)) assert.equal('privateContext' in item, false);
+  await engagement.block(viewer, other.accountId);
+  try {
+    const blocked = await content.relatedPosts(base.post.id, viewer.accountId);
+    assert.ok(!blocked.groups.flatMap((group: any) => group.items).some((item: any) => item.account_id === other.accountId || item.author?.id === other.accountId));
+    await assert.rejects(content.relatedPosts(alike.post.id, viewer.accountId), /Post not found/);
+  } finally { await engagement.block(viewer, other.accountId, true); }
+  await assert.rejects(content.relatedPosts(hidden.post.id, viewer.accountId), /Post not found/);
+  // Keep later feed tests independent of these fixtures.
+  await sql.query("UPDATE posts SET status='removed' WHERE id = ANY($1::uuid[])", [[base, mine, alike, unlike, hidden].map(item => item.post.id)]);
+});
+
 test('saved search matches visible text across every page, counts all matches and never searches private narration', async () => {
   const searcher = actor('Free', 'Saved search viewer');
   await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [searcher.accountId, searcher.displayName, searcher.plan]);

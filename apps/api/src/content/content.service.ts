@@ -469,6 +469,52 @@ export class ContentService {
     return { post: await this.readPost(this.db, uuidInput(id, 'Post'), viewerAccountId, linkKey(key)) };
   }
 
+  /**
+   * Related posts for the post-detail page, after the v10 reference: more from this creator,
+   * more like this (shared hashtags, collection name or place) and something different.
+   * Only published, public posts the viewer may see; blocks either way are excluded.
+   * The current post must itself be visible to the viewer, or this answers not found.
+   */
+  async relatedPosts(idValue: unknown, viewerAccountId?: string, key?: unknown) {
+    const id = uuidInput(idValue, 'Post');
+    const current = await this.requireAccessiblePost(id, viewerAccountId, true, key);
+    if (viewerAccountId && viewerAccountId !== current.account_id && await this.isBlocked(this.db, viewerAccountId, current.account_id)) {
+      throw new NotFoundException('Post not found.');
+    }
+    const facts = (await this.db.query<{ account_id: string; domain_id: string; place_id: string; hashtags: string[]; collection_name: string }>(
+      `SELECT p.account_id, p.domain_id, p.place_id, p.hashtags, c.name AS collection_name
+       FROM posts p JOIN collections c ON c.id=p.collection_id WHERE p.id=$1`, [current.id],
+    )).rows[0];
+    if (!facts) throw new NotFoundException('Post not found.');
+    const rows = await this.db.query<PostRow>(
+      `${POST_SELECT}
+       WHERE p.status='published' AND p.visibility='public' AND p.id<>$1 AND p.domain_id=$2
+         AND ($3::uuid IS NULL OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$3)
+              OR (b.blocker_account_id=$3 AND b.blocked_account_id=p.account_id)))
+       ORDER BY p.published_at DESC NULLS LAST, p.id DESC LIMIT 120`,
+      [current.id, facts.domain_id, viewerAccountId ?? null],
+    );
+    const tags = new Set((facts.hashtags ?? []).map(tag => tag.toLowerCase()));
+    const collection = facts.collection_name.trim().toLowerCase();
+    const score = (row: PostRow & { collection_name?: string; hashtags?: string[] }) =>
+      ((row.hashtags ?? []).filter(tag => tags.has(tag.toLowerCase())).length * 2)
+      + (row.place_id === facts.place_id ? 2 : 0)
+      + (collection && (row.collection_name ?? '').trim().toLowerCase() === collection ? 1 : 0);
+    const sameCreator = rows.rows.filter(row => row.account_id === facts.account_id).slice(0, 6);
+    const others = rows.rows.filter(row => row.account_id !== facts.account_id);
+    const similar = others.filter(row => score(row) > 0).sort((a, b) => score(b) - score(a)).slice(0, 6);
+    const different = others.filter(row => score(row) === 0).slice(0, 6);
+    const project = async (list: PostRow[]) => list.length ? this.projectPosts(this.db, list, undefined, viewerAccountId) : [];
+    const groups = [
+      { kind: 'creator', title: 'More from this creator', items: await project(sameCreator) },
+      { kind: 'similar', title: 'More like this', items: await project(similar) },
+      { kind: 'different', title: 'Explore something different', items: await project(different) },
+    ].filter(group => group.items.length);
+    return { groups };
+  }
+
   async requireAccessiblePost(id: string, viewerAccountId?: string, publishedOnly = false, key?: unknown) {
     const post = await this.db.query<{ id: string; account_id: string; status: string; seen: boolean }>(
       `SELECT p.id,p.account_id,p.status,${postSeenSql('$2::uuid', '$3::text')} AS seen FROM posts p WHERE p.id=$1`, [id, viewerAccountId ?? null, linkKey(key)],

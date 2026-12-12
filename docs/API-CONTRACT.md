@@ -215,6 +215,10 @@ server never invents either.
 
 POST and DELETE /posts/:id/like return {liked,likeCount}. POST and DELETE
 /posts/:id/save return {saved}. Both are idempotent for a published post.
+GET /posts/:id/related (guest or member, optional key) -> {groups:[{kind:"creator"|
+"similar"|"different",title,items:[post]}]}. Up to six published public posts per group
+from the same domain; similar means shared hashtags, the same place or the same collection
+name. Blocks either way are excluded. Not found when the post itself is not visible.
 GET /saved lists the caller's own saves. Saves are private to that account.
 Optional q (up to eight words, a leading # ignored) keeps saves whose caption,
 publisher, collection, place or hashtags contain every word. Private narration,

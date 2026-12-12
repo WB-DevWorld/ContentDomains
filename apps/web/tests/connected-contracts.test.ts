@@ -122,9 +122,16 @@ test("pending files and pending posts are never presented as ready or published"
   const post = readFileSync(new URL("../src/features/connected/Post.tsx", import.meta.url), "utf8");
   const renderer = readFileSync(new URL("../src/features/connected/PostMedia.tsx", import.meta.url), "utf8");
   const feed = readFileSync(new URL("../src/features/connected/Feed.tsx", import.meta.url), "utf8");
-  assert.ok(post.indexOf("<PublicNarration") < post.indexOf("<Discussion"));
-  assert.ok(post.indexOf("<Discussion") < post.indexOf("ct-article"));
-  assert.ok(post.indexOf("<ReportPost") < post.indexOf("<PostOfferings"));
+  // v10 post detail: media and narration lead, Comments and Services share a tabbed panel.
+  const page = post.slice(post.indexOf("export default function ConnectedPost"));
+  assert.ok(page.indexOf("<PostMedia") < page.indexOf("<PublicNarration"));
+  assert.ok(page.indexOf("<PublicNarration") < page.indexOf("<PostArticle"));
+  assert.ok(page.indexOf("<ReportPost") < page.indexOf("<PostPanel"));
+  assert.match(post, /role="tablist"/);
+  assert.match(post, /id="ld-pane-comments"[^]*<Discussion/);
+  assert.match(post, /id="ld-pane-services"[^]*<PostOfferings/);
+  assert.match(post, /<RelatedPosts postId=/);
+  assert.match(post, /This post is unavailable/);
   assert.match(feed, /Join the conversation/);
   const actions = readFileSync(new URL("../src/features/connected/PostActions.tsx", import.meta.url), "utf8");
   const discussion = readFileSync(new URL("../src/features/connected/Discussion.tsx", import.meta.url), "utf8");
