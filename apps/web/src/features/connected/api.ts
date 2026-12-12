@@ -57,7 +57,11 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
         response.status === 403 ? "This account cannot make that change." :
         response.status === 404 ? "This item is unavailable." :
         response.status === 429 ? "Please wait a moment before trying again." : "This request could not be completed. Please try again.";
-      throw new ApiError(message, response.status, nested?.code ?? details.code ?? (typeof details.error === "string" ? details.error : undefined), body);
+      const code = nested?.code ?? details.code ?? (typeof details.error === "string" ? details.error : undefined);
+      if (response.status === 403 && code === "reauth_required" && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("matlao:password-check"));
+      }
+      throw new ApiError(message, response.status, code, body);
     }
     return body as T;
   } catch (error) {

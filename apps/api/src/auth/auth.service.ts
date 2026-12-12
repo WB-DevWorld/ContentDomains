@@ -40,10 +40,19 @@ interface SessionRow {
   last_verified_at: Date | string; check_after_seconds: number; offline_grace_seconds: number;
   kind: string; plan: string; account_display_name: string; user_display_name: string; role: string;
   organization_id: string | null; organization_type: string | null; organization_business_category: string | null; home_account_id: string;
+  staff: boolean;
 }
 interface FlowRow {
-  nonce: string; verifier_ciphertext: string; return_to: string; issuer: string; client_id: string;
+  nonce: string; verifier_ciphertext: string; return_to: string; intent: string; issuer: string; client_id: string;
 }
+/** A staff sign-in whose last password entry is too old is sent through a password check (M-045). */
+export class PasswordCheckNeeded extends Error {
+  constructor(readonly returnTo: string) { super('A password check is needed'); }
+}
+const REAUTH_REQUIRED = { message: 'For your safety, enter your password again to do this.', error: 'reauth_required' };
+// When the person last entered their password at AccessLobby. Renewal never changes it.
+const passwordAt = (row: { provider_auth_time: string | number | null }): number | null =>
+  row.provider_auth_time === null || row.provider_auth_time === undefined ? null : Number(row.provider_auth_time) * 1000;
 const time = (value: Date | string): number => new Date(value).getTime();
 const effectiveExpiry = (row: SessionRow): number => Math.min(time(row.expires_at), time(row.receipt_expires_at),
   row.absolute_expires_at === null ? Infinity : time(row.absolute_expires_at));
@@ -56,7 +65,8 @@ const organizationChecks = new Map<string, { at: number; role: string }>();
 const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS account_display_name, ' +
   'a.accesslobby_organization_id AS organization_id, a.organization_type, a.organization_business_category, i.account_id AS home_account_id, ' +
   'i.display_name AS user_display_name, i.accesslobby_person_id AS person_id, i.issuer AS identity_issuer, ' +
-  'i.subject AS identity_subject, m.role FROM auth_sessions s ' +
+  'i.subject AS identity_subject, m.role, ' +
+  'EXISTS(SELECT 1 FROM staff_roles sr WHERE sr.identity_id=s.identity_id) AS staff FROM auth_sessions s ' +
   'JOIN identities i ON i.id=s.identity_id JOIN accounts a ON a.id=s.active_account_id ' +
   'JOIN account_memberships m ON m.identity_id=s.identity_id AND m.account_id=s.active_account_id ' +
   'WHERE s.token_hash=$1 AND (NOT a.managed OR EXISTS(SELECT 1 FROM staff_roles r WHERE r.identity_id=s.identity_id AND r.role=\'account_manager\'))';
@@ -102,7 +112,7 @@ export class AuthService {
     }
   }
 
-  async start(req: AuthRequest, returnTo: unknown, signup: boolean): Promise<{ url: string; setCookie: string }> {
+  async start(req: AuthRequest, returnTo: unknown, signup: boolean, reauth = false): Promise<{ url: string; setCookie: string }> {
     const { config, client } = this.provider();
     // Per-client budget plus a global backstop. A forwarding header is used only when the
     // deployment explicitly trusts Cloudflare's CF-Connecting-IP; see login-budget.ts.
@@ -119,13 +129,13 @@ export class AuthService {
     const nonce = randomToken();
     const verifier = randomToken(48);
     let url: string;
-    try { url = await client.authorizationUrl(state, nonce, verifier, signup); }
+    try { url = await client.authorizationUrl(state, nonce, verifier, signup, reauth && !signup); }
     catch (e) { this.convertProviderError(e); }
     await this.db.query(
       'INSERT INTO auth_oidc_states(state_hash,binding_hash,nonce,verifier_ciphertext,return_to,intent,issuer,client_id,expires_at) ' +
       'VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval \'10 minutes\')',
       [hash(state), hash(binding), nonce, seal(verifier, config.encryptionKey, 'oidc-verifier'),
-        safeReturnTo(returnTo), signup ? 'signup' : 'login', config.issuer, config.clientId]);
+        safeReturnTo(returnTo), signup ? 'signup' : reauth ? 'reauth' : 'login', config.issuer, config.clientId]);
     // Only expired short-lived flow/budget records, never identities or sessions.
     await this.db.query('DELETE FROM auth_oidc_states WHERE expires_at < now()');
     await this.db.query('DELETE FROM auth_login_limits WHERE expires_at < now()');
@@ -158,7 +168,18 @@ export class AuthService {
       login = await client.exchange(query.code, unseal(flow.verifier_ciphertext, config.encryptionKey, 'oidc-verifier'), flow.nonce);
       person = await client.resolveAndAdmit(login);
     } catch (e) { this.convertProviderError(e); }
-    const absoluteExpiresAt = new Date(startedAt.getTime() + config.sessionSeconds * 1000);
+    // M-045: a password check must show a password entered just now. Staff powers last
+    // only a short time after the last password entry, so an old remembered AccessLobby
+    // sign-in is sent through a password check first.
+    const enteredAt = login!.authTime === undefined ? null : login!.authTime * 1000;
+    const recent = (limitSeconds: number) => enteredAt !== null && enteredAt <= Date.now() + 60000 && Date.now() - enteredAt <= limitSeconds * 1000;
+    if (flow.intent === 'reauth' && !recent(300)) throw new BadRequestException('The password check did not complete');
+    const staff = (await this.db.query<{ staff: boolean }>(
+      'SELECT EXISTS(SELECT 1 FROM identities i JOIN staff_roles r ON r.identity_id=i.id WHERE i.issuer=$1 AND i.subject=$2) AS staff',
+      [config.issuer, login!.subject])).rows[0]?.staff === true;
+    if (staff && !recent(config.staffSessionSeconds)) throw new PasswordCheckNeeded(safeReturnTo(flow.return_to));
+    const absoluteExpiresAt = new Date(Math.min(startedAt.getTime() + config.sessionSeconds * 1000,
+      staff ? enteredAt! + config.staffSessionSeconds * 1000 : Infinity));
     const expiresAt = new Date(Math.min(absoluteExpiresAt.getTime(), login!.expiresAt * 1000, person!.expiresAt * 1000));
     const renewable = config.sessionRenewalEnabled && !!login!.refreshToken &&
       Number.isSafeInteger(login!.refreshExpiresAt) && login!.refreshExpiresAt! * 1000 > Date.now();
@@ -247,6 +268,12 @@ export class AuthService {
         !Number.isSafeInteger(row.credential_generation) || row.credential_generation < 0 ||
         !Number.isFinite(effectiveExpiry(row)) || effectiveExpiry(row) <= Date.now()) {
       throw new UnauthorizedException('Your session has ended');
+    }
+    // A staff role granted during a long member session, or held past the staff limit,
+    // ends the session; signing in again asks for the password (M-045).
+    const entered = passwordAt(row);
+    if (row.staff && (entered === null || Date.now() - entered > config.staffSessionSeconds * 1000)) {
+      throw new UnauthorizedException('Sign in again with your password to continue');
     }
   }
 
@@ -549,6 +576,17 @@ export class AuthService {
         [randomUUID(), session.identity_id, session.active_account_id, 'managed.request', null, JSON.stringify({ method: req.method, path: String(req.originalUrl ?? req.url ?? '').split('?')[0] })]);
     }
     return this.context(session);
+  }
+
+  /** Deleting content and admin plan changes need a recent password entry (M-045). */
+  async assertRecentPassword(req: AuthRequest): Promise<AccountContext> {
+    const actor = await this.assertMutation(req);
+    const { session, config } = await this.localSession(req);
+    const entered = passwordAt(session);
+    if (entered === null || entered > Date.now() + 60000 || Date.now() - entered > config.reauthSeconds * 1000) {
+      throw new HttpException(REAUTH_REQUIRED, 403);
+    }
+    return actor;
   }
 
   async me(req: AuthRequest) {

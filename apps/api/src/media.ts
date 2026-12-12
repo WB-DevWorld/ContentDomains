@@ -159,7 +159,7 @@ export class MediaService {
  // belongs to a post stays until that post is deleted. The row is kept as a
  // tombstone for ownership and quota history; it is never played or reused again.
  async remove(req:Request,id:string) {
-  const actor=await this.auth.assertMutation(req);uuid(id);
+  const actor=await this.auth.assertRecentPassword(req);uuid(id);
   const deleted=await this.db.transaction(async c=>{
    const r=await c.query<Asset>("SELECT * FROM media_assets WHERE id=$1 AND account_id=$2 AND status<>'deleted' FOR UPDATE",[id,actor.accountId]);
    const a=r.rows[0];if(!a)throw new NotFoundException();

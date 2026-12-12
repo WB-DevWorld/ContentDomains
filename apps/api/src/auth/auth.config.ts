@@ -6,6 +6,10 @@ export interface AuthConfig {
   clientSecret?: string;
   encryptionKey: Buffer;
   sessionSeconds: number;
+  /** Staff powers last this long after the person last entered their password (M-045). */
+  staffSessionSeconds: number;
+  /** Sensitive actions need a password entry this recent (M-045). */
+  reauthSeconds: number;
   sessionRenewalEnabled: boolean;
   trustCloudflareClientIp: boolean;
   secureCookies: boolean;
@@ -44,9 +48,19 @@ export function readAuthConfig(env: NodeJS.ProcessEnv = process.env): AuthConfig
   if (!/^[A-Za-z0-9+/]{43}=$/.test(secret)) throw new AuthConfigurationError('AUTH_ENCRYPTION_KEY');
   const encryptionKey = Buffer.from(secret, 'base64');
   if (encryptionKey.length !== 32 || encryptionKey.toString('base64') !== secret) throw new AuthConfigurationError('AUTH_ENCRYPTION_KEY');
+  // Members may stay signed in for up to 30 days (M-045). The longer limit only has an effect
+  // with renewal on, because without it the session ends with AccessLobby's short-lived tokens.
   const sessionSeconds = Number(env.SESSION_LIFETIME_SECONDS ?? '3600');
-  if (!Number.isInteger(sessionSeconds) || sessionSeconds < 60 || sessionSeconds > 3600) {
+  if (!Number.isInteger(sessionSeconds) || sessionSeconds < 60 || sessionSeconds > 30 * 86400) {
     throw new AuthConfigurationError('SESSION_LIFETIME_SECONDS');
+  }
+  const staffSessionSeconds = Number(env.STAFF_SESSION_LIFETIME_SECONDS ?? '3600');
+  if (!Number.isInteger(staffSessionSeconds) || staffSessionSeconds < 60 || staffSessionSeconds > 3600) {
+    throw new AuthConfigurationError('STAFF_SESSION_LIFETIME_SECONDS');
+  }
+  const reauthSeconds = Number(env.REAUTH_MAX_AGE_SECONDS ?? '900');
+  if (!Number.isInteger(reauthSeconds) || reauthSeconds < 60 || reauthSeconds > 3600) {
+    throw new AuthConfigurationError('REAUTH_MAX_AGE_SECONDS');
   }
   // Enable only after this public client's online refresh rotation/replay policy
   // has been qualified. Issuer discovery alone does not establish that policy.
@@ -56,7 +70,7 @@ export function readAuthConfig(env: NodeJS.ProcessEnv = process.env): AuthConfig
   const trustEdge = env.AUTH_TRUST_CF_CONNECTING_IP ?? 'false';
   if (!['true', 'false'].includes(trustEdge)) throw new AuthConfigurationError('AUTH_TRUST_CF_CONNECTING_IP');
   return {
-    origin, issuer, apiUrl, clientId, encryptionKey, sessionSeconds, sessionRenewalEnabled: renewal === 'true',
+    origin, issuer, apiUrl, clientId, encryptionKey, sessionSeconds, staffSessionSeconds, reauthSeconds, sessionRenewalEnabled: renewal === 'true',
     trustCloudflareClientIp: trustEdge === 'true',
     clientSecret: env.ACCESSLOBBY_CLIENT_SECRET || undefined,
     secureCookies: new URL(origin).protocol === 'https:',

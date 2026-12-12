@@ -13,7 +13,7 @@ export class AdminController {
   async listUsers(@Req() request: Request, @Query() query: Record<string, unknown>) { return this.users.list(await this.auth.requireFreshAccount(request), query); }
 
   @Put('admin/users/:id/plan')
-  async setUserPlan(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.users.setPlan(await this.auth.assertMutation(request), id, body); }
+  async setUserPlan(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.users.setPlan(await this.auth.assertRecentPassword(request), id, body); }
 
   @Get('admin/review')
   async queue(@Req() request: Request) { return this.admin.reviewQueue(await this.auth.requireFreshAccount(request)); }
@@ -76,7 +76,7 @@ export class AdminController {
   async recordManagedMediaSource(@Req() request: Request, @Param('id') id: string, @Param('assetId') assetId: string, @Body() body: unknown) { return this.seed.recordSource(await this.auth.assertMutation(request), id, assetId, body); }
 
   @Put('admin/managed-accounts/:id/plan')
-  async setManagedAccountPlan(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.setManagedAccountPlan(await this.auth.assertMutation(request), id, body); }
+  async setManagedAccountPlan(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.setManagedAccountPlan(await this.auth.assertRecentPassword(request), id, body); }
 
   @Get('admin/moderation')
   async moderationQueue(@Req() request: Request) { return this.admin.moderationQueue(await this.auth.requireFreshAccount(request)); }

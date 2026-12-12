@@ -40,13 +40,15 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
   let personId = 'a5b9cc28-1926-4bb8-a437-9dcf83bc54c3';
   let receiptExpiry = Math.floor(Date.now() / 1000) + 300;
   let organizations: { id: string; name: string; role: string }[] = [];
+  // Seconds since the person last entered their password at AccessLobby (auth_time).
+  let passwordAge = 0;
   const codes = new Map<string, { nonce: string; challenge: string }>();
   const tokens = async (nonce: string, overrides: { id?: Record<string, any>; access?: Record<string, any> } = {}) => {
     const now = Math.floor(Date.now() / 1000);
     const common = { iss: issuer, sub: subject, iat: now, exp: now + 300, sid: 'browser-session-a' };
     const id_token = await new SignJWT({
       ...common, aud: 'matlao-test', nonce, email_verified: true, email: 'same@example.test',
-      name: 'Test member', ...overrides.id,
+      name: 'Test member', auth_time: now - passwordAge, ...overrides.id,
     }).setProtectedHeader({ alg: 'RS256', kid: jwk.kid }).sign(keys.privateKey);
     const access_token = await new SignJWT({
       ...common, aud: 'accesslobby-api', azp: 'matlao-test', ...overrides.access,
@@ -129,8 +131,8 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
   });
   const service = new AuthService(database as any);
   const anonymous = { headers: {}, socket: { remoteAddress: '127.0.0.1' } };
-  const begin = async (signup = false) => {
-    const response = await service.start(anonymous, '/feed?view=following', signup);
+  const begin = async (signup = false, reauth = false) => {
+    const response = await service.start(anonymous, '/feed?view=following', signup, reauth);
     const url = new URL(response.url);
     const code = randomBytes(12).toString('hex');
     codes.set(code, { nonce: url.searchParams.get('nonce')!, challenge: url.searchParams.get('code_challenge')! });
@@ -344,5 +346,67 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     } }), status(401));
     mode = 'normal';
     await assert.rejects(() => service.me(second.req), status(401));
+  });
+  await t.test('M-045: password checks for sensitive actions and staff work', async () => {
+    subject = 'person-c';
+    personId = 'c4f0a7e2-35d1-4f39-9d55-2b0f6f3a8c11';
+    mode = 'normal';
+    const reauth = await begin(false, true);
+    assert.equal(reauth.url.searchParams.get('prompt'), 'login');
+    assert.equal(reauth.url.searchParams.get('max_age'), '0');
+    assert.equal(reauth.url.searchParams.get('prompt') === 'login' && (await begin()).url.searchParams.get('prompt'), null);
+    // A password check whose AccessLobby sign-in is old is refused.
+    passwordAge = 3600;
+    const stale = await begin(false, true);
+    await assert.rejects(() => service.callback(stale.req, stale.query), status(400));
+    // A member remembered for an hour signs in, but deleting needs a fresh password.
+    const member = await login();
+    const me = await service.me(member.req);
+    const write = { headers: { ...member.req.headers, origin, 'x-csrf-token': me.csrfToken } };
+    await service.assertMutation(write);
+    await assert.rejects(() => service.assertRecentPassword(write), (error: any) =>
+      error?.getStatus?.() === 403 && error.getResponse().error === 'reauth_required');
+    passwordAge = 0;
+    const checked = await begin(false, true);
+    const done = await service.callback(checked.req, checked.query);
+    const fresh = { headers: { cookie: done.cookies.find(x => x.startsWith('matlao_session='))!.split(';')[0]! } };
+    const freshMe = await service.me(fresh);
+    assert.equal((await service.assertRecentPassword({ headers: { ...fresh.headers, origin, 'x-csrf-token': freshMe.csrfToken } })).accountId, me.account.id);
+    // A staff identity with an old password entry is sent to a password check, not signed in.
+    const identity = (await db.query<{ id: string }>('SELECT id FROM identities WHERE subject=$1', ['person-c'])).rows[0]!.id;
+    await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [identity]);
+    passwordAge = 3601;
+    const staffFlow = await begin();
+    await assert.rejects(() => service.callback(staffFlow.req, staffFlow.query), (error: any) =>
+      error?.constructor?.name === 'PasswordCheckNeeded' && error.returnTo === '/feed?view=following');
+    // A staff session ends once its last password entry passes the staff limit.
+    await db.query("UPDATE auth_sessions SET provider_auth_time=provider_auth_time-3601 WHERE token_hash=$1",
+      [hash(fresh.headers.cookie.split('=')[1]!)]);
+    await assert.rejects(() => service.me(fresh), status(401));
+    passwordAge = 0;
+    const staff = await login();
+    const cookie = staff.complete.cookies.find(x => x.startsWith('matlao_session='))!;
+    assert.ok(Number(/Max-Age=(\d+)/.exec(cookie)![1]) <= 3600);
+    await db.query("DELETE FROM staff_roles WHERE identity_id=$1", [identity]);
+  });
+  await t.test('session length: members up to 30 days, staff and password checks at most one hour', () => {
+    const base = { ...process.env };
+    try {
+      process.env.SESSION_LIFETIME_SECONDS = String(30 * 86400);
+      assert.equal(readAuthConfig().sessionSeconds, 2592000);
+      assert.equal(readAuthConfig().staffSessionSeconds, 3600);
+      assert.equal(readAuthConfig().reauthSeconds, 900);
+      process.env.SESSION_LIFETIME_SECONDS = String(30 * 86400 + 1);
+      assert.throws(() => readAuthConfig(), /SESSION_LIFETIME_SECONDS/);
+      process.env.SESSION_LIFETIME_SECONDS = '3600';
+      process.env.STAFF_SESSION_LIFETIME_SECONDS = '3601';
+      assert.throws(() => readAuthConfig(), /STAFF_SESSION_LIFETIME_SECONDS/);
+      delete process.env.STAFF_SESSION_LIFETIME_SECONDS;
+      process.env.REAUTH_MAX_AGE_SECONDS = '30';
+      assert.throws(() => readAuthConfig(), /REAUTH_MAX_AGE_SECONDS/);
+    } finally {
+      for (const key of ['SESSION_LIFETIME_SECONDS', 'STAFF_SESSION_LIFETIME_SECONDS', 'REAUTH_MAX_AGE_SECONDS']) delete process.env[key];
+      Object.assign(process.env, base);
+    }
   });
 });

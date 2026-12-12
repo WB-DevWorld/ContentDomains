@@ -54,6 +54,13 @@ Required for login:
 NODE_ENV=production, APP_ORIGIN, DATABASE_URL, AUTH_MODE=accesslobby,
 ACCESSLOBBY_ISSUER, ACCESSLOBBY_API_URL, ACCESSLOBBY_CLIENT_ID,
 AUTH_ENCRYPTION_KEY and the registered client secret when applicable.
+Session length (M-045): SESSION_LIFETIME_SECONDS (default 3600, at most 2592000 = 30
+days) is the members' limit and needs renewal on plus an AccessLobby idle and maximum
+session at least as long; raise it only after AccessLobby confirms that. Staff powers end
+STAFF_SESSION_LIFETIME_SECONDS (default and maximum 3600) after the last password entry.
+Deleting content and admin plan changes need a password entry within
+REAUTH_MAX_AGE_SECONDS (default 900). Migration 0029 adds the password-check sign-in.
+
 ACCESSLOBBY_SESSION_RENEWAL_ENABLED defaults false. Work-preserving sign-in and
 upload recovery work independently. Enabling online renewal requires the existing
 client's live rotation/replay qualification; see SESSION-UPLOAD-RECOVERY.md. Keep
