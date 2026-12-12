@@ -441,3 +441,20 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
   - DM Sans 760 for Explore and Saved. This also fixes the Georgia fallback caused by an undefined `--serif`.
   - Cormorant 600 for Community, Collections, People to follow and Products and services.
   - Admin keeps its compact size (M-041) in DM Sans.
+
+## M-059 · 12 December 2026 · Public photos stay on the device for a day
+
+**Owner decision, 12 December 2026 (22:49 Accra), on a decision card:** "Keep public photos for a day", chosen over "Keep them only in Data saver" and "Never keep photos".
+
+- Before this, `/api/media/:id/content` answered `private, no-store` and redirected to a 60-second signed link, so every view of a photo downloaded it again. That was the largest avoidable data cost, for everyone.
+- Now, a photo that a signed-out visitor could open at this moment is cached. That means its own setting is public and it is in a published public post, an active offering or a visible portrait.
+  - The redirect is sent with `private, max-age=86400`.
+  - The signed link lives 2 days and asks storage for `private, max-age=86400, immutable`.
+  - `private` keeps it out of shared caches such as Cloudflare.
+- Never kept:
+  - private, person-shared and link-only files
+  - post-link reads
+  - staff review reads
+  - owner-only reads
+  - video and audio
+- **Accepted trade-off:** a public photo that is later made private, deleted or blocked can stay on a device that already loaded it for up to a day. A signed link copied from a browser keeps working for up to two days.

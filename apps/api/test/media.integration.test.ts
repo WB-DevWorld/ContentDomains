@@ -156,6 +156,11 @@ test('media custody, private source authorization, retained quotas and worker fe
     const listed = (await media.list(req(owner))).items.find((item: any) => item.id === photo);
     assert.deepEqual(listed.privacy, { visibility: 'public' });
     assert.equal((await media.content(req(), response(), photo)).status, 302);
+    // M-059: a public photo stays in the browser for a day; its signed link outlives that.
+    const kept = response(); const keptRead = await media.content(req(stranger), kept, photo);
+    assert.equal(kept.headers.get('Cache-Control'), 'private, max-age=86400');
+    assert.match(keptRead.url, /X-Amz-Expires=172800/);
+    assert.match(decodeURIComponent(keptRead.url), /response-cache-control=private, max-age=86400, immutable/);
     // Plan rules: Basic may go private but not share; Free keeps public only.
     const basicPhoto = await asset(basic);
     await assert.rejects(media.setVisibility(req(basic), basicPhoto, { visibility: 'person', sharedWithAccountId: friend }), /Plus or above/);
@@ -165,11 +170,15 @@ test('media custody, private source authorization, retained quotas and worker fe
     await media.setVisibility(req(owner), photo, { visibility: 'private' });
     await assert.rejects(media.content(req(), response(), photo), NotFoundException);
     await assert.rejects(media.content(req(stranger), response(), photo), NotFoundException);
-    assert.equal((await media.content(req(owner), response(), photo)).status, 302);
+    const ownerRead = response(); assert.equal((await media.content(req(owner), ownerRead, photo)).status, 302);
+    assert.equal(ownerRead.headers.get('Cache-Control'), 'private, no-store');
     // One person: only that account, and it opens on its own.
     const shared = await media.setVisibility(req(owner), photo, { visibility: 'person', sharedWithAccountId: friend });
     assert.deepEqual(shared.media.privacy.sharedWith.map((person: any) => person.id), [friend]);
-    assert.equal((await media.content(req(friend), response(), photo)).status, 302);
+    const sharedRead = response(); const sharedUrl = await media.content(req(friend), sharedRead, photo);
+    assert.equal(sharedUrl.status, 302);
+    assert.equal(sharedRead.headers.get('Cache-Control'), 'private, no-store');
+    assert.match(sharedUrl.url, /X-Amz-Expires=60/);
     await assert.rejects(media.content(req(stranger), response(), photo), NotFoundException);
     // Link: anyone with the item's own link, signed in or not; a new link retires the old one.
     const linked = await media.setVisibility(req(owner), narration, { visibility: 'link' });
