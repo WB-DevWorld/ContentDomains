@@ -11,6 +11,8 @@ import { MorePosts, usePages } from "./post-pages";
 import { AccountRequired, useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
 import { fileKind, matchesUploadFile, resumeUpload, uploadFile, type UploadReservation } from "./upload";
+import { shrinkPhoto } from "./photo-shrink";
+import { useDataSaver } from "./data-saver";
 import { sessionWorkEpoch } from "./session-recovery";
 
 export default function ConnectedLibrary() { return <AccountRequired preserveOnExpiry><LibraryContent /></AccountRequired>; }
@@ -60,6 +62,7 @@ function LibraryContent() {
 export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,audio/*", label = "Add to your library" }: { onUploaded(item: MediaItem): void; onPending?(): void; accept?: string; label?: string }) {
   const { session, status } = useSession();
   const enabled = status === "authenticated" && Boolean(session?.capabilities.media);
+  const dataSaver = useDataSaver();
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [percent, setPercent] = useState(0);
@@ -77,7 +80,14 @@ export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,a
     setBusy(true); setPercent(0); setIssue(""); setNote("");
     setStage(reservation.current?.id ? "Checking your saved file…" : "Preparing your upload…");
     try {
-      const item = await uploadFile(file, session.csrfToken, value => { setPercent(value); setStage(value === 100 ? "Confirming your file…" : `Uploading ${value}%`); }, attempt.signal, reservation, { accountId: session.account.id, userId: session.user.id });
+      // Reduce only a fresh upload, then keep the reduced copy so a retry sends the same bytes.
+      let sending = file;
+      if (!reservation.current?.id && dataSaver) {
+        setStage("Making your photo smaller…");
+        sending = await shrinkPhoto(file, true);
+        if (sending !== file) setFile(sending);
+      }
+      const item = await uploadFile(sending, session.csrfToken, value => { setPercent(value); setStage(value === 100 ? "Confirming your file…" : `Uploading ${value}%`); }, attempt.signal, reservation, { accountId: session.account.id, userId: session.user.id });
       if (attempt.signal.aborted || sessionWorkEpoch() !== epoch) return;
       onUploaded(item); setFile(null);
       if (input.current) input.current.value = "";
@@ -105,6 +115,16 @@ function UploadRecovery({ item, onRecovered }: { item: MediaItem; onRecovered(it
   const reservation = useRef<UploadReservation | null>(null);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
+  async function chooseOriginal(selected: File | null) {
+    // A photo reduced by Data Saver was reserved at its reduced size, so reduce the original again.
+    let chosen = selected;
+    if (chosen && reservation.current && !matchesUploadFile(chosen, reservation.current.info)) {
+      const reduced = await shrinkPhoto(chosen, true);
+      if (matchesUploadFile(reduced, reservation.current.info)) chosen = reduced;
+    }
+    setFile(chosen);
+    setIssue(chosen && reservation.current && !matchesUploadFile(chosen, reservation.current.info) ? "Choose the original file with the same name, format and size." : "");
+  }
   async function recover() {
     if (!session || !enabled || busy) return;
     const epoch = sessionWorkEpoch(), attempt = new AbortController();
@@ -126,7 +146,7 @@ function UploadRecovery({ item, onRecovered }: { item: MediaItem; onRecovered(it
   }
   const matching = file && reservation.current && matchesUploadFile(file, reservation.current.info);
   return <div className="ct-upload-recovery">
-    {needsFile && <><p>Choose the original {item.fileName || "file"} to finish this saved upload.</p><input type="file" accept={item.kind + "/*"} aria-label={"Original file for " + (item.fileName || "this upload")} disabled={busy || !enabled} onChange={event => { const selected = event.target.files?.[0] ?? null; setFile(selected); setIssue(selected && reservation.current && !matchesUploadFile(selected, reservation.current.info) ? "Choose the original file with the same name, format and size." : ""); }} /></>}
+    {needsFile && <><p>Choose the original {item.fileName || "file"} to finish this saved upload.</p><input type="file" accept={item.kind + "/*"} aria-label={"Original file for " + (item.fileName || "this upload")} disabled={busy || !enabled} onChange={event => { void chooseOriginal(event.target.files?.[0] ?? null); }} /></>}
     {busy && <div className="ct-upload-progress"><progress max={100} value={percent} aria-label="Upload recovery progress" /><span role="status">{needsFile ? percent === 100 ? "Confirming your file…" : "Resuming your upload…" : "Checking your saved file…"}</span></div>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
     {busy ? <button className="ct-button ct-button-soft" onClick={() => controller.current?.abort()}>Pause upload</button> : <button className="ct-button ct-button-soft" disabled={!enabled || (needsFile && !matching)} onClick={() => void recover()}>{needsFile ? "Resume with this file" : "Resume upload"}</button>}
