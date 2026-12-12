@@ -29,7 +29,7 @@ export class UsersService {
       const like = '%' + q.replace(/[\\%_]/g, m => '\\' + m) + '%';
       const rows = await client.query<Row>(
         `SELECT a.id,a.kind,a.display_name,a.handle,a.plan,a.managed,a.created_at,
-           (SELECT count(*) FROM posts p WHERE p.account_id=a.id) AS posts,
+           (SELECT count(*) FROM posts p WHERE p.account_id=a.id AND p.status NOT IN ('failed','removed','deleted')) AS posts,
            COALESCE((SELECT json_agg(json_build_object('id',i.id,'displayName',i.display_name,'email',i.email,'role',m.role,
               'staffRoles',COALESCE((SELECT json_agg(r.role ORDER BY r.role) FROM staff_roles r WHERE r.identity_id=i.id),'[]'::json))
               ORDER BY i.created_at)

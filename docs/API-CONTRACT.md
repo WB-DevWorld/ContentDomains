@@ -464,7 +464,7 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   JSON (M-041). Only those fixed codes are used; nothing from the provider is
   reflected. Other errors still return the JSON error envelope.
 - GET /admin/users?q=&offset= (admin role) -> {items:[{id,kind,displayName,handle,
-  plan,curated,createdAt,posts,people:[{id,displayName,email,role,staffRoles}]}],
+  plan,curated,createdAt,posts (live: not deleted, removed or failed),people:[{id,displayName,email,role,staffRoles}]}],
   total,nextOffset,plans}. q matches account name, username, sign-in name or email;
   50 per page (M-040). PUT /admin/users/:id/plan with {plan,reason} changes any
   account's plan and records admin.plan_changed with {from,to,reason,paid:false}.

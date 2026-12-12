@@ -919,6 +919,17 @@ Operator: Claude, on the owner's PC through the owner's SSH key and the owner's 
 - **Findings:** sessions end after about five minutes because `ACCESSLOBBY_SESSION_RENEWAL_ENABLED=false` (owner decision pending); the post promised an AI article although automatic articles are off and no AI keys are set; with no transcript the public voice note player stays hidden; publish and delete left no audit row.
 - **Old Docker volumes:** the owner decided on 12 December to delete none of them.
 
+## 7f. 12 December 2026 release `01e8cb2`, session renewal on, deletion checks
+
+Operator: Claude, on the owner's PC through the owner's SSH key and the owner's connected browser. Times UTC.
+
+- **Release `01e8cb2` (PR 43)** started by the timer at 15:46:29, deployed 15:47:54; migrations 0027 to 0028. Backup `matlao-20261212T154629Z.dump` checksum and restore check passed; unattached volumes 83 before and after. Web, API and Postgres healthy, worker running, no restarts; live and ready report the full revision; smoke passed; tunnel unchanged. Counts unchanged by the release. Rollback file `rollback-pre-01e8cb2-20261212T154629Z.txt` (back to `74d453d`).
+- **Session renewal on for staging only (owner-approved, M-044):** one line in the staging env file set `ACCESSLOBBY_SESSION_RENEWAL_ENABLED=true`; a dated copy of the previous file was kept on the server. Only the API was recreated, on the same image. To undo, set the line back to `false` and recreate the API; do not restore the whole copied file after a later release, because it also holds that release's image versions.
+- **Renewal test (Admin User, one session):** signed in 15:48:41 (limit 15:53:41). Renewed by itself at 15:52:36 with Studio open; at 15:56:02 twelve concurrent requests all returned 200 and the session renewed exactly once; the API restarted at 15:56:21 and the person stayed signed in; renewed again at 15:59:31. The one-hour cap stayed at 16:48:41 throughout. Sign-out at 15:59:54 revoked the session, cleared the stored renewal token, private requests returned 401 and the feed still opened as a guest. No API errors.
+- **Not tested:** reaching the one-hour cap, ending the session from AccessLobby, a background tab or sleeping phone (nothing renews without requests), and reuse of an old renewal token. The last needs Matlao's confidential client secret before launch.
+- **Owner deletion checks:** the leftover test photo and test collection were deleted with the new buttons; confirmations were clear; guests get 404 for both; `media.deleted_by_owner` (15:49:19) and `collection.deleted_by_owner` (15:49:51) recorded. Live content is back to 2 accounts, 1 published post, 4 ready media files and 1 collection; marked-deleted rows remain by design.
+- **Finding:** Admin > Users counted deleted posts (fixed on `fix/admin-live-post-count`, now "Live posts").
+
 ## 8. Accessible records and protected secrets
 
 Cursor reported these workstation files outside Git:

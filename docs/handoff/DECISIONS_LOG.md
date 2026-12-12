@@ -330,3 +330,13 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - Applied first: field borders raised from 1.5:1 to at least 3:1 contrast (`#958490`), and staff-page labels, badges and table headings raised from about 10 px to a 0.75rem floor (an agent-chosen floor; Chameleon sets no number). Next: show the value in effect, its source and how to undo it on admin settings; review pending and published wording in Studio, Library and posts.
 - **Missing source:** the 3 December playbook addition on menus, settings and operational work, and its archive "Menu Frappe PIM UI UX Admin and Users Principles (2).zip", are not in the folder; the owner was asked for them. Until then only the summary in the adoption record is applied.
 
+## M-044 · 12 December 2026 · Session renewal on staging now; client secret before launch
+
+**Owner answers, 12 December 2026 (15:35 and 15:43 Accra):** "May I test renewal and turn it on for staging? [YES YOU CAN]" and, on the choice card, "Renew on staging now; secret later".
+
+- Staging sets `ACCESSLOBBY_SESSION_RENEWAL_ENABLED=true`; production keeps it off until AccessLobby production is live (M-039). Renewal passed on staging: repeated renewals, twelve concurrent requests renewing once, an API restart, an unchanged one-hour cap and a clean sign-out ([setup record 7f](../STAGING-SETUP-RECORD-2026-12-09.md#7f-12-december-2026-release-01e8cb2-session-renewal-on-deletion-checks)).
+- This relaxes the earlier rule that renewal waits for refresh-token revocation, for staging only. Before launch, an AccessLobby admin gives Matlao a confidential client secret on the server, so an old renewal token cannot be reused.
+- **Still open with the owner:** whether one hour is the right maximum sign-in for real people.
+- **Chameleon correction to M-043:** every stylesheet with motion already honours reduced motion, so that is not a gap.
+- **Agent choice, open to change:** Admin > Users shows "Live posts", counting posts that are not deleted, removed or failed.
+
