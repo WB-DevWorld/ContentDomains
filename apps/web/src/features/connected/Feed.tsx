@@ -11,6 +11,7 @@ import { collectionPath, feedRequest, postPath, profilePath, safeMediaUrl } from
 import { NarrationPlayer } from "./NarrationPlayer";
 import { FollowControl, PostActions, signInHere } from "./PostActions";
 import { PostFrame } from "./PostMedia";
+import { useDataSaver } from "./data-saver";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { isCurrentSocialScope, socialEventDetail, viewerScope } from "./social-scope";
@@ -269,6 +270,7 @@ function FeedContent() {
   const scope = viewerScope(session);
   const peopleDialog = useRef<HTMLDialogElement>(null);
   const filterDialog = useRef<HTMLDialogElement>(null);
+  const dataSaver = useDataSaver();
   const [mode, setMode] = useState<"discover" | "following" | "surprise">("discover");
   const [surprise, setSurprise] = useState(0);
   const [authorId, setAuthorId] = useState("");
@@ -377,7 +379,7 @@ function FeedContent() {
             {topicStyles.map(name => <button type="button" key={name} aria-pressed={name === allStyles} disabled={name !== allStyles} title={name === allStyles ? undefined : "Style classification is not available yet"}>{name}</button>)}
             {topicTags.map(name => <button type="button" key={name} onClick={() => { setStyle(allStyles); setTag(name); }}>#{name}</button>)}
           </div></nav>
-          <p className="sf-data" role="status">Data saver is unavailable. Smaller photos are not ready, so the feed uses the current image.</p>
+          <p className="sf-data" role="status">{dataSaver ? "Data saver is on: photos load in a smaller size where one is ready." : "Data saver is off. Turn it on from your account menu to load smaller photos."}</p>
           <label>Style<select value={allStyles} disabled aria-describedby="style-unavailable">{topicStyles.map(name => <option key={name}>{name}</option>)}</select></label>
           <p id="style-unavailable">Style classification is not available yet. These choices do not filter posts.</p>
           <label>Post location<select value={placeId} onChange={event => setPlaceId(event.target.value)}><option value="">All locations</option>{knownPlaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
