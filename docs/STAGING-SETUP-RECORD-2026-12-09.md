@@ -860,6 +860,19 @@ restoring it alone could reintroduce public-origin bypass. The older 86724e web
 artifact, fixed-address override and pre-activation environment are not the current
 rollback choice. Never use compose down -v or automatic database rollback.
 
+## 7a. 12 December 2026 release of main `df1d85c`
+
+Operator: Claude, running on the owner's PC through the owner's SSH key (live, not operator-reported). Times UTC.
+
+- **Recovery point before the release:** `/opt/matlao/backups/matlao-20261212T135114Z.dump`, 125,476 bytes, SHA-256 `b124a62c80e8d8e1174395ebed15b8f1d11c41a107af6d35581d70edb19e4af6`; `restore-check.sh` passed in 2.1 s (10 migrations, 1 account, 1 post). An earlier dump the same day (`matlao-20261212T134615Z.dump`) is copied off-host to the owner's PC with a matching hash.
+- **Why the 11 December dumps shrank:** both dumps were restored into isolated containers and every table counted. Only `auth_sessions` lost rows (26 → 2); content tables were identical. The sessions were cleared between about 11:16 and 11:19 UTC by something other than the app's 24-hour expiry cleanup; the cause is unknown and the owner has been asked.
+- **Migration rehearsal:** 0011–0027 applied to a throwaway copy of the same day's data first.
+- **Release at 13:51:** images built on the host from the exact commit and pushed to the local registry, as for `3b7a9d7`. API and worker `sha256:387c413b99436ea211c302d400be956bccf9bc052f785aa2481fbc5387115cb8`; web `sha256:5260ebc9578130f260645a6be7e040fd71cb09dc147ecced34a50ef81ad4c1b0`. Only `APP_REVISION`, `MATLAO_API_IMAGE` and `MATLAO_WEB_IMAGE` changed in the protected environment; the previous file is kept beside it.
+- **Results:** migrations 0011–0027 exit 0; 27 rows with matching hashes; web, API and PostgreSQL healthy; worker running; live and ready 200 with the new revision; `smoke.mjs` passed through web and against the API on the internal network; role check passed; row counts unchanged; same volume and networks; tunnel not recreated; no host ports; public requests still redirect to Cloudflare Access. The worker made small renditions of the two existing photos (M-031).
+- **Defect found:** every `/admin/` page returned 404 because `next.config.ts` still rewrote `admin` to `/unavailable/`. Fixed on `fix/admin-pages-unblocked` with a regression test; needs a web-only release.
+- **Rollback:** `/opt/matlao/staging/rollback-pre-df1d85c-20261212T135114Z.txt` and the previous environment file. The previous version is expected to run on the new schema (all changes additive) but rollback was not rehearsed.
+- **Not checked:** signed-in journeys (sign-in, upload, publish, privacy), browser and phone layouts, two-person privacy.
+
 ## 8. Accessible records and protected secrets
 
 Cursor reported these workstation files outside Git:
