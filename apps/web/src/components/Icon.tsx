@@ -27,6 +27,7 @@ const paths = {
   leaf: "M4 20c0-9 4-15 15-16 1 10-5 16-13 14m0 0 9-10",
   check: "m4 12 5 5 11-11",
   grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  signout: "M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4m5-12 4 4-4 4m4-4H10",
 };
 export type IconName = keyof typeof paths;
 export default function Icon({

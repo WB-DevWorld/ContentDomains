@@ -1,4 +1,5 @@
 "use client";
+import { FeaturePost } from "./Featured";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -170,6 +171,7 @@ export default function ConnectedPost() {
             <div className="ld-post-destinations">{post.collection && <Link href={collectionPath(post.collection.id)} className="ld-collection-link">{post.collection.name}</Link>}</div>
             {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" {...narrationPlaybackProps} />{post.narration?.transcript && <details><summary>Your source transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}</section>}
             {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}
+            {owner && post.status === "published" && <FeaturePost postId={post.id} />}
             {post.article && <PostArticle post={post} owner={owner} onSaved={result.reload} />}
             {!post.article && post.articlePending && <section className="ct-article"><h2>About this post</h2><p className="ct-muted">{owner ? "Your article is on its way, from the AI writer or the Matlao team. We’ll let you know when it’s ready to check." : "The article for this post is on its way."}</p></section>}
             <details className="ld-post-notes">

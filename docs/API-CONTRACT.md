@@ -44,7 +44,15 @@ All mutations require the exact Origin and X-CSRF-Token. Fetch uses same-origin
 credentials. Session cookies are HttpOnly and cannot be read by JavaScript.
 Responses are no-store. POST /auth/logout takes scope=this_app by default.
 Shared logout reports the required issuer confirmation rather than claiming
-all peers have already signed out.
+all peers have already signed out. scope=all_connected_apps returns redirectTo,
+AccessLobby's sign-out page, which the browser opens. Every sign-out also sets an
+HttpOnly signed-out marker cookie for 30 days and 1 hour: while it is present,
+GET /auth/login sends prompt=login, so a remembered AccessLobby sign-in cannot
+silently reopen the account. A completed sign-in clears it (M-048).
+GET /auth/me answers 401 with error session_resumable when this browser's own
+session ran out on time; the page may then open GET /auth/login?quiet=1, which
+asks AccessLobby with prompt=none. If AccessLobby declines, the callback removes
+the ended session cookie and returns to the page (M-051).
 
 Errors are JSON with a message and an error string. Content errors can include
 narration_already_used (POST /posts) and narration_in_use (DELETE /media/:id).
@@ -672,6 +680,22 @@ not be the owner and must not block or be blocked by the owner.
 GET /rankings and GET /rankings/:id (M-034) now have a public page at
 /rankings/ with country, year and audience filters.
 
+## Narration waveform
+
+A ready audio file stores `waveform`: 56 loudness bars from 0 to 100
+(migration 0033), measured by the worker when it processes the recording.
+Older recordings are measured by a backfill job on the worker's sweep. A
+post's `narration.waveform` carries the bars when they exist; the player
+draws them and falls back to its plain progress bar when they are missing.
+The bars follow the same visibility as the narration itself.
+
+## Library organisation
+
+GET /media takes optional kind (image, video or audio; "all" means none), use
+(used: in a live or pending post, as media or narration; unused), q (file-name
+words, at most 80 characters, matched literally) and sort (newest, the default,
+or oldest). The cursor follows the chosen order. Unknown values answer 400.
+
 ## Share lists and following settings (M-047)
 
 `person` now means the owner and a list of up to 100 chosen accounts (Plus+),
@@ -694,3 +718,34 @@ kept in collection_shares, post_shares and media_shares (migration 0031).
   {id, displayName, handle}, never the caller, hidden profiles or blocked
   accounts either way.
 - A post following a link collection also opens with the collection's key.
+
+## Featured members (M-050)
+
+Migration 0034. A Max and Ultra benefit, plus staff picks. Numbers come from
+`commercial_settings` key `featured`, which admins edit.
+
+- GET /featured?country=XX (public, optional sign-in): up to `railSize` (10)
+  open features, each `{ id, source: "member"|"staff", member: { id,
+  displayName }, endsAt, post, posts }` (`posts` holds one or, on Ultra, two
+  public posts). Hidden: posts no longer published and public, members in a
+  block with the viewer, and member features whose plan no longer includes
+  activations. Order: fewest counted appearances in 7 days, then least recently
+  shown. A country keeps member features whose post is in that country and
+  staff picks for it or for everywhere.
+- POST /featured/appearances `{ kind: "seen"|"open", ids }` (signed in, CSRF):
+  counts open features other than the viewer's own, at most
+  `appearancesPerViewerPerDay` seen (20 opens) per viewer and member in 24 h.
+- GET /featured/me: plan, monthly and daily allowance, used and remaining
+  (UTC month and day), the current feature with counted appearances, distinct
+  viewers and opens, and the member's posts that can still be featured.
+- POST /featured/activate `{ postId }` (CSRF): the member's own published
+  public post, within `claimHours` of publishing, never used before. Starts a
+  `windowHours` window, or extends the open one from now with the new post
+  first (Ultra keeps the previous post as the second). 403 below Max; 409 for
+  a used post, an old post, a used allowance or an open staff pick. Audited.
+- GET /admin/featured (moderator or admin): settings, staff limit and features
+  open or ended in the last 30 days with source, plan, appearances and opens.
+- POST /admin/featured `{ postId, days: 1-30, countryCode? }` and POST
+  /admin/featured/:id/end: staff picks as before, at most 10 open staff picks.
+- PUT /admin/featured/settings (admin, recent password, CSRF): the whole
+  settings object; daily may not exceed monthly. Audited with before and after.

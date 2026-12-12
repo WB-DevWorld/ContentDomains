@@ -46,21 +46,39 @@ export function assetDto(a:Asset) {
  return {id:a.id,kind:a.kind,status:a.status,fileName:a.file_name,contentType:a.rendered_content_type||a.content_type,byteLength:Number(a.byte_length),durationSeconds:a.duration_seconds===null?null:Number(a.duration_seconds),url:a.status==='ready'?'/api/media/'+a.id+'/content':undefined};
 }
 function uuid(value:string):string { if(typeof value!=='string'||!/^[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(value))throw new NotFoundException();return value; }
+/** Library organisation: type, in use or not, file-name search and order. */
+export function libraryFilters(query:Record<string,unknown>) {
+ const pick=(value:unknown,allowed:string[],label:string)=>{
+  if(value===undefined||value===null||value===''||value==='all')return null;
+  if(typeof value!=='string'||!allowed.includes(value))throw new BadRequestException(label+' is not recognised.');
+  return value;
+ };
+ const kind=pick(query.kind,['image','video','audio'],'File type');
+ const use=pick(query.use,['used','unused'],'Use filter');
+ const sort=pick(query.sort,['newest','oldest'],'Order');
+ if(query.q!==undefined&&typeof query.q!=='string')throw new BadRequestException('Search must be text.');
+ const q=typeof query.q==='string'?query.q.trim().toLowerCase().slice(0,80):'';
+ return {kind,use,oldest:sort==='oldest',pattern:q?'%'+q.replace(/[\\%_]/g,c=>'\\'+c)+'%':null};
+}
 @Injectable()
 export class MediaService {
  constructor(private readonly db:DatabaseService,private readonly auth:AuthService){}
- async list(req:Request,cursorValue?:string) {
+ async list(req:Request,cursorValue?:string,query:Record<string,unknown>={}) {
   const actor=await this.auth.requireAccount(req);
-  // Pages of 200, newest first; the cursor is the last file's time and ID.
+  // Pages of 200, newest first by default; the cursor is the last file's time and ID.
   let cursor:FeedCursor|null;
   try{cursor=parseCursor(cursorValue);}catch(error){throw new BadRequestException((error as Error).message);}
+  const filters=libraryFilters(query);
   // A narration belongs to one post (M-015). Studio offers only unused recordings.
-  const result=await this.db.query<OwnedAsset>(`SELECT m.*,EXISTS(SELECT 1 FROM jobs j WHERE j.kind='process-media' AND j.payload->>'assetId'=m.id::text) AS has_processing_history,
+  const result=await this.db.query<OwnedAsset>(`SELECT * FROM (SELECT m.*,EXISTS(SELECT 1 FROM jobs j WHERE j.kind='process-media' AND j.payload->>'assetId'=m.id::text) AS has_processing_history,
    EXISTS(SELECT 1 FROM posts p WHERE p.narration_asset_id=m.id AND p.status NOT IN('failed','removed','deleted')) AS used_as_narration,
    EXISTS(SELECT 1 FROM post_media pm JOIN posts p ON p.id=pm.post_id WHERE pm.asset_id=m.id AND p.status NOT IN('failed','removed','deleted')) AS used_on_post
    FROM media_assets m WHERE m.account_id=$1 AND m.status<>'deleted'
-    AND ($2::timestamptz IS NULL OR (m.created_at,m.id)<($2::timestamptz,$3::uuid))
-   ORDER BY m.created_at DESC,m.id DESC LIMIT 201`,[actor.accountId,cursor?.createdAt??null,cursor?.id??null]);
+    AND ($4::text IS NULL OR m.kind=$4)
+    AND ($5::text IS NULL OR lower(m.file_name) LIKE $5)) m
+   WHERE ($6::text IS NULL OR ($6='used')=(m.used_as_narration OR m.used_on_post))
+    AND ($2::timestamptz IS NULL OR ${filters.oldest?'(m.created_at,m.id)>($2::timestamptz,$3::uuid)':'(m.created_at,m.id)<($2::timestamptz,$3::uuid)'})
+   ORDER BY ${filters.oldest?'m.created_at ASC,m.id ASC':'m.created_at DESC,m.id DESC'} LIMIT 201`,[actor.accountId,cursor?.createdAt??null,cursor?.id??null,filters.kind,filters.pattern,filters.use]);
   const page=result.rows.slice(0,200),last=page.at(-1);
   const people=await sharedPeople(this.db,'media',page.filter(a=>a.visibility==='person').map(a=>a.id));
   return {nextCursor:result.rows.length>200&&last?encodeCursor(last.created_at,last.id):null,items:page.map(a=>({...assetDto(a),privacy:privacyView({visibility:a.visibility??'public',link_token:a.link_token,privacy_from:a.privacy_from},people.get(a.id)),...(a.kind==='audio'?{usedAsNarration:Boolean(a.used_as_narration)}:{usedOnPost:Boolean((a as OwnedAsset&{used_on_post?:boolean}).used_on_post)}),...(recoverable(a,a.has_processing_history)?{
@@ -272,7 +290,7 @@ export class MediaService {
 @Controller('media')
 class MediaController {
  constructor(private readonly media:MediaService){}
- @Get() list(@Req() req:Request,@Query('cursor') cursor?:string){return this.media.list(req,cursor);}
+ @Get() list(@Req() req:Request,@Query() query:Record<string,unknown>){return this.media.list(req,typeof query.cursor==='string'?query.cursor:undefined,query);}
  @Post('uploads') begin(@Req() req:Request,@Body() body:unknown){return this.media.begin(req,body);}
  @Post(':id/resume') resume(@Req() req:Request,@Param('id') id:string){return this.media.resume(req,id);}
  @Post(':id/complete') complete(@Req() req:Request,@Param('id') id:string){return this.media.complete(req,id);}

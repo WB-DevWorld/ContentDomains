@@ -324,6 +324,16 @@ fieldset.ct-form-section { min-inline-size: 0; }
 fieldset.ct-form-section > legend { float: left; width: 100%; padding: 0; margin: 0 0 10px; }
 fieldset.ct-form-section > legend h2 { margin: 0; font-size: 1.05rem; font-weight: 650; }
 fieldset.ct-form-section > legend + * { clear: both; }
+/* Library organisation: type buttons, search, use and order. */
+.ct-library-tools { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; margin: 6px 0 16px; }
+.ct-library-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.ct-library-kinds button { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: white; color: var(--ink); font: 600 .88rem var(--sans); cursor: pointer; }
+.ct-library-kinds button[aria-pressed="true"] { background: var(--plum); border-color: var(--plum); color: white; }
+.ct-library-tools form { display: flex; gap: 6px; flex: 1 1 240px; }
+.ct-library-tools form input { flex: 1; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid #b8aab1; border-radius: 10px; font: inherit; }
+.ct-library-select { margin: 0; }
+.ct-library-select select { min-height: 40px; }
+.ct-media-use { color: var(--muted); }
 /* Share lists: a people picker with removable chips. */
 .ct-share-people { display: grid; gap: 8px; }
 .ct-share-results { list-style: none; margin: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 12px; background: white; }
@@ -332,6 +342,11 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .ct-share-chips li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; border-radius: 999px; background: var(--panel, #f6f4ef); font-size: .86rem; }
 .ct-share-chips button { min-height: 32px; border: 0; background: transparent; color: var(--plum); font-weight: 650; font-size: .8rem; cursor: pointer; }
 .ct-apply-to { border-top: 1px solid var(--line); padding-top: 10px; }
+/* Waveform bars never leave the narration player, whatever the data. */
+.mv-wave { height: 20px; overflow: hidden; }
+
+.ct-sign-out { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: 18px; }
+.ct-sign-out p { flex-basis: 100%; margin: 0; }
 
 /* v10 spreads the people row with space-between because its sample feed always has five
    people. With fewer real people the row breaks apart, so keep the v10 gap and start

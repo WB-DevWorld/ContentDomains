@@ -369,7 +369,54 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Agent choices, open to change:** the 100-person cap; the picker searches display name and username only; Saved search covers caption, publisher, collection, place and hashtags but never narration or private context; related posts on post detail use shared hashtags, place and collection name until a style classification exists.
 - Each slice ships as its own pull request and reaches staging only by merge to main (M-039).
 
-## M-048 · 12 December 2026 · Design system standard and v10 parity baseline
+## M-048 · 12 December 2026 · Sign out offers Matlao only or all apps, and the next sign-in asks for the password
+
+**Owner report, 12 December 2026 (19:48 Accra):** "when i click on sing out on Matlao, the page refreshes and it looks like I have been signed out but once i go to my profile, i am still signed in to the account that i am supposed to be signout from." Staging's records confirmed it: Sign out ended only Matlao's sign-in, and AccessLobby's remembered sign-in let the next sign-in back in without a password, 6 to 15 seconds later.
+
+- The account menu and the account page offer "Sign out of Matlao" and "Sign out of all apps". The second uses the existing `all_connected_apps` scope and opens AccessLobby's sign-out page; if AccessLobby cannot be reached, Matlao says so instead of claiming every app signed out.
+- Every sign-out sets an HttpOnly marker cookie for 30 days and 1 hour (AccessLobby's longest sign-in plus its revocation margin). While it is present, the next Matlao sign-in sends `prompt=login`, so AccessLobby asks for the password and the person can choose another account. It is an ordinary sign-in, not a password check (no `max_age=0`, no `auth_time` limit). A completed sign-in clears the marker. Create an account is unchanged.
+- **Agent choices, open to change:** the wording of the two buttons and the shared-computer hint; the marker lasting 30 days and 1 hour; the marker living in the browser rather than the database, so a different browser is not affected.
+
+## M-049 · 12 December 2026 · Renewal starts earlier and background tabs check in; an expired session is not renewed
+
+**Staging finding, 12 December 2026 (20:35 UTC):** an Admin User session in a background Matlao tab ran out within its one-hour limit. The page checked in only while visible, and the server renewed only in the last 90 seconds of a 15-minute token, so no request arrived inside that window. No renewal failed; none was attempted.
+
+- Renewal now starts up to five minutes before a token runs out, capped at half the token's life so short tokens are not renewed on every request. A hidden tab checks in while its session is inside that window, so switching tabs or minimising the browser no longer ends the sign-in.
+- Unchanged on purpose: a session whose token has already run out is not renewed. Renewal still needs the old AccessLobby receipt to be valid, so a closed browser or a sleeping computer that misses the window still ends the session, and the person uses "Continue session", which needs no password while AccessLobby remembers them. Renewing after expiry would rest on the refresh token alone; that changes the security model agreed with AccessLobby and needs the owner's and AccessLobby's decision.
+- **Agent choices, open to change:** the five-minute window and the half-life cap.
+
+## M-051 · 12 December 2026 · A session that ran out returns quietly while AccessLobby remembers the person
+
+**Why:** with 15-minute tokens, a sleeping computer, closed browser or locked phone misses the renewal window (M-049), so the 30-day sign-in the owner chose (M-045) would still need a click every time Matlao is reopened. The owner was told on 12 December (20:49 Accra) that Matlao would fix this without changing the agreed security model.
+
+- When a page opens and its session has run out on time (not signed out, not ended by AccessLobby, staff limits or a failed renewal, and still inside its overall limit), `/api/auth/me` answers 401 with the fixed code `session_resumable`. The page then goes once through `/api/auth/login?quiet=1`, which asks AccessLobby with `prompt=none`. If AccessLobby still has the person signed in, they are back without a page or a click; otherwise Matlao removes the ended session's cookie and shows the ordinary sign-in, so it never loops.
+- Only a newly opened page does this. A page already open keeps "Continue session", so unsent work is never lost to a navigation.
+- Renewal itself is unchanged: an expired session is still never renewed with its refresh token. Each quiet return is a full new sign-in with AccessLobby's own checks, a new receipt and admission. After a sign-out (M-048) it never happens. It needs `ACCESSLOBBY_SESSION_RENEWAL_ENABLED`, so production stays off until M-039.
+- Migration `0032_auth_silent_return.sql` (additive) allows the `silent` flow intent.
+- **Agent choices, open to change:** quiet return only inside the overall sign-in limit; only on page open.
+
+## M-050 · 12 December 2026 · The owner approves the 8 December AI suggestions; Featured members is a Max and Ultra benefit
+
+**Owner decision, 12 December 2026 (20:44 UTC):** "Use all the AI suggestions from that chat. also the numbers and prices and rules should be configurable by the admin. we also decided that woocommerce headless.matlao.com and staging-headless.matlao.com will handle payment providers and billing and manual momo can be permitted." This supersedes the "remain unapproved" status of the 8 December prices and quotas in M-017 and AGENTS.md. Featured members was already the owner's own rule (Max and above); the AI added the numbers below, which this decision approves.
+
+- Featured members, defaults from the commercial design (section 11): Max 20 activations a month and 1 a day, Ultra 60 and 2. One activation puts the member in the rail for 24 hours. Only the member's own new public post qualifies, within 24 hours of publishing, and each post can fund one activation. Using another activation while in the rail extends the window from now; Ultra shows up to two posts behind one circle. Up to 10 members show in the rail, fewest counted appearances in the last 7 days first, then least recently shown. An appearance counts after the circle is half visible for a second, for signed-in viewers other than the member, at most 2 per viewer a day. A downgrade below Max hides the member's feature.
+- Admins change all of these numbers at `/admin/featured/` (admin role and a recent password, audited with the previous values), stored in `commercial_settings` key `featured` (migration 0034). Staff can also feature up to 10 members for 1 to 30 days, whatever their plan.
+- Plan prices, plan billing through WooCommerce and manual MoMo belong to the plans and billing work, recorded in its own decisions. Charging real customers still needs a tested payment provider and the owner's go-ahead.
+- **Agent choices, open to change:** months and days counted in UTC until accounts have a usage anniversary; the viewer's locality preference is not applied yet (the rail filters by country only when asked); staff picks keep their own limit of 10 alongside member activations.
+
+## M-053 · 12 December 2026 · Matlao offers app install everywhere until it is installed
+
+**Owner answers, 12 December 2026 (22:00 Accra), on the [install plan](https://claude.ai/artifact/3Cu3RkUtEZaiW8J3jm4Uqr):** "yes" to the combined approach; "no plan for app or play store for now"; and on hiding the offer: "it should never stop until its install. if its not detected as installed, it should always show. it show show in 7 days cycle after a no. the user is given to option to hide it for 7 days each time." Notification events were left to the AI to suggest (suggestions in the plan; not built).
+
+- The install offer shows on every visit while Matlao is not detected as installed. Its only close control is "Hide for 7 days"; it returns after 7 days, every time, with no permanent dismissal. The account menu entry stays until install, whatever the hide says. The offer never shows in Studio, staff pages or sign-in pages, or while offline.
+- Installed means: Matlao runs as an app, the browser reported the install, or the installed app was launched in this browser within the last 30 days (so removing the app brings the offer back).
+- Each browser gets what it supports: one-tap install on Chromium browsers (install event, or the Web Install API on computers with Chrome and Edge 158+); step guides on iPhone and iPad, Samsung Internet without the event, Firefox and Mac Safari; an "Open in Chrome" or "Open in Safari" step in Instagram, Facebook, TikTok and similar in-app browsers.
+- No Google Play, Microsoft Store or App Store listing for now.
+- The worker is `/app-sw.js`, not `/sw.js`, because the app still removes the retired preview worker at `/sw.js`. It serves no pages, so a new version takes over immediately without an update prompt; it stores only downloaded app files (capped at 150) and an offline page, never pages, API answers, photos or videos.
+- **Agent choices, open to change:** moments (first post, first save, first follow) each show once per device and only while the offer is not hidden; the 30-day lapse of the installed mark; wording.
+- **Known gap:** on iPhone and iPad, Safari cannot see a Home Screen app, so a signed-out visitor who installed but still uses Safari sees the offer every 7 days. An account-level installed record (and an optional "I've installed it" choice) awaits the owner.
+
+## M-054 · 12 December 2026 · Design system standard and v10 parity baseline
 
 **Owner request, 12 December 2026 (17:47 Accra):** an exhaustive v10 prototype-to-staging audit, discovery of Matlao's design and system architecture, official standards, and implemented improvements, with five documents in the repository.
 
