@@ -6,7 +6,7 @@ import { passwordCheckPath, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
 import {
   accountRecoveryView, createSessionMonitor, initialSessionState, isReauthenticationMessage,
-  sameSessionOwner, sessionExpiry, sessionOwnerKey, sessionRequestEpoch, type SessionState,
+  renewalSoon, sameSessionOwner, sessionExpiry, sessionOwnerKey, sessionRequestEpoch, type SessionState,
 } from "./session-recovery";
 
 type PasswordCheck = "idle" | "needed" | "done";
@@ -79,7 +79,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     monitor.current = sessionMonitor;
     const check = () => {
       sessionMonitor.expireIfNeeded();
-      if (!document.hidden) void sessionMonitor.refresh();
+      // Hidden tabs check in near expiry too, so switching tabs does not end the sign-in.
+      if (!document.hidden || renewalSoon(sessionMonitor.getState().session, Date.now())) void sessionMonitor.refresh();
     };
     const expire = (event: Event) => {
       const epoch = (event as CustomEvent<{ epoch?: number }>).detail?.epoch;
