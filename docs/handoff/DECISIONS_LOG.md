@@ -384,3 +384,13 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - Renewal now starts up to five minutes before a token runs out, capped at half the token's life so short tokens are not renewed on every request. A hidden tab checks in while its session is inside that window, so switching tabs or minimising the browser no longer ends the sign-in.
 - Unchanged on purpose: a session whose token has already run out is not renewed. Renewal still needs the old AccessLobby receipt to be valid, so a closed browser or a sleeping computer that misses the window still ends the session, and the person uses "Continue session", which needs no password while AccessLobby remembers them. Renewing after expiry would rest on the refresh token alone; that changes the security model agreed with AccessLobby and needs the owner's and AccessLobby's decision.
 - **Agent choices, open to change:** the five-minute window and the half-life cap.
+
+## M-051 · 12 December 2026 · A session that ran out returns quietly while AccessLobby remembers the person
+
+**Why:** with 15-minute tokens, a sleeping computer, closed browser or locked phone misses the renewal window (M-049), so the 30-day sign-in the owner chose (M-045) would still need a click every time Matlao is reopened. The owner was told on 12 December (20:49 Accra) that Matlao would fix this without changing the agreed security model.
+
+- When a page opens and its session has run out on time (not signed out, not ended by AccessLobby, staff limits or a failed renewal, and still inside its overall limit), `/api/auth/me` answers 401 with the fixed code `session_resumable`. The page then goes once through `/api/auth/login?quiet=1`, which asks AccessLobby with `prompt=none`. If AccessLobby still has the person signed in, they are back without a page or a click; otherwise Matlao removes the ended session's cookie and shows the ordinary sign-in, so it never loops.
+- Only a newly opened page does this. A page already open keeps "Continue session", so unsent work is never lost to a navigation.
+- Renewal itself is unchanged: an expired session is still never renewed with its refresh token. Each quiet return is a full new sign-in with AccessLobby's own checks, a new receipt and admission. After a sign-out (M-048) it never happens. It needs `ACCESSLOBBY_SESSION_RENEWAL_ENABLED`, so production stays off until M-039.
+- Migration `0032_auth_silent_return.sql` (additive) allows the `silent` flow intent.
+- **Agent choices, open to change:** quiet return only inside the overall sign-in limit; only on page open.

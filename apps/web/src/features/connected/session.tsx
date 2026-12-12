@@ -2,7 +2,7 @@
 import { Activity, Suspense, createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, errorText } from "./api";
 import { parseSession, type Session } from "./contracts";
-import { passwordCheckPath, signInPath, signupPath } from "./mode";
+import { passwordCheckPath, quietReturnPath, routeReturnTo, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
 import {
   accountRecoveryView, createSessionMonitor, initialSessionState, isReauthenticationMessage,
@@ -35,6 +35,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const dismissPasswordCheck = useCallback(() => setPasswordCheck("idle"), []);
   const monitor = useRef<ReturnType<typeof createSessionMonitor> | null>(null);
   const pendingSignIn = useRef<PendingSignIn | null>(null);
+  const firstLoad = useRef(true);
   const refresh = useCallback(() => { void monitor.current?.refresh(true); }, []);
   const reauthenticate = useCallback((options?: { password?: boolean }) => {
     if (pendingSignIn.current) {
@@ -62,7 +63,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const sessionMonitor = createSessionMonitor({
-      load: async signal => parseSession(await api<unknown>("/api/auth/me", { signal })),
+      load: async signal => {
+        const first = firstLoad.current;
+        firstLoad.current = false;
+        try { return parseSession(await api<unknown>("/api/auth/me", { signal })); }
+        catch (error) {
+          // M-051: only when a page opens, never mid-page where unsent work could be lost.
+          // The server offers this once; a declined quiet return removes the ended session.
+          if (first && error instanceof ApiError && error.code === "session_resumable" && !location.pathname.startsWith(completionPath)) {
+            location.replace(quietReturnPath(routeReturnTo(location.pathname, location.search, location.hash)));
+            return new Promise<never>(() => {});
+          }
+          throw error;
+        }
+      },
       unauthorized: error => error instanceof ApiError && error.status === 401,
       message: errorText,
       changed: next => {

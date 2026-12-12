@@ -1,6 +1,6 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Post, Put, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpException, Post, Put, Query, Req, Res, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { AuthService, PasswordCheckNeeded } from './auth.service.js';
+import { AuthService, PasswordCheckNeeded, QuietReturnDeclined } from './auth.service.js';
 
 @Controller('auth')
 export class AuthController {
@@ -13,9 +13,10 @@ export class AuthController {
   }
 
   @Get('login')
-  async login(@Req() req: Request, @Query('returnTo') returnTo: unknown, @Query('reauth') reauth: unknown, @Res() res: Response) {
+  async login(@Req() req: Request, @Query('returnTo') returnTo: unknown, @Query('reauth') reauth: unknown,
+    @Query('quiet') quiet: unknown, @Res() res: Response) {
     this.privateResponse(res);
-    const started = await this.auth.start(req, returnTo, false, reauth === '1');
+    const started = await this.auth.start(req, returnTo, false, reauth === '1', quiet === '1');
     res.setHeader('Set-Cookie', started.setCookie);
     res.redirect(303, started.url);
   }
@@ -36,6 +37,11 @@ export class AuthController {
         res.redirect(303, '/api/auth/login?reauth=1&returnTo=' + encodeURIComponent(error.returnTo));
         return;
       }
+      if (error instanceof QuietReturnDeclined) {
+        res.setHeader('Set-Cookie', error.cookies);
+        res.redirect(303, error.returnTo);
+        return;
+      }
       // A person who reaches this from AccessLobby gets an explained page, not raw JSON.
       // Only a fixed reason code goes in the URL; nothing from the provider is reflected.
       const reason = signInProblem(error);
@@ -49,7 +55,14 @@ export class AuthController {
   @Get('me')
   async me(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     this.privateResponse(res);
-    return this.auth.me(req);
+    try { return await this.auth.me(req); }
+    catch (error) {
+      // The page may quietly ask AccessLobby whether the person is still signed in (M-051).
+      if (error instanceof UnauthorizedException && await this.auth.quietReturnPossible(req).catch(() => false)) {
+        throw new HttpException({ message: 'Your session has ended', error: 'session_resumable' }, 401);
+      }
+      throw error;
+    }
   }
   @Post('switch-account')
   async switchAccount(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
