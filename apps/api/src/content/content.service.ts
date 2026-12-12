@@ -800,9 +800,9 @@ export class ContentService {
   async publicProfile(idValue: unknown, viewerAccountId?: string, query: Record<string, unknown> = {}) {
     const id = uuidInput(idValue, 'Account');
     const accounts = await this.db.query<{
-      id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean; profile_status?: string; organization_type?: string | null; organization_type_label?: string | null;
+      id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean; profile_status?: string; organization_type?: string | null; organization_business_category?: string | null;
     }>(
-      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed, profile_status, organization_type, organization_type_label FROM accounts WHERE id=$1', [id],
+      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed, profile_status, organization_type, organization_business_category FROM accounts WHERE id=$1', [id],
     );
     const account = accounts.rows[0];
     if (!account) throw new NotFoundException('Account not found.');
@@ -891,8 +891,8 @@ export class ContentService {
         handle: account.handle,
         location: areas.length ? 'Posts from ' + areas.join(' · ') : 'No public posts',
         ...(account.managed ? { curated: true } : {}),
-        // Stated by the organisation's owner, not verified (M-027 card answer).
-        ...(account.kind === 'organization' && account.organization_type ? { organizationType: organizationTypeView(account.organization_type, account.organization_type_label ?? null) } : {}),
+        // Described by the organisation's owner, shown as self-described, never verified (M-028).
+        ...(account.kind === 'organization' && (account.organization_type || account.organization_business_category) ? { organizationType: organizationTypeView(account.organization_type ?? null, account.organization_business_category ?? null) } : {}),
         ...(account.portrait_asset_id && showProfile ? { portraitUrl: `/api/media/${account.portrait_asset_id}/content` } : {}),
       },
       bio: showProfile ? biographyParts(storedBio, account.plan) : [],
