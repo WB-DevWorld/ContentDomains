@@ -681,6 +681,13 @@ post's `narration.waveform` carries the bars when they exist; the player
 draws them and falls back to its plain progress bar when they are missing.
 The bars follow the same visibility as the narration itself.
 
+## Library organisation
+
+GET /media takes optional kind (image, video or audio; "all" means none), use
+(used: in a live or pending post, as media or narration; unused), q (file-name
+words, at most 80 characters, matched literally) and sort (newest, the default,
+or oldest). The cursor follows the chosen order. Unknown values answer 400.
+
 ## Share lists and following settings (M-047)
 
 `person` now means the owner and a list of up to 100 chosen accounts (Plus+),
