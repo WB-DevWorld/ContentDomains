@@ -43,7 +43,7 @@ function captionTags(caption: string) {
 export function PublicNarration({ post }: { post: Post }) {
   const source = post.narrationVisibility === "public" ? safeMediaUrl(post.narration?.url) : undefined;
   if (!source || !post.narration?.transcript) return null;
-  return <NarrationPlayer audio={source} seconds={post.narration.durationSeconds ?? 0} transcript={post.narration.transcript} subject={post.caption || "this post"} includeTranscript />;
+  return <NarrationPlayer audio={source} seconds={post.narration.durationSeconds ?? 0} transcript={post.narration.transcript} subject={post.caption || "this post"} waveform={post.narration.waveform?.length ? post.narration.waveform : undefined} includeTranscript />;
 }
 
 function FeedMedia({ post, index, setIndex, priority }: { post: Post; index: number; setIndex: (value: number) => void; priority: boolean }) {
