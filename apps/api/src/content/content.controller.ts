@@ -129,12 +129,12 @@ export class ContentController {
 
   @Delete('collections/:id')
   async deleteCollection(@Req() request: Request, @Param('id') id: string) {
-    return this.content.deleteCollection(await this.auth.assertMutation(request), id);
+    return this.content.deleteCollection(await this.auth.assertRecentPassword(request), id);
   }
 
   @Delete('posts/:id')
   async deletePost(@Req() request: Request, @Param('id') id: string) {
-    return this.content.deletePost(await this.auth.assertMutation(request), id);
+    return this.content.deletePost(await this.auth.assertRecentPassword(request), id);
   }
 
   @Patch('posts/:id/article')

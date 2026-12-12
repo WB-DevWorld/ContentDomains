@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Post, Put, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { AuthService } from './auth.service.js';
+import { AuthService, PasswordCheckNeeded } from './auth.service.js';
 
 @Controller('auth')
 export class AuthController {
@@ -13,9 +13,9 @@ export class AuthController {
   }
 
   @Get('login')
-  async login(@Req() req: Request, @Query('returnTo') returnTo: unknown, @Res() res: Response) {
+  async login(@Req() req: Request, @Query('returnTo') returnTo: unknown, @Query('reauth') reauth: unknown, @Res() res: Response) {
     this.privateResponse(res);
-    const started = await this.auth.start(req, returnTo, false);
+    const started = await this.auth.start(req, returnTo, false, reauth === '1');
     res.setHeader('Set-Cookie', started.setCookie);
     res.redirect(303, started.url);
   }
@@ -32,6 +32,10 @@ export class AuthController {
     let completed: Awaited<ReturnType<AuthService['callback']>>;
     try { completed = await this.auth.callback(req, query); }
     catch (error) {
+      if (error instanceof PasswordCheckNeeded) {
+        res.redirect(303, '/api/auth/login?reauth=1&returnTo=' + encodeURIComponent(error.returnTo));
+        return;
+      }
       // A person who reaches this from AccessLobby gets an explained page, not raw JSON.
       // Only a fixed reason code goes in the URL; nothing from the provider is reflected.
       const reason = signInProblem(error);

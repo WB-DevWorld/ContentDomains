@@ -13,6 +13,11 @@ export function signInPath(returnTo = "/") {
   return "/api/auth/login?returnTo=" + encodeURIComponent(safeReturnTo(returnTo));
 }
 
+/** A sign-in that asks for the password again, for sensitive actions and staff work (M-045). */
+export function passwordCheckPath(returnTo = "/") {
+  return "/api/auth/login?reauth=1&returnTo=" + encodeURIComponent(safeReturnTo(returnTo));
+}
+
 export function signupPath(returnTo = "/") {
   return "/api/auth/signup?returnTo=" + encodeURIComponent(safeReturnTo(returnTo));
 }

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { api, ApiError } from "../src/features/connected/api.ts";
 import { parseSession } from "../src/features/connected/contracts.ts";
 import { mediaWaitCopy, postPhotoPath, selectedVisualIndex, slideGesture, slideIndex, visualCountLabel, visualItemLabel, visualMedia } from "../src/features/connected/media-selection.ts";
-import { feedRequest, isUsableUpload, postPath, publicationMessage, safeMediaUrl, safeReturnTo } from "../src/features/connected/mode.ts";
+import { feedRequest, passwordCheckPath, isUsableUpload, postPath, publicationMessage, safeMediaUrl, safeReturnTo } from "../src/features/connected/mode.ts";
 import { orderComments, type Comment } from "../src/features/connected/comment-model.ts";
 import { fileKind, uploadFile, validateUploadTarget, type UploadReservation } from "../src/features/connected/upload.ts";
 
@@ -299,4 +299,9 @@ test("staff keywords stay in a staff-only panel that locks once the creator appr
   assert.match(panel, /\/regenerate/);
   assert.match(post, /\{!owner && <StaffArticlePanel/);
   assert.match(post, /\/article\/approve/);
+});
+
+test("a password check asks AccessLobby again and returns only to a safe Matlao path (M-045)", () => {
+  assert.equal(passwordCheckPath("/library/?tab=photos"), "/api/auth/login?reauth=1&returnTo=%2Flibrary%2F%3Ftab%3Dphotos");
+  assert.equal(passwordCheckPath("https://evil.test/"), "/api/auth/login?reauth=1&returnTo=%2F");
 });

@@ -52,6 +52,7 @@ test('media custody, private source authorization, retained quotas and worker fe
     },
     requireFreshAccount: async (req: any) => { freshReads++; return auth.requireAccount(req); },
     assertMutation: async (req: any) => auth.requireAccount(req),
+    assertRecentPassword: async (req: any) => auth.requireAccount(req),
   };
   const media = new MediaService(database as any, auth as any);
   const req = (accountId?: string) => ({ accountId, headers: {} } as any);

@@ -6,7 +6,7 @@ import Icon, { BrandMark, type IconName } from "@/components/Icon";
 import { api, errorText } from "./api";
 import { safeReturnTo, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
-import { useSession } from "./session";
+import { PasswordCheckNotice, useSession } from "./session";
 import "./v10-shell.css";
 import "./connected.css";
 import "./admin.css";
@@ -126,7 +126,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   }
   const kind = session?.account.kind.toLowerCase() === "organization" ? "Organization" : "Personal";
   const account = recovering
-    ? <button type="button" className="mn-continue" onClick={reauthenticate} aria-label="Continue session"><span className="mn-avatar"><Icon name="user" size={21} /></span><span className="mn-actor-label">Continue session</span></button>
+    ? <button type="button" className="mn-continue" onClick={() => reauthenticate()} aria-label="Continue session"><span className="mn-avatar"><Icon name="user" size={21} /></span><span className="mn-actor-label">Continue session</span></button>
     : <details ref={accountMenu} className="mn-context">
       <summary aria-label={session ? "Account menu, " + session.account.displayName + ", " + kind : status === "loading" ? "Account menu" : "Account menu, browsing as guest"}>
         <span className="mn-avatar">{session ? <span className="ac-monogram">{initials(session.account.displayName)}</span> : <Icon name="user" size={21} />}</span>
@@ -171,7 +171,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     </div></header>
     <CuratedSessionBanner />
     <OrganizationSessionBanner />
-    <main className="mn-main" id="content" tabIndex={-1}>{isAdminPath(pathname) && <AdminNav />}{children}</main>
+    <main className="mn-main" id="content" tabIndex={-1}>{isAdminPath(pathname) && <AdminNav />}<PasswordCheckNotice />{children}</main>
     <nav className="mn-mobile-nav" aria-label="Mobile navigation">{destinations.map(item => <NavItem key={item.href} item={item} active={isActive(item)} />)}</nav>
   </div>;
 }

@@ -8,7 +8,9 @@ export class SafeErrorFilter implements ExceptionFilter {
     const body=error instanceof HttpException?error.getResponse():null;
     const detail=typeof body==='string'?body:body && typeof body==='object' && 'message' in body?String(body.message):'The request could not be completed.';
     if(status>=500) process.stderr.write('Request failed ('+status+')\n');
-    response.status(status).json({error:status>=500?'temporarily_unavailable':'request_rejected',message:status>=500?'Please try again shortly.':detail});
+    // Only this fixed code passes through, so the app can offer a password check (M-045).
+    const code=status===403 && body && typeof body==='object' && 'error' in body && body.error==='reauth_required'?'reauth_required':'request_rejected';
+    response.status(status).json({error:status>=500?'temporarily_unavailable':code,message:status>=500?'Please try again shortly.':detail});
   }
 }
 

@@ -24,7 +24,7 @@ test('authentication config has no implicit owner/password fallback and rejects 
   }
   assert.throws(() => readAuthConfig({ ...env, APP_ORIGIN: 'http://matlao.test' }), /APP_ORIGIN/);
   assert.throws(() => readAuthConfig({ ...env, ACCESSLOBBY_ISSUER: 'https://user:password@issuer.test' }), /ISSUER/);
-  assert.throws(() => readAuthConfig({ ...env, SESSION_LIFETIME_SECONDS: '86400' }), /LIFETIME/);
+  assert.throws(() => readAuthConfig({ ...env, SESSION_LIFETIME_SECONDS: '2592001' }), /LIFETIME/);
   assert.throws(() => readAuthConfig({ ...env, AUTH_ENCRYPTION_KEY: 'not-a-key' }), /ENCRYPTION/);
   assert.throws(() => readAuthConfig({ ...env, NODE_ENV: '' }), /NODE_ENV/);
 });

@@ -2,23 +2,26 @@
 import { Activity, Suspense, createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, errorText } from "./api";
 import { parseSession, type Session } from "./contracts";
-import { signInPath, signupPath } from "./mode";
+import { passwordCheckPath, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
 import {
   accountRecoveryView, createSessionMonitor, initialSessionState, isReauthenticationMessage,
   sameSessionOwner, sessionExpiry, sessionOwnerKey, sessionRequestEpoch, type SessionState,
 } from "./session-recovery";
 
+type PasswordCheck = "idle" | "needed" | "done";
 type SessionContext = SessionState & {
   refresh(): void;
-  reauthenticate(): void;
+  reauthenticate(options?: { password?: boolean }): void;
+  passwordCheck: PasswordCheck;
+  dismissPasswordCheck(): void;
   reauthenticating: boolean;
   reauthenticationError: string;
   reauthenticationUrl: string;
 };
 const completionPath = "/auth-complete/";
 const Context = createContext<SessionContext>({
-  ...initialSessionState, refresh() {}, reauthenticate() {}, reauthenticating: false,
+  ...initialSessionState, refresh() {}, reauthenticate() {}, passwordCheck: "idle", dismissPasswordCheck() {}, reauthenticating: false,
   reauthenticationError: "", reauthenticationUrl: signInPath(completionPath),
 });
 type PendingSignIn = { popup: Window | null; attempt: string; started: number; previousCsrf: string | null };
@@ -28,10 +31,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [reauthenticating, setReauthenticating] = useState(false);
   const [reauthenticationError, setReauthenticationError] = useState("");
   const [reauthenticationUrl, setReauthenticationUrl] = useState(signInPath(completionPath));
+  const [passwordCheck, setPasswordCheck] = useState<PasswordCheck>("idle");
+  const dismissPasswordCheck = useCallback(() => setPasswordCheck("idle"), []);
   const monitor = useRef<ReturnType<typeof createSessionMonitor> | null>(null);
   const pendingSignIn = useRef<PendingSignIn | null>(null);
   const refresh = useCallback(() => { void monitor.current?.refresh(true); }, []);
-  const reauthenticate = useCallback(() => {
+  const reauthenticate = useCallback((options?: { password?: boolean }) => {
     if (pendingSignIn.current) {
       try {
         if (pendingSignIn.current.popup && !pendingSignIn.current.popup.closed) {
@@ -42,7 +47,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       } catch { /* A closed or severed window can be replaced by this explicit click. */ }
     }
     const attempt = crypto.randomUUID();
-    const url = signInPath(completionPath + "?attempt=" + attempt);
+    const url = (options?.password ? passwordCheckPath : signInPath)(completionPath + "?attempt=" + attempt);
     setReauthenticationUrl(url);
     setReauthenticationError("");
     let popup: Window | null = null;
@@ -67,6 +72,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           pendingSignIn.current = null;
           setReauthenticating(false);
           setReauthenticationError("");
+          setPasswordCheck(current => current === "needed" ? "done" : current);
         }
       },
     });
@@ -86,7 +92,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // The popup cannot supply an identity, capability or token. Re-read the HttpOnly-cookie session.
       void sessionMonitor.refresh(true);
     };
+    const needPassword = () => setPasswordCheck("needed");
     window.addEventListener("matlao:session-expired", expire);
+    window.addEventListener("matlao:password-check", needPassword);
     window.addEventListener("focus", check);
     window.addEventListener("pageshow", check);
     window.addEventListener("online", check);
@@ -121,6 +129,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       clearInterval(interval);
       clearInterval(signInPoll);
       window.removeEventListener("matlao:session-expired", expire);
+      window.removeEventListener("matlao:password-check", needPassword);
       window.removeEventListener("focus", check);
       window.removeEventListener("pageshow", check);
       window.removeEventListener("online", check);
@@ -138,7 +147,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [state.session]);
 
-  return <Context.Provider value={{ ...state, refresh, reauthenticate, reauthenticating, reauthenticationError, reauthenticationUrl }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ ...state, refresh, reauthenticate, passwordCheck, dismissPasswordCheck, reauthenticating, reauthenticationError, reauthenticationUrl }}>{children}</Context.Provider>;
+}
+
+/** Shown when the server asks for the password again before a sensitive action (M-045). */
+export function PasswordCheckNotice() {
+  const { passwordCheck, reauthenticate, reauthenticating, reauthenticationError, reauthenticationUrl, dismissPasswordCheck } = useSession();
+  if (passwordCheck === "idle") return null;
+  if (passwordCheck === "done") return <div className="ct-password-check" role="status">
+    <p><strong>Password confirmed.</strong> Try the action again. Nothing was changed before you confirmed.</p>
+    <button className="ct-text-button" type="button" onClick={dismissPasswordCheck}>Dismiss</button>
+  </div>;
+  return <div className="ct-password-check" role="alert">
+    <p><strong>Enter your password to continue.</strong> For your safety, Matlao asks again before deleting things, changing plans or staff work. Nothing was changed.</p>
+    <div className="ct-actions">
+      <button className="ct-button" type="button" onClick={() => reauthenticate({ password: true })}>{reauthenticating ? "Open the password window" : "Enter password"}</button>
+      <button className="ct-text-button" type="button" onClick={dismissPasswordCheck}>Not now</button>
+    </div>
+    {reauthenticating && <p>Finish in the other window, then return to this tab.</p>}
+    {reauthenticationError && <p className="ct-error-text">{reauthenticationError}</p>}
+    {reauthenticating && <p><a className="ct-text-link" href={reauthenticationUrl} target="_blank" rel="noopener noreferrer">Open it in a new tab instead</a></p>}
+  </div>;
 }
 export const useSession = () => useContext(Context);
 
@@ -160,7 +189,7 @@ function SessionRecovery({ retained = false, differentAccount = false, discard }
     <h1 id="session-recovery-heading" ref={heading} tabIndex={-1}>{differentAccount ? "This work belongs to another account." : status === "error" ? "We couldn’t check your session." : "Sign in again to continue."}</h1>
     {differentAccount ? <p>Sign in with the account that started this work to continue. You can also discard the unsent work and start with the account you just signed in to.</p> : <p>{status === "error" ? error : "Your session has ended. Please sign in again before making changes."}</p>}
     {retained && <p className="ct-session-retained">Your unsent details and selected files are kept only in this open tab. Keep it open while you sign in.</p>}
-    <div className="ct-actions"><button className="ct-button" type="button" onClick={reauthenticate}>{reauthenticating ? "Open sign-in window" : differentAccount ? "Sign in to the original account" : "Sign in again"}</button><button className="ct-button ct-button-soft" type="button" onClick={refresh} disabled={checking}>{checking ? "Checking…" : "Check again"}</button></div>
+    <div className="ct-actions"><button className="ct-button" type="button" onClick={() => reauthenticate()}>{reauthenticating ? "Open sign-in window" : differentAccount ? "Sign in to the original account" : "Sign in again"}</button><button className="ct-button ct-button-soft" type="button" onClick={refresh} disabled={checking}>{checking ? "Checking…" : "Check again"}</button></div>
     {reauthenticating && <p role="status">Finish signing in in the other window, then return to this tab.</p>}
     {reauthenticationError && <p className="ct-error-text" role="alert">{reauthenticationError}</p>}
     <p><a className="ct-text-link" href={reauthenticationUrl} target="_blank" rel="noopener noreferrer">Open sign-in in a new tab</a></p>

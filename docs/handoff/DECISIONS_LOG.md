@@ -340,3 +340,13 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Chameleon correction to M-043:** every stylesheet with motion already honours reduced motion, so that is not a gap.
 - **Agent choice, open to change:** Admin > Users shows "Live posts", counting posts that are not deleted, removed or failed.
 
+## M-045 · 12 December 2026 · Members stay signed in up to 30 days; password checks for sensitive actions
+
+**Owner answers, 12 December 2026 (16:08–16:12 Accra):** the earlier AccessLobby choice was that members stay signed in for weeks and enter their password again for sensitive actions; the owner proposed 30 days, agreed to it on Matlao's recommendation, and will set AccessLobby's idle and maximum sign-in to 30 days, staging first. Matlao's client secret and AccessLobby's rejection of reused renewal tokens are in progress on the AccessLobby side; the secret goes onto the Matlao server and is required by AccessLobby only after Matlao confirms sign-in works with it (client_secret_basic).
+
+- `SESSION_LIFETIME_SECONDS` may now be up to 30 days. It stays 3600 until AccessLobby confirms its 30-day idle and maximum session; then staging sets 2592000 and is retested.
+- Staff powers end one hour after the person last entered their password (`STAFF_SESSION_LIFETIME_SECONDS`, at most 3600). A remembered AccessLobby sign-in alone does not count: staff are sent through a password check (`prompt=login`, `max_age=0`), checked against `auth_time`. A staff role granted during a long member session ends that session.
+- Deleting posts, photos, videos, recordings and collections, and admin plan changes, need a password entered in the last 15 minutes (`REAUTH_MAX_AGE_SECONDS`). Otherwise Matlao asks for the password in a window that keeps the page and its unsent work, and the person tries again. Migration `0029_auth_password_check.sql` (additive) allows the password-check sign-in.
+- **Migration numbering:** this takes 0029; `feat/share-lists-cascade` renumbers its migration to 0030.
+- **Agent choices, open to change:** the 15-minute window, the list of actions that ask for the password, and a staff limit measured from the last password entry. Not built yet: seeing and ending sessions on other devices.
+

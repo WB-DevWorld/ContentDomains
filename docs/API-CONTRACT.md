@@ -8,6 +8,14 @@ Never trust browser-local profile, tier, staff, storage or payment values.
 
 GET /auth/login?returnTo=/ and /auth/signup?returnTo=/ redirect through the
 activated AccessLobby client. GET /auth/callback completes the browser-bound flow.
+GET /auth/login?reauth=1&returnTo=/ is a password check (M-045): AccessLobby is asked
+with prompt=login and max_age=0, and the callback refuses a password entry (auth_time)
+older than five minutes. A staff sign-in whose last password entry is older than
+STAFF_SESSION_LIFETIME_SECONDS is redirected (303) into that password check instead of
+being signed in, and a staff session ends (401) once that time passes.
+DELETE /posts/:id, /collections/:id and /media/:id, and PUT /admin/users/:id/plan and
+/admin/managed-accounts/:id/plan need a password entry within REAUTH_MAX_AGE_SECONDS;
+otherwise they return 403 {error:"reauth_required"} and change nothing.
 GET /auth/me returns 401 for anonymous requests, or:
 
 ```json
