@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useState } from "react";
 import { api, errorText } from "./api";
 import type { MediaItem, Post, ProfileCover, PublicProfile } from "./contracts";
 import { collectionPath, postPath, profilePath, signInPath, signupPath } from "./mode";
@@ -13,6 +13,8 @@ import { initials, Loading, Problem } from "./Shell";
 import "./v10-social.css";
 import "./v10-profile.css";
 import { CuratedBadge } from "./Curated";
+import { useDataSaver } from "./data-saver";
+import { OrganizationTypeBadge } from "./Organizations";
 import { ModerationPanel } from "./Moderation";
 import { SellerReviews } from "./Reviews";
 
@@ -28,22 +30,6 @@ function useSocialRefresh(reload: () => void) {
       window.removeEventListener("matlao:comment", changed);
     };
   }, [scope, session, reload]);
-}
-
-function reducedData() {
-  return window.matchMedia("(prefers-reduced-data: reduce)").matches;
-}
-
-function useReducedData() {
-  return useSyncExternalStore(
-    (notify) => {
-      const query = window.matchMedia("(prefers-reduced-data: reduce)");
-      query.addEventListener("change", notify);
-      return () => query.removeEventListener("change", notify);
-    },
-    reducedData,
-    () => false,
-  );
 }
 
 function safeHref(href: string | undefined) {
@@ -161,7 +147,7 @@ function ProfileEditor({ profile, onSaved }: { profile: PublicProfile; onSaved: 
 
 function PortfolioView({ accountId, owner = false }: { accountId: string; owner?: boolean }) {
   const { session } = useSession();
-  const lowData = useReducedData();
+  const lowData = useDataSaver();
   const [editing, setEditing] = useState(false);
   const [more, setMore] = useState<PublicProfile["collections"]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
@@ -208,7 +194,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
       <div>
         <div className="ct-portfolio-top">
           <div>
-            <h1>{profile.account.displayName}</h1>{profile.account.curated && <CuratedBadge />}{profile.editable?.hiddenByMatlao && <p className="ct-info">Matlao hid your profile photo and bio from other people. You still see them here.</p>}
+            <h1>{profile.account.displayName}</h1>{profile.account.curated && <CuratedBadge />}{profile.account.organizationType && <OrganizationTypeBadge type={profile.account.organizationType} />}{profile.editable?.hiddenByMatlao && <p className="ct-info">Matlao hid your profile photo and bio from other people. You still see them here.</p>}
             {profile.account.handle && <p className="ct-handle">@{profile.account.handle}</p>}
           </div>
           {own ? <button type="button" className="ct-button" onClick={() => setEditing((open) => !open)} aria-expanded={editing}>{editing ? "Close editor" : "Edit profile"}</button> : <FollowControl accountId={profile.account.id} name={profile.account.displayName} following={profile.followedByViewer} />}

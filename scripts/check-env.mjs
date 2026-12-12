@@ -8,6 +8,7 @@ if(process.env.AUTH_MODE!=='accesslobby')problems.push('AUTH_MODE must be access
 if(process.env.ACCESSLOBBY_SESSION_RENEWAL_ENABLED!==undefined&&!['true','false'].includes(process.env.ACCESSLOBBY_SESSION_RENEWAL_ENABLED))problems.push('ACCESSLOBBY_SESSION_RENEWAL_ENABLED must be true or false');
 if(process.env.AUTH_TRUST_CF_CONNECTING_IP!==undefined&&!['true','false'].includes(process.env.AUTH_TRUST_CF_CONNECTING_IP))problems.push('AUTH_TRUST_CF_CONNECTING_IP must be true or false');
 if(process.env.MATLAO_AUTO_ARTICLES!==undefined&&!['true','false'].includes(process.env.MATLAO_AUTO_ARTICLES))problems.push('MATLAO_AUTO_ARTICLES must be true or false');
+if(process.env.MATLAO_ORGANIZATIONS!==undefined&&!['true','false'].includes(process.env.MATLAO_ORGANIZATIONS))problems.push('MATLAO_ORGANIZATIONS must be true or false');
 if(process.env.MATLAO_AUTO_ARTICLES==='true'){
  // Transcription always needs OpenAI. Claude needs its own key when an admin chooses it.
  const provider=process.env.MATLAO_ARTICLE_PROVIDER||'openai';

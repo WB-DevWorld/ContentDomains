@@ -45,7 +45,7 @@ export function StaffArticlePanel({ postId, onChanged }: { postId: string; onCha
   const base = "/api/admin/posts/" + encodeURIComponent(postId) + "/article";
   const locked = Boolean(view?.post.creatorLockedAt);
   const pending = view?.post.regeneration?.state === "pending";
-  return <section className="ct-moderation" aria-label="Staff article and keywords">
+  return <section id="staff-article" className="ct-moderation" aria-label="Staff article and keywords">
     <button className="ct-text-button" type="button" onClick={() => setOpen(value => !value)} aria-expanded={open}>{open ? "Close article and keywords" : "Article and keywords (staff)"}</button>
     {open && <div className="ct-moderation-body">
       {resource.error && <p className="ct-error-text" role="alert">{resource.error}</p>}

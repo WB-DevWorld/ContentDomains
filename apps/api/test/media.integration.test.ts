@@ -2,12 +2,16 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir, mkdtemp } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { S3Client } from '@aws-sdk/client-s3';
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { MediaService } from '../dist/media.js';
-import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, regenerateArticle, writeLiveArticle, reportArticleServices, withJobLease } from '../dist/worker.js';
+import { ProviderLimitError } from '../dist/enrichment/enrichment.js';
+import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, regenerateArticle, writeLiveArticle, reportArticleServices, withJobLease, resumeBlockedJobs, limitBackoffMinutes, generateImage, makeSmallRendition, queueSmallRenditions, SMALL_WIDTH } from '../dist/worker.js';
 
 test('media custody, private source authorization, retained quotas and worker fencing', async t => {
   const db = new PGlite();
@@ -344,6 +348,38 @@ test('media custody, private source authorization, retained quotas and worker fe
     } finally { storage.restore(); }
   });
 
+  await t.test('photos get a 720-pixel Data Saver rendition, and older photos are backfilled', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'matlao-test-'));
+    const png = join(dir, 'tall.png');
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x7a4b3a:s=2000x2500', '-frames:v', '1', '-y', png]);
+    const source = await readFile(png);
+    const owner = await account(), upload = await asset(owner, { status: 'uploaded', bytes: source.byteLength });
+    await db.query('UPDATE media_assets SET derivative_key=NULL WHERE id=$1', [upload]);
+    const put = new Map<string, Buffer>();
+    const mock = t.mock.method(S3Client.prototype, 'send', async (command: any) => {
+      const name = command.constructor.name, input = command.input;
+      if (name === 'GetObjectCommand') { const bytes = input.Key.startsWith('originals/') ? source : put.get(input.Key)!; return { Body: { transformToByteArray: async () => new Uint8Array(bytes) } }; }
+      if (name === 'PutObjectCommand') { put.set(input.Key, Buffer.from(input.Body)); return {}; }
+      return {};
+    });
+    try {
+      await processMedia(database as any, await job('process-media', { assetId: upload }));
+      const ready: any = (await db.query('SELECT status,width,height,small_key,small_width,small_height FROM media_assets WHERE id=$1', [upload])).rows[0];
+      assert.equal(ready.status, 'ready');
+      assert.deepEqual([ready.width, ready.height], [2000, 2500]);
+      assert.deepEqual([ready.small_width, ready.small_height], [SMALL_WIDTH, 900]);
+      assert.match(ready.small_key, /-sm\.webp$/);
+      assert.ok(put.get(ready.small_key)!.byteLength < put.get([...put.keys()].find(key => !key.endsWith('-sm.webp'))!)!.byteLength);
+      // An older photo without a small rendition is queued once and backfilled.
+      await db.query('UPDATE media_assets SET small_key=NULL,small_width=NULL,small_height=NULL WHERE id=$1', [upload]);
+      assert.ok(await queueSmallRenditions(database as any) >= 1);
+      await queueSmallRenditions(database as any);
+      assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='small-rendition' AND payload->>'assetId'=$1", [upload])).rows[0].n, 1);
+      await makeSmallRendition(database as any, await job('small-rendition', { assetId: upload }));
+      assert.equal((await db.query('SELECT small_width FROM media_assets WHERE id=$1', [upload])).rows[0].small_width, SMALL_WIDTH);
+    } finally { mock.mock.restore(); }
+  });
+
   await t.test('workers fetch the accepted immutable version while legacy null versions remain readable', async () => {
     for (const version of ['accepted-version', null]) {
       const owner = await account(), upload = await asset(owner, { status: 'uploaded' }), running = await job('process-media', { assetId: upload });
@@ -464,6 +500,69 @@ test('media custody, private source authorization, retained quotas and worker fe
     assert.equal(saved.narration_transcript, null);
     assert.equal(saved.narration_visibility, 'private');
     assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='write-article' AND payload->>'postId'=$1", [pending.id])).rows[0].n, 0);
+  });
+
+  await t.test('the worker makes an AI photo, stores it like an upload and hands it to the media pipeline (M-030)', async () => {
+    const owner = await account();
+    await db.query('UPDATE accounts SET managed=true WHERE id=$1', [owner]);
+    const id = randomUUID();
+    await db.query(`INSERT INTO media_assets(id,account_id,kind,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,source,generation_prompt,generation_options)
+      VALUES($1,$2,'image','ai.png',$3,$4,'image/png',4000000,now()+interval '7 days','ai_generated','A realistic photo of short locs in Cape Coast at golden hour.','{"size":"1024x1024","quality":"high"}')`,
+    [id, owner, `originals/${owner}/${id}`, `incoming/${owner}/${id}`]);
+    let stored = '';
+    const generator = { generate: async (request: any) => { assert.equal(request.size, '1024x1024'); return { bytes: new Uint8Array(5000), contentType: 'image/png', model: 'gpt-image-2.5-flare', inputTokens: 100, outputTokens: 6000 }; } };
+    await generateImage(database as any, await job('generate-image', { assetId: id }), { generator, store: async (key: string) => { stored = key; } });
+    assert.equal(stored, `originals/${owner}/${id}`);
+    const saved: any = (await db.query('SELECT status,byte_length,generation_model,generation_tokens FROM media_assets WHERE id=$1', [id])).rows[0];
+    assert.deepEqual([saved.status, Number(saved.byte_length), saved.generation_model, saved.generation_tokens], ['uploaded', 5000, 'gpt-image-2.5-flare', 6100]);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='process-media' AND payload->>'assetId'=$1", [id])).rows[0].n, 1);
+    // Without a key the job waits for the operator instead of failing.
+    const other = randomUUID();
+    await db.query(`INSERT INTO media_assets(id,account_id,kind,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,source,generation_prompt)
+      VALUES($1,$2,'image','ai.png',$3,$4,'image/png',4000000,now()+interval '7 days','ai_generated','Another realistic photo prompt for testing.')`, [other, owner, `originals/${owner}/${other}`, `incoming/${owner}/${other}`]);
+    const waiting = await job('generate-image', { assetId: other });
+    const failure = await generateImage(database as any, waiting, { generator: null, store: async () => {} }).catch(error => error);
+    assert.match(failure.message, /OPENAI_API_KEY/);
+    await failJob(database as any, waiting, failure);
+    assert.equal((await db.query('SELECT status FROM jobs WHERE id=$1', [waiting.id])).rows[0].status, 'blocked');
+    assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [other])).rows[0].status, 'pending');
+  });
+
+  await t.test('a provider limit or empty credit pauses the article and resumes it by itself (M-027)', async () => {
+    const words = (count: number) => Array.from({ length: count }, (_, index) => 'word' + index).join(' ');
+    const readNarration = async () => new Uint8Array([1, 2, 3]);
+    const owner = await account();
+    const paused = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)]);
+    await db.query("UPDATE posts SET status='published',article_status='writing' WHERE id=$1", [paused.id]);
+    const limited = { transcribe: async () => { throw new ProviderLimitError('openai', 'credit', 'OpenAI credit has run out.'); }, write: async () => ({ article: '', grounded: false }) };
+    const queued = await job('write-article', { postId: paused.id }, 3);
+    // Even on the last attempt, a limit never hands the article to staff.
+    const failure = await writeLiveArticle(database as any, queued, { enrichment: limited as any, readNarration }).catch(error => error);
+    assert.ok(failure instanceof ProviderLimitError);
+    await failJob(database as any, queued, failure);
+    const waiting: any = (await db.query("SELECT status,attempts,payload,available_at>now()+interval '4 minutes' AS later FROM jobs WHERE id=$1", [queued.id])).rows[0];
+    assert.equal(waiting.status, 'pending');
+    assert.equal(waiting.attempts, 2, 'the paused try does not count');
+    assert.equal(waiting.payload.limitPauses, 1);
+    assert.equal(waiting.later, true);
+    assert.equal((await db.query('SELECT article_status FROM posts WHERE id=$1', [paused.id])).rows[0].article_status, 'writing');
+    const notice: any = (await db.query("SELECT value FROM platform_settings WHERE key='provider_limit'")).rows[0].value;
+    assert.equal(notice.provider, 'openai');
+    assert.equal(notice.reason, 'credit');
+    assert.deepEqual([0, 1, 2, 3, 9].map(limitBackoffMinutes), [5, 10, 20, 30, 30]);
+
+    // Credit restored: the next try writes the article and clears the notice.
+    const restored = { transcribe: async () => 'A spoken explanation of the knotless braids.', write: async () => ({ article: words(320), grounded: true }) };
+    await writeLiveArticle(database as any, await job('write-article', { postId: paused.id }, 2), { enrichment: restored as any, readNarration });
+    assert.equal((await db.query('SELECT article_status FROM posts WHERE id=$1', [paused.id])).rows[0].article_status, 'ready');
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM platform_settings WHERE key='provider_limit'")).rows[0].n, 0);
+
+    // Jobs blocked by a missing key are tried again after a few minutes.
+    const blocked = randomUUID();
+    await db.query("INSERT INTO jobs(id,kind,payload,status,attempts,updated_at) VALUES($1,'write-article',$2,'blocked',1,now()-interval '10 minutes')", [blocked, JSON.stringify({ postId: paused.id })]);
+    assert.ok(await resumeBlockedJobs(database as any) >= 1);
+    assert.equal((await db.query('SELECT status FROM jobs WHERE id=$1', [blocked])).rows[0].status, 'pending');
+    await db.query('DELETE FROM jobs WHERE id=$1', [blocked]);
   });
 
   await t.test('automatic articles: the post goes live first, the AI article follows, and staff write anything thin or failing', async () => {
@@ -603,5 +702,67 @@ test('media custody, private source authorization, retained quotas and worker fe
     const publishing = await job('publish-post', { postId: removed.id }, 3);
     await failJob(database as any, publishing, new Error('late failure'));
     assert.equal((await db.query('SELECT status FROM posts WHERE id=$1', [removed.id])).rows[0].status, 'removed');
+  });
+  await t.test('admin AI switches and the monthly budget pause AI work, which resumes by itself (M-032)', async () => {
+    const words = (count: number) => Array.from({ length: count }, (_, index) => 'word' + index).join(' ');
+    const readNarration = async () => new Uint8Array([1, 2, 3]);
+    const fake = { transcribe: async () => 'A spoken explanation of the knotless braids.', write: async () => ({ article: words(320), grounded: true }) };
+    const controls = async (value: unknown) => db.query(`INSERT INTO platform_settings(key,value) VALUES('ai_controls',$1::jsonb)
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=platform_settings.version+1`, [JSON.stringify(value)]);
+    const owner = await account();
+    try {
+      // Automatic articles off: the post still goes live and no AI job is queued.
+      await controls({ features: { articles: false } });
+      const quiet = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)], 'processing', 'public');
+      await publishPost(database as any, await job('publish-post', { postId: quiet.id }), { enrichment: fake as any, readNarration });
+      assert.deepEqual(Object.values((await db.query('SELECT status,article_status FROM posts WHERE id=$1', [quiet.id])).rows[0]), ['published', 'needs_staff']);
+      assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='write-article' AND payload->>'postId'=$1", [quiet.id])).rows[0].n, 0);
+
+      // Budget spent: the article waits, keeps "writing" and is not handed to staff.
+      await controls({ monthlyBudgetUsd: 0 });
+      const waiting = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)]);
+      await db.query("UPDATE posts SET status='published',article_status='writing' WHERE id=$1", [waiting.id]);
+      const queued = await job('write-article', { postId: waiting.id }, 3);
+      const stopped = await writeLiveArticle(database as any, queued, { enrichment: fake as any, readNarration }).catch(error => error);
+      assert.match(stopped.message, /budget has been reached/);
+      await failJob(database as any, queued, stopped);
+      assert.equal((await db.query('SELECT status FROM jobs WHERE id=$1', [queued.id])).rows[0].status, 'blocked');
+      assert.equal((await db.query('SELECT article_status FROM posts WHERE id=$1', [waiting.id])).rows[0].article_status, 'writing');
+      // Budget raised: the resumed job writes the article.
+      await controls({ monthlyBudgetUsd: 1000 });
+      await db.query("UPDATE jobs SET status='running',locked_until=now()+interval '6 minutes' WHERE id=$1", [queued.id]);
+      await writeLiveArticle(database as any, queued, { enrichment: fake as any, readNarration });
+      assert.equal((await db.query('SELECT article_status FROM posts WHERE id=$1', [waiting.id])).rows[0].article_status, 'ready');
+
+      // Photos off: the job waits; turned on, the photo is made and its cost recorded at the admin's price.
+      await db.query('UPDATE accounts SET managed=true WHERE id=$1', [owner]);
+      const id = randomUUID();
+      await db.query(`INSERT INTO media_assets(id,account_id,kind,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,source,generation_prompt)
+        VALUES($1,$2,'image','ai.png',$3,$4,'image/png',4000000,now()+interval '7 days','ai_generated','A realistic photo of cornrows in Accra on a bright morning.')`, [id, owner, `originals/${owner}/${id}`, `incoming/${owner}/${id}`]);
+      const generator = { generate: async () => ({ bytes: new Uint8Array(5000), contentType: 'image/png', model: 'gpt-image-2.5-flare', inputTokens: 1000, outputTokens: 10000 }) };
+      await controls({ features: { images: false } });
+      const photo = await job('generate-image', { assetId: id });
+      const off = await generateImage(database as any, photo, { generator, store: async () => {} }).catch(error => error);
+      assert.match(off.message, /turned off/);
+      await failJob(database as any, photo, off);
+      assert.deepEqual([(await db.query('SELECT status FROM jobs WHERE id=$1', [photo.id])).rows[0].status, (await db.query('SELECT status FROM media_assets WHERE id=$1', [id])).rows[0].status], ['blocked', 'pending']);
+      await controls({ imagePrices: { 'gpt-image-2.5-flare': { textInputPerMillion: 4, imageOutputPerMillion: 20 } } });
+      await generateImage(database as any, await job('generate-image', { assetId: id }), { generator, store: async () => {} });
+      assert.equal(Number((await db.query('SELECT generation_cost_usd FROM media_assets WHERE id=$1', [id])).rows[0].generation_cost_usd), 0.204);
+    } finally { await db.query("DELETE FROM platform_settings WHERE key='ai_controls'"); }
+  });
+  await t.test('the Library pages past 200 files, newest first', async () => {
+    const owner = await account();
+    await db.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,created_at)
+      SELECT gen_random_uuid(),$1::uuid,'image','ready','f'||n||'.webp','o/'||n||'/'||$1::text,'u/'||n||'/'||$1::text,'image/webp',100,now()+interval '1 hour',now()-make_interval(secs=>n)
+      FROM generate_series(1,201) AS n`, [owner]);
+    const first: any = await media.list(req(owner));
+    assert.equal(first.items.length, 200);
+    assert.ok(first.nextCursor);
+    const second: any = await media.list(req(owner), first.nextCursor);
+    assert.equal(second.items.length, 1);
+    assert.equal(second.nextCursor, null);
+    assert.equal(new Set([...first.items, ...second.items].map((item: any) => item.id)).size, 201);
+    await assert.rejects(media.list(req(owner), 'garbage'), /cursor|page/i);
   });
 });

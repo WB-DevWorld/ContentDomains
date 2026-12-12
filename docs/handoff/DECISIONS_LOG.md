@@ -170,3 +170,86 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 - Against evasion: reviews belong to the seller as well as the offering. Sellers archive offerings and cannot delete them; archived and Matlao-removed offerings keep their reviews on the seller's profile, marked "no longer listed", and in the seller's overall rating. Sellers cannot edit or remove reviews; they get one public reply each. Only staff remove a review, through the moderation system with a recorded reason.
 - **Agent choices, open to change:** one review per person per offering, editable by its author until moderated; an enquiry ignored by the seller still qualifies; blocked people's reviews are hidden from each other only.
 
+
+## M-027 · 11 December 2026 · Articles list, generation in bulk, health suggestions and automatic resume
+
+**Owner decisions, 11 December 2026 (thread message at 20:50 Accra), approving the PR 10 proposals:** "there should be a list so staff know which post have no article or something else wrote and so that they can bulk activate generate the articles or do so one by one." On the creator's article history: "yes never mentioning the staff". On health: "if possible, suggestions of what should be done." "I agree with everything above. they are approved. also start everything else that does not require me or have any other blockers. Also if the limit or credit runs out, restart the activities and tasks automatically when ever the limit or credit is restored."
+
+**Owner card answer, same time, organisation type:** "Chosen in Matlao, shown as stated". The organisation owner chooses the type in Matlao, and it shows as self-described until AccessLobby can verify types.
+
+- `/admin/articles/` lists live posts with no article, being written, written by someone other than the AI writer, or written by the AI writer. Staff generate one post or up to 100 at a time. Posts the creator approved or edited are skipped with a reason.
+- The creator's article history never mentions staff. **Owner correction, 11 December 2026 (21:10 Accra):** "no it should be AI not Matlao". All article work, including staff and reviewer edits, reads as the AI writer's ("Written by the AI writer", "rewritten by the AI writer"), and creator-facing article notices name the AI writer.
+- The admin health section lists suggestions worked out from counts and worker flags, for example a missing key, a stale worker, an empty credit balance or posts without an article.
+- A rate limit, overload or empty credit from OpenAI or Anthropic no longer uses up an attempt or hands the article to staff. The job waits 5, 10, 20, then every 30 minutes and resumes by itself; the first success clears the notice. Jobs blocked by a missing setting are retried every five minutes.
+- **Agent choices, open to change:** the backoff steps; generating for a post that already has an article rewrites it and keeps the current one if the writer cannot ground a new one; account managers see only managed accounts in the list.
+
+## M-028 · 11 December 2026 · Organisation accounts with a type stated by their owner
+
+**Built for the owner's M-025 request and the M-027 card answer ("Chosen in Matlao, shown as stated").**
+
+- Organisations and roles come only from AccessLobby's read-only membership projection (`GET /v1/my-organizations`, contract `accesslobby.memberships.v0.1`). Matlao keeps a local organisation account linked by the AccessLobby organisation ID. An owner or administrator brings the organisation to Matlao; members can then act for it. Roles map owner to owner, administrator to editor, member to viewer.
+- Acting for an organisation rechecks the membership with AccessLobby on every write and fresh read, and at least every 30 seconds otherwise. It fails closed when AccessLobby is unavailable. An ended membership sends the session back to the person's own account. Opening, the type and an ended membership are audited.
+- The organisation's owner chooses its type from AccessLobby's examples (company or business, supplier, farm, school, agency, manufacturer, retailer, logistics company, nonprofit, professional organisation) or "other" with a short description. Profiles show it as "Farm · as stated", never as verified.
+- **Off by default.** The server needs `MATLAO_ORGANIZATIONS=true`, and AccessLobby must allowlist the Matlao client for `/v1/my-organizations`; whether it does was not checked. A household or informal group is not offered as a type, following AccessLobby's account-types guidance.
+- **Agent choices, open to change:** only owners set the type; administrators can bring an organisation to Matlao; new organisation accounts start on Free; organisation accounts follow the ordinary plan rules.
+- **Revised the same day, superseding the type list above.** The owner approved AccessLobby's shared organisation kinds ("yes, as described above. and build it as soon as possible so that Matlao and other peer apps can start using it.", recorded as accepted in AccessLobby ADR 023). Matlao uses option A from that record: it stores the owner's answer now, using exactly AccessLobby's ten values (`business`, `sole_proprietor`, `nonprofit`, `educational_institution`, `association`, `cooperative`, `community_organization`, `government_institution`, `project_organization`, `informal_group`), plus a separate free-text business category of 2 to 80 characters (for example, "Hair salon"). Supplier, seller, agency and similar are roles inside an app, not kinds, and there is no "other". Both are shown as "Self-described", with source `self_described_in_matlao`, and grant nothing. When AccessLobby ships `accesslobby.memberships.v0.2`, Matlao offers the owner to copy its values there and never copies or overwrites silently. Migration 0021 was edited in place because it is unmerged and was never applied anywhere.
+
+## M-029 · 11 December 2026 · Seeding curated accounts by import, API and command line
+
+**Built for M-020 stage 4 and the M-022 backdate rules, as approved work that needed nothing more from the owner.**
+
+- Account managers import up to 100 curated accounts per call, each with an import key so a retried batch never duplicates them. New accounts start on Ultra (M-024).
+- Posts are imported up to 50 per call per curated account and go through the same validation as the Studio, then the normal publish and AI-article pipeline. Without a date, a post gets a natural one between 10 months and 2 weeks ago; a given date must be within the last 10 months. A repeated submission reference returns the existing post. Each import is audited.
+- The same service runs from the command line (`node dist/seed-import.js --manager <staff identity id> manifest.json`) for the operator.
+- **Not built, needs the owner:** where seeded photos come from and who holds their rights. Imports use only media already uploaded to the curated account's library and only the text the import supplies; nothing writes captions, facts or rankings.
+
+## M-030 · 11 December 2026 · Seeded photos made with AI, with a quiet label
+
+**Owner decisions, 11 December 2026 (thread messages at 21:12 and 21:15 Accra):** "ALL OF these below are possible and shiuld be done but primarily, staff will give a details prompt to ai on the platform or outside Matlao, and the AI will create the very human realistic image for the post." The options were staff uploads Matlao has rights to, a licensed stock service, and photos from real creators. On labelling, the owner chose "Label them \"Made with AI\"" and added: "dont call attention to it as much as possible. the ai label should be easily missed and overloaked and forgotten."
+
+- Account managers write a detailed prompt in the curated-accounts portal and the worker has OpenAI's Image API make the photo (default `gpt-image-2.5-flare`, rates checked 11 December 2026: $30 per million image output tokens). It goes through the ordinary media pipeline into that account's library. Every prompt gets fixed guidance for a natural, realistic photo with no text, logos or identifiable real people. The prompt is staff-only.
+- Staff record where other photos came from: made with AI outside Matlao, owned by Matlao, licensed (credit and licence required) or given by a creator (credit required).
+- Photos made with AI carry a small, translucent "Made with AI" note in the corner of the post photo and "(made with AI)" in its description for screen readers. It stays legible so it still counts as a disclosure.
+- **Agent choices, open to change:** default portrait, high quality; the note shows on the post page, not on feed tiles; a stock-service importer waits until the owner names a service.
+
+## M-031 · 11 December 2026 · Photo sizes, quality and a working Data Saver
+
+**Owner message, 11 December 2026 (21:18 Accra), on photo sources:** "also pay attention to quality resoulution, data saver, dimnesions of the Matlao app should been or have, etc."
+
+- The app shows photos mostly in 4:5 portrait frames up to about 680 pixels wide, and up to 900 pixels tall on the post page. Every photo keeps its 1600-pixel WebP (quality 82) and now also gets a 720-pixel WebP (quality 72), sharp on phones at 2x density. Browsers choose between them with srcset; album covers use the small one.
+- Data Saver is now a working switch in the account menu. It follows the browser's Save-Data or reduced-data hint until the person changes it, loads only the small photos, shows one album cover instead of three, and stops videos preloading. It promises smaller photos only "where one is ready", because older photos are backfilled gradually.
+- AI photos default to portrait (1024×1536), and the fixed guidance asks for the subject to be centred so the 4:5 feed crop keeps it whole.
+- **Agent choices, open to change:** 720 and 1600 pixel widths and the quality levels; video renditions are unchanged (1280 pixels, H.264).
+
+## M-032 · 11 December 2026 · Admin switches, budget and price updates for every AI feature
+
+**Built for the owner's messages: "the admin setting should be able to turn it off. in fact all ai or cost consuming things or features should be able to be calculated (regular cost structure or pricings info updated cheaply), turn off or deactivead, etc by the admin or operator of the app." and "if possible all pricing updates a should also be automatic or at least click button to fetch and update."**
+
+- `/admin/settings/ai/` lets an admin turn off automatic articles, staff rewrites (including bulk generation) and AI photos separately, set a monthly budget for all AI features together, choose the image model and edit image prices. Spend since the 1st of the month (UTC) is shown per feature. The operator's server keys and `MATLAO_AUTO_ARTICLES` still apply; these switches can only narrow them.
+- A feature that is off, or a spent budget, refuses new staff requests with the reason. Work already queued is blocked and resumes by itself when the feature is on again, the budget is raised or the month changes. With automatic articles off, posts still go live (M-025). A blocked article job now keeps the post "writing" instead of handing it to staff, which fixes a gap from M-027.
+- Neither OpenAI nor Anthropic offers a pricing API, so "Check prices now" reads their public Markdown pricing pages and compares them with Matlao's prices; nothing changes until an admin applies them. An optional daily check applies changes of up to 3 times the stored price by itself and holds bigger ones for an admin. A price that is not found is reported and kept, never guessed.
+- The source guidance "Keep AI costs down without losing quality: spending caps, cheaper models for routine work, the top model when it matters" (the owner's AI collaboration instructions) agrees with this.
+- OpenAI's pricing page lists GPT Image 2.6 (Flare and Sunburst) at the same prices as 2.5, so both are offered; the default stays GPT Image 2.5 Flare until an admin changes it.
+- **Agent choices, open to change:** one budget for all features rather than one per feature; the 3-times limit for automatic price changes; months in UTC; staff-requested articles count as rewrites.
+- **Not checked:** no request to the real pricing pages was made from the app; the API and worker need outbound HTTPS to `developers.openai.com` and `platform.claude.com`.
+
+## M-033 · 12 December 2026 · Finishing the audit items: service approvals, follow sync and paging
+
+**Owner instruction, 11 December 2026 (21:25 Accra):** "Start everything else that does not require me or have any other blockers." These were the open audit items with no owner decision outstanding.
+
+- Staff now decide third-party services that creators asked to add to someone else's post. They appear in the review queue with the post, the provider and the relevance note. Approval re-checks the current state (post published, service active, provider on Plus or higher, post owner still allows attachments, no block either way) so a stale request cannot go live. The provider is told the outcome, and each decision is audited.
+- A Follow button now agrees with every other Follow button for the same person on the page after any of them changes.
+- The people list, public collections and the media Library now page instead of stopping at a fixed number. The Library uses newest-first keyset paging in pages of 200; people and collections use pages of 40 and stop after 2000 rows.
+- **Agent choices, open to change:** page sizes; the 2000-row limit; the decline note is optional and stays staff-only.
+- **Not done:** the follow-count item waits for account suspension, which does not exist yet.
+
+## M-034 · 12 December 2026 · Keyword research records and sourced hairstyle rankings
+
+**Built for the owner's answers in M-022:** keyword research starts "with keywords from the AI writer, from search trends and from DataForSEO, aimed at local SEO", and top 100 hairstyle rankings for 2020 to 2026 "come from search trends, surveys and similar sources", with "no ranking" invented. The project files ask that each keyword keep its source, geography, language, date and real metrics, and that search volumes are never manufactured.
+
+- Staff (admins and moderators) import keyword rows exported from search trends or DataForSEO at `/admin/research/`. Each import records the source, a description of where it came from, country, language, an optional locality, the date it was read and the period it covers. Metrics are kept exactly as reported. Search trends rows take only relative interest (0 to 100); DataForSEO rows take volume, competition and cost per click. The database refuses metrics a source does not measure, and an empty cell stays empty.
+- The AI writer's keywords stay on posts and are shown grouped by country with the number of posts. They have no metrics.
+- Rankings are one list per country, year and audience (female or male), each with named sources, a description of the method and evidence on every entry. A list may be shorter than 100 when the sources rank fewer. Staff prepare drafts; only an admin publishes or withdraws. Published lists are public at `GET /rankings`.
+- The database already allows a separate Matlao-activity ranking for 2027 onward; it is not built and cannot be typed in.
+- **Agent choices, open to change:** staff paste exports instead of Matlao calling DataForSEO directly, because that needs the owner's DataForSEO account and is a paid service that the M-032 controls would have to cover; one import is up to 2000 rows; moderators may import and draft; female and male are the two audiences, as the owner wrote them.
+- **Not built:** a direct DataForSEO or trends connection, use of these keywords by the AI writer, and a public rankings page in the app.

@@ -20,7 +20,9 @@ type SettingsView = {
   typicalArticle: { audioMinutes: number; inputTokens: number; outputTokens: number };
   options: ProviderOption[];
   worker: { autoArticles: boolean; transcription: boolean; writers: Record<Provider, boolean>; reportedAt: string } | null;
-  health?: { jobs: { kind: string; status: string; count: number; oldest: string | null }[]; articlesWriting: number; articlesNeedingStaff: number };
+  health?: { jobs: { kind: string; status: string; count: number; oldest: string | null }[]; articlesWriting: number; articlesNeedingStaff: number;
+    providerLimit?: { provider: string; reason: "rate_limit" | "credit" | "overloaded"; since: string | null; lastSeen: string | null } | null;
+    suggestions?: { level: "action" | "info"; text: string; link?: string }[] };
   lastThirtyDays: { provider: string; model: string; runs: number; published: number; estimatedCostUsd: number }[];
 };
 
@@ -78,7 +80,9 @@ function ArticleSettingsContent() {
     </section>
 
     {view.health && <section className="ct-form-section"><h2>Health</h2>
-      <p>{view.health.articlesWriting} article{view.health.articlesWriting === 1 ? "" : "s"} being written · <a className="ct-text-link" href="/review-queue/">{view.health.articlesNeedingStaff} live post{view.health.articlesNeedingStaff === 1 ? "" : "s"} waiting for a staff-written article</a></p>
+      {!!view.health.suggestions?.length && <><h3>What to do</h3><ul className="ct-health-suggestions">{view.health.suggestions.map(item => <li key={item.text} className={item.level === "action" ? "is-action" : undefined}>{item.text}{item.link && <> <Link className="ct-text-link" href={item.link}>Open</Link></>}</li>)}</ul></>}
+      {view.health.providerLimit && <p className="ct-field-note">Paused since {view.health.providerLimit.since ? new Date(view.health.providerLimit.since).toLocaleString() : "recently"}; last limit seen {view.health.providerLimit.lastSeen ? new Date(view.health.providerLimit.lastSeen).toLocaleString() : "recently"}. Articles resume by themselves.</p>}
+      <p>{view.health.articlesWriting} article{view.health.articlesWriting === 1 ? "" : "s"} being written · <Link className="ct-text-link" href="/admin/articles/">{view.health.articlesNeedingStaff} live post{view.health.articlesNeedingStaff === 1 ? "" : "s"} with no article yet</Link></p>
       {!view.health.jobs.length ? <p className="ct-field-note">No article jobs in the last 24 hours.</p> : <table className="ct-table"><thead><tr><th>Job</th><th>Status</th><th>Count</th><th>Oldest</th></tr></thead><tbody>{view.health.jobs.map(row => <tr key={row.kind + row.status}><td>{JOB_LABELS[row.kind] ?? row.kind}</td><td>{row.status}</td><td>{row.count}</td><td>{row.oldest ? new Date(row.oldest).toLocaleString() : ""}</td></tr>)}</tbody></table>}
       <p className="ct-field-note">Counts cover waiting, running and blocked jobs, and anything that changed in the last 24 hours. Blocked jobs usually mean a missing server key.</p>
     </section>}
