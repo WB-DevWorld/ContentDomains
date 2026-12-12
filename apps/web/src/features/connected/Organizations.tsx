@@ -4,22 +4,30 @@ import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 
-// Organisation accounts (M-027). Organisations and roles come from AccessLobby and are
-// rechecked live. The owner states the organisation's type in Matlao; Matlao shows it
-// as stated, not verified.
-export type OrganizationType = { type: string; label: string; selfDescribed: true };
+// Organisation accounts (M-027, M-028). Organisations and roles come from AccessLobby and
+// are rechecked live. The owner states the organisation's kind and what it does. Kinds are
+// AccessLobby's ten shared kinds (its ADR 023, accepted by the owner), shown as
+// self-described, never as verified.
+export type OrganizationType = { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string };
 type Listed = { id: string; name: string; role: "owner" | "administrator" | "member"; accountId: string | null; type: OrganizationType | null; canOpen: boolean };
 const ROLE: Record<Listed["role"], string> = { owner: "Owner", administrator: "Administrator", member: "Member" };
 export const ORGANIZATION_TYPES: { value: string; label: string }[] = [
-  { value: "business", label: "Company or business" }, { value: "supplier", label: "Supplier" }, { value: "farm", label: "Farm" },
-  { value: "school", label: "School" }, { value: "agency", label: "Agency" }, { value: "manufacturer", label: "Manufacturer" },
-  { value: "retailer", label: "Retailer" }, { value: "logistics", label: "Logistics company" }, { value: "nonprofit", label: "Nonprofit" },
-  { value: "professional", label: "Professional organisation" }, { value: "other", label: "Other (describe it)" },
+  { value: "business", label: "Business or company" },
+  { value: "sole_proprietor", label: "Just me, such as an independent hairdresser" },
+  { value: "nonprofit", label: "Charity, NGO or nonprofit" },
+  { value: "educational_institution", label: "School or training centre" },
+  { value: "association", label: "Professional or trade association" },
+  { value: "cooperative", label: "Cooperative of producers or traders" },
+  { value: "community_organization", label: "Local community group" },
+  { value: "government_institution", label: "Government body or public agency" },
+  { value: "project_organization", label: "Temporary project or initiative" },
+  { value: "informal_group", label: "Small team without incorporation" },
 ];
 
-/** "Farm · as stated by the organisation". Never presented as verified. */
+/** "Business · Hair salon · Self-described". Never presented as verified. */
 export function OrganizationTypeBadge({ type }: { type: OrganizationType }) {
-  return <span className="ct-curated-badge" title="Chosen by the organisation's owner. Matlao has not verified it.">{type.label} · as stated</span>;
+  const parts = [type.label, type.businessCategory].filter(Boolean).join(" · ");
+  return <span className="ct-curated-badge" title="Described by the organisation's owner. Not verified.">{parts} · Self-described</span>;
 }
 
 /** Shown on every page while the person is acting for an organisation. */
@@ -75,25 +83,27 @@ function OrganizationTypeForm() {
   const { session, refresh } = useSession();
   const current = session?.account.organizationType ?? null;
   const [type, setType] = useState(current?.type ?? "");
-  const [label, setLabel] = useState(current?.type === "other" ? current.label : "");
+  const [category, setCategory] = useState(current?.businessCategory ?? "");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [receipt, setReceipt] = useState("");
+  const categoryText = category.trim();
+  const valid = (Boolean(type) || categoryText.length >= 2) && (categoryText.length === 0 || categoryText.length >= 2);
   async function save() {
-    if (!session || busy || !type) return;
+    if (!session || busy || !valid) return;
     setBusy(true); setIssue(""); setReceipt("");
     try {
-      await api("/api/auth/organization-type", { method: "PUT", csrfToken: session.csrfToken, body: type === "other" ? { type, label } : { type } });
-      setReceipt("Saved. Your profile shows this type as stated by your organisation.");
+      await api("/api/auth/organization-type", { method: "PUT", csrfToken: session.csrfToken, body: { type: type || null, businessCategory: categoryText || null } });
+      setReceipt("Saved. Your profile shows this as self-described.");
       refresh();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  return <section className="ct-form-section"><h2>Organisation type</h2>
-    <p className="ct-field-note">Choose what kind of organisation this is. It shows on your profile as stated by you; Matlao does not verify it.</p>
-    <label>Type <select value={type} onChange={event => setType(event.target.value)}><option value="">Choose a type</option>{ORGANIZATION_TYPES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
-    {type === "other" && <label>Describe it <input value={label} maxLength={40} onChange={event => setLabel(event.target.value)} /></label>}
-    <p><button className="ct-button" type="button" disabled={busy || !type || (type === "other" && label.trim().length < 2)} onClick={() => void save()}>{busy ? "Saving…" : "Save type"}</button></p>
+  return <section className="ct-form-section"><h2>About this organisation</h2>
+    <p className="ct-field-note">Say what kind of organisation this is and what it does. Your profile shows it as self-described; Matlao does not verify it.</p>
+    <label>Kind of organisation <select value={type} onChange={event => setType(event.target.value)}><option value="">Not stated</option>{ORGANIZATION_TYPES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+    <label>What it does <input value={category} maxLength={80} placeholder="For example, hair salon" onChange={event => setCategory(event.target.value)} /></label>
+    <p><button className="ct-button" type="button" disabled={busy || !valid} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button></p>
     {receipt && <p className="ct-field-note" role="status">{receipt}</p>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
   </section>;

@@ -13,7 +13,7 @@ import {
 import {
   AccessLobbyClient, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type VerifiedLogin,
 } from './accesslobby.client.js';
-import { ORGANIZATION_TYPES, organizationTypeView } from './organization-types.js';
+import { ORGANIZATION_TYPES, cleanBusinessCategory, organizationTypeView } from './organization-types.js';
 
 export interface AuthRequest {
   headers: Record<string, string | string[] | undefined>;
@@ -39,7 +39,7 @@ interface SessionRow {
   renewal_attempted_at: Date | string | null; person_id: string; identity_issuer: string; identity_subject: string;
   last_verified_at: Date | string; check_after_seconds: number; offline_grace_seconds: number;
   kind: string; plan: string; account_display_name: string; user_display_name: string; role: string;
-  organization_id: string | null; organization_type: string | null; organization_type_label: string | null; home_account_id: string;
+  organization_id: string | null; organization_type: string | null; organization_business_category: string | null; home_account_id: string;
 }
 interface FlowRow {
   nonce: string; verifier_ciphertext: string; return_to: string; issuer: string; client_id: string;
@@ -54,7 +54,7 @@ const organizationChecks = new Map<string, { at: number; role: string }>();
 // A Matlao-managed account stays reachable only while the identity still holds the
 // account_manager role, so revoking the role ends access at the next request (M-022).
 const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS account_display_name, ' +
-  'a.accesslobby_organization_id AS organization_id, a.organization_type, a.organization_type_label, i.account_id AS home_account_id, ' +
+  'a.accesslobby_organization_id AS organization_id, a.organization_type, a.organization_business_category, i.account_id AS home_account_id, ' +
   'i.display_name AS user_display_name, i.accesslobby_person_id AS person_id, i.issuer AS identity_issuer, ' +
   'i.subject AS identity_subject, m.role FROM auth_sessions s ' +
   'JOIN identities i ON i.id=s.identity_id JOIN accounts a ON a.id=s.active_account_id ' +
@@ -468,15 +468,15 @@ export class AuthService {
     let memberships: OrganizationMembership[];
     try { memberships = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
     catch (error) { this.convertProviderError(error); }
-    const linked = memberships!.length ? await this.db.query<{ id: string; organization_id: string; display_name: string; organization_type: string | null; organization_type_label: string | null }>(
-      'SELECT id,accesslobby_organization_id AS organization_id,display_name,organization_type,organization_type_label FROM accounts WHERE accesslobby_organization_id=ANY($1::uuid[])', [memberships!.map(item => item.id)]) : { rows: [] };
+    const linked = memberships!.length ? await this.db.query<{ id: string; organization_id: string; display_name: string; organization_type: string | null; organization_business_category: string | null }>(
+      'SELECT id,accesslobby_organization_id AS organization_id,display_name,organization_type,organization_business_category FROM accounts WHERE accesslobby_organization_id=ANY($1::uuid[])', [memberships!.map(item => item.id)]) : { rows: [] };
     return {
       enabled: true,
       activeAccountId: session.active_account_id,
       organizations: memberships!.map(item => {
         const account = linked.rows.find(row => row.organization_id === item.id);
         return { id: item.id, name: item.name, role: item.role, accountId: account?.id ?? null,
-          type: account ? organizationTypeView(account.organization_type, account.organization_type_label) : null,
+          type: account ? organizationTypeView(account.organization_type, account.organization_business_category) : null,
           canOpen: Boolean(account) || item.role !== 'member' };
       }),
     };
@@ -518,22 +518,26 @@ export class AuthService {
     });
   }
 
-  /** The organisation's owner chooses its type; Matlao shows it as stated (M-027). */
+  /**
+   * The organisation's owner states its kind and business category (M-028). Matlao uses
+   * AccessLobby's ten shared kinds and shows both as self-described.
+   */
   async setOrganizationType(req: AuthRequest, value: unknown) {
     const { session } = await this.authenticate(req, true);
     if (session.kind !== 'organization') throw new BadRequestException('Switch to the organisation first.');
-    if (session.role !== 'owner') throw new ForbiddenException('Only an owner of the organisation can choose its type.');
+    if (session.role !== 'owner') throw new ForbiddenException('Only an owner of the organisation can describe it.');
     const body = value && typeof value === 'object' ? value as Record<string, unknown> : {};
-    const type = typeof body.type === 'string' ? body.type : '';
-    if (!(ORGANIZATION_TYPES as readonly string[]).includes(type)) throw new BadRequestException('Choose an organisation type from the list.');
-    const label = type === 'other' && typeof body.label === 'string' ? body.label.replace(/\s+/g, ' ').trim() : null;
-    if (type === 'other' && (!label || label.length < 2 || label.length > 40)) throw new BadRequestException('Describe the organisation type in 2 to 40 characters.');
+    const type = body.type === null || body.type === '' ? null : typeof body.type === 'string' ? body.type : '';
+    if (type !== null && !(ORGANIZATION_TYPES as readonly string[]).includes(type)) throw new BadRequestException('Choose a kind of organisation from the list.');
+    const category = cleanBusinessCategory(body.businessCategory ?? null);
+    if (category === undefined) throw new BadRequestException('Describe what the organisation does in 2 to 80 characters, or leave it empty.');
+    if (type === null && category === null) throw new BadRequestException('Choose a kind of organisation or say what it does.');
     await this.db.transaction(async tx => {
-      await tx.query('UPDATE accounts SET organization_type=$2,organization_type_label=$3,organization_type_set_at=now() WHERE id=$1', [session.active_account_id, type, label]);
+      await tx.query('UPDATE accounts SET organization_type=$2,organization_business_category=$3,organization_type_set_at=now() WHERE id=$1', [session.active_account_id, type, category]);
       await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
-        [randomUUID(), session.identity_id, session.active_account_id, 'organization.type_set', session.active_account_id, JSON.stringify({ type, label })]);
+        [randomUUID(), session.identity_id, session.active_account_id, 'organization.type_set', session.active_account_id, JSON.stringify({ type, businessCategory: category })]);
     });
-    return { type: organizationTypeView(type, label) };
+    return { type: organizationTypeView(type, category) };
   }
 
   async assertMutation(req: AuthRequest): Promise<AccountContext> {
@@ -557,7 +561,7 @@ export class AuthService {
     return {
       expiresAt: new Date(effectiveExpiry(session)).toISOString(),
       account: { id: session.active_account_id, displayName: session.account_display_name, kind: session.kind, plan: session.plan, ...(managed ? { managed: true } : {}),
-        ...(session.kind === 'organization' ? { role: session.role, organizationType: organizationTypeView(session.organization_type, session.organization_type_label) } : {}) },
+        ...(session.kind === 'organization' ? { role: session.role, organizationType: organizationTypeView(session.organization_type, session.organization_business_category) } : {}) },
       user: { id: session.identity_id, displayName: session.user_display_name },
       csrfToken: csrfToken(token, config.encryptionKey),
       capabilities: {
