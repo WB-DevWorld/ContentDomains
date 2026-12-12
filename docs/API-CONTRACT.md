@@ -451,6 +451,13 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   Ultra (M-024). PUT /admin/managed-accounts/:id/plan with {plan} changes it. Account managers may
   also edit and regenerate the article and keywords of any curated post, even
   after a manager has locked it.
+- GET /admin/users?q=&offset= (admin role) -> {items:[{id,kind,displayName,handle,
+  plan,curated,createdAt,posts,people:[{id,displayName,email,role,staffRoles}]}],
+  total,nextOffset,plans}. q matches account name, username, sign-in name or email;
+  50 per page (M-040). PUT /admin/users/:id/plan with {plan,reason} changes any
+  account's plan and records admin.plan_changed with {from,to,reason,paid:false}.
+  There is no API that grants or removes staff roles; the runtime database role
+  cannot write staff_roles.
 - POST /auth/switch-account with {accountId} (a curated account, account_manager
   role) or {accountId:"own"} switches this session's active account. No password
   is involved. Every switch is audited, and every write made while switched in

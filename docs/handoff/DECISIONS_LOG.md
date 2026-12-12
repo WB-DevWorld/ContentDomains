@@ -295,3 +295,12 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - Staging deploys every green `main` commit by itself (M-038, PR 37, installed 12 December). Because of that, merging to `main` is effectively a staging release.
 - **Agent choices, open to change:** the nightly backup deletes nothing until the owner sets `MATLAO_BACKUP_KEEP_DAYS` (minimum 7); the timer never retries a commit whose release failed; the host keeps the three newest releases' build folders and image tags.
 
+## M-040 · 12 December 2026 · Admin users screen and a separate admin account
+
+**Owner instructions, 12 December 2026 (14:39 Accra):** "create another user for admin.. and also user management screens for admin... also i don't see any button or links to get to admin pages", and "make the admin account on the highest possible plan".
+
+- `/admin/users/` (admin role) lists every account with its sign-ins, emails, plan, curated flag, post count and staff roles, searchable by name, username or email. Admins change any account's plan with a reason; the change is audited as `admin.plan_changed` and is not a payment.
+- Staff see an Admin link in the account menu.
+- The separate admin account is an AccessLobby identity the owner creates and signs in with once; the operator then grants it `admin` with `scripts/grant-review-role.mjs` and sets the Ultra plan, both audited.
+- **Agent choices, open to change:** staff roles stay read-only to the running app, so roles are shown but granted by the operator command. The owner was asked whether admins should grant roles on screen instead; until they answer, that safeguard does not change.
+
