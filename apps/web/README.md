@@ -38,7 +38,7 @@ Only `published` posts are described as live. Processing, review, failure and re
 
 ## Retired preview routes
 
-The legacy `/admin`, `/plans`, `/promote`, `/listings`, fixture profile/archive pages and responsive review helper routes open `/unavailable/`. Their preview code was deleted (M-016). The app still unregisters the old preview service worker and clears its cache if this origin once hosted the prototype. It makes no offline-publishing promise.
+The legacy `/admin`, `/plans`, `/promote`, `/listings`, fixture profile/archive pages and responsive review helper routes open `/unavailable/`. Their preview code was deleted (M-016). The app still unregisters the old preview service worker and clears its cache if this origin once hosted the prototype. It makes no offline-publishing promise. A separate small app worker, `/app-sw.js` (M-053), makes Matlao installable and shows `/offline.html` without a connection; it never stores pages, API answers or media. The install offer and its 7-day hide rule live in `src/features/connected/InstallOffer.tsx` and `install-rules.ts`.
 
 ## Qualification and remaining scope
 

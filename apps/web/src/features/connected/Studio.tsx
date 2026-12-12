@@ -323,6 +323,7 @@ function StudioContent() {
         try { await api("/api/studio/draft", { method: "DELETE", csrfToken: session!.csrfToken, body: { expectedGeneration: draftGeneration, expectedVersion: draftRevision } }); }
         catch { /* The post exists. A newer draft in another tab stays in place. */ }
       }
+      window.dispatchEvent(new Event("matlao:posted"));
       router.push(postPath(result.post.id));
     } catch (error) {
       if (operation.signal.aborted || epoch !== sessionWorkEpoch()) setIssue("Your submission was paused. After signing in, submit again to check the same post.");

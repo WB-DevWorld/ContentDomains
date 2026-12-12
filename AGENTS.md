@@ -27,7 +27,7 @@ This repository belongs to Eco MVP of Peers Apps. Matlao is an inclusive, social
 - Posts require separate narration, collection, domain and a fine locality. Minimum narration is 60 seconds. Ultra permits 30 seconds. Articles require 300 grounded useful words. Do not invent missing facts.
 - One own product/service per post. Products never attach to someone else's post. Geography exemption never overrides blocks/moderation.
 - The Free follow limit of 20 governs new incoming follows only. Preserve existing followers. Limit comments to three levels.
-- Cancellation and refund progress are separate. No dispatch while any required payment is missing. Never activate simulated payments: a plan changes only on a WooCommerce order Matlao has read back as paid.
+- Cancellation and refund progress are separate. No dispatch while any required payment is missing. Never activate simulated payments outside staging: a plan changes only on a WooCommerce order Matlao has read back as paid, except a server-recorded simulated payment on staging (`MATLAO_BILLING_MODE=simulate`, refused on matlao.com, M-056).
 
 ## Working together
 - One integration owner maintains root manifests/lockfile, shared migrations and API contracts. Parallel work uses separate branches/worktrees and bounded paths.
