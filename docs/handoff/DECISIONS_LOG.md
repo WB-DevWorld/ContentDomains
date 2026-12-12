@@ -274,3 +274,15 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - `/rankings/` shows the published hairstyle rankings from M-034, with sources, method and evidence.
 - **Agent choices, open to change:** the one chosen account is picked by pasting a profile link; a library file's link opens only the file, and a link-only file inside a post shows only to its owner; only public posts take third-party services; the owner sees who a post is shared with, others see only that it is limited; a new link retires the old one.
 - **Not built:** a people picker for the one chosen account, and a share page for a single library file.
+
+## M-038 · 12 December 2026 · Launch ownership, environment facts and the 48-hour plan
+
+**Owner instruction, 12 December 2026 (12:06 Accra):** take technical ownership and deliver "a usable Matlao production platform within 48 hours, supported by a sustainable CI/CD ecosystem", where "Production safety takes priority over development speed" and approval is needed before destructive, irreversible, high-downtime or costly changes.
+
+- Facts from a read-only server inventory on 12 December are in [the launch assessment](../launch/LAUNCH-ASSESSMENT-2026-12-12.md): staging and production are separate servers; only staging runs Matlao (commit `3b7a9d7`, 10 migrations); production hosts several other live applications and no Matlao deployment; production's nightly Dokploy backup failed with 403 on 12 December.
+- The brief's Frappe terms (bench, DocTypes) do not apply; Matlao keeps its existing architecture (Next.js web, NestJS API and worker, PostgreSQL, B2, AccessLobby). No rewrite.
+- WooCommerce is not on the launch path because commerce stays off (M-017).
+- `main` is the release branch; every merge goes to staging automatically once the deployment workflow exists; production receives the same image digests only with the owner's approval.
+- Public launch depends on an AccessLobby production realm with self sign-up, email verification and password reset. Until it exists, the most that can honestly ship on matlao.com is an invite-only release.
+- **Agent choices, open to change:** Matlao production as an isolated Compose project on the existing production server (internal network, no host ports, Traefik route, its own volume and B2 bucket) instead of a new server; staging release before any production work; production backup fixed before anything is added to that server.
+- **Migration numbering:** the moderation design (PR 32) reserved 0028 to 0032. This branch of work takes the next number on main instead, because a reservation that is not yet a file would make later migrations run out of order. M-036 stays with PR 32.

@@ -63,6 +63,8 @@ Completed means the named check passed in the stated scope. In progress identifi
 
 ## Exact next action
 
+**12 December 2026, 13:50 Accra · launch (M-038):** follow the 48-hour plan in [the launch assessment](../launch/LAUNCH-ASSESSMENT-2026-12-12.md). Now: explain the smaller staging dump, take and restore-check a fresh staging backup, then release current main to staging. Production changes wait for the owner's approval and a working production backup. Share lists and privacy cascades are paused on `feat/share-lists-cascade` (API and tests done; web screens and docs not started).
+
 On 12 December 2026 the owner asked for every pull request to be merged. PRs 1 to 19 were merged into `main` (merge commit `8d09f52`), so the stacked branches are no longer in review. Nothing is deployed; the operator runs migrations 0013 to 0026 and the deployment and restore gates before release. Before enabling organisation accounts the operator confirms AccessLobby allowlists Matlao for `/v1/my-organizations` and sets `MATLAO_ORGANIZATIONS=true`. Waiting on the owner: a choice of stock photo services and the admin switch for members ([research doc](https://claude.ai/artifact/QwuMEH3pThczrfujK8ULG7)), a direct DataForSEO connection, and feeding imported keywords to the AI writer; never invent rankings or search volumes. M-037 (PR 33) was merged on 12 December with migration 0027; the operator runs migrations 0013 to 0027 before release.
 
 In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-independent-person-check-safely) once the tester and operator are ready. Keep the public release gate open until a reviewed deployment verifies these changes.
