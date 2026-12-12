@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Icon from "@/components/Icon";
 import type { Post, PublicProfile } from "./contracts";
 import { api, errorText } from "./api";
@@ -131,7 +131,7 @@ export function FollowControl({ accountId, name, following }: { accountId: strin
   </span>;
 }
 
-export function PostActions({ post, photoIndex = 0, linkKey }: { post: Post; photoIndex?: number; linkKey?: string }) {
+export function PostActions({ post, photoIndex = 0, linkKey, more }: { post: Post; photoIndex?: number; linkKey?: string; more?: ReactNode }) {
   const action = useSocialAction(post.id);
   const { session, scope } = action;
   const likeCountId = useId();
@@ -228,6 +228,7 @@ export function PostActions({ post, photoIndex = 0, linkKey }: { post: Post; pho
       <button type="button" className={"ma-social-icon ma-social-bookmark" + (saved ? " ma-is-kept" : "")} aria-pressed={saved} aria-label={(saved ? "Unsave " : "Save ") + title} title={saved ? "Remove from saved" : "Save"} disabled={Boolean(busy)} onClick={() => void mutate("save", !saved)}>
         <Glyph name="bookmark" filled={saved} />
       </button>
+      {more}
     </div>
     {(status || manualUrl) && <p className="ma-social-feedback" role="status">{status}{manualUrl && <input readOnly value={manualUrl} aria-label="Post link" onFocus={event => event.target.select()} />}</p>}
   </div>;

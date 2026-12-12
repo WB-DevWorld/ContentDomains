@@ -8,7 +8,8 @@ import { api, errorText } from "./api";
 import { narrationPlaybackProps } from "./audio-guard";
 import type { Post } from "./contracts";
 import { PublicNarration } from "./Feed";
-import { Discussion, ReportPost } from "./Discussion";
+import { Discussion } from "./Discussion";
+import { PostSafety } from "./Safety";
 import { ModerationPanel } from "./Moderation";
 import { StaffArticlePanel } from "./StaffArticle";
 import { PostOfferings } from "./Offerings";
@@ -186,7 +187,7 @@ export default function ConnectedPost() {
               {post.status === "published" && <button className="ct-text-button" type="button" onClick={() => void copy()}>Copy link</button>}
               {copied && <p className="ct-success-text" role="status">{copied}</p>}
               {owner && post.status === "published" && <PostPrivacy postId={post.id} current={post.privacy ?? { visibility: "public" }} onChanged={result.reload} />}
-              {owner ? <DeletePost postId={post.id} /> : <ReportPost postId={post.id} />}
+              {owner ? <DeletePost postId={post.id} /> : <PostSafety postId={post.id} author={post.author} title={post.caption || "this post"} />}
             </details>
             <ModerationPanel kind="post" id={post.id} />
             {!owner && <StaffArticlePanel postId={post.id} onChanged={result.reload} />}

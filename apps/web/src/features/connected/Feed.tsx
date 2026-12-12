@@ -23,6 +23,7 @@ import "./v10-social.css";
 import { CuratedBadge } from "./Curated";
 import { FeaturedMembers } from "./Featured";
 import { FeedShopRail } from "./ShopRails";
+import { PostSafety } from "./Safety";
 
 const allStyles = "All styles";
 
@@ -162,12 +163,14 @@ function FeedConversation({ post }: { post: Post }) {
 
 export function ConnectedPostCard({ post, priority = false }: { post: Post; priority?: boolean }) {
   const [photo, setPhoto] = useState(0);
+  const [blocked, setBlockedCard] = useState(false);
   const visual = visualMedia(post.media);
   const selected = visual[photo] ?? visual[0];
   const place = [post.place?.name, post.place ? regionName(post.place.countryCode) : ""].filter(Boolean).join(", ");
   const when = postedOn(post.publishedAt ?? post.createdAt);
   const tag = captionTags(post.caption)[0];
   const offering = post.ownOfferingKind === "service" ? "1 service" : post.ownOfferingKind === "product" ? "1 product" : "";
+  if (blocked) return <p className="ct-safety-gone" role="status">You blocked {post.author.displayName}. Their posts and comments are hidden. <a className="ct-text-link" href="/account/#blocked">Manage blocked accounts</a></p>;
   return <article className="sf-post sf-feature" aria-label={(post.caption || "Post") + " posted by " + post.author.displayName}>
     <header className="sf-post-head">
       <Link href={profilePath(post.author.id)} aria-label={"Open " + post.author.displayName + "’s profile"}><span className="sf-avatar">{initials(post.author.displayName)}</span></Link>
@@ -186,7 +189,7 @@ export function ConnectedPostCard({ post, priority = false }: { post: Post; prio
       <PublicNarration post={post} />
     </div>
     <div className="sf-post-copy">
-      <PostActions post={post} photoIndex={photo} />
+      <PostActions post={post} photoIndex={photo} more={<PostSafety compact postId={post.id} author={post.author} title={post.caption || "this post"} onBlocked={() => setBlockedCard(true)} />} />
       {post.caption && <p className="sf-caption"><Link href={profilePath(post.author.id)}>{post.author.displayName}</Link> {post.caption}</p>}
       <div className="sf-post-links">
         {post.collection && <Link className="sf-collection" href={collectionPath(post.collection.id)}><Icon name="collection" size={15} />{post.collection.name}</Link>}

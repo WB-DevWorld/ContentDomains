@@ -162,6 +162,62 @@ export class ContentEngagementService {
     return { report: { id: saved.rows[0]!.id, status: 'pending' } };
   }
 
+  /**
+   * The author deletes their own comment (v10 parity). The row stays as 'deleted' so
+   * replies keep their place; open member reports on it close without a staff review.
+   */
+  async deleteComment(account: ActingAccount, idValue: unknown) {
+    const id = uuidInput(idValue, 'Comment');
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ account_id: string; status: string; post_id: string }>('SELECT account_id,status,post_id FROM post_comments WHERE id=$1 FOR UPDATE', [id]);
+      const comment = found.rows[0];
+      if (!comment || comment.account_id !== account.accountId) throw new NotFoundException('Comment not found.');
+      if (comment.status === 'removed') throw new ConflictException('Matlao already removed this comment.');
+      if (comment.status !== 'deleted') {
+        await client.query("UPDATE post_comments SET status='deleted',version=version+1 WHERE id=$1", [id]);
+        await client.query("UPDATE member_reports SET status='resolved',resolved_by='author_deleted',resolved_at=now() WHERE target_kind='comment' AND target_id=$1 AND status='pending'", [id]);
+      }
+      return { comment: { id, postId: comment.post_id, status: 'deleted' } };
+    });
+  }
+
+  /** The people this member has blocked, newest first, so they can unblock them. */
+  async blocks(account: ActingAccount) {
+    const rows = await this.db.query<{ id: string; display_name: string; created_at: Date | string }>(
+      `SELECT a.id,a.display_name,b.created_at FROM account_blocks b JOIN accounts a ON a.id=b.blocked_account_id
+       WHERE b.blocker_account_id=$1 ORDER BY b.created_at DESC,a.id LIMIT 500`, [account.accountId]);
+    return { items: rows.rows.map((row) => ({ id: row.id, displayName: row.display_name, blockedAt: new Date(row.created_at).toISOString() })) };
+  }
+
+  /**
+   * Receipts for every report this member sent: posts and services, comments, profiles
+   * and private messages. Only the member's own reason, details and the review state.
+   */
+  async myReports(account: ActingAccount) {
+    const rows = await this.db.query<{ id: string; kind: string; target_id: string; post_id: string | null; label: string | null; reason: string; details: string; status: string; resolved_by: string | null; created_at: Date | string; resolved_at: Date | string | null }>(
+      `SELECT * FROM (
+         SELECT r.id,CASE WHEN r.attachment_id IS NULL THEN 'post' ELSE 'service' END AS kind,r.post_id AS target_id,r.post_id,
+           coalesce(nullif(p.caption,''),'A post') AS label,r.reason,r.details,r.status,NULL::text AS resolved_by,r.created_at,r.resolved_at
+         FROM content_reports r JOIN posts p ON p.id=r.post_id WHERE r.account_id=$1
+         UNION ALL
+         SELECT r.id,'comment',r.target_id,c.post_id,'A comment by '||a.display_name,r.reason,r.details,r.status,r.resolved_by,r.created_at,r.resolved_at
+         FROM member_reports r JOIN post_comments c ON c.id=r.target_id JOIN accounts a ON a.id=c.account_id WHERE r.account_id=$1 AND r.target_kind='comment'
+         UNION ALL
+         SELECT r.id,'profile',r.target_id,NULL::uuid,a.display_name||'’s profile',r.reason,r.details,r.status,r.resolved_by,r.created_at,r.resolved_at
+         FROM member_reports r JOIN accounts a ON a.id=r.target_id WHERE r.account_id=$1 AND r.target_kind='profile'
+         UNION ALL
+         SELECT r.id,'message',m.enquiry_id,NULL::uuid,'A private message',r.reason,r.details,r.status,NULL::text,r.created_at,NULL::timestamptz
+         FROM message_reports r JOIN enquiry_messages m ON m.id=r.message_id WHERE r.account_id=$1
+       ) receipts ORDER BY created_at DESC,id LIMIT 200`, [account.accountId]);
+    return {
+      items: rows.rows.map((row) => ({
+        id: row.id, kind: row.kind, targetId: row.target_id, postId: row.post_id, label: row.label ?? '', reason: row.reason, details: row.details,
+        state: row.resolved_by === 'author_deleted' ? 'closed' : row.status === 'pending' ? 'received' : row.status === 'reviewing' ? 'in_review' : 'reviewed',
+        createdAt: new Date(row.created_at).toISOString(), reviewedAt: row.resolved_at ? new Date(row.resolved_at).toISOString() : null,
+      })),
+    };
+  }
+
   async block(account: ActingAccount, targetValue: unknown, remove = false) {
     const target = uuidInput(targetValue, 'Account');
     if (target === account.accountId) throw new ContentValidationError('You cannot block your own account.');

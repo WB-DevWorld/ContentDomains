@@ -17,6 +17,7 @@ import { useDataSaver } from "./data-saver";
 import { OrganizationTypeBadge } from "./Organizations";
 import { ModerationPanel } from "./Moderation";
 import { ReportMember } from "./Discussion";
+import { BlockAccount } from "./Safety";
 import { SellerReviews } from "./Reviews";
 
 function useSocialRefresh(reload: () => void) {
@@ -201,6 +202,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
           {own ? <button type="button" className="ct-button" onClick={() => setEditing((open) => !open)} aria-expanded={editing}>{editing ? "Close editor" : "Edit profile"}</button> : <FollowControl accountId={profile.account.id} name={profile.account.displayName} following={profile.followedByViewer} />}
         </div>
         {!own && <ReportMember kind="profile" id={profile.account.id} label="Report this profile" title={"Report " + profile.account.displayName + "’s profile"} />}
+        {!own && <BlockAccount accountId={profile.account.id} name={profile.account.displayName} />}
         {!own && <ModerationPanel kind="profile" id={profile.account.id} />}
         <p className="ct-portfolio-counts">
           <span><strong>{profile.followerCount}</strong> {profile.followerCount === 1 ? "follower" : "followers"}</span>

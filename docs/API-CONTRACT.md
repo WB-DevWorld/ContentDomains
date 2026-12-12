@@ -331,6 +331,17 @@ in GET /admin/moderation; acting on the item or closing the report tells each
 reporter that it was reviewed (notification kind report_reviewed).
 POST or DELETE /accounts/:id/block controls new contact without erasing
 participants' existing enquiry records.
+GET /me/blocks returns {items:[{id,displayName,blockedAt}]}, the accounts the
+signed-in member blocked, newest first, so they can unblock them.
+GET /me/reports returns the member's own report receipts:
+{items:[{id,kind:"post"|"service"|"comment"|"profile"|"message",targetId,postId,
+label,reason,details,state:"received"|"in_review"|"reviewed"|"closed",createdAt,
+reviewedAt}]}. Only the reporter's own words and the review state; never staff
+notes or other reporters.
+DELETE /comments/:id lets the author delete their own comment (404 for anyone
+else; 409 once Matlao removed it; repeating is harmless). The comment keeps its
+place with status "deleted" and message null, so replies stay; its open
+comment reports close as "closed" (migration 0040).
 
 GET /offerings (own) or ?accountId=...; POST /offerings creates a member listing
 with clientRequestId,kind,name,description,placeId,serviceAreaIds,imageIds,videoId.

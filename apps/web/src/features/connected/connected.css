@@ -419,3 +419,32 @@ fieldset.ct-form-section > legend + * { clear: both; }
 /* Data Saver: open one post photo at full quality (like X's "Load high quality"). */
 .ct-full-quality { display: inline-flex; align-items: center; justify-self: start; align-self: start; width: fit-content; min-height: 36px; margin: 8px 15px 0; padding: 6px 14px; border: 1px solid var(--color-border-field, #958490); border-radius: 999px; background: #fff; color: var(--plum); font: 650 .82rem/1 var(--font-body); cursor: pointer; }
 .ct-full-quality:hover { background: var(--color-bg-subtle, #f6f4ef); }
+
+/* Member safety (v10 "Report or block", blocked accounts, report receipts) */
+.ct-safety { display: contents; }
+.ct-safety:not(.ct-safety-compact) { display: block; }
+.ct-more-button { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--ma-social-ink, var(--ink)); font-size: 1rem; font-weight: 800; letter-spacing: .12em; text-decoration: none; }
+.ct-more-button:hover { color: var(--plum); }
+.ct-more-button:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
+.ct-safety-receipt { flex-basis: 100%; margin: 4px 0 0; font-size: .8rem; color: var(--muted); }
+.ct-safety-receipt a { color: var(--plum); text-decoration: underline; text-underline-offset: 3px; }
+.ct-safety-gone { margin: 0; padding: 18px; border: 1px solid var(--line); border-radius: 13px; color: var(--muted); font-size: .88rem; background: var(--paper); }
+.ct-confirm { max-width: 36rem; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.ct-confirm p { margin: 0 0 10px; font-size: .86rem; line-height: 1.6; }
+.ct-comment-gone { color: var(--muted); font-style: italic; }
+.ct-comment-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: .82rem; color: var(--muted); }
+.ct-blocked { margin-top: 28px; }
+.ct-blocked-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ct-blocked-list li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: white; }
+.ct-blocked-list strong { display: block; font-size: .9rem; }
+.ct-blocked-list small { color: var(--muted); font-size: .78rem; }
+.ct-blocked-initial { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--soft-plum); color: var(--plum); font-weight: 700; }
+.ct-receipts { display: grid; gap: 12px; max-width: 760px; }
+.ct-receipt { padding: 16px 18px; border: 1px solid var(--line); border-radius: 13px; background: white; }
+.ct-receipt small { color: var(--muted); font-size: .76rem; letter-spacing: .02em; }
+.ct-receipt h3 { margin: 6px 0 4px; font-size: 1rem; font-weight: 650; overflow-wrap: anywhere; }
+.ct-receipt h3 a { color: inherit; }
+.ct-receipt p { margin: 4px 0; font-size: .86rem; line-height: 1.6; }
+.ct-receipt-state { font-weight: 700; color: var(--plum); }
+.ct-receipt-reviewed, .ct-receipt-closed { color: var(--ink); }
+.ct-safety-subject { margin: 0 0 6px; font-weight: 650; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
