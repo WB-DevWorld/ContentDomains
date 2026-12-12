@@ -27,7 +27,7 @@ const config: NextConfig = {
   async rewrites() {
     return {
       beforeFiles: [
-        ...["admin", "discover-people", "listings", "look", "maker", "makers", "plans", "promote"].map(path => ({ source: `/${path}/:path*`, destination: "/unavailable/" })),
+        ...["discover-people", "listings", "look", "maker", "makers", "plans", "promote"].map(path => ({ source: `/${path}/:path*`, destination: "/unavailable/" })),
         { source: "/views/:path*", destination: "/unavailable/" },
         { source: "/review/:path*", destination: "/unavailable/" },
         { source: "/api/:path*", destination: apiOrigin.origin + "/api/:path*" },
