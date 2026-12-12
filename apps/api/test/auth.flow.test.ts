@@ -407,6 +407,29 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.ok(Number(/Max-Age=(\d+)/.exec(cookie)![1]) <= 3600);
     await db.query("DELETE FROM staff_roles WHERE identity_id=$1", [identity]);
   });
+  await t.test('M-064: after a completed account deletion, the next sign-in starts a fresh Matlao profile', async () => {
+    subject = 'person-d';
+    personId = 'd2e6b1c4-7a58-4f0e-9c3b-6a1f2e8d4b90';
+    mode = 'normal';
+    const first = await login();
+    const before = (await service.me(first.req)).account.id;
+    const identity = (await db.query<{ id: string }>('SELECT id FROM identities WHERE subject=$1', ['person-d'])).rows[0]!.id;
+    // A pending or cancelled request keeps the same account, so the person can still cancel.
+    await db.query("INSERT INTO account_deletions(id,account_id,requested_by,requested_at,due_at) VALUES(gen_random_uuid(),$1,$2,now(),now()+interval '30 days')", [before, identity]);
+    assert.equal((await service.me((await login()).req)).account.id, before);
+    await db.query("UPDATE account_deletions SET requested_at=now()-interval '31 days',due_at=now()-interval '1 day',completed_at=now() WHERE account_id=$1", [before]);
+    const fresh = await login();
+    const me = await service.me(fresh.req);
+    assert.notEqual(me.account.id, before);
+    assert.equal(me.account.plan, 'Free');
+    const rows = (await db.query<{ account_id: string }>('SELECT account_id FROM account_memberships WHERE identity_id=$1', [identity])).rows;
+    assert.deepEqual(rows.map(r => r.account_id), [me.account.id], 'the deleted account is no longer reachable');
+    assert.equal((await db.query<{ account_id: string }>('SELECT account_id FROM identities WHERE id=$1', [identity])).rows[0]!.account_id, me.account.id);
+    assert.equal((await db.query('SELECT 1 FROM accounts WHERE id=$1', [before])).rows.length, 1, 'the old row stays for records others rely on');
+    assert.equal((await db.query("SELECT 1 FROM audit_events WHERE action='account.fresh_start_after_deletion' AND account_id=$1", [me.account.id])).rows.length, 1);
+    // Later sign-ins keep the new profile.
+    assert.equal((await service.me((await login()).req)).account.id, me.account.id);
+  });
   await t.test('session length: members up to 30 days, staff and password checks at most one hour', () => {
     const base = { ...process.env };
     try {
