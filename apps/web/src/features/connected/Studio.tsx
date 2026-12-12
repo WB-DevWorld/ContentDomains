@@ -335,7 +335,7 @@ function StudioContent() {
     } finally { operations.current.delete(operation); setBusy(false); }
   }
 
-  return <div className="ct-page ct-composer"><header className="ct-heading"><div><span className="ct-eyebrow">Share something that inspires you</span><h1>There’s more to the look.</h1><p>Add your media, tell the story and place it in the world.</p></div></header>
+  return <div className="ct-page ct-composer"><header className="ct-heading ct-type-studio"><div><span className="ct-eyebrow">Share something that inspires you</span><h1>There’s more to the look.</h1><p>Add your media, tell the story and place it in the world.</p></div></header>
     {!session!.capabilities.publishing && <p className="ct-info">Posting is temporarily unavailable. You can still visit your library.</p>}
     <form onSubmit={event => void submit(event)}><fieldset className="ct-form-fields" disabled={status !== "authenticated" || busy || !session!.capabilities.publishing}>
       <nav className="st-steps" aria-label="Publishing steps">{STEPS.map((label, index) => <button key={label} type="button" aria-current={index === step ? "step" : undefined} disabled={index > step && !complete.slice(0, index).every(Boolean)} onClick={() => go(index)}><span aria-hidden="true">{complete[index] ? "✓" : index + 1}</span>{label}{complete[index] ? <span className="ct-sr"> (done)</span> : null}</button>)}</nav>

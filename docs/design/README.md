@@ -1,0 +1,13 @@
+# Matlao design documentation
+
+Produced 12 December 2026 from a browser run of the v10 prototype, a signed-in read of staging and the source at `main` `febf1ff`.
+
+1. [v10 prototype audit](01-V10-PROTOTYPE-AUDIT.md): what v10 contains and how it behaves.
+2. [v10 vs staging parity](02-V10-STAGING-PARITY.md): 64 items compared, statuses, evidence, overall answer.
+3. [Design system](03-DESIGN-SYSTEM.md): the standard for all Matlao interface work, with tokens.
+4. [System architecture](04-SYSTEM-ARCHITECTURE.md): how the product is built, inconsistencies, target.
+5. [Implementation log](05-IMPLEMENTATION-LOG.md): what was changed, validation, prioritised plan.
+
+Evidence: [prototype screenshots](evidence/prototype) (routes at 1440 and 390, interaction states), [staging screenshots](evidence/staging) (950px, signed in, nothing changed), [after the fixes](evidence/after) (local build).
+
+Tokens: [`apps/web/src/app/tokens.css`](../../apps/web/src/app/tokens.css). Living status stays in [the tracker](../handoff/IMPLEMENTATION_STATUS.md).

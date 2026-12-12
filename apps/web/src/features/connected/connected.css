@@ -393,3 +393,25 @@ fieldset.ct-form-section > legend + * { clear: both; }
 /* Adaptations for real products (M-057): a product may arrive without an image. */
 .ms-noimage { display: block; aspect-ratio: 1; background: var(--soft-plum, #f1e8ef); }
 .ms-pay { display: inline-block; text-decoration: none; }
+/* v10 spreads the people row with space-between because its sample feed always has five
+   people. With fewer real people the row breaks apart, so keep the v10 gap and start
+   aligned until the row is as full as v10's (Post + five people + People = 7 items). */
+.ct-shell .sf-faces:not(:has(> :nth-child(7))) { justify-content: flex-start; }
+
+/* v10 page title typography (M-055). The default page title is the v10 app surface title
+   (DM Sans 700); editorial, listing, account, studio and gallery pages opt into their own
+   v10 role. Admin keeps its compact size from admin.css and takes the v10 family. */
+.ct-heading h1 { font: var(--type-title-surface); letter-spacing: var(--tracking-title); }
+.ct-heading.ct-type-account h1 { font: var(--type-title-account); letter-spacing: var(--tracking-title-tight); }
+.ct-heading.ct-type-studio h1 { font: var(--type-title-studio); letter-spacing: var(--tracking-title); }
+.ct-heading.ct-type-editorial h1 { font: var(--type-title-editorial); letter-spacing: var(--tracking-title-display); }
+.ct-heading.ct-type-listing h1 { font: var(--type-title-listing); letter-spacing: var(--tracking-title-display); }
+.ct-account-welcome h1 { font: var(--type-title-chooser); letter-spacing: var(--tracking-title-display); }
+.ct-explore .ct-ex-header h1, .ct-explore .ct-saved-header h1 { font: var(--type-title-gallery); letter-spacing: -0.055em; }
+@media (max-width: 600px) { .ct-heading h1 { font-size: 2rem; } .ct-heading.ct-type-editorial h1, .ct-heading.ct-type-listing h1 { font-size: 2.4rem; } .ct-heading.ct-type-studio h1 { font-size: 1.7rem; } }
+
+/* v10 /makers/ tiles show a portrait; connected people lists carry no portrait yet, so the tile
+   shows the person's initials in the same box. */
+.ct-makers .ct-maker-initial { flex: 0 0 clamp(75px, 8vw, 118px); height: 123px; display: grid; place-items: center; border-radius: 9px; background: var(--brand-cream, #ffe4c6); color: var(--brand-plum, #5d2748); font: 600 2.2rem/1 var(--font-display); }
+.ct-makers .maker-tile h2 { font: 600 1.6rem/1.05 var(--font-display); letter-spacing: -0.03em; }
+@media (max-width: 760px) { .ct-makers .ct-maker-initial { flex-basis: 90px; height: 105px; } }

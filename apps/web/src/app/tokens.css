@@ -1,0 +1,124 @@
+/*
+ * Matlao design tokens (docs/design/03-DESIGN-SYSTEM.md).
+ *
+ * Three layers:
+ *   1. Primitives: raw values. The v10 names in globals.css (--paper, --ink, --plum, ...)
+ *      stay the primitives so every existing rule keeps working; this file only adds the
+ *      primitives v10 used as literals.
+ *   2. Semantic tokens (--color-*, --space-*, --radius-*, --text-*, ...): what new and
+ *      edited CSS should use. Each points at a primitive, so changing a primitive changes
+ *      every role that uses it.
+ *   3. Component tokens (--mast-*, --sf-*, --mv-*, --ma-social-*): stay in their
+ *      component stylesheets and should point at semantic tokens over time.
+ *
+ * Adding this file changes no pixel: nothing here overrides an existing declaration.
+ */
+:root {
+  /* Primitives that v10 wrote as literals. */
+  --brand-plum: #5d2748;        /* the logo square, never a UI colour */
+  --brand-cream: #ffe4c6;       /* the logo strands */
+  --brand-wordmark: #2c222c;    /* the logo wordmark */
+  --social-ink: #202322;        /* v10 feed/social text */
+  --social-muted: #686b70;
+  --field-line: #958490;        /* 3:1 field border (M-043) */
+  --focus-ring: #9b617c;
+  --danger-ink: #8b382e;
+  --danger-surface: #fff4ef;
+  --danger-line: #efd6c9;
+  --success-ink: #3c624c;
+  --warning-ink: #6b3a1c;
+  --warning-surface: #fbefe4;
+  --warning-line: #efcfb2;
+  --info-ink: #60495a;
+  --info-surface: #f1eaf0;
+  --info-line: #e2d5de;
+  --white: #fff;
+
+  /* Semantic colour. */
+  --color-bg-page: var(--paper);
+  --color-bg-surface: var(--white);
+  --color-bg-subtle: var(--panel);
+  --color-bg-accent-soft: var(--soft-plum);
+  --color-text-primary: var(--ink);
+  --color-text-secondary: var(--muted);
+  --color-text-on-accent: var(--white);
+  --color-text-social: var(--social-ink);
+  --color-accent: var(--plum);
+  --color-accent-hover: var(--plum-dark);
+  --color-border: var(--line);
+  --color-border-field: var(--field-line);
+  --color-focus: var(--focus-ring);
+  --color-danger: var(--danger-ink);
+  --color-success: var(--success-ink);
+  --color-warning: var(--warning-ink);
+  --color-info: var(--info-ink);
+
+  /* Type. Sizes are rem so they follow the person's text size. 0.75rem is the floor. */
+  --font-display: var(--display);
+  --font-body: var(--sans);
+  --text-xs: 0.75rem;
+  --text-sm: 0.82rem;
+  --text-md: 0.9rem;
+  --text-base: 1rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.65rem;
+  --text-display: clamp(2.4rem, 4.5vw, 3.8rem);
+  --weight-regular: 400;
+  --weight-medium: 550;
+  --weight-semibold: 650;
+  --weight-bold: 750;
+
+  /* Space: a 4px scale with 2px and 6px half-steps for dense controls. */
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Radius. */
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 14px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
+  --radius-round: 50%;
+
+  /* Elevation. */
+  --shadow-card: 0 2px 6px #40263712;
+  --shadow-raised: 0 7px 22px #3823320b;
+  --shadow-overlay: 0 22px 90px #24152336;
+
+  /* Motion. Every animation also needs a prefers-reduced-motion rule. */
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 350ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Layout. */
+  --content-max: 1120px;
+  --admin-max: 1240px;
+  --reading-max: 780px;
+  --target-min: 44px;
+}
+
+/* Page title roles, measured from the v10 prototype (12 Dec 2026). v10 uses DM Sans bold
+   titles on app pages and Cormorant titles on editorial and listing pages. */
+:root {
+  --type-title-surface: 700 clamp(2rem, 5vw, 3.2rem) / 1.1 var(--font-body);      /* Library, Admin, Plans, Promote (mn-surface) */
+  --type-title-account: 750 clamp(2rem, 5vw, 3.1rem) / 1.05 var(--font-body);     /* Activity, Find your people (ac-page) */
+  --type-title-chooser: 750 clamp(1.75rem, 4vw, 2.15rem) / 1.05 var(--font-body); /* Account chooser (ac-chooser) */
+  --type-title-studio: 770 clamp(1.7rem, 4vw, 2.1rem) / 1.12 var(--font-body);    /* Studio (st-header) */
+  --type-title-gallery: 760 clamp(1.7rem, 2.5vw, 2.25rem) / 1.15 var(--font-body); /* Explore, Saved (mx-header) */
+  --type-title-editorial: 600 clamp(2.3rem, 5vw, 4.5rem) / 0.99 var(--font-display); /* Community, Collections, People (community-page, interior) */
+  --type-title-listing: 600 clamp(2.4rem, 6vw, 4.2rem) / 1 var(--font-display);   /* Products and services (ml-page) */
+  --tracking-title-tight: -0.06em;
+  --tracking-title: -0.05em;
+  --tracking-title-display: -0.045em;
+}

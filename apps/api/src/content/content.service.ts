@@ -1381,8 +1381,12 @@ export class ContentService {
     const q = textInput(query.q, 'Search', 120, false).trim();
     const escaped = q.replace(/[\\%_]/g, '\\$&');
     const offset = parseOffsetCursor(query.cursor);
-    const rows = await this.db.query<{ id: string; display_name: string; published_count: string }>(
-      `SELECT a.id, a.display_name, count(p.id)::text AS published_count
+    const rows = await this.db.query<{ id: string; display_name: string; published_count: string; kind: string; managed: boolean; followed: boolean; collections: string[] | null }>(
+      `SELECT a.id, a.display_name, count(p.id)::text AS published_count, a.kind, coalesce(a.managed, false) AS managed,
+         ($2::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM account_follows f WHERE f.follower_account_id=$2 AND f.followee_account_id=a.id)) AS followed,
+         (SELECT array_agg(n ORDER BY n) FROM (SELECT DISTINCT c.name AS n FROM posts cp JOIN collections c ON c.id=cp.collection_id
+            WHERE cp.account_id=a.id AND cp.status='published' AND cp.visibility='public' AND c.visibility='public' AND c.deleted_at IS NULL
+            LIMIT 3) names) AS collections
        FROM accounts a
        JOIN posts p ON p.account_id=a.id AND p.status='published' AND p.visibility='public'
        WHERE ($1::text IS NULL OR a.display_name ILIKE $1)
@@ -1390,13 +1394,13 @@ export class ContentService {
            SELECT 1 FROM account_blocks b
            WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$2)
               OR (b.blocker_account_id=$2 AND b.blocked_account_id=a.id)))
-       GROUP BY a.id, a.display_name
+       GROUP BY a.id, a.display_name, a.kind, a.managed
        ORDER BY max(p.published_at) DESC NULLS LAST, a.id
        LIMIT 41 OFFSET $3`,
       [q ? `%${escaped}%` : null, viewerAccountId ?? null, offset],
     );
     const more = rows.rows.length > 40 && offset + 40 <= MAX_LIST_OFFSET;
-    return { items: rows.rows.slice(0, 40).map((row) => ({ id: row.id, displayName: row.display_name, publishedCount: Number(row.published_count) })),
+    return { items: rows.rows.slice(0, 40).map((row) => ({ id: row.id, displayName: row.display_name, publishedCount: Number(row.published_count), kind: row.kind, curated: row.managed, followedByViewer: row.followed, collections: row.collections ?? [] })),
       nextCursor: more ? encodeOffsetCursor(offset + 40) : null };
   }
 

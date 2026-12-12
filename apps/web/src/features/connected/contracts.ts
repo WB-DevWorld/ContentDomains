@@ -94,7 +94,7 @@ export type Post = {
   authorFollowed?: boolean;
   latestComment?: { id: string; accountId: string; displayName: string; body: string };
 };
-export type PublicPerson = { id: string; displayName: string; publishedCount?: number };
+export type PublicPerson = { id: string; displayName: string; publishedCount?: number; kind?: string; curated?: boolean; followedByViewer?: boolean; collections?: string[] };
 export type FeedPage = Page<Post> & {
   mode?: "discover" | "following" | "surprise";
   seed?: number;
