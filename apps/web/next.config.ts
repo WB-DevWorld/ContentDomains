@@ -1,7 +1,6 @@
 import type { NextConfig } from "next";
 const mode = process.env.NEXT_PUBLIC_MATLAO_MODE ?? "connected";
-if (!["connected", "preview"].includes(mode)) throw new Error("NEXT_PUBLIC_MATLAO_MODE must be connected or preview.");
-const preview = mode === "preview";
+if (mode !== "connected") throw new Error("Only the connected build exists. The prototype is in references/prototypes/v10.");
 const apiOrigin = new URL(process.env.INTERNAL_API_ORIGIN ?? "http://matlao-api:3001");
 if (!["http:", "https:"].includes(apiOrigin.protocol) || apiOrigin.username || apiOrigin.password || apiOrigin.search || apiOrigin.hash || apiOrigin.pathname !== "/") throw new Error("INTERNAL_API_ORIGIN must be an HTTP origin without credentials or a path.");
 // Report-only first: confirm on staging that no page reports a violation, then switch the
@@ -20,29 +19,27 @@ const contentSecurityPolicy = [
   "form-action 'self'",
 ].join("; ");
 const config: NextConfig = {
-  output: preview ? "export" : "standalone",
+  output: "standalone",
   trailingSlash: true,
-  skipTrailingSlashRedirect: !preview,
+  skipTrailingSlashRedirect: true,
   images: { unoptimized: true },
   devIndicators: false,
-  ...(preview ? {} : {
-    async rewrites() {
-      return {
-        beforeFiles: [
-          ...["admin", "discover-people", "listings", "look", "maker", "makers", "plans", "promote"].map(path => ({ source: `/${path}/:path*`, destination: "/unavailable/" })),
-          { source: "/views/:path*", destination: "/unavailable/" },
-          { source: "/review/:path*", destination: "/unavailable/" },
-          { source: "/api/:path*", destination: apiOrigin.origin + "/api/:path*" },
-        ],
-        afterFiles: [], fallback: [],
-      };
-    },
-    async headers() {
-      return [
-        { source: "/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }, { key: "X-Frame-Options", value: "DENY" }, { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy }, { key: "Permissions-Policy", value: "camera=(), geolocation=(), microphone=(self)" }] },
-        ...["/api/:path*", "/auth-complete/:path*", "/account/:path*", "/studio/:path*", "/library/:path*", "/activity/:path*", "/me/:path*", "/review-queue/:path*", "/offerings/:path*", "/saved/:path*", "/explore/:path*", "/profile/:path*", "/collection/:path*", "/collections/:path*", "/community/:path*", "/domains/:path*", "/shop/:path*"].map(source => ({ source, headers: [{ key: "Cache-Control", value: "private, no-store" }] })),
-      ];
-    },
-  }),
+  async rewrites() {
+    return {
+      beforeFiles: [
+        ...["admin", "discover-people", "listings", "look", "maker", "makers", "plans", "promote"].map(path => ({ source: `/${path}/:path*`, destination: "/unavailable/" })),
+        { source: "/views/:path*", destination: "/unavailable/" },
+        { source: "/review/:path*", destination: "/unavailable/" },
+        { source: "/api/:path*", destination: apiOrigin.origin + "/api/:path*" },
+      ],
+      afterFiles: [], fallback: [],
+    };
+  },
+  async headers() {
+    return [
+      { source: "/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }, { key: "X-Frame-Options", value: "DENY" }, { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy }, { key: "Permissions-Policy", value: "camera=(), geolocation=(), microphone=(self)" }] },
+      ...["/api/:path*", "/auth-complete/:path*", "/account/:path*", "/studio/:path*", "/library/:path*", "/activity/:path*", "/me/:path*", "/review-queue/:path*", "/admin/:path*", "/moderation/:path*", "/curated-accounts/:path*", "/settings/:path*", "/offerings/:path*", "/saved/:path*", "/explore/:path*", "/profile/:path*", "/collection/:path*", "/collections/:path*", "/community/:path*", "/domains/:path*", "/shop/:path*"].map(source => ({ source, headers: [{ key: "Cache-Control", value: "private, no-store" }] })),
+    ];
+  },
 };
 export default config;

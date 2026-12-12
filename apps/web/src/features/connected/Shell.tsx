@@ -9,6 +9,9 @@ import { useRouteReturn } from "./route-return";
 import { useSession } from "./session";
 import "./v10-shell.css";
 import "./connected.css";
+import { CuratedSessionBanner } from "./Curated";
+import { setDataSaver, useDataSaver } from "./data-saver";
+import { OrganizationSessionBanner } from "./Organizations";
 
 const destinations = [
   { href: "/", label: "Feed", icon: "home" },
@@ -55,6 +58,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   const recovering = status === "expired" || status === "error" || reauthenticating;
   const desktopItems = [destinations[0], destinations[1], extraDestinations[0], extraDestinations[1]];
   const accountMenu = useRef<HTMLDetailsElement>(null);
+  const dataSaver = useDataSaver();
   const search = useRef<HTMLInputElement>(null);
   const searchToggle = useRef<HTMLButtonElement>(null);
   const [mobileSearch, setMobileSearch] = useState(false);
@@ -135,12 +139,12 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         <Link href="/shop/"><Icon name="bag" size={19} />Shop</Link>
         <Link href="/community/"><Icon name="makers" size={19} />Community</Link>
         <Link href="/domains/"><Icon name="grid" size={19} />Fields of inspiration</Link>
-        <button type="button" disabled aria-disabled="true">
-          <Icon name="leaf" size={20} />Data saver unavailable
+        <button type="button" role="switch" aria-checked={dataSaver} onClick={() => setDataSaver(!dataSaver)}>
+          <Icon name="leaf" size={20} />Data saver {dataSaver ? "on" : "off"}
         </button>
         {session && <button type="button" onClick={() => void signOut()} disabled={signingOut}>{signingOut ? "Signing out…" : "Sign out"}</button>}
         {signOutIssue && <small role="alert">{signOutIssue}</small>}
-        <small>Smaller photos are not available yet, so this does not change the image.</small>
+        <small>{dataSaver ? "Photos load in a smaller size where one is ready, and videos wait until you press play." : "Turn on to load smaller photos and save mobile data."}</small>
       </div>
     </details>;
   return <div className="mn-social-shell ct-shell" data-feed={pathname === "/"}>
@@ -162,6 +166,8 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         {account}
       </div>
     </div></header>
+    <CuratedSessionBanner />
+    <OrganizationSessionBanner />
     <main className="mn-main" id="content" tabIndex={-1}>{children}</main>
     <nav className="mn-mobile-nav" aria-label="Mobile navigation">{destinations.map(item => <NavItem key={item.href} item={item} active={isActive(item)} />)}</nav>
   </div>;

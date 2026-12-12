@@ -18,11 +18,43 @@ export interface PostInput {
   domainId: 'hair';
   placeId: string;
   mediaIds: string[];
-  narrationId: string;
+  /** Null only for staff-managed accounts, whose posts need no narration (M-020). */
+  narrationId: string | null;
   narrationVisibility: NarrationVisibility;
   caption: string;
   privateContext: string;
   rightsConfirmed: true;
+  /** What each photo or video shows, keyed by media id. Writer input (M-020). */
+  mediaDescriptions: Record<string, string>;
+  hashtags: string[];
+  /** Managed accounts only: the original publication date of seeded content. */
+  publishedAt: string | null;
+}
+
+/** M-022: a curated post's original date is at most 10 calendar months old. */
+export const MAXIMUM_BACKDATE_MONTHS = 10;
+/** M-022: seeded posts are never dated less than two weeks ago. */
+export const MINIMUM_SEED_AGE_DAYS = 14;
+const CLOCK_SKEW_MS = 2 * 60_000;
+
+export function oldestBackdate(now: Date): Date {
+  const oldest = new Date(now);
+  oldest.setUTCMonth(oldest.getUTCMonth() - MAXIMUM_BACKDATE_MONTHS);
+  return oldest;
+}
+
+/**
+ * A natural-looking original date for a seeded post: uniformly random between
+ * 10 months ago and 2 weeks ago, at a daytime hour with random minutes.
+ */
+export function naturalBackdate(now: Date = new Date(), random: () => number = Math.random): Date {
+  const newest = now.getTime() - MINIMUM_SEED_AGE_DAYS * 86_400_000;
+  const oldest = oldestBackdate(now).getTime();
+  const date = new Date(oldest + Math.floor(random() * (newest - oldest)));
+  date.setUTCHours(7 + Math.floor(random() * 15), Math.floor(random() * 60), Math.floor(random() * 60), 0);
+  if (date.getTime() > newest) return new Date(newest);
+  if (date.getTime() < oldest) return new Date(oldest);
+  return date;
 }
 
 export interface OfferingInput {
@@ -91,7 +123,7 @@ export function countryCodeInput(value: unknown): string {
   return value.toUpperCase();
 }
 
-export function parsePostInput(value: unknown): PostInput {
+export function parsePostInput(value: unknown, options: { managed?: boolean; now?: Date } = {}): PostInput {
   const body = objectInput(value);
   const domainId = body.domainId ?? 'hair';
   if (domainId !== 'hair') throw new ContentValidationError('This content domain is not available yet.');
@@ -99,9 +131,10 @@ export function parsePostInput(value: unknown): PostInput {
   if (narrationVisibility !== 'public' && narrationVisibility !== 'private') {
     throw new ContentValidationError('Choose public or private narration.');
   }
-  const mediaIds = idList(body.mediaIds, 'Post media', 1, 4);
-  const narrationId = uuidInput(body.narrationId, 'Narration');
-  if (mediaIds.includes(narrationId)) throw new ContentValidationError('Use a separate audio recording for narration.');
+  const mediaIds = idList(body.mediaIds, 'Post media', 1, options.managed ? 20 : 4);
+  const narrationId = options.managed && (body.narrationId === undefined || body.narrationId === null || body.narrationId === '')
+    ? null : uuidInput(body.narrationId, 'Narration');
+  if (narrationId && mediaIds.includes(narrationId)) throw new ContentValidationError('Use a separate audio recording for narration.');
   if (body.rightsConfirmed !== true) throw new ContentValidationError('Confirm that you have permission to publish this media and recording.');
   return {
     clientRequestId: textInput(body.clientRequestId, 'Submission reference', 128),
@@ -114,7 +147,45 @@ export function parsePostInput(value: unknown): PostInput {
     caption: textInput(body.caption, 'Caption', 3000, false),
     privateContext: textInput(body.privateContext, 'Additional context', 20000, false),
     rightsConfirmed: true,
+    mediaDescriptions: mediaDescriptionsInput(body.mediaDescriptions, mediaIds),
+    hashtags: hashtagsInput(body.hashtags),
+    publishedAt: publishedAtInput(body.publishedAt, Boolean(options.managed), options.now ?? new Date()),
   };
+}
+
+function mediaDescriptionsInput(value: unknown, mediaIds: string[]): Record<string, string> {
+  if (value === undefined || value === null) return {};
+  const body = objectInput(value);
+  const descriptions: Record<string, string> = {};
+  for (const [id, text] of Object.entries(body)) {
+    if (!mediaIds.includes(id)) throw new ContentValidationError('Describe only the photos and videos in this post.');
+    const description = textInput(text, 'Media description', 1000, false);
+    if (description) descriptions[id] = description;
+  }
+  return descriptions;
+}
+
+export function hashtagsInput(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > 30) throw new ContentValidationError('Add up to 30 hashtags.');
+  const tags: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string') throw new ContentValidationError('Hashtags must be text.');
+    const tag = item.trim().replace(/^#/u, '');
+    if (!/^[\p{L}\p{N}_]{1,40}$/u.test(tag)) throw new ContentValidationError('A hashtag uses letters, numbers or underscores, up to 40 characters.');
+    if (!tags.some(existing => existing.toLowerCase() === tag.toLowerCase())) tags.push(tag);
+  }
+  return tags;
+}
+
+function publishedAtInput(value: unknown, managed: boolean, now: Date): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (!managed) throw new ContentValidationError('Only Matlao-managed accounts can set an original publication date.');
+  if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) throw new ContentValidationError('Give the original publication date as a date and time.');
+  const date = new Date(value);
+  if (date.getTime() > now.getTime() + CLOCK_SKEW_MS) throw new ContentValidationError('The original publication date cannot be in the future.');
+  if (date.getTime() < oldestBackdate(now).getTime()) throw new ContentValidationError('The original publication date must be within the last 10 months.');
+  return (date.getTime() > now.getTime() ? now : date).toISOString();
 }
 
 export class DraftConflictError extends Error {
@@ -209,6 +280,7 @@ export function validatePostAssets(input: PostInput, plan: string, assets: Asset
     if (asset.status === 'deleted') throw new ContentValidationError('A selected file was deleted from your library. Choose another file.');
     if (asset.status === 'failed') throw new ContentValidationError('A selected file failed processing. Upload it again before submitting.');
   }
+  if (input.narrationId === null) return; // Managed accounts only; parsePostInput enforces that.
   const narration = byId.get(input.narrationId);
   if (!narration || narration.kind !== 'audio') {
     throw new ContentValidationError('Choose a separate audio recording from your current account library.');
@@ -283,6 +355,24 @@ export function parseCursor(value: unknown): FeedCursor | null {
   } catch {
     throw new ContentValidationError('The feed cursor is invalid.');
   }
+}
+
+/**
+ * Lists ordered by an aggregate (people and collections by their latest post) page by
+ * position. Positions are bounded, so a cursor cannot ask for an unbounded scan.
+ */
+export const MAX_LIST_OFFSET = 2000;
+export function encodeOffsetCursor(offset: number): string {
+  return Buffer.from(JSON.stringify({ offset })).toString('base64url');
+}
+export function parseOffsetCursor(value: unknown): number {
+  if (value === undefined || value === '') return 0;
+  try {
+    if (typeof value !== 'string' || value.length > 100) throw new Error();
+    const offset = (JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as { offset?: unknown }).offset;
+    if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0 || offset > MAX_LIST_OFFSET) throw new Error();
+    return offset;
+  } catch { throw new ContentValidationError('This page link is no longer valid. Start from the beginning.'); }
 }
 
 export function encodeCursor(createdAt: Date | string, id: string): string {

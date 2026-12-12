@@ -38,6 +38,8 @@ jobs:
         with:
           node-version-file: .node-version
       - run: corepack enable
+      - name: Install ffmpeg, which the worker and its media tests use (as in ops/Dockerfile.api)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
       - name: Bootstrap isolated roles in the empty PostgreSQL fixture

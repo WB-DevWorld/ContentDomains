@@ -87,7 +87,7 @@ The unchanged archive passed its 61 tests, production/static build, TypeScript
 and 42-entry-point export verification. That established prototype quality,
 not authentication, durable storage, real billing or live publication.
 
-Original preview behaviour remains explicitly separated from connected mode.
+Preview mode was removed from the web app on 11 December 2026 (M-016). The connected app is the only build.
 
 The owner subsequently supplied v7, retained unchanged as historical evidence at
 references/prototypes/v7. Its archive SHA256 is:
@@ -196,8 +196,9 @@ implemented functions is not evidence of successful deployment.
   follow gate, private saves and For you / Following / Surprise me exist in
   source and are not yet on the recorded staging release. Do not describe that
   source as accepted v10 parity.
-- Self-service media deletion/export, reference-aware garbage collection and
-  complete storage purchase/DonLoft flow.
+- Self-service deletion of photos and videos, export, reference-aware garbage
+  collection, storage release and complete storage purchase/DonLoft flow. Owners
+  can delete their posts and unused narrations (M-015).
 - Provider review approval workflow for third-party attachments. Requests remain
   pending, and default quotas are zero.
 - Paid plans, renewals, arrears/grace/deletion policies, upgrade/downgrade charging,

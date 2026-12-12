@@ -10,7 +10,7 @@ It does not certify an installed production release.
 | API TypeScript build | Passed |
 | Connected Next.js production build | Passed; standalone entry point is apps/web/.next/standalone/apps/web/server.js |
 | Independent web TypeScript | Passed |
-| Explicit preview preservation | Export verified: 45 HTML entry points, 150 local linked paths, 12 recorded examples |
+| Explicit preview preservation (historical; preview removed by M-016) | Export verified: 45 HTML entry points, 150 local linked paths, 12 recorded examples |
 | Standalone HTTP checks | Unsupported legacy admin/shop/plans/promote/look/views/review surfaces returned 404; Studio returned private,no-store; post view retained noindex |
 | Real local media commands | WebP, 60.948-second MP3 and six-second silent MP4 were probed, converted and fully decoded successfully with FFmpeg 7.1.6 |
 | Shell/YAML structure | Checked locally; production container runtime still requires CI/staging evidence |

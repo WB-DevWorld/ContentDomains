@@ -27,7 +27,7 @@ These are supporting guides. Maintain one current status in [implementation stat
 | Boundary | Where to inspect | What to preserve |
 | --- | --- | --- |
 | Node 24, pnpm workspace, TypeScript | [Root scripts](../../package.json), [web](../../apps/web/package.json), [API](../../apps/api/package.json) | Use the pinned package manager and frozen lockfile. Coordinate shared changes through one integration owner. |
-| Next.js 16, React 19 PWA | [Connected UI](../../apps/web/src/features/connected), [mode](../../apps/web/src/features/connected/mode.ts), [routing](../../apps/web/next.config.ts) | Real API state by default. Explicit preview only for fixtures. Preserve the social design and visible real sign-in. |
+| Next.js 16, React 19 PWA | [Connected UI](../../apps/web/src/features/connected), [mode](../../apps/web/src/features/connected/mode.ts), [routing](../../apps/web/next.config.ts) | Real API state only; there is no preview mode (M-016). Preserve the social design and visible real sign-in. |
 | NestJS 12 modular monolith | [Modules](../../apps/api/src/module.ts), [auth](../../apps/api/src/auth/README.md), [content](../../apps/api/src/content), [review](../../apps/api/src/admin) | AccessLobby authenticates. Matlao checks local account, acting role, privacy, plan, geography and ownership. |
 | PostgreSQL, pg and Drizzle | [Database](../../apps/api/src/database.ts), [migrations](../../apps/api/migrations), [role checks](../../ops/check-database-roles.mjs) | Preserve applied migrations. Add compatible changes and test repeatability and runtime grants. |
 | Private B2 originals, renditions and jobs | [Media](../../apps/api/src/media.ts), [worker](../../apps/api/src/worker.ts), [policy](../../apps/api/src/media-policy.ts) | Keep the API and worker on compatible releases. Do not expose private originals, transcripts, narration or extra context. |
@@ -35,7 +35,7 @@ These are supporting guides. Maintain one current status in [implementation stat
 
 ## Documentation index
 
-- [Workspace setup](../../README.md), [architecture](../ARCHITECTURE.md), [API contract](../API-CONTRACT.md), [web](../../apps/web/README.md) and [preview](../../apps/web/PREVIEW.md).
+- [Workspace setup](../../README.md), [architecture](../ARCHITECTURE.md), [API contract](../API-CONTRACT.md), [web](../../apps/web/README.md) and the [v10 prototype](../PROTOTYPE-V10-INTEGRATION.md).
 - [Launch gates](../LAUNCH-STATUS.md), [validation history](../VALIDATION.md), [staging observations](../STAGING-SETUP-RECORD-2026-12-09.md), [staging checklist](../STAGING-NEXT-STEPS.md), [Cursor operational notes](../CURSOR-HANDOFF.md) and [Windows SSH guide](../WINDOWS-SSH.md). Use dated records for their specific environment and revision.
 - [AccessLobby email verification](../ACCESSLOBBY-EMAIL-VERIFICATION.md), [session and upload recovery](../SESSION-UPLOAD-RECOVERY.md), [publication and recovery checks](../POST-REPAIR-ACCEPTANCE-2026-12-10.md) and [social repair](../V10-SOCIAL-REPAIR-2026-12-10.md).
 - [v10 interaction map](../PROTOTYPE-V10-INTEGRATION.md), [retained v10 reference](../../references/prototypes/v10), [manifest](../../references/prototypes/v10-manifest.json). [v7](../PROTOTYPE-V7-INTEGRATION.md) and [v8](../PROTOTYPE-V8-INTEGRATION.md) explain history.
