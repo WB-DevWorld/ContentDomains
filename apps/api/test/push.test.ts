@@ -1,0 +1,146 @@
+import 'reflect-metadata';
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createDecipheriv, createECDH, createHmac, createPublicKey, randomBytes, randomUUID, verify } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+import { allowedEndpoint, encryptPayload, newIdentityKeys, identityFrom, vapidHeader } from '../dist/push/web-push.js';
+import { plan, messageFor, digestFor, readPushSettings, parsePushSettings, DEFAULT_PUSH_SETTINGS } from '../dist/push/push-policy.js';
+import { deliverPushes, pushIdentity } from '../dist/push/push-delivery.js';
+import { PushService } from '../dist/push/push.service.js';
+
+const pg = new PGlite();
+function client(connection: any) {
+  return { query: async (statement: string, params: unknown[] = []) => {
+    const result = await connection.query(statement, params);
+    return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length };
+  } };
+}
+const sql = client(pg);
+const database = { ...sql, transaction: (fn: any) => pg.transaction((tx) => fn(client(tx))) };
+const env = { MATLAO_SETTINGS_ENCRYPTION_KEY: randomBytes(32).toString('base64'), APP_ORIGIN: 'https://staging.matlao.com' } as NodeJS.ProcessEnv;
+const member = randomUUID();
+const quietMember = randomUUID();
+
+before(async () => {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0034_featured_members.sql', '0041_push_notifications.sql']) {
+    await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
+  }
+  for (const [id, name] of [[member, 'Push test member'], [quietMember, 'Push test quiet member']]) await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [id, name]);
+});
+after(async () => { await pg.close(); });
+
+const b64u = (value: Buffer) => value.toString('base64url');
+const hmac = (key: Buffer, data: Buffer) => createHmac('sha256', key).update(data).digest();
+
+/** The browser side of RFC 8291, to prove the message can be read with the subscription's keys. */
+function decrypt(body: Buffer, ua: ReturnType<typeof createECDH>, authSecret: Buffer) {
+  const salt = body.subarray(0, 16);
+  const idlen = body.readUInt8(20);
+  const asPublic = body.subarray(21, 21 + idlen);
+  const shared = ua.computeSecret(asPublic);
+  const ikm = hmac(hmac(authSecret, shared), Buffer.concat([Buffer.from('WebPush: info\0'), ua.getPublicKey(), asPublic, Buffer.from([1])]));
+  const prk = hmac(salt, ikm);
+  const cek = hmac(prk, Buffer.from('Content-Encoding: aes128gcm\0\x01', 'binary')).subarray(0, 16);
+  const nonce = hmac(prk, Buffer.from('Content-Encoding: nonce\0\x01', 'binary')).subarray(0, 12);
+  const sealed = body.subarray(21 + idlen);
+  const decipher = createDecipheriv('aes-128-gcm', cek, nonce);
+  decipher.setAuthTag(sealed.subarray(sealed.length - 16));
+  const plain = Buffer.concat([decipher.update(sealed.subarray(0, sealed.length - 16)), decipher.final()]);
+  assert.equal(plain[plain.length - 1], 2, 'last record delimiter');
+  return plain.subarray(0, plain.length - 1).toString();
+}
+
+function browser() {
+  const ua = createECDH('prime256v1'); ua.generateKeys();
+  const authSecret = randomBytes(16);
+  return { ua, authSecret, keys: { p256dh: b64u(ua.getPublicKey()), auth: b64u(authSecret) } };
+}
+
+test('a push message can be read only with the subscription keys', () => {
+  const device = browser();
+  const body = encryptPayload(device.keys, Buffer.from(JSON.stringify({ title: 'Hello' })));
+  assert.equal(body.readUInt32BE(16), 4096);
+  assert.deepEqual(JSON.parse(decrypt(body, device.ua, device.authSecret)), { title: 'Hello' });
+  const stranger = browser();
+  assert.throws(() => decrypt(body, stranger.ua, stranger.authSecret));
+});
+
+test('the VAPID token is signed by the server key for the push service only', () => {
+  const keys = newIdentityKeys();
+  const identity = identityFrom(keys.publicKey, keys.privateKeyPem, 'https://matlao.com');
+  const header = vapidHeader(identity, 'https://fcm.googleapis.com/fcm/send/abc', Date.UTC(2026, 11, 12));
+  const [, token, key] = header.match(/^vapid t=([^,]+), k=(.+)$/)!;
+  assert.equal(key, keys.publicKey);
+  const [h, c, s] = token!.split('.');
+  const claims = JSON.parse(Buffer.from(c!, 'base64url').toString());
+  assert.equal(claims.aud, 'https://fcm.googleapis.com');
+  assert.equal(claims.sub, 'https://matlao.com');
+  const raw = Buffer.from(keys.publicKey, 'base64url');
+  const publicKey = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: b64u(raw.subarray(1, 33)), y: b64u(raw.subarray(33)) }, format: 'jwk' });
+  assert.equal(verify('sha256', Buffer.from(h + '.' + c), { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(s!, 'base64url')), true);
+});
+
+test('only browser push services are contacted', () => {
+  for (const ok of ['https://fcm.googleapis.com/fcm/send/x', 'https://web.push.apple.com/abc', 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://wns2-par02p.notify.windows.com/w/?token=x']) assert.equal(allowedEndpoint(ok), true, ok);
+  for (const bad of ['http://fcm.googleapis.com/x', 'https://evil.example/x', 'https://fcm.googleapis.com.evil.example/x', 'https://user:pw@fcm.googleapis.com/x', 'https://fcm.googleapis.com:8443/x', 'https://169.254.169.254/']) assert.equal(allowedEndpoint(bad), false, bad);
+});
+
+const at = (hour: number, minute = 0) => new Date(Date.UTC(2026, 11, 12, hour, minute));
+const item = (kind: string, created: Date, id = randomUUID()) => ({ id, kind, title: kind + ' title', body: 'body', postId: null, createdAt: created });
+
+test('quiet hours, the daily limit, follower summaries and switched-off groups', () => {
+  const settings = DEFAULT_PUSH_SETTINGS;
+  assert.equal(plan([item('comment', at(12))], settings, at(12, 1), 0).send.length, 1);
+  // 10 PM to 7 AM Accra: nothing is sent, and nothing is dropped either.
+  const night = plan([item('comment', at(22, 30))], settings, at(23), 0);
+  assert.deepEqual([night.send.length, night.skip.length], [0, 0]);
+  assert.equal(plan([item('reply', at(6))], settings, at(7, 5), 0).send.length, 1);
+  // Followers wait for 7 PM.
+  assert.equal(plan([item('follow', at(9))], settings, at(12), 0).digest.length, 0);
+  assert.equal(plan([item('follow', at(9))], settings, at(19, 1), 0).digest.length, 1);
+  // At most 5 a day.
+  const capped = plan([item('comment', at(12))], settings, at(12, 1), 5);
+  assert.deepEqual([capped.send.length, capped.skip.length], [0, 1]);
+  // Older than a day, or a group the member switched off: dropped.
+  assert.equal(plan([item('comment', new Date(at(12).getTime() - 25 * 3600e3))], settings, at(12), 0).skip.length, 1);
+  assert.equal(plan([item('post_published', at(12))], { ...settings, posts: false }, at(12, 1), 0).skip.length, 1);
+  assert.equal(messageFor([item('comment', at(12)), item('reply', at(12, 1))]).title, '2 new updates on Matlao');
+  assert.equal(digestFor([item('follow', at(9)), item('follow', at(10))]).title, '2 new followers');
+  assert.deepEqual(readPushSettings({ replies: false, nonsense: 1 }), { ...DEFAULT_PUSH_SETTINGS, replies: false });
+  assert.throws(() => parsePushSettings({ likes: true }), /Unknown notification group/);
+});
+
+test('the worker sends one message per batch, drops dead devices and never pushes a backlog', async () => {
+  const service = new PushService(database as any);
+  const previous = process.env.MATLAO_SETTINGS_ENCRYPTION_KEY;
+  process.env.MATLAO_SETTINGS_ENCRYPTION_KEY = env.MATLAO_SETTINGS_ENCRYPTION_KEY;
+  const { publicKey } = await service.publicKey();
+  process.env.MATLAO_SETTINGS_ENCRYPTION_KEY = previous;
+  assert.equal(Buffer.from(publicKey, 'base64url').length, 65);
+  assert.equal((await pushIdentity(sql, env))?.publicKey, publicKey);
+  const phone = browser();
+  const laptop = browser();
+  await assert.rejects(service.subscribe({ accountId: member }, { endpoint: 'https://evil.example/x', keys: phone.keys }), /not supported/);
+  await service.subscribe({ accountId: member }, { endpoint: 'https://fcm.googleapis.com/fcm/send/phone', keys: phone.keys });
+  await service.subscribe({ accountId: member }, { endpoint: 'https://web.push.apple.com/laptop', keys: laptop.keys });
+  // Someone without a device: their notification is marked skipped and never sent later.
+  await sql.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,'q1','comment','t','b')", [randomUUID(), quietMember]);
+  await sql.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body,created_at) VALUES($1,$2,'m1','comment','Ama commented on your post','Lovely',$3),($4,$2,'m2','reply','Kofi replied to you','Thanks',$3),($5,$2,'m3','follow','New follower','Esi followed you.',$3)",
+    [randomUUID(), member, at(12), randomUUID(), randomUUID()]);
+  const sent: { endpoint: string; message: any }[] = [];
+  const send = async (_identity: unknown, target: any, message: unknown) => { sent.push({ endpoint: target.endpoint, message }); return target.endpoint.includes('apple') ? 'gone' as const : 'sent' as const; };
+  await deliverPushes(sql, { now: at(12, 5), env, send });
+  assert.equal(sent.length, 2, 'one message to each device');
+  assert.equal(sent[0]!.message.title, '2 new updates on Matlao');
+  assert.equal(sent[0]!.message.unread, 3);
+  const devices = (await sql.query('SELECT endpoint FROM push_subscriptions WHERE account_id=$1', [member])).rows;
+  assert.deepEqual(devices.map((row: any) => row.endpoint), ['https://fcm.googleapis.com/fcm/send/phone'], 'a device the push service no longer knows is removed');
+  const states = (await sql.query('SELECT event_key,push_state FROM notifications ORDER BY event_key')).rows.map((row: any) => row.event_key + ':' + row.push_state);
+  assert.deepEqual(states, ['m1:sent', 'm2:sent', 'm3:null', 'q1:skipped']);
+  await deliverPushes(sql, { now: at(19, 2), env, send });
+  assert.equal(sent.at(-1)!.message.title, 'A new follower');
+  assert.equal(sent.length, 3);
+  await deliverPushes(sql, { now: at(19, 3), env, send });
+  assert.equal(sent.length, 3, 'nothing is sent twice');
+});

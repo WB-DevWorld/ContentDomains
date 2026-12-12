@@ -57,3 +57,30 @@ self.addEventListener("fetch", event => {
   }
   if (isAppFile(url)) event.respondWith(appFile(event));
 });
+
+// Notifications on this device (M-061). The server encrypts each message for this
+// browser; it carries a title, a short text, a Matlao link and the unread count.
+self.addEventListener("push", event => {
+  let message = {};
+  try { message = event.data ? event.data.json() : {}; } catch { message = {}; }
+  const title = typeof message.title === "string" && message.title ? message.title.slice(0, 120) : "Matlao";
+  const body = typeof message.body === "string" ? message.body.slice(0, 240) : "";
+  const url = typeof message.url === "string" && message.url.startsWith("/") && !message.url.startsWith("//") ? message.url : "/activity/";
+  const tag = typeof message.tag === "string" ? message.tag.slice(0, 64) : "matlao";
+  event.waitUntil((async () => {
+    if (Number.isInteger(message.unread) && self.navigator.setAppBadge) await self.navigator.setAppBadge(message.unread).catch(() => {});
+    await self.registration.showNotification(title, { body, tag, icon: "/icons/icon-192.png", data: { url } });
+  })());
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "/activity/", self.location.origin);
+  if (url.origin !== self.location.origin) return;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const open = windows.find(client => new URL(client.url).origin === self.location.origin);
+    if (open) { await open.focus(); if ("navigate" in open) await open.navigate(url.href).catch(() => {}); return; }
+    await self.clients.openWindow(url.href);
+  })());
+});

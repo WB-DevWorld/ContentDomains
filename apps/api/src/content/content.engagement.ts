@@ -94,6 +94,7 @@ export class ContentEngagementService {
         `INSERT INTO post_comments(id,post_id,account_id,client_request_id,parent_id,reply_to_id,depth,body)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [id, postId, account.accountId, clientRequestId, parentId, requestedParentId, depth, message],
       );
+      await this.notifyComment(client, account.accountId, post.rows[0].account_id, postId, id, requestedParentId, message);
       return { comment: await this.readComment(client, id) };
     });
   }
@@ -308,12 +309,35 @@ export class ContentEngagementService {
           'INSERT INTO account_follows(follower_account_id, followee_account_id) VALUES($1,$2)',
           [account.accountId, target],
         );
+        // New follower (M-061): shown in Activity and summarised once a day on devices. Only the first follow ever is announced.
+        const name = (await client.query<{ display_name: string }>('SELECT display_name FROM accounts WHERE id=$1', [account.accountId])).rows[0]?.display_name ?? 'Someone';
+        await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'follow','New follower',$4,NULL) ON CONFLICT(event_key) DO NOTHING`,
+          [randomUUID(), target, `follow:${account.accountId}:${target}`, `${name} followed you.`]);
         if (await this.outgoingFollowCount(client, account.accountId) >= INCOMING_FOLLOW_MINIMUM) {
           await client.query('DELETE FROM account_follow_grace WHERE account_id=$1', [account.accountId]);
         }
       }
       return { following: true, followerCount: await this.followerCount(client, target) };
     });
+  }
+
+  /** Replies and comments for Activity and push (M-061): the post's owner, and the person replied to. Never yourself. */
+  private async notifyComment(client: SqlClient, authorId: string, ownerId: string, postId: string, commentId: string, replyToId: string | null, message: string) {
+    const name = (await client.query<{ display_name: string }>('SELECT display_name FROM accounts WHERE id=$1', [authorId])).rows[0]?.display_name ?? 'Someone';
+    const excerpt = message.length > 120 ? message.slice(0, 117).trimEnd() + '…' : message;
+    const notified = new Set<string>([authorId]);
+    if (replyToId) {
+      const target = (await client.query<{ account_id: string }>('SELECT account_id FROM post_comments WHERE id=$1', [replyToId])).rows[0]?.account_id;
+      if (target && !notified.has(target)) {
+        notified.add(target);
+        await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'reply',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
+          [randomUUID(), target, `reply:${commentId}:${target}`, `${name} replied to you`, excerpt, postId]);
+      }
+    }
+    if (!notified.has(ownerId)) {
+      await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'comment',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
+        [randomUUID(), ownerId, `comment:${commentId}:${ownerId}`, `${name} commented on your post`, excerpt, postId]);
+    }
   }
 
   async setLike(account: ActingAccount, idValue: unknown, like: boolean) {
