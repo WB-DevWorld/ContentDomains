@@ -403,3 +403,16 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - Admins change all of these numbers at `/admin/featured/` (admin role and a recent password, audited with the previous values), stored in `commercial_settings` key `featured` (migration 0034). Staff can also feature up to 10 members for 1 to 30 days, whatever their plan.
 - Plan prices, plan billing through WooCommerce and manual MoMo belong to the plans and billing work, recorded in its own decisions. Charging real customers still needs a tested payment provider and the owner's go-ahead.
 - **Agent choices, open to change:** months and days counted in UTC until accounts have a usage anniversary; the viewer's locality preference is not applied yet (the rail filters by country only when asked); staff picks keep their own limit of 10 alongside member activations.
+
+## M-053 · 12 December 2026 · Matlao offers app install everywhere until it is installed
+
+**Owner answers, 12 December 2026 (22:00 Accra), on the [install plan](https://claude.ai/artifact/3Cu3RkUtEZaiW8J3jm4Uqr):** "yes" to the combined approach; "no plan for app or play store for now"; and on hiding the offer: "it should never stop until its install. if its not detected as installed, it should always show. it show show in 7 days cycle after a no. the user is given to option to hide it for 7 days each time." Notification events were left to the AI to suggest (suggestions in the plan; not built).
+
+- The install offer shows on every visit while Matlao is not detected as installed. Its only close control is "Hide for 7 days"; it returns after 7 days, every time, with no permanent dismissal. The account menu entry stays until install, whatever the hide says. The offer never shows in Studio, staff pages or sign-in pages, or while offline.
+- Installed means: Matlao runs as an app, the browser reported the install, or the installed app was launched in this browser within the last 30 days (so removing the app brings the offer back).
+- Each browser gets what it supports: one-tap install on Chromium browsers (install event, or the Web Install API on computers with Chrome and Edge 158+); step guides on iPhone and iPad, Samsung Internet without the event, Firefox and Mac Safari; an "Open in Chrome" or "Open in Safari" step in Instagram, Facebook, TikTok and similar in-app browsers.
+- No Google Play, Microsoft Store or App Store listing for now.
+- The worker is `/app-sw.js`, not `/sw.js`, because the app still removes the retired preview worker at `/sw.js`. It serves no pages, so a new version takes over immediately without an update prompt; it stores only downloaded app files (capped at 150) and an offline page, never pages, API answers, photos or videos.
+- **Agent choices, open to change:** moments (first post, first save, first follow) each show once per device and only while the offer is not hidden; the 30-day lapse of the installed mark; wording.
+- **Known gap:** on iPhone and iPad, Safari cannot see a Home Screen app, so a signed-out visitor who installed but still uses Safari sees the offer every 7 days. An account-level installed record (and an optional "I've installed it" choice) awaits the owner.
+

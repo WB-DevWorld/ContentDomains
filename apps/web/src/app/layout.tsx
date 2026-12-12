@@ -9,6 +9,8 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   robots: { index: indexing, follow: indexing },
   icons: { apple: "/icons/apple-touch-icon.png", icon: "/icons/icon-192.png" },
+  // Home Screen web app on iPhone and iPad (M-053).
+  appleWebApp: { capable: true, title: "Matlao", statusBarStyle: "default" },
 };
 export const viewport: Viewport = {
   width: "device-width",

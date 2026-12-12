@@ -15,6 +15,7 @@ import { AdminNav, isAdminPath } from "./AdminNav";
 import { CuratedSessionBanner } from "./Curated";
 import { setDataSaver, useDataSaver } from "./data-saver";
 import { OrganizationSessionBanner } from "./Organizations";
+import InstallOffer, { InstallMenuItem } from "./InstallOffer";
 
 const destinations = [
   { href: "/", label: "Feed", icon: "home" },
@@ -146,6 +147,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
           <Icon name="leaf" size={20} />Data saver<i aria-hidden="true" />
         </button>
         <small id="mn-data-saver-hint" className="mn-switch-hint">{dataSaver ? "On: photos load in a smaller size where one is ready, and videos wait until you press play." : "Off: turn on to load smaller photos and save mobile data."}</small>
+        <InstallMenuItem />
         {session && <div className="mn-sign-out" role="group" aria-label="Sign out">
           <button type="button" onClick={() => void leave("this_app")} disabled={signingOut}><Icon name="signout" size={19} />{signingOut ? "Signing out…" : "Sign out of Matlao"}</button>
           <button type="button" onClick={() => void leave("all_connected_apps")} disabled={signingOut}><Icon name="signout" size={19} />Sign out of all apps</button>
@@ -174,6 +176,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     </div></header>
     <CuratedSessionBanner />
     <OrganizationSessionBanner />
+    <InstallOffer />
     <main className="mn-main" id="content" tabIndex={-1}>{isAdminPath(pathname) && <AdminNav />}<PasswordCheckNotice />{children}</main>
     <nav className="mn-mobile-nav" aria-label="Mobile navigation">{destinations.map(item => <NavItem key={item.href} item={item} active={isActive(item)} />)}</nav>
   </div>;

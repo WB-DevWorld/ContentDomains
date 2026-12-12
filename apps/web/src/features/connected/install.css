@@ -1,0 +1,30 @@
+/* App install offer (M-053): a small dismissible bar in the v10 look, and its step guide. */
+.mn-install {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem;
+  margin: .75rem auto 0; width: min(100% - 2rem, 760px);
+  padding: .65rem .9rem; border: 1px solid var(--line); border-radius: 14px;
+  background: #fff; color: var(--ink); font: 500 .9rem/1.4 var(--sans);
+  box-shadow: 0 6px 22px rgb(42 32 38 / 6%);
+}
+.mn-install > svg { color: var(--plum); flex: none; }
+.mn-install-text { flex: 1 1 14rem; }
+.mn-install button {
+  min-height: 44px; padding: .35rem .6rem; border: 0; border-radius: 8px;
+  background: none; font: inherit; cursor: pointer;
+}
+.mn-install-go { color: var(--plum); font-weight: 700 !important; }
+.mn-install-go:hover { background: var(--soft-plum); }
+.mn-install-hide { color: var(--muted); }
+.mn-install-hide:hover { background: var(--panel); color: var(--ink); }
+.mn-install button:focus-visible, .mn-install-guide :is(a, button):focus-visible { outline: 3px solid var(--plum); outline-offset: 2px; }
+.mn-install-guide {
+  width: min(100% - 2rem, 480px); padding: 1.4rem 1.5rem; border: 1px solid var(--line); border-radius: 16px;
+  background: #fff; color: var(--ink); font: 400 .95rem/1.55 var(--sans);
+}
+.mn-install-guide::backdrop { background: rgb(42 32 38 / 45%); }
+.mn-install-guide h2 { margin: 0 0 .75rem; font: 600 1.6rem/1.2 var(--display); }
+.mn-install-guide ol { margin: 0 0 1rem; padding-left: 1.3rem; display: grid; gap: .5rem; }
+.mn-install-note { margin: 0 0 1rem; color: var(--muted); font-size: .85rem; }
+@media (max-width: 760px) {
+  .mn-install { margin-top: .5rem; width: calc(100% - 1rem); }
+}
