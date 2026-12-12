@@ -5,7 +5,7 @@ import { BlockedAccounts } from "./Safety";
 import { setDataSaver, useDataSaver } from "./data-saver";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { errorText } from "./api";
+import { api, errorText } from "./api";
 import { signOut, type SignOutScope } from "./signout";
 import { postPath, profileSignInReturn, signInPath, signupPath } from "./mode";
 import { useSession } from "./session";
@@ -40,6 +40,7 @@ export default function ConnectedAccount() {
       <section className="ct-own-posts"><div className="ct-section-heading"><h2>Your posts</h2><button className="ct-text-button" onClick={posts.reload} disabled={posts.loading}>Refresh</button></div>{posts.loading && !posts.data ? <Loading text="Opening your posts…" /> : posts.error ? <Problem message={posts.error} retry={posts.reload} /> : !posts.data?.items.length ? <p className="ct-muted">Your submitted and published posts will appear here.</p> : <div className="ct-profile-links">{posts.data.items.map(post => <Link key={post.id} href={postPath(post.id)}><strong>{post.caption || post.collection?.name || "Your post"}</strong><span>{post.place?.name} · {post.status === "published" ? "Published" : post.status === "needs_review" ? "Waiting for review" : post.status === "failed" ? "Needs attention" : post.status === "removed" ? "Removed" : post.status === "hidden" ? "Hidden by Matlao" : post.status === "returned" ? "Back in draft" : "Processing"}</span></Link>)}</div>}</section>
       <AccountSettings managed={session.account.managed === true} plan={session.account.plan} />
       <BlockedAccounts />
+      {!session.account.managed && session.account.kind.toLowerCase() === "personal" && <YourData />}
       {(session.capabilities.editorialReview || session.capabilities.platformSettings || (session.capabilities.accountManagement && !session.account.managed)) && <p><Link className="ct-text-link" href="/admin/">Admin: settings, review, moderation and curated accounts</Link></p>}
       <div className="ct-sign-out">
         <button className="ct-text-button" onClick={() => void leave("this_app")} disabled={busy}>{busy ? "Signing out…" : "Sign out of Matlao"}</button>
@@ -67,8 +68,72 @@ function AccountSettings({ managed, plan }: { managed: boolean; plan: string }) 
       <li><div><strong>Profile</strong><small>Your photo, @handle and About you.</small></div><Link className="ct-text-link" href="/me/">Edit profile</Link></li>
       {!managed && <li><div><strong>Membership</strong><small>You are on {plan}.</small></div><Link className="ct-text-link" href="/plans/">{plan === "Free" ? "See plans" : "Manage membership"}</Link></li>}
       <li><div><strong>Privacy</strong><small>Choose who sees each collection and post. Open a collection or post to change it.</small></div><Link className="ct-text-link" href="/me/">Your collections</Link></li>
+      <li><div><strong>Notifications</strong><small>Choose what reaches you. Safety, moderation and billing notices always do.</small></div><Link className="ct-text-link" href="/activity/#notification-settings">Choose</Link></li>
+      <li><div><strong>Your data</strong><small>Download a copy of everything you added, or delete your account.</small></div><a className="ct-text-link" href="#your-data">Open</a></li>
       <li><div><strong>Reports</strong><small>Reports you have sent and their review status.</small></div><Link className="ct-text-link" href="/activity/?tab=reports">Your reports</Link></li>
       <li><div><strong>Blocked accounts</strong><small>People you blocked cannot see your posts or contact you.</small></div><a className="ct-text-link" href="#blocked">Manage</a></li>
     </ul>
+  </section>;
+}
+
+type Deletion = { requestedAt: string; dueAt: string } | null;
+const longDate = (value: string) => new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+
+/**
+ * Download my data and delete my account (M-063, owner decision 12 December 2026).
+ * Deleting gives 30 days to change your mind; until then everything stays as it is.
+ */
+function YourData() {
+  const { session } = useSession();
+  const status = useResource<{ deletion: Deletion }>(session ? "/api/me/deletion" : null, session?.account.id ?? "guest");
+  const [busy, setBusy] = useState<"" | "export" | "delete" | "cancel">("");
+  const [issue, setIssue] = useState("");
+  const [note, setNote] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [typed, setTyped] = useState("");
+  if (!session) return null;
+  const deletion = status.data?.deletion ?? null;
+  async function download() {
+    if (!session || busy) return;
+    setBusy("export"); setIssue(""); setNote("");
+    try {
+      const data = await api<unknown>("/api/me/export");
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url; link.download = "matlao-data-" + new Date().toISOString().slice(0, 10) + ".json";
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setNote("Your data was downloaded as a JSON file.");
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(""); }
+  }
+  async function remove() {
+    if (!session || busy || typed !== "DELETE") return;
+    setBusy("delete"); setIssue(""); setNote("");
+    try { await api("/api/me/deletion", { method: "POST", csrfToken: session.csrfToken, body: { confirm: "DELETE" } }); setConfirming(false); setTyped(""); status.reload(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(""); }
+  }
+  async function cancel() {
+    if (!session || busy) return;
+    setBusy("cancel"); setIssue(""); setNote("");
+    try { await api("/api/me/deletion", { method: "DELETE", csrfToken: session.csrfToken }); setNote("Deletion cancelled. Your account stays."); status.reload(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(""); }
+  }
+  return <section className="ct-your-data" id="your-data" aria-labelledby="your-data-heading">
+    <div className="ct-section-heading"><h2 id="your-data-heading">Your data</h2></div>
+    <div className="ct-data-row"><div><strong>Download my data</strong><small>Your profile, collections, posts with their private notes, comments, likes, saves, follows, blocks, products and services, enquiry messages, reports and notifications, as one JSON file. Photos, videos and recordings are listed; open them in your library to save copies.</small></div><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void download()}>{busy === "export" ? "Preparing…" : "Download"}</button></div>
+    {status.loading && !status.data ? <Loading text="Checking your account…" /> : status.error ? <Problem message={status.error} retry={status.reload} /> : deletion
+      ? <div className="ct-deletion-pending" role="status"><strong>Your account will be deleted on {longDate(deletion.dueAt)}.</strong><p>Until then everything stays as it is and you can change your mind. After that, your posts, photos, videos, recordings, comments, collections, follows and profile are removed, and your name shows as “Deleted account” on enquiries you took part in. Your Matlao sessions end. Your AccessLobby account and other apps are not affected, and signing in again starts a new Matlao profile.</p><button className="ct-button" type="button" disabled={Boolean(busy)} onClick={() => void cancel()}>{busy === "cancel" ? "Cancelling…" : "Keep my account"}</button></div>
+      : <div className="ct-data-row ct-data-danger"><div><strong>Delete my account</strong><small>You get 30 days to change your mind. Then your Matlao posts, media and profile are removed and cannot be restored. Your AccessLobby account and other apps are not affected.</small></div>{!confirming && <button className="ct-button ct-button-soft" type="button" onClick={() => setConfirming(true)}>Delete account</button>}</div>}
+    {confirming && !deletion && <form className="ct-confirm" onSubmit={event => { event.preventDefault(); void remove(); }}>
+      <p>Your Matlao posts and media will be removed. Your AccessLobby account and other apps are not affected. Signing in again starts a new Matlao profile.</p><p>This happens in 30 days; until then you can cancel here. After that it cannot be undone, so download your data first if you want a copy. To remove Matlao from your AccessLobby account too, disconnect it in AccessLobby’s connected apps.</p>
+      <label className="ct-field">Type DELETE to confirm<input value={typed} onChange={event => setTyped(event.target.value)} autoComplete="off" spellCheck={false} disabled={Boolean(busy)} /></label>
+      <p className="ct-field-note">You may be asked for your password again.</p>
+      <div className="ct-actions"><button className="ct-button ct-button-danger" type="submit" disabled={Boolean(busy) || typed !== "DELETE"}>{busy === "delete" ? "Scheduling…" : "Delete my account in 30 days"}</button><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => { setConfirming(false); setTyped(""); }}>Cancel</button></div>
+    </form>}
+    {issue && <Problem message={issue} />}
+    {note && <p className="ct-success-text" role="status">{note}</p>}
   </section>;
 }

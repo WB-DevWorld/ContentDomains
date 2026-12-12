@@ -268,7 +268,7 @@ test('staging can simulate a payment like v10; the production origin refuses sim
 });
 
 
-test('an account being deleted gets no renewal reminders or new plans, and billing ends once it is deleted (M-062)', async () => {
+test('an account being deleted gets no renewal reminders or new plans, and billing ends once it is deleted (M-063)', async () => {
   // Same shape as migration 0042 (account deletion), which may land separately.
   await pg.exec(`CREATE TABLE IF NOT EXISTS account_deletions (id uuid PRIMARY KEY, account_id uuid NOT NULL REFERENCES accounts(id), requested_by uuid,
     requested_at timestamptz NOT NULL DEFAULT now(), due_at timestamptz NOT NULL, cancelled_at timestamptz, completed_at timestamptz)`);

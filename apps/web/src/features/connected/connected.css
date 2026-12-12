@@ -480,3 +480,16 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .ct-switch[aria-checked="true"] span { transform: translateX(18px); }
 .ct-switch:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .ct-switch, .ct-switch span { transition: none; } }
+
+/* Account › Your data (M-063) */
+.ct-your-data { margin-top: 28px; display: grid; gap: 12px; }
+.ct-data-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 13px; background: white; }
+.ct-data-row > div { display: grid; gap: 3px; min-width: 0; }
+.ct-data-row strong { font-size: .92rem; }
+.ct-data-row small { color: var(--muted); font-size: .8rem; line-height: 1.5; }
+.ct-data-row .ct-button { flex: none; }
+.ct-data-danger strong { color: #9b1c3a; }
+.ct-deletion-pending { padding: 16px 18px; border: 1px solid #e2b9c4; border-radius: 13px; background: #fbf1f4; }
+.ct-deletion-pending p { margin: 6px 0 12px; font-size: .86rem; line-height: 1.6; }
+.ct-button-danger { background: #9b1c3a; border-color: #9b1c3a; color: white; }
+@media (max-width: 600px) { .ct-data-row { flex-direction: column; align-items: flex-start; } }
