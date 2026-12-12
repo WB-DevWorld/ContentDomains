@@ -1,0 +1,35 @@
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useSession } from "./session";
+
+// Admin and operator pages share one compact navigation (M-041). Links appear only for
+// the roles that can use them; the server checks the role again on every request.
+export const ADMIN_PATHS = ["/admin", "/moderation", "/review-queue", "/curated-accounts", "/settings/articles"];
+export function isAdminPath(pathname: string) {
+  return ADMIN_PATHS.some(path => pathname === path || pathname.startsWith(path + "/"));
+}
+
+export function AdminNav() {
+  const pathname = usePathname();
+  const { session } = useSession();
+  const caps = session?.capabilities;
+  if (!caps || !(caps.editorialReview || caps.platformSettings || caps.accountManagement)) return null;
+  const links = [
+    { href: "/admin/", label: "Overview", show: true },
+    { href: "/admin/users/", label: "Users", show: caps.platformSettings },
+    { href: "/moderation/", label: "Moderation", show: caps.editorialReview },
+    { href: "/review-queue/", label: "Editorial review", show: caps.editorialReview },
+    { href: "/admin/articles/", label: "Articles", show: caps.editorialReview || caps.accountManagement },
+    { href: "/admin/research/", label: "Keywords", show: caps.editorialReview },
+    { href: "/curated-accounts/", label: "Curated accounts", show: caps.accountManagement && !session?.account.managed },
+    { href: "/admin/settings/ai/", label: "AI and costs", show: caps.platformSettings },
+    { href: "/admin/settings/articles/", label: "Article writer", show: caps.platformSettings },
+  ].filter(link => link.show);
+  const here = pathname.endsWith("/") ? pathname : pathname + "/";
+  const current = links.filter(link => here.startsWith(link.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
+  return <nav className="ct-admin-nav" aria-label="Admin"><div>
+    <span className="ct-admin-label">Admin</span>
+    {links.map(link => <Link key={link.href} href={link.href} aria-current={link.href === current ? "page" : undefined}>{link.label}</Link>)}
+  </div></nav>;
+}

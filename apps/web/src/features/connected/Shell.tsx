@@ -9,6 +9,8 @@ import { useRouteReturn } from "./route-return";
 import { useSession } from "./session";
 import "./v10-shell.css";
 import "./connected.css";
+import "./admin.css";
+import { AdminNav, isAdminPath } from "./AdminNav";
 import { CuratedSessionBanner } from "./Curated";
 import { setDataSaver, useDataSaver } from "./data-saver";
 import { OrganizationSessionBanner } from "./Organizations";
@@ -148,7 +150,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         <small>{dataSaver ? "Photos load in a smaller size where one is ready, and videos wait until you press play." : "Turn on to load smaller photos and save mobile data."}</small>
       </div>
     </details>;
-  return <div className="mn-social-shell ct-shell" data-feed={pathname === "/"}>
+  return <div className="mn-social-shell ct-shell" data-feed={pathname === "/"} data-admin={isAdminPath(pathname)}>
     <a className="skip-link" href="#content">Skip to content</a>
     <header className="mn-masthead"><div className="mn-mast-inner" data-search={mobileSearch}>
       <Link href="/" className="mn-brand" aria-label="Matlao home"><BrandMark /><span>Matlao</span></Link>
@@ -169,7 +171,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     </div></header>
     <CuratedSessionBanner />
     <OrganizationSessionBanner />
-    <main className="mn-main" id="content" tabIndex={-1}>{children}</main>
+    <main className="mn-main" id="content" tabIndex={-1}>{isAdminPath(pathname) && <AdminNav />}{children}</main>
     <nav className="mn-mobile-nav" aria-label="Mobile navigation">{destinations.map(item => <NavItem key={item.href} item={item} active={isActive(item)} />)}</nav>
   </div>;
 }

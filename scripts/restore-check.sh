@@ -7,7 +7,7 @@ test -s "$task_dump"
 task_container="matlao-restore-check-$(date -u +%Y%m%d%H%M%S)"
 task_image="${POSTGRES_IMAGE:-postgres:17-bookworm}"
 task_password="$(openssl rand -hex 24)"
-trap 'docker rm -f "$task_container" >/dev/null 2>&1 || true' EXIT
+trap 'docker rm -fv "$task_container" >/dev/null 2>&1 || true' EXIT
 docker run --rm -d --name "$task_container" --network none -e POSTGRES_PASSWORD="$task_password" -e POSTGRES_DB=restore_check "$task_image" >/dev/null
 for task_attempt in {1..30}; do
   if docker exec "$task_container" pg_isready -U postgres -d restore_check >/dev/null 2>&1; then break; fi
