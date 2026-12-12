@@ -480,6 +480,31 @@ test('likes are idempotent and real, and saves stay private to the account that 
   assert.equal((await content.listSaved(outsider, {})).items.some((item: { id: string }) => item.id === post.id), false);
 });
 
+test('saved search matches visible text across every page, counts all matches and never searches private narration', async () => {
+  const searcher = actor('Free', 'Saved search viewer');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [searcher.accountId, searcher.displayName, searcher.plan]);
+  const match = await publishedPost(creator, { caption: 'Zigzag cornrows for the weekend' });
+  await sql.query("UPDATE posts SET narration_transcript='secretword only in narration', hashtags=ARRAY['zigzag'] WHERE id=$1", [match.post.id]);
+  await engagement.setSave(searcher, match.post.id, true);
+  // Newer saves fill the first page so the only match sits on a later page.
+  for (let index = 0; index < 3; index++) {
+    const other = await publishedPost(creator, { caption: 'Plain braids ' + index });
+    await engagement.setSave(searcher, other.post.id, true);
+  }
+  const unfiltered = await content.listSaved(searcher, { limit: '2' });
+  assert.equal(unfiltered.total, 4);
+  assert.equal(unfiltered.items.some((item: { id: string }) => item.id === match.post.id), false);
+  const found = await content.listSaved(searcher, { q: 'ZIGZAG  weekend', limit: '2' });
+  assert.deepEqual(found.items.map((item: { id: string }) => item.id), [match.post.id]);
+  assert.equal(found.total, 1);
+  assert.equal(found.nextCursor, null);
+  assert.equal((await content.listSaved(searcher, { q: '#zigzag Test neighbourhood' })).total, 1);
+  assert.equal((await content.listSaved(searcher, { q: 'secretword' })).total, 0);
+  assert.equal((await content.listSaved(searcher, { q: '100%_' })).total, 0);
+  assert.equal((await content.listSaved(outsider, { q: 'zigzag' })).total, 0);
+  await assert.rejects(content.listSaved(searcher, { q: ['zigzag'] }), /Search must be text/);
+});
+
 test('an account can remove only its own save after publication is removed or its creator blocks it', async () => {
   const removed = await publishedPost();
   for (const account of [viewer, outsider]) await engagement.setSave(account, removed.post.id, true);

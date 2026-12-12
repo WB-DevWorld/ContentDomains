@@ -1,11 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
-import type { Page, Post, PublicCollection, PublicPerson, Session } from "./contracts";
-import { ConnectedPostCard } from "./Feed";
-import { collectionPath, profilePath, signInPath, signupPath } from "./mode";
-import { useRouteReturn } from "./route-return";
+import { useEffect } from "react";
+import type { PublicCollection, PublicPerson, Session } from "./contracts";
+import { collectionPath, profilePath } from "./mode";
 import { CollectionPostGrid } from "./ProfilePortfolio";
 import { CollectionPrivacy, CollectionRemoval, VISIBILITY_LABEL } from "./CollectionPrivacy";
 import { MorePosts, usePages, usePostPages } from "./post-pages";
@@ -14,6 +12,7 @@ import { socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
 
 export { ConnectedExplore } from "./ExploreGrid";
+export { ConnectedSaved } from "./Saved";
 
 function useSocialRefresh(session: Session | null, reload: () => void) {
   const scope = viewerScope(session);
@@ -26,43 +25,6 @@ function useSocialRefresh(session: Session | null, reload: () => void) {
       window.removeEventListener("matlao:comment", changed);
     };
   }, [scope, session, reload]);
-}
-
-function SavedSignIn() {
-  const here = useRouteReturn("/saved/");
-  return <div className="ct-actions"><a className="ct-button" href={signInPath(here)}>Sign in</a><a className="ct-button ct-button-soft" href={signupPath(here)}>Create an account</a></div>;
-}
-
-export function ConnectedSaved() {
-  const { session, status } = useSession();
-  const scope = viewerScope(session);
-  const saved = usePostPages<Page<Post>>(session ? "/api/saved" : null, scope);
-  const [removed, setRemoved] = useState<{ scope: string; ids: Set<string> }>({ scope, ids: new Set() });
-  const items = saved.items.filter(post => removed.scope !== scope || !removed.ids.has(post.id));
-  useSocialRefresh(session, saved.reload);
-  useEffect(() => {
-    function changed(event: Event) {
-      const detail = socialEventDetail(event, session);
-      if (!detail?.postId || typeof detail.saved !== "boolean") return;
-      const postId = detail.postId;
-      setRemoved(previous => {
-        const ids = new Set(previous.scope === scope ? previous.ids : []);
-        if (detail.saved) ids.delete(postId); else ids.add(postId);
-        return { scope, ids };
-      });
-      // A confirmed removal can leave the remaining pages and cursor in place.
-      if (detail.saved) saved.reload();
-    }
-    window.addEventListener("matlao:save", changed);
-    return () => window.removeEventListener("matlao:save", changed);
-  }, [scope, session, saved.reload]);
-  return <div className="ct-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Saved</span><h1>Posts you kept</h1><p>Saves stay private to your account.</p></div></header>
-    {status === "loading" ? <Loading text="Opening your account…" /> : !session ? <Suspense fallback={<Loading text="Opening sign-in…" />}><SavedSignIn /></Suspense> : saved.loading && !saved.data ? <Loading text="Opening saved posts…" /> : saved.error ? <Problem message={saved.error} retry={saved.reload} /> : <>
-      {items.length ? <div className="sf-posts">{items.map(post => <ConnectedPostCard key={post.id} post={post} />)}</div> : <p>{saved.nextCursor ? "No saved posts remain on this page." : "You have not saved a post yet."}</p>}
-      <MorePosts nextCursor={saved.nextCursor} more={saved.more} busy={saved.loading || saved.moreBusy} error={saved.moreError} count={items.length} />
-    </>}
-  </div>;
 }
 
 export function ConnectedCommunity() {
