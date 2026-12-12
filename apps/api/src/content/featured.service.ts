@@ -38,12 +38,17 @@ export class FeaturedService {
 
   async list(query: Record<string, unknown>, viewerAccountId?: string) {
     const scope = country(query.country);
+    // The viewer's selected place (a name from Explore or the feed filter) is preferred, not
+    // required, so a quiet area still shows the wider rotation after its local members.
+    const area = typeof query.area === 'string' ? query.area.trim().slice(0, 120).toLowerCase() : '';
+    const placeId = typeof query.placeId === 'string' && UUID.test(query.placeId) ? query.placeId.toLowerCase() : null;
     const settings = await this.settings();
     const eligiblePlans = Object.entries(settings.monthly).filter(([, n]) => n > 0).map(([plan]) => plan);
-    const rows = await this.db.query<FeatureRow & { seen: number; last_seen: Date | string | null }>(
+    const rows = await this.db.query<FeatureRow & { seen: number; last_seen: Date | string | null; local: boolean }>(
       `SELECT f.id,f.account_id,f.post_id,f.extra_post_id,f.source,f.ends_at,
               (SELECT count(*) FROM featured_appearances x WHERE x.account_id=f.account_id AND x.kind='seen' AND x.at>now()-interval '7 days')::int AS seen,
-              (SELECT max(x.at) FROM featured_appearances x WHERE x.account_id=f.account_id AND x.kind='seen') AS last_seen
+              (SELECT max(x.at) FROM featured_appearances x WHERE x.account_id=f.account_id AND x.kind='seen') AS last_seen,
+              (($5::text <> '' AND (lower(l.name)=$5 OR lower(coalesce(l.parent_name,''))=$5)) OR ($6::uuid IS NOT NULL AND l.id=$6)) AS local
        FROM featured_members f JOIN accounts a ON a.id=f.account_id JOIN posts p ON p.id=f.post_id JOIN places l ON l.id=p.place_id
        WHERE f.ended_at IS NULL AND f.starts_at<=now() AND f.ends_at>now()
          AND p.status='published' AND p.visibility='public'
@@ -53,9 +58,9 @@ export class FeaturedService {
            SELECT 1 FROM account_blocks b
            WHERE (b.blocker_account_id=f.account_id AND b.blocked_account_id=$2)
               OR (b.blocker_account_id=$2 AND b.blocked_account_id=f.account_id)))
-       ORDER BY seen ASC, last_seen ASC NULLS FIRST, f.starts_at ASC, f.id
+       ORDER BY local DESC, seen ASC, last_seen ASC NULLS FIRST, f.starts_at ASC, f.id
        LIMIT $4`,
-      [scope, viewerAccountId ?? null, eligiblePlans, settings.railSize],
+      [scope, viewerAccountId ?? null, eligiblePlans, settings.railSize, area, placeId],
     );
     const ids = rows.rows.flatMap(row => [row.post_id, ...(row.extra_post_id ? [row.extra_post_id] : [])]);
     const postRows = ids.length ? (await this.db.query<PostRow>(`${POST_SELECT} WHERE p.id=ANY($1::uuid[]) AND p.status='published' AND p.visibility='public'`, [ids])).rows : [];

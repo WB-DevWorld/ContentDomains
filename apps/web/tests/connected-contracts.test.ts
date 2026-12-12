@@ -367,7 +367,10 @@ test("featured members is a Max and Ultra benefit that counts real views and hid
   assert.match(rail, /viewer === item\.member\.id/);
   assert.match(rail, /Extend your featured window until/);
   assert.match(rail, /Quiet areas can show none/);
-  assert.match(feed, /mode === "discover" && !selected && <FeaturedMembers \/>/);
+  assert.match(feed, /mode === "discover" && !selected && <FeaturedMembers area=\{place\?\.name\} \/>/);
+  const explore = readFileSync(new URL("../src/features/connected/ExploreGrid.tsx", import.meta.url), "utf8");
+  assert.match(explore, /\{!q && <FeaturedMembers area=\{area\} \/>\}/);
+  assert.match(rail, /params\.set\("area", area\.trim\(\)\.slice\(0, 120\)\)/);
   assert.match(post, /owner && post\.status === "published" && <FeaturePost postId=\{post\.id\} \/>/);
   assert.match(admin, /\/api\/admin\/featured\/settings/);
   assert.match(admin, /session\?\.capabilities\.platformSettings && list\.data && <SettingsForm/);

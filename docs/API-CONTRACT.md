@@ -724,13 +724,14 @@ kept in collection_shares, post_shares and media_shares (migration 0031).
 Migration 0034. A Max and Ultra benefit, plus staff picks. Numbers come from
 `commercial_settings` key `featured`, which admins edit.
 
-- GET /featured?country=XX (public, optional sign-in): up to `railSize` (10)
+- GET /featured?country=XX&area=name&placeId=uuid (public, optional sign-in): up to `railSize` (10)
   open features, each `{ id, source: "member"|"staff", member: { id,
   displayName }, endsAt, post, posts }` (`posts` holds one or, on Ultra, two
   public posts). Hidden: posts no longer published and public, members in a
   block with the viewer, and member features whose plan no longer includes
   activations. Order: fewest counted appearances in 7 days, then least recently
-  shown. A country keeps member features whose post is in that country and
+  shown, after members whose post is in the selected `area` (place or parent
+  place name, any case) or `placeId`, which are preferred, not required. A country keeps member features whose post is in that country and
   staff picks for it or for everywhere.
 - POST /featured/appearances `{ kind: "seen"|"open", ids }` (signed in, CSRF):
   counts open features other than the viewer's own, at most
