@@ -49,6 +49,10 @@ interface FlowRow {
 export class PasswordCheckNeeded extends Error {
   constructor(readonly returnTo: string) { super('A password check is needed'); }
 }
+/** A quiet return (prompt=none) that AccessLobby could not complete without showing a page (M-051). */
+export class QuietReturnDeclined extends Error {
+  constructor(readonly returnTo: string, readonly cookies: string[]) { super('A quiet return was not possible'); }
+}
 const REAUTH_REQUIRED = { message: 'For your safety, enter your password again to do this.', error: 'reauth_required' };
 // When the person last entered their password at AccessLobby. Renewal never changes it.
 const passwordAt = (row: { provider_auth_time: string | number | null }): number | null =>
@@ -123,8 +127,10 @@ export class AuthService {
     }
   }
 
-  async start(req: AuthRequest, returnTo: unknown, signup: boolean, reauth = false): Promise<{ url: string; setCookie: string }> {
+  async start(req: AuthRequest, returnTo: unknown, signup: boolean, reauth = false, silent = false): Promise<{ url: string; setCookie: string }> {
     const { config, client } = this.provider();
+    // A quiet return is only for a browser whose own Matlao session just ran out (M-051).
+    if (silent && (signup || reauth || !await this.quietReturnPossible(req))) silent = false;
     // Per-client budget plus a global backstop. A forwarding header is used only when the
     // deployment explicitly trusts Cloudflare's CF-Connecting-IP; see login-budget.ts.
     const minute = Math.floor(Date.now() / 60000);
@@ -141,13 +147,13 @@ export class AuthService {
     const verifier = randomToken(48);
     let url: string;
     const askPassword = !signup && !!cookieValue(req.headers.cookie, signedOutCookieName(config.secureCookies));
-    try { url = await client.authorizationUrl(state, nonce, verifier, signup, reauth && !signup, askPassword); }
+    try { url = await client.authorizationUrl(state, nonce, verifier, signup, reauth && !signup, askPassword, silent && !askPassword); }
     catch (e) { this.convertProviderError(e); }
     await this.db.query(
       'INSERT INTO auth_oidc_states(state_hash,binding_hash,nonce,verifier_ciphertext,return_to,intent,issuer,client_id,expires_at) ' +
       'VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval \'10 minutes\')',
       [hash(state), hash(binding), nonce, seal(verifier, config.encryptionKey, 'oidc-verifier'),
-        safeReturnTo(returnTo), signup ? 'signup' : reauth ? 'reauth' : 'login', config.issuer, config.clientId]);
+        safeReturnTo(returnTo), signup ? 'signup' : reauth ? 'reauth' : silent ? 'silent' : 'login', config.issuer, config.clientId]);
     // Only expired short-lived flow/budget records, never identities or sessions.
     await this.db.query('DELETE FROM auth_oidc_states WHERE expires_at < now()');
     await this.db.query('DELETE FROM auth_login_limits WHERE expires_at < now()');
@@ -168,6 +174,14 @@ export class AuthService {
     const flow = consumed.rows[0];
     if (!flow || flow.issuer !== config.issuer || flow.client_id !== config.clientId) {
       throw new BadRequestException('This sign-in has expired or was already used');
+    }
+    if (flow.intent === 'silent' && query.error !== undefined) {
+      // AccessLobby no longer remembers the person, or needs them to act. Forget the
+      // ended session so the page shows the ordinary sign-in and never tries again.
+      throw new QuietReturnDeclined(safeReturnTo(flow.return_to), [
+        cookie(flowCookieName(state), '', config.secureCookies, 0, '/api/auth'),
+        cookie(sessionCookieName(config.secureCookies), '', config.secureCookies, 0),
+      ]);
     }
     if ((query.iss !== undefined && query.iss !== config.issuer) || query.error !== undefined ||
         typeof query.code !== 'string' || query.code.length < 1 || query.code.length > 4096) {
@@ -273,6 +287,20 @@ export class AuthService {
       throw new ForbiddenException('Organization sign-in is not enabled in this release');
     }
     return { session: row, token, config, client };
+  }
+
+  /** True only when this browser's own session ran out on time: not signed out, not ended
+   * by AccessLobby, staff or a failed renewal, and still inside its overall sign-in limit. */
+  async quietReturnPossible(req: AuthRequest): Promise<boolean> {
+    const { config } = this.provider();
+    if (!config.sessionRenewalEnabled || cookieValue(req.headers.cookie, signedOutCookieName(config.secureCookies))) return false;
+    const value = cookieValue(req.headers.cookie, sessionCookieName(config.secureCookies));
+    if (!value) return false;
+    const row = (await this.db.query<SessionRow>(SESSION_SQL, [hash(value)])).rows[0];
+    const now = Date.now();
+    return !!row && !row.revoked_at && row.issuer === config.issuer && row.client_id === config.clientId &&
+      Number.isFinite(effectiveExpiry(row)) && effectiveExpiry(row) <= now &&
+      row.absolute_expires_at !== null && time(row.absolute_expires_at) > now;
   }
 
   private assertCurrentSession(row: SessionRow | undefined, config: AuthConfig): asserts row is SessionRow {
