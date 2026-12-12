@@ -719,6 +719,37 @@ kept in collection_shares, post_shares and media_shares (migration 0031).
   accounts either way.
 - A post following a link collection also opens with the collection's key.
 
+## Featured members (M-050)
+
+Migration 0034. A Max and Ultra benefit, plus staff picks. Numbers come from
+`commercial_settings` key `featured`, which admins edit.
+
+- GET /featured?country=XX (public, optional sign-in): up to `railSize` (10)
+  open features, each `{ id, source: "member"|"staff", member: { id,
+  displayName }, endsAt, post, posts }` (`posts` holds one or, on Ultra, two
+  public posts). Hidden: posts no longer published and public, members in a
+  block with the viewer, and member features whose plan no longer includes
+  activations. Order: fewest counted appearances in 7 days, then least recently
+  shown. A country keeps member features whose post is in that country and
+  staff picks for it or for everywhere.
+- POST /featured/appearances `{ kind: "seen"|"open", ids }` (signed in, CSRF):
+  counts open features other than the viewer's own, at most
+  `appearancesPerViewerPerDay` seen (20 opens) per viewer and member in 24 h.
+- GET /featured/me: plan, monthly and daily allowance, used and remaining
+  (UTC month and day), the current feature with counted appearances, distinct
+  viewers and opens, and the member's posts that can still be featured.
+- POST /featured/activate `{ postId }` (CSRF): the member's own published
+  public post, within `claimHours` of publishing, never used before. Starts a
+  `windowHours` window, or extends the open one from now with the new post
+  first (Ultra keeps the previous post as the second). 403 below Max; 409 for
+  a used post, an old post, a used allowance or an open staff pick. Audited.
+- GET /admin/featured (moderator or admin): settings, staff limit and features
+  open or ended in the last 30 days with source, plan, appearances and opens.
+- POST /admin/featured `{ postId, days: 1-30, countryCode? }` and POST
+  /admin/featured/:id/end: staff picks as before, at most 10 open staff picks.
+- PUT /admin/featured/settings (admin, recent password, CSRF): the whole
+  settings object; daily may not exceed monthly. Audited with before and after.
+
 ## Plans and billing (M-052)
 
 Payments run through headless WooCommerce; see [BILLING-WOOCOMMERCE.md](BILLING-WOOCOMMERCE.md).

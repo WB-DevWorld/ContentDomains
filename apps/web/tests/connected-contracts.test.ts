@@ -356,6 +356,24 @@ test("saved uses the v10 tile grid with server search, a full count and private 
   assert.doesNotMatch(saved, /on this device/);
 });
 
+test("featured members is a Max and Ultra benefit that counts real views and hides when empty", () => {
+  const rail = readFileSync(new URL("../src/features/connected/Featured.tsx", import.meta.url), "utf8");
+  const admin = readFileSync(new URL("../src/features/connected/FeaturedAdmin.tsx", import.meta.url), "utf8");
+  const feed = readFileSync(new URL("../src/features/connected/Feed.tsx", import.meta.url), "utf8");
+  const post = readFileSync(new URL("../src/features/connected/Post.tsx", import.meta.url), "utf8");
+  assert.match(rail, /A Max and Ultra benefit · 24-hour rotation/);
+  assert.match(rail, /if \(!items\.length\) return null/);
+  assert.match(rail, /entry\.intersectionRatio >= 0\.5/);
+  assert.match(rail, /viewer === item\.member\.id/);
+  assert.match(rail, /Extend your featured window until/);
+  assert.match(rail, /Quiet areas can show none/);
+  assert.match(feed, /mode === "discover" && !selected && <FeaturedMembers \/>/);
+  assert.match(post, /owner && post\.status === "published" && <FeaturePost postId=\{post\.id\} \/>/);
+  assert.match(admin, /\/api\/admin\/featured\/settings/);
+  assert.match(admin, /session\?\.capabilities\.platformSettings && list\.data && <SettingsForm/);
+  assert.match(rail, /\/\^\[A-Za-z\]\{2\}\$\/\.test\(country\)/);
+});
+
 test("narration waveform bars are scaled to fit the player", () => {
   const player = readFileSync(new URL("../src/features/connected/NarrationPlayer.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../src/features/connected/connected.css", import.meta.url), "utf8");

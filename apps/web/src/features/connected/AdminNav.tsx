@@ -23,6 +23,7 @@ export function AdminNav() {
     { href: "/review-queue/", label: "Editorial review", show: caps.editorialReview },
     { href: "/admin/articles/", label: "Articles", show: caps.editorialReview || caps.accountManagement },
     { href: "/admin/research/", label: "Keywords", show: caps.editorialReview },
+    { href: "/admin/featured/", label: "Featured", show: caps.editorialReview },
     { href: "/curated-accounts/", label: "Curated accounts", show: caps.accountManagement && !session?.account.managed },
     { href: "/admin/settings/ai/", label: "AI and costs", show: caps.platformSettings },
     { href: "/admin/settings/keys/", label: "Keys", show: caps.platformSettings },

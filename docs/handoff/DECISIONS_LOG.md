@@ -395,6 +395,15 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - Migration `0032_auth_silent_return.sql` (additive) allows the `silent` flow intent.
 - **Agent choices, open to change:** quiet return only inside the overall sign-in limit; only on page open.
 
+## M-050 · 12 December 2026 · The owner approves the 8 December AI suggestions; Featured members is a Max and Ultra benefit
+
+**Owner decision, 12 December 2026 (20:44 UTC):** "Use all the AI suggestions from that chat. also the numbers and prices and rules should be configurable by the admin. we also decided that woocommerce headless.matlao.com and staging-headless.matlao.com will handle payment providers and billing and manual momo can be permitted." This supersedes the "remain unapproved" status of the 8 December prices and quotas in M-017 and AGENTS.md. Featured members was already the owner's own rule (Max and above); the AI added the numbers below, which this decision approves.
+
+- Featured members, defaults from the commercial design (section 11): Max 20 activations a month and 1 a day, Ultra 60 and 2. One activation puts the member in the rail for 24 hours. Only the member's own new public post qualifies, within 24 hours of publishing, and each post can fund one activation. Using another activation while in the rail extends the window from now; Ultra shows up to two posts behind one circle. Up to 10 members show in the rail, fewest counted appearances in the last 7 days first, then least recently shown. An appearance counts after the circle is half visible for a second, for signed-in viewers other than the member, at most 2 per viewer a day. A downgrade below Max hides the member's feature.
+- Admins change all of these numbers at `/admin/featured/` (admin role and a recent password, audited with the previous values), stored in `commercial_settings` key `featured` (migration 0034). Staff can also feature up to 10 members for 1 to 30 days, whatever their plan.
+- Plan prices, plan billing through WooCommerce and manual MoMo belong to the plans and billing work, recorded in its own decisions. Charging real customers still needs a tested payment provider and the owner's go-ahead.
+- **Agent choices, open to change:** months and days counted in UTC until accounts have a usage anniversary; the viewer's locality preference is not applied yet (the rail filters by country only when asked); staff picks keep their own limit of 10 alongside member activations.
+
 ## M-052 · 12 December 2026 · Plans, prices and billing through headless WooCommerce
 
 **Owner decision, 12 December 2026 (20:44 Accra), in the project chat:** "Use all the AI suggestions from that chat. also the numebrs and prices and rules shopuld be configuable by the admin. we also decided that woocommerce headless.matlao.com and staging-headless.matloa.com will handle payment providers and billing and manual momo can be permitted since it can auto subsubrie." Recorded with M-050 (the same approval, as it applies to Featured members). **Supersedes** the hold in M-006 and M-017 on prices, quotas and billing, and the M-038 line that WooCommerce is not on the launch path.
