@@ -7,13 +7,14 @@ import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed-rank.js';
 import {
-  biographyLimit, biographyParts, ContentValidationError, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
+  biographyParts, ContentValidationError, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
   MAX_LIST_OFFSET, encodeOffsetCursor, parseOffsetCursor, parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput, parseProfilePatch,
   parseOptionalTag, parsePostInput, parseRankCursor, hashtagsInput, publicBiography, textInput, uuidInput, validateOfferingAssets, validatePostAssets,
 } from './content.policy.js';
 import type { FeedModeName } from './content.policy.js';
 import type { AssetEvidence } from './content.policy.js';
 import { requireDifferentServiceAreas } from './content.attachment-policy.js';
+import { requireOfferingRoom } from './content.reviews.js';
 import { MODERATION_REASONS } from '../admin/moderation.policy.js';
 import {
   assetSeenSql, checkSharedPeople, collectionSeenSql, linkKey, newLinkToken, parseSharedIds, parseVisibility,
@@ -764,6 +765,7 @@ export class ContentService {
       const mediaIds = [...input.imageIds, ...(input.videoId ? [input.videoId] : [])];
       const assets = await this.ownedAssets(client, account.accountId, mediaIds);
       validateOfferingAssets(input, locked.rows[0].plan, assets);
+      await requireOfferingRoom(client, account.accountId, locked.rows[0].plan, input.kind);
       const id = randomUUID();
       await client.query(
         `INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id)
@@ -1158,6 +1160,7 @@ export class ContentService {
     );
     const own = viewerAccountId === id;
     const storedBio = account.bio ?? '';
+    const bioLimit = allowance((await loadSettings(this.db)).plans, account.plan, 'bioCharacters');
     // A profile photo and bio Matlao hid stay visible only to their owner (M-023 card answer).
     const profileHidden = account.profile_status === 'hidden';
     const showProfile = own || !profileHidden;
@@ -1174,7 +1177,7 @@ export class ContentService {
         ...(account.kind === 'organization' && (account.organization_type || account.organization_business_category) ? { organizationType: organizationTypeView(account.organization_type ?? null, account.organization_business_category ?? null) } : {}),
         ...(account.portrait_asset_id && showProfile ? { portraitUrl: `/api/media/${account.portrait_asset_id}/content` } : {}),
       },
-      bio: showProfile ? biographyParts(storedBio, account.plan) : [],
+      bio: showProfile ? biographyParts(storedBio, account.plan, bioLimit) : [],
       followerCount: counts.followers,
       followingCount: counts.following,
       followedByViewer: followed.rows.length > 0,
@@ -1197,9 +1200,9 @@ export class ContentService {
           bio: storedBio,
           handle: account.handle,
           portraitAssetId: account.portrait_asset_id,
-          bioLimit: biographyLimit(account.plan),
+          bioLimit,
           linksAllowed: linksAllowed(account.plan),
-          bioHidden: storedBio.length > 0 && publicBiography(storedBio, account.plan).length === 0,
+          bioHidden: storedBio.length > 0 && publicBiography(storedBio, account.plan, bioLimit).length === 0,
           ...(profileHidden ? { hiddenByMatlao: true } : {}),
         },
       } : {}),
@@ -1219,7 +1222,7 @@ export class ContentService {
       let portrait = row.portrait_asset_id;
       if ('handle' in patch) handle = patch.handle ?? null;
       if ('bio' in patch) {
-        const limit = biographyLimit(row.plan);
+        const limit = allowance((await loadSettings(client)).plans, row.plan, 'bioCharacters');
         const text = (patch.bio ?? '').trim();
         if (text && !limit) throw new ContentValidationError('A profile bio is available with Plus and above.');
         if (Array.from(text).length > limit) throw new ContentValidationError(`Keep your bio within ${limit.toLocaleString('en-US')} characters.`);

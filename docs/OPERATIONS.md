@@ -103,11 +103,14 @@ Set MATLAO_API_IMAGE and MATLAO_WEB_IMAGE to tested image@sha256 references,
 not latest. Set APP_REVISION to the source SHA. Pin POSTGRES_IMAGE to a tested
 PostgreSQL 17 digest before production. Record all three image identities.
 
-MEDIA_STORAGE_QUOTA_BYTES is an initial operating cap (1 GiB by default).
-MATLAO_ATTACHMENT_LIMIT_PLUS/PRO/MAX/ULTRA default to zero until an approved
-quota and relevance-review operation exist. These are not published pricing
-entitlements. Lower-tier post video use currently counts a UTC calendar month;
-a billing-anniversary scheduler is not implemented.
+Plan allowances live in Admin > Plans (M-052): storage, active products and
+services, services attached to others' posts, biography length and monthly video
+publications are enforced from there. MEDIA_STORAGE_QUOTA_BYTES, when set, is a
+server-wide storage ceiling below any plan (compose keeps 1 GiB by default; raise
+or clear it when larger plans should get their full storage). The old
+MATLAO_ATTACHMENT_LIMIT_* variables are no longer read. Article generations,
+narration minutes and organisation seats are shown to members but not yet
+enforced. Video use currently counts a UTC calendar month.
 
 ## Backblaze provisioning
 

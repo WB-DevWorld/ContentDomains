@@ -4,6 +4,7 @@ import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import type { ActingAccount } from './content.service.js';
 import { ContentValidationError, objectInput, textInput, uuidInput } from './content.policy.js';
+import { allowance, loadSettings } from '../billing/plan-settings.js';
 
 // Reviews of products and services (M-025). A review needs a real dealing with the
 // seller: an enquiry now, a shop purchase once checkout exists. Reviews are tied to
@@ -131,11 +132,33 @@ export class ContentReviewService {
   }
 }
 
+/**
+ * Active products and services follow the plan's allowances in Admin > Plans (M-052).
+ * Call inside a transaction that holds the account row lock. Offerings already listed
+ * stay listed when a plan changes; only new listings and relistings are refused.
+ */
+export async function requireOfferingRoom(client: SqlClient, accountId: string, plan: string, kind: string) {
+  const key = kind === 'service' ? 'activeServices' : 'activeProducts';
+  const limit = allowance((await loadSettings(client)).plans, plan, key);
+  const noun = kind === 'service' ? 'service' : 'product';
+  if (limit <= 0) throw new ForbiddenException(`Your plan does not include active ${noun}s. Choose a larger plan in Membership.`);
+  const count = await client.query<{ count: number }>(
+    "SELECT count(*)::int AS count FROM content_offerings WHERE account_id=$1 AND kind=$2 AND status='active'", [accountId, kind],
+  );
+  if (Number(count.rows[0]?.count ?? 0) >= limit) {
+    throw new ForbiddenException(`Your plan allows ${limit.toLocaleString('en-US')} active ${noun}s. Archive one or choose a larger plan in Membership.`);
+  }
+}
+
 /** Sellers archive offerings; they are never deleted, so their reviews stay. */
 export async function archiveOffering(client: SqlClient, accountId: string, offeringId: string, archive: boolean) {
-  const found = (await client.query<{ account_id: string; status: string }>('SELECT account_id,status FROM content_offerings WHERE id=$1 FOR UPDATE', [offeringId])).rows[0];
+  const found = (await client.query<{ account_id: string; status: string; kind: string }>('SELECT account_id,status,kind FROM content_offerings WHERE id=$1 FOR UPDATE', [offeringId])).rows[0];
   if (!found || found.account_id !== accountId) throw new NotFoundException('Offering not found.');
   if (archive ? found.status !== 'active' : found.status !== 'archived') throw new ConflictException(archive ? 'Only a listed product or service can be archived.' : 'Only an archived product or service can be listed again.');
+  if (!archive) {
+    const owner = (await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1', [accountId])).rows[0];
+    await requireOfferingRoom(client, accountId, owner?.plan ?? 'Free', found.kind);
+  }
   await client.query(`UPDATE content_offerings SET status=$2,archived_at=${archive ? 'now()' : 'NULL'},version=version+1,updated_at=now() WHERE id=$1`, [offeringId, archive ? 'archived' : 'active']);
   if (archive) await client.query("UPDATE post_attachments SET status='inactive',updated_at=now() WHERE offering_id=$1 AND status<>'inactive'", [offeringId]);
 }
