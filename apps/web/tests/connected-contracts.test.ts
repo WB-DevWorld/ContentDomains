@@ -305,3 +305,14 @@ test("a password check asks AccessLobby again and returns only to a safe Matlao 
   assert.equal(passwordCheckPath("/library/?tab=photos"), "/api/auth/login?reauth=1&returnTo=%2Flibrary%2F%3Ftab%3Dphotos");
   assert.equal(passwordCheckPath("https://evil.test/"), "/api/auth/login?reauth=1&returnTo=%2F");
 });
+
+test("studio publishes in four steps and reviews before submitting", () => {
+  const studio = readFileSync(new URL("../src/features/connected/Studio.tsx", import.meta.url), "utf8");
+  assert.match(studio, /const STEPS = \["Media", "Narration", "Details", "Review"\]/);
+  assert.match(studio, /aria-label="Publishing steps"/);
+  assert.match(studio, /aria-current=\{index === step \? "step" : undefined\}/);
+  for (const index of [0, 1, 2, 3]) assert.match(studio, new RegExp(`hidden=\\{step !== ${index}\\}`));
+  assert.match(studio, /Review your post/);
+  assert.match(studio, /if \(step !== 3\) \{ go\(/);
+  assert.ok(studio.indexOf("I have permission to share") < studio.indexOf("Review your post"));
+});
