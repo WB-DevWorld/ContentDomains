@@ -368,3 +368,11 @@ test("featured members are staff-chosen, hide when empty and never mention payme
   assert.match(admin, /Members don’t pay for this/);
   assert.match(rail, /\/\^\[A-Za-z\]\{2\}\$\/\.test\(country\)/);
 });
+
+test("narration waveform bars are scaled to fit the player", () => {
+  const player = readFileSync(new URL("../src/features/connected/NarrationPlayer.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/features/connected/connected.css", import.meta.url), "utf8");
+  assert.match(player, /style=\{\{ height: waveformBarPx\(height\) \}\}/);
+  assert.match(player, /Math\.round\(3 \+ value \* 0\.17\)/);
+  assert.match(css, /\.mv-wave \{ height: 20px; overflow: hidden; \}/);
+});

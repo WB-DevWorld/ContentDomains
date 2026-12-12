@@ -8,7 +8,7 @@ import { readAuthConfig, AuthConfigurationError, type AuthConfig } from './auth.
 import { loginBudgets } from './login-budget.js';
 import {
   cookie, cookieValue, csrfToken, equalSecret, flowCookieName, hash, randomToken,
-  safeReturnTo, seal, sessionCookieName, unseal,
+  safeReturnTo, seal, sessionCookieName, signedOutCookieName, SIGNED_OUT_SECONDS, unseal,
 } from './auth.crypto.js';
 import {
   AccessLobbyClient, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type VerifiedLogin,
@@ -71,6 +71,17 @@ const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS ac
   'JOIN account_memberships m ON m.identity_id=s.identity_id AND m.account_id=s.active_account_id ' +
   'WHERE s.token_hash=$1 AND (NOT a.managed OR EXISTS(SELECT 1 FROM staff_roles r WHERE r.identity_id=s.identity_id AND r.role=\'account_manager\'))';
 
+/** Renewal starts this long before a token runs out. Five minutes, not 90 seconds, so a
+ * background tab, whose timers browsers slow to about once a minute, still gets several
+ * chances before expiry (staging, 12 December: a hidden tab missed a 90-second window). */
+export const RENEWAL_WINDOW_MS = 5 * 60 * 1000;
+/** At most half of the current token's life, so short tokens are not renewed on every request.
+ * renewal_attempted_at is set when each generation starts (sign-in or the renewal claim). */
+function renewalWindow(session: SessionRow): number {
+  if (session.renewal_attempted_at === null) return 90000;
+  return Math.max(90000, Math.min(RENEWAL_WINDOW_MS, (effectiveExpiry(session) - time(session.renewal_attempted_at)) / 2));
+}
+
 @Injectable()
 export class AuthService {
   private runtime?: { config: AuthConfig; client: AccessLobbyClient };
@@ -129,7 +140,8 @@ export class AuthService {
     const nonce = randomToken();
     const verifier = randomToken(48);
     let url: string;
-    try { url = await client.authorizationUrl(state, nonce, verifier, signup, reauth && !signup); }
+    const askPassword = !signup && !!cookieValue(req.headers.cookie, signedOutCookieName(config.secureCookies));
+    try { url = await client.authorizationUrl(state, nonce, verifier, signup, reauth && !signup, askPassword); }
     catch (e) { this.convertProviderError(e); }
     await this.db.query(
       'INSERT INTO auth_oidc_states(state_hash,binding_hash,nonce,verifier_ciphertext,return_to,intent,issuer,client_id,expires_at) ' +
@@ -240,6 +252,7 @@ export class AuthService {
       location: new URL(safeReturnTo(flow.return_to), config.origin).toString(),
       cookies: [
         cookie(flowCookieName(state), '', config.secureCookies, 0, '/api/auth'),
+        cookie(signedOutCookieName(config.secureCookies), '', config.secureCookies, 0),
         cookie(sessionCookieName(config.secureCookies), sessionToken, config.secureCookies, (cookieExpiresAt.getTime() - Date.now()) / 1000),
       ],
     };
@@ -281,7 +294,7 @@ export class AuthService {
     return config.sessionRenewalEnabled && !!session.refresh_token_ciphertext && !!session.oidc_nonce &&
       session.absolute_expires_at !== null && time(session.absolute_expires_at) > effectiveExpiry(session) &&
       session.refresh_expires_at !== null && time(session.refresh_expires_at) > now &&
-      effectiveExpiry(session) - now <= 90000 &&
+      effectiveExpiry(session) - now <= renewalWindow(session) &&
       (session.renewal_attempted_at === null || now - time(session.renewal_attempted_at) >= 30000);
   }
 
@@ -617,7 +630,7 @@ export class AuthService {
     };
   }
 
-  async logout(req: AuthRequest, scope: unknown): Promise<{ setCookie: string; result: { signedOut: true; sharedSignOut: string; redirectTo?: string } }> {
+  async logout(req: AuthRequest, scope: unknown): Promise<{ setCookie: string[]; result: { signedOut: true; sharedSignOut: string; redirectTo?: string } }> {
     if (scope !== undefined && scope !== 'this_app' && scope !== 'all_connected_apps') throw new BadRequestException('Invalid sign-out scope');
     const { config, client } = this.provider();
     const token = this.token(req, config);
@@ -638,6 +651,12 @@ export class AuthService {
         } catch { /* Local logout succeeded; do not claim issuer/all-app completion. */ }
       }
     }
-    return { setCookie: cookie(sessionCookieName(config.secureCookies), '', config.secureCookies, 0), result };
+    return {
+      setCookie: [
+        cookie(sessionCookieName(config.secureCookies), '', config.secureCookies, 0),
+        cookie(signedOutCookieName(config.secureCookies), randomToken(), config.secureCookies, SIGNED_OUT_SECONDS),
+      ],
+      result,
+    };
   }
 }

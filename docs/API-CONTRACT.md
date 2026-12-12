@@ -44,7 +44,11 @@ All mutations require the exact Origin and X-CSRF-Token. Fetch uses same-origin
 credentials. Session cookies are HttpOnly and cannot be read by JavaScript.
 Responses are no-store. POST /auth/logout takes scope=this_app by default.
 Shared logout reports the required issuer confirmation rather than claiming
-all peers have already signed out.
+all peers have already signed out. scope=all_connected_apps returns redirectTo,
+AccessLobby's sign-out page, which the browser opens. Every sign-out also sets an
+HttpOnly signed-out marker cookie for 30 days and 1 hour: while it is present,
+GET /auth/login sends prompt=login, so a remembered AccessLobby sign-in cannot
+silently reopen the account. A completed sign-in clears it (M-048).
 
 Errors are JSON with a message and an error string. Content errors can include
 narration_already_used (POST /posts) and narration_in_use (DELETE /media/:id).

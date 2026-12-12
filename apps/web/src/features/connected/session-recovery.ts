@@ -26,6 +26,14 @@ export function sessionExpiry(session: (Session & { expiresAt?: string }) | null
   return Number.isFinite(expires) ? expires : 0;
 }
 
+/** Matches the server's renewal window (RENEWAL_WINDOW_MS in the API). */
+export const RENEWAL_WINDOW_MS = 5 * 60 * 1000;
+/** A hidden tab checks in only when its session is close enough to expiry for the server to renew it. */
+export function renewalSoon(session: (Session & { expiresAt?: string }) | null, now: number): boolean {
+  const expires = sessionExpiry(session);
+  return expires !== null && expires > now && expires - now <= RENEWAL_WINDOW_MS;
+}
+
 let requestEpoch = 0;
 let workEpoch = 0;
 /** Responses from older authority may be ignored without cancelling same-account work. */

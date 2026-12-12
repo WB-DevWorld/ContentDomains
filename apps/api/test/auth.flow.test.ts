@@ -328,9 +328,27 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     await assert.rejects(() => service.me(first.req), status(503));
     const ended = await service.logout({ headers: { ...first.req.headers, origin, 'x-csrf-token': me.csrfToken } }, 'this_app');
     assert.equal(ended.result.sharedSignOut, 'not_requested');
-    assert.match(ended.setCookie, /Max-Age=0/);
+    assert.match(ended.setCookie.find(x => x.startsWith('matlao_session='))!, /Max-Age=0/);
     await assert.rejects(() => service.me(first.req), status(401));
     mode = 'normal';
+  });
+  await t.test('after a sign-out, the next sign-in asks AccessLobby for the password', async () => {
+    const signedIn = await login();
+    const me = await service.me(signedIn.req);
+    const ended = await service.logout({ headers: { ...signedIn.req.headers, origin, 'x-csrf-token': me.csrfToken } }, 'this_app');
+    const marker = ended.setCookie.find(x => x.startsWith('matlao_signed_out='))!;
+    assert.match(marker, /HttpOnly/);
+    assert.match(marker, /Max-Age=2595600/);
+    const browser = { headers: { cookie: marker.split(';')[0]! }, socket: { remoteAddress: '127.0.0.1' } };
+    const next = new URL((await service.start(browser, '/me/', false)).url);
+    assert.equal(next.searchParams.get('prompt'), 'login');
+    assert.equal(next.searchParams.get('max_age'), null, 'an ordinary sign-in, not a password check');
+    // Create an account still offers registration; a browser that never signed out is unchanged.
+    assert.equal(new URL((await service.start(browser, '/', true)).url).searchParams.get('prompt'), 'create');
+    assert.equal((await begin()).url.searchParams.get('prompt'), null);
+    // Signing in again removes the marker.
+    const again = await login();
+    assert.ok(again.complete.cookies.some(x => x.startsWith('matlao_signed_out=;') && /Max-Age=0/.test(x)));
   });
   await t.test('same verified email never merges separate AccessLobby identities', async () => {
     subject = 'person-b';

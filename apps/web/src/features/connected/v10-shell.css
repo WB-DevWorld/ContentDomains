@@ -264,6 +264,19 @@ html {
 .mn-context-panel button[aria-checked="true"] i:before {
   transform: translateX(14px);
 }
+/* The hint belongs to the switch above it, so it sits tight under its label text. */
+.mn-context-panel .mn-switch-hint {
+  padding: 0 13px 8px 46px;
+  margin-top: -4px;
+}
+.mn-sign-out {
+  border-top: 1px solid var(--line);
+  margin-top: 5px;
+  padding-top: 5px;
+}
+.mn-sign-out small {
+  padding: 4px 13px 8px;
+}
 @media (max-width: 1170px) {
   .mn-mast-inner {
     gap: 22px;

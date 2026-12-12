@@ -182,7 +182,7 @@ export function NarrationPlayer({
                 {waveform.map((height, i) => (
                   <i
                     key={i}
-                    style={{ height }}
+                    style={{ height: waveformBarPx(height) }}
                     className={
                       i < progress * waveform.length ? "mv-passed" : ""
                     }
@@ -247,4 +247,10 @@ export function NarrationPlayer({
       </div>
     </div>
   );
+}
+
+/** The API sends loudness from 0 to 100; bars are drawn 3 to 20 px tall to fit the 23 px player. */
+export function waveformBarPx(level: number) {
+  const value = Number.isFinite(level) ? Math.min(100, Math.max(0, level)) : 0;
+  return Math.round(3 + value * 0.17);
 }
