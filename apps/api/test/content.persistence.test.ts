@@ -1074,6 +1074,28 @@ test('people and collections lists page past 40, with bounded page links', async
   await assert.rejects(content.listPublicCollections(undefined, { cursor: 'not-a-cursor' }), /no longer valid/);
 });
 
+test('people list says who the viewer follows and names public collections only', async () => {
+  const { post } = await publishedPost();
+  const collectionId = (await sql.query('SELECT collection_id FROM posts WHERE id=$1', [post.id])).rows[0].collection_id as string;
+  const name = (await sql.query('SELECT name FROM collections WHERE id=$1', [collectionId])).rows[0].name as string;
+  await sql.query('INSERT INTO account_follows (follower_account_id, followee_account_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [viewer.accountId, creator.accountId]);
+  try {
+    const seen: any = (await content.listPeople({}, viewer.accountId) as any).items.find((item: any) => item.id === creator.accountId);
+    assert.equal(seen.followedByViewer, true);
+    assert.equal(seen.kind, 'personal');
+    assert.equal(seen.curated, false);
+    assert.ok(seen.collections.includes(name));
+    const guest: any = (await content.listPeople({}) as any).items.find((item: any) => item.id === creator.accountId);
+    assert.equal(guest.followedByViewer, false);
+    await sql.query("UPDATE collections SET visibility='private' WHERE id=$1", [collectionId]);
+    const hidden: any = (await content.listPeople({}) as any).items.find((item: any) => item.id === creator.accountId);
+    assert.ok(!hidden || !hidden.collections.includes(name));
+  } finally {
+    await sql.query("UPDATE collections SET visibility='public' WHERE id=$1", [collectionId]);
+    await sql.query('DELETE FROM account_follows WHERE follower_account_id=$1 AND followee_account_id=$2', [viewer.accountId, creator.accountId]);
+  }
+});
+
 test('collection visibility follows the plan and limits who can open the collection', async () => {
   const { post } = await publishedPost();
   const collectionId = (await sql.query('SELECT collection_id FROM posts WHERE id=$1', [post.id])).rows[0].collection_id as string;
