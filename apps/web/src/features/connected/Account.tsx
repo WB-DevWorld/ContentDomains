@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { OrganizationsPanel } from "./Organizations";
 import { BlockedAccounts } from "./Safety";
+import { setDataSaver, useDataSaver } from "./data-saver";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { errorText } from "./api";
@@ -37,6 +38,7 @@ export default function ConnectedAccount() {
       {!session.account.managed && <p><Link className="ct-text-link" href="/offerings/">Your products & services</Link></p>}
       <OrganizationsPanel />
       <section className="ct-own-posts"><div className="ct-section-heading"><h2>Your posts</h2><button className="ct-text-button" onClick={posts.reload} disabled={posts.loading}>Refresh</button></div>{posts.loading && !posts.data ? <Loading text="Opening your posts…" /> : posts.error ? <Problem message={posts.error} retry={posts.reload} /> : !posts.data?.items.length ? <p className="ct-muted">Your submitted and published posts will appear here.</p> : <div className="ct-profile-links">{posts.data.items.map(post => <Link key={post.id} href={postPath(post.id)}><strong>{post.caption || post.collection?.name || "Your post"}</strong><span>{post.place?.name} · {post.status === "published" ? "Published" : post.status === "needs_review" ? "Waiting for review" : post.status === "failed" ? "Needs attention" : post.status === "removed" ? "Removed" : post.status === "hidden" ? "Hidden by Matlao" : post.status === "returned" ? "Back in draft" : "Processing"}</span></Link>)}</div>}</section>
+      <AccountSettings managed={session.account.managed === true} plan={session.account.plan} />
       <BlockedAccounts />
       {(session.capabilities.editorialReview || session.capabilities.platformSettings || (session.capabilities.accountManagement && !session.account.managed)) && <p><Link className="ct-text-link" href="/admin/">Admin: settings, review, moderation and curated accounts</Link></p>}
       <div className="ct-sign-out">
@@ -46,4 +48,27 @@ export default function ConnectedAccount() {
       </div>
     </section>}
   </div>;
+}
+
+/**
+ * One place for the member's settings (v10 /me "settings"): data saver on this device,
+ * membership, profile, privacy, reports and blocked accounts. Each row links to the
+ * screen that owns the setting, so nothing is duplicated.
+ */
+function AccountSettings({ managed, plan }: { managed: boolean; plan: string }) {
+  const dataSaver = useDataSaver();
+  const links = useResource<{ signInSecurityUrl: string | null }>("/api/account/links");
+  const security = links.data?.signInSecurityUrl;
+  return <section className="ct-settings" id="settings" aria-labelledby="settings-heading">
+    <div className="ct-section-heading"><h2 id="settings-heading">Settings</h2></div>
+    <ul className="ct-settings-list">
+      <li><div><strong id="setting-data-saver">Data saver</strong><small>{dataSaver ? "On for this device: smaller photos where one is ready, and videos wait until you press play." : "Off for this device. Turn on to load smaller photos and save mobile data."}</small></div><button type="button" role="switch" className="ct-switch" aria-checked={dataSaver} aria-labelledby="setting-data-saver" onClick={() => setDataSaver(!dataSaver)}><span aria-hidden="true" /></button></li>
+      {security && <li><div><strong>Sign-in and security</strong><small>Your name, email and password are kept by AccessLobby, which signs you in to Matlao.</small></div><a className="ct-text-link" href={security} target="_blank" rel="noopener noreferrer">Manage<span className="sf-sr"> (opens AccessLobby)</span></a></li>}
+      <li><div><strong>Profile</strong><small>Your photo, @handle and About you.</small></div><Link className="ct-text-link" href="/me/">Edit profile</Link></li>
+      {!managed && <li><div><strong>Membership</strong><small>You are on {plan}.</small></div><Link className="ct-text-link" href="/plans/">{plan === "Free" ? "See plans" : "Manage membership"}</Link></li>}
+      <li><div><strong>Privacy</strong><small>Choose who sees each collection and post. Open a collection or post to change it.</small></div><Link className="ct-text-link" href="/me/">Your collections</Link></li>
+      <li><div><strong>Reports</strong><small>Reports you have sent and their review status.</small></div><Link className="ct-text-link" href="/activity/?tab=reports">Your reports</Link></li>
+      <li><div><strong>Blocked accounts</strong><small>People you blocked cannot see your posts or contact you.</small></div><a className="ct-text-link" href="#blocked">Manage</a></li>
+    </ul>
+  </section>;
 }
