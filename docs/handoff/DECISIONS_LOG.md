@@ -368,3 +368,11 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Following settings.** A collection's setting reaches its posts and their files only when the owner picks "Apply to everything inside"; "Let each keep its own setting" changes only the container. The owner sees counts before choosing. Changing an item directly stops it following.
 - **Agent choices, open to change:** the 100-person cap; the picker searches display name and username only; Saved search covers caption, publisher, collection, place and hashtags but never narration or private context; related posts on post detail use shared hashtags, place and collection name until a style classification exists.
 - Each slice ships as its own pull request and reaches staging only by merge to main (M-039).
+
+## M-048 · 12 December 2026 · Sign out offers Matlao only or all apps, and the next sign-in asks for the password
+
+**Owner report, 12 December 2026 (19:48 Accra):** "when i click on sing out on Matlao, the page refreshes and it looks like I have been signed out but once i go to my profile, i am still signed in to the account that i am supposed to be signout from." Staging's records confirmed it: Sign out ended only Matlao's sign-in, and AccessLobby's remembered sign-in let the next sign-in back in without a password, 6 to 15 seconds later.
+
+- The account menu and the account page offer "Sign out of Matlao" and "Sign out of all apps". The second uses the existing `all_connected_apps` scope and opens AccessLobby's sign-out page; if AccessLobby cannot be reached, Matlao says so instead of claiming every app signed out.
+- Every sign-out sets an HttpOnly marker cookie for 30 days and 1 hour (AccessLobby's longest sign-in plus its revocation margin). While it is present, the next Matlao sign-in sends `prompt=login`, so AccessLobby asks for the password and the person can choose another account. It is an ordinary sign-in, not a password check (no `max_age=0`, no `auth_time` limit). A completed sign-in clears the marker. Create an account is unchanged.
+- **Agent choices, open to change:** the wording of the two buttons and the shared-computer hint; the marker lasting 30 days and 1 hour; the marker living in the browser rather than the database, so a different browser is not affected.

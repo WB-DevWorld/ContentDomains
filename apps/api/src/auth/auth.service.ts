@@ -8,7 +8,7 @@ import { readAuthConfig, AuthConfigurationError, type AuthConfig } from './auth.
 import { loginBudgets } from './login-budget.js';
 import {
   cookie, cookieValue, csrfToken, equalSecret, flowCookieName, hash, randomToken,
-  safeReturnTo, seal, sessionCookieName, unseal,
+  safeReturnTo, seal, sessionCookieName, signedOutCookieName, SIGNED_OUT_SECONDS, unseal,
 } from './auth.crypto.js';
 import {
   AccessLobbyClient, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type VerifiedLogin,
@@ -129,7 +129,8 @@ export class AuthService {
     const nonce = randomToken();
     const verifier = randomToken(48);
     let url: string;
-    try { url = await client.authorizationUrl(state, nonce, verifier, signup, reauth && !signup); }
+    const askPassword = !signup && !!cookieValue(req.headers.cookie, signedOutCookieName(config.secureCookies));
+    try { url = await client.authorizationUrl(state, nonce, verifier, signup, reauth && !signup, askPassword); }
     catch (e) { this.convertProviderError(e); }
     await this.db.query(
       'INSERT INTO auth_oidc_states(state_hash,binding_hash,nonce,verifier_ciphertext,return_to,intent,issuer,client_id,expires_at) ' +
@@ -240,6 +241,7 @@ export class AuthService {
       location: new URL(safeReturnTo(flow.return_to), config.origin).toString(),
       cookies: [
         cookie(flowCookieName(state), '', config.secureCookies, 0, '/api/auth'),
+        cookie(signedOutCookieName(config.secureCookies), '', config.secureCookies, 0),
         cookie(sessionCookieName(config.secureCookies), sessionToken, config.secureCookies, (cookieExpiresAt.getTime() - Date.now()) / 1000),
       ],
     };
@@ -617,7 +619,7 @@ export class AuthService {
     };
   }
 
-  async logout(req: AuthRequest, scope: unknown): Promise<{ setCookie: string; result: { signedOut: true; sharedSignOut: string; redirectTo?: string } }> {
+  async logout(req: AuthRequest, scope: unknown): Promise<{ setCookie: string[]; result: { signedOut: true; sharedSignOut: string; redirectTo?: string } }> {
     if (scope !== undefined && scope !== 'this_app' && scope !== 'all_connected_apps') throw new BadRequestException('Invalid sign-out scope');
     const { config, client } = this.provider();
     const token = this.token(req, config);
@@ -638,6 +640,12 @@ export class AuthService {
         } catch { /* Local logout succeeded; do not claim issuer/all-app completion. */ }
       }
     }
-    return { setCookie: cookie(sessionCookieName(config.secureCookies), '', config.secureCookies, 0), result };
+    return {
+      setCookie: [
+        cookie(sessionCookieName(config.secureCookies), '', config.secureCookies, 0),
+        cookie(signedOutCookieName(config.secureCookies), randomToken(), config.secureCookies, SIGNED_OUT_SECONDS),
+      ],
+      result,
+    };
   }
 }

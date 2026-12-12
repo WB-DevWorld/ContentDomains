@@ -3,7 +3,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import Icon, { BrandMark, type IconName } from "@/components/Icon";
-import { api, errorText } from "./api";
+import { errorText } from "./api";
+import { signOut, type SignOutScope } from "./signout";
 import { safeReturnTo, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
 import { PasswordCheckNotice, useSession } from "./session";
@@ -56,7 +57,7 @@ function GuestRouteLinks({ pathname }: { pathname: string }) {
 
 export default function ConnectedShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { session, status, reauthenticating, reauthenticate } = useSession();
+  const { session, status, reauthenticating, reauthenticate, refresh } = useSession();
   const recovering = status === "expired" || status === "error" || reauthenticating;
   const desktopItems = [destinations[0], destinations[1], extraDestinations[0], extraDestinations[1]];
   const accountMenu = useRef<HTMLDetailsElement>(null);
@@ -118,10 +119,10 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   }, [mobileSearch]);
-  async function signOut() {
+  async function leave(scope: SignOutScope) {
     if (!session || signingOut) return;
     setSigningOut(true); setSignOutIssue("");
-    try { await api("/api/auth/logout", { method: "POST", csrfToken: session.csrfToken }); location.replace("/"); }
+    try { const issue = await signOut(scope, session.csrfToken); if (issue) { setSignOutIssue(issue); refresh(); } }
     catch (error) { setSignOutIssue(errorText(error)); setSigningOut(false); }
   }
   const kind = session?.account.kind.toLowerCase() === "organization" ? "Organization" : "Personal";
@@ -145,7 +146,8 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         <button type="button" role="switch" aria-checked={dataSaver} onClick={() => setDataSaver(!dataSaver)}>
           <Icon name="leaf" size={20} />Data saver {dataSaver ? "on" : "off"}
         </button>
-        {session && <button type="button" onClick={() => void signOut()} disabled={signingOut}>{signingOut ? "Signing out…" : "Sign out"}</button>}
+        {session && <button type="button" onClick={() => void leave("this_app")} disabled={signingOut}>{signingOut ? "Signing out…" : "Sign out of Matlao"}</button>}
+        {session && <button type="button" onClick={() => void leave("all_connected_apps")} disabled={signingOut}>Sign out of all apps</button>}
         {signOutIssue && <small role="alert">{signOutIssue}</small>}
         <small>{dataSaver ? "Photos load in a smaller size where one is ready, and videos wait until you press play." : "Turn on to load smaller photos and save mobile data."}</small>
       </div>
