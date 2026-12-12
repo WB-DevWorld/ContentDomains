@@ -32,7 +32,7 @@ test("connected shell matches the v10 masthead and keeps real sign-in", () => {
   assert.doesNotMatch(styles, /#cf1d59|#b5144c|#ffedf3|#b82157/);
   assert.doesNotMatch(tokens, /#bf1a55|#ce1e5b|#fff1f5/);
   assert.doesNotMatch(shell, /AccountChooser|sena\.webp|Choose an account|Switch account|Private preview/);
-  assert.match(shop, /return <ConnectedShelf \/>/);
+  assert.match(shop, /import Shop from "@\/features\/connected\/Shop";[\s\S]*return <Shop \/>/);
   assert.doesNotMatch(shop, /isPreview|features\/shop/);
 });
 
@@ -367,7 +367,10 @@ test("featured members is a Max and Ultra benefit that counts real views and hid
   assert.match(rail, /viewer === item\.member\.id/);
   assert.match(rail, /Extend your featured window until/);
   assert.match(rail, /Quiet areas can show none/);
-  assert.match(feed, /mode === "discover" && !selected && <FeaturedMembers \/>/);
+  assert.match(feed, /mode === "discover" && !selected && <FeaturedMembers area=\{place\?\.name\} \/>/);
+  const explore = readFileSync(new URL("../src/features/connected/ExploreGrid.tsx", import.meta.url), "utf8");
+  assert.match(explore, /\{!q && <FeaturedMembers area=\{area\} \/>\}/);
+  assert.match(rail, /params\.set\("area", area\.trim\(\)\.slice\(0, 120\)\)/);
   assert.match(post, /owner && post\.status === "published" && <FeaturePost postId=\{post\.id\} \/>/);
   assert.match(admin, /\/api\/admin\/featured\/settings/);
   assert.match(admin, /session\?\.capabilities\.platformSettings && list\.data && <SettingsForm/);

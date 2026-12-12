@@ -1,0 +1,124 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { api, errorText } from "./api";
+import { useResource } from "./resource";
+import { AccountRequired, useSession } from "./session";
+import { viewerScope } from "./social-scope";
+import { Loading, Problem } from "./Shell";
+import type { Catalog, Product } from "./Shop";
+
+// Admin > Shop (M-057): where the official shop sells, delivery and pickup, FLAIROC
+// links, and the orders that need a staff step (delivery quotes, dispatch, pickup).
+// Products, prices and stock are managed in WooCommerce. Refunds are made there too.
+type Settings = Catalog["settings"];
+type Order = { id: string; accountId: string; displayName: string; stage: string; method: string; area: string; lines: { title: string; quantity: number }[]; goods: number; quote: number | null; simulated: boolean; wooOrderId: number | null; note: string | null; createdAt: string };
+type View = { settings: Settings; updated: { by: string | null; at: string } | null; products: Product[]; source: string; reason: string | null; payments: { mode: string; simulated: boolean; woocommerce: string | null }; orders: Order[] };
+const csv = (list: string[]) => list.join(", ");
+const parse = (value: string) => value.split(/[\s,]+/).map(item => item.trim()).filter(Boolean);
+const STAGE: Record<string, string> = { "awaiting-payment": "Waiting for payment", "awaiting-quote": "Needs a delivery quote", "quote-ready": "Quote sent", "delivery-due": "Delivery payment due", "ready-to-dispatch": "Ready to dispatch", dispatched: "Dispatched", pickup: "Ready for pickup", collected: "Collected", "refund-pending": "Refund in WooCommerce", refunded: "Refunded", cancelled: "Cancelled", "needs-review": "Needs a person" };
+
+export default function AdminShop() {
+  return <AccountRequired><AdminShopContent /></AccountRequired>;
+}
+
+function AdminShopContent() {
+  const { session } = useSession();
+  const allowed = session?.capabilities.platformSettings === true;
+  const result = useResource<View>(allowed ? "/api/admin/shop" : null, viewerScope(session));
+  const [draft, setDraft] = useState<Record<string, string | boolean> | null>(null);
+  const [links, setLinks] = useState("");
+  const [quotes, setQuotes] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const [receipt, setReceipt] = useState("");
+  useEffect(() => {
+    const s = result.data?.settings;
+    if (!s) return;
+    setDraft({ officialEnabled: s.officialEnabled, officialCountries: csv(s.officialCountries), deliveryCountries: csv(s.deliveryCountries), pickupEnabled: s.pickupEnabled, pickupDesk: s.pickupDesk, externalEnabled: s.externalEnabled, externalCountries: csv(s.externalCountries), externalCategories: s.externalCategories.join(", "), domains: s.domains.join(", "), countries: Object.entries(s.countries).map(([code, name]) => `${code}=${name}`).join("\n") });
+    setLinks(s.externalProducts.map(p => `${p.category} | ${p.title} | ${p.url}`).join("\n"));
+  }, [result.data]);
+
+  if (!session) return <div className="ct-page"><Loading text="Checking your account…" /></div>;
+  if (!allowed) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
+  if (result.error) return <div className="ct-page"><Problem message={result.error} retry={result.reload} /></div>;
+  const view = result.data;
+  if (!view || !draft) return <div className="ct-page"><Loading text="Opening the shop…" /></div>;
+
+  async function run(path: string, method: "PUT" | "POST", body: unknown, done: string) {
+    if (!session) return;
+    setBusy(true); setIssue(""); setReceipt("");
+    try { await api(path, { method, csrfToken: session.csrfToken, body }); setReceipt(done); result.reload(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  function save() {
+    const d = draft!;
+    const countries = Object.fromEntries(String(d.countries).split("\n").map(line => line.split("=")).filter(parts => parts.length === 2).map(([code, name]) => [code.trim().toUpperCase(), name.trim()]));
+    const externalProducts = links.split("\n").map(line => line.split("|").map(part => part.trim())).filter(parts => parts.length === 3).map(([category, title, url], index) => ({ id: `link-${index + 1}`, category, title, url }));
+    void run("/api/admin/shop/settings", "PUT", {
+      officialEnabled: d.officialEnabled, officialCountries: parse(String(d.officialCountries)).map(c => c.toUpperCase()), deliveryCountries: parse(String(d.deliveryCountries)).map(c => c.toUpperCase()),
+      pickupEnabled: d.pickupEnabled, pickupDesk: d.pickupDesk, externalEnabled: d.externalEnabled, externalCountries: parse(String(d.externalCountries)).map(c => c.toUpperCase()),
+      externalCategories: String(d.externalCategories).split(",").map(x => x.trim()).filter(Boolean), domains: String(d.domains).split(",").map(x => x.trim()).filter(Boolean), countries, externalProducts,
+    }, "Shop settings saved.");
+  }
+  const step = (order: Order, action: string, extra: Record<string, unknown> = {}) => run(`/api/admin/shop/orders/${encodeURIComponent(order.id)}/steps`, "POST", { action, ...extra }, "Order updated.");
+  const field = (key: string, label: string, hint?: string) => <label className="ct-field">{label}<input value={String(draft[key])} onChange={event => setDraft({ ...draft, [key]: event.target.value })} />{hint && <small className="ap-hint">{hint}</small>}</label>;
+  const toggle = (key: string, label: string) => <label className="ap-switch"><input type="checkbox" checked={draft[key] === true} onChange={event => setDraft({ ...draft, [key]: event.target.checked })} /> {label}</label>;
+  const open = view.orders.filter(o => ["needs-review", "awaiting-quote", "ready-to-dispatch", "pickup", "refund-pending"].includes(o.stage));
+
+  return <div className="ct-page ct-settings-page ap-page">
+    <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Shop</h1>
+      <p>Where the official shop sells, delivery and pickup, and FLAIROC links. Products, prices and stock are managed in WooCommerce. Settings changes need a recent password and are recorded under your name.</p></div>
+      <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {receipt && <p className="mb-notice" role="status">{receipt}</p>}
+
+    <section className="ap-section"><h2>Catalogue</h2>
+      <dl className="ap-facts">
+        <div><dt>Products</dt><dd>{view.source === "sample" ? `${view.products.length} v10 samples (staging)` : view.source === "woocommerce" ? `${view.products.length} from WooCommerce` : "None"}</dd></div>
+        <div><dt>Payments</dt><dd>{view.payments.simulated ? "Simulated (staging only)" : view.payments.mode === "off" ? "Off" : view.payments.mode}</dd></div>
+        <div><dt>WooCommerce</dt><dd>{view.payments.woocommerce ?? "Not connected"}</dd></div>
+      </dl>
+      {view.reason && <small className="ap-hint">{view.reason}</small>}
+    </section>
+
+    <section className="ap-section" aria-labelledby="as-orders"><h2 id="as-orders">Orders that need a step ({open.length})</h2>
+      {open.length === 0 ? <p className="ct-muted">Nothing waiting.</p> : <div className="ct-admin-table-wrap"><table className="ct-admin-table">
+        <thead><tr><th scope="col">Member</th><th scope="col">Order</th><th scope="col">Stage</th><th scope="col">Step</th></tr></thead>
+        <tbody>{open.map(order => <tr key={order.id}>
+          <td><strong>{order.displayName}</strong><small>{new Date(order.createdAt).toLocaleDateString()}{order.simulated ? " · simulated" : ""}</small></td>
+          <td>{order.lines.map(l => `${l.quantity} × ${l.title}`).join(", ")}<small>GHS {order.goods} · {order.method === "pickup" ? "Pickup" : "Delivery to " + order.area}{order.wooOrderId ? ` · WooCommerce ${order.wooOrderId}` : ""}</small></td>
+          <td><span className="ct-admin-badge">{STAGE[order.stage] ?? order.stage}</span>{order.note && <small>{order.note}</small>}</td>
+          <td><div className="ct-admin-plan-form">
+            {order.stage === "awaiting-quote" && <><input aria-label="Delivery quote in GHS" type="number" min={0} step="0.01" placeholder="GHS" value={quotes[order.id] ?? ""} onChange={event => setQuotes({ ...quotes, [order.id]: event.target.value })} /><button className="ct-button" type="button" disabled={busy || !quotes[order.id]} onClick={() => void step(order, "issue-quote", { amount: Number(quotes[order.id]) })}>Send quote</button></>}
+            {order.stage === "ready-to-dispatch" && <button className="ct-button" type="button" disabled={busy} onClick={() => void step(order, "dispatch")}>Mark dispatched</button>}
+            {order.stage === "pickup" && <button className="ct-button" type="button" disabled={busy} onClick={() => void step(order, "collected")}>Mark collected</button>}
+            {order.stage === "refund-pending" && (order.simulated ? <button className="ct-button" type="button" disabled={busy} onClick={() => void step(order, "confirm-refund")}>Confirm refund</button> : <small>Refund the full amount in WooCommerce; this updates by itself.</small>)}
+          </div></td>
+        </tr>)}</tbody>
+      </table></div>}
+    </section>
+
+    <section className="ap-section"><h2>Where the shop sells</h2>
+      {toggle("officialEnabled", "Official shop open")}
+      <div className="ap-rules">
+        {field("officialCountries", "Shop countries", "Two-letter codes, for example GH")}
+        {field("deliveryCountries", "Delivery countries")}
+        {field("domains", "Domains", "Comma-separated, for example Hair")}
+      </div>
+      {toggle("pickupEnabled", "Offer pickup")}
+      <div className="ap-rules">{field("pickupDesk", "Pickup desk")}</div>
+      <label className="ct-field">Shopping countries (one per line, CODE=Name)<textarea rows={3} value={String(draft.countries)} onChange={event => setDraft({ ...draft, countries: event.target.value })} /></label>
+    </section>
+
+    <section className="ap-section"><h2>FLAIROC</h2>
+      {toggle("externalEnabled", "Show FLAIROC links")}
+      <div className="ap-rules">{field("externalCountries", "FLAIROC countries")}{field("externalCategories", "FLAIROC categories")}</div>
+      <label className="ct-field">Links (one per line: Category | Title | https://flairoc.com/…)<textarea rows={4} value={links} onChange={event => setLinks(event.target.value)} /></label>
+      <small className="ap-hint">FLAIROC cards never show prices; they open FLAIROC in a new tab.</small>
+      <div className="ap-save"><button className="ct-button" type="button" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save shop settings"}</button>
+        <small>{view.updated ? `Last changed ${new Date(view.updated.at).toLocaleDateString()}` : "Defaults from the v10 prototype"}</small></div>
+    </section>
+  </div>;
+}

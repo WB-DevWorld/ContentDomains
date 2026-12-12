@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { BillingService } from './billing/billing.service.js';
 import {NestFactory} from '@nestjs/core';
 import {Module} from '@nestjs/common';
 import {randomUUID} from 'node:crypto';
@@ -464,7 +465,8 @@ export async function resumeBlockedJobs(db:WorkerDatabase){
 async function runWorker() {
  const app=await NestFactory.createApplicationContext(WorkerModule,{logger:['error','warn']});
  const db=app.get(DatabaseService);
- let stopping=false,nextSweep=0;
+ let stopping=false,nextSweep=0,nextBilling=0;
+ const billing=new BillingService(db);
  await reportArticleServices(db).catch(()=>process.stderr.write('Article service status could not be recorded.\n'));
  const stop=()=>{stopping=true;};
  process.on('SIGTERM',stop);process.on('SIGINT',stop);
@@ -480,6 +482,8 @@ async function runWorker() {
   await queueWaveforms(db).catch(()=>process.stderr.write('Waveforms could not be queued.\n'));
   // Daily published-price check, only when an admin turned it on (M-032).
   await dailyPriceCheck(db).catch(()=>process.stderr.write('Daily price check failed.\n'));
+  // Renewal reminders, grace, move to Free and waiting WooCommerce orders (M-052).
+  if(Date.now()>=nextBilling){await billing.runCycle().catch(()=>process.stderr.write('Billing cycle failed.\n'));nextBilling=Date.now()+300000;}
   nextSweep=Date.now()+60000;
  }
  const lease=randomUUID();

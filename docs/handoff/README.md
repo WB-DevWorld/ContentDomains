@@ -36,6 +36,7 @@ These are supporting guides. Maintain one current status in [implementation stat
 ## Documentation index
 
 - [Workspace setup](../../README.md), [architecture](../ARCHITECTURE.md), [API contract](../API-CONTRACT.md), [web](../../apps/web/README.md) and the [v10 prototype](../PROTOTYPE-V10-INTEGRATION.md).
+- [Plans and billing through WooCommerce](../BILLING-WOOCOMMERCE.md) (M-052).
 - [Launch gates](../LAUNCH-STATUS.md), [validation history](../VALIDATION.md), [staging observations](../STAGING-SETUP-RECORD-2026-12-09.md), [staging checklist](../STAGING-NEXT-STEPS.md), [Cursor operational notes](../CURSOR-HANDOFF.md) and [Windows SSH guide](../WINDOWS-SSH.md). Use dated records for their specific environment and revision.
 - [AccessLobby email verification](../ACCESSLOBBY-EMAIL-VERIFICATION.md), [session and upload recovery](../SESSION-UPLOAD-RECOVERY.md), [publication and recovery checks](../POST-REPAIR-ACCEPTANCE-2026-12-10.md) and [social repair](../V10-SOCIAL-REPAIR-2026-12-10.md).
 - [Design documentation](../design/README.md): v10 prototype audit, staging parity, the Matlao design system and tokens, system architecture and the implementation log (M-054).

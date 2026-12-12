@@ -22,6 +22,7 @@ import "./v10-post-media.css";
 import "./v10-social.css";
 import { CuratedBadge } from "./Curated";
 import { FeaturedMembers } from "./Featured";
+import { FeedShopRail } from "./ShopRails";
 
 const allStyles = "All styles";
 
@@ -227,7 +228,7 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
   }
   return <>
     {loading && !page ? <Loading text="Opening the feed…" /> : error ? <Problem message={error} retry={reload} /> : <>
-      <div className="sf-posts" id="organic-cards">{posts.map((post, index) => <Fragment key={post.id}><ConnectedPostCard post={post} priority={index === 0} /></Fragment>)}</div>
+      <div className="sf-posts" id="organic-cards">{posts.map((post, index) => <Fragment key={post.id}><ConnectedPostCard post={post} priority={index === 0} />{(index + 1) % 12 === 0 && <FeedShopRail />}</Fragment>)}</div>
       {next && <button type="button" className="sf-more-posts" aria-controls="organic-cards" disabled={loadingMore} onClick={() => void more()}>{loadingMore ? "Opening more posts…" : "Show more posts"}</button>}
       {moreError && <Problem message={moreError} retry={() => void more()} />}
       {posts.length > (page?.items.length ?? 0) && <span className="sf-sr" role="status">Showing {posts.length} posts.</span>}
@@ -397,7 +398,7 @@ function FeedContent() {
         {style !== allStyles && <button type="button" onClick={() => { setStyle(allStyles); setTag(""); }}>{style} ×</button>}
         {tag && <button type="button" onClick={() => setTag("")}>#{tag} ×</button>}
       </div>}
-      {mode === "discover" && !selected && <FeaturedMembers />}
+      {mode === "discover" && !selected && <FeaturedMembers area={place?.name} />}
       <Results key={request} request={request} page={feed.data} loading={feed.loading || !ready} error={feed.error} reload={feed.reload} mode={mode} followingCount={feed.data?.followingCount ?? 0} style={style} reset={reset} />
     </section>
     <CommunityAside posts={feed.data?.items ?? []} />
