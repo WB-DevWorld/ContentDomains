@@ -81,8 +81,10 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   await s3.send(new PutObjectCommand({Bucket:process.env.B2_BUCKET,Key:key,Body:rendition,ContentType:contentType,CacheControl:'private, no-store'}),{abortSignal:AbortSignal.timeout(45000)});
   // Photos also get a small rendition for Data Saver and feed tiles.
   const small=asset.kind==='image'?await renderSmall(dir,output,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-sm.webp',s3):null;
+  // Voice notes get a measured waveform. A failure here never stops the file being ready.
+  const waveform=asset.kind==='audio'?await measureWaveform(dir,output).catch(()=>null):null;
   try {
-   await withJobLease(db,job,client=>client.query("UPDATE media_assets SET status='ready',derivative_key=$2,rendered_content_type=$3,duration_seconds=$4,width=$5,height=$6,small_key=$7,small_width=$8,small_height=$9,updated_at=now() WHERE id=$1 AND status IN('uploaded','processing')",[asset.id,key,contentType,info.durationSeconds,info.width,info.height,small?.key??null,small?.width??null,small?.height??null]));
+   await withJobLease(db,job,client=>client.query("UPDATE media_assets SET status='ready',derivative_key=$2,rendered_content_type=$3,duration_seconds=$4,width=$5,height=$6,small_key=$7,small_width=$8,small_height=$9,waveform=$10,updated_at=now() WHERE id=$1 AND status IN('uploaded','processing')",[asset.id,key,contentType,info.durationSeconds,info.width,info.height,small?.key??null,small?.width??null,small?.height??null,waveform]));
   }catch(error){
    // Only the definitely-uncommitted, lost-lease rendition can be removed here.
    // A database connection failure might follow a successful commit, so keep it.
@@ -120,6 +122,57 @@ export async function generateImage(db:WorkerDatabase,job:Job,options:{generator
   if(updated.rowCount)await client.query("INSERT INTO jobs(kind,payload) SELECT 'process-media',$1::jsonb WHERE NOT EXISTS(SELECT 1 FROM jobs WHERE kind='process-media' AND payload->>'assetId'=$2)",[JSON.stringify({assetId}),assetId]);
   await client.query("DELETE FROM platform_settings WHERE key='provider_limit'");
  });
+}
+
+/** Bars drawn for a voice note. */
+export const WAVEFORM_BARS=56;
+/**
+ * Bar heights 0 to 100 from mono 16-bit PCM: the loudness (RMS) of each equal slice,
+ * scaled to the loudest slice. Silence stays low; a few very quiet bars still show.
+ */
+export function waveformPeaks(pcm:Uint8Array,bars=WAVEFORM_BARS):number[]{
+ const samples=Math.floor(pcm.byteLength/2);
+ if(samples<bars)return [];
+ const view=new DataView(pcm.buffer,pcm.byteOffset,samples*2);
+ const levels:number[]=[];
+ for(let bar=0;bar<bars;bar++){
+  const start=Math.floor(bar*samples/bars),end=Math.floor((bar+1)*samples/bars);
+  let sum=0;for(let i=start;i<end;i++){const v=view.getInt16(i*2,true)/32768;sum+=v*v;}
+  levels.push(Math.sqrt(sum/Math.max(1,end-start)));
+ }
+ const loudest=Math.max(...levels);
+ if(!(loudest>0))return levels.map(()=>0);
+ return levels.map(level=>Math.max(4,Math.min(100,Math.round(level/loudest*100))));
+}
+/** ffmpeg arguments that decode audio to mono 16-bit PCM at 4 kHz, enough for drawing. */
+export function waveformArgs(input:string,output:string){
+ return ['-nostdin','-v','error','-protocol_whitelist','file,pipe','-i',input,'-vn','-ac','1','-ar','4000','-f','s16le','-y',output];
+}
+async function measureWaveform(dir:string,input:string){
+ const output=join(dir,'waveform.pcm');
+ await exec('ffmpeg',waveformArgs(input,output),{timeout:60000,maxBuffer:128*1024});
+ const peaks=waveformPeaks(await readFile(output));
+ return peaks.length?peaks:null;
+}
+/** Voice notes processed before waveforms existed get one from their rendition. */
+export async function makeWaveform(db:WorkerDatabase,job:Job){
+ const asset=(await db.query<Asset&{waveform:number[]|null}>('SELECT * FROM media_assets WHERE id=$1',[job.payload.assetId])).rows[0];
+ if(!asset||asset.kind!=='audio'||asset.status!=='ready'||asset.waveform||!asset.derivative_key)return;
+ if(!storageConfigured())throw new NeedsConfiguration('Media storage configuration is required.');
+ const dir=await mkdtemp(join(tmpdir(),'matlao-wave-'));
+ try{
+  const input=join(dir,'input.mp3');await writeFile(input,await readRendition(asset));
+  const waveform=await measureWaveform(dir,input);
+  if(waveform)await withJobLease(db,job,client=>client.query('UPDATE media_assets SET waveform=$2,updated_at=now() WHERE id=$1 AND waveform IS NULL',[asset.id,waveform]));
+ }finally{await rm(dir,{recursive:true,force:true});}
+}
+/** Queue waveforms for up to 50 older voice notes per sweep. */
+export async function queueWaveforms(db:WorkerDatabase){
+ const queued=await db.query(`INSERT INTO jobs(kind,payload) SELECT 'waveform',jsonb_build_object('assetId',m.id::text) FROM media_assets m
+  WHERE m.kind='audio' AND m.status='ready' AND m.waveform IS NULL AND m.derivative_key IS NOT NULL
+   AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.kind='waveform' AND j.payload->>'assetId'=m.id::text)
+  ORDER BY m.created_at LIMIT 50`);
+ return queued.rowCount??0;
 }
 
 /** Width of the Data Saver and feed-tile rendition. 720 pixels stays sharp on most phones at 2x density. */
@@ -424,6 +477,7 @@ async function runWorker() {
   await reportArticleServices(db).catch(()=>process.stderr.write('Article service status could not be recorded.\n'));
   await resumeBlockedJobs(db).catch(()=>process.stderr.write('Blocked jobs could not be resumed.\n'));
   await queueSmallRenditions(db).catch(()=>process.stderr.write('Small renditions could not be queued.\n'));
+  await queueWaveforms(db).catch(()=>process.stderr.write('Waveforms could not be queued.\n'));
   // Daily published-price check, only when an admin turned it on (M-032).
   await dailyPriceCheck(db).catch(()=>process.stderr.write('Daily price check failed.\n'));
   nextSweep=Date.now()+60000;
@@ -442,6 +496,7 @@ async function runWorker() {
   else if(job.kind==='regenerate-article')await regenerateArticle(db,job);
   else if(job.kind==='generate-image')await generateImage(db,job);
   else if(job.kind==='small-rendition')await makeSmallRendition(db,job);
+  else if(job.kind==='waveform')await makeWaveform(db,job);
   else throw new NeedsConfiguration('This job kind has no configured handler.');
   await withJobLease(db,job,client=>client.query("UPDATE jobs SET status='completed',locked_until=NULL,last_error=NULL,updated_at=now() WHERE id=$1",[job.id]));
  }catch(error){

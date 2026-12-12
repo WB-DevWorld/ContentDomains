@@ -313,6 +313,14 @@ test("a password check asks AccessLobby again and returns only to a safe Matlao 
   assert.equal(passwordCheckPath("https://evil.test/"), "/api/auth/login?reauth=1&returnTo=%2F");
 });
 
+test("the library filters on the server by type, use, name and order", () => {
+  const library = readFileSync(new URL("../src/features/connected/Library.tsx", import.meta.url), "utf8");
+  assert.match(library, /"\/api\/media" \+ \(query \? "\?" \+ query : ""\)/);
+  for (const key of ["kind", "use", "sort", "q"]) assert.match(library, new RegExp(`params\\.set\\("${key}"`));
+  assert.match(library, /Not used yet/);
+  assert.match(library, /No files match/);
+});
+
 test("privacy controls share with a list of people and ask before changing what is inside", () => {
   const privacy = readFileSync(new URL("../src/features/connected/CollectionPrivacy.tsx", import.meta.url), "utf8");
   assert.match(privacy, /\/api\/people\/share-search\?q=/);
