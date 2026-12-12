@@ -17,6 +17,7 @@ import { AUTO_APPLY_FACTOR, PRICE_SOURCES, refreshCheck } from '../enrichment/pr
 import { applyStoredPrices, runPriceCheck, storedPriceCheck } from '../enrichment/price-update.js';
 import { IMAGE_MODELS } from '../enrichment/images.js';
 import { ArticleSettingsError, PRICES_CHECKED_ON, TRANSCRIPTION, TYPICAL_ARTICLE, articleEstimates, parseArticleSettings, storedArticleSettings } from '../enrichment/settings.js';
+import { hiddenKinds, readPushSettings } from '../push/push-policy.js';
 
 const FINE_KINDS = new Set(['town', 'village', 'hamlet', 'suburb', 'neighbourhood', 'locality']);
 const REVIEWABLE = new Set(['processing', 'needs_review', 'failed']);
@@ -727,9 +728,16 @@ export class AdminService {
 
   async notifications(account: ActingAccount) {
     const result = await this.db.query<{ id: string; kind: string; title: string; body: string; post_id: string | null; created_at: Date; read_at: Date | null }>(
-      'SELECT id,kind,title,body,post_id,created_at,read_at FROM notifications WHERE account_id=$1 ORDER BY created_at DESC,id DESC LIMIT 100', [account.accountId],
+      'SELECT id,kind,title,body,post_id,created_at,read_at FROM notifications WHERE account_id=$1 AND NOT (kind = ANY($2::text[])) ORDER BY created_at DESC,id DESC LIMIT 100',
+      [account.accountId, await this.hiddenNotificationKinds(account.accountId)],
     );
     return { items: result.rows.map((notification) => ({ id: notification.id, kind: notification.kind, title: notification.title, body: notification.body, postId: notification.post_id, createdAt: new Date(notification.created_at).toISOString(), readAt: notification.read_at ? new Date(notification.read_at).toISOString() : null })) };
+  }
+
+  /** Kinds the member switched off in notification settings (M-062); safety, moderation and billing notices always show. */
+  private async hiddenNotificationKinds(accountId: string) {
+    const row = (await this.db.query<{ value: unknown }>('SELECT value FROM notification_settings WHERE account_id=$1', [accountId])).rows[0];
+    return hiddenKinds(readPushSettings(row?.value));
   }
 
   async markNotificationRead(account: ActingAccount, idValue: unknown) {

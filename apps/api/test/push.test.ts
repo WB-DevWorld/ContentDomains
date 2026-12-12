@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { createDecipheriv, createECDH, createHmac, createPublicKey, randomBytes, randomUUID, verify } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { allowedEndpoint, encryptPayload, newIdentityKeys, identityFrom, vapidHeader } from '../dist/push/web-push.js';
-import { plan, messageFor, digestFor, readPushSettings, parsePushSettings, DEFAULT_PUSH_SETTINGS } from '../dist/push/push-policy.js';
+import { plan, messageFor, digestFor, readPushSettings, parsePushSettings, hiddenKinds, groupOf, DEFAULT_PUSH_SETTINGS } from '../dist/push/push-policy.js';
 import { deliverPushes, pushIdentity } from '../dist/push/push-delivery.js';
 import { PushService } from '../dist/push/push.service.js';
 
@@ -104,11 +104,27 @@ test('quiet hours, the daily limit, follower summaries and switched-off groups',
   assert.deepEqual([capped.send.length, capped.skip.length], [0, 1]);
   // Older than a day, or a group the member switched off: dropped.
   assert.equal(plan([item('comment', new Date(at(12).getTime() - 25 * 3600e3))], settings, at(12), 0).skip.length, 1);
-  assert.equal(plan([item('post_published', at(12))], { ...settings, posts: false }, at(12, 1), 0).skip.length, 1);
+  assert.equal(plan([item('post_published', at(12))], { ...settings, updates: false }, at(12, 1), 0).skip.length, 1);
   assert.equal(messageFor([item('comment', at(12)), item('reply', at(12, 1))]).title, '2 new updates on Matlao');
   assert.equal(digestFor([item('follow', at(9)), item('follow', at(10))]).title, '2 new followers');
-  assert.deepEqual(readPushSettings({ replies: false, nonsense: 1 }), { ...DEFAULT_PUSH_SETTINGS, replies: false });
-  assert.throws(() => parsePushSettings({ likes: true }), /Unknown notification group/);
+  assert.equal(digestFor([item('follow', at(9)), item('like', at(10)), item('like', at(11))]).title, 'A new follower and 2 likes');
+  // Likes wait for the 7 PM summary too.
+  assert.equal(plan([item('like', at(9))], settings, at(12), 0).digest.length, 0);
+  assert.equal(plan([item('like', at(9))], settings, at(19, 1), 0).digest.length, 1);
+  // Earlier stored names carry over; unknown names are ignored when read and refused when saved.
+  assert.deepEqual(readPushSettings({ replies: false, followers: false, nonsense: 1 }), { ...DEFAULT_PUSH_SETTINGS, comments: false, follows: false });
+  assert.throws(() => parsePushSettings({ replies: true }), /Unknown notification group/);
+});
+
+test('safety, moderation, billing and shop notices cannot be switched off', () => {
+  const allOff = { comments: false, likes: false, follows: false, enquiries: false, updates: false };
+  for (const kind of ['moderation', 'report_outcome', 'offering_review', 'billing', 'shop', 'anything_new']) {
+    assert.equal(groupOf(kind), 'always');
+    assert.ok(!hiddenKinds(allOff).includes(kind));
+    assert.equal(plan([item(kind, at(12))], allOff, at(12, 1), 0).send.length, 1);
+  }
+  assert.deepEqual(hiddenKinds({ ...DEFAULT_PUSH_SETTINGS, enquiries: false, likes: false }).sort(), ['enquiry', 'enquiry_reply', 'like']);
+  for (const kind of ['comment', 'reply', 'like', 'follow', 'enquiry', 'enquiry_reply']) assert.equal(plan([item(kind, at(12))], allOff, at(19, 1), 0).skip.length, 1);
 });
 
 test('the worker sends one message per batch, drops dead devices and never pushes a backlog', async () => {

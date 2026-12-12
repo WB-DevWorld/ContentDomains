@@ -6,12 +6,15 @@ import { useSession } from "./session";
 
 // Notifications on this device (M-061). Permission is asked only when the member presses
 // the button, never on arrival. The server keeps quiet hours and a daily limit.
-type Groups = { replies: boolean; posts: boolean; featured: boolean; followers: boolean };
+// The owner's rule (M-062): members choose follows, likes, comments and enquiries; safety,
+// moderation and billing notices always show. Choices apply to this list and to every device.
+type Groups = { comments: boolean; likes: boolean; follows: boolean; enquiries: boolean; updates: boolean };
 const GROUPS: [keyof Groups, string][] = [
-  ["replies", "Comments on your posts and replies to you"],
-  ["posts", "Your posts: published, article ready, review results"],
-  ["featured", "When Matlao features you"],
-  ["followers", "New followers, as one summary at 7 PM"],
+  ["comments", "Comments on your posts and replies to you"],
+  ["likes", "Likes on your posts"],
+  ["follows", "New followers"],
+  ["enquiries", "Enquiries about your products and services, and replies"],
+  ["updates", "Your posts going live, articles ready and being featured"],
 ];
 
 type State = "checking" | "unsupported" | "install-first" | "blocked" | "off" | "on" | "busy";
@@ -27,7 +30,7 @@ function keyBytes(value: string) {
   return Uint8Array.from(atob(padded), char => char.charCodeAt(0));
 }
 
-export default function PushSettings() {
+export default function PushSettings({ onChange }: { onChange?: () => void }) {
   const { session } = useSession();
   const [state, setState] = useState<State>("checking");
   const [groups, setGroups] = useState<Groups | null>(null);
@@ -45,6 +48,10 @@ export default function PushSettings() {
     if (!session) return;
     void api<{ settings: Groups }>("/api/notification-settings").then(result => setGroups(result.settings)).catch(() => {});
   }, [session]);
+  useEffect(() => {
+    // Account > Settings links here as /activity/#notification-settings.
+    if (state !== "checking" && window.location.hash === "#notification-settings") document.getElementById("notification-settings")?.scrollIntoView({ block: "start" });
+  }, [state]);
   if (!session || state === "checking") return null;
 
   async function turnOn() {
@@ -79,21 +86,21 @@ export default function PushSettings() {
     if (!session || !groups) return;
     const next = { ...groups, [key]: value };
     setGroups(next); setIssue("");
-    try { setGroups((await api<{ settings: Groups }>("/api/notification-settings", { method: "PUT", csrfToken: session.csrfToken, body: next })).settings); }
+    try { setGroups((await api<{ settings: Groups }>("/api/notification-settings", { method: "PUT", csrfToken: session.csrfToken, body: next })).settings); onChange?.(); }
     catch (error) { setGroups(groups); setIssue(errorText(error)); }
   }
 
-  return <section className="ct-push" aria-labelledby="ct-push-title">
-    <h3 id="ct-push-title">Notifications on this device</h3>
+  return <section className="ct-push" id="notification-settings" aria-labelledby="ct-push-title">
+    <h3 id="ct-push-title">Notifications</h3>
     {state === "unsupported" && <p>This browser can’t show Matlao notifications. Your updates still appear here.</p>}
     {state === "install-first" && <><p>On iPhone and iPad, notifications work once Matlao is on your Home Screen.</p><button type="button" className="ct-button ct-button-soft" onClick={() => openInstallGuide()}>Show me how</button></>}
     {state === "blocked" && <p>Notifications are blocked for Matlao in this browser’s settings. Allow them there, then come back.</p>}
     {(state === "off" || state === "busy") && <><p>Get replies, comments and news about your posts, even when Matlao is closed.</p><button type="button" className="ct-button" disabled={state === "busy"} onClick={() => void turnOn()}>{state === "busy" ? "Turning on…" : "Turn on notifications"}</button></>}
     {state === "on" && <><p>On for this device. <button type="button" className="ct-text-button" onClick={() => void turnOff()}>Turn off on this device</button></p></>}
-    {groups && <fieldset className="ct-push-groups"><legend>What to send</legend>
+    {groups && <fieldset className="ct-push-groups"><legend>Tell me about</legend>
       {GROUPS.map(([key, label]) => <label key={key}><input type="checkbox" checked={groups[key]} onChange={event => void setGroup(key, event.target.checked)} /> {label}</label>)}
     </fieldset>}
-    <p className="ct-field-note">Quiet from 10 PM to 7 AM. At most 5 a day; several updates at once arrive as one. These choices apply to all your devices.</p>
+    <p className="ct-field-note">Safety, moderation and billing notices always show. These choices apply to this list and all your devices. On devices: quiet from 10 PM to 7 AM, at most 5 a day, and followers and likes arrive as one summary at 7 PM.</p>
     {issue && <p role="alert">{issue}</p>}
   </section>;
 }

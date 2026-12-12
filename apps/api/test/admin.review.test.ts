@@ -9,6 +9,7 @@ import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
 import { ContentReviewService } from '../dist/content/content.reviews.js';
 import { SeedService } from '../dist/admin/seed.service.js';
+import { PushService } from '../dist/push/push.service.js';
 
 const pg = new PGlite();
 function client(connection: any) {
@@ -38,7 +39,7 @@ const reviewBody = (extra: Record<string, unknown> = {}) => ({
 });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0038_member_reports.sql', '0040_member_safety.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0038_member_reports.sql', '0040_member_safety.sql', '0041_push_notifications.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const account of [author, reader, moderator, administrator]) {
@@ -202,6 +203,26 @@ test('reviewed fine-place requests become searchable; a known broad city cannot 
   assert.equal(merged.place.id, approved.place.id);
   const broad = await content.requestPlace(reader, { name: 'Review test city', parentName: 'Test region', countryCode: 'GH' });
   await assert.rejects(admin.approvePlace(moderator, broad.request.id, body), /existing broad place/);
+});
+
+test('likes notify once, and switched-off kinds leave Activity while moderation notices stay (M-062)', async () => {
+  const { post } = await submittedPost();
+  await admin.publishReviewedPost(moderator, post.id, reviewBody());
+  await engagement.setLike(reader, post.id, true);
+  await engagement.setLike(reader, post.id, false);
+  await engagement.setLike(reader, post.id, true);
+  await engagement.setLike(author, post.id, true);
+  const likes = (await admin.notifications(author)).items.filter((item: any) => item.kind === 'like' && item.postId === post.id);
+  assert.equal(likes.length, 1);
+  const push = new PushService(database as any);
+  await push.updateSettings(author, { likes: false, updates: false });
+  const after = (await admin.notifications(author)).items.filter((item: any) => item.postId === post.id).map((item: any) => item.kind);
+  assert.ok(!after.includes('like'));
+  assert.ok(!after.includes('post_published'));
+  await admin.removePost(moderator, post.id, { version: 2, reason: 'Switch test removal.' });
+  assert.ok((await admin.notifications(author)).items.some((item: any) => item.kind === 'post_removed' && item.postId === post.id));
+  await push.updateSettings(author, { likes: true, updates: true });
+  assert.ok((await admin.notifications(author)).items.some((item: any) => item.kind === 'like' && item.postId === post.id));
 });
 
 test('moderation removes public access and resolves reports without exposing private sources', async () => {

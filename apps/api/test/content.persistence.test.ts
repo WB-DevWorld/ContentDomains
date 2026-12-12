@@ -291,7 +291,10 @@ test('an enquiry crosses accounts, preserves offering terms and rejects unrelate
   assert.equal(answered.enquiry.messages.length, 2);
   assert.equal((await content.replyToEnquiry(provider, enquiry.id, reply)).enquiry.messages.length, 2);
   await assert.rejects(content.getEnquiry(outsider, enquiry.id), /not found/);
-  await assert.rejects(content.replyToEnquiry(outsider, enquiry.id, { clientRequestId: randomUUID(), message: 'Not a participant' }), /not found/);
+  await assert.rejects(content.replyToEnquiry(outsider, enquiry.id, { clientRequestId: randomUUID(), message: 'Not a participant' }), /not found/);  // Each side is told once per message (M-062); a repeated request does not repeat it.
+  const notices = (await sql.query("SELECT account_id,kind FROM notifications WHERE event_key=$1 OR event_key LIKE 'enquiry-message:%' AND kind='enquiry_reply' AND account_id=$2", [`enquiry:${enquiry.id}`, viewer.accountId])).rows;
+  assert.deepEqual(notices.map((row: any) => row.kind).sort(), ['enquiry', 'enquiry_reply']);
+  assert.equal(notices.find((row: any) => row.kind === 'enquiry').account_id, provider.accountId);
 });
 
 test('three-level comments flatten deeper replies while retaining the actual addressee', async () => {

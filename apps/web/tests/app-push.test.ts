@@ -58,3 +58,10 @@ test("permission is asked only from a button, and iPhones are told to install fi
   assert.match(settings, /requestPermission/);
   assert.match(settings, /install-first/);
 });
+
+test("members choose follows, likes, comments and enquiries, and safety notices always show (M-062)", () => {
+  const settings = read("src/features/connected/PushSettings.tsx");
+  for (const group of ["comments", "likes", "follows", "enquiries", "updates"]) assert.match(settings, new RegExp(`\\["${group}", "`));
+  assert.match(settings, /Safety, moderation and billing notices always show/);
+  assert.match(settings, /id="notification-settings"/);
+});
