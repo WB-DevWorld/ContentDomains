@@ -139,17 +139,18 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         {session ? null : status !== "loading" && <Suspense fallback={<GuestLinks here={pathname} />}><GuestRouteLinks pathname={pathname} /></Suspense>}
         <Link href="/me/"><Icon name="user" size={19} />Profile</Link>
         <Link href="/library/"><Icon name="collection" size={19} />Media library</Link>
-        <Link href="/shop/"><Icon name="bag" size={19} />Shop</Link>
         <Link href="/community/"><Icon name="makers" size={19} />Community</Link>
         <Link href="/domains/"><Icon name="grid" size={19} />Fields of inspiration</Link>
         {session && (session.capabilities.editorialReview || session.capabilities.platformSettings || session.capabilities.accountManagement) && <Link href="/admin/"><Icon name="info" size={19} />Admin</Link>}
-        <button type="button" role="switch" aria-checked={dataSaver} onClick={() => setDataSaver(!dataSaver)}>
-          <Icon name="leaf" size={20} />Data saver {dataSaver ? "on" : "off"}
+        <button type="button" role="switch" aria-checked={dataSaver} aria-describedby="mn-data-saver-hint" onClick={() => setDataSaver(!dataSaver)}>
+          <Icon name="leaf" size={20} />Data saver<i aria-hidden="true" />
         </button>
-        {session && <button type="button" onClick={() => void leave("this_app")} disabled={signingOut}>{signingOut ? "Signing out…" : "Sign out of Matlao"}</button>}
-        {session && <button type="button" onClick={() => void leave("all_connected_apps")} disabled={signingOut}>Sign out of all apps</button>}
-        {signOutIssue && <small role="alert">{signOutIssue}</small>}
-        <small>{dataSaver ? "Photos load in a smaller size where one is ready, and videos wait until you press play." : "Turn on to load smaller photos and save mobile data."}</small>
+        <small id="mn-data-saver-hint" className="mn-switch-hint">{dataSaver ? "On: photos load in a smaller size where one is ready, and videos wait until you press play." : "Off: turn on to load smaller photos and save mobile data."}</small>
+        {session && <div className="mn-sign-out" role="group" aria-label="Sign out">
+          <button type="button" onClick={() => void leave("this_app")} disabled={signingOut}><Icon name="signout" size={19} />{signingOut ? "Signing out…" : "Sign out of Matlao"}</button>
+          <button type="button" onClick={() => void leave("all_connected_apps")} disabled={signingOut}><Icon name="signout" size={19} />Sign out of all apps</button>
+          {signOutIssue && <small role="alert">{signOutIssue}</small>}
+        </div>}
       </div>
     </details>;
   return <div className="mn-social-shell ct-shell" data-feed={pathname === "/"} data-admin={isAdminPath(pathname)}>
