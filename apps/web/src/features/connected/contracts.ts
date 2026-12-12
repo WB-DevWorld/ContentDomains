@@ -1,7 +1,7 @@
 export type Plan = "Free" | "Basic" | "Plus" | "Pro" | "Max" | "Ultra";
 export type Account = { id: string; displayName: string; kind: string; plan: Plan; /** A Matlao-curated account a staff member has switched into (M-020). */ managed?: boolean;
   /** Organisation context only (M-027): local role mapped from AccessLobby, and the owner's stated type. */
-  role?: "owner" | "editor" | "viewer"; organizationType?: { type: string; label: string; selfDescribed: true } | null };
+  role?: "owner" | "editor" | "viewer"; organizationType?: { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string } | null };
 export type Session = {
   account: Account;
   user: { id: string; displayName: string };
@@ -99,7 +99,7 @@ export type FeedPage = Page<Post> & {
 export type ProfileBioPart = { text: string; href?: string };
 export type ProfileCover = { url: string; width?: number; height?: number };
 export type PublicProfile = {
-  account: { id: string; displayName: string; kind: string; handle: string | null; location: string; portraitUrl?: string; curated?: boolean; organizationType?: { type: string; label: string; selfDescribed: true } };
+  account: { id: string; displayName: string; kind: string; handle: string | null; location: string; portraitUrl?: string; curated?: boolean; organizationType?: { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string } };
   bio: ProfileBioPart[];
   followerCount: number;
   followingCount: number;

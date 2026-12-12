@@ -276,12 +276,16 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       assert.equal(inside.capabilities.organizationManagement, true);
       const csrf = { ...mutation, headers: { ...mutation.headers, 'x-csrf-token': inside.csrfToken } };
       await assert.rejects(() => service.setOrganizationType(csrf, { type: 'castle' }), status(400));
-      await assert.rejects(() => service.setOrganizationType(csrf, { type: 'other', label: 'x' }), status(400));
-      assert.deepEqual(await service.setOrganizationType(csrf, { type: 'farm' }), { type: { type: 'farm', label: 'Farm', selfDescribed: true } });
-      assert.deepEqual((await service.me(first.req)).account.organizationType, { type: 'farm', label: 'Farm', selfDescribed: true });
+      // Only AccessLobby's ten shared kinds (ADR 023); supplier and farm are not kinds.
+      await assert.rejects(() => service.setOrganizationType(csrf, { type: 'supplier' }), status(400));
+      await assert.rejects(() => service.setOrganizationType(csrf, { type: 'business', businessCategory: 'x' }), status(400));
+      await assert.rejects(() => service.setOrganizationType(csrf, { type: null, businessCategory: null }), status(400));
+      const described = { type: 'cooperative', label: 'Cooperative', businessCategory: 'Vegetable farming', verification: 'self_described', source: 'self_described_in_matlao' };
+      assert.deepEqual(await service.setOrganizationType(csrf, { type: 'cooperative', businessCategory: '  Vegetable   farming ' }), { type: described });
+      assert.deepEqual((await service.me(first.req)).account.organizationType, described);
       // A role change in AccessLobby applies at the next live check: an administrator cannot set the type.
       organizations = [{ id: farm, name: 'Green Valley Farm', role: 'administrator' }];
-      await assert.rejects(() => service.setOrganizationType(csrf, { type: 'retailer' }), status(403));
+      await assert.rejects(() => service.setOrganizationType(csrf, { type: 'business' }), status(403));
       // AccessLobby unavailable: writes fail closed.
       mode = 'orgOutage';
       await assert.rejects(() => service.assertMutation(csrf), status(503));
