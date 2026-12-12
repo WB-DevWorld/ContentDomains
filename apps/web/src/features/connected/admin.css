@@ -6,13 +6,13 @@
 .ct-shell[data-admin="true"] .ct-heading { margin-bottom: 14px; gap: 16px; }
 .ct-shell[data-admin="true"] .ct-heading h1 { font-size: 1.65rem; line-height: 1.15; margin: 4px 0; letter-spacing: -.02em; }
 .ct-shell[data-admin="true"] .ct-heading p { font-size: .8rem; line-height: 1.5; max-width: 760px; }
-.ct-shell[data-admin="true"] .ct-eyebrow { font-size: .62rem; }
+.ct-shell[data-admin="true"] .ct-eyebrow { font-size: .75rem; }
 .ct-shell[data-admin="true"] .ct-section-heading { margin: 18px 0 10px; }
 .ct-shell[data-admin="true"] .ct-section-heading h2 { font-size: 1rem; }
 .ct-shell[data-admin="true"] .ct-form-section { padding: 14px 16px; margin-bottom: 10px; border-radius: 9px; }
 .ct-shell[data-admin="true"] .ct-field { gap: 5px; margin: 8px 0; font-size: .78rem; }
 .ct-shell[data-admin="true"] .ct-field input, .ct-shell[data-admin="true"] .ct-field select, .ct-shell[data-admin="true"] .ct-field textarea { padding: 7px 9px; font-size: .82rem; border-radius: 6px; }
-.ct-shell[data-admin="true"] .ct-field-note { font-size: .72rem; line-height: 1.5; margin: 4px 0; }
+.ct-shell[data-admin="true"] .ct-field-note { font-size: .75rem; line-height: 1.5; margin: 4px 0; }
 .ct-shell[data-admin="true"] .ct-button { padding: 7px 12px; font-size: .8rem; border-radius: 6px; gap: 6px; }
 .ct-shell[data-admin="true"] .ct-profile-links { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .ct-shell[data-admin="true"] .ct-profile-links > a { padding: 12px 14px; gap: 4px; border-radius: 8px; }
@@ -24,21 +24,21 @@
 .ct-admin-nav a { flex: none; padding: 9px 11px; font-size: .78rem; font-weight: 620; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
 .ct-admin-nav a:hover { color: var(--plum); }
 .ct-admin-nav a[aria-current="page"] { color: var(--plum); border-bottom-color: var(--plum); }
-.ct-admin-nav .ct-admin-label { flex: none; padding: 9px 10px 9px 0; font-size: .62rem; font-weight: 740; letter-spacing: .13em; text-transform: uppercase; color: var(--plum); align-self: center; }
+.ct-admin-nav .ct-admin-label { flex: none; padding: 9px 10px 9px 0; font-size: .75rem; font-weight: 740; letter-spacing: .13em; text-transform: uppercase; color: var(--plum); align-self: center; }
 
 .ct-admin-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 10px; }
 .ct-admin-toolbar .ct-field, .ct-shell[data-admin="true"] .ct-admin-toolbar .ct-field { margin: 0; min-width: 260px; }
 .ct-admin-table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 9px; }
 .ct-admin-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
-.ct-admin-table th { text-align: left; font-size: .66rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--panel, #F6F4EF); padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ct-admin-table th { text-align: left; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--panel, #F6F4EF); padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .ct-admin-table td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .ct-admin-table tr:last-child td { border-bottom: 0; }
-.ct-admin-table small { display: block; color: var(--muted); font-size: .7rem; }
-.ct-admin-table select, .ct-admin-table input { padding: 5px 7px; font-size: .78rem; border: 1px solid #d9ced5; border-radius: 6px; background: #fff; color: var(--ink); }
+.ct-admin-table small { display: block; color: var(--muted); font-size: .75rem; }
+.ct-admin-table select, .ct-admin-table input { padding: 5px 7px; font-size: .78rem; border: 1px solid #958490; border-radius: 6px; background: #fff; color: var(--ink); }
 .ct-admin-table input { width: 160px; }
-.ct-admin-badge { display: inline-block; padding: 1px 7px; margin: 1px 3px 1px 0; border-radius: 99px; background: var(--soft-plum); color: var(--plum); font-size: .66rem; font-weight: 680; }
+.ct-admin-badge { display: inline-block; padding: 1px 7px; margin: 1px 3px 1px 0; border-radius: 99px; background: var(--soft-plum); color: var(--plum); font-size: .75rem; font-weight: 680; }
 .ct-admin-plan-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.ct-admin-meta { color: var(--muted); font-size: .74rem; margin: 6px 2px; }
+.ct-admin-meta { color: var(--muted); font-size: .75rem; margin: 6px 2px; }
 @media (max-width: 600px) { .ct-admin-toolbar .ct-field { min-width: 0; flex: 1; } }
 .ct-shell[data-admin="true"] fieldset.ct-form-section > legend h2 { font-size: .95rem; }
 
@@ -46,5 +46,5 @@
 .ct-shell[data-admin="true"] fieldset.ct-form-section label:has(> input:not([type="checkbox"]):not([type="radio"])),
 .ct-shell[data-admin="true"] fieldset.ct-form-section label:has(> select) { display: grid; gap: 5px; margin: 8px 0; font-size: .78rem; font-weight: 600; }
 .ct-shell[data-admin="true"] fieldset.ct-form-section label > input:not([type="checkbox"]):not([type="radio"]),
-.ct-shell[data-admin="true"] fieldset.ct-form-section label > select { width: 100%; max-width: 360px; min-width: 0; background: #fff; color: var(--ink); padding: 7px 9px; border: 1px solid #d9ced5; border-radius: 6px; font-size: .82rem; font-weight: 400; }
+.ct-shell[data-admin="true"] fieldset.ct-form-section label > select { width: 100%; max-width: 360px; min-width: 0; background: #fff; color: var(--ink); padding: 7px 9px; border: 1px solid #958490; border-radius: 6px; font-size: .82rem; font-weight: 400; }
 .ct-shell[data-admin="true"] .ct-inline-fields { display: flex; flex-wrap: wrap; gap: 12px; }
