@@ -747,7 +747,9 @@ Migration 0034. A Max and Ultra benefit, plus staff picks. Numbers come from
   counts open features other than the viewer's own, at most
   `appearancesPerViewerPerDay` seen (20 opens) per viewer and member in 24 h.
 - GET /featured/me: plan, monthly and daily allowance, used and remaining
-  (UTC month and day), the current feature with counted appearances, distinct
+  (the month runs from the member's monthly billing anniversary while a paid
+  term is active or in grace, otherwise the UTC calendar month; days are UTC),
+  monthStartedAt, the current feature with counted appearances, distinct
   viewers and opens, and the member's posts that can still be featured.
 - POST /featured/activate `{ postId }` (CSRF): the member's own published
   public post, within `claimHours` of publishing, never used before. Starts a

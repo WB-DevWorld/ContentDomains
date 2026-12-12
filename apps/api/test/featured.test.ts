@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { FeaturedService } from '../dist/content/featured.service.js';
+import { featuredMonthStart } from '../dist/content/featured.policy.js';
 import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
 
@@ -31,7 +32,7 @@ const placeId = randomUUID();
 const broadPlaceId = randomUUID();
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0034_featured_members.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0034_featured_members.sql', '0035_plans_billing.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const account of [author, second, reader, moderator, administrator]) {
@@ -255,4 +256,31 @@ test("the viewer's selected area comes first, then the fair rotation", async () 
   assert.equal((await featured.list({ placeId: otherPlace })).items[0].member.id, near.accountId);
   // Preference, not a filter: the other member still shows.
   assert.equal((await featured.list({ area: 'Featured other area' })).items.length, 2);
+});
+
+test('Featured months follow the billing anniversary, and UTC months without a paid term', async () => {
+  const at = (value: string) => Date.parse(value);
+  // No paid term: the UTC calendar month.
+  assert.equal(featuredMonthStart(at('2027-03-15T10:00:00Z'), null, null), at('2027-03-01T00:00:00Z'));
+  // Anchored on the 20th at 09:30: before this month's anniversary, the month began last month.
+  assert.equal(featuredMonthStart(at('2027-03-15T10:00:00Z'), at('2027-01-20T09:30:00Z'), 20), at('2027-02-20T09:30:00Z'));
+  assert.equal(featuredMonthStart(at('2027-03-20T09:30:00Z'), at('2027-01-20T09:30:00Z'), 20), at('2027-03-20T09:30:00Z'));
+  // A 31st anniversary uses the last day of a shorter month, as billing does.
+  assert.equal(featuredMonthStart(at('2027-03-01T00:00:00Z'), at('2027-01-31T08:00:00Z'), 31), at('2027-02-28T08:00:00Z'));
+
+  await sql.query("UPDATE featured_members SET ended_at=now() WHERE ended_at IS NULL");
+  const member = actor('Max', 'Featured anniversary member');
+  await addAccount(member);
+  const day = 86_400_000;
+  const start = new Date(Date.now() - 2 * day);
+  await sql.query(`INSERT INTO account_subscriptions(account_id,plan,billing_interval,anchor_at,anniversary_day,paid_periods,paid_through,status)
+    VALUES($1,'Max','monthly',$2,$3,4,now()+interval '20 days','active')`, [member.accountId, new Date(start.getTime() - 91 * day).toISOString(), start.getUTCDate()]);
+  const earlier = await publishedPost(member, 'public');
+  await featured.activate(member, { postId: earlier });
+  // That activation falls in the previous billing month once it is three days old.
+  await sql.query("UPDATE featured_activations SET activated_at=now()-interval '3 days' WHERE post_id=$1", [earlier]);
+  await sql.query("UPDATE featured_members SET ended_at=now() WHERE account_id=$1", [member.accountId]);
+  const status: any = await featured.status(member);
+  assert.equal(status.usedMonth, 0);
+  assert.equal(Date.parse(status.monthStartedAt), start.getTime());
 });

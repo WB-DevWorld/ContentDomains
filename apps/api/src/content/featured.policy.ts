@@ -67,3 +67,20 @@ export function storedFeaturedSettings(value: unknown): FeaturedSettings {
 export function planName(value: string): PlanName {
   return (PLANS as readonly string[]).includes(value) ? value as PlanName : 'Free';
 }
+
+/**
+ * Start of the member's current Featured month. With a paid subscription it is the
+ * latest monthly anniversary of its anchor (the same day rule as billing, M-052);
+ * without one it is the start of the UTC calendar month.
+ */
+export function featuredMonthStart(now: number, anchor: number | null, anniversaryDay: number | null): number {
+  const today = new Date(now);
+  if (anchor === null || anniversaryDay === null || anchor > now) return Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1);
+  const on = (year: number, month: number) => {
+    const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    const time = new Date(anchor);
+    return Date.UTC(year, month, Math.min(anniversaryDay, lastDay), time.getUTCHours(), time.getUTCMinutes(), time.getUTCSeconds(), time.getUTCMilliseconds());
+  };
+  const thisMonth = on(today.getUTCFullYear(), today.getUTCMonth());
+  return thisMonth <= now ? thisMonth : on(today.getUTCFullYear(), today.getUTCMonth() - 1);
+}

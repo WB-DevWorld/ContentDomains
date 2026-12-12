@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import { ContentService, POST_SELECT, type ActingAccount, type PostRow } from './content.service.js';
-import { FeaturedSettingsError, parseFeaturedSettings, planName, STAFF_FEATURE_LIMIT, storedFeaturedSettings, type FeaturedSettings } from './featured.policy.js';
+import { FeaturedSettingsError, featuredMonthStart, parseFeaturedSettings, planName, STAFF_FEATURE_LIMIT, storedFeaturedSettings, type FeaturedSettings } from './featured.policy.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function uuid(value: unknown, label: string) {
@@ -106,12 +106,18 @@ export class FeaturedService {
     const settings = await this.settings(client);
     const account = (await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1', [accountId])).rows[0];
     const plan = planName(account?.plan ?? 'Free');
+    // Months follow the billing anniversary once the member has a paid term (M-052);
+    // otherwise they are UTC calendar months. Days are UTC days.
+    const term = (await client.query<{ anchor_at: Date | string; anniversary_day: number; now: Date | string }>(
+      "SELECT anchor_at,anniversary_day,now() AS now FROM account_subscriptions WHERE account_id=$1 AND status IN ('active','grace')", [accountId])).rows[0];
+    const now = term ? new Date(term.now).getTime() : new Date((await client.query<{ now: Date | string }>('SELECT now() AS now')).rows[0]!.now).getTime();
+    const monthStart = featuredMonthStart(now, term ? new Date(term.anchor_at).getTime() : null, term ? Number(term.anniversary_day) : null);
     const used = (await client.query<{ month: string; day: string }>(
-      `SELECT count(*) FILTER (WHERE activated_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::text AS month,
+      `SELECT count(*) FILTER (WHERE activated_at >= $2::timestamptz)::text AS month,
               count(*) FILTER (WHERE activated_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::text AS day
-       FROM featured_activations WHERE account_id=$1`, [accountId])).rows[0];
+       FROM featured_activations WHERE account_id=$1`, [accountId, new Date(monthStart).toISOString()])).rows[0];
     return { settings, plan, monthly: settings.monthly[plan], daily: settings.daily[plan], postsBehind: settings.postsBehind[plan],
-      usedMonth: Number(used?.month ?? 0), usedToday: Number(used?.day ?? 0) };
+      usedMonth: Number(used?.month ?? 0), usedToday: Number(used?.day ?? 0), monthStart };
   }
 
   async status(account: ActingAccount) {
@@ -131,7 +137,7 @@ export class FeaturedService {
       stats = { appearances: Number(r?.seen ?? 0), viewers: Number(r?.viewers ?? 0), opens: Number(r?.opens ?? 0) };
     }
     return {
-      plan: a.plan, monthly: a.monthly, daily: a.daily, usedMonth: a.usedMonth, usedToday: a.usedToday,
+      plan: a.plan, monthly: a.monthly, daily: a.daily, usedMonth: a.usedMonth, usedToday: a.usedToday, monthStartedAt: new Date(a.monthStart).toISOString(),
       remainingMonth: Math.max(0, a.monthly - a.usedMonth), remainingToday: Math.max(0, Math.min(a.daily - a.usedToday, a.monthly - a.usedMonth)),
       windowHours: a.settings.windowHours, claimHours: a.settings.claimHours, postsBehind: a.postsBehind,
       current: feature ? { id: feature.id, source: feature.source, endsAt: iso(feature.ends_at), postIds: [feature.post_id, ...(feature.extra_post_id ? [feature.extra_post_id] : [])], ...stats } : null,
