@@ -322,3 +322,11 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Migration numbering:** this takes 0028 on main; `feat/share-lists-cascade` renumbers its migration to 0029 before merging.
 - **Agent choices, open to change:** a file on an unfinished post is taken out of the draft when deleted; the old staging Docker volumes stay untouched as the owner decided.
 
+## M-043 · 12 December 2026 · Chameleon governs behaviour; v10 governs appearance
+
+**Owner instruction, 12 December 2026 (15:52 Accra):** read every file in the owner's "Chameleon UI-UX Files" folder and "for all your UI work, also remember to apply the information in this folder".
+
+- The folder (kept on the owner's PC, not in git, because it also holds private business records) contains the Chameleon Constitution v1.0, the Execution Playbook (2 December version), the adoption record and the v1.0 adoption pack. Chameleon is an experience and engineering standard with no palette, type scale, components or mockups, and it requires each product to keep its own identity. So the v10 look stays, and Chameleon governs states, wording, confirmation, settings transparency, tables, accessibility (WCAG 2.2 AA across journeys) and performance.
+- Applied first: field borders raised from 1.5:1 to at least 3:1 contrast (`#958490`), and staff-page labels, badges and table headings raised from about 10 px to a 0.75rem floor (an agent-chosen floor; Chameleon sets no number). Next: show the value in effect, its source and how to undo it on admin settings; review pending and published wording in Studio, Library and posts.
+- **Missing source:** the 3 December playbook addition on menus, settings and operational work, and its archive "Menu Frappe PIM UI UX Admin and Users Principles (2).zip", are not in the folder; the owner was asked for them. Until then only the summary in the adoption record is applied.
+
