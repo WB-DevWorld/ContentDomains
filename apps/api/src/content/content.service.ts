@@ -89,7 +89,7 @@ export class ContentService {
   }
 
   /**
-   * Who can see a collection (M-037, M-038). Public is the default; Basic and above may
+   * Who can see a collection (M-037, M-047). Public is the default; Basic and above may
    * make it private, Plus and above may share it with chosen people, Pro and above may
    * share it with anyone who has the link. A plan that later drops keeps the stricter
    * setting. applyTo 'everything' makes every post in it, and the files in those posts,
@@ -176,7 +176,7 @@ export class ContentService {
     return ids.length;
   }
 
-  /** Finds people to share with by name or username (M-038). Signed in only; at most 10. */
+  /** Finds people to share with by name or username (M-047). Signed in only; at most 10. */
   async findPeopleToShare(account: ActingAccount, query: Record<string, unknown>) {
     const q = textInput(query.q, 'Search', 80, false).trim().replace(/^@/, '');
     if (q.length < 2) return { items: [] };
@@ -473,7 +473,7 @@ export class ContentService {
   }
 
   /**
-   * Who can see a post (M-037, M-038): everyone, only the owner, chosen people, or anyone
+   * Who can see a post (M-037, M-047): everyone, only the owner, chosen people, or anyone
    * with the link. Same plan rules as collections. Setting it here stops the post
    * following its collection. applyTo 'everything' makes the files in the post follow
    * this setting; 'each' lets every file keep its own; leaving it out changes no file.

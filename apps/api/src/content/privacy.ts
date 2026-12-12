@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import type { SqlClient } from '../database.js';
 
 /**
- * Privacy settings for collections, posts and library files (M-037, M-038).
+ * Privacy settings for collections, posts and library files (M-037, M-047).
  * Everyone (any plan), only me (Basic+), chosen people (Plus+), anyone with the link (Pro+).
  * The stored value for chosen people stays 'person'; the people are in share tables.
  */

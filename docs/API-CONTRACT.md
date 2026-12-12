@@ -663,3 +663,26 @@ not be the owner and must not block or be blocked by the owner.
 
 GET /rankings and GET /rankings/:id (M-034) now have a public page at
 /rankings/ with country, year and audience filters.
+
+## Share lists and following settings (M-047)
+
+`person` now means the owner and a list of up to 100 chosen accounts (Plus+),
+kept in collection_shares, post_shares and media_shares (migration 0031).
+
+- The three PATCH …/visibility routes take {visibility, sharedWithAccountIds?:
+  [uuid], sharedWithAccountId? (older single form), applyTo?, newLink?}. With
+  `person` and no list, the existing list is kept. The owner's view is
+  {visibility, sharedWith?:[{id,displayName,handle}], linkKey?, follows?}.
+- applyTo `everything` on a collection makes every post in it, and the files in
+  those posts, follow the collection's setting now and when it changes; on a
+  post it makes the post's files follow it. `each` lets everything inside keep
+  its own setting. Leaving it out keeps what each item already does. Changing a
+  post or file directly stops it following. `follows` is "collection" or "post".
+- GET /collections/:id/privacy-impact -> {posts, postsFollowing,
+  postsWithOtherSettings, files, filesWithOwnSettings}; GET
+  /posts/:id/privacy-impact -> {followsCollection, collection:{name,visibility},
+  files, filesFollowing, filesWithOtherSettings}. Owner only.
+- GET /people/share-search?q= (signed in, two characters or more) -> up to 10
+  {id, displayName, handle}, never the caller, hidden profiles or blocked
+  accounts either way.
+- A post following a link collection also opens with the collection's key.

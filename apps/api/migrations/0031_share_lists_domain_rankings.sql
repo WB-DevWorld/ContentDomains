@@ -1,4 +1,4 @@
--- Share lists (originally drafted as 0028; renumbered to 0031 on 12 December 2026). Plus and above share a collection, post or library file with a list of chosen
+-- M-047. Share lists (originally drafted as 0028; renumbered to 0031 on 12 December 2026). Plus and above share a collection, post or library file with a list of chosen
 -- accounts instead of one. The 'person' setting keeps its name; its people move to
 -- share tables. shared_with_account_id stays for rollback and is no longer written.
 CREATE TABLE IF NOT EXISTS collection_shares (

@@ -305,3 +305,14 @@ test("a password check asks AccessLobby again and returns only to a safe Matlao 
   assert.equal(passwordCheckPath("/library/?tab=photos"), "/api/auth/login?reauth=1&returnTo=%2Flibrary%2F%3Ftab%3Dphotos");
   assert.equal(passwordCheckPath("https://evil.test/"), "/api/auth/login?reauth=1&returnTo=%2F");
 });
+
+test("privacy controls share with a list of people and ask before changing what is inside", () => {
+  const privacy = readFileSync(new URL("../src/features/connected/CollectionPrivacy.tsx", import.meta.url), "utf8");
+  assert.match(privacy, /\/api\/people\/share-search\?q=/);
+  assert.match(privacy, /sharedWithAccountIds/);
+  assert.match(privacy, /privacy-impact/);
+  assert.match(privacy, /Apply to everything inside/);
+  assert.match(privacy, /Let each keep its own setting/);
+  assert.match(privacy, /of 100 people/);
+  assert.doesNotMatch(privacy, /Paste the profile link/);
+});

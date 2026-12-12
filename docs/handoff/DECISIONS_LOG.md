@@ -359,3 +359,12 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Migration numbering:** `feat/share-lists-cascade` now renumbers to 0031.
 - **Agent choices, open to change:** the key format check is by shape only (no test call to the provider, which would cost money); there is no key history.
 
+
+## M-047 · 12 December 2026 · Share lists, following settings and v10 launch slices
+
+**Owner instruction, 12 December 2026 (17:38 Accra):** "start working on all of them immediately so that we can go live and real users can start using Matlao", covering the Saved page, full post detail, Library organisation, step-by-step creation, the audio waveform, featured members and finishing share lists. The launch checklist that splits work before and after the first users is a project doc outside this repository.
+
+- **Share lists.** "Chosen people" replaces "one person" for collections, posts and library files: up to 100 accounts (Plus and above), found by name or username, never yourself, never across a block. The stored value stays `person` so earlier rows and rollbacks keep working; the people move to share tables (migration 0031, first drafted as 0028 on the paused `feat/share-lists-cascade` branch and renumbered because 0028 to 0030 were taken on main).
+- **Following settings.** A collection's setting reaches its posts and their files only when the owner picks "Apply to everything inside"; "Let each keep its own setting" changes only the container. The owner sees counts before choosing. Changing an item directly stops it following.
+- **Agent choices, open to change:** the 100-person cap; the picker searches display name and username only; Saved search covers caption, publisher, collection, place and hashtags but never narration or private context; related posts on post detail use shared hashtags, place and collection name until a style classification exists.
+- Each slice ships as its own pull request and reaches staging only by merge to main (M-039).
