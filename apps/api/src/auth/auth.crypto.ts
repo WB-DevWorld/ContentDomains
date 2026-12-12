@@ -51,6 +51,9 @@ export function cookieValue(header: string | string[] | undefined, name: string)
   return /^[A-Za-z0-9_-]{32,128}$/.test(value) ? value : undefined;
 }
 export const sessionCookieName = (secure: boolean): string => secure ? '__Host-matlao_session' : 'matlao_session';
+// Set when a person signs out of Matlao, so the next sign-in asks AccessLobby for the password.
+export const signedOutCookieName = (secure: boolean): string => secure ? '__Host-matlao_signed_out' : 'matlao_signed_out';
+export const SIGNED_OUT_SECONDS = 30 * 86400 + 3600;
 export const flowCookieName = (state: string): string => 'matlao_oidc_' + state.slice(0, 16);
 export function cookie(name: string, value: string, secure: boolean, maxAgeSeconds: number, path = '/'): string {
   return name + '=' + value + '; Path=' + path + '; Max-Age=' + Math.max(0, Math.floor(maxAgeSeconds)) +
