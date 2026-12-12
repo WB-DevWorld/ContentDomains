@@ -253,3 +253,10 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 - The database already allows a separate Matlao-activity ranking for 2027 onward; it is not built and cannot be typed in.
 - **Agent choices, open to change:** staff paste exports instead of Matlao calling DataForSEO directly, because that needs the owner's DataForSEO account and is a paid service that the M-032 controls would have to cover; one import is up to 2000 rows; moderators may import and draft; female and male are the two audiences, as the owner wrote them.
 - **Not built:** a direct DataForSEO or trends connection, use of these keywords by the AI writer, and a public rankings page in the app.
+
+## M-035 · 12 December 2026 · All open pull requests merged; stock photo research
+
+**Owner message, 12 December 2026 (08:03 Accra):** "Yes, you can merge everything that you can do yourself." The owner is also considering an admin switch so that members can use stock photos ("bring their own licences, using the free options, paying for licence and use through the Matlao subscription") and asked for 5 to 10 services to compare.
+
+- PRs 1 to 19 were merged top-down into `main` with merge commits; `main` equals the last branch's tree. Merging to `main` builds and publishes container images in CI; nothing was deployed.
+- The research compares Pexels, Unsplash, Pixabay, Nappy, Wikimedia Commons, Shutterstock, Adobe Stock, Getty Images, iStock and Magnific (formerly Freepik). The recommendation is free sources first (Pexels, Unsplash, Pixabay), Shutterstock as the first paid source, a quiet "Stock photo" label, and stock never passed off as a creator's own work. Paid API prices are not published and were not guessed. Not built; the owner decides.
