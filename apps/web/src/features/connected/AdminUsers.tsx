@@ -37,7 +37,7 @@ function Users() {
     {list.loading && !list.data ? <Loading text="Opening users…" /> : list.error ? <Problem message={list.error} retry={list.reload} /> : !list.data?.items.length ? <p className="ct-muted">{query ? "No users match that search." : "No users yet."}</p> : <>
       <p className="ct-admin-meta">{list.data.total} accounts{query ? ` · matches for “${query}”` : ""} · showing {offset + 1}–{offset + list.data.items.length}</p>
       <div className="ct-admin-table-wrap"><table className="ct-admin-table">
-        <thead><tr><th scope="col">Account</th><th scope="col">Signs in as</th><th scope="col">Staff role</th><th scope="col">Posts</th><th scope="col">Joined</th><th scope="col">Plan</th></tr></thead>
+        <thead><tr><th scope="col">Account</th><th scope="col">Signs in as</th><th scope="col">Staff role</th><th scope="col">Live posts</th><th scope="col">Joined</th><th scope="col">Plan</th></tr></thead>
         <tbody>{list.data.items.map(item => <UserRow key={item.id} item={item} plans={list.data!.plans} onChanged={list.reload} />)}</tbody>
       </table></div>
       <div className="ct-admin-toolbar" style={{ marginTop: 10 }}>
