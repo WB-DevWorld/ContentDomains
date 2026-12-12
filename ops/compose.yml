@@ -98,6 +98,8 @@ services:
     environment:
       <<: *runtime-env
       WORKER_POLL_MS: ${WORKER_POLL_MS:-2000}
+      # Reads AI keys that admins saved in Matlao (M-046); must match the API's value.
+      MATLAO_SETTINGS_ENCRYPTION_KEY: ${MATLAO_SETTINGS_ENCRYPTION_KEY:-}
       # Automatic transcripts and articles (M-018, M-019). Only the worker holds the keys.
       # An admin chooses ChatGPT or Claude in the app's settings; this is only the default.
       MATLAO_AUTO_ARTICLES: ${MATLAO_AUTO_ARTICLES:-false}
