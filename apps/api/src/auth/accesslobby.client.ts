@@ -1,0 +1,318 @@
+import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
+import type { AuthConfig } from './auth.config.js';
+import { pkceChallenge } from './auth.crypto.js';
+
+export class ProviderUnavailable extends Error {}
+export class ProviderRejected extends Error {}
+interface Discovery {
+  issuer: string;
+  authorization_endpoint: string;
+  token_endpoint: string;
+  jwks_uri: string;
+  end_session_endpoint?: string;
+  grant_types_supported?: string[];
+}
+export interface VerifiedLogin {
+  subject: string;
+  sid: string;
+  issuedAt: number;
+  expiresAt: number;
+  displayName: string;
+  email?: string;
+  accessToken: string;
+  idToken: string;
+  authTime?: number;
+  refreshToken?: string;
+  refreshExpiresAt?: number;
+}
+export interface RefreshBinding {
+  subject: string;
+  sid: string;
+  nonce: string;
+  issuedAt: number;
+  authTime?: number;
+}
+export interface PersonAndReceipt {
+  personId: string;
+  receipt: string;
+  expiresAt: number;
+  checkAfterSeconds: number;
+  offlineGraceSeconds: number;
+}
+export interface OrganizationMembership { id: string; name: string; role: 'owner' | 'administrator' | 'member' }
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const integer = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x > 0;
+const text = (x: unknown, max = 1024): x is string => typeof x === 'string' && x.length > 0 && x.length <= max;
+const exactAudience = (aud: unknown, expected: string): boolean =>
+  aud === expected || (Array.isArray(aud) && aud.length === 1 && aud[0] === expected);
+
+export class AccessLobbyClient {
+  private cached?: { document: Discovery; at: number };
+  private keys?: ReturnType<typeof createRemoteJWKSet>;
+  constructor(readonly config: AuthConfig) {}
+
+  private async request(url: string, init: RequestInit = {}): Promise<{ response: Response; data: any }> {
+    let response: Response;
+    try {
+      response = await fetch(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(5000) });
+    } catch { throw new ProviderUnavailable('Identity service unavailable'); }
+    if (response.status >= 300 && response.status < 400) throw new ProviderUnavailable('Unexpected provider redirect');
+    const reader = response.body?.getReader();
+    if (!reader) throw new ProviderUnavailable('Invalid provider response');
+    const parts: Uint8Array[] = [];
+    let length = 0;
+    try {
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        length += part.value.length;
+        if (length > 65536) throw new ProviderUnavailable('Provider response exceeds limit');
+        parts.push(part.value);
+      }
+      const data: unknown = JSON.parse(Buffer.concat(parts).toString('utf8'));
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid response');
+      return { response, data };
+    } catch (e) {
+      if (e instanceof ProviderUnavailable) throw e;
+      throw new ProviderUnavailable('Invalid provider response');
+    } finally { await reader.cancel().catch(() => undefined); }
+  }
+
+  async discovery(fresh = false): Promise<Discovery> {
+    if (!fresh && this.cached && Date.now() - this.cached.at < 600000) return this.cached.document;
+    const { response, data } = await this.request(this.config.issuer + '/.well-known/openid-configuration');
+    if (!response.ok || data.issuer !== this.config.issuer) throw new ProviderUnavailable('Issuer discovery mismatch');
+    const issuerOrigin = new URL(this.config.issuer).origin;
+    for (const name of ['authorization_endpoint', 'token_endpoint', 'jwks_uri', 'end_session_endpoint']) {
+      if (name === 'end_session_endpoint' && data[name] === undefined) continue;
+      let url: URL;
+      try { url = new URL(data[name]); } catch { throw new ProviderUnavailable('Invalid discovery endpoint'); }
+      if (url.origin !== issuerOrigin || url.username || url.password || url.hash) throw new ProviderUnavailable('Unexpected discovery endpoint origin');
+    }
+    if (!Array.isArray(data.code_challenge_methods_supported) || !data.code_challenge_methods_supported.includes('S256')) {
+      throw new ProviderUnavailable('PKCE S256 is unavailable');
+    }
+    if (!this.cached || this.cached.document.jwks_uri !== data.jwks_uri) {
+      this.keys = createRemoteJWKSet(new URL(data.jwks_uri), { timeoutDuration: 5000, cooldownDuration: 30000 });
+    }
+    this.cached = { document: data as Discovery, at: Date.now() };
+    return this.cached.document;
+  }
+
+  async authorizationUrl(state: string, nonce: string, verifier: string, signup: boolean): Promise<string> {
+    const discovery = await this.discovery(true);
+    const url = new URL(discovery.authorization_endpoint);
+    url.searchParams.set('client_id', this.config.clientId);
+    url.searchParams.set('redirect_uri', this.config.callbackUrl);
+    url.searchParams.set('response_type', 'code');
+    url.searchParams.set('scope', 'openid profile email');
+    url.searchParams.set('state', state);
+    url.searchParams.set('nonce', nonce);
+    url.searchParams.set('code_challenge', pkceChallenge(verifier));
+    url.searchParams.set('code_challenge_method', 'S256');
+    if (signup) url.searchParams.set('prompt', 'create');
+    return url.toString();
+  }
+
+  async exchange(code: string, verifier: string, nonce: string): Promise<VerifiedLogin> {
+    const discovery = await this.discovery();
+    const body = new URLSearchParams({
+      grant_type: 'authorization_code', code, redirect_uri: this.config.callbackUrl, code_verifier: verifier,
+    });
+    const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' };
+    if (this.config.clientSecret) {
+      headers.authorization = 'Basic ' + Buffer.from(encodeURIComponent(this.config.clientId) + ':' +
+        encodeURIComponent(this.config.clientSecret)).toString('base64');
+    } else { body.set('client_id', this.config.clientId); }
+    const requestedAt = Math.floor(Date.now() / 1000);
+    const result = await this.request(discovery.token_endpoint, { method: 'POST', headers, body });
+    if (result.response.status >= 500) throw new ProviderUnavailable('Token endpoint unavailable');
+    if (!result.response.ok || !text(result.data.id_token, 16384) || !text(result.data.access_token, 16384) ||
+        typeof result.data.token_type !== 'string' || result.data.token_type.toLowerCase() !== 'bearer') {
+      throw new ProviderRejected('Token exchange rejected');
+    }
+    const login = await this.validateTokens(result.data.id_token, result.data.access_token, nonce);
+    return { ...login, ...this.onlineRefreshCredential(result.data, requestedAt) };
+  }
+
+  async validateTokens(idToken: string, accessToken: string, nonce: string): Promise<VerifiedLogin> {
+    return this.validateSignedTokens(idToken, accessToken, nonce);
+  }
+
+  /** Retain only an actually issued, bounded online credential on an opted-in
+   * backend. It stays opaque; decoding it never establishes identity or expiry. */
+  private onlineRefreshCredential(data: any, requestedAt: number): Pick<VerifiedLogin, 'refreshToken' | 'refreshExpiresAt'> {
+    if (!this.config.sessionRenewalEnabled || !text(data.refresh_token, 16384) ||
+        /[\u0000-\u0020\u007f]/.test(data.refresh_token) || !integer(data.refresh_expires_in) ||
+        typeof data.scope !== 'string' || !data.scope.split(' ').includes('openid') ||
+        data.scope.split(' ').includes('offline_access')) return {};
+    const refreshExpiresAt = requestedAt + Math.min(data.refresh_expires_in, this.config.sessionSeconds);
+    if (refreshExpiresAt <= Math.floor(Date.now() / 1000)) return {};
+    return { refreshToken: data.refresh_token, refreshExpiresAt };
+  }
+
+  /** The caller durably consumes its local credential before entering this
+   * method. No retry is safe after an uncertain token endpoint response. */
+  async refresh(refreshToken: string, binding: RefreshBinding): Promise<VerifiedLogin> {
+    if (!this.config.sessionRenewalEnabled || !text(refreshToken, 16384) || !text(binding.nonce) ||
+        !text(binding.subject, 255) || !text(binding.sid, 255) || !integer(binding.issuedAt) ||
+        (binding.authTime !== undefined && !integer(binding.authTime))) throw new ProviderRejected('Session renewal unavailable');
+    const discovery = await this.discovery();
+    if (discovery.grant_types_supported !== undefined &&
+        (!Array.isArray(discovery.grant_types_supported) || !discovery.grant_types_supported.includes('refresh_token'))) {
+      throw new ProviderRejected('Session renewal unavailable');
+    }
+    const body = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken });
+    const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' };
+    if (this.config.clientSecret) {
+      headers.authorization = 'Basic ' + Buffer.from(encodeURIComponent(this.config.clientId) + ':' +
+        encodeURIComponent(this.config.clientSecret)).toString('base64');
+    } else body.set('client_id', this.config.clientId);
+    const requestedAt = Math.floor(Date.now() / 1000);
+    const result = await this.request(discovery.token_endpoint, { method: 'POST', headers, body });
+    if (result.response.status >= 500 || result.response.status === 429) throw new ProviderUnavailable('Session renewal unavailable');
+    if (!result.response.ok || !text(result.data.id_token, 16384) || !text(result.data.access_token, 16384) ||
+        typeof result.data.token_type !== 'string' || result.data.token_type.toLowerCase() !== 'bearer' ||
+        !integer(result.data.expires_in)) throw new ProviderRejected('Session renewal rejected');
+    const login = await this.validateSignedTokens(result.data.id_token, result.data.access_token, binding.nonce, binding);
+    const credential = this.onlineRefreshCredential(result.data, requestedAt);
+    // This bounded profile requires the provider's replacement, never reuse of
+    // the old value. Distinct bytes do not prove provider replay enforcement.
+    if (!credential.refreshToken || credential.refreshToken === refreshToken) throw new ProviderRejected('Session renewal rejected');
+    const expiresAt = Math.min(login.expiresAt, requestedAt + result.data.expires_in);
+    if (expiresAt <= Math.floor(Date.now() / 1000)) throw new ProviderRejected('Session renewal expired');
+    return { ...login, ...credential, expiresAt };
+  }
+
+  private async validateSignedTokens(idToken: string, accessToken: string, nonce: string, binding?: RefreshBinding): Promise<VerifiedLogin> {
+    await this.discovery();
+    let id: JWTPayload;
+    let access: JWTPayload;
+    try {
+      id = (await jwtVerify(idToken, this.keys!, {
+        issuer: this.config.issuer, audience: this.config.clientId, algorithms: ['RS256'],
+        requiredClaims: ['sub', 'iat', 'exp', 'sid', ...(binding ? [] : ['nonce'])], clockTolerance: 5,
+      })).payload;
+      access = (await jwtVerify(accessToken, this.keys!, {
+        issuer: this.config.issuer, audience: 'accesslobby-api', algorithms: ['RS256'],
+        requiredClaims: ['sub', 'iat', 'exp', 'sid', 'azp'], clockTolerance: 5,
+      })).payload;
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === 'ERR_JWKS_TIMEOUT' || (e instanceof TypeError)) throw new ProviderUnavailable('Signing keys unavailable');
+      throw new ProviderRejected('Invalid signed tokens');
+    }
+    const now = Math.floor(Date.now() / 1000);
+    if (!exactAudience(id.aud, this.config.clientId) || (id.azp !== undefined && id.azp !== this.config.clientId) ||
+        (binding ? id.nonce !== undefined && id.nonce !== nonce : id.nonce !== nonce) || !text(id.sub, 255) || !text(id.sid, 255) ||
+        !integer(id.iat) || id.iat > now + 5 || !integer(id.exp) || id.exp <= now ||
+        access.azp !== this.config.clientId || access.sub !== id.sub || access.sid !== id.sid ||
+        !integer(access.iat) || access.iat > now + 5 || !integer(access.exp) || access.exp <= now ||
+        id.email_verified !== true ||
+        (id.auth_time !== undefined && (!integer(id.auth_time) || id.auth_time > id.iat)) ||
+        (binding && (id.sub !== binding.subject || id.sid !== binding.sid || id.iat < binding.issuedAt ||
+          (id.auth_time !== undefined && id.auth_time !== binding.authTime)))) {
+      throw new ProviderRejected('Identity claims do not meet the client contract');
+    }
+    const displayName = [id.name, id.preferred_username].find(x => typeof x === 'string' && x.trim().length > 0);
+    const normalizedName = typeof displayName === 'string'
+      ? displayName.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 160) : '';
+    return {
+      subject: id.sub, sid: id.sid, issuedAt: id.iat, expiresAt: Math.min(id.exp, access.exp),
+      displayName: normalizedName || 'Matlao member',
+      email: text(id.email, 254) ? id.email : undefined,
+      accessToken, idToken, authTime: id.auth_time as number | undefined,
+    };
+  }
+
+  /** No legacy allowlist or missing-receipt fallback for a new Matlao client. */
+  async resolveAndAdmit(login: VerifiedLogin): Promise<PersonAndReceipt> {
+    const headers = { accept: 'application/json', authorization: 'Bearer ' + login.accessToken };
+    const requestedAt = Date.now();
+    const me = await this.request(this.config.apiUrl + '/v1/me', {
+      headers: { ...headers, 'x-accesslobby-session-receipt': '1' },
+    });
+    if (me.response.status === 401 || me.response.status === 403) throw new ProviderRejected('Identity or client admission denied');
+    if (!me.response.ok) throw new ProviderUnavailable('Identity resolution unavailable');
+    const receipt = me.data.peerSession;
+    const now = Math.floor(Date.now() / 1000);
+    if (me.data.contract !== 'accesslobby.identity.v0.1' || me.data.person?.status !== 'active' ||
+        !text(me.data.person?.id, 36) || !uuid.test(me.data.person.id) || receipt?.contract !== 'accesslobby.peer-session.v0.1' ||
+        !text(receipt?.receipt, 43) || !/^[A-Za-z0-9_-]{43}$/.test(receipt.receipt) || !integer(receipt?.expiresAt) ||
+        receipt.expiresAt <= now || receipt.expiresAt > login.expiresAt || receipt.expiresAt * 1000 > requestedAt + 3600000 ||
+        !integer(receipt.checkAfterSeconds) || receipt.checkAfterSeconds > 30 ||
+        !integer(receipt.offlineGraceSeconds) || receipt.offlineGraceSeconds < receipt.checkAfterSeconds ||
+        receipt.offlineGraceSeconds > 90) throw new ProviderUnavailable('Identity session contract unavailable');
+    const admission = await this.request(this.config.apiUrl + '/v1/application-entry', { headers });
+    if (admission.response.status === 401 || admission.response.status === 403) throw new ProviderRejected('Application entry denied');
+    if (!admission.response.ok) throw new ProviderUnavailable('Application admission unavailable');
+    if (admission.data.contract !== 'accesslobby.app-entry.v0.1' || admission.data.clientId !== this.config.clientId ||
+        admission.data.admitted !== true || !text(admission.data.applicationId, 36) || !uuid.test(admission.data.applicationId)) {
+      throw new ProviderRejected('Invalid application admission');
+    }
+    if (login.expiresAt <= Math.floor(Date.now() / 1000)) throw new ProviderRejected('Authentication expired');
+    return {
+      personId: me.data.person.id, receipt: receipt.receipt, expiresAt: receipt.expiresAt,
+      checkAfterSeconds: receipt.checkAfterSeconds, offlineGraceSeconds: receipt.offlineGraceSeconds,
+    };
+  }
+
+  /**
+   * AccessLobby's read-only membership projection (accesslobby.memberships.v0.1).
+   * It is for choosing a context only; callers recheck it before acting as an
+   * organisation and fail closed when it is unavailable.
+   */
+  async myOrganizations(accessToken: string, personId: string): Promise<OrganizationMembership[]> {
+    const result = await this.request(this.config.apiUrl + '/v1/my-organizations', { headers: { accept: 'application/json', authorization: 'Bearer ' + accessToken } });
+    if (result.response.status === 401 || result.response.status === 403) throw new ProviderRejected('Organization memberships denied');
+    if (!result.response.ok) throw new ProviderUnavailable('Organization memberships unavailable');
+    const data = result.data;
+    if (data.contract !== 'accesslobby.memberships.v0.1' || data.person?.id !== personId || !Array.isArray(data.organizations) || data.organizations.length > 200) {
+      throw new ProviderUnavailable('Organization membership contract unavailable');
+    }
+    return data.organizations.map((item: any) => {
+      if (!text(item?.id, 36) || !uuid.test(item.id) || !text(item?.name, 200) || !['owner', 'administrator', 'member'].includes(item?.role)) {
+        throw new ProviderUnavailable('Organization membership contract unavailable');
+      }
+      return { id: item.id.toLowerCase(), name: item.name.trim().slice(0, 120), role: item.role };
+    });
+  }
+
+  async checkReceipt(receipt: string, maximumExpiry: number): Promise<{ active: boolean; expiresAt: number; checkAfterSeconds: number }> {
+    const result = await this.request(this.config.apiUrl + '/v1/peer-sessions/status', {
+      method: 'POST', headers: { authorization: 'PeerSession ' + receipt, 'x-accesslobby-client-id': this.config.clientId },
+    });
+    if (result.response.status === 401 || result.response.status === 403) {
+      return { active: false, expiresAt: maximumExpiry, checkAfterSeconds: 30 };
+    }
+    if (!result.response.ok) throw new ProviderUnavailable('Session validation unavailable');
+    if (result.data.contract !== 'accesslobby.peer-session.v0.1' || typeof result.data.active !== 'boolean' ||
+        !integer(result.data.expiresAt) || result.data.expiresAt > maximumExpiry ||
+        !integer(result.data.checkAfterSeconds) || result.data.checkAfterSeconds > 30) {
+      throw new ProviderUnavailable('Invalid session validation');
+    }
+    return {
+      active: result.data.active && result.data.expiresAt > Math.floor(Date.now() / 1000),
+      expiresAt: result.data.expiresAt, checkAfterSeconds: result.data.checkAfterSeconds,
+    };
+  }
+
+  async endBrowserSession(accessToken: string): Promise<void> {
+    const { response, data } = await this.request(this.config.apiUrl + '/v1/session/end', {
+      method: 'POST', headers: { authorization: 'Bearer ' + accessToken },
+    });
+    if (!response.ok || data.contract !== 'accesslobby.browser-session.v0.1' || data.ended !== true) {
+      throw new ProviderUnavailable('Shared session ending unavailable');
+    }
+  }
+
+  async logoutUrl(idToken: string): Promise<string> {
+    const discovery = await this.discovery(true);
+    if (!discovery.end_session_endpoint) throw new ProviderUnavailable('Issuer logout unavailable');
+    const url = new URL(discovery.end_session_endpoint);
+    url.searchParams.set('client_id', this.config.clientId);
+    url.searchParams.set('id_token_hint', idToken);
+    url.searchParams.set('post_logout_redirect_uri', this.config.signedOutUrl);
+    return url.toString();
+  }
+}

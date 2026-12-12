@@ -1,0 +1,1006 @@
+import 'reflect-metadata';
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+import { ContentService } from '../dist/content/content.service.js';
+import { ContentEngagementService } from '../dist/content/content.engagement.js';
+import { feedDraw } from '../dist/content/feed-rank.js';
+import { AdminService } from '../dist/admin/admin.service.js';
+
+const pg = new PGlite();
+function client(connection: any) {
+  return {
+    query: async (sql: string, params: unknown[] = []) => {
+      const result = await connection.query(sql, params);
+      return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length };
+    },
+  };
+}
+const sql = client(pg);
+const database = { ...sql, transaction: (fn: any) => pg.transaction((tx) => fn(client(tx))) };
+const content = new ContentService(database as any);
+const engagement = new ContentEngagementService(database as any, content);
+const actor = (plan: string, displayName: string) => ({ identityId: randomUUID(), accountId: randomUUID(), plan, displayName });
+const creator = actor('Pro', 'Test creator');
+const viewer = actor('Free', 'Test viewer');
+const provider = actor('Plus', 'Test provider');
+const outsider = actor('Free', 'Test unrelated account');
+const firstPlace = randomUUID();
+const secondPlace = randomUUID();
+const broadPlace = randomUUID();
+let collectionId: string;
+let initialPlaces: number;
+
+before(async () => {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql']) {
+    await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
+  }
+  initialPlaces = (await content.searchPlaces({ q: '' })).items.length;
+  for (const account of [creator, viewer, provider, outsider]) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [account.accountId, account.displayName, account.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [account.identityId, 'https://identity.example.test', account.identityId, account.accountId, account.displayName]);
+    await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [account.identityId, account.accountId]);
+  }
+  // Explicit test fixtures, never a production locality seed or coverage claim.
+  await sql.query(`INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source)
+    VALUES($1,'Test neighbourhood A','Test city','GH','neighbourhood',true,'approved','test-fixture'),
+          ($2,'Test neighbourhood B','Test city','GH','neighbourhood',true,'approved','test-fixture'),
+          ($3,'Test broad city',NULL,'GH','city',false,'approved','test-fixture')`, [firstPlace, secondPlace, broadPlace]);
+  collectionId = (await content.createCollection(creator, { name: 'Test collection' })).collection.id;
+});
+after(async () => { await pg.close(); });
+
+async function media(account = creator, kind = 'image', duration: number | null = null) {
+  const id = randomUUID();
+  await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,content_type,byte_length,duration_seconds,upload_expires_at)
+    VALUES($1,$2,$3,'ready',$4,$5,$6,$7,500,$8,now()+interval '1 hour')`,
+  [id, account.accountId, kind, `test-${id}`, `objects/${id}`, `uploads/${id}`, kind === 'image' ? 'image/webp' : kind === 'video' ? 'video/mp4' : 'audio/mp4', duration]);
+  return id;
+}
+async function postInput(account = creator, extra: Record<string, unknown> = {}) {
+  const collection = account.accountId === creator.accountId ? collectionId : (await content.createCollection(account, { name: 'Test collection' })).collection.id;
+  return {
+    clientRequestId: randomUUID(), collectionId: collection, domainId: 'hair', placeId: firstPlace,
+    mediaIds: [await media(account)], narrationId: await media(account, 'audio', 60),
+    narrationVisibility: 'public', caption: 'A test post.', privateContext: '', rightsConfirmed: true,
+    ...extra,
+  };
+}
+async function publishedPost(account = creator, extra: Record<string, unknown> = {}) {
+  const input = await postInput(account, extra);
+  const { post } = await content.createPost(account, input);
+  // Isolate API access/projection tests from the separately tested worker.
+  await sql.query("UPDATE posts SET status='published',published_at=now(),narration_transcript=$2 WHERE id=$1", [post.id, 'A faithful test transcript.']);
+  return { post, input };
+}
+async function offering(account = creator, kind = 'product', extra: Record<string, unknown> = {}) {
+  return (await content.createOffering(account, {
+    clientRequestId: randomUUID(), kind, name: 'Test offering', description: 'Details supplied for this test.',
+    placeId: secondPlace, imageIds: [await media(account)], ...extra,
+  })).offering;
+}
+
+test('actual migrations leave the approved place catalogue empty; requests never approve themselves', async () => {
+  assert.equal(initialPlaces, 0);
+  const request = await content.requestPlace(viewer, { name: 'Requested area', parentName: 'Requested parent', countryCode: 'GH' });
+  assert.equal(request.request.status, 'pending');
+  assert.equal((await content.searchPlaces({ q: 'Requested area' })).items.length, 0);
+  const duplicate = await content.requestPlace(viewer, { name: 'Requested area', parentName: 'Requested parent', countryCode: 'GH' });
+  assert.equal(duplicate.request.id, request.request.id);
+  assert.equal((await content.searchPlaces({ q: 'Test broad city' })).items.length, 0);
+});
+
+test('submission is durable and idempotent with one publication job, never immediate fake publication', async () => {
+  const input = await postInput();
+  const first = await content.createPost(creator, input);
+  const replay = await content.createPost(creator, input);
+  assert.equal(first.post.id, replay.post.id);
+  assert.equal(first.post.status, 'processing');
+  assert.equal(first.post.place.id, firstPlace);
+  const jobs = await sql.query("SELECT id FROM jobs WHERE kind='publish-post' AND payload->>'postId'=$1", [first.post.id]);
+  assert.equal(jobs.rows.length, 1);
+  assert.equal((await content.listPosts({})).items.some((item: any) => item.id === first.post.id), false);
+  await assert.rejects(content.getPost(first.post.id, viewer.accountId), /Post not found/);
+  await assert.rejects(content.createPost(creator, { ...input, caption: 'Different content with same request ID' }), /already used/);
+  const consent = await sql.query('SELECT rights_confirmed_by,rights_confirmed_at FROM posts WHERE id=$1', [first.post.id]);
+  assert.equal(consent.rows[0].rights_confirmed_by, creator.identityId);
+  assert.ok(consent.rows[0].rights_confirmed_at);
+});
+
+test('private narration and context never enter public or other-account post projections', async () => {
+  const { post } = await publishedPost(creator, { narrationVisibility: 'private', privateContext: 'PRIVATE SOURCE SENTINEL' });
+  await sql.query('UPDATE posts SET narration_transcript=$2,article=$3 WHERE id=$1', [post.id, 'PRIVATE TRANSCRIPT SENTINEL', 'A separately approved public article.']);
+  const owner = (await content.getPost(post.id, creator.accountId)).post;
+  const guest = (await content.getPost(post.id)).post;
+  const other = (await content.getPost(post.id, viewer.accountId)).post;
+  assert.equal(owner.privateContext, 'PRIVATE SOURCE SENTINEL');
+  assert.equal(owner.narration?.transcript, 'PRIVATE TRANSCRIPT SENTINEL');
+  for (const projected of [guest, other]) {
+    assert.equal('privateContext' in projected, false);
+    assert.equal('narration' in projected, false);
+    assert.equal(JSON.stringify(projected).includes('PRIVATE'), false);
+    assert.equal(projected.article, 'A separately approved public article.');
+  }
+});
+
+test('public narration receives its faithful transcript without publishing owner context', async () => {
+  const { post } = await publishedPost(creator, { privateContext: 'ONLY THE OWNER CAN READ THIS' });
+  const publicPost = (await content.getPost(post.id)).post;
+  assert.equal(publicPost.narration?.transcript, 'A faithful test transcript.');
+  assert.match(publicPost.narration?.url ?? '', /\/api\/media\/.+\/content\?postId=/);
+  assert.equal('privateContext' in publicPost, false);
+});
+
+test('ownership, real current plan and fine locality are checked before a post or job is committed', async () => {
+  const input = await postInput();
+  await assert.rejects(content.createPost(creator, { ...input, placeId: broadPlace }), /approved town/);
+  await assert.rejects(content.createPost(viewer, { ...input, accountId: creator.accountId, plan: 'Ultra' }), /collection owned/);
+  const foreignMedia = await media(viewer);
+  await assert.rejects(content.createPost(creator, { ...input, mediaIds: [foreignMedia] }), /owned by your current account/);
+  const noConsent = { ...input, rightsConfirmed: false };
+  await assert.rejects(content.createPost(creator, noConsent), /permission to publish/);
+  const viewerInput = await postInput(viewer, { narrationVisibility: 'private' });
+  await assert.rejects(content.createPost({ ...viewer, plan: 'Ultra' }, viewerInput), /Private narration/);
+});
+
+test('a narration belongs to one post and is never reused, public or private', async () => {
+  const privateInput = await postInput(creator, { narrationVisibility: 'private' });
+  const first = await content.createPost(creator, privateInput);
+  // Retrying the same submission still returns the same post.
+  assert.equal((await content.createPost(creator, privateInput)).post.id, first.post.id);
+  for (const narrationVisibility of ['public', 'private']) {
+    await assert.rejects(
+      content.createPost(creator, { ...privateInput, clientRequestId: randomUUID(), mediaIds: [await media(creator)], narrationVisibility, allowPublicNarrationReuse: true }),
+      (error: any) => error.code === 'narration_already_used',
+    );
+  }
+  // A submission whose processing failed never became visible, so its recording may be used again.
+  await sql.query("UPDATE posts SET status='failed' WHERE id=$1", [first.post.id]);
+  const retried = await content.createPost(creator, { ...privateInput, clientRequestId: randomUUID() });
+  assert.notEqual(retried.post.id, first.post.id);
+  const library = await sql.query("SELECT EXISTS(SELECT 1 FROM posts p WHERE p.narration_asset_id=$1 AND p.status<>'failed') AS used", [privateInput.narrationId]);
+  assert.equal(library.rows[0].used, true);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [retried.post.id]);
+});
+
+test('an owner deletes a post: it leaves every page, its private text is cleared and others cannot delete it', async () => {
+  const { post, input } = await publishedPost(creator, { narrationVisibility: 'private', privateContext: 'PRIVATE NOTES' });
+  await assert.rejects(content.deletePost(viewer, post.id), /Post not found/);
+  assert.deepEqual(await content.deletePost(creator, post.id), { deleted: true });
+  await assert.rejects(content.getPost(post.id), /Post not found/);
+  await assert.rejects(content.getPost(post.id, creator.accountId), /Post not found/);
+  assert.equal((await content.listPosts({ limit: '50' })).items.some((item: any) => item.id === post.id), false);
+  assert.equal((await content.listPosts({ limit: '50' }, creator.accountId, creator.accountId)).items.some((item: any) => item.id === post.id), false);
+  const row = (await sql.query('SELECT status,narration_transcript,private_context FROM posts WHERE id=$1', [post.id])).rows[0];
+  assert.deepEqual(row, { status: 'deleted', narration_transcript: null, private_context: '' });
+  await assert.rejects(content.deletePost(creator, post.id), /Post not found/);
+  // A deleted post still holds its narration, so the recording cannot move to a new post.
+  await assert.rejects(content.createPost(creator, { ...input, clientRequestId: randomUUID() }), (error: any) => error.code === 'narration_already_used');
+});
+
+test('the creator edits a live article in plain text, with at least 300 words, and nobody else can', async () => {
+  const { post } = await publishedPost();
+  const own = (await content.getPost(post.id, creator.accountId)).post;
+  const article = Array.from({ length: 310 }, (_, index) => 'detail' + index).join(' ');
+  await assert.rejects(content.editArticle(viewer, post.id, { article, version: own.version }), /Post not found/);
+  await assert.rejects(content.editArticle(creator, post.id, { article: 'Too short.', version: own.version }), /at least 300 words/);
+  await assert.rejects(content.editArticle(creator, post.id, { article: '<b>' + article + '</b>', version: own.version }), /without HTML/);
+  await assert.rejects(content.editArticle(creator, post.id, { article, version: own.version + 5 }), /changed in another tab/);
+  const edited = (await content.editArticle(creator, post.id, { article, version: own.version })).post;
+  assert.equal(edited.article, article);
+  assert.ok(edited.articleEditedAt);
+  assert.equal(edited.version, own.version + 1);
+  const guest = (await content.getPost(post.id)).post;
+  assert.equal(guest.article, article);
+  assert.equal('version' in guest, false);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.id]);
+});
+
+test('older data that shares one recording never exposes its private post on a shared page', async () => {
+  const privateInput = await postInput(creator, { narrationVisibility: 'private', privateContext: 'PRIVATE CONTEXT SENTINEL' });
+  const privatePost = (await content.createPost(creator, privateInput)).post;
+  // New posts can no longer share a narration (M-015). Before that rule, they could; keep
+  // the projection safe for such rows by creating the second post with a fresh
+  // recording and then pointing it at the shared one.
+  const publicPost = (await content.createPost(creator, await postInput(creator, { narrationVisibility: 'public' }))).post;
+  await sql.query('UPDATE posts SET narration_asset_id=$2 WHERE id=$1', [publicPost.id, privateInput.narrationId]);
+  await sql.query("UPDATE posts SET status='published',published_at=now(),narration_transcript=$2 WHERE id=$1", [privatePost.id, 'PRIVATE TRANSCRIPT SENTINEL']);
+  await sql.query("UPDATE posts SET status='published',published_at=now(),narration_transcript=$2 WHERE id=$1", [publicPost.id, 'Public transcript of the shared recording.']);
+  const pick = (page: { items: any[] }) => {
+    const items = page.items.filter((item) => item.id === privatePost.id || item.id === publicPost.id);
+    assert.equal(items.length, 2);
+    return items;
+  };
+  const pages = [
+    await content.listPosts({ limit: '50' }),
+    await content.listPosts({ limit: '50' }, undefined, viewer.accountId),
+    await content.listPosts({ mode: 'discover', limit: '50' }),
+    await content.listPosts({ mode: 'discover', limit: '50' }, undefined, outsider.accountId),
+  ];
+  for (const page of pages) {
+    for (const item of pick(page)) {
+      if (item.id === privatePost.id) {
+        assert.equal('narration' in item, false);
+        assert.equal('privateContext' in item, false);
+        assert.equal(JSON.stringify(item).includes('SENTINEL'), false);
+      } else {
+        assert.equal(item.narration?.transcript, 'Public transcript of the shared recording.');
+      }
+    }
+  }
+  const owner = (await content.getPost(privatePost.id, creator.accountId)).post;
+  assert.equal(owner.narration?.transcript, 'PRIVATE TRANSCRIPT SENTINEL');
+  assert.equal(owner.privateContext, 'PRIVATE CONTEXT SENTINEL');
+  await sql.query("UPDATE posts SET status='removed' WHERE id = ANY($1::uuid[])", [[privatePost.id, publicPost.id]]);
+});
+
+test('a block in either direction hides that person\'s comments from the viewer, but not from others', async () => {
+  const people = [actor('Free', 'Blocked commenter'), actor('Free', 'Blocking reader'), actor('Free', 'Third participant')];
+  for (const person of people) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [person.accountId, person.displayName, person.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [person.identityId, 'https://identity.example.test', person.identityId, person.accountId, person.displayName]);
+    await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [person.identityId, person.accountId]);
+  }
+  const [blocked, reader, third] = people;
+  const { post } = await publishedPost(creator);
+  const hidden = (await engagement.createComment(blocked, post.id, { message: 'HIDDEN COMMENT SENTINEL', clientRequestId: randomUUID() })).comment;
+  const reply = (await engagement.createComment(third, post.id, { message: 'A reply that stays visible.', parentId: hidden.id, clientRequestId: randomUUID() })).comment;
+  await engagement.block(reader, blocked.accountId);
+  const forReader = await engagement.comments(post.id, {}, reader.accountId);
+  assert.equal(JSON.stringify(forReader).includes('HIDDEN COMMENT SENTINEL'), false);
+  assert.equal(JSON.stringify(forReader).includes('Blocked commenter'), false);
+  const keptReply = forReader.items.find((item: any) => item.id === reply.id);
+  assert.ok(keptReply);
+  assert.equal(keptReply.replyTo, null);
+  const forBlocked = await engagement.comments(post.id, {}, blocked.accountId);
+  assert.equal(forBlocked.items.some((item: any) => item.id === hidden.id), true);
+  for (const page of [await engagement.comments(post.id, {}), await engagement.comments(post.id, {}, third.accountId)]) {
+    assert.equal(page.items.some((item: any) => item.id === hidden.id), true);
+  }
+  const preview = (await content.listPosts({ limit: '50' }, undefined, reader.accountId)).items.find((item: any) => item.id === post.id);
+  assert.notEqual(preview?.latestComment?.id, hidden.id);
+  const guestPreview = (await content.listPosts({ limit: '50' })).items.find((item: any) => item.id === post.id);
+  assert.equal(guestPreview?.latestComment?.id, hidden.id);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.id]);
+});
+
+test('member offerings remain separate from the feed and require permitted media and tiers', async () => {
+  const beforeCount = (await sql.query('SELECT count(*) AS count FROM posts')).rows[0].count;
+  const freeProduct = await offering(viewer);
+  assert.equal(freeProduct.action, 'enquiry');
+  await assert.rejects(offering(viewer, 'service'), /Basic or above/);
+  const service = await offering(provider, 'service');
+  assert.equal(service.serviceAreas[0].id, secondPlace);
+  assert.equal((await sql.query('SELECT count(*) AS count FROM posts')).rows[0].count, beforeCount);
+});
+
+test('an enquiry crosses accounts, preserves offering terms and rejects unrelated participants', async () => {
+  const offer = await offering(provider, 'service', { name: 'Original terms' });
+  const input = { clientRequestId: randomUUID(), offeringId: offer.id, message: 'Can you help with this look?' };
+  const { enquiry } = await content.createEnquiry(viewer, input);
+  assert.equal(enquiry.recipient.id, provider.accountId);
+  assert.equal((await content.createEnquiry(viewer, input)).enquiry.id, enquiry.id);
+  await sql.query("UPDATE content_offerings SET name='Changed later',version=version+1 WHERE id=$1", [offer.id]);
+  assert.equal((await content.getEnquiry(provider, enquiry.id)).enquiry.offering.name, 'Original terms');
+  const reply = { clientRequestId: randomUUID(), message: 'Yes. Please share your preferred date.' };
+  const answered = await content.replyToEnquiry(provider, enquiry.id, reply);
+  assert.equal(answered.enquiry.status, 'responded');
+  assert.equal(answered.enquiry.messages.length, 2);
+  assert.equal((await content.replyToEnquiry(provider, enquiry.id, reply)).enquiry.messages.length, 2);
+  await assert.rejects(content.getEnquiry(outsider, enquiry.id), /not found/);
+  await assert.rejects(content.replyToEnquiry(outsider, enquiry.id, { clientRequestId: randomUUID(), message: 'Not a participant' }), /not found/);
+});
+
+test('three-level comments flatten deeper replies while retaining the actual addressee', async () => {
+  const { post } = await publishedPost();
+  const add = (parentId?: string) => engagement.createComment(viewer, post.id, { clientRequestId: randomUUID(), message: 'A comment', parentId });
+  const first = (await add()).comment;
+  const second = (await add(first.id)).comment;
+  const third = (await add(second.id)).comment;
+  const fourth = (await add(third.id)).comment;
+  assert.equal(first.depth, 1);
+  assert.equal(second.depth, 2);
+  assert.equal(third.depth, 3);
+  assert.equal(fourth.depth, 3);
+  assert.equal(fourth.parentId, second.id);
+  assert.equal(fourth.replyTo?.id, third.id);
+  const elsewhere = await publishedPost();
+  await assert.rejects(engagement.createComment(viewer, elsewhere.post.id, { clientRequestId: randomUUID(), message: 'Wrong thread', parentId: first.id }), /on this post/);
+  const hidden = await content.createPost(creator, await postInput());
+  await assert.rejects(engagement.comments(hidden.post.id, {}), /not found/);
+});
+
+test('reports are persistent idempotent review records, not false completion receipts', async () => {
+  const { post } = await publishedPost();
+  const body = { clientRequestId: randomUUID(), reason: 'privacy', details: 'Please review the publication permission.' };
+  const reported = await engagement.report(viewer, post.id, body);
+  assert.equal(reported.report.status, 'pending');
+  assert.equal((await engagement.report(viewer, post.id, body)).report.id, reported.report.id);
+  assert.equal((await sql.query('SELECT details FROM content_reports WHERE id=$1', [reported.report.id])).rows[0].details, body.details);
+  await assert.rejects(engagement.report(viewer, post.id, { ...body, reason: 'invented-reason' }), /supported report reason/);
+});
+
+test('one own offering is pinned and replacements do not create duplicate placements', async () => {
+  const { post } = await publishedPost();
+  const first = await offering();
+  const second = await offering(creator, 'service');
+  await engagement.attachOffering(creator, post.id, { offeringId: first.id });
+  assert.equal((await content.getPost(post.id)).post.ownOfferingKind, 'product');
+  await engagement.attachOffering(creator, post.id, { offeringId: second.id });
+  assert.equal((await content.getPost(post.id)).post.ownOfferingKind, 'service');
+  const attached = (await engagement.attachments(post.id)).items;
+  assert.equal(attached.length, 1);
+  assert.equal(attached[0]?.pinned, true);
+  assert.equal(attached[0]?.offering.id, second.id);
+  const foreignProduct = await offering(provider);
+  await assert.rejects(engagement.attachOffering(provider, post.id, { offeringId: foreignProduct.id }), /Products may only/);
+});
+
+test('an enquiry cannot forge an association between a public post and an unattached offering', async () => {
+  const { post } = await publishedPost();
+  const ownProduct = await offering();
+  const body = { clientRequestId: randomUUID(), offeringId: ownProduct.id, postId: post.id, message: 'A question about the offering attached to this post.' };
+  await assert.rejects(content.createEnquiry(viewer, body), /not an active eligible attachment/);
+  await engagement.attachOffering(creator, post.id, { offeringId: ownProduct.id });
+  const sent = await content.createEnquiry(viewer, body);
+  assert.equal(sent.enquiry.postId, post.id);
+  assert.equal(sent.enquiry.offering.id, ownProduct.id);
+  await engagement.removeAttachment(creator, post.id);
+  assert.equal((await content.getPost(post.id)).post.ownOfferingKind, undefined);
+  await assert.rejects(content.createEnquiry(viewer, { ...body, clientRequestId: randomUUID() }), /not an active eligible attachment/);
+  // A prior participant receipt remains valid after the placement is withdrawn.
+  assert.equal((await content.getEnquiry(creator, sent.enquiry.id)).enquiry.offering.id, ownProduct.id);
+});
+
+test('post-referenced enquiries reject pending third-party placements and recheck current geography and creator control', async () => {
+  const previous = process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+  process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = '30';
+  try {
+    const { post } = await publishedPost();
+    const remote = await offering(provider, 'service');
+    const placement = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'Reviewed source examples relate to this reference.' });
+    const body = { clientRequestId: randomUUID(), offeringId: remote.id, postId: post.id, message: 'Can you provide this service?' };
+    await assert.rejects(content.createEnquiry(viewer, body), /not an active eligible attachment/);
+    await sql.query("UPDATE post_attachments SET status='active',reviewed_by=$2,reviewed_at=now() WHERE id=$1", [placement.attachment.id, creator.identityId]);
+    assert.equal((await content.createEnquiry(viewer, body)).enquiry.postId, post.id);
+    await sql.query('INSERT INTO offering_areas(offering_id,place_id) VALUES($1,$2)', [remote.id, firstPlace]);
+    await assert.rejects(content.createEnquiry(viewer, { ...body, clientRequestId: randomUUID() }), /Same-area/);
+    await sql.query('DELETE FROM offering_areas WHERE offering_id=$1 AND place_id=$2', [remote.id, firstPlace]);
+    await engagement.setAttachmentPolicy(creator, post.id, { allow: false });
+    await assert.rejects(content.createEnquiry(viewer, { ...body, clientRequestId: randomUUID() }), /not an active eligible attachment/);
+  } finally {
+    if (previous === undefined) delete process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+    else process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = previous;
+  }
+});
+
+test('a block between the viewer and a provider hides that attached service from the viewer only', async () => {
+  const previousLimit = process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+  process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = '30';
+  try {
+    const { post } = await publishedPost();
+    const remote = await offering(provider, 'service');
+    const response = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'Relevant service examples.' });
+    await sql.query("UPDATE post_attachments SET status='active',reviewed_by=$2,reviewed_at=now() WHERE id=$1", [response.attachment.id, creator.identityId]);
+    assert.equal((await engagement.attachments(post.id, viewer.accountId)).items.length, 1);
+    for (const [blocker, blocked] of [[viewer.accountId, provider.accountId], [provider.accountId, viewer.accountId]]) {
+      await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [blocker, blocked]);
+      assert.equal((await engagement.attachments(post.id, viewer.accountId)).items.length, 0);
+      assert.equal((await engagement.attachments(post.id, outsider.accountId)).items.length, 1);
+      assert.equal((await engagement.attachments(post.id)).items.length, 1);
+      assert.equal((await engagement.attachments(post.id, provider.accountId)).items.length, 1);
+      await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [blocker, blocked]);
+    }
+    await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [viewer.accountId, creator.accountId]);
+    await assert.rejects(engagement.attachments(post.id, viewer.accountId), /Post not found/);
+    await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [viewer.accountId, creator.accountId]);
+    await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.id]);
+  } finally {
+    if (previousLimit === undefined) delete process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+    else process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = previousLimit;
+  }
+});
+
+test('a remote area does not bypass overlapping coverage and unreviewed services remain off the post', async () => {
+  const previousLimit = process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+  process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = '30';
+  try {
+    const { post } = await publishedPost();
+    const overlapping = await offering(provider, 'service', { placeId: secondPlace, serviceAreaIds: [firstPlace, secondPlace] });
+    await assert.rejects(engagement.attachOffering(provider, post.id, { offeringId: overlapping.id, relevanceNote: 'Relevant service examples.' }), /Same-area/);
+    const remote = await offering(provider, 'service');
+    const response = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'Relevant service examples.' });
+    assert.equal(response.attachment.status, 'pending_review');
+    assert.equal((await engagement.attachments(post.id)).items.length, 0);
+    await sql.query("UPDATE post_attachments SET status='active',reviewed_by=$2,reviewed_at=now() WHERE id=$1", [response.attachment.id, creator.identityId]);
+    assert.equal((await engagement.attachments(post.id)).items.length, 1);
+    await engagement.setAttachmentPolicy(creator, post.id, { allow: false });
+    assert.equal((await engagement.attachments(post.id)).items.length, 0);
+    await assert.rejects(engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'Relevant examples.' }), /does not allow/);
+    await assert.rejects(engagement.setAttachmentPolicy(viewer, post.id, { allow: false }), /Pro or above/);
+  } finally {
+    if (previousLimit === undefined) delete process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+    else process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = previousLimit;
+  }
+});
+
+test('blocking stops new enquiries and replies without erasing the prior participant record', async () => {
+  const offer = await offering(provider, 'service');
+  const { enquiry } = await content.createEnquiry(viewer, { clientRequestId: randomUUID(), offeringId: offer.id, message: 'An initial question.' });
+  await engagement.block(provider, viewer.accountId);
+  try {
+    await assert.rejects(content.createEnquiry(viewer, { clientRequestId: randomUUID(), offeringId: offer.id, message: 'Another question.' }), /unavailable/);
+    await assert.rejects(content.replyToEnquiry(viewer, enquiry.id, { clientRequestId: randomUUID(), message: 'A blocked reply.' }), /unavailable/);
+    assert.equal((await content.getEnquiry(viewer, enquiry.id)).enquiry.messages.length, 1);
+  } finally { await engagement.block(provider, viewer.accountId, true); }
+});
+
+test('free incoming follows stay closed until 20 outgoing follows, and a block at that threshold opens a 72 hour grace', async () => {
+  const free = actor('Free', 'Free member');
+  const outsider = actor('Basic', 'Outside member');
+  const duringGrace = actor('Basic', 'Grace follower');
+  const afterUnfollow = actor('Basic', 'Late follower');
+  const targets = Array.from({ length: 20 }, (_, index) => actor('Basic', `Eligible ${index}`));
+  for (const account of [free, outsider, duringGrace, afterUnfollow, ...targets]) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [account.accountId, account.displayName, account.plan]);
+  }
+  await assert.rejects(engagement.setFollow(outsider, free.accountId, true), /follows 20 eligible accounts/);
+  for (const target of targets) assert.equal((await engagement.setFollow(free, target.accountId, true)).following, true);
+  assert.equal((await engagement.setFollow(free, targets[0].accountId, true)).following, true);
+  assert.equal((await engagement.setFollow(outsider, free.accountId, true)).following, true);
+  await engagement.block(targets[0], free.accountId);
+  assert.equal((await engagement.setFollow(duringGrace, free.accountId, true)).following, true);
+  await assert.rejects(engagement.setFollow(free, targets[0].accountId, true), /unavailable/);
+  await engagement.setFollow(free, targets[1].accountId, false);
+  await assert.rejects(engagement.setFollow(afterUnfollow, free.accountId, true), /follows 20 eligible accounts/);
+  await assert.rejects(engagement.setFollow(free, free.accountId, true), /your account/);
+});
+
+test('likes are idempotent and real, and saves stay private to the account that kept them', async () => {
+  const { post } = await publishedPost();
+  assert.equal((await engagement.setLike(viewer, post.id, true)).likeCount, 1);
+  assert.equal((await engagement.setLike(viewer, post.id, true)).likeCount, 1);
+  assert.equal((await engagement.setLike(viewer, post.id, false)).likeCount, 0);
+  assert.equal((await engagement.setLike(viewer, post.id, true)).liked, true);
+  assert.equal((await engagement.setSave(viewer, post.id, true)).saved, true);
+  assert.equal((await engagement.setSave(viewer, post.id, true)).saved, true);
+  const asViewer = (await content.getPost(post.id, viewer.accountId)).post;
+  const asOther = (await content.getPost(post.id, outsider.accountId)).post;
+  const asGuest = (await content.getPost(post.id)).post;
+  assert.equal(asViewer.likeCount, 1);
+  assert.equal(asViewer.liked, true);
+  assert.equal(asViewer.saved, true);
+  assert.equal(asOther.likeCount, 1);
+  assert.equal(asOther.saved, false);
+  assert.equal(asGuest.saved, false);
+  assert.equal('saveCount' in asGuest, false);
+  assert.equal('privateContext' in asGuest, false);
+  const saved = await content.listSaved(viewer, {});
+  assert.equal(saved.items.some((item: { id: string }) => item.id === post.id), true);
+  assert.equal((await content.listSaved(outsider, {})).items.some((item: { id: string }) => item.id === post.id), false);
+});
+
+test('an account can remove only its own save after publication is removed or its creator blocks it', async () => {
+  const removed = await publishedPost();
+  for (const account of [viewer, outsider]) await engagement.setSave(account, removed.post.id, true);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [removed.post.id]);
+  assert.deepEqual(await engagement.setSave(viewer, removed.post.id, false), { saved: false });
+  assert.deepEqual(await engagement.setSave(viewer, removed.post.id, false), { saved: false });
+  assert.deepEqual((await sql.query('SELECT account_id FROM post_saves WHERE post_id=$1', [removed.post.id])).rows,
+    [{ account_id: outsider.accountId }]);
+  await assert.rejects(engagement.setSave(viewer, removed.post.id, true), /Post not found/);
+
+  const blocked = await publishedPost();
+  for (const account of [viewer, outsider]) await engagement.setSave(account, blocked.post.id, true);
+  await engagement.block(creator, viewer.accountId);
+  try {
+    assert.deepEqual(await engagement.setSave(viewer, blocked.post.id, false), { saved: false });
+    assert.deepEqual(await engagement.setSave(viewer, blocked.post.id, false), { saved: false });
+    assert.deepEqual((await sql.query('SELECT account_id FROM post_saves WHERE post_id=$1', [blocked.post.id])).rows,
+      [{ account_id: outsider.accountId }]);
+    await assert.rejects(engagement.setSave(viewer, blocked.post.id, true), /unavailable/);
+    assert.deepEqual(await engagement.setSave(viewer, randomUUID(), false), { saved: false });
+  } finally { await engagement.block(creator, viewer.accountId, true); }
+});
+
+test('For you ranks followed accounts ahead, Following is chronological, and Surprise me keeps one seed', async () => {
+  const followed = await publishedPost(creator, { caption: 'Followed look #locs' });
+  const other = await publishedPost(provider, { caption: 'Newer look' });
+  await sql.query('UPDATE posts SET published_at=$2 WHERE id=$1', [followed.post.id, '2026-12-01T00:00:00.000Z']);
+  await sql.query('UPDATE posts SET published_at=$2 WHERE id=$1', [other.post.id, '2026-12-08T00:00:00.000Z']);
+  await engagement.setFollow(viewer, creator.accountId, true);
+  const discover = await content.listPosts({ mode: 'discover', limit: '50' }, undefined, viewer.accountId);
+  const discoverIds = discover.items.map((item: { id: string }) => item.id);
+  assert.ok(discoverIds.indexOf(followed.post.id) < discoverIds.indexOf(other.post.id));
+  assert.equal(discover.mode, 'discover');
+  const chronological = await content.listPosts({ limit: '50' });
+  const chronologicalIds = chronological.items.map((item: { id: string }) => item.id);
+  assert.ok(chronologicalIds.indexOf(other.post.id) < chronologicalIds.indexOf(followed.post.id));
+  const following = await content.listPosts({ mode: 'following' }, undefined, viewer.accountId);
+  assert.equal(following.items.some((item: { id: string }) => item.id === other.post.id), false);
+  assert.equal(following.items.some((item: { id: string }) => item.id === followed.post.id), true);
+  assert.deepEqual((await content.listPosts({ mode: 'following' })).items, []);
+  const tagged = await content.listPosts({ mode: 'discover', tag: 'locs' }, undefined, viewer.accountId);
+  assert.equal(tagged.items.some((item: { id: string }) => item.id === followed.post.id), true);
+  assert.equal(tagged.items.some((item: { id: string }) => item.id === other.post.id), false);
+  assert.deepEqual((await content.listPosts({ mode: 'discover', style: 'Braids' })).items, []);
+  const first = await content.listPosts({ mode: 'surprise', seed: '11', limit: '50' });
+  const second = await content.listPosts({ mode: 'surprise', seed: '11', limit: '50' });
+  assert.deepEqual(first.items.map((item: { id: string }) => item.id), second.items.map((item: { id: string }) => item.id));
+  const guest = (await content.getPost(followed.post.id)).post;
+  assert.equal('privateContext' in guest, false);
+  assert.equal(guest.author.displayName, creator.displayName);
+  assert.equal('handle' in guest.author, false);
+});
+
+test('public profiles and collections expose published work only', async () => {
+  const hidden = await content.createCollection(creator, { name: 'Unpublished collection' });
+  const draft = await content.createPost(creator, await postInput(creator, { collectionId: hidden.collection.id, caption: 'Still private', privateContext: 'HIDDEN CONTEXT' }));
+  await assert.rejects(content.publicCollection(hidden.collection.id, {}, viewer.accountId), /not found/);
+  const visible = await publishedPost(creator, { caption: 'Public collection item', privateContext: 'OWNER ONLY CONTEXT' });
+  const listed = await content.publicCollection(visible.input.collectionId, {}, outsider.accountId);
+  assert.equal(listed.items.some((item: { id: string }) => item.id === visible.post.id), true);
+  assert.equal(listed.items.some((item: { id: string }) => item.id === draft.post.id), false);
+  assert.equal(listed.items.some((item: { privateContext?: string }) => 'privateContext' in item), false);
+  const profile = await content.publicProfile(creator.accountId, outsider.accountId);
+  assert.equal(profile.account.displayName, creator.displayName);
+  assert.equal('email' in profile.account, false);
+  assert.equal(profile.collections.some((collection: { id: string }) => collection.id === hidden.collection.id), false);
+  assert.equal(profile.collections.some((collection: { id: string }) => collection.id === visible.input.collectionId), true);
+  await assert.rejects(content.publicProfile(outsider.accountId), /not found/);
+});
+
+test('explore lists published posts by default and continues after its anchor', async () => {
+  const older = await publishedPost(creator, { caption: 'Older explore discovery post', privateContext: 'OLDER PRIVATE NOTE' });
+  const newer = await publishedPost(creator, { caption: 'Newer explore discovery post', privateContext: 'NEWER PRIVATE NOTE' });
+  const hidden = await content.createPost(creator, await postInput(creator, { caption: 'Unpublished explore discovery post' }));
+  await sql.query("UPDATE posts SET published_at=$2 WHERE id=$1", [older.post.id, '2098-01-01T00:00:00.000Z']);
+  await sql.query("UPDATE posts SET published_at=$2 WHERE id=$1", [newer.post.id, '2099-01-01T00:00:00.000Z']);
+  const open = await content.searchPublic({ limit: '50' }, outsider.accountId);
+  const ids = open.posts.map((post: { id: string }) => post.id);
+  assert.equal(ids.includes(newer.post.id), true);
+  assert.equal(ids.includes(older.post.id), true);
+  assert.equal(ids.includes(hidden.post.id), false);
+  assert.ok(ids.indexOf(newer.post.id) < ids.indexOf(older.post.id));
+  assert.equal(open.posts.some((post: { privateContext?: string }) => 'privateContext' in post), false);
+  const cursor = Buffer.from(JSON.stringify({ createdAt: '2099-01-01T00:00:00.000Z', id: newer.post.id })).toString('base64url');
+  const next = await content.searchPublic({ cursor, limit: '50' }, outsider.accountId);
+  assert.equal(next.posts.some((post: { id: string }) => post.id === newer.post.id), false);
+  assert.equal(next.posts.some((post: { id: string }) => post.id === older.post.id), true);
+  const named = await content.searchPublic({ q: 'Newer explore discovery' }, outsider.accountId);
+  assert.deepEqual(named.posts.map((post: { id: string }) => post.id), [newer.post.id]);
+  const styled = await content.searchPublic({ style: 'Box braids' }, outsider.accountId);
+  assert.equal(styled.styleAvailable, false);
+  assert.equal(styled.posts.some((post: { id: string }) => post.id === newer.post.id), true);
+  const measured = open.posts.find((post: { id: string; media: { id: string }[] }) => post.id === newer.post.id);
+  await sql.query('UPDATE media_assets SET width=1122, height=1402 WHERE id=$1', [measured.media[0].id]);
+  const sized = await content.searchPublic({ q: 'Newer explore discovery' }, outsider.accountId);
+  assert.equal(sized.posts[0].media[0].width, 1122);
+  assert.equal(sized.posts[0].media[0].height, 1402);
+  assert.equal('privateContext' in sized.posts[0], false);
+  const nails = await publishedPost(creator, { caption: 'Nails explore discovery post' });
+  await sql.query("UPDATE posts SET domain_id='nails' WHERE id=$1", [nails.post.id]);
+  assert.equal((await content.searchPublic({ limit: '50' }, outsider.accountId)).posts.some((post: { id: string }) => post.id === nails.post.id), false);
+  assert.equal((await content.searchPublic({ domain: 'all', limit: '50' }, outsider.accountId)).posts.some((post: { id: string }) => post.id === nails.post.id), true);
+  assert.equal((await content.searchPublic({ domain: 'nails' }, outsider.accountId)).posts.some((post: { id: string }) => post.id === newer.post.id), false);
+  await sql.query("UPDATE posts SET domain_id='hair' WHERE id=$1", [nails.post.id]);
+  assert.equal((await content.searchPublic({ area: 'Test neighbourhood A', q: 'Newer explore discovery' }, outsider.accountId)).posts.some((post: { id: string }) => post.id === newer.post.id), true);
+  assert.equal((await content.searchPublic({ area: 'Missing neighbourhood' }, outsider.accountId)).posts.some((post: { id: string }) => post.id === newer.post.id), false);
+  assert.equal(open.places.some((place: { name: string }) => place.name === 'Test neighbourhood A'), true);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [older.post.id]);
+  assert.equal((await content.searchPublic({ q: 'Older explore discovery' }, outsider.accountId)).posts.length, 0);
+  await sql.query("UPDATE posts SET status='failed' WHERE id=$1", [hidden.post.id]);
+  assert.equal((await content.searchPublic({ q: 'Unpublished explore discovery' }, outsider.accountId)).posts.length, 0);
+  await sql.query("UPDATE posts SET status='published' WHERE id=$1", [older.post.id]);
+  await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [creator.accountId, outsider.accountId]);
+  try {
+    assert.equal((await content.searchPublic({ q: 'Newer explore discovery' }, outsider.accountId)).posts.length, 0);
+  } finally {
+    await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [creator.accountId, outsider.accountId]);
+  }
+  await assert.rejects(content.searchPublic({ domain: 'not-a-domain' }), /not available/);
+});
+
+test('a cursor cannot reveal an unpublished collection, while an exhausted public page remains readable', async () => {
+  const { collection } = await content.createCollection(creator, { name: 'Private collection cursor regression' });
+  const cursor = Buffer.from(JSON.stringify({ createdAt: '2000-01-01T00:00:00.000Z', id: randomUUID() })).toString('base64url');
+  for (const reader of [undefined, viewer.accountId]) {
+    await assert.rejects(content.publicCollection(collection.id, {}, reader), /Collection not found/);
+    await assert.rejects(content.publicCollection(collection.id, { cursor }, reader), /Collection not found/);
+  }
+  const owner = await content.publicCollection(collection.id, { cursor }, creator.accountId);
+  assert.equal(owner.collection.name, collection.name);
+  assert.deepEqual(owner.items, []);
+
+  const { post } = await publishedPost(creator, { collectionId: collection.id });
+  const exhausted = await content.publicCollection(collection.id, { cursor }, viewer.accountId);
+  assert.equal(exhausted.collection.id, collection.id);
+  assert.deepEqual(exhausted.items, []);
+  assert.equal(exhausted.nextCursor, null);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.id]);
+  for (const reader of [undefined, viewer.accountId]) {
+    await assert.rejects(content.publicCollection(collection.id, { cursor }, reader), /Collection not found/);
+  }
+});
+
+test('reusing one video ten times consumes ten lower-tier publication reservations and retry does not consume eleven', async () => {
+  const base = await postInput(viewer, { mediaIds: [await media(viewer, 'video', 40)] });
+  let first: any;
+  for (let index = 0; index < 10; index++) {
+    // Each post needs its own narration (M-015); only the video is reused.
+    const input = { ...base, clientRequestId: `video-reservation-${index}`, narrationId: await media(viewer, 'audio', 60) };
+    const result = await content.createPost(viewer, input);
+    if (index === 0) first = { input, result };
+  }
+  assert.equal((await content.createPost(viewer, first.input)).post.id, first.result.post.id);
+  const eleventh = { ...base, clientRequestId: 'eleventh-video', narrationId: await media(viewer, 'audio', 60) };
+  await assert.rejects(content.createPost(viewer, eleventh), /ten post video uses/);
+  await sql.query("UPDATE posts SET status='failed' WHERE id=$1", [first.result.post.id]);
+  assert.equal((await content.createPost(viewer, eleventh)).post.status, 'processing');
+});
+
+function pageIds(page: { items: { id: string }[] }) {
+  return page.items.map((item) => item.id);
+}
+
+async function datedPost(account: typeof creator, caption: string, publishedAt: string) {
+  const { post } = await publishedPost(account, { caption });
+  await sql.query('UPDATE posts SET published_at=$2 WHERE id=$1', [post.id, publishedAt]);
+  return post.id;
+}
+
+test('ranked continuation stays after its anchor when posts, follows and blocks change', async () => {
+  await engagement.setFollow(viewer, creator.accountId, true);
+  await engagement.setFollow(viewer, provider.accountId, true);
+  const removal = 'feedrm';
+  const removed = await datedPost(creator, `Returned #${removal}`, '2024-04-04T00:00:00.000Z');
+  const anchor = await datedPost(provider, `Anchor #${removal}`, '2024-03-03T00:00:00.000Z');
+  const third = await datedPost(creator, `Kept #${removal}`, '2024-02-02T00:00:00.000Z');
+  const fourth = await datedPost(provider, `Last #${removal}`, '2024-01-01T00:00:00.000Z');
+  const following = { mode: 'following', tag: removal, limit: '2' };
+  const first = await content.listPosts(following, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(first), [removed, anchor]);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [removed]);
+  assert.deepEqual(pageIds(await content.listPosts({ ...following, cursor: first.nextCursor }, undefined, viewer.accountId)), [third, fourth]);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [anchor]);
+  assert.deepEqual(pageIds(await content.listPosts({ ...following, cursor: first.nextCursor }, undefined, viewer.accountId)), [third, fourth]);
+
+  const arrival = 'feednew';
+  const boundary = await datedPost(creator, `Boundary #${arrival}`, '2024-04-04T00:00:00.000Z');
+  const older = await datedPost(provider, `Older #${arrival}`, '2024-01-01T00:00:00.000Z');
+  const opened = await content.listPosts({ mode: 'following', tag: arrival, limit: '1' }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(opened), [boundary]);
+  const ahead = await datedPost(creator, `Ahead #${arrival}`, '2024-05-05T00:00:00.000Z');
+  const behind = await datedPost(provider, `Behind #${arrival}`, '2024-02-02T00:00:00.000Z');
+  const continued = await content.listPosts({ mode: 'following', tag: arrival, limit: '2', cursor: opened.nextCursor }, undefined, viewer.accountId);
+  assert.equal(pageIds(continued).includes(ahead), false);
+  assert.deepEqual(pageIds(continued), [behind, older]);
+
+  const blocking = 'feedblk';
+  const blockedPost = await datedPost(provider, `Blocked #${blocking}`, '2024-05-05T00:00:00.000Z');
+  const kept = await datedPost(creator, `Kept #${blocking}`, '2024-04-04T00:00:00.000Z');
+  const blockedLater = await datedPost(provider, `Later blocked #${blocking}`, '2024-01-01T00:00:00.000Z');
+  const beforeBlock = await content.listPosts({ mode: 'following', tag: blocking, limit: '1' }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(beforeBlock), [blockedPost]);
+  await engagement.block(viewer, provider.accountId);
+  const blockedPage = await content.listPosts({ mode: 'following', tag: blocking, limit: '2', cursor: beforeBlock.nextCursor }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(blockedPage), [kept]);
+  assert.equal(pageIds(blockedPage).includes(blockedLater), false);
+  await engagement.block(viewer, provider.accountId, true);
+
+  await engagement.setFollow(viewer, provider.accountId, false);
+  const followTag = 'feedfol';
+  const followed = await datedPost(creator, `Followed #${followTag}`, '2024-01-01T00:00:00.000Z');
+  const boosted = await datedPost(provider, `Boosted #${followTag}`, '2024-06-01T00:00:00.000Z');
+  const unfollowed = await datedPost(outsider, `Unfollowed #${followTag}`, '2024-03-01T00:00:00.000Z');
+  const discoverFirst = await content.listPosts({ mode: 'discover', tag: followTag, limit: '1' }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(discoverFirst), [followed]);
+  await engagement.setFollow(viewer, provider.accountId, true);
+  const discoverNext = await content.listPosts({ mode: 'discover', tag: followTag, limit: '2', cursor: discoverFirst.nextCursor }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(discoverNext), [unfollowed]);
+  assert.deepEqual(pageIds(await content.listPosts({ mode: 'discover', tag: followTag, limit: '3' }, undefined, viewer.accountId)).slice(0, 2), [boosted, followed]);
+  const followedNewest = await datedPost(provider, `Newest followed #${followTag}`, '2024-08-08T00:00:00.000Z');
+  const followedOlder = await datedPost(creator, `Older followed #${followTag}`, '2024-02-02T00:00:00.000Z');
+  const openFollowing = await content.listPosts({ mode: 'following', tag: followTag, limit: '1' }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(openFollowing), [followedNewest]);
+  await engagement.setFollow(viewer, provider.accountId, false);
+  const afterUnfollow = await content.listPosts({ mode: 'following', tag: followTag, limit: '2', cursor: openFollowing.nextCursor }, undefined, viewer.accountId);
+  assert.equal(pageIds(afterUnfollow).includes(boosted), false);
+  assert.deepEqual(pageIds(afterUnfollow), [followedOlder, followed]);
+
+  const surpriseTag = 'feedsur';
+  const surpriseIds = [
+    await datedPost(creator, `One #${surpriseTag}`, '2024-01-01T00:00:00.000Z'),
+    await datedPost(provider, `Two #${surpriseTag}`, '2024-02-02T00:00:00.000Z'),
+    await datedPost(outsider, `Three #${surpriseTag}`, '2024-03-03T00:00:00.000Z'),
+    await datedPost(creator, `Four #${surpriseTag}`, '2024-04-04T00:00:00.000Z'),
+  ];
+  const surprise = await content.listPosts({ mode: 'surprise', tag: surpriseTag, seed: '11', limit: '2' });
+  const surpriseNext = await content.listPosts({ mode: 'surprise', tag: surpriseTag, seed: '11', limit: '2', cursor: surprise.nextCursor });
+  assert.equal(pageIds(surpriseNext).some((id) => pageIds(surprise).includes(id)), false);
+  const surpriseAnchor = surprise.items[1].id as string;
+  await sql.query("UPDATE posts SET status='removed' WHERE id = ANY($1::uuid[])", [[surprise.items[0].id, surpriseAnchor]]);
+  assert.deepEqual(pageIds(await content.listPosts({ mode: 'surprise', tag: surpriseTag, seed: '11', limit: '2', cursor: surprise.nextCursor })), pageIds(surpriseNext));
+  const extra = await datedPost(outsider, `Arrival #${surpriseTag}`, '2024-07-07T00:00:00.000Z');
+  const draw = feedDraw(extra, 11);
+  const anchorDraw = feedDraw(surpriseAnchor, 11);
+  const belongsAfter = draw > anchorDraw || (draw === anchorDraw && extra.localeCompare(surpriseAnchor) > 0);
+  const surpriseAfter = await content.listPosts({ mode: 'surprise', tag: surpriseTag, seed: '11', limit: '10', cursor: surprise.nextCursor });
+  assert.equal(pageIds(surpriseAfter).includes(extra), belongsAfter);
+  assert.equal(pageIds(surpriseNext).every((id) => pageIds(surpriseAfter).includes(id)), true);
+  assert.equal(surpriseIds.length, 4);
+
+  const legacy = Buffer.from(JSON.stringify({
+    rankOffset: 2, mode: 'following', seed: 1, authorId: null, placeId: null, tag: removal, domainId: 'hair', style: '',
+  })).toString('base64url');
+  await assert.rejects(content.listPosts({ mode: 'following', tag: removal, cursor: legacy }, undefined, viewer.accountId), /feed cursor is invalid/);
+  await assert.rejects(content.listPosts({ mode: 'following', tag: removal, cursor: first.nextCursor }, undefined, outsider.accountId), /feed cursor is invalid/);
+  await assert.rejects(content.listPosts({ mode: 'following', tag: removal, cursor: first.nextCursor }), /feed cursor is invalid/);
+  await assert.rejects(content.listPosts({ mode: 'discover', tag: removal, cursor: first.nextCursor }, undefined, viewer.accountId), /feed cursor is invalid/);
+  await assert.rejects(content.listPosts({ mode: 'following', tag: 'other', cursor: first.nextCursor }, undefined, viewer.accountId), /feed cursor is invalid/);
+  const changed = JSON.parse(Buffer.from(String(first.nextCursor), 'base64url').toString('utf8')) as { anchor: { publishedAt: number } };
+  changed.anchor.publishedAt = 0;
+  const rewound = Buffer.from(JSON.stringify(changed)).toString('base64url');
+  assert.deepEqual(pageIds(await content.listPosts({ mode: 'following', tag: removal, cursor: rewound }, undefined, viewer.accountId)), []);
+});
+
+test('a For you post that falls behind its anchor is not served again by the next cursor', async () => {
+  await engagement.setFollow(viewer, creator.accountId, true);
+  await engagement.setFollow(viewer, provider.accountId, true);
+  const tag = 'feedback';
+  const returned = await datedPost(creator, `Returned #${tag}`, '2024-08-01T00:00:00.000Z');
+  const anchor = await datedPost(provider, `Anchor #${tag}`, '2024-07-01T00:00:00.000Z');
+  const older = await datedPost(creator, `Older #${tag}`, '2024-01-01T00:00:00.000Z');
+  const first = await content.listPosts({ mode: 'discover', tag, limit: '2' }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(first), [returned, anchor]);
+  await engagement.setFollow(viewer, creator.accountId, false);
+  const second = await content.listPosts({ mode: 'discover', tag, limit: '1', cursor: first.nextCursor }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(second), [returned]);
+  assert.ok(second.nextCursor);
+  assert.notEqual(second.nextCursor, first.nextCursor);
+  const third = await content.listPosts({ mode: 'discover', tag, limit: '2', cursor: second.nextCursor }, undefined, viewer.accountId);
+  assert.deepEqual(pageIds(third), [older]);
+  assert.equal(pageIds(third).includes(returned), false);
+  assert.equal(pageIds(third).includes(anchor), false);
+  const seen = new Set<string>();
+  const cards = [...pageIds(first), ...pageIds(second), ...pageIds(third)].filter((id) => !seen.has(id) && Boolean(seen.add(id)));
+  assert.deepEqual(cards, [returned, anchor, older]);
+  assert.deepEqual(pageIds(await content.listPosts({ mode: 'discover', tag, limit: '2', cursor: second.nextCursor }, undefined, viewer.accountId)), [older]);
+  await engagement.setFollow(viewer, creator.accountId, true);
+});
+
+function serviceThatChangesOnHydration(change: () => Promise<void>) {
+  let armed = true;
+  return new ContentService({
+    query: async (text: string, params: unknown[] = []) => {
+      if (armed && text.includes('p.id = ANY($1::uuid[])') && text.includes("p.status='published'")) {
+        armed = false;
+        await change();
+      }
+      return database.query(text, params);
+    },
+    transaction: (fn: (client: typeof database) => Promise<unknown>) => database.transaction(fn),
+  } as any);
+}
+
+test('hydration rechecks publication, blocks and follows without skipping the next eligible post', async () => {
+  await engagement.setFollow(viewer, creator.accountId, true);
+  await engagement.setFollow(viewer, provider.accountId, true);
+  async function pageAfter(tag: string, change: (dropped: string) => Promise<void>) {
+    const boundary = await datedPost(creator, `Boundary #${tag}`, '2024-04-04T00:00:00.000Z');
+    const dropped = await datedPost(provider, `Dropped #${tag}`, '2024-03-03T00:00:00.000Z');
+    const kept = await datedPost(creator, `Kept #${tag}`, '2024-02-02T00:00:00.000Z');
+    const extra = await datedPost(creator, `Extra #${tag}`, '2024-01-01T00:00:00.000Z');
+    const query = { mode: 'following' as const, tag, limit: '1' };
+    const opened = await content.listPosts(query, undefined, viewer.accountId);
+    assert.deepEqual(pageIds(opened), [boundary]);
+    const racing = serviceThatChangesOnHydration(() => change(dropped));
+    const filled = await racing.listPosts({ ...query, cursor: opened.nextCursor }, undefined, viewer.accountId);
+    assert.deepEqual(pageIds(filled), [kept]);
+    assert.equal(pageIds(filled).includes(dropped), false);
+    assert.deepEqual(pageIds(await content.listPosts({ ...query, cursor: filled.nextCursor }, undefined, viewer.accountId)), [extra]);
+  }
+  await pageAfter('feedhyd', async (dropped) => {
+    await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [dropped]);
+  });
+  await pageAfter('feedhblk', async () => {
+    await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [viewer.accountId, provider.accountId]);
+  });
+  await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [viewer.accountId, provider.accountId]);
+  await pageAfter('feedhfol', async () => {
+    await sql.query('DELETE FROM account_follows WHERE follower_account_id=$1 AND followee_account_id=$2', [viewer.accountId, provider.accountId]);
+  });
+  await engagement.setFollow(viewer, provider.accountId, true);
+});
+
+test('a studio draft stays with its owner, conflicts by generation, and discard leaves media in place', async () => {
+  const image = await media(creator);
+  const secondImage = await media(creator);
+  const narration = await media(creator, 'audio', 90);
+  const before = Number((await sql.query<{ count: string }>('SELECT count(*)::text AS count FROM media_assets')).rows[0].count);
+  const blank = { expectedGeneration: null, expectedVersion: 0, privateContext: '', mediaIds: [] as string[], narrationVisibility: 'public' as const };
+  assert.equal((await content.readDraft(creator)).draft, null);
+  const saved = await content.saveDraft(creator, {
+    ...blank, caption: 'Kept caption', privateContext: 'Private note',
+    mediaIds: [image, secondImage], narrationId: narration, collectionId, placeId: firstPlace,
+  });
+  assert.equal(saved.draft.version, 1);
+  assert.equal(typeof saved.draft.generation, 'string');
+  assert.deepEqual(saved.draft.mediaIds, [image, secondImage]);
+  assert.equal(saved.draft.narrationVisibility, 'public');
+  assert.equal(saved.draft.privateContext, 'Private note');
+  assert.equal(Object.hasOwn(saved.draft, 'rightsConfirmed'), false);
+  const viewerDraft = await content.saveDraft(viewer, { ...blank, caption: 'Viewer only', privateContext: 'Viewer secret' });
+  assert.equal(viewerDraft.draft.caption, 'Viewer only');
+  assert.equal((await content.readDraft(creator)).draft?.caption, 'Kept caption');
+  assert.equal((await content.readDraft(viewer)).draft?.privateContext, 'Viewer secret');
+  await assert.rejects(() => content.saveDraft(viewer, {
+    ...blank, caption: 'Borrowed', mediaIds: [image],
+  }), /owned by your current account/);
+  await assert.rejects(() => content.saveDraft(creator, {
+    ...blank, caption: 'Stale tab',
+  }), (error: any) => error.code === 'draft_conflict' && error.draft.generation === saved.draft.generation);
+  const newer = await content.saveDraft(creator, {
+    expectedGeneration: saved.draft.generation, expectedVersion: 1, caption: 'Newer caption', privateContext: 'Private note',
+    mediaIds: [secondImage, image], narrationId: narration, narrationVisibility: 'private', collectionId, placeId: firstPlace,
+  });
+  assert.equal(newer.draft.version, 2);
+  assert.equal(newer.draft.generation, saved.draft.generation);
+  assert.equal(newer.draft.narrationVisibility, 'private');
+  assert.deepEqual(newer.draft.mediaIds, [secondImage, image]);
+  await assert.rejects(() => content.saveDraft(creator, {
+    expectedGeneration: saved.draft.generation, expectedVersion: 1, caption: 'Old tab', privateContext: '', mediaIds: [image], narrationVisibility: 'public',
+  }), (error: any) => error.draft.caption === 'Newer caption' && error.draft.narrationVisibility === 'private');
+  await assert.rejects(() => content.saveDraft(creator, {
+    expectedGeneration: saved.draft.generation, expectedVersion: 2, caption: 'No consent stored', privateContext: '', mediaIds: [], narrationVisibility: 'public', rightsConfirmed: true,
+  }), /not stored in the draft/);
+  const raced = await Promise.allSettled([
+    content.saveDraft(outsider, { ...blank, caption: 'Outsider first' }),
+    content.saveDraft(outsider, { ...blank, caption: 'Outsider second' }),
+  ]);
+  const created = raced.filter((item): item is PromiseFulfilledResult<any> => item.status === 'fulfilled');
+  const refused = raced.filter(item => item.status === 'rejected');
+  assert.equal(created.length, 1);
+  assert.equal(refused.length, 1);
+  assert.equal((refused[0] as PromiseRejectedResult).reason.code, 'draft_conflict');
+  assert.equal((await content.readDraft(outsider)).draft?.caption, created[0].value.draft.caption);
+  await assert.rejects(() => content.discardDraft(creator, { expectedGeneration: saved.draft.generation, expectedVersion: 1 }), (error: any) => error.code === 'draft_conflict' && error.draft.version === 2);
+  assert.equal((await content.readDraft(creator)).draft?.caption, 'Newer caption');
+  await content.discardDraft(creator, { expectedGeneration: newer.draft.generation, expectedVersion: newer.draft.version });
+  assert.equal((await content.readDraft(creator)).draft, null);
+  const replacement = await content.saveDraft(creator, { ...blank, caption: 'Replacement', narrationVisibility: 'private' });
+  await assert.rejects(() => content.saveDraft(creator, {
+    expectedGeneration: newer.draft.generation, expectedVersion: newer.draft.version, caption: 'Resurrected', privateContext: '', mediaIds: [], narrationVisibility: 'public',
+  }), (error: any) => error.code === 'draft_conflict' && error.draft.generation === replacement.draft.generation);
+  assert.equal((await content.readDraft(creator)).draft?.caption, 'Replacement');
+  assert.equal((await content.readDraft(creator)).draft?.narrationVisibility, 'private');
+  await content.discardDraft(creator, { expectedGeneration: replacement.draft.generation, expectedVersion: replacement.draft.version });
+  assert.equal((await content.readDraft(viewer)).draft?.caption, 'Viewer only');
+  assert.equal((await sql.query('SELECT id FROM media_assets WHERE id=$1', [image])).rows.length, 1);
+  assert.equal(Number((await sql.query<{ count: string }>('SELECT count(*)::text AS count FROM media_assets')).rows[0].count), before);
+  await content.discardDraft(viewer, { expectedGeneration: viewerDraft.draft.generation, expectedVersion: viewerDraft.draft.version });
+  await content.discardDraft(outsider, { expectedGeneration: created[0].value.draft.generation, expectedVersion: created[0].value.draft.version });
+});
+
+test('a profile keeps its handle, portrait and plan-limited biography on the acting account', async () => {
+  const owner = actor('Pro', 'Profile owner');
+  const other = actor('Free', 'Profile stranger');
+  for (const account of [owner, other]) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [account.accountId, account.displayName, account.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [account.identityId, 'https://identity.example.test', account.identityId, account.accountId, account.displayName]);
+    await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [account.identityId, account.accountId]);
+  }
+  const published = await publishedPost(owner, { caption: 'Portfolio post', privateContext: 'PROFILE PRIVATE CONTEXT' });
+  await sql.query('UPDATE media_assets SET width=1122, height=1402 WHERE id=$1', [published.input.mediaIds[0]]);
+  const handle = 'maker' + owner.accountId.replaceAll('-', '').slice(0, 8);
+  await assert.rejects(() => content.updateProfile(other, { bio: 'A free account cannot publish this.' }), /Plus and above/);
+  await assert.rejects(() => content.updateProfile(owner, { handle: 'ab' }), /3–30/);
+  await assert.rejects(() => content.updateProfile(owner, { handle: 'matlao' }), /3–30/);
+  const saved = await content.updateProfile(owner, { handle: '@' + handle.toUpperCase(), bio: 'See https://example.com/studio for the method.' });
+  assert.equal(saved.account.handle, handle);
+  assert.equal(saved.editable?.bioLimit, 3000);
+  assert.equal(saved.bio.some((part: { href?: string }) => part.href), false);
+  assert.match(saved.bio.map((part: { text: string }) => part.text).join(''), /https:\/\/example.com\/studio/);
+  await assert.rejects(() => content.updateProfile(other, { handle }), /already in use/);
+  const portrait = await media(owner);
+  await sql.query('UPDATE media_assets SET width=400, height=500 WHERE id=$1', [portrait]);
+  const narration = await media(owner, 'audio', 60);
+  const foreign = await media(other);
+  const pending = randomUUID();
+  await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at)
+    VALUES($1,$2,'image','pending','pending',$3,$4,'image/webp',500,now()+interval '1 hour')`, [pending, owner.accountId, 'objects/' + pending, 'uploads/' + pending]);
+  await assert.rejects(() => content.updateProfile(owner, { portraitAssetId: narration }), /own library/);
+  await assert.rejects(() => content.updateProfile(owner, { portraitAssetId: foreign }), /own library/);
+  await assert.rejects(() => content.updateProfile(owner, { portraitAssetId: pending }), /own library/);
+  const withPortrait = await content.updateProfile(owner, { portraitAssetId: portrait });
+  assert.equal(withPortrait.account.portraitUrl, '/api/media/' + portrait + '/content');
+  assert.equal(withPortrait.editable?.portraitAssetId, portrait);
+  const guest = await content.publicProfile(owner.accountId);
+  assert.equal(guest.editable, undefined);
+  assert.equal(JSON.stringify(guest).includes('PROFILE PRIVATE CONTEXT'), false);
+  assert.equal(guest.account.portraitUrl.includes(narration), false);
+  const collection = guest.collections.find((item: { id: string }) => item.id === published.input.collectionId);
+  assert.equal(collection.covers[0].url.includes(published.input.mediaIds[0]), true);
+  assert.equal(collection.covers[0].width, 1122);
+  assert.equal(collection.covers[0].height, 1402);
+  assert.match(guest.account.location, /Posts from Test neighbourhood A/);
+  assert.equal(guest.postCount >= 1, true);
+  await assert.rejects(() => content.publicProfile(owner.accountId, other.accountId, { cursor: '%%%' }), /cursor/);
+  const later = Buffer.from(JSON.stringify({ name: 'zzzz', id: '00000000-0000-0000-0000-000000000000' }), 'utf8').toString('base64url');
+  const emptyPage = await content.publicProfile(owner.accountId, other.accountId, { cursor: later });
+  assert.equal(emptyPage.collections.length, 0);
+  assert.equal(emptyPage.collectionCount >= 1, true);
+  await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [owner.accountId, other.accountId]);
+  try { await assert.rejects(() => content.publicProfile(owner.accountId, other.accountId), /not found/); }
+  finally { await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [owner.accountId, other.accountId]); }
+  await sql.query("UPDATE accounts SET plan='Max' WHERE id=$1", [owner.accountId]);
+  const linked = await content.publicProfile(owner.accountId, other.accountId);
+  assert.equal(linked.bio.some((part: { href?: string }) => part.href === 'https://example.com/studio'), true);
+  assert.equal(linked.editable, undefined);
+  await sql.query("UPDATE accounts SET plan='Free' WHERE id=$1", [owner.accountId]);
+  const hidden = await content.publicProfile(owner.accountId, owner.accountId);
+  assert.equal(hidden.bio.length, 0);
+  assert.equal(hidden.editable.bioHidden, true);
+  assert.match(hidden.editable.bio, /example.com/);
+  const controller = await readFile(new URL('../src/content/content.controller.ts', import.meta.url), 'utf8');
+  assert.match(controller, /account\.accountId !== uuidInput\(id, 'Account'\)/);
+  await content.updateProfile({ ...owner, plan: 'Free' }, { bio: '' });
+  const cleared = await content.publicProfile(owner.accountId, owner.accountId);
+  assert.equal(cleared.editable.bio, '');
+});
+
+test('staff approve or decline another account\'s service on a post before anyone sees it', async () => {
+  const previous = process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+  process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = '30';
+  const admin = new AdminService(database as any);
+  const staff = actor('Free', 'Attachment reviewer');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [staff.accountId, staff.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [staff.identityId, 'https://identity.example.test', staff.identityId, staff.accountId, staff.displayName]);
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [staff.identityId]);
+  try {
+    const { post } = await publishedPost();
+    const remote = await offering(provider, 'service');
+    const pending = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'These braiding examples match this style.' });
+    assert.equal((await engagement.attachments(post.id, viewer.accountId)).items.length, 0);
+    const queue: any = await admin.reviewQueue(staff);
+    const listed = queue.serviceAttachments.find((item: any) => item.id === pending.attachment.id);
+    assert.equal(listed.relevanceNote, 'These braiding examples match this style.');
+    await assert.rejects(admin.reviewServiceAttachment(viewer, pending.attachment.id, { decision: 'approve' }), /review role is required/);
+    await assert.rejects(admin.reviewServiceAttachment(staff, pending.attachment.id, { decision: 'maybe' }), /approve or decline/);
+    // The creator turned attachments off meanwhile: approval is refused with the reason.
+    await engagement.setAttachmentPolicy(creator, post.id, { allow: false });
+    await sql.query("UPDATE post_attachments SET status='pending_review' WHERE id=$1", [pending.attachment.id]);
+    await assert.rejects(admin.reviewServiceAttachment(staff, pending.attachment.id, { decision: 'approve' }), /turned off service attachments/);
+    await engagement.setAttachmentPolicy(creator, post.id, { allow: true });
+    await sql.query("UPDATE post_attachments SET status='pending_review' WHERE id=$1", [pending.attachment.id]);
+    assert.deepEqual((await admin.reviewServiceAttachment(staff, pending.attachment.id, { decision: 'approve' }) as any).attachment.status, 'active');
+    assert.equal((await engagement.attachments(post.id, viewer.accountId)).items.length, 1);
+    await assert.rejects(admin.reviewServiceAttachment(staff, pending.attachment.id, { decision: 'decline' }), /already decided/);
+    const told: any = (await sql.query("SELECT title FROM notifications WHERE account_id=$1 AND kind='service_attachment'", [provider.accountId])).rows;
+    assert.deepEqual(told.map((row: any) => row.title), ['Your service is on the post']);
+    // Declining frees the provider's allowance and is audited.
+    const second = (await publishedPost()).post;
+    const other = await engagement.attachOffering(provider, second.id, { offeringId: remote.id, relevanceNote: 'Also relevant examples.' });
+    assert.equal((await admin.reviewServiceAttachment(staff, other.attachment.id, { decision: 'decline', note: 'The examples show a different style.' }) as any).attachment.status, 'inactive');
+    const actions = (await sql.query("SELECT action FROM audit_events WHERE actor_id=$1 AND action LIKE 'admin.service_attachment_%' ORDER BY created_at", [staff.identityId])).rows.map((row: any) => row.action);
+    assert.deepEqual(actions, ['admin.service_attachment_approved', 'admin.service_attachment_declined']);
+  } finally {
+    if (previous === undefined) delete process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+    else process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = previous;
+  }
+});
+
+test('people and collections lists page past 40, with bounded page links', async () => {
+  const { encodeOffsetCursor } = await import('../dist/content/content.policy.js');
+  const first: any = await content.listPeople({});
+  assert.ok(first.items.length <= 40);
+  assert.equal(first.nextCursor, null);
+  const collections: any = await content.listPublicCollections(undefined, {});
+  assert.equal(collections.nextCursor, null);
+  // A later page that is past the end is simply empty.
+  assert.deepEqual((await content.listPeople({ cursor: encodeOffsetCursor(40) }) as any).items, []);
+  await assert.rejects(content.listPeople({ cursor: encodeOffsetCursor(999999) }), /no longer valid/);
+  await assert.rejects(content.listPublicCollections(undefined, { cursor: 'not-a-cursor' }), /no longer valid/);
+});

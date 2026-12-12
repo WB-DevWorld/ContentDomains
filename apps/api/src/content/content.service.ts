@@ -1,0 +1,1362 @@
+import { organizationTypeView } from '../auth/organization-types.js';
+import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/enrichment.js';
+import { ConflictException, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { DatabaseService } from '../database.js';
+import type { SqlClient } from '../database.js';
+import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed-rank.js';
+import {
+  biographyLimit, biographyParts, ContentValidationError, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
+  MAX_LIST_OFFSET, encodeOffsetCursor, parseOffsetCursor, parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput, parseProfilePatch,
+  parseOptionalTag, parsePostInput, parseRankCursor, hashtagsInput, publicBiography, textInput, uuidInput, validateOfferingAssets, validatePostAssets,
+} from './content.policy.js';
+import type { FeedModeName } from './content.policy.js';
+import type { AssetEvidence } from './content.policy.js';
+import { requireDifferentServiceAreas } from './content.attachment-policy.js';
+import { MODERATION_REASONS } from '../admin/moderation.policy.js';
+
+export interface ActingAccount {
+  identityId: string;
+  accountId: string;
+  plan: string;
+  displayName: string;
+}
+
+interface PlaceRow {
+  id: string; name: string; parent_name: string | null; region_name: string | null; country_code: string;
+}
+interface AssetRow extends AssetEvidence {
+  content_type: string; byte_length: string | number;
+}
+interface PostRow {
+  author_managed?: boolean;
+  id: string; account_id: string; collection_id: string; domain_id: string; place_id: string;
+  caption: string; private_context: string; narration_asset_id: string;
+  narration_visibility: 'public' | 'private'; narration_transcript: string | null;
+  article: string | null; article_origin?: 'human_reviewed' | 'ai_assisted' | null; article_edited_at?: Date | string | null; article_status?: string | null; creator_locked_at?: Date | string | null; status: string; version: number; processing_message: string | null;
+  created_at: Date | string; published_at: Date | string | null; updated_at: Date | string;
+  display_name: string; collection_name: string; place_name: string;
+  parent_name: string | null; region_name: string | null; country_code: string;
+}
+interface OfferingRow {
+  id: string; account_id: string; kind: 'product' | 'service'; name: string; description: string;
+  place_id: string; status: string; version: number; created_at: Date | string;
+  display_name: string; place_name: string; parent_name: string | null;
+  region_name: string | null; country_code: string; owner_plan: string;
+}
+interface EnquiryRow {
+  id: string; sender_account_id: string; recipient_account_id: string; offering_id: string;
+  post_id: string | null; offering_snapshot: Record<string, unknown>; status: string;
+  created_at: Date | string; updated_at: Date | string;
+  sender_name: string; recipient_name: string;
+}
+
+const POST_SELECT = `SELECT p.*, a.display_name, a.managed AS author_managed, c.name AS collection_name,
+  l.name AS place_name, l.parent_name, l.region_name, l.country_code
+  FROM posts p JOIN accounts a ON a.id=p.account_id
+  JOIN collections c ON c.id=p.collection_id JOIN places l ON l.id=p.place_id`;
+const OFFER_SELECT = `SELECT o.*, a.plan AS owner_plan, a.display_name, l.name AS place_name,
+  l.parent_name, l.region_name, l.country_code
+  FROM content_offerings o JOIN accounts a ON a.id=o.account_id JOIN places l ON l.id=o.place_id`;
+const ENQUIRY_SELECT = `SELECT e.*, sender.display_name AS sender_name, recipient.display_name AS recipient_name
+  FROM enquiries e JOIN accounts sender ON sender.id=e.sender_account_id
+  JOIN accounts recipient ON recipient.id=e.recipient_account_id`;
+
+function placeDto(row: PlaceRow) {
+  return {
+    id: row.id, name: row.name, parentName: row.parent_name ?? undefined,
+    regionName: row.region_name ?? undefined, countryCode: row.country_code.trim(),
+  };
+}
+function dateString(value: Date | string): string { return new Date(value).toISOString(); }
+
+@Injectable()
+export class ContentService {
+  constructor(private readonly db: DatabaseService) {}
+
+  async listCollections(account: ActingAccount) {
+    const result = await this.db.query<{ id: string; name: string }>(
+      'SELECT id,name FROM collections WHERE account_id=$1 ORDER BY lower(name),id', [account.accountId],
+    );
+    return { items: result.rows };
+  }
+
+  async createCollection(account: ActingAccount, value: unknown) {
+    const name = textInput(objectInput(value).name, 'Collection name', 100);
+    const inserted = await this.db.query<{ id: string; name: string }>(
+      'INSERT INTO collections(id,account_id,name) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id,name',
+      [randomUUID(), account.accountId, name],
+    );
+    const collection = inserted.rows[0] ?? (await this.db.query<{ id: string; name: string }>(
+      'SELECT id,name FROM collections WHERE account_id=$1 AND lower(name)=lower($2)', [account.accountId, name],
+    )).rows[0];
+    return { collection };
+  }
+
+  async searchPlaces(query: Record<string, unknown>) {
+    const q = textInput(query.q, 'Search', 120, false);
+    const country = query.countryCode ? countryCodeInput(query.countryCode) : null;
+    // Escape wildcard input: a literal % must not turn into an unbounded wildcard.
+    const escaped = q.replace(/[\\%_]/g, '\\$&');
+    const rows = await this.db.query<PlaceRow>(
+      `SELECT id,name,parent_name,region_name,country_code FROM places
+       WHERE status='approved' AND is_fine=true
+         AND ($2::text IS NULL OR country_code=$2)
+         AND (name ILIKE $1 OR EXISTS(SELECT 1 FROM unnest(aliases) AS alias WHERE alias ILIKE $1))
+       ORDER BY CASE WHEN lower(name)=lower($3) THEN 0 ELSE 1 END,lower(name),id LIMIT 30`,
+      [`%${escaped}%`, country, q],
+    );
+    return { items: rows.rows.map(placeDto) };
+  }
+
+  async requestPlace(account: ActingAccount, value: unknown) {
+    const body = objectInput(value);
+    const name = textInput(body.name, 'Area name', 160);
+    const parentName = textInput(body.parentName, 'Parent town, city or district', 160);
+    const countryCode = countryCodeInput(body.countryCode);
+    const inserted = await this.db.query<{ id: string; status: string }>(
+      `INSERT INTO place_requests(id,account_id,name,parent_name,country_code)
+       VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id,status`,
+      [randomUUID(), account.accountId, name, parentName, countryCode],
+    );
+    const request = inserted.rows[0] ?? (await this.db.query<{ id: string; status: string }>(
+      `SELECT id,status FROM place_requests WHERE account_id=$1 AND lower(name)=lower($2)
+       AND lower(parent_name)=lower($3) AND country_code=$4 AND status='pending'`,
+      [account.accountId, name, parentName, countryCode],
+    )).rows[0];
+    return { request: { ...request, name, parentName, countryCode } };
+  }
+
+  async createPost(account: ActingAccount, value: unknown) {
+    const managed = await this.isManaged(this.db, account.accountId);
+    const input = parsePostInput(value, { managed });
+    const requestFingerprint = fingerprint(input);
+    return this.db.transaction(async (client) => {
+      // Serialize this account's idempotency and quota reservations, not the entire app.
+      const locked = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      if (!locked.rows[0]) throw new NotFoundException('Account not found.');
+      const plan = locked.rows[0].plan;
+      const previous = await client.query<{ id: string; request_fingerprint: string }>(
+        'SELECT id,request_fingerprint FROM posts WHERE account_id=$1 AND client_request_id=$2',
+        [account.accountId, input.clientRequestId],
+      );
+      if (previous.rows[0]) {
+        if (previous.rows[0].request_fingerprint !== requestFingerprint) throw new ConflictException('This submission reference was already used for different content.');
+        return { post: await this.readPost(client, previous.rows[0].id, account.accountId) };
+      }
+      const collection = await client.query<{ id: string }>(
+        'SELECT id FROM collections WHERE id=$1 AND account_id=$2 FOR SHARE', [input.collectionId, account.accountId],
+      );
+      if (!collection.rows[0]) throw new ContentValidationError('Choose a collection owned by your current account.');
+      await this.requireApprovedPlaces(client, [input.placeId]);
+      const assets = await this.ownedAssets(client, account.accountId, input.narrationId ? [...input.mediaIds, input.narrationId] : input.mediaIds);
+      validatePostAssets(input, plan, assets);
+      // A narration belongs to one post only. It is never reused, public or private,
+      // so its recording and transcript cannot surface through a second post (M-015).
+      // A submission whose processing failed never became visible and does not count.
+      const priorUse = input.narrationId ? await client.query<{ id: string }>(
+        "SELECT id FROM posts WHERE account_id=$1 AND narration_asset_id=$2 AND status<>'failed' LIMIT 1",
+        [account.accountId, input.narrationId],
+      ) : { rows: [] };
+      if (priorUse.rows[0]) {
+        throw new ContentValidationError(
+          'This narration already belongs to another post. Record a new narration for this post.',
+          'narration_already_used',
+        );
+      }
+      const videoCount = assets.filter((asset) => input.mediaIds.includes(asset.id) && asset.kind === 'video').length;
+      if (videoCount && ['Free', 'Basic', 'Plus'].includes(plan)) {
+        const used = await client.query<{ count: string }>(
+          `SELECT count(*)::text AS count FROM post_media pm JOIN posts p ON p.id=pm.post_id
+           JOIN media_assets m ON m.id=pm.asset_id
+           WHERE p.account_id=$1 AND m.kind='video' AND p.status IN ('processing','needs_review','published','removed','hidden','returned')
+           AND p.created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')`,
+          [account.accountId],
+        );
+        if (Number(used.rows[0]?.count ?? 0) + videoCount > 10) {
+          throw new ContentValidationError('Your plan allows ten post video uses per month. Processing submissions reserve a use until they succeed or fail.');
+        }
+      }
+      const id = randomUUID();
+      await client.query(
+        `INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,domain_id,place_id,
+          caption,private_context,narration_asset_id,narration_visibility,rights_confirmed_by,allow_public_narration_reuse,status,hashtags,requested_published_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'processing',$14,$15)`,
+        [id, account.accountId, input.clientRequestId, requestFingerprint, input.collectionId, input.domainId,
+          input.placeId, input.caption, input.privateContext, input.narrationId, input.narrationVisibility, account.identityId, false,
+          input.hashtags, input.publishedAt],
+      );
+      for (const [position, assetId] of input.mediaIds.entries()) {
+        await client.query('INSERT INTO post_media(post_id,asset_id,position,description) VALUES($1,$2,$3,$4)', [id, assetId, position, input.mediaDescriptions[assetId] ?? '']);
+      }
+      await client.query("INSERT INTO jobs(id,kind,payload) VALUES($1,'publish-post',$2::jsonb)", [randomUUID(), JSON.stringify({ postId: id })]);
+      return { post: await this.readPost(client, id, account.accountId) };
+    });
+  }
+
+  async listPosts(query: Record<string, unknown>, ownerAccountId?: string, viewerAccountId?: string) {
+    if (!ownerAccountId && query.mode !== undefined && query.mode !== '') {
+      const mode = parseFeedMode(query.mode);
+      if (!mode) throw new ContentValidationError('Choose For you, Following or Surprise me.');
+      return this.listRankedPosts(query, mode, viewerAccountId);
+    }
+    const cursor = parseCursor(query.cursor);
+    const limit = parseLimit(query.limit);
+    const placeId = query.placeId ? uuidInput(query.placeId, 'Locality') : null;
+    if (query.domainId !== undefined && query.domainId !== 'hair') throw new ContentValidationError('This content domain is not available yet.');
+    const blockViewer = ownerAccountId ? null : (viewerAccountId ?? null);
+    const rows = await this.db.query<PostRow>(
+      `${POST_SELECT} WHERE ${ownerAccountId ? "p.account_id=$1 AND p.status<>'deleted'" : "p.status='published' AND $1::uuid IS NULL"}
+       AND ($2::timestamptz IS NULL OR (p.created_at,p.id)<($2::timestamptz,$3::uuid))
+       AND ($4::uuid IS NULL OR p.place_id=$4) AND p.domain_id='hair'
+       AND ($6::uuid IS NULL OR NOT EXISTS (
+         SELECT 1 FROM account_blocks b
+         WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$6)
+            OR (b.blocker_account_id=$6 AND b.blocked_account_id=p.account_id)))
+       ORDER BY p.created_at DESC,p.id DESC LIMIT $5`,
+      [ownerAccountId ?? null, cursor?.createdAt ?? null, cursor?.id ?? null, placeId, limit + 1, blockViewer],
+    );
+    const selected = rows.rows.slice(0, limit);
+    const items = await this.projectPosts(this.db, selected, ownerAccountId, viewerAccountId ?? ownerAccountId);
+    const last = selected.at(-1);
+    return { items, nextCursor: rows.rows.length > limit && last ? encodeCursor(last.created_at, last.id) : null };
+  }
+
+  // The owner deletes a post. It leaves every page at once. Its transcript and private
+  // notes are cleared; the row stays so quotas and moderation history remain accurate.
+  // Its narration can then be deleted from the Library (M-015).
+  async deletePost(account: ActingAccount, idValue: unknown) {
+    const id = uuidInput(idValue, 'Post');
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ id: string }>(
+        "SELECT id FROM posts WHERE id=$1 AND account_id=$2 AND status<>'deleted' FOR UPDATE", [id, account.accountId],
+      );
+      if (!found.rows[0]) throw new NotFoundException('Post not found.');
+      await client.query(
+        `UPDATE posts SET status='deleted',deleted_at=now(),version=version+1,narration_transcript=NULL,private_context='',
+         processing_message=NULL,updated_at=now() WHERE id=$1`, [id],
+      );
+      return { deleted: true };
+    });
+  }
+
+  // The creator reviews and edits the published article (M-018). Plain text, at least
+  // 300 words, the same rule staff review follows. Only the owning account may edit.
+  async editArticle(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = uuidInput(idValue, 'Post');
+    const body = objectInput(value);
+    const article = cleanArticle(body.article);
+    if (!article) throw new ContentValidationError('Write the article as plain text, without HTML, in up to 50,000 characters.');
+    if (wordCount(article) < MINIMUM_ARTICLE_WORDS) throw new ContentValidationError('The article needs at least 300 words. Add detail from your narration rather than filler.');
+    if (typeof body.version !== 'number' || !Number.isSafeInteger(body.version)) throw new ContentValidationError('Reload the post before editing its article.');
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ version: number; status: string }>(
+        'SELECT version,status FROM posts WHERE id=$1 AND account_id=$2 FOR UPDATE', [id, account.accountId],
+      );
+      const row = found.rows[0];
+      if (!row || row.status === 'deleted') throw new NotFoundException('Post not found.');
+      if (row.status !== 'published') throw new ContentValidationError('You can edit the article once your post is live.');
+      if (row.version !== body.version) throw new ConflictException('This post changed in another tab. Reload it before editing the article.');
+      // A creator edit also locks the article and keywords against staff changes (M-020).
+      await client.query('UPDATE posts SET article=$2,article_edited_at=now(),creator_locked_at=coalesce(creator_locked_at,now()),version=version+1,updated_at=now() WHERE id=$1', [id, article]);
+      await client.query("INSERT INTO article_versions(post_id,article,keywords,source,actor_identity_id) SELECT id,article,article_keywords,'creator',$2 FROM posts WHERE id=$1", [id, account.identityId]);
+      return { post: await this.readPost(client, id, account.accountId) };
+    });
+  }
+
+  /** The creator accepts the article as it stands; staff can then only moderate (M-020). */
+  async approveArticle(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = uuidInput(idValue, 'Post');
+    const body = objectInput(value);
+    if (typeof body.version !== 'number' || !Number.isSafeInteger(body.version)) throw new ContentValidationError('Reload the post before approving its article.');
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ version: number; status: string; article: string | null; creator_locked_at: Date | null }>(
+        'SELECT version,status,article,creator_locked_at FROM posts WHERE id=$1 AND account_id=$2 FOR UPDATE', [id, account.accountId]);
+      const row = found.rows[0];
+      if (!row || row.status === 'deleted') throw new NotFoundException('Post not found.');
+      if (row.status !== 'published' || !row.article) throw new ContentValidationError('You can approve the article once your post is live.');
+      if (row.version !== body.version) throw new ConflictException('This post changed in another tab. Reload it before approving the article.');
+      if (!row.creator_locked_at) await client.query('UPDATE posts SET creator_locked_at=now(),version=version+1,updated_at=now() WHERE id=$1', [id]);
+      return { post: await this.readPost(client, id, account.accountId) };
+    });
+  }
+
+  /**
+   * Account managers, switched into a managed account, can change everything the
+   * creator wrote on its posts at any time (M-020). Their change locks the post
+   * against other staff. Ordinary members cannot use this.
+   */
+  async editManagedPost(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = uuidInput(idValue, 'Post');
+    const body = objectInput(value);
+    if (typeof body.version !== 'number' || !Number.isSafeInteger(body.version)) throw new ContentValidationError('Reload the post before editing it.');
+    if (!(await this.isManaged(this.db, account.accountId))) throw new ForbiddenException('Only Matlao-managed accounts can edit a published post this way.');
+    const caption = body.caption === undefined ? undefined : textInput(body.caption, 'Caption', 3000, false);
+    const hashtags = body.hashtags === undefined ? undefined : hashtagsInput(body.hashtags);
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ version: number; status: string }>('SELECT version,status FROM posts WHERE id=$1 AND account_id=$2 FOR UPDATE', [id, account.accountId]);
+      const row = found.rows[0];
+      if (!row || row.status === 'deleted') throw new NotFoundException('Post not found.');
+      if (row.version !== body.version) throw new ConflictException('This post changed in another tab. Reload it before editing.');
+      const parsed = body.publishedAt === undefined ? undefined : parsePostInput({ clientRequestId: 'edit', collectionId: randomUUID(), placeId: randomUUID(), mediaIds: [randomUUID()], rightsConfirmed: true, publishedAt: body.publishedAt }, { managed: true }).publishedAt;
+      if (body.mediaDescriptions !== undefined) {
+        const media = await client.query<{ asset_id: string }>('SELECT asset_id FROM post_media WHERE post_id=$1', [id]);
+        const ids = media.rows.map(item => item.asset_id);
+        const descriptions = objectInput(body.mediaDescriptions);
+        for (const [assetId, text] of Object.entries(descriptions)) {
+          if (!ids.includes(assetId)) throw new ContentValidationError('Describe only the photos and videos in this post.');
+          await client.query('UPDATE post_media SET description=$3 WHERE post_id=$1 AND asset_id=$2', [id, assetId, textInput(text, 'Media description', 1000, false)]);
+        }
+      }
+      await client.query(`UPDATE posts SET caption=coalesce($2,caption),hashtags=coalesce($3,hashtags),
+        requested_published_at=CASE WHEN $4::boolean THEN $5::timestamptz ELSE requested_published_at END,
+        published_at=CASE WHEN $4::boolean AND status='published' THEN coalesce($5::timestamptz,published_at) ELSE published_at END,
+        creator_locked_at=coalesce(creator_locked_at,now()),version=version+1,updated_at=now() WHERE id=$1`,
+      [id, caption ?? null, hashtags ?? null, parsed !== undefined, parsed ?? null]);
+      return { post: await this.readPost(client, id, account.accountId) };
+    });
+  }
+
+  /** Staff-managed accounts (M-020): curated, no selling or enquiries, narration optional. */
+  async isManaged(client: Pick<SqlClient, 'query'>, accountId: string): Promise<boolean> {
+    const row = await client.query<{ managed: boolean }>('SELECT managed FROM accounts WHERE id=$1', [accountId]);
+    return row.rows[0]?.managed === true;
+  }
+
+  async getPost(id: unknown, viewerAccountId?: string) {
+    return { post: await this.readPost(this.db, uuidInput(id, 'Post'), viewerAccountId) };
+  }
+
+  async requireAccessiblePost(id: string, viewerAccountId?: string, publishedOnly = false) {
+    const post = await this.db.query<{ id: string; account_id: string; status: string }>(
+      'SELECT id,account_id,status FROM posts WHERE id=$1', [id],
+    );
+    const row = post.rows[0];
+    if (!row || row.status === 'deleted' || (row.status !== 'published' && (publishedOnly || row.account_id !== viewerAccountId))) {
+      throw new NotFoundException('Post not found.');
+    }
+    return row;
+  }
+
+  private async readPost(client: SqlClient, id: string, viewerAccountId?: string) {
+    const rows = await client.query<PostRow>(`${POST_SELECT} WHERE p.id=$1`, [id]);
+    const post = rows.rows[0];
+    if (!post || post.status === 'deleted' || (post.status !== 'published' && post.account_id !== viewerAccountId)) throw new NotFoundException('Post not found.');
+    if (viewerAccountId && viewerAccountId !== post.account_id && await this.isBlocked(client, viewerAccountId, post.account_id)) {
+      throw new NotFoundException('Post not found.');
+    }
+    return (await this.projectPosts(client, [post], viewerAccountId))[0];
+  }
+
+  private async projectPosts(client: SqlClient, posts: PostRow[], viewerAccountId?: string, engagementAccountId = viewerAccountId) {
+    if (!posts.length) return [];
+    const rows = await client.query<AssetRow & { post_id: string; position: number }>(
+      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,m.source,m.small_key,m.small_width,m.small_height,pm.post_id,pm.position
+       FROM post_media pm JOIN media_assets m ON m.id=pm.asset_id
+       WHERE pm.post_id=ANY($1::uuid[]) ORDER BY pm.post_id,pm.position`, [posts.map((post) => post.id)],
+    );
+    // Never retrieve private narration assets for another account's public projection.
+    const narrationIds = posts.filter((post) => post.narration_visibility === 'public' || post.account_id === viewerAccountId).map((post) => post.narration_asset_id);
+    const narrations = narrationIds.length ? await client.query<AssetRow>(
+      'SELECT id,kind,status,content_type,byte_length,duration_seconds,width,height FROM media_assets WHERE id=ANY($1::uuid[])', [narrationIds],
+    ) : { rows: [] as AssetRow[] };
+    const byNarration = new Map(narrations.rows.map((asset) => [asset.id, asset]));
+    const ownOffers = await client.query<{ post_id: string; kind: 'product' | 'service' }>(
+      `SELECT pa.post_id,o.kind FROM post_attachments pa JOIN posts p ON p.id=pa.post_id
+       JOIN content_offerings o ON o.id=pa.offering_id JOIN accounts a ON a.id=o.account_id
+       WHERE pa.post_id=ANY($1::uuid[]) AND pa.kind='own' AND pa.status='active' AND o.status='active'
+       AND pa.provider_account_id=p.account_id AND o.account_id=p.account_id
+       AND (o.kind='product' OR a.plan IN ('Basic','Plus','Pro','Max','Ultra'))`, [posts.map((post) => post.id)],
+    );
+    const ownOfferKind = new Map(ownOffers.rows.map((offer) => [offer.post_id, offer.kind]));
+    const postIds = posts.map((post) => post.id);
+    const authorIds = [...new Set(posts.map((post) => post.account_id))];
+    const likeCounts = await client.query<{ post_id: string; count: string }>(
+      'SELECT post_id, count(*)::text AS count FROM post_likes WHERE post_id = ANY($1::uuid[]) GROUP BY post_id', [postIds],
+    );
+    const commentCounts = await client.query<{ post_id: string; count: string }>(
+      "SELECT post_id, count(*)::text AS count FROM post_comments WHERE post_id = ANY($1::uuid[]) AND status='visible' GROUP BY post_id", [postIds],
+    );
+    const latestComments = await client.query<{ post_id: string; id: string; body: string; account_id: string; display_name: string }>(
+      `SELECT DISTINCT ON (c.post_id) c.post_id, c.id, c.body, c.account_id, a.display_name
+       FROM post_comments c JOIN accounts a ON a.id=c.account_id
+       WHERE c.post_id = ANY($1::uuid[]) AND c.status='visible' AND c.parent_id IS NULL
+         AND ($2::uuid IS NULL OR c.account_id=$2 OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=c.account_id AND b.blocked_account_id=$2)
+              OR (b.blocker_account_id=$2 AND b.blocked_account_id=c.account_id)))
+       ORDER BY c.post_id, c.created_at DESC, c.id DESC`, [postIds, engagementAccountId ?? null],
+    );
+    // Owner only (M-025): who wrote the article, so AI work reads as the AI writer's.
+    const ownPostIds = viewerAccountId ? posts.filter((post) => post.account_id === viewerAccountId).map((post) => post.id) : [];
+    const sourceRows = ownPostIds.length ? await client.query<{ post_id: string; source: string }>(
+      `SELECT post_id,source FROM article_versions WHERE post_id = ANY($1::uuid[]) GROUP BY post_id,source ORDER BY post_id,min(created_at)`, [ownPostIds],
+    ) : { rows: [] as { post_id: string; source: string }[] };
+    const articleSources = new Map<string, string[]>();
+    // The creator's history never mentions staff (M-027): all article work reads as the AI writer's.
+    for (const row of sourceRows.rows) {
+      const source = row.source === 'staff' || row.source === 'review' ? 'ai' : row.source;
+      const list = articleSources.get(row.post_id) ?? [];
+      if (list[list.length - 1] !== source) articleSources.set(row.post_id, [...list, source]);
+    }
+    const likedRows = engagementAccountId ? await client.query<{ post_id: string }>(
+      'SELECT post_id FROM post_likes WHERE account_id=$1 AND post_id = ANY($2::uuid[])', [engagementAccountId, postIds],
+    ) : { rows: [] as { post_id: string }[] };
+    const savedRows = engagementAccountId ? await client.query<{ post_id: string }>(
+      'SELECT post_id FROM post_saves WHERE account_id=$1 AND post_id = ANY($2::uuid[])', [engagementAccountId, postIds],
+    ) : { rows: [] as { post_id: string }[] };
+    const followedRows = engagementAccountId ? await client.query<{ followee_account_id: string }>(
+      'SELECT followee_account_id FROM account_follows WHERE follower_account_id=$1 AND followee_account_id = ANY($2::uuid[])',
+      [engagementAccountId, authorIds],
+    ) : { rows: [] as { followee_account_id: string }[] };
+    const likeCount = new Map(likeCounts.rows.map((row) => [row.post_id, Number(row.count)]));
+    const commentCount = new Map(commentCounts.rows.map((row) => [row.post_id, Number(row.count)]));
+    const latestComment = new Map(latestComments.rows.map((row) => [row.post_id, row]));
+    const liked = new Set(likedRows.rows.map((row) => row.post_id));
+    const saved = new Set(savedRows.rows.map((row) => row.post_id));
+    const followed = new Set(followedRows.rows.map((row) => row.followee_account_id));
+    return posts.map((post) => {
+      const owner = post.account_id === viewerAccountId;
+      // One recording can be private on one post and public on another. Decide per post,
+      // because the asset map is shared by every post on this page.
+      const narration = post.narration_visibility === 'public' || owner ? byNarration.get(post.narration_asset_id) : undefined;
+      const preview = latestComment.get(post.id);
+      return {
+        id: post.id, accountId: post.account_id, domainId: post.domain_id, status: post.status,
+        caption: post.caption, createdAt: dateString(post.created_at),
+        updatedAt: dateString(post.updated_at), publishedAt: post.published_at ? dateString(post.published_at) : null,
+        // Seeded staff-run accounts are always labelled for everyone (M-020).
+        author: { id: post.account_id, displayName: post.display_name, ...(post.author_managed ? { curated: true } : {}) },
+        collection: { id: post.collection_id, name: post.collection_name },
+        place: placeDto({ ...post, id: post.place_id, name: post.place_name }),
+        media: rows.rows.filter((asset) => asset.post_id === post.id).map((asset) => this.assetDto(asset, post.id)),
+        narrationVisibility: post.narration_visibility,
+        likeCount: likeCount.get(post.id) ?? 0,
+        commentCount: commentCount.get(post.id) ?? 0,
+        liked: liked.has(post.id),
+        saved: saved.has(post.id),
+        authorFollowed: followed.has(post.account_id),
+        ...(preview ? { latestComment: { id: preview.id, accountId: preview.account_id, displayName: preview.display_name, body: preview.body } } : {}),
+        ...(narration ? { narration: { ...this.assetDto(narration, post.id), transcript: post.narration_transcript ?? undefined } } : {}),
+        ...(post.article ? { article: post.article } : {}),
+        ...(post.article_origin ? { articleOrigin: post.article_origin } : {}),
+        // M-023: a live post whose article is still being written.
+        ...(!post.article && (post.article_status === 'writing' || post.article_status === 'needs_staff') ? { articlePending: true } : {}),
+        ...(post.article_edited_at ? { articleEditedAt: dateString(post.article_edited_at) } : {}),
+        ...(owner && post.creator_locked_at ? { articleApprovedAt: dateString(post.creator_locked_at) } : {}),
+        ...(owner && articleSources.has(post.id) ? { articleSources: articleSources.get(post.id) } : {}),
+        ...(ownOfferKind.has(post.id) ? { ownOfferingKind: ownOfferKind.get(post.id) } : {}),
+        ...(owner ? { privateContext: post.private_context, processingMessage: post.processing_message ?? undefined, version: post.version } : {}),
+      };
+    });
+  }
+
+  private assetDto(asset: AssetRow & { width?: number | string | null; height?: number | string | null; source?: string | null; small_key?: string | null; small_width?: number | null; small_height?: number | null }, postId?: string, offeringId?: string) {
+    const scope = postId ? `?postId=${encodeURIComponent(postId)}` : offeringId ? `?offeringId=${encodeURIComponent(offeringId)}` : '';
+    const width = Number(asset.width);
+    const height = Number(asset.height);
+    return {
+      id: asset.id, kind: asset.kind, status: asset.status, contentType: asset.content_type,
+      byteLength: Number(asset.byte_length),
+      ...(asset.duration_seconds === null ? {} : { durationSeconds: Number(asset.duration_seconds) }),
+      ...(Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0 ? { width, height } : {}),
+      ...(asset.status === 'ready' ? { url: `/api/media/${asset.id}/content${scope}` } : {}),
+      // Data Saver and feed tiles: the 720-pixel rendition, with its real size.
+      ...(asset.status === 'ready' && asset.small_key ? { smallUrl: `/api/media/${asset.id}/content${scope ? scope + '&' : '?'}size=small`, ...(asset.small_width && asset.small_height ? { smallWidth: Number(asset.small_width), smallHeight: Number(asset.small_height) } : {}) } : {}),
+      // A small "Made with AI" note on AI-made photos (M-030). The prompt is never projected.
+      ...(asset.source === 'ai_generated' || asset.source === 'ai_external' ? { madeWithAi: true } : {}),
+    };
+  }
+
+  private async ownedAssets(client: SqlClient, accountId: string, ids: string[]) {
+    const result = await client.query<AssetRow>(
+      `SELECT id,kind,status,content_type,byte_length,duration_seconds FROM media_assets
+       WHERE account_id=$1 AND id=ANY($2::uuid[]) FOR SHARE`, [accountId, ids],
+    );
+    if (result.rows.length !== ids.length) throw new ContentValidationError('Choose media owned by your current account.');
+    return result.rows;
+  }
+
+  private async requireApprovedPlaces(client: SqlClient, ids: string[]) {
+    const unique = [...new Set(ids)];
+    const found = await client.query<{ id: string }>(
+      "SELECT id FROM places WHERE id=ANY($1::uuid[]) AND status='approved' AND is_fine=true FOR SHARE", [unique],
+    );
+    if (found.rows.length !== unique.length) {
+      throw new ContentValidationError('Choose an approved town, village, suburb or local area. A country, region, large city or pending request cannot be used yet.');
+    }
+  }
+
+  async createOffering(account: ActingAccount, value: unknown) {
+    if (await this.isManaged(this.db, account.accountId)) throw new ForbiddenException('Matlao-managed accounts cannot list products or services.');
+    const input = parseOfferingInput(value);
+    const requestFingerprint = fingerprint(input);
+    return this.db.transaction(async (client) => {
+      const locked = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      if (!locked.rows[0]) throw new NotFoundException('Account not found.');
+      const existing = await client.query<{ id: string; request_fingerprint: string }>(
+        'SELECT id,request_fingerprint FROM content_offerings WHERE account_id=$1 AND client_request_id=$2', [account.accountId, input.clientRequestId],
+      );
+      if (existing.rows[0]) {
+        if (existing.rows[0].request_fingerprint !== requestFingerprint) throw new ConflictException('This offering reference was already used for different content.');
+        return { offering: await this.readOffering(client, existing.rows[0].id, account.accountId) };
+      }
+      await this.requireApprovedPlaces(client, [input.placeId, ...input.serviceAreaIds]);
+      const mediaIds = [...input.imageIds, ...(input.videoId ? [input.videoId] : [])];
+      const assets = await this.ownedAssets(client, account.accountId, mediaIds);
+      validateOfferingAssets(input, locked.rows[0].plan, assets);
+      const id = randomUUID();
+      await client.query(
+        `INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [id, account.accountId, input.clientRequestId, requestFingerprint, input.kind, input.name, input.description, input.placeId],
+      );
+      for (const placeId of input.serviceAreaIds) await client.query('INSERT INTO offering_areas(offering_id,place_id) VALUES($1,$2)', [id, placeId]);
+      for (const [position, assetId] of mediaIds.entries()) {
+        await client.query('INSERT INTO offering_media(offering_id,asset_id,kind,position) VALUES($1,$2,$3,$4)', [id, assetId, assetId === input.videoId ? 'video' : 'image', position]);
+      }
+      return { offering: await this.readOffering(client, id, account.accountId) };
+    });
+  }
+
+  async listOfferings(accountId: string, viewerAccountId?: string) {
+    uuidInput(accountId, 'Account');
+    const owner = accountId === viewerAccountId;
+    const rows = await this.db.query<OfferingRow>(
+      `${OFFER_SELECT} WHERE o.account_id=$1 ${owner ? '' : "AND o.status='active' AND (o.kind='product' OR a.plan IN ('Basic','Plus','Pro','Max','Ultra'))"}
+       ORDER BY o.created_at DESC,o.id DESC LIMIT 100`, [accountId],
+    );
+    return { items: await this.projectOfferings(this.db, rows.rows) };
+  }
+
+  async getOffering(id: unknown, viewerAccountId?: string) {
+    return { offering: await this.readOffering(this.db, uuidInput(id, 'Offering'), viewerAccountId) };
+  }
+
+  private async readOffering(client: SqlClient, id: string, viewerAccountId?: string) {
+    const rows = await client.query<OfferingRow>(
+      `${OFFER_SELECT} WHERE o.id=$1`, [id],
+    );
+    const row = rows.rows[0];
+    if (!row || (row.account_id !== viewerAccountId && (row.status !== 'active' || (row.kind === 'service' && row.owner_plan === 'Free')))) {
+      throw new NotFoundException('Offering not found.');
+    }
+    return (await this.projectOfferings(client, [row]))[0];
+  }
+
+  private async projectOfferings(client: SqlClient, rows: OfferingRow[]) {
+    if (!rows.length) return [];
+    const ids = rows.map((row) => row.id);
+    const media = await client.query<AssetRow & { offering_id: string; position: number }>(
+      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,om.offering_id,om.position
+       FROM offering_media om JOIN media_assets m ON m.id=om.asset_id
+       WHERE om.offering_id=ANY($1::uuid[]) ORDER BY om.offering_id,om.position`, [ids],
+    );
+    const areas = await client.query<PlaceRow & { offering_id: string }>(
+      `SELECT p.id,p.name,p.parent_name,p.region_name,p.country_code,oa.offering_id
+       FROM offering_areas oa JOIN places p ON p.id=oa.place_id WHERE oa.offering_id=ANY($1::uuid[]) ORDER BY p.name`, [ids],
+    );
+    return rows.map((row) => ({
+      id: row.id, accountId: row.account_id, kind: row.kind, name: row.name, description: row.description,
+      status: row.status, version: row.version, createdAt: dateString(row.created_at),
+      owner: { id: row.account_id, displayName: row.display_name },
+      place: placeDto({ ...row, id: row.place_id, name: row.place_name }),
+      serviceAreas: areas.rows.filter((area) => area.offering_id === row.id).map(placeDto),
+      media: media.rows.filter((asset) => asset.offering_id === row.id &&
+        (asset.kind !== 'video' || ['Pro', 'Max', 'Ultra'].includes(row.owner_plan))).map((asset) => this.assetDto(asset, undefined, row.id)),
+      action: 'enquiry' as const,
+    }));
+  }
+
+  async createEnquiry(account: ActingAccount, value: unknown) {
+    if (await this.isManaged(this.db, account.accountId)) throw new ForbiddenException('Matlao-managed accounts cannot send enquiries.');
+    const body = objectInput(value);
+    const input = {
+      clientRequestId: textInput(body.clientRequestId, 'Enquiry reference', 128),
+      offeringId: uuidInput(body.offeringId, 'Offering'),
+      postId: body.postId ? uuidInput(body.postId, 'Post') : null,
+      message: textInput(body.message, 'Message', 5000),
+    };
+    const requestFingerprint = fingerprint(input);
+    return this.db.transaction(async (client) => {
+      await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      const existing = await client.query<{ id: string; request_fingerprint: string }>(
+        'SELECT id,request_fingerprint FROM enquiries WHERE sender_account_id=$1 AND client_request_id=$2', [account.accountId, input.clientRequestId],
+      );
+      if (existing.rows[0]) {
+        if (existing.rows[0].request_fingerprint !== requestFingerprint) throw new ConflictException('This enquiry reference was already used for a different request.');
+        return { enquiry: await this.readEnquiry(client, existing.rows[0].id, account.accountId) };
+      }
+      const offering = await this.readOffering(client, input.offeringId);
+      if (offering.accountId === account.accountId) throw new ContentValidationError('Choose another account’s offering to send an enquiry.');
+      await this.assertUnblocked(client, account.accountId, offering.accountId);
+      if (input.postId) {
+        await this.requireEnquiryAttachment(client, input.postId, input.offeringId, account.accountId);
+      }
+      const snapshot = {
+        id: offering.id, accountId: offering.accountId, owner: offering.owner,
+        kind: offering.kind, name: offering.name, description: offering.description,
+        version: offering.version, place: offering.place, serviceAreas: offering.serviceAreas,
+      };
+      const id = randomUUID();
+      await client.query(
+        `INSERT INTO enquiries(id,sender_account_id,recipient_account_id,client_request_id,request_fingerprint,offering_id,post_id,offering_snapshot)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb)`,
+        [id, account.accountId, offering.accountId, input.clientRequestId, requestFingerprint, input.offeringId, input.postId, JSON.stringify(snapshot)],
+      );
+      await client.query(
+        'INSERT INTO enquiry_messages(id,enquiry_id,account_id,client_request_id,body) VALUES($1,$2,$3,$4,$5)',
+        [randomUUID(), id, account.accountId, input.clientRequestId, input.message],
+      );
+      return { enquiry: await this.readEnquiry(client, id, account.accountId) };
+    });
+  }
+
+  async listEnquiries(account: ActingAccount) {
+    const rows = await this.db.query<EnquiryRow>(
+      `${ENQUIRY_SELECT} WHERE e.sender_account_id=$1 OR e.recipient_account_id=$1 ORDER BY e.updated_at DESC,e.id DESC LIMIT 100`, [account.accountId],
+    );
+    return { items: rows.rows.map((row) => this.enquiryDto(row)) };
+  }
+
+  async getEnquiry(account: ActingAccount, id: unknown) {
+    return { enquiry: await this.readEnquiry(this.db, uuidInput(id, 'Enquiry'), account.accountId) };
+  }
+
+  async replyToEnquiry(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = uuidInput(idValue, 'Enquiry');
+    const body = objectInput(value);
+    const clientRequestId = textInput(body.clientRequestId, 'Reply reference', 128);
+    const message = textInput(body.message, 'Message', 5000);
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ sender_account_id: string; recipient_account_id: string; status: string }>(
+        `SELECT sender_account_id,recipient_account_id,status FROM enquiries WHERE id=$1
+         AND (sender_account_id=$2 OR recipient_account_id=$2) FOR UPDATE`, [id, account.accountId],
+      );
+      const enquiry = found.rows[0];
+      if (!enquiry) throw new NotFoundException('Enquiry not found.');
+      const previous = await client.query<{ body: string }>(
+        'SELECT body FROM enquiry_messages WHERE enquiry_id=$1 AND account_id=$2 AND client_request_id=$3', [id, account.accountId, clientRequestId],
+      );
+      if (previous.rows[0]) {
+        if (previous.rows[0].body !== message) throw new ConflictException('This reply reference was already used for another message.');
+        return { enquiry: await this.readEnquiry(client, id, account.accountId) };
+      }
+      if (enquiry.status === 'closed' || enquiry.status === 'reported') throw new ForbiddenException('This enquiry does not accept further replies.');
+      await this.assertUnblocked(client, enquiry.sender_account_id, enquiry.recipient_account_id);
+      await client.query(
+        'INSERT INTO enquiry_messages(id,enquiry_id,account_id,client_request_id,body) VALUES($1,$2,$3,$4,$5)',
+        [randomUUID(), id, account.accountId, clientRequestId, message],
+      );
+      await client.query(
+        `UPDATE enquiries SET status=CASE WHEN recipient_account_id=$2 THEN 'responded' ELSE status END,updated_at=now() WHERE id=$1`, [id, account.accountId],
+      );
+      return { enquiry: await this.readEnquiry(client, id, account.accountId) };
+    });
+  }
+
+  /** A participant reports a message the other person sent. Staff can then read it. */
+  async reportEnquiryMessage(account: ActingAccount, enquiryValue: unknown, messageValue: unknown, value: unknown) {
+    const enquiryId = uuidInput(enquiryValue, 'Enquiry');
+    const messageId = uuidInput(messageValue, 'Message');
+    const body = objectInput(value);
+    if (!MODERATION_REASONS.some(reason => reason.code === body.reason)) throw new ContentValidationError('Choose a reason from the list.');
+    const details = textInput(body.details ?? '', 'Details', 2000, false);
+    if (body.reason === 'other' && details.length < 3) throw new ContentValidationError('Explain the reason when you choose Other.');
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ account_id: string }>(
+        `SELECT m.account_id FROM enquiry_messages m JOIN enquiries e ON e.id=m.enquiry_id
+         WHERE m.id=$1 AND m.enquiry_id=$2 AND (e.sender_account_id=$3 OR e.recipient_account_id=$3)`, [messageId, enquiryId, account.accountId]);
+      const message = found.rows[0];
+      if (!message) throw new NotFoundException('Message not found.');
+      if (message.account_id === account.accountId) throw new ContentValidationError('You can only report a message someone else sent.');
+      await client.query(`INSERT INTO message_reports(id,message_id,account_id,reason,details) VALUES($1,$2,$3,$4,$5)
+        ON CONFLICT(message_id,account_id) DO UPDATE SET reason=EXCLUDED.reason,details=EXCLUDED.details,status='pending'`, [randomUUID(), messageId, account.accountId, body.reason, details]);
+      return { reported: true };
+    });
+  }
+
+  private async readEnquiry(client: SqlClient, id: string, accountId: string) {
+    const rows = await client.query<EnquiryRow>(
+      `${ENQUIRY_SELECT} WHERE e.id=$1 AND (e.sender_account_id=$2 OR e.recipient_account_id=$2)`, [id, accountId],
+    );
+    if (!rows.rows[0]) throw new NotFoundException('Enquiry not found.');
+    const messages = await client.query<{ id: string; account_id: string; body: string; status: string; created_at: Date | string; reported: boolean }>(
+      `SELECT m.id,m.account_id,m.body,m.status,m.created_at,EXISTS(SELECT 1 FROM message_reports r WHERE r.message_id=m.id AND r.account_id=$2) AS reported
+       FROM enquiry_messages m WHERE m.enquiry_id=$1 ORDER BY m.created_at,m.id LIMIT 500`, [id, accountId],
+    );
+    return {
+      ...this.enquiryDto(rows.rows[0]),
+      // A message Matlao hid or removed after a report shows as a placeholder to both people.
+      messages: messages.rows.map((message) => ({ id: message.id, accountId: message.account_id, message: message.status === 'visible' ? message.body : null,
+        ...(message.status !== 'visible' ? { moderated: true } : {}), ...(message.reported ? { reported: true } : {}), createdAt: dateString(message.created_at) })),
+    };
+  }
+
+  async listRankedPosts(query: Record<string, unknown>, mode: FeedModeName, viewerAccountId?: string) {
+    const requested = {
+      mode,
+      seed: parseFeedSeed(query.seed),
+      authorId: query.authorId ? uuidInput(query.authorId, 'Person') : null,
+      placeId: query.placeId ? uuidInput(query.placeId, 'Locality') : null,
+      tag: parseOptionalTag(query.tag),
+      domainId: parseFeedDomain(query.domainId),
+      style: parseFeedStyle(query.style),
+    };
+    const cursor = parseRankCursor(query.cursor);
+    const viewer = viewerAccountId?.toLowerCase() ?? null;
+    if (cursor && (cursor.v !== 2 || cursor.viewer !== viewer || cursor.mode !== requested.mode || cursor.seed !== requested.seed
+      || cursor.authorId !== requested.authorId || cursor.placeId !== requested.placeId || cursor.tag !== requested.tag
+      || cursor.domainId !== requested.domainId || cursor.style !== requested.style)) {
+      throw new ContentValidationError('The feed cursor is invalid.');
+    }
+    const limit = query.limit === undefined || query.limit === '' ? 12 : parseLimit(query.limit);
+    const following = await this.followingAccounts(viewerAccountId);
+    const facets = cursor ? {} : await this.feedFacets(viewerAccountId);
+    if (requested.style && requested.style !== 'All styles') {
+      return { items: [], nextCursor: null, mode, seed: requested.seed, followingCount: following.length, following, ...facets };
+    }
+    const candidates = await this.db.query<{
+      id: string; account_id: string; created_at: Date | string; published_at: Date | string | null; caption: string;
+    }>(
+      `SELECT p.id, p.account_id, p.created_at, p.published_at, p.caption
+       FROM posts p
+       WHERE p.status='published'
+         AND ($1::text='all' OR p.domain_id=$1)
+         AND ($2::uuid IS NULL OR p.place_id=$2)
+         AND ($3::uuid IS NULL OR p.account_id=$3)
+         AND ($4::text IS NULL OR position(('#' || $4) in lower(p.caption)) > 0)
+         AND ($5::uuid IS NULL OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$5)
+              OR (b.blocker_account_id=$5 AND b.blocked_account_id=p.account_id)))
+         AND ($6::text <> 'following' OR EXISTS (
+           SELECT 1 FROM account_follows f
+           WHERE f.follower_account_id=$5 AND f.followee_account_id=p.account_id))`,
+      [requested.domainId, requested.placeId, requested.authorId, requested.tag || null, viewerAccountId ?? null, mode],
+    );
+    const follows = new Set(following.map((account) => account.id));
+    const eligible = candidates.rows.filter((row) => !requested.tag || captionTags(row.caption).includes(requested.tag));
+    const ranked = rankFeedRows(eligible.map((row) => ({
+      id: row.id,
+      accountId: row.account_id,
+      publishedAt: new Date(row.published_at ?? row.created_at).getTime(),
+    })), mode, follows, requested.seed);
+    const after = cursor ? ranked.filter((row) => isAfterFeedAnchor(row, cursor.anchor, mode, follows, requested.seed)) : ranked;
+    const selected: PostRow[] = [];
+    let index = 0;
+    let lastSeen: typeof ranked[number] | null = null;
+    while (selected.length < limit && index < after.length) {
+      const take = after.slice(index, index + (limit - selected.length));
+      index += take.length;
+      lastSeen = take[take.length - 1] ?? lastSeen;
+      const hydrated = await this.db.query<PostRow>(
+        `${POST_SELECT}
+         WHERE p.id = ANY($1::uuid[]) AND p.status='published'
+           AND ($2::text='all' OR p.domain_id=$2)
+           AND ($3::uuid IS NULL OR p.place_id=$3)
+           AND ($4::uuid IS NULL OR p.account_id=$4)
+           AND ($5::uuid IS NULL OR NOT EXISTS (
+             SELECT 1 FROM account_blocks b
+             WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$5)
+                OR (b.blocker_account_id=$5 AND b.blocked_account_id=p.account_id)))
+           AND ($6::text <> 'following' OR EXISTS (
+             SELECT 1 FROM account_follows f
+             WHERE f.follower_account_id=$5 AND f.followee_account_id=p.account_id))`,
+        [take.map((row) => row.id), requested.domainId, requested.placeId, requested.authorId, viewerAccountId ?? null, mode],
+      );
+      const byId = new Map(hydrated.rows.map((row) => [row.id, row]));
+      for (const candidate of take) {
+        const row = byId.get(candidate.id);
+        if (row && (!requested.tag || captionTags(row.caption).includes(requested.tag))) selected.push(row);
+      }
+    }
+    const items = await this.projectPosts(this.db, selected, undefined, viewerAccountId);
+    const nextCursor = index < after.length && lastSeen
+      ? encodeRankCursor({ v: 2, viewer, ...requested, anchor: feedAnchor(lastSeen, mode, follows, requested.seed) })
+      : null;
+    return { items, nextCursor, mode, seed: requested.seed, followingCount: following.length, following, ...facets };
+  }
+
+  async listSaved(account: ActingAccount, query: Record<string, unknown>) {
+    const cursor = parseCursor(query.cursor);
+    const limit = parseLimit(query.limit);
+    const rows = await this.db.query<PostRow & { saved_at: Date | string }>(
+      `${POST_SELECT.replace('SELECT p.*', 'SELECT p.*, s.created_at AS saved_at')}
+       JOIN post_saves s ON s.post_id=p.id
+       WHERE s.account_id=$1 AND p.status='published'
+         AND ($2::timestamptz IS NULL OR (s.created_at,p.id)<($2::timestamptz,$3::uuid))
+         AND NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$1)
+              OR (b.blocker_account_id=$1 AND b.blocked_account_id=p.account_id))
+       ORDER BY s.created_at DESC, p.id DESC LIMIT $4`,
+      [account.accountId, cursor?.createdAt ?? null, cursor?.id ?? null, limit + 1],
+    );
+    const selected = rows.rows.slice(0, limit);
+    const items = await this.projectPosts(this.db, selected, undefined, account.accountId);
+    const last = selected.at(-1);
+    return { items, nextCursor: rows.rows.length > limit && last ? encodeCursor(last.saved_at, last.id) : null };
+  }
+
+  async publicProfile(idValue: unknown, viewerAccountId?: string, query: Record<string, unknown> = {}) {
+    const id = uuidInput(idValue, 'Account');
+    const accounts = await this.db.query<{
+      id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean; profile_status?: string; organization_type?: string | null; organization_business_category?: string | null;
+    }>(
+      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed, profile_status, organization_type, organization_business_category FROM accounts WHERE id=$1', [id],
+    );
+    const account = accounts.rows[0];
+    if (!account) throw new NotFoundException('Account not found.');
+    if (viewerAccountId && viewerAccountId !== id && await this.isBlocked(this.db, viewerAccountId, id)) {
+      throw new NotFoundException('Account not found.');
+    }
+    const published = await this.db.query<{ count: string }>(
+      "SELECT count(*)::text AS count FROM posts WHERE account_id=$1 AND status='published'", [id],
+    );
+    const publishedCount = Number(published.rows[0]?.count ?? 0);
+    if (publishedCount === 0 && viewerAccountId !== id) throw new NotFoundException('Account not found.');
+    const collectionTotal = await this.db.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM (
+         SELECT c.id FROM collections c
+         JOIN posts p ON p.collection_id=c.id AND p.status='published'
+         WHERE c.account_id=$1
+         GROUP BY c.id
+       ) published_collections`, [id],
+    );
+    const counts = await this.relationshipCounts(id);
+    const followed = viewerAccountId ? await this.db.query(
+      'SELECT 1 FROM account_follows WHERE follower_account_id=$1 AND followee_account_id=$2', [viewerAccountId, id],
+    ) : { rows: [] };
+    const cursor = collectionCursor(query.cursor);
+    const collections = await this.db.query<{ id: string; name: string; published_count: string }>(
+      `SELECT c.id, c.name, count(p.id)::text AS published_count
+       FROM collections c
+       JOIN posts p ON p.collection_id=c.id AND p.status='published'
+       WHERE c.account_id=$1
+         AND ($4::boolean = false OR (lower(c.name), c.id) > ($2, $3::uuid))
+       GROUP BY c.id, c.name
+       ORDER BY lower(c.name), c.id
+       LIMIT 25`,
+      [id, cursor?.name ?? '', cursor?.id ?? '00000000-0000-0000-0000-000000000000', cursor !== null],
+    );
+    const page = collections.rows.slice(0, 24);
+    const next = collections.rows.length > 24 ? page[page.length - 1] : undefined;
+    const covers = await this.db.query<{ collection_id: string; post_id: string; asset_id: string; width: number | null; height: number | null; ordinal: string; has_small: boolean; small_width: number | null; small_height: number | null }>(
+      `SELECT collection_id, post_id, asset_id, width, height, ordinal, has_small, small_width, small_height FROM (
+         SELECT c.id AS collection_id, p.id AS post_id, m.id AS asset_id, m.width, m.height, m.small_key IS NOT NULL AS has_small, m.small_width, m.small_height,
+                row_number() OVER (PARTITION BY c.id ORDER BY p.published_at DESC NULLS LAST, p.id DESC, pm.position, m.id) AS ordinal
+         FROM collections c
+         JOIN posts p ON p.collection_id=c.id AND p.status='published'
+         JOIN post_media pm ON pm.post_id=p.id
+         JOIN media_assets m ON m.id=pm.asset_id AND m.kind='image' AND m.status='ready'
+         WHERE c.account_id=$1
+       ) ranked
+       WHERE ordinal <= 3
+       ORDER BY collection_id, ordinal`, [id],
+    );
+    const coversByCollection = new Map<string, { url: string; width?: number; height?: number }[]>();
+    for (const cover of covers.rows) {
+      const width = Number(cover.width);
+      const height = Number(cover.height);
+      const item = {
+        // Album covers are small tiles, so they use the small rendition when it exists.
+        url: `/api/media/${cover.asset_id}/content?postId=${encodeURIComponent(cover.post_id)}${cover.has_small ? '&size=small' : ''}`,
+        ...(cover.has_small && cover.small_width && cover.small_height ? { width: Number(cover.small_width), height: Number(cover.small_height) }
+          : Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0 ? { width, height } : {}),
+      };
+      const list = coversByCollection.get(cover.collection_id) ?? [];
+      list.push(item);
+      coversByCollection.set(cover.collection_id, list);
+    }
+    const places = await this.db.query<{ name: string; country_code: string }>(
+      `SELECT DISTINCT l.name, l.country_code
+       FROM posts p
+       JOIN places l ON l.id=p.place_id
+       WHERE p.account_id=$1 AND p.status='published'
+       ORDER BY l.name
+       LIMIT 6`, [id],
+    );
+    const posts = await this.db.query<PostRow>(
+      `${POST_SELECT} WHERE p.account_id=$1 AND p.status='published'
+       ORDER BY p.published_at DESC NULLS LAST, p.created_at DESC, p.id DESC LIMIT 12`, [id],
+    );
+    const own = viewerAccountId === id;
+    const storedBio = account.bio ?? '';
+    // A profile photo and bio Matlao hid stay visible only to their owner (M-023 card answer).
+    const profileHidden = account.profile_status === 'hidden';
+    const showProfile = own || !profileHidden;
+    const areas = places.rows.map((place) => placeLabel(place.name, place.country_code));
+    return {
+      account: {
+        id: account.id,
+        displayName: account.display_name,
+        kind: account.kind,
+        handle: account.handle,
+        location: areas.length ? 'Posts from ' + areas.join(' · ') : 'No public posts',
+        ...(account.managed ? { curated: true } : {}),
+        // Described by the organisation's owner, shown as self-described, never verified (M-028).
+        ...(account.kind === 'organization' && (account.organization_type || account.organization_business_category) ? { organizationType: organizationTypeView(account.organization_type ?? null, account.organization_business_category ?? null) } : {}),
+        ...(account.portrait_asset_id && showProfile ? { portraitUrl: `/api/media/${account.portrait_asset_id}/content` } : {}),
+      },
+      bio: showProfile ? biographyParts(storedBio, account.plan) : [],
+      followerCount: counts.followers,
+      followingCount: counts.following,
+      followedByViewer: followed.rows.length > 0,
+      collectionCount: Number(collectionTotal.rows[0]?.count ?? 0),
+      postCount: publishedCount,
+      collections: page.map((collection) => {
+        const collectionCovers = coversByCollection.get(collection.id) ?? [];
+        return {
+          id: collection.id,
+          name: collection.name,
+          publishedCount: Number(collection.published_count),
+          covers: collectionCovers,
+          ...(collectionCovers[0] ? { coverUrl: collectionCovers[0].url } : {}),
+        };
+      }),
+      ...(next ? { nextCursor: encodeCollectionCursor(next.name, next.id) } : {}),
+      posts: await this.projectPosts(this.db, posts.rows, undefined, viewerAccountId),
+      ...(own ? {
+        editable: {
+          bio: storedBio,
+          handle: account.handle,
+          portraitAssetId: account.portrait_asset_id,
+          bioLimit: biographyLimit(account.plan),
+          linksAllowed: linksAllowed(account.plan),
+          bioHidden: storedBio.length > 0 && publicBiography(storedBio, account.plan).length === 0,
+          ...(profileHidden ? { hiddenByMatlao: true } : {}),
+        },
+      } : {}),
+    };
+  }
+
+  async updateProfile(account: ActingAccount, body: unknown) {
+    const patch = parseProfilePatch(body);
+    await this.db.transaction(async (client) => {
+      const current = await client.query<{ handle: string | null; bio: string; portrait_asset_id: string | null; plan: string }>(
+        'SELECT handle, bio, portrait_asset_id, plan FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId],
+      );
+      const row = current.rows[0];
+      if (!row) throw new NotFoundException('Account not found.');
+      let handle = row.handle;
+      let bio = row.bio ?? '';
+      let portrait = row.portrait_asset_id;
+      if ('handle' in patch) handle = patch.handle ?? null;
+      if ('bio' in patch) {
+        const limit = biographyLimit(row.plan);
+        const text = (patch.bio ?? '').trim();
+        if (text && !limit) throw new ContentValidationError('A profile bio is available with Plus and above.');
+        if (Array.from(text).length > limit) throw new ContentValidationError(`Keep your bio within ${limit.toLocaleString('en-US')} characters.`);
+        bio = text;
+      }
+      if ('portraitAssetId' in patch) {
+        if (!patch.portraitAssetId) portrait = null;
+        else {
+          const asset = await client.query(
+            "SELECT id FROM media_assets WHERE id=$1 AND account_id=$2 AND kind='image' AND status='ready'",
+            [patch.portraitAssetId, account.accountId],
+          );
+          if (!asset.rows.length) throw new ContentValidationError('Choose a ready photo from your own library.');
+          portrait = patch.portraitAssetId;
+        }
+      }
+      try {
+        await client.query('UPDATE accounts SET handle=$2, bio=$3, portrait_asset_id=$4 WHERE id=$1', [account.accountId, handle, bio, portrait]);
+      } catch (error) {
+        if (uniqueViolation(error)) throw new ContentValidationError('That handle is already in use.');
+        throw error;
+      }
+    });
+    return this.publicProfile(account.accountId, account.accountId);
+  }
+
+  async listPublicCollections(viewerAccountId?: string, query: Record<string, unknown> = {}) {
+    const offset = parseOffsetCursor(query.cursor);
+    const rows = await this.db.query<{ id: string; name: string; account_id: string; display_name: string; published_count: string }>(
+      `SELECT c.id, c.name, c.account_id, a.display_name, count(p.id)::text AS published_count
+       FROM collections c
+       JOIN accounts a ON a.id=c.account_id
+       JOIN posts p ON p.collection_id=c.id AND p.status='published'
+       WHERE ($1::uuid IS NULL OR NOT EXISTS (
+         SELECT 1 FROM account_blocks b
+         WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$1)
+            OR (b.blocker_account_id=$1 AND b.blocked_account_id=a.id)))
+       GROUP BY c.id, c.name, c.account_id, a.display_name
+       ORDER BY max(p.published_at) DESC NULLS LAST, c.id
+       LIMIT 41 OFFSET $2`,
+      [viewerAccountId ?? null, offset],
+    );
+    const more = rows.rows.length > 40 && offset + 40 <= MAX_LIST_OFFSET;
+    rows.rows = rows.rows.slice(0, 40);
+    return {
+      items: rows.rows.map((row) => ({
+        id: row.id, name: row.name, publishedCount: Number(row.published_count),
+        owner: { id: row.account_id, displayName: row.display_name },
+      })),
+      nextCursor: more ? encodeOffsetCursor(offset + 40) : null,
+    };
+  }
+
+  async publicCollection(idValue: unknown, query: Record<string, unknown>, viewerAccountId?: string) {
+    const id = uuidInput(idValue, 'Collection');
+    const cursor = parseCursor(query.cursor);
+    const limit = query.limit === undefined || query.limit === '' ? 12 : parseLimit(query.limit);
+    const rows = await this.db.query<{ id: string; name: string; account_id: string; display_name: string }>(
+      `SELECT c.id, c.name, c.account_id, a.display_name
+       FROM collections c JOIN accounts a ON a.id=c.account_id
+       WHERE c.id=$1 AND ($2::uuid=c.account_id OR EXISTS (
+         SELECT 1 FROM posts p WHERE p.collection_id=c.id AND p.status='published'))`,
+      [id, viewerAccountId ?? null],
+    );
+    const collection = rows.rows[0];
+    if (!collection) throw new NotFoundException('Collection not found.');
+    if (viewerAccountId && viewerAccountId !== collection.account_id && await this.isBlocked(this.db, viewerAccountId, collection.account_id)) {
+      throw new NotFoundException('Collection not found.');
+    }
+    const posts = await this.db.query<PostRow>(
+      `${POST_SELECT} WHERE p.collection_id=$1 AND p.status='published'
+       AND ($2::timestamptz IS NULL OR (p.created_at,p.id)<($2::timestamptz,$3::uuid))
+       AND ($4::uuid IS NULL OR NOT EXISTS (
+         SELECT 1 FROM account_blocks b
+         WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$4)
+            OR (b.blocker_account_id=$4 AND b.blocked_account_id=p.account_id)))
+       ORDER BY p.created_at DESC, p.id DESC LIMIT $5`,
+      [id, cursor?.createdAt ?? null, cursor?.id ?? null, viewerAccountId ?? null, limit + 1],
+    );
+    const selected = posts.rows.slice(0, limit);
+    const last = selected.at(-1);
+    return {
+      collection: { id: collection.id, name: collection.name, owner: { id: collection.account_id, displayName: collection.display_name } },
+      items: await this.projectPosts(this.db, selected, undefined, viewerAccountId),
+      nextCursor: posts.rows.length > limit && last ? encodeCursor(last.created_at, last.id) : null,
+    };
+  }
+
+  async searchPublic(query: Record<string, unknown>, viewerAccountId?: string) {
+    const q = textInput(query.q, 'Search', 120, false).trim();
+    const area = textInput(query.area, 'Location', 160, false).trim();
+    const domain = query.domain === undefined || query.domain === '' ? 'hair' : parseFeedDomain(query.domain);
+    const style = parseFeedStyle(query.style);
+    const styleRequested = Boolean(style && style !== 'All styles');
+    const cursor = parseCursor(query.cursor);
+    const limit = parseLimit(query.limit);
+    const escaped = q.replace(/[\\%_]/g, '\\$&');
+    const pattern = q ? `%${escaped}%` : null;
+    const textMatch = `($1::text IS NULL OR p.caption ILIKE $1 OR coalesce(p.article,'') ILIKE $1
+           OR (p.narration_visibility='public' AND coalesce(p.narration_transcript,'') ILIKE $1)
+           OR c.name ILIKE $1 OR l.name ILIKE $1 OR coalesce(l.parent_name,'') ILIKE $1 OR a.display_name ILIKE $1)`;
+    const blockMatch = `($3::uuid IS NULL OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$3)
+              OR (b.blocker_account_id=$3 AND b.blocked_account_id=p.account_id)))`;
+    const posts = await this.db.query<PostRow>(
+      `${POST_SELECT}
+       WHERE p.status='published'
+         AND ${textMatch}
+         AND ($2::text IS NULL OR lower(l.name)=lower($2) OR lower(coalesce(l.parent_name,''))=lower($2))
+         AND ${blockMatch}
+         AND ($6::text = 'all' OR p.domain_id = $6)
+         AND ($4::timestamptz IS NULL OR (p.published_at, p.id) < ($4::timestamptz, $5::uuid))
+       ORDER BY p.published_at DESC NULLS LAST, p.id DESC LIMIT $7`,
+      [pattern, area || null, viewerAccountId ?? null, cursor?.createdAt ?? null, cursor?.id ?? null, domain, limit + 1],
+    );
+    const selected = posts.rows.slice(0, limit);
+    const last = selected.at(-1);
+    const projected = await this.projectPosts(this.db, selected, undefined, viewerAccountId);
+    const people = pattern && !cursor ? await this.db.query<{ id: string; display_name: string }>(
+      `SELECT a.id, a.display_name
+       FROM accounts a
+       WHERE a.display_name ILIKE $1
+         AND EXISTS (SELECT 1 FROM posts p WHERE p.account_id=a.id AND p.status='published' AND ($3::text = 'all' OR p.domain_id = $3))
+         AND ($2::uuid IS NULL OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$2)
+              OR (b.blocker_account_id=$2 AND b.blocked_account_id=a.id)))
+       ORDER BY lower(a.display_name), a.id LIMIT 20`,
+      [pattern, viewerAccountId ?? null, domain],
+    ) : { rows: [] as { id: string; display_name: string }[] };
+    const places = cursor ? { rows: [] as { id: string; name: string; parent_name: string | null; country_code: string }[] } : await this.db.query<{ id: string; name: string; parent_name: string | null; country_code: string }>(
+      `SELECT DISTINCT l.id, l.name, l.parent_name, l.country_code
+       FROM posts p JOIN accounts a ON a.id=p.account_id
+       JOIN collections c ON c.id=p.collection_id JOIN places l ON l.id=p.place_id
+       WHERE p.status='published'
+         AND ${textMatch}
+         AND ($2::uuid IS NULL OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$2)
+              OR (b.blocker_account_id=$2 AND b.blocked_account_id=p.account_id)))
+         AND ($3::text = 'all' OR p.domain_id = $3)
+       ORDER BY l.name, l.id LIMIT 80`,
+      [pattern, viewerAccountId ?? null, domain],
+    );
+    return {
+      posts: projected,
+      items: projected,
+      people: people.rows.map((person) => ({ id: person.id, displayName: person.display_name })),
+      places: places.rows.map((place) => ({ id: place.id, name: place.name, parentName: place.parent_name, countryCode: place.country_code.trim() })),
+      styleAvailable: !styleRequested,
+      nextCursor: posts.rows.length > limit && last?.published_at ? encodeCursor(last.published_at, last.id) : null,
+    };
+  }
+
+  async listPeople(query: Record<string, unknown>, viewerAccountId?: string) {
+    const q = textInput(query.q, 'Search', 120, false).trim();
+    const escaped = q.replace(/[\\%_]/g, '\\$&');
+    const offset = parseOffsetCursor(query.cursor);
+    const rows = await this.db.query<{ id: string; display_name: string; published_count: string }>(
+      `SELECT a.id, a.display_name, count(p.id)::text AS published_count
+       FROM accounts a
+       JOIN posts p ON p.account_id=a.id AND p.status='published'
+       WHERE ($1::text IS NULL OR a.display_name ILIKE $1)
+         AND ($2::uuid IS NULL OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$2)
+              OR (b.blocker_account_id=$2 AND b.blocked_account_id=a.id)))
+       GROUP BY a.id, a.display_name
+       ORDER BY max(p.published_at) DESC NULLS LAST, a.id
+       LIMIT 41 OFFSET $3`,
+      [q ? `%${escaped}%` : null, viewerAccountId ?? null, offset],
+    );
+    const more = rows.rows.length > 40 && offset + 40 <= MAX_LIST_OFFSET;
+    return { items: rows.rows.slice(0, 40).map((row) => ({ id: row.id, displayName: row.display_name, publishedCount: Number(row.published_count) })),
+      nextCursor: more ? encodeOffsetCursor(offset + 40) : null };
+  }
+
+  private async followingAccounts(viewerAccountId?: string) {
+    if (!viewerAccountId) return [] as { id: string; displayName: string }[];
+    const rows = await this.db.query<{ id: string; display_name: string }>(
+      `SELECT a.id, a.display_name
+       FROM account_follows f JOIN accounts a ON a.id=f.followee_account_id
+       WHERE f.follower_account_id=$1
+         AND NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=f.follower_account_id AND b.blocked_account_id=f.followee_account_id)
+              OR (b.blocker_account_id=f.followee_account_id AND b.blocked_account_id=f.follower_account_id))
+       ORDER BY lower(a.display_name), a.id`, [viewerAccountId],
+    );
+    return rows.rows.map((row) => ({ id: row.id, displayName: row.display_name }));
+  }
+
+  private async feedFacets(viewerAccountId?: string) {
+    const people = await this.listPeople({}, viewerAccountId);
+    const places = await this.db.query<PlaceRow>(
+      `SELECT l.id, l.name, l.parent_name, l.region_name, l.country_code
+       FROM places l
+       WHERE l.id IN (SELECT place_id FROM posts WHERE status='published')
+       ORDER BY lower(l.name), l.id LIMIT 100`,
+    );
+    const captions = await this.db.query<{ caption: string }>(
+      "SELECT caption FROM posts WHERE status='published' AND position('#' in caption) > 0 LIMIT 400",
+    );
+    return {
+      people: people.items.map((person) => ({ id: person.id, displayName: person.displayName })),
+      places: places.rows.map(placeDto),
+      tags: Array.from(new Set(captions.rows.flatMap((row) => captionTags(row.caption)))).sort().slice(0, 80),
+    };
+  }
+
+  private async relationshipCounts(accountId: string) {
+    const counts = await this.db.query<{ followers: string; following: string }>(
+      `SELECT
+         (SELECT count(*)::text FROM account_follows f WHERE f.followee_account_id=$1 AND NOT EXISTS (
+           SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=f.follower_account_id AND b.blocked_account_id=f.followee_account_id)
+             OR (b.blocker_account_id=f.followee_account_id AND b.blocked_account_id=f.follower_account_id))) AS followers,
+         (SELECT count(*)::text FROM account_follows f WHERE f.follower_account_id=$1 AND NOT EXISTS (
+           SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=f.follower_account_id AND b.blocked_account_id=f.followee_account_id)
+             OR (b.blocker_account_id=f.followee_account_id AND b.blocked_account_id=f.follower_account_id))) AS following`,
+      [accountId],
+    );
+    return { followers: Number(counts.rows[0]?.followers ?? 0), following: Number(counts.rows[0]?.following ?? 0) };
+  }
+
+  async isBlocked(client: SqlClient, first: string, second: string) {
+    const blocked = await client.query(
+      `SELECT 1 FROM account_blocks WHERE (blocker_account_id=$1 AND blocked_account_id=$2)
+       OR (blocker_account_id=$2 AND blocked_account_id=$1) LIMIT 1`, [first, second],
+    );
+    return blocked.rows.length > 0;
+  }
+
+  private enquiryDto(row: EnquiryRow) {
+    return {
+      id: row.id, offeringId: row.offering_id, postId: row.post_id, status: row.status,
+      sender: { id: row.sender_account_id, displayName: row.sender_name },
+      recipient: { id: row.recipient_account_id, displayName: row.recipient_name },
+      offering: row.offering_snapshot, createdAt: dateString(row.created_at), updatedAt: dateString(row.updated_at),
+    };
+  }
+
+  private async assertUnblocked(client: SqlClient, first: string, second: string) {
+    const blocked = await client.query(
+      `SELECT 1 FROM account_blocks WHERE (blocker_account_id=$1 AND blocked_account_id=$2)
+       OR (blocker_account_id=$2 AND blocked_account_id=$1) LIMIT 1`, [first, second],
+    );
+    if (blocked.rows.length) throw new ForbiddenException('This interaction is unavailable.');
+  }
+
+  private async requireEnquiryAttachment(client: SqlClient, postId: string, offeringId: string, senderId: string) {
+    const found = await client.query<{ account_id: string; place_id: string; kind: string; provider_plan: string }>(
+      `SELECT p.account_id,p.place_id,pa.kind,provider.plan AS provider_plan
+       FROM post_attachments pa JOIN posts p ON p.id=pa.post_id
+       JOIN content_offerings o ON o.id=pa.offering_id JOIN accounts provider ON provider.id=pa.provider_account_id
+       JOIN accounts creator ON creator.id=p.account_id
+       WHERE pa.post_id=$1 AND pa.offering_id=$2 AND pa.status='active' AND p.status='published' AND o.status='active'
+       AND o.account_id=pa.provider_account_id
+       AND (o.kind='product' OR provider.plan IN ('Basic','Plus','Pro','Max','Ultra'))
+       AND ((pa.kind='own' AND pa.provider_account_id=p.account_id)
+         OR (pa.kind='third_party_service' AND o.kind='service' AND pa.provider_account_id<>p.account_id
+          AND pa.reviewed_at IS NOT NULL AND pa.reviewed_by IS NOT NULL
+          AND provider.plan IN ('Plus','Pro','Max','Ultra')
+          AND NOT(creator.plan IN ('Pro','Max','Ultra') AND p.allow_service_attachments=false)
+          AND NOT EXISTS(SELECT 1 FROM account_blocks b WHERE
+            (b.blocker_account_id=p.account_id AND b.blocked_account_id=pa.provider_account_id)
+            OR (b.blocker_account_id=pa.provider_account_id AND b.blocked_account_id=p.account_id))))
+       FOR SHARE OF p,pa,o`, [postId, offeringId],
+    );
+    const placement = found.rows[0];
+    if (!placement) throw new ContentValidationError('This offering is not an active eligible attachment on the referenced post.');
+    await this.assertUnblocked(client, senderId, placement.account_id);
+    if (placement.kind === 'third_party_service' && ['Plus','Pro'].includes(placement.provider_plan)) {
+      await requireDifferentServiceAreas(client, offeringId, placement.place_id);
+    }
+  }
+
+  async readDraft(account: ActingAccount) {
+    const row = await this.db.query<DraftRow>(draftSelectSql, [account.accountId]);
+    return { draft: row.rows[0] ? await this.presentDraft(this.db, account.accountId, row.rows[0]) : null };
+  }
+
+  async saveDraft(account: ActingAccount, value: unknown) {
+    const input = parseDraftInput(value);
+    return this.db.transaction(async (client) => {
+      const locked = await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      if (!locked.rows[0]) throw new NotFoundException('Account not found.');
+      const ids = input.narrationId ? [...input.mediaIds, input.narrationId] : input.mediaIds;
+      if (ids.length) await this.ownedAssets(client, account.accountId, ids);
+      if (input.collectionId) {
+        const collection = await client.query('SELECT id FROM collections WHERE id=$1 AND account_id=$2', [input.collectionId, account.accountId]);
+        if (!collection.rows[0]) throw new ContentValidationError('Choose a collection owned by your current account.');
+      }
+      if (input.placeId) await this.requireApprovedPlaces(client, [input.placeId]);
+      const current = await client.query<DraftRow>(draftSelectSql + ' FOR UPDATE', [account.accountId]);
+      if (!current.rows[0]) {
+        if (input.expectedGeneration !== null || input.expectedVersion !== 0) throw new DraftConflictError(null);
+        const inserted = await client.query<DraftRow>(
+          `INSERT INTO post_drafts(account_id,generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id)
+           VALUES($1,$2,1,$3,$4,$5::uuid[],$6,$7,$8,$9)
+           RETURNING generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,updated_at`,
+          [account.accountId, randomUUID(), input.caption, input.privateContext, input.mediaIds, input.narrationId, input.narrationVisibility, input.collectionId, input.placeId],
+        );
+        return { draft: await this.presentDraft(client, account.accountId, inserted.rows[0]!) };
+      }
+      const row = current.rows[0];
+      if (row.generation !== input.expectedGeneration || row.version !== input.expectedVersion) {
+        throw new DraftConflictError(await this.presentDraft(client, account.accountId, row));
+      }
+      const updated = await client.query<DraftRow>(
+        `UPDATE post_drafts SET version=version+1,caption=$2,private_context=$3,media_ids=$4::uuid[],narration_asset_id=$5,narration_visibility=$6,collection_id=$7,place_id=$8,updated_at=now()
+         WHERE account_id=$1 AND generation=$9 AND version=$10
+         RETURNING generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,updated_at`,
+        [account.accountId, input.caption, input.privateContext, input.mediaIds, input.narrationId, input.narrationVisibility, input.collectionId, input.placeId, input.expectedGeneration, input.expectedVersion],
+      );
+      if (!updated.rows[0]) throw new DraftConflictError(null);
+      return { draft: await this.presentDraft(client, account.accountId, updated.rows[0]!) };
+    });
+  }
+
+  async discardDraft(account: ActingAccount, value: unknown) {
+    const revision = parseDraftRevision(value);
+    return this.db.transaction(async (client) => {
+      const locked = await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      if (!locked.rows[0]) throw new NotFoundException('Account not found.');
+      const current = await client.query<DraftRow>(draftSelectSql + ' FOR UPDATE', [account.accountId]);
+      const row = current.rows[0];
+      if (!row || row.generation !== revision.expectedGeneration || row.version !== revision.expectedVersion) {
+        throw new DraftConflictError(row ? await this.presentDraft(client, account.accountId, row) : null);
+      }
+      const removed = await client.query(
+        'DELETE FROM post_drafts WHERE account_id=$1 AND generation=$2 AND version=$3',
+        [account.accountId, revision.expectedGeneration, revision.expectedVersion],
+      );
+      if (removed.rowCount !== 1) throw new DraftConflictError(null);
+      return { discarded: true };
+    });
+  }
+
+  private async presentDraft(client: SqlClient, accountId: string, row: DraftRow) {
+    const mediaIds = row.media_ids ?? [];
+    const known = mediaIds.length || row.narration_asset_id
+      ? await client.query<{ id: string }>("SELECT id FROM media_assets WHERE account_id=$1 AND status<>'deleted' AND id=ANY($2::uuid[])", [accountId, row.narration_asset_id ? [...mediaIds, row.narration_asset_id] : mediaIds])
+      : { rows: [] as { id: string }[] };
+    const owned = new Set(known.rows.map(item => item.id));
+    const collection = row.collection_id
+      ? await client.query<{ id: string }>('SELECT id FROM collections WHERE id=$1 AND account_id=$2', [row.collection_id, accountId])
+      : { rows: [] as { id: string }[] };
+    const place = row.place_id
+      ? await client.query<{ id: string; name: string; parent_name: string | null; country_code: string }>(
+        "SELECT id,name,parent_name,country_code FROM places WHERE id=$1 AND status='approved' AND is_fine=true", [row.place_id])
+      : { rows: [] as { id: string; name: string; parent_name: string | null; country_code: string }[] };
+    const located = place.rows[0];
+    return {
+      generation: row.generation,
+      version: row.version,
+      caption: row.caption,
+      privateContext: row.private_context,
+      mediaIds: mediaIds.filter(id => owned.has(id)),
+      narrationId: row.narration_asset_id && owned.has(row.narration_asset_id) ? row.narration_asset_id : null,
+      narrationVisibility: row.narration_visibility,
+      collectionId: collection.rows[0]?.id ?? null,
+      place: located ? { id: located.id, name: located.name, parentName: located.parent_name, countryCode: located.country_code } : null,
+      updatedAt: dateString(row.updated_at),
+    };
+  }
+}
+
+const draftSelectSql = 'SELECT generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,updated_at FROM post_drafts WHERE account_id=$1';
+
+type DraftRow = {
+  generation: string;
+  version: number;
+  caption: string;
+  private_context: string;
+  media_ids: string[] | null;
+  narration_asset_id: string | null;
+  narration_visibility: 'public' | 'private';
+  collection_id: string | null;
+  place_id: string | null;
+  updated_at: Date | string;
+};
+
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+
+function placeLabel(name: string, country: string) {
+  const region = /^[a-z]{2}$/i.test(country) ? (regionNames.of(country.toUpperCase()) ?? country) : country;
+  return [name.trim(), region].filter(Boolean).join(', ');
+}
+
+function encodeCollectionCursor(name: string, id: string) {
+  return Buffer.from(JSON.stringify({ name: name.toLowerCase(), id }), 'utf8').toString('base64url');
+}
+
+function collectionCursor(value: unknown): { name: string; id: string } | null {
+  const cursor = Array.isArray(value) ? value[0] : value;
+  if (cursor === undefined || cursor === null || cursor === '') return null;
+  value = cursor;
+  if (typeof value !== 'string' || value.length > 500) throw new ContentValidationError('The collection cursor is invalid.');
+  try {
+    const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as { name?: unknown; id?: unknown };
+    if (typeof parsed.name !== 'string' || parsed.name.length > 160) throw new Error('name');
+    return { name: parsed.name.toLowerCase(), id: uuidInput(parsed.id, 'Collection') };
+  } catch (error) {
+    if (error instanceof ContentValidationError) throw error;
+    throw new ContentValidationError('The collection cursor is invalid.');
+  }
+}
+
+function uniqueViolation(error: unknown) {
+  if (!error || typeof error !== 'object') return false;
+  const code = 'code' in error ? String(error.code) : '';
+  const message = 'message' in error ? String(error.message) : '';
+  return code === '23505' || /duplicate key|accounts_handle_lower/i.test(message);
+}

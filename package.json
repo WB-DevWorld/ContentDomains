@@ -1,0 +1,20 @@
+{
+  "name": "matlao",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "build": "pnpm --filter @matlao/api build && pnpm --filter matlao-social-pwa build",
+    "typecheck": "pnpm --filter @matlao/api typecheck && pnpm --filter matlao-social-pwa typecheck",
+    "test": "pnpm --filter @matlao/api test && pnpm --filter matlao-social-pwa test",
+    "verify": "pnpm test && pnpm build && pnpm typecheck",
+    "dev:web": "pnpm --filter matlao-social-pwa dev",
+    "dev:api": "pnpm --filter @matlao/api dev",
+    "db:migrate": "pnpm --filter @matlao/api migrate",
+    "worker": "pnpm --filter @matlao/api worker"
+  }
+}
+

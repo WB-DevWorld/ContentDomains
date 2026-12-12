@@ -1,0 +1,268 @@
+"use client";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useId, useState } from "react";
+import { api, errorText } from "./api";
+import type { MediaItem, Post, ProfileCover, PublicProfile } from "./contracts";
+import { collectionPath, postPath, profilePath, signInPath, signupPath } from "./mode";
+import { FollowControl, PostActions } from "./PostActions";
+import { useResource } from "./resource";
+import { useSession } from "./session";
+import { socialEventDetail, viewerScope } from "./social-scope";
+import { initials, Loading, Problem } from "./Shell";
+import "./v10-social.css";
+import "./v10-profile.css";
+import { CuratedBadge } from "./Curated";
+import { useDataSaver } from "./data-saver";
+import { OrganizationTypeBadge } from "./Organizations";
+import { ModerationPanel } from "./Moderation";
+import { SellerReviews } from "./Reviews";
+
+function useSocialRefresh(reload: () => void) {
+  const { session } = useSession();
+  const scope = viewerScope(session);
+  useEffect(() => {
+    function changed(event: Event) { if (socialEventDetail(event, session)) reload(); }
+    window.addEventListener("matlao:follow", changed);
+    window.addEventListener("matlao:comment", changed);
+    return () => {
+      window.removeEventListener("matlao:follow", changed);
+      window.removeEventListener("matlao:comment", changed);
+    };
+  }, [scope, session, reload]);
+}
+
+function safeHref(href: string | undefined) {
+  if (!href) return undefined;
+  try {
+    const url = new URL(href);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+    if (url.username || url.password) return undefined;
+    return url.href;
+  } catch { return undefined; }
+}
+
+function unavailable(message: string) {
+  return /not found/i.test(message);
+}
+
+function WorkCover({ post }: { post: Post }) {
+  const image = post.media.find((item) => item.kind === "image" && item.status === "ready" && item.url);
+  if (image?.url) return <img src={image.url} alt="" width={image.width} height={image.height} />;
+  if (post.media.some((item) => item.kind === "video" && item.status === "ready")) return <span className="ct-work-fallback">Video</span>;
+  if (post.media.some((item) => item.status === "pending" || item.status === "uploaded" || item.status === "processing")) {
+    return <span className="ct-work-fallback">This photo is being prepared.</span>;
+  }
+  if (post.media.some((item) => item.status === "failed")) return <span className="ct-work-fallback">This photo is unavailable.</span>;
+  return <span className="ct-work-fallback">No photo yet.</span>;
+}
+
+export function CollectionPostGrid({ posts }: { posts: Post[] }) {
+  return <div className="ct-collection-posts">
+    {posts.map((post) => {
+      const title = post.caption || post.collection?.name || "Post";
+      return <article key={post.id} className="ct-work">
+        <Link className="ct-work-link" href={postPath(post.id)}>
+          <div className="ct-work-img"><WorkCover post={post} /></div>
+          <h3>{title}</h3>
+          {post.place?.name && <small>{post.place.name}</small>}
+          <small>Published by {post.author.displayName}</small>
+        </Link>
+        <PostActions post={post} />
+      </article>;
+    })}
+  </div>;
+}
+
+function AlbumCover({ name, covers, lowData }: { name: string; covers: ProfileCover[]; lowData: boolean }) {
+  const shown = covers.slice(0, lowData ? 1 : 3);
+  const count = String(Math.max(shown.length, 1));
+  return <div className="ct-album-cover" data-count={count} aria-hidden="true">
+    {shown.length ? shown.map((cover) => <img key={cover.url} src={cover.url} alt="" width={cover.width} height={cover.height} />) : <span className="ct-album-fallback">{initials(name)}</span>}
+  </div>;
+}
+
+function ProfileEditor({ profile, onSaved }: { profile: PublicProfile; onSaved: () => void }) {
+  const { session } = useSession();
+  const editable = profile.editable;
+  const label = useId();
+  const [handle, setHandle] = useState(editable?.handle ?? "");
+  const [bio, setBio] = useState(editable?.bio ?? "");
+  const [portraitAssetId, setPortrait] = useState<string | null>(editable?.portraitAssetId ?? null);
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const library = useResource<{ items: MediaItem[] }>(session ? "/api/media" : null, session?.account.id ?? "guest");
+  if (!editable || !session) return null;
+  const photos = (library.data?.items ?? []).filter((item) => item.kind === "image" && item.status === "ready" && item.url);
+  const count = Array.from(bio).length;
+  const limit = editable.bioLimit;
+  const canWriteBio = limit !== 0;
+  const bioHelp = count.toLocaleString("en-US") + " of " + limit.toLocaleString("en-US") + " characters. " + (editable.linksAllowed ? "Website addresses starting with https:// or http:// become links." : "Website addresses appear as plain text.");
+  async function save(body: { handle?: string | null; bio?: string; portraitAssetId?: string | null }) {
+    if (!session || !editable || busy) return;
+    setBusy(true);
+    setIssue("");
+    try {
+      await api("/api/accounts/" + encodeURIComponent(profile.account.id) + "/profile", {
+        method: "PATCH",
+        csrfToken: session.csrfToken,
+        body,
+      });
+      onSaved();
+    } catch (error) {
+      setIssue(errorText(error));
+      setBusy(false);
+    }
+  }
+  const identity = { handle: handle.trim() ? handle.trim() : null, portraitAssetId };
+  function submit(event: { preventDefault(): void }) {
+    event.preventDefault();
+    void save(canWriteBio ? { ...identity, bio } : identity);
+  }
+  return <form className="ct-profile-editor" onSubmit={submit}>
+    <label htmlFor={label + "-handle"}>Handle</label>
+    <input id={label + "-handle"} value={handle} onChange={(event) => setHandle(event.target.value)} autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="yourname" aria-describedby={label + "-handle-help"} />
+    <small id={label + "-handle-help"}>3–30 characters, starting with a letter. Letters, numbers and underscores.</small>
+    {canWriteBio && <div className="ct-bio-fields">
+      <label htmlFor={label + "-bio"}>About you</label>
+      <textarea id={label + "-bio"} value={bio} rows={4} onChange={(event) => setBio(event.target.value)} aria-describedby={label + "-bio-help"} placeholder="What would you like people to know about you?" />
+      <small id={label + "-bio-help"}>{bioHelp}</small>
+    </div>}
+    {!canWriteBio && <p>Profile bios are available with Plus and above.{editable.bioHidden ? " Your saved bio is hidden on this plan." : ""}</p>}
+    <fieldset>
+      <legend>Portrait</legend>
+      <p>Choose a ready photo from your library, or leave the initials.</p>
+      {library.loading && !library.data ? <p role="status">Opening your library…</p> : library.error ? <Problem message={library.error} retry={library.reload} /> : photos.length ? <div className="ct-portrait-choices">
+        <button type="button" aria-pressed={portraitAssetId === null} onClick={() => setPortrait(null)}>Initials</button>
+        {photos.map((photo) => <button type="button" key={photo.id} aria-pressed={portraitAssetId === photo.id} onClick={() => setPortrait(photo.id)}><img src={photo.url} alt={photo.fileName || "Library photo"} /></button>)}
+      </div> : <p>Your library has no ready photo yet. <Link href="/library/">Open your media library</Link></p>}
+    </fieldset>
+    {issue && <p role="alert">{issue}</p>}
+    <div className="ct-profile-actions">
+      <button className="ct-button" type="submit" disabled={busy || (canWriteBio && count > limit)}>{busy ? "Saving…" : canWriteBio ? "Save profile" : "Save handle and portrait"}</button>
+      {!canWriteBio && editable.bio ? <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => void save({ bio: "" })}>Remove saved bio</button> : null}
+    </div>
+  </form>;
+}
+
+function PortfolioView({ accountId, owner = false }: { accountId: string; owner?: boolean }) {
+  const { session } = useSession();
+  const lowData = useDataSaver();
+  const [editing, setEditing] = useState(false);
+  const [more, setMore] = useState<PublicProfile["collections"]>([]);
+  const [cursor, setCursor] = useState<string | null | undefined>(undefined);
+  const [moreBusy, setMoreBusy] = useState(false);
+  const [moreError, setMoreError] = useState("");
+  const result = useResource<PublicProfile>("/api/accounts/" + encodeURIComponent(accountId) + "/profile", viewerScope(session));
+  useSocialRefresh(result.reload);
+  const profile = result.data;
+  useEffect(() => {
+    setMore([]);
+    setCursor(profile?.nextCursor ?? null);
+    setMoreError("");
+    setEditing(false);
+  }, [profile]);
+  const own = Boolean(session && profile && session.account.id === profile.account.id && profile.editable);
+  async function showMore() {
+    if (!cursor || moreBusy) return;
+    setMoreBusy(true);
+    setMoreError("");
+    try {
+      const page = await api<PublicProfile>("/api/accounts/" + encodeURIComponent(accountId) + "/profile?cursor=" + encodeURIComponent(cursor));
+      setMore((current) => {
+        const seen = new Set([...current, ...(profile?.collections ?? [])].map((item) => item.id));
+        return [...current, ...page.collections.filter((item) => !seen.has(item.id))];
+      });
+      setCursor(page.nextCursor ?? null);
+    } catch (error) {
+      setMoreError(errorText(error));
+    } finally { setMoreBusy(false); }
+  }
+  if (result.loading && !profile) return <Loading text="Opening the profile…" />;
+  if (result.error && unavailable(result.error)) {
+    return <section className="ct-portfolio"><h1>This profile is unavailable.</h1><Link className="ct-portfolio-back" href="/">Return to feed</Link></section>;
+  }
+  if (result.error) return <Problem message={result.error} retry={result.reload} />;
+  if (!profile) return null;
+  const collections = [...profile.collections, ...more];
+  return <div className="ct-portfolio">
+    <Link className="ct-portfolio-back" href={owner ? "/explore/" : "/"}><span aria-hidden="true">‹</span> {owner ? "Explore" : "Back to feed"}</Link>
+    <header className="ct-portfolio-head">
+      <div className="ct-portrait">
+        {profile.account.portraitUrl ? <img src={profile.account.portraitUrl} alt="" width={112} height={112} /> : <span aria-hidden="true">{initials(profile.account.displayName)}</span>}
+      </div>
+      <div>
+        <div className="ct-portfolio-top">
+          <div>
+            <h1>{profile.account.displayName}</h1>{profile.account.curated && <CuratedBadge />}{profile.account.organizationType && <OrganizationTypeBadge type={profile.account.organizationType} />}{profile.editable?.hiddenByMatlao && <p className="ct-info">Matlao hid your profile photo and bio from other people. You still see them here.</p>}
+            {profile.account.handle && <p className="ct-handle">@{profile.account.handle}</p>}
+          </div>
+          {own ? <button type="button" className="ct-button" onClick={() => setEditing((open) => !open)} aria-expanded={editing}>{editing ? "Close editor" : "Edit profile"}</button> : <FollowControl accountId={profile.account.id} name={profile.account.displayName} following={profile.followedByViewer} />}
+        </div>
+        {!own && <ModerationPanel kind="profile" id={profile.account.id} />}
+        <p className="ct-portfolio-counts">
+          <span><strong>{profile.followerCount}</strong> {profile.followerCount === 1 ? "follower" : "followers"}</span>
+          <span><strong>{profile.followingCount}</strong> following</span>
+          <span><strong>{profile.collectionCount}</strong> {profile.collectionCount === 1 ? "collection" : "collections"}</span>
+          <span><strong>{profile.postCount}</strong> {profile.postCount === 1 ? "post" : "posts"}</span>
+        </p>
+        {(profile.bio.length > 0 || own) && <div className="ct-portfolio-bio">
+          {profile.bio.map((part, index) => {
+            const href = safeHref(part.href);
+            return href ? <a key={index} href={href} target="_blank" rel="noopener noreferrer ugc">{part.text}</a> : <span key={index}>{part.text}</span>;
+          })}
+          {own && profile.editable?.bioHidden && <p>Your saved bio is hidden on this plan.</p>}
+        </div>}
+        <div className="ct-portfolio-place">
+          <p>{profile.account.location}</p>
+          {own && <Link href="/account/">Account settings</Link>}
+        </div>
+        {own && editing && profile.editable && <ProfileEditor profile={profile} onSaved={() => { setEditing(false); result.reload(); }} />}
+      </div>
+    </header>
+    <section className="ct-collections-block" aria-label="Profile collections">
+      <h2>Collections</h2>
+      {!collections.length && <p>{own ? "Choose a collection when you add your first post." : "No published collections yet."}</p>}
+      {collections.length > 0 && <div className="ct-albums">
+        {collections.map((collection) => <Link key={collection.id} className="ct-album" href={collectionPath(collection.id)}>
+          <AlbumCover name={collection.name} covers={collection.covers} lowData={lowData} />
+          <div className="ct-album-summary">
+            <div>
+              <h3>{collection.name}</h3>
+              <small>{collection.publishedCount} {collection.publishedCount === 1 ? "post" : "posts"}</small>
+            </div>
+            <span className="ct-open-album">Open collection</span>
+          </div>
+        </Link>)}
+      </div>}
+      {cursor && <button type="button" className="ct-button ct-button-soft" onClick={() => void showMore()} disabled={moreBusy}>{moreBusy ? "Opening…" : "Show more collections"}</button>}
+      {moreError && <Problem message={moreError} retry={() => void showMore()} />}
+    </section>
+    <SellerReviews sellerId={profile.account.id} />
+  </div>;
+}
+
+export function ConnectedProfile() {
+  const id = useSearchParams().get("id");
+  if (!id) return <div className="ct-page"><p>Open a profile from a post.</p></div>;
+  return <div className="ct-page"><PortfolioView accountId={id} /></div>;
+}
+
+function OwnerWelcome() {
+  return <section className="ct-account-welcome">
+    <span className="ct-eyebrow">Your profile</span>
+    <h1>Sign in to see your collections.</h1>
+    <div className="ct-actions">
+      <a className="ct-button" href={signInPath("/me/")}>Sign in</a>
+      <a className="ct-button ct-button-soft" href={signupPath("/me/")}>Create an account</a>
+    </div>
+  </section>;
+}
+
+export function ConnectedOwnerPortfolio() {
+  const { session, status, error, refresh } = useSession();
+  if (status === "loading") return <div className="ct-page"><Loading text="Opening your profile…" /></div>;
+  if (status === "error") return <div className="ct-page"><Problem message={error} retry={refresh} /></div>;
+  if (!session) return <div className="ct-page"><OwnerWelcome /></div>;
+  return <div className="ct-page"><PortfolioView accountId={session.account.id} owner /></div>;
+}

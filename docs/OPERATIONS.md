@@ -1,0 +1,247 @@
+# Operations and release runbook
+
+This runbook is configuration work for the approved hosts, not a record that
+those hosts were already changed. The owner reports that Cursor has SSH access;
+use the corrected root accounts and per-host keys in [WINDOWS-SSH.md](WINDOWS-SSH.md).
+The current [staging setup record](STAGING-SETUP-RECORD-2026-12-09.md) takes
+precedence over the initial routing recipe below. Never run
+destructive reset, volume removal, a blanket Docker prune, or a database restore
+over the application database as part of a routine deployment.
+
+## Environment isolation
+
+Create separate Dokploy Compose applications on the staging and production
+servers. Use separate database volumes, passwords, encryption keys, AccessLobby
+clients and B2 buckets/application keys. Shop staging is
+staging-headless.matlao.com; it must never point to the production shop database.
+
+ops/compose.yml publishes no host ports. Route the web service at container port
+3000 using Dokploy's domain configuration and HTTPS certificate management.
+Attach it to the existing dokploy-network. Only the web service is on that
+routing network; API and PostgreSQL stay on their project network.
+
+The Next.js image builds its same-origin /api rewrite to http://matlao-api:3001.
+Changing INTERNAL_API_ORIGIN after that image is built does not change a
+build-time rewrite; rebuild if service naming changes. The API service retains
+the Compose name api but advertises the distinct matlao-api alias only on its
+private project network. The web service must resolve that alias there; it must
+not resolve a generic api service on the shared dokploy-network.
+
+For the reported first staging deployment, preserve the old image and
+compose.routing.yml together as the rollback configuration. Read that override
+before retiring it: preserve any required router labels, access controls and
+other unrelated settings in the normal deployment definition. Replace only its
+fixed-IP/extra_hosts workaround after the new web image and network alias are
+verified. A container restart is not sufficient evidence: recreate the API and
+verify the same web container still reaches Matlao at the new address. See
+[staging continuation](STAGING-NEXT-STEPS.md).
+
+Check the existing host's routing network, resources and applications with
+scripts/host-preflight.sh. Do not replace the shared reverse proxy or reuse
+another app's database/volume.
+
+## Secrets and release values
+
+Map .env.example into the protected deployment environment, not Git.
+Set MATLAO_ENV_FILE to that absolute protected path. From the repository root,
+use docker compose --env-file "$MATLAO_ENV_FILE" -f ops/compose.yml for deployment
+commands. For example, the staging operator may use /etc/matlao/staging.env;
+that path is an example, not a secret file already created by this work.
+Run scripts/check-env.mjs with --publishing before opening uploads. The checker
+validates shape only; live provider calls must still pass.
+
+Required for login:
+NODE_ENV=production, APP_ORIGIN, DATABASE_URL, AUTH_MODE=accesslobby,
+ACCESSLOBBY_ISSUER, ACCESSLOBBY_API_URL, ACCESSLOBBY_CLIENT_ID,
+AUTH_ENCRYPTION_KEY and the registered client secret when applicable.
+ACCESSLOBBY_SESSION_RENEWAL_ENABLED defaults false. Work-preserving sign-in and
+upload recovery work independently. Enabling online renewal requires the existing
+client's live rotation/replay qualification; see SESSION-UPLOAD-RECOVERY.md. Keep
+that flag false during the initial recovery cutover. Apply additive migrations
+before the matching API, and deploy its worker too so accepted object VersionId
+pins are honored. Do not replace only the web image for this repair.
+
+Generate AUTH_ENCRYPTION_KEY from 32 cryptographically random bytes and store it
+directly in the secret manager. Do not rotate it without a session invalidation/
+key-rotation plan.
+
+Database administration, migrations and application requests use separate
+credentials. The API and worker receive only the restricted runtime connection;
+they must not receive POSTGRES_PASSWORD or MIGRATION_DATABASE_URL. The migration
+job receives the migration connection. Runtime access to staff_roles and
+schema_migrations is read-only. The initial staff-grant CLI uses the protected
+MIGRATION_DATABASE_URL and must be run by an authorized server operator.
+
+The bootstrap administrator is matlao_admin by default. On a new empty volume,
+ops/init-database.sh creates distinct matlao_migrator and matlao_runtime logins.
+Use three different generated passwords of at least 32 characters; the URL
+passwords must match MATLAO_MIGRATOR_PASSWORD and MATLAO_RUNTIME_PASSWORD after
+percent decoding. The migration job applies schema changes and runtime grants.
+API/worker startup checks the actual runtime role and protected table privileges.
+An existing volume without the role-isolation marker stops for operator review;
+never delete its data or manufacture the marker to bypass this check.
+
+Required for media:
+B2_ENDPOINT, B2_REGION, B2_BUCKET, B2_ACCESS_KEY_ID, B2_SECRET_ACCESS_KEY.
+
+Set MATLAO_API_IMAGE and MATLAO_WEB_IMAGE to tested image@sha256 references,
+not latest. Set APP_REVISION to the source SHA. Pin POSTGRES_IMAGE to a tested
+PostgreSQL 17 digest before production. Record all three image identities.
+
+MEDIA_STORAGE_QUOTA_BYTES is an initial operating cap (1 GiB by default).
+MATLAO_ATTACHMENT_LIMIT_PLUS/PRO/MAX/ULTRA default to zero until an approved
+quota and relevance-review operation exist. These are not published pricing
+entitlements. Lower-tier post video use currently counts a UTC calendar month;
+a billing-anniversary scheduler is not implemented.
+
+## Backblaze provisioning
+
+Create independent **private** B2 buckets for staging and production. Use
+separate restricted application keys; the B2 master key is not supported by the
+S3-compatible API. Match region and the exact S3 endpoint returned by Backblaze.
+The S3 access key ID is the B2 application key ID; the secret is the application
+key. Read the running key's actual capabilities and bucket/prefix restrictions
+with [v4 b2_authorize_account](https://www.backblaze.com/apidocs/b2-authorize-account)
+using its protected environment. Record only allowed restrictions/capabilities,
+expiry and endpoint; never print credentials, the full response or its token.
+The console's Read and Write label is not a complete permission readback.
+
+The API uses PutObject, HeadObject, CopyObject, GetObject and DeleteObject; the
+worker uses GetObject, PutObject and DeleteObject. Neither path lists buckets.
+These object paths need readFiles/writeFiles; permanent version deletion also
+needs deleteFiles. They do not need bucket-administration capabilities.
+Test those actual operations before adding permissions: listAllBucketNames is
+needed when a restricted key uses S3 List Buckets, and some tools request it
+during setup; it is not an automatic requirement for these direct object paths.
+See [Backblaze's access-control mapping](https://www.backblaze.com/docs/cloud-storage-map-iam-policies-and-s3-acls-to-backblaze-b2-access-controls).
+
+Use a separate operator credential for bucket CORS and lifecycle administration.
+Bucket-only scope does not prove that a key lacks bucket-administration
+capabilities: Backblaze's [current application-key guide](https://www.backblaze.com/docs/cloud-storage-application-keys)
+and older S3 capability guidance differ on writeBuckets. Inspect actual granted
+capabilities; if unnecessary administration is present, verify a narrower
+replacement before retiring the old key. Do not change bucket settings merely
+to test whether the runtime key can do so.
+
+The bucket must stay private because B2 does not provide independent per-object
+public/private ACLs. Matlao issues short-lived signed URLs after checking actual
+public use, ownership or a narrowly scoped audited staff review grant.
+
+Configure bucket CORS for the exact environment's app origin, browser PUT and
+GET/HEAD, the Content-Type request header and any headers actually present in the
+SDK's generated signed request. Expose ETag if needed for diagnostics. Do not
+solve a failed upload by making the bucket public or adding wildcard credentials.
+Validate the browser's preflight and the actual PUT from the staged domain.
+
+An incoming/ prefix lifecycle may expire abandoned temporary uploads after the
+reservation window plus a generous buffer (for example one day). Do not apply
+that rule to originals/ or rendered/. Read back the effective rule; the code's
+cleanup comment does not establish that it exists. Current DeleteObject calls
+omit VersionId, which [inserts a delete marker](https://www.backblaze.com/apidocs/s3-delete-object)
+rather than removing retained bytes. Decide hidden-version retention and backup
+policy explicitly. For disposable acceptance objects, record keys and returned
+version IDs and clean up only those exact test versions with an appropriate
+credential. A successful delete or subsequent 404 does not prove reclamation.
+Object versions and generated renditions incur provider storage even when the
+user quota charges a single original.
+
+Completed uploads are copied to server-only original keys, decoded in a worker,
+and served through safe renditions. The browser cannot overwrite the original
+through its old upload URL. Failed/expired rows conservatively retain their
+quota until an operator verifies the associated objects are removed; there is
+no invented automatic garbage collector or arbitrary data deletion.
+
+Qualification must include: real image/audio/video upload, expired URL, foreign
+account completion, wrong byte length, invalid media, interrupted upload, restart,
+private recording access, public-use access and CORS. Simulated S3 tests do not
+substitute for these checks.
+
+## Deploy
+
+1. Select a verified source revision and both matching image digests.
+2. Back up the existing database; ensure an off-host copy and recent restore
+   result exist. On an empty first deployment, record that there is no user data.
+3. Supply protected environment settings and map the web domain.
+4. Pull the selected images. Compose's migrate service applies ordered,
+   checksummed SQL migrations before API/worker startup.
+5. Start the stack. Check API readiness, worker outcomes and the deployed
+   APP_REVISION. Run node scripts/smoke.mjs https://staging.matlao.com.
+6. Perform the real login, library, publishing and two-user checks from the
+   handoff. Then promote the same application digests to production with its
+   distinct environment.
+7. Record evidence and observe errors before inviting more users.
+
+The HTTP smoke check verifies listener/database/anonymous boundaries only.
+It does not prove AccessLobby registration, storage, CORS, email or content
+correctness.
+
+## Initial staff role
+
+The owner must first sign in with the intended, verified AccessLobby identity.
+Identify that exact local identity UUID from the authenticated session and
+confirm it belongs to the intended person. An operator with protected database
+access can use scripts/grant-review-role.mjs; it creates an audit record.
+
+```bash
+node --env-file=/protected/path/.env scripts/grant-review-role.mjs IDENTITY_UUID admin "Owner approved initial Matlao review access"
+```
+
+There is no public grant endpoint, email-name shortcut, paid-plan admin privilege
+or browser-local role switch. Reload the session to display the actual staff
+capability. Keep this grant independent from personal/organization plan benefits.
+
+## Backup and restore
+
+scripts/backup.sh creates a custom-format PostgreSQL dump and SHA256 checksum.
+Use encrypted storage and a separate restricted backup destination off the app
+host. Retain several recovery points. Database backups alone do not back up
+media objects; protect B2 object availability/version history and record the
+database-to-object relationship.
+
+Copy a backup back from its off-host destination and run scripts/restore-check.sh.
+It restores into a disposable, network-isolated PostgreSQL container and removes
+that container on exit. It never restores over the application database.
+Record elapsed time, migration identity, row counts and an authorized sample
+read. Protect restored sessions/private records as carefully as production.
+
+A reasonable launch operating target is daily off-host DB backups with a
+measured restore time; it is not an evidence-backed recovery guarantee until
+the drill succeeds. Add more frequent point-in-time recovery when the traffic
+and accepted recovery objective require it.
+
+## Rollback and pause
+
+Keep the previous accepted application digests. Prefer additive database changes
+that work with old and new app versions. If a release fails, stop new feature
+activation and restore the previous compatible web/API images. Do not
+automatically reverse a migration or restore a backup over newer user writes.
+
+Before any incompatible schema change, document a forward fix and a recovery
+decision. A backup is a last-resort recovery path with an explicit data-loss
+boundary, not the default rollback mechanism.
+
+If development pauses, retain the running accepted images, protected environment,
+schema history, backup schedule, staff access, moderation/report queue, support
+contact, secret-rotation ownership and a documented way to export user data.
+Export and deletion interfaces are still a release task; do not advertise them
+as implemented merely because SQL records exist.
+
+## Watch
+
+Monitor API error rates, database connections/disk, container restarts, worker
+queue age, failed/blocked jobs, pending uploads, source-review age, unread reports
+and notification failures. Never log tokens, cookies, private recordings or
+private context. Keep job IDs and safe diagnostic categories for support.
+
+High-priority failures are unauthorized access, login/admission failures,
+unbounded jobs/storage, missing user data and a public/private mismatch.
+Money services stay disabled until their payment and refund state machines,
+idempotent callbacks and reconciliation have their own evidence.
+
+Sources:
+[Docker network aliases](https://docs.docker.com/reference/compose-file/services/#aliases),
+[Dokploy Compose](https://docs.dokploy.com/docs/core/docker-compose),
+[Backblaze S3 API](https://www.backblaze.com/docs/cloud-storage-s3-compatible-api),
+[Backblaze application keys](https://www.backblaze.com/docs/cloud-storage-s3-compatible-app-keys),
+[GitHub deployment environments](https://docs.github.com/en/actions/concepts/workflows-and-actions/deployment-environments).
+

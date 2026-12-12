@@ -1,0 +1,137 @@
+name: matlao
+x-app: &app
+  image: ${MATLAO_API_IMAGE:?Set immutable API image digest}
+  restart: unless-stopped
+  init: true
+  security_opt: [no-new-privileges:true]
+  networks: [internal]
+# Interpolate from the protected --env-file. Never pass that entire file to an
+# application container: it also contains bootstrap and migration credentials.
+x-runtime-env: &runtime-env
+  NODE_ENV: production
+  DATABASE_URL: ${DATABASE_URL:?Set the matlao_runtime database URL}
+  B2_ENDPOINT: ${B2_ENDPOINT:-}
+  B2_REGION: ${B2_REGION:-}
+  B2_BUCKET: ${B2_BUCKET:-}
+  B2_ACCESS_KEY_ID: ${B2_ACCESS_KEY_ID:-}
+  B2_SECRET_ACCESS_KEY: ${B2_SECRET_ACCESS_KEY:-}
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:17-bookworm}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-matlao_admin}
+      POSTGRES_DB: ${POSTGRES_DB:-matlao}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the bootstrap administrator password}
+      MATLAO_MIGRATOR_PASSWORD: ${MATLAO_MIGRATOR_PASSWORD:?Set a distinct migrator password}
+      MATLAO_RUNTIME_PASSWORD: ${MATLAO_RUNTIME_PASSWORD:?Set a distinct runtime password}
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - |
+        if [ -s "$${PGDATA}/PG_VERSION" ] && [ ! -s "$${PGDATA}/matlao-role-isolation-v1" ]; then
+          printf '%s\n' 'Existing PostgreSQL volume requires an operator-reviewed role migration; automatic startup refused.' >&2
+          exit 1
+        fi
+        exec /usr/local/bin/docker-entrypoint.sh postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-database.sh:/docker-entrypoint-initdb.d/10-matlao-roles.sh:ro
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  migrate:
+    <<: *app
+    restart: "no"
+    environment:
+      DATABASE_URL: ${MIGRATION_DATABASE_URL:?Set the matlao_migrator database URL}
+    command: ["node", "/app/ops/migrate-and-grant.mjs"]
+    depends_on:
+      postgres: {condition: service_healthy}
+  api:
+    <<: *app
+    # The web service also joins Dokploy's shared network, where other apps can
+    # publish the generic service name `api`. Use this alias only on our own
+    # project network so service discovery survives container/IP replacement.
+    networks:
+      internal:
+        aliases: [matlao-api]
+    command: ["sh", "-ec", "node /app/ops/check-database-roles.mjs --startup && exec node dist/main.js"]
+    environment:
+      <<: *runtime-env
+      PORT: "3001"
+      APP_ORIGIN: ${APP_ORIGIN:?Set the public HTTPS application origin}
+      APP_REVISION: ${APP_REVISION:-unreleased}
+      AUTH_MODE: accesslobby
+      ACCESSLOBBY_ISSUER: ${ACCESSLOBBY_ISSUER:-}
+      ACCESSLOBBY_API_URL: ${ACCESSLOBBY_API_URL:-}
+      ACCESSLOBBY_CLIENT_ID: ${ACCESSLOBBY_CLIENT_ID:-}
+      ACCESSLOBBY_CLIENT_SECRET: ${ACCESSLOBBY_CLIENT_SECRET:-}
+      AUTH_ENCRYPTION_KEY: ${AUTH_ENCRYPTION_KEY:-}
+      SESSION_LIFETIME_SECONDS: ${SESSION_LIFETIME_SECONDS:-3600}
+      ACCESSLOBBY_SESSION_RENEWAL_ENABLED: ${ACCESSLOBBY_SESSION_RENEWAL_ENABLED:-false}
+      AUTH_TRUST_CF_CONNECTING_IP: ${AUTH_TRUST_CF_CONNECTING_IP:-false}
+      MEDIA_STORAGE_QUOTA_BYTES: ${MEDIA_STORAGE_QUOTA_BYTES:-1073741824}
+      MATLAO_ATTACHMENT_LIMIT_PLUS: ${MATLAO_ATTACHMENT_LIMIT_PLUS:-0}
+      MATLAO_ATTACHMENT_LIMIT_PRO: ${MATLAO_ATTACHMENT_LIMIT_PRO:-0}
+      MATLAO_ATTACHMENT_LIMIT_MAX: ${MATLAO_ATTACHMENT_LIMIT_MAX:-0}
+      MATLAO_ATTACHMENT_LIMIT_ULTRA: ${MATLAO_ATTACHMENT_LIMIT_ULTRA:-0}
+    stop_grace_period: 60s
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 6s
+      retries: 10
+    deploy:
+      resources:
+        limits: {memory: 768M}
+  worker:
+    <<: *app
+    environment:
+      <<: *runtime-env
+      WORKER_POLL_MS: ${WORKER_POLL_MS:-2000}
+      # Automatic transcripts and articles (M-018, M-019). Only the worker holds the keys.
+      # An admin chooses ChatGPT or Claude in the app's settings; this is only the default.
+      MATLAO_AUTO_ARTICLES: ${MATLAO_AUTO_ARTICLES:-false}
+      MATLAO_ARTICLE_PROVIDER: ${MATLAO_ARTICLE_PROVIDER:-openai}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      MATLAO_TRANSCRIBE_MODEL: ${MATLAO_TRANSCRIBE_MODEL:-}
+      MATLAO_ARTICLE_MODEL: ${MATLAO_ARTICLE_MODEL:-}
+    command: ["sh", "-ec", "node /app/ops/check-database-roles.mjs --startup && exec node dist/worker.js"]
+    # Let an in-flight decode finish before termination; job leases last 6 min.
+    stop_grace_period: 6m
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    deploy:
+      resources:
+        limits: {cpus: "2", memory: 1536M}
+  web:
+    image: ${MATLAO_WEB_IMAGE:?Set immutable web image digest}
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_MATLAO_MODE: connected
+      # The matching rewrite is baked into Dockerfile.web at build time.
+      INTERNAL_API_ORIGIN: http://matlao-api:3001
+    depends_on:
+      api: {condition: service_healthy}
+    networks: [internal, dokploy-network]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 6s
+      retries: 10
+networks:
+  internal:
+  dokploy-network:
+    external: true
+volumes:
+  postgres_data:
+

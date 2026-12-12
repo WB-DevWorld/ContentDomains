@@ -17,10 +17,32 @@ These files are the project's persistent knowledge base and shared source of tru
 
 **No project session is considered properly handed over until its persistent memory has been updated.**
 
-## Where to work
+This repository belongs to Eco MVP of Peers Apps. Matlao is an inclusive, social-first PWA.
 
-This branch is the repository entrance. The implementation and the only live tracker are on
-[`feat/production-foundation`](https://github.com/WB-DevWorld/ContentDomains/tree/feat/production-foundation).
-Follow the three links above to their working copies. Obtain the latest revision and read its
-[AGENTS.md](https://github.com/WB-DevWorld/ContentDomains/blob/feat/production-foundation/AGENTS.md) and memory before making changes. Preserve local edits and never reset a checkout to switch branches.
-If this branch now contains the integrated application, verify the merge and use its local instructions.
+## Authority and scope
+- Latest explicit user decisions override historical proposals. Prices and quotas in the December 8 blueprint were AI proposals and remain unapproved. The owner wrote the renewal, cleanup and promotion terms (M-017); they are not yet confirmed for production, so commerce stays off.
+- AccessLobby is the only production identity authority. Authenticate centrally and authorize every resource locally. Never accept browser actor/plan/staff overrides in connected mode.
+- Use v10 as the latest owner-supplied prototype and interaction reference; see docs/PROTOTYPE-V10-INTEGRATION.md. Preserve the restored v7 mark, inclusive language, neutral photo numbering and social emphasis. The owner clarified that the earlier frontend exclusion applied only to that infrastructure prompt; bounded connected frontend work may now continue alongside acceptance. V7/v8 remain history. Match the intended v10 UI/UX and build missing API capabilities; the existing API is not a ceiling on fidelity. Preserve real server authority. The app has no preview mode or browser-local simulations (M-016); the prototype stays in references/prototypes/v10. Latest reference does not automatically approve every prototype commercial rule or establish final visual acceptance.
+- Keep personal and organization ownership distinct. Public content must exclude private narration, its transcript and extra context. A public narration shows its transcript to everyone (M-018).
+- Posts require separate narration, collection, domain and a fine locality. Minimum narration is 60 seconds. Ultra permits 30 seconds. Articles require 300 grounded useful words. Do not invent missing facts.
+- One own product/service per post. Products never attach to someone else's post. Geography exemption never overrides blocks/moderation.
+- The Free follow limit of 20 governs new incoming follows only. Preserve existing followers. Limit comments to three levels.
+- Cancellation and refund progress are separate. No dispatch while any required payment is missing. Do not activate simulated commerce or unapproved prices.
+
+## Working together
+- One integration owner maintains root manifests/lockfile, shared migrations and API contracts. Parallel work uses separate branches/worktrees and bounded paths.
+- Do not commit secrets, databases, customer media, raw private context or deployment credentials.
+- Do not rewrite existing applied migrations. Add compatible changes and preserve rollback expectations.
+- Verify real ownership, money and privacy boundaries. Passing preview tests is not production evidence.
+- Record what was run and what remains unverified. Never mark a deployment or login accepted from an unreachable provider or skipped CI step.
+- Do not bypass existing AccessLobby deployment/restore gates.
+
+## Task-specific reading
+
+After the mandatory files, use the [project handoff](docs/handoff/PROJECT_HANDOFF.md) for acceptance scenarios, the [engineering guide](docs/handoff/IMPLEMENTATION_GUIDE.md) for code paths and the [operating guide](docs/handoff/OPERATING_GUIDE.md) for procedures. [Cursor’s 11 December audit](cursor-handoff/README.md) is historical. Its instructions to maintain a parallel tracker or decision log are retired. Preserve the audit and update only the living memory in `docs/handoff/`.
+
+After the three memory files, read the [launch gates](docs/LAUNCH-STATUS.md),
+[API contract](docs/API-CONTRACT.md) and [operational handoff](docs/CURSOR-HANDOFF.md)
+in light of the current status. For frontend work read the [v10 integration map](docs/PROTOTYPE-V10-INTEGRATION.md).
+Preserve visible real sign-in and the connected social experience. Work in an isolated worktree for parallel changes.
+Use the [handoff block](docs/handoff/README.md#mandatory-instructions-for-the-next-ai-agent) for the next agent.

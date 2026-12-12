@@ -1,0 +1,164 @@
+"use client";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import type { MediaItem, Page, Post, PublicPerson } from "./contracts";
+import { feedDomains, topicStyles } from "./domains";
+import { collectionPath, postPath, profilePath, routeReturnTo } from "./mode";
+import { MorePosts, usePostPages } from "./post-pages";
+import { PostSaveButton, postExploreTitle } from "./PostActions";
+import { useSession } from "./session";
+import { viewerScope } from "./social-scope";
+import { initials, Loading, Problem } from "./Shell";
+import "./v10-explore.css";
+import { CuratedBadge } from "./Curated";
+
+type ExplorePlace = { id: string; name: string; parentName?: string | null; countryCode: string };
+type ExplorePage = Page<Post> & { people: PublicPerson[]; places?: ExplorePlace[]; styleAvailable?: boolean };
+
+const allStyles = "All styles";
+
+function domainIdFromQuery(value: string | null) {
+  if (!value || value === "hair") return "hair";
+  return value;
+}
+
+function domainName(id: string) {
+  return feedDomains.find(domain => domain.id === id)?.name ?? id;
+}
+
+function exploreHref(next: { q: string; area: string; domain: string }) {
+  const params = new URLSearchParams();
+  if (next.q) params.set("q", next.q);
+  if (next.area) params.set("area", next.area);
+  if (next.domain && next.domain !== "hair") params.set("domain", next.domain);
+  const query = params.toString();
+  return query ? "/explore/?" + query : "/explore/";
+}
+
+function clock(seconds: number) {
+  const rounded = Math.max(0, Math.round(seconds));
+  return Math.floor(rounded / 60) + ":" + String(rounded % 60).padStart(2, "0");
+}
+
+function visualOf(post: Post) {
+  return post.media.find(item => item.kind === "image") ?? post.media.find(item => item.kind === "video");
+}
+
+function frameCopy(visual: MediaItem | undefined) {
+  if (!visual) return "No photo with this post";
+  if (visual.status === "failed") return "This photo is unavailable";
+  if (visual.kind === "video" && visual.status === "ready") return "Video";
+  return "Processing";
+}
+
+function ExploreFrame({ post, first }: { post: Post; first: boolean }) {
+  const visual = visualOf(post);
+  const readyImage = visual?.kind === "image" && visual.status === "ready" && visual.url ? visual : null;
+  const width = readyImage?.width && readyImage.height ? readyImage.width : 4;
+  const height = readyImage?.width && readyImage.height ? readyImage.height : 5;
+  const narration = post.narration?.durationSeconds;
+  return <span className="ct-ex-frame">
+    {readyImage ? <img src={readyImage.url} alt="" width={width} height={height} sizes="(max-width: 650px) 46vw, (max-width: 1100px) 30vw, 320px" loading={first ? "eager" : "lazy"} decoding="async" /> : <span className="ct-ex-state">{frameCopy(visual)}</span>}
+    {(visual?.kind === "video" || typeof narration === "number") && <span className="ct-ex-media">
+      {visual?.kind === "video" && <span>Video</span>}
+      {typeof narration === "number" && <span>{clock(narration)}</span>}
+    </span>}
+  </span>;
+}
+
+function ExploreTile({ post, first, returnTo, areaHref }: { post: Post; first: boolean; returnTo: string; areaHref: (name: string) => string }) {
+  const title = postExploreTitle(post);
+  return <article className="ct-ex-tile" aria-label={title + " by " + post.author.displayName}>
+    <div className="ct-ex-cover">
+      <Link className="ct-ex-work" href={postPath(post.id)} aria-label={"Explore " + title}>
+        <ExploreFrame post={post} first={first} />
+        <h3>{title}</h3>
+      </Link>
+      <PostSaveButton post={post} returnTo={returnTo} className="ct-ex-save" />
+    </div>
+    <div className="ct-ex-credit">
+      <Link href={profilePath(post.author.id)}><span className="ct-ex-initial" aria-hidden="true">{initials(post.author.displayName)}</span><span>{post.author.displayName}</span></Link>{post.author.curated && <CuratedBadge />}
+      {post.place && <Link className="ct-ex-place" href={areaHref(post.place.name)}>{post.place.name}</Link>}
+    </div>
+    {post.collection && <Link className="ct-ex-collection" href={collectionPath(post.collection.id)}>{post.collection.name}</Link>}
+  </article>;
+}
+
+export function ConnectedExplore() {
+  const router = useRouter();
+  const search = useSearchParams();
+  const { session, status } = useSession();
+  const q = search.get("q") ?? "";
+  const area = search.get("area") ?? "";
+  const domain = domainIdFromQuery(search.get("domain"));
+  const style = search.get("style") ?? "";
+  const [draftQ, setDraftQ] = useState(q);
+  const [draftArea, setDraftArea] = useState(area);
+  const [draftDomain, setDraftDomain] = useState(domain);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { setDraftQ(q); }, [q]);
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  if (area) params.set("area", area);
+  params.set("domain", domain);
+  if (style) params.set("style", style);
+  const result = usePostPages<ExplorePage>("/api/search?" + params.toString(), viewerScope(session));
+  const returnTo = routeReturnTo("/explore/", search.toString() ? "?" + search.toString() : "");
+  const places = result.data?.places ?? [];
+  const placeOptions = places.some(place => place.name === area) || !area ? places : [{ id: area, name: area, countryCode: "" }, ...places];
+  const filtered = Boolean(q || area || domain !== "hair" || style);
+  const count = result.items.length;
+  function apply(next: { q: string; area: string; domain: string }) {
+    router.push(exploreHref(next));
+  }
+  function areaHref(name: string) {
+    return exploreHref({ q, area: name, domain });
+  }
+  return <div className="ct-page ct-explore">
+    <header className="ct-ex-header">
+      <h1 id="explore-title">Explore</h1>
+      <nav aria-label="Discover more">
+        <Link href="/community/">People</Link>
+        <Link href="/collections/">Collections</Link>
+        <Link href="/domains/">Fields of inspiration</Link>
+      </nav>
+    </header>
+    <div className="ct-ex-toolbar">
+      <form role="search" aria-label="Explore" onSubmit={event => { event.preventDefault(); apply({ q: draftQ.trim(), area, domain }); }}>
+        <button type="submit" aria-label="Search posts">Search</button>
+        <input id="explore-search" type="search" name="q" aria-label="Search posts and people" placeholder="Caption, name or place" value={draftQ} onChange={event => setDraftQ(event.target.value)} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setDraftQ(""); apply({ q: "", area, domain }); } }} />
+        {(q || draftQ) && <button type="button" aria-label="Clear search" onClick={() => { setDraftQ(""); apply({ q: "", area, domain }); }}>Clear</button>}
+      </form>
+      <button type="button" className="ct-ex-filter" aria-haspopup="dialog" onClick={() => { setDraftArea(area); setDraftDomain(domain); dialog.current?.showModal(); }}>
+        Filters{(area || domain !== "hair") && <span>{Number(Boolean(area)) + Number(domain !== "hair")}</span>}
+      </button>
+    </div>
+    <div className="ct-ex-styles" role="group" aria-label="Filter by style" aria-describedby="explore-style-note">
+      {topicStyles.map(name => <button type="button" key={name} aria-pressed={name === allStyles && !style} disabled={name !== allStyles} title={name === allStyles ? undefined : "Style classification is not available yet"}>{name}</button>)}
+    </div>
+    <p id="explore-style-note">Style classification is not available yet. These choices do not filter posts.</p>
+    {style && result.data?.styleAvailable === false && <p role="status">Posts are not classified by style yet.</p>}
+    {filtered && <div className="ct-ex-results">
+      <span role="status">{result.loading && !result.data ? "Searching…" : count + (count === 1 ? " post" : " posts")}{domain !== "hair" ? " · " + (domain === "all" ? "All domains" : domainName(domain)) : ""}{q ? " matching “" + q + "”" : ""}{area ? " in " + area : ""}</span>
+      <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair" })}>Clear search and filters</button>
+    </div>}
+    {result.loading && !result.data ? <Loading text={q || area ? "Searching…" : "Opening posts…"} /> : result.error ? <Problem message={result.error} retry={result.reload} /> : <>
+      {count ? <div className="ct-ex-grid">{result.items.map((post, index) => <ExploreTile key={post.id} post={post} first={index === 0} returnTo={returnTo} areaHref={areaHref} />)}</div> : <div className="ct-ex-empty"><h2>{filtered ? "No matching posts" : "No published posts yet"}</h2><p>{filtered ? "Try another name, place or domain." : "Published posts will appear here."}</p>{filtered && <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair" })}>Show all posts</button>}</div>}
+      <MorePosts nextCursor={result.nextCursor} more={result.more} busy={result.loading || result.moreBusy} error={result.moreError} count={count} label="Show more" />
+    </>}
+    {q && <section className="ct-ex-people"><h2>People</h2>
+      {result.loading && !result.data ? null : result.data?.people.length ? <div className="ct-profile-links">{result.data.people.map(person => <Link key={person.id} href={profilePath(person.id)}><strong>{person.displayName}</strong><span>Published posts</span></Link>)}</div> : <p>No published accounts match.</p>}
+    </section>}
+    <dialog className="ct-ex-dialog" ref={dialog} aria-labelledby="explore-filter-title" onClick={event => { if (event.target === dialog.current) dialog.current?.close(); }}>
+      <div>
+        <button type="button" aria-label="Close filters" onClick={() => dialog.current?.close()}>Close</button>
+        <h2 id="explore-filter-title">Filter posts</h2>
+        <label>Content domain<select value={draftDomain} onChange={event => setDraftDomain(event.target.value)}>{feedDomains.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}<option value="all">All domains</option></select></label>
+        <label>Post location<select value={draftArea} onChange={event => setDraftArea(event.target.value)}><option value="">All locations</option>{placeOptions.map(place => <option key={place.id} value={place.name}>{place.parentName ? place.name + " · " + place.parentName : place.name}</option>)}</select></label>
+        <button type="button" onClick={() => { apply({ q: draftQ.trim(), area: draftArea, domain: draftDomain }); dialog.current?.close(); }}>Apply filters</button>
+      </div>
+    </dialog>
+    {status === "expired" && <p role="status">Sign in again to save posts. This page stays available.</p>}
+  </div>;
+}

@@ -1,0 +1,95 @@
+"use client";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { api, errorText } from "./api";
+import type { Page, Thread } from "./contracts";
+import { useResource } from "./resource";
+import { AccountRequired, useSession } from "./session";
+import { Empty, Loading, Problem } from "./Shell";
+import Notifications from "./Notifications";
+
+export default function ConnectedActivity() { return <AccountRequired><ActivityContent /></AccountRequired>; }
+function ActivityContent() {
+  const { session } = useSession();
+  const parameters = useSearchParams();
+  const selected = parameters.get("thread");
+  const tab = selected || parameters.get("tab") === "enquiries" ? "enquiries" : "updates";
+  const enabled = session!.capabilities.enquiries;
+  const inbox = useResource<Page<Thread>>(enabled ? "/api/enquiries" : null, session!.account.id);
+  const detail = useResource<{ enquiry: Thread }>(enabled && selected ? "/api/enquiries/" + encodeURIComponent(selected) : null, session!.account.id);
+  const enquiry = detail.data?.enquiry;
+  const [body, setBody] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const [receipt, setReceipt] = useState("");
+  const request = useRef<{ payload: string; id: string } | null>(null);
+  useEffect(() => { setBody(""); setIssue(""); setReceipt(""); }, [selected]);
+  useEffect(() => {
+    const refresh = () => { if (!document.hidden) { inbox.reload(); if (selected) detail.reload(); } };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [inbox.reload, detail.reload, selected]);
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    if (!selected || !body.trim() || busy || ["closed", "reported"].includes(enquiry?.status ?? "")) return;
+    const payload = JSON.stringify({ selected, message: body.trim() });
+    if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
+    setBusy(true); setIssue(""); setReceipt("");
+    try {
+      await api("/api/enquiries/" + encodeURIComponent(selected) + "/replies", { method: "POST", csrfToken: session!.csrfToken, body: { clientRequestId: request.current.id, message: body.trim() } });
+      setBody(""); request.current = null; setReceipt("Your reply was sent."); detail.reload(); inbox.reload();
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  return <div className="ct-page"><header className="ct-heading"><div><span className="ct-eyebrow">Keep the conversation going</span><h1>Your activity.</h1><p>Publication updates, questions and replies, all in one place.</p></div>{tab === "enquiries" && <button className="ct-button ct-button-soft" onClick={() => { inbox.reload(); detail.reload(); }} disabled={!enabled || inbox.loading || detail.loading}>Refresh</button>}</header>
+    <nav className="ct-tabs" aria-label="Activity views"><Link href="/activity/" aria-current={tab === "updates" ? "page" : undefined}>Updates</Link><Link href="/activity/?tab=enquiries" aria-current={tab === "enquiries" ? "page" : undefined}>Enquiries</Link></nav>
+    {tab === "updates" ? <Notifications /> : !enabled ? <p className="ct-info">Enquiries are temporarily unavailable.</p> : <div className="ct-inbox-layout"><section className="ct-inbox-list" aria-label="Your enquiries">
+      {inbox.loading && !inbox.data ? <Loading text="Opening your enquiries…" /> : inbox.error ? <Problem message={inbox.error} retry={inbox.reload} /> : !inbox.data?.items.length ? <Empty title="Room for a conversation."><p>Enquiries involving your account will appear here.</p></Empty> : inbox.data.items.map(thread => <Link href={"/activity/?thread=" + encodeURIComponent(thread.id)} key={thread.id} className={"ct-thread-row" + (selected === thread.id ? " selected" : "")} aria-current={selected === thread.id ? "page" : undefined}><strong>{thread.offering.name}</strong><span>{otherParticipant(thread, session!.account.id)}</span><small>{dateLabel(thread.updatedAt ?? thread.createdAt)}{["closed", "reported"].includes(thread.status) ? " · " + thread.status : ""}</small></Link>)}
+    </section><section className="ct-thread-panel" aria-label="Enquiry conversation">
+      {!selected ? <div className="ct-thread-placeholder"><h2>A little detail makes a difference.</h2><p>Select an enquiry to read the conversation.</p></div> : detail.loading && !detail.data ? <Loading text="Opening the conversation…" /> : detail.error ? <Problem message={detail.error} retry={detail.reload} /> : enquiry ? <><header><span className="ct-eyebrow">Enquiry</span><h2>{enquiry.offering.name}</h2><p>{otherParticipant(enquiry, session!.account.id)}</p></header><div className="ct-messages">{(enquiry.messages ?? []).map(message => <article className={"ct-message" + (message.accountId === session!.account.id ? " own" : "")} key={message.id}><strong>{message.accountId === enquiry.sender.id ? enquiry.sender.displayName : enquiry.recipient.displayName}</strong><p>{message.message ?? "This message was removed by Matlao."}</p><time dateTime={message.createdAt}>{dateLabel(message.createdAt)}</time>{message.accountId !== session!.account.id && message.message !== null && <ReportMessage enquiryId={enquiry.id} messageId={message.id} reported={Boolean(message.reported)} onDone={detail.reload} />}</article>)}</div>
+        {["closed", "reported"].includes(enquiry.status) ? <p className="ct-info">This enquiry is closed to replies.</p> : <form className="ct-reply" onSubmit={event => void send(event)}><label className="ct-field">Your reply<textarea rows={4} value={body} onChange={event => setBody(event.target.value)} maxLength={5000} disabled={busy} required /></label>{issue && <Problem message={issue} />}{receipt && <p className="ct-success-text" role="status">{receipt}</p>}<button className="ct-button" type="submit" disabled={busy || !body.trim()}>{busy ? "Sending…" : "Send reply"}</button></form>}
+      </> : null}
+    </section></div>}
+  </div>;
+}
+function dateLabel(value: string) { const date = new Date(value); return Number.isNaN(date.valueOf()) ? "" : new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" }).format(date); }
+function otherParticipant(thread: Thread, accountId: string) { return thread.sender.id === accountId ? thread.recipient.displayName : thread.sender.displayName; }
+
+
+// M-023: a participant can report a private message. Staff can read it only after a report.
+const MESSAGE_REASONS = [
+  { code: "inappropriate", label: "Inappropriate or offensive" },
+  { code: "spam", label: "Spam" },
+  { code: "fraud", label: "Suspicious or fraudulent" },
+  { code: "community_guidelines", label: "Breaks community guidelines" },
+  { code: "other", label: "Something else" },
+];
+
+function ReportMessage({ enquiryId, messageId, reported, onDone }: { enquiryId: string; messageId: string; reported: boolean; onDone: () => void }) {
+  const { session } = useSession();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [details, setDetails] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  if (reported) return <small className="ct-field-note">You reported this message. Matlao staff will review it.</small>;
+  if (!open) return <button className="ct-text-button" type="button" onClick={() => setOpen(true)}>Report message</button>;
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    if (!session || busy || !reason) return;
+    setBusy(true); setIssue("");
+    try {
+      await api(`/api/enquiries/${encodeURIComponent(enquiryId)}/messages/${encodeURIComponent(messageId)}/report`, { method: "POST", csrfToken: session.csrfToken, body: { reason, details: details.trim() } });
+      setOpen(false); onDone();
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  return <form className="ct-report-message" onSubmit={event => void send(event)}>
+    <p className="ct-field-note">Reporting lets Matlao staff read this message so they can act on it.</p>
+    <label className="ct-field">Reason<select value={reason} onChange={event => setReason(event.target.value)} required disabled={busy}><option value="">Choose a reason</option>{MESSAGE_REASONS.map(item => <option key={item.code} value={item.code}>{item.label}</option>)}</select></label>
+    <label className="ct-field">Details {reason === "other" ? "(required)" : "(optional)"}<textarea rows={2} value={details} onChange={event => setDetails(event.target.value)} maxLength={2000} required={reason === "other"} disabled={busy} /></label>
+    {issue && <Problem message={issue} />}
+    <div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || !reason}>{busy ? "Reporting…" : "Report"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button></div>
+  </form>;
+}

@@ -1,0 +1,588 @@
+# Connected application contract
+
+The implementation is authoritative; update this document and both callers when
+changing a contract. All app requests use the same Matlao origin under /api.
+Never trust browser-local profile, tier, staff, storage or payment values.
+
+## Authentication and errors
+
+GET /auth/login?returnTo=/ and /auth/signup?returnTo=/ redirect through the
+activated AccessLobby client. GET /auth/callback completes the browser-bound flow.
+GET /auth/me returns 401 for anonymous requests, or:
+
+```json
+{
+  "account": {"id":"uuid","displayName":"Person","kind":"personal","plan":"Free"},
+  "user": {"id":"uuid","displayName":"Person"},
+  "csrfToken":"opaque session-bound value",
+  "expiresAt":"2026-12-10T02:05:00.000Z",
+  "capabilities": {
+    "publishing":true,"media":true,"enquiries":true,
+    "commerce":false,"promotions":false,"organizationManagement":false,
+    "editorialReview":false,"platformSettings":false
+  }
+}
+```
+
+Publishing means permission to submit; publication still requires valid media
+and an article, written automatically or in staff review. platformSettings is
+true for the admin staff role only (M-019). Media reflects configuration presence, not a completed live B2 test.
+Capabilities do not replace authorization on each endpoint.
+expiresAt is the current effective token/receipt/local deadline in UTC. It is not
+a sliding-session promise. Older session responses without it remain readable;
+the browser still checks /auth/me and responds to authoritative 401 results.
+
+All mutations require the exact Origin and X-CSRF-Token. Fetch uses same-origin
+credentials. Session cookies are HttpOnly and cannot be read by JavaScript.
+Responses are no-store. POST /auth/logout takes scope=this_app by default.
+Shared logout reports the required issuer confirmation rather than claiming
+all peers have already signed out.
+
+Errors are JSON with a message and an error string. Content errors can include
+narration_already_used (POST /posts) and narration_in_use (DELETE /media/:id).
+The browser must preserve those machine codes. The older
+public_narration_reuse_confirmation_required code is retired (M-015). A 401 removes the global authenticated session. Library and Studio
+hide and pause their mounted work, preserving unsent input and File objects only
+in the open tab. They restore it only after /auth/me confirms both the same person
+and account. Another identity/account stays locked until the original returns or
+the user explicitly discards the old work. Reloading/closing the tab still loses
+unsent text and local File selection; durable media reservations remain on server.
+
+The user can continue the existing Code+PKCE flow in another window with the local
+return page /auth-complete/. A completion message conveys no authentication or
+identity; it only triggers a cookie-backed /auth/me check. Writes are not replayed
+automatically. The popup, origin and attempt must match. Focus/polling provides a
+fallback when the issuer/browser severs the opener. No new registered callback,
+browser token store, local password flow or receipt-renewal endpoint is introduced.
+
+Optional proactive online token renewal is server-only and defaults OFF through
+ACCESSLOBBY_SESSION_RENEWAL_ENABLED. See SESSION-UPLOAD-RECOVERY.md for provider
+qualification, original absolute deadline, one-use credential claims and fallback.
+
+## Library
+
+- GET /media?cursor= -> {items: MediaItem[], nextCursor}, own account only,
+  newest first in pages of 200. nextCursor is null on the last page.
+- POST /media/uploads with {kind,fileName,contentType,byteLength,clientRequestId?}
+  -> {id,uploadUrl,headers,expiresInSeconds}.
+  New clients retain a stable UUID before sending. Repeating that account-scoped
+  request with the same canonical file metadata returns {id,resumeRequired:true};
+  it cannot allocate another asset/quota charge. Changed metadata is rejected.
+- PUT the exact Blob to uploadUrl with the returned headers.
+- POST /media/:id/complete -> {media: MediaItem}. Idempotent completion does not
+  create a second processing job.
+- POST /media/:id/resume -> {action:"received",media} when server custody is
+  confirmed, or {action:"upload",id,fileName,contentType,byteLength,kind,uploadUrl,
+  headers,expiresInSeconds} when the same reservation needs its bytes. Ownership,
+  fresh mutation authorization and CSRF are required. Expired reservations may
+  resume only without processing history, a rendition or a decoded duration.
+  Failed processing cannot be restarted by pretending it was an expired upload.
+  A denied/timed-out storage HEAD does not mean absent. Existing server originals
+  are checked first and never overwritten by a retry. When supplied, immutable
+  object VersionId is pinned for the worker's source read.
+- GET /media/:id/content -> a short-lived signed rendition redirect, authorized
+  through ownership or an actual eligible public use.
+- DELETE /media/:id -> {deleted:true}. Owner only, audio only, once the
+  recording is ready or failed. A narration whose post is processing, in review
+  or published returns 409 narration_in_use: delete the post first. The asset is
+  kept as a deleted record for ownership and quota history, its stored files are
+  removed, and it never plays, lists or attaches again. Its storage charge is
+  not yet released.
+- Narration playback is offered without a download control and the signed
+  rendition is served inline. A browser can still capture what it plays.
+- Staff review adds reviewPostId to the media URL. It still requires a current
+  staff identity grant, a fresh provider check and exact post linkage.
+
+MediaItem: id, kind, status (pending/uploaded/processing/ready/failed), fileName,
+contentType, byteLength, durationSeconds and url only when ready. The owned list
+adds uploadRecovery (pending/expired) and uploadExpiresAt only for resumable
+reservations, and usedAsNarration on audio once a post holds the recording; public projections never include those owner recovery hints.
+A completed upload is not yet decoded or public. Store server IDs for reuse;
+do not treat object URLs or browser storage as durable assets. An uncertain PUT
+or completion preserves its asset/request ID. Recovery checks storage before any
+new PUT. Reservation renewal keeps size/type/quota and uses the same asset ID.
+
+## Collections and fine localities
+
+GET /collections -> {items}; POST /collections {name} -> {collection}.
+Collection ownership is verified again at publication.
+
+GET /places?q=...&countryCode=GH returns approved fine places only. Each place
+contains id,name,parentName,regionName,countryCode. A broad country, region or
+large city alone cannot satisfy publication.
+
+POST /place-requests {name,parentName,countryCode} records a pending request.
+The user can join and prepare media before approval, but cannot publish using
+an unresolved locality or use it to bypass service geography.
+
+## Posts
+
+POST /posts body:
+
+```json
+{
+  "clientRequestId":"stable UUID for this exact submission",
+  "collectionId":"uuid",
+  "domainId":"hair",
+  "placeId":"approved fine-place uuid",
+  "mediaIds":["owned image or video uuid"],
+  "narrationId":"separate owned audio uuid",
+  "narrationVisibility":"public",
+  "caption":"Optional description",
+  "privateContext":"Optional source context, not a public field",
+  "rightsConfirmed":true
+}
+```
+
+Response {post} begins processing. Retrying the same request body with the same
+clientRequestId returns the existing post; a different body conflicts.
+
+Curated (Matlao-managed) accounts, M-020 and M-022: narrationId may be null,
+mediaIds may hold up to 20 images and videos, and the body may add
+"hashtags":["braids"] (up to 30), "mediaDescriptions":{"media uuid":"text"}
+and "publishedAt":"ISO time". publishedAt is accepted only from a curated
+account, must be within the last 10 calendar months and not in the future
+(a clock up to two minutes fast counts as now); the post shows that date once
+published. Ordinary accounts sending publishedAt get 400. Curated accounts
+cannot create offerings, attach them or send enquiries (403).
+PATCH /posts/:id on a curated account's post edits caption, hashtags,
+mediaDescriptions and publishedAt, and locks the article against non-manager
+staff. Post authors and public profiles from curated accounts carry
+curated:true, shown as "Curated by Matlao".
+
+A narration belongs to one post only (M-015). A recording already held by
+any post, including a deleted one, returns 400 narration_already_used, public or
+private. Only a submission whose processing failed releases its recording.
+allowPublicNarrationReuse is ignored.
+
+DELETE /posts/:id -> {deleted:true}. Owner only. The post leaves every feed,
+profile, collection and direct link at once; its transcript and private context
+are cleared. Its narration can then be deleted from the Library.
+
+The worker validates media. With automatic articles off (M-025), the post is
+still published at once with article_status needs_staff, and staff write its
+article; nothing is fabricated. With automatic articles on (M-023), the post is published as soon as its media
+checks pass, with article_status writing, and a write-article job transcribes
+the narration and writes the article in the background. When it is ready the
+article appears on the post (article_status ready), the creator gets an
+article_ready notification, and the version is recorded as the AI writer's
+(source ai, no staff identity). If the writer cannot ground an article or keeps
+failing, the post stays live with article_status needs_staff; it is listed in
+GET /admin/review as articlesNeeded, and a staff article edit finishes it and
+notifies the creator. A post whose article is still pending carries
+articlePending:true. A narration shared with another post still goes to
+needs_review before publication.
+
+GET /posts returns public items with cursor pagination; GET /my/posts returns
+the current account's submissions; GET /posts/:id returns {post}. Unpublished
+posts are visible only to their owner. Private narration and private context
+never enter a public or other-user projection. Public narration includes its
+faithful transcript independently of the longer article.
+
+GET /posts without mode stays chronological and limited to Hair, so existing
+clients are unchanged. mode=discover|following|surprise uses a separate version-2
+continuation and a default page of 12. discover puts posts from followed accounts
+ahead of the rest, then latest. following is chronological posts by accounts
+the viewer follows. surprise orders a stable draw from seed. The continuation is
+bound to the viewer, mode, seed and filters. Its anchor is the last candidate
+considered, with that candidate's discover score or surprise draw frozen at
+issue time. The next page returns eligible posts strictly after that key.
+Publication, block and follow eligibility are checked again while filling the
+page, so a post that becomes ineligible is omitted without skipping the next
+eligible post. A post published or newly boosted into a position before the
+anchor waits for a fresh first page. An unfollow removes that account from an
+open Following continuation. A newly followed account's posts appear only when
+they sort after the anchor. An older offset cursor, a different viewer, or a
+changed mode, seed or filter is rejected. A style other than empty or
+"All styles" returns an empty page: posts are not classified by style, so
+interest weight, saved-style weight and kind mixing are not invented.
+domainId may name a known content field or all. Publishing a non-Hair domain
+stays closed. Blocked pairs are excluded. A guest Following feed is empty.
+
+Public projections add likeCount, commentCount, liked, saved, authorFollowed
+and, when one exists, latestComment {id,accountId,displayName,body}. liked and
+saved describe the viewer. Guests receive false. There is no public save count.
+A handle or portrait is present only after the account owner saves one. The
+server never invents either.
+
+POST and DELETE /posts/:id/like return {liked,likeCount}. POST and DELETE
+/posts/:id/save return {saved}. Both are idempotent for a published post.
+GET /saved lists the caller's own saves. Saves are private to that account.
+A client that loses the response reads GET /posts/:id or GET /accounts/:id/profile
+and shows that result. It does not repeat the write or keep a guessed state.
+If that read also fails, the outcome stays unconfirmed.
+
+POST and DELETE /accounts/:id/follow return {following,followerCount}. A Free
+account can receive a new incoming follow only after it follows 20 eligible
+accounts. Existing follows stay until an unfollow or a block. Unfollow and
+block remain available. A block that drops a Free account from exactly 20
+outgoing follows opens a 72 hour grace for a new incoming follow. Reaching 20
+outgoing follows clears that grace. Self-follow is rejected. A block in either
+direction makes the follow unavailable. Unblock does not restore removed follows.
+
+GET /accounts/:id/profile returns the public account, follow counts, whether
+the viewer follows them, collection and post totals, up to 24 collections that
+contain a published post, and recent published posts. Each collection includes
+up to three ready image covers from its published posts. A continuation cursor
+is the collection name and id. The account includes a saved handle and portrait
+URL only when the owner has set them. location summarises the published places.
+bio is the plan-limited public biography, already split into text and, on Max
+and Ultra only, http(s) links. Free and Basic return no public biography. Plus
+and Pro return up to 3,000 characters as plain text. Max and Ultra return up to
+5,000 characters and may include links. The owner also receives editable, with
+the stored biography, handle, portrait asset id and the current limits. Other
+viewers do not. An account with no published posts is not found unless the
+viewer is that account. A block in either direction is not found.
+PATCH /accounts/:id/profile changes the handle, biography or portrait of the
+acting account only. The handle is 3–30 characters, starts with a letter, and
+is unique. The portrait must be a ready image in that account's library. A
+private library file stays private except for the one chosen portrait. An
+empty biography is allowed. A biography on Free or Basic, or one past the plan
+limit, is rejected. The response is the owner's profile.
+GET /collections remains the owner-only list.
+GET /collections/:id returns one collection and its published posts.
+GET /collections/public lists collections that have a published post.
+It and GET /people return {items, nextCursor} in pages of 40; pass
+?cursor= to continue. Paging stops after 2000 rows, and a malformed cursor
+returns 400 "This page link is no longer valid. Start from the beginning."
+Drafts, review-pending posts, private library material, source transcripts and
+supporting context stay out of these projections. Posts do not carry a separate
+credited-creator field; the author is the publisher.
+
+GET /search?q=&area=&domain=&style= lists published posts. An omitted domain is
+Hair. domain=all includes every published domain. Text matches captions,
+public articles, public narration transcripts, collection names, place names
+and display names. It does not search private context or private transcripts.
+area matches a place name or its parent exactly. Blocked accounts, unpublished
+posts and posts that are still processing, failed or removed are left out.
+Continuation uses the published time and post id. The first page also returns
+places that have a matching published post, and people only when text was
+searched. Ready media includes width and height when those were measured.
+A style value reports styleAvailable:false and does not remove posts.
+GET /people lists accounts with a published post. A block also denies the
+published media bytes to the blocked member; the owner and an anonymous reader
+keep the existing public rule.
+
+An articleOrigin of human_reviewed must not be labelled AI generated. An
+articleOrigin of ai_assisted is shown with an "AI-assisted article" label
+(M-018). articleEditedAt is present once the creator has edited the article.
+The owner's projection also carries version.
+
+PATCH /posts/:id/article with {article,version} lets the creator replace the
+article of their own published post. The article is plain text, no HTML, at
+least 300 words and at most 50,000 characters. A stale version returns 409.
+The response is the owner's post. A creator edit locks the article and keywords
+against staff edits. POST /posts/:id/article/approve with {version} records the
+creator's approval and locks them too; the owner's projection then carries
+articleApprovedAt.
+
+Automatic articles (M-018, M-019) run in the worker only when the operator sets
+MATLAO_AUTO_ARTICLES=true. The narration is transcribed by OpenAI, and the
+article is written by ChatGPT or Claude as an admin chose. A grounded article
+of 300 words or more publishes the post with articleOrigin ai_assisted and
+notifies the creator. An empty transcript, an ungrounded, short, refused or
+malformed article, a shared narration, or a provider failure on the last
+attempt sends the post to needs_review with the transcript kept for staff.
+
+## Comments, reports, blocks and offerings
+
+GET/POST /posts/:id/comments reads/adds comments. Creation uses
+{clientRequestId,message,parentId?}. A deeper reply is represented at depth
+three with its actual reply addressee retained; the API enforces depth.
+For a signed-in viewer, GET leaves out comments whose author the viewer blocked
+or was blocked by (the viewer's own comments stay). A reply to a hidden comment
+stays, with replyTo null. Feed cards' latestComment follows the same rule.
+
+POST /posts/:id/reports uses {clientRequestId,reason,details?} and returns
+{report:{id,status:"pending"}}. This means received, not moderator-resolved.
+POST or DELETE /accounts/:id/block controls new contact without erasing
+participants' existing enquiry records.
+
+GET /offerings (own) or ?accountId=...; POST /offerings creates a member listing
+with clientRequestId,kind,name,description,placeId,serviceAreaIds,imageIds,videoId.
+At least one owned ready image is required. Services require Basic+ and listing
+video requires Pro+. The current plan is also checked when projecting listings.
+
+GET /posts/:id/attachments returns active permitted attachments. POST
+/posts/:id/attachment with offeringId attaches an owned offering; an owned post
+has only one owned offering. Third-party service requests need relevanceNote
+and examples, current plan/quota, geography and blocks; they remain
+pending_review until their relevance is approved. GET /admin/review lists them
+as serviceAttachments. POST /admin/service-attachments/:id/review (staff) with
+{decision:'approve'|'decline', note?} decides once (409 if already decided).
+Approval re-checks that the post is published, the service is active, the
+provider is still on Plus or higher, the post owner still allows attachments
+and neither blocks the other; the provider is notified either way and the
+decision is audited. DELETE removes the caller's
+attachment. PATCH /posts/:id/attachment-policy {allow} is available to the
+post owner on Pro+.
+
+## Product and service reviews (M-026)
+
+- GET /offerings/:id/reviews -> {summary:{count,average},items,mayReview}.
+  Works for listed and archived offerings. Items hide reviewers the viewer has
+  blocked or been blocked by.
+- POST /offerings/:id/reviews with {rating:1-5,body}. Only an account that sent
+  an enquiry about the offering may review it (basis enquiry, label "Enquired
+  with the seller"); basis purchase ("Bought in the Matlao shop") is reserved
+  for when checkout exists. One review per person per offering; posting again
+  edits it. A moderated review cannot be changed. The seller is notified.
+- POST /reviews/:id/reply with {body}: the seller's one public reply, editable.
+- GET /accounts/:id/reviews -> {summary,items} for every visible review the
+  seller received, including offerings that were archived or removed by
+  Matlao (offeringListed:false). The seller's rating counts them all.
+- POST /offerings/:id/archive and /offerings/:id/unarchive (owner). Owners
+  archive, never delete; archiving detaches the offering from posts.
+- Reviews are moderated as kind review through /admin/moderation.
+
+## Asynchronous enquiries
+
+POST /enquiries:
+{clientRequestId,offeringId,postId?,message} -> {enquiry}.
+When postId is supplied the offering must actually be an eligible active
+attachment on that post. The recipient is derived from the offering.
+
+GET /enquiries -> {items}; GET /enquiries/:id -> {enquiry:{...,messages}}.
+POST /enquiries/:id/replies uses {clientRequestId,message}, not /messages.
+Only the two participants can read/reply; blocks prevent new contact.
+This is persisted correspondence, with no socket or live-chat claim.
+
+## Staff and notifications
+
+Staff capability is an operator-assigned identity grant, independent of plan.
+
+- GET /admin/review -> {manualReview:true,posts,reports,placeRequests,
+  serviceAttachments}.
+- GET /admin/posts/:id -> {post} including authorized private review sources.
+- POST /admin/posts/:id/review with {version,transcript,article,
+  factsChecked:true,rightsReviewed:true,transcriptChecked:true}.
+  The article needs at least 300 useful source-grounded words. Validation,
+  publication, version, audit and owner notification commit together.
+- POST /admin/posts/:id/remove with current version and reason.
+- POST /admin/reports/:id/resolve records a staff disposition and note.
+- POST /admin/place-requests/:id/approve requires confirmedFine:true and evidence;
+  it may merge an existing approved locality or create a reviewed fine locality.
+- GET /admin/settings/articles (admin role only) -> {settings,version,saved,
+  updatedAt,pricesCheckedOn,transcription,typicalArticle,options,worker,health,
+  lastThirtyDays}. health counts article jobs by kind and status (waiting,
+  running, blocked, or changed in the last 24 hours) and live posts whose
+  article is being written or waits for staff. The worker refreshes its
+  status every minute. The web page is /admin/settings/articles/. options lists each writer's models with list price, the
+  admin's price and an estimated cost per article. worker holds only yes/no
+  flags for the keys the worker can see, never a key. lastThirtyDays sums the
+  estimated cost recorded for each automatic article.
+  health also carries providerLimit ({provider,reason,since,lastSeen} or null)
+  when OpenAI or Anthropic last refused for a rate limit, overload or empty
+  credit, and suggestions: [{level:"action"|"info",text,link?}], plain-language
+  steps worked out from counts and worker flags only (M-027).
+- GET /admin/articles?show=needs_article|not_ai|writing|ai|all&before=ISO
+  (admin, moderator, or account manager for managed accounts only) -> {show,
+  items:[{id,title,owner,managed,createdAt,articleStatus,writtenBy,
+  creatorLocked,regenerating,canGenerate,blockedReason}],next}. Live posts,
+  newest first, 100 per page; writtenBy is none, ai, staff, review, creator or
+  unknown. The web page is /admin/articles/.
+- POST /admin/articles/generate with {postIds:[1..100]} -> {queued,results:[{id,
+  queued,kind?:"write"|"rewrite",reason?}]}. A live post with no article gets a
+  write-article job; one with an article gets a regenerate-article job that
+  keeps the current article if the writer cannot ground a new one. Posts the
+  creator approved or edited, and posts already being written, are skipped with
+  a reason (account managers may still rewrite managed posts, M-020). Each
+  queued post is audited. The work is labelled as the AI writer's.
+- Provider limits (M-027): when OpenAI or Anthropic answers with a rate limit,
+  overload or empty credit, the worker puts the job back without using an
+  attempt and tries again after 5, 10, 20 and then every 30 minutes. The post
+  stays live and its article stays "being written". The first success clears
+  the limit. Jobs blocked by a missing server setting are retried every five
+  minutes.
+- PUT /admin/settings/articles (admin role only) with {version,settings:{writer:
+  "openai"|"anthropic",models:{openai,anthropic},prices:{model:{inputPerMillion,
+  outputPerMillion}},transcriptionPerMinute}}. Only listed models are accepted;
+  prices are US dollars between 0 and 10,000. A stale version returns 409. The
+  change is audited.
+- GET /admin/settings/ai (admin role only) -> {controls:{features:{articles,
+  rewrites,images},imageModel,imagePrices:{model:{textInputPerMillion,
+  imageOutputPerMillion}},monthlyBudgetUsd|null,autoUpdatePrices},version,saved,
+  features:[{feature,label,on,spentThisMonthUsd}],spend:{monthStart,totalUsd,
+  budgetUsd,remainingUsd,budgetReached},imageModels,operator:{autoArticles,openai,
+  anthropic,reportedAt}|null,priceCheck|null,priceSources,autoApplyFactor} (M-032).
+  The web page is /admin/settings/ai/. Spend is estimated since the 1st of the
+  month (UTC) from article runs and generated photos.
+- PUT /admin/settings/ai (admin role only) with {version,controls}. A stale
+  version returns 409; the change is audited. Turning a feature off or reaching
+  the budget makes POST /admin/articles/generate, POST
+  /admin/posts/:id/article/regenerate and POST
+  /admin/managed-accounts/:id/media/generate return 409 with the reason. Queued
+  worker jobs for that feature are blocked and resume by themselves when the
+  feature is on again, the budget is raised or a new month starts. With
+  automatic articles off, posts still go live with article_status needs_staff.
+- POST /admin/settings/ai/prices/check (admin role only) reads OpenAI's and
+  Anthropic's public Markdown pricing pages from the API server and stores the
+  comparison as priceCheck {checkedAt,sources:[{provider,url,ok,error?}],
+  items:[{key,kind,provider,model,label,current,published|null,changed}]}.
+  Nothing changes. A page that cannot be read or a price that is not found is
+  reported, never guessed.
+- POST /admin/settings/ai/prices/apply (admin role only) with {keys?} applies
+  published prices from the last check (at most a week old; 409 otherwise) to
+  the article and image prices. Only the server's own check is used, never
+  values from the browser. Audited. With autoUpdatePrices on, the worker checks
+  once a day and applies changes within autoApplyFactor (3 times) by itself;
+  bigger changes wait for an admin. Migration 0025_ai_controls.sql adds
+  media_assets.generation_cost_usd.
+- GET /admin/posts/:id/article (staff) -> {post:{id,status,version,article,
+  keywords,articleOrigin,creatorLockedAt,regeneration},versions}. Keywords are
+  staff-only and never appear in member or public projections (M-020).
+- PUT /admin/posts/:id/article (staff) with {version,article?,keywords?}.
+  POST /admin/posts/:id/article/regenerate (staff) with {version,keywords?}
+  queues a regenerate-article job that rewrites from the stored transcript,
+  post details and keywords, keeping the current article if the writer cannot
+  ground a new one. Both return 409 once the creator has approved or edited the
+  article, and for posts that are not live, hidden or back in draft. Each
+  article change is kept in article_versions.
+- GET /admin/managed-accounts (account_manager role) -> {items:[{id,displayName,
+  plan,createdAt,managedBy,posts,published}]}. POST /admin/managed-accounts with
+  {displayName,plan?} creates a curated account (audited); the plan defaults to
+  Ultra (M-024). PUT /admin/managed-accounts/:id/plan with {plan} changes it. Account managers may
+  also edit and regenerate the article and keywords of any curated post, even
+  after a manager has locked it.
+- POST /auth/switch-account with {accountId} (a curated account, account_manager
+  role) or {accountId:"own"} switches this session's active account. No password
+  is involved. Every switch is audited, and every write made while switched in
+  is logged with the staff identity, method and path. A session switched into a
+  curated account stops working once the identity loses the role. GET /auth/me
+  then returns account.managed:true, capabilities.enquiries:false and, for
+  account managers, capabilities.accountManagement:true.
+- Seeding (M-020 stage 4, M-029), account_manager role only.
+  POST /admin/managed-accounts/import with {accounts:[{importKey,displayName,
+  plan?}]} (1-100) -> {created,results:[{importKey,id?,created?,error?}]}. New
+  accounts start on Ultra; a repeated importKey returns the existing account.
+  POST /admin/managed-accounts/:id/posts/import with {posts:[{clientRequestId,
+  collection,placeId,mediaIds,narrationId?,caption?,hashtags?,mediaDescriptions?,
+  publishedAt?,rightsConfirmed:true}]} (1-50) -> {created,results:[{
+  clientRequestId,postId?,existing?,publishedAt?,error?}]}. Each post goes
+  through the Studio validation for curated accounts and then the normal
+  publish and AI-article pipeline. Media must already be in that account's
+  library. Without publishedAt the post gets a natural date between 10 months
+  and 2 weeks ago. A repeated clientRequestId returns the existing post. The
+  same service runs from the command line: node dist/seed-import.js --manager
+  <staff identity id> manifest.json. Migration 0022_seed_import.sql.
+- AI photos and media sources (M-030), account_manager role only.
+  POST /admin/managed-accounts/:id/media/generate with {prompt (20-4000
+  characters), size?: "1024x1536"|"1024x1024"|"1536x1024", quality?:
+  "medium"|"high"|"xhigh"} -> {asset:{id,status:"pending",source:"ai_generated"}}
+  queues a generate-image job. The worker asks OpenAI's Image API
+  (gpt-image-2.5-flare by default, MATLAO_IMAGE_MODEL may choose
+  gpt-image-2.5-sunburst) with OPENAI_API_KEY, stores the image like an upload
+  and runs the ordinary media pipeline; the photo then appears in that
+  account's library. Missing key: the job waits and retries every five minutes.
+  Rate limit or empty credit: it pauses and resumes like article jobs.
+  GET /admin/managed-accounts/:id/media/generated -> {items:[{id,status,prompt,
+  model,options,estimatedCostUsd,createdAt}]}. PUT
+  /admin/managed-accounts/:id/media/:assetId/source with {source:"ai_external"|
+  "owned"|"licensed"|"creator"|"upload",credit?,licence?}: licensed needs credit
+  and licence, creator needs credit; photos made with AI in Matlao keep their
+  source. Post media made with AI (in Matlao or outside) carry madeWithAi:true,
+  shown as a small "Made with AI" note on the photo. The prompt is never in a
+  public or member projection. Migration 0023_media_sources.sql.
+- Photo sizes and Data Saver (M-031). Each ready photo has a 1600-pixel-wide
+  WebP (quality 82) and a 720-pixel-wide WebP (quality 72), both stripped of
+  metadata; the original's width and height stay in width/height. Post media
+  carry smallUrl, smallWidth and smallHeight when the small rendition exists.
+  GET /media/:id/content?size=small serves it under the same authorization as
+  the normal rendition, falling back to the normal one. Album covers use it.
+  The worker backfills older photos, 50 per minute. Migration
+  0024_small_renditions.sql.
+- Organisation accounts (M-028), off unless the server sets
+  MATLAO_ORGANIZATIONS=true and AccessLobby allowlists Matlao for
+  GET /v1/my-organizations. GET /auth/organizations -> {enabled,activeAccountId,
+  organizations:[{id,name,role,accountId,type,canOpen}]} from a live AccessLobby
+  call (503 when it is unavailable). POST /auth/organizations/open with
+  {organizationId} rechecks the membership live, creates the Matlao organisation
+  account the first time (owner or administrator only) and switches this session
+  into it; roles map owner->owner, administrator->editor, member->viewer. While
+  acting for an organisation, every write and fresh read rechecks the membership
+  with AccessLobby (other reads reuse a check for up to 30 seconds) and fails
+  closed with 503 when AccessLobby is unavailable; an ended membership returns
+  the session to the person's own account with 403. PUT /auth/organization-type
+  with {type?,businessCategory?} (owner only; at least one) sets one of
+  AccessLobby's ten shared kinds (ADR 023): business, sole_proprietor,
+  nonprofit, educational_institution, association, cooperative,
+  community_organization, government_institution, project_organization or
+  informal_group (null clears it), and a business category of 2-80 characters.
+  GET /auth/me then returns account.role, account.organizationType
+  {type,label,businessCategory,verification:'self_described',
+  source:'self_described_in_matlao'}, capabilities.organizations and, for
+  owners, capabilities.organizationManagement true. Public profiles of
+  organisations carry account.organizationType, shown as self-described, never
+  as verified. Migration 0021_organisation_accounts.sql.
+- GET /admin/moderation/reasons -> {reasons:[{code,label}]}.
+- GET /admin/moderation -> {items} flagged, hidden and returned posts and
+  offerings, newest change first, at most 100.
+- POST /admin/moderation/:kind/:id, kind post, offering, comment, profile or
+  message (M-023), with {action,reason,
+  note,version}. action is flag, unflag, return_to_draft, hide, restore or
+  delete. reason is a listed code; other needs a note. Hidden and returned
+  content leaves every public projection; the owner still sees it with the
+  reason. Delete sets removed and cannot be restored. A stale version or an
+  action that does not apply returns 409. Hide, draft, restore and delete notify
+  the owner; a flag does not (M-020).
+- GET /admin/moderation/:kind/:id -> {current:{status,version,flagged},items}.
+- Comments, profiles and messages (M-023): comments and messages move between
+  visible, hidden and removed, with no draft step. A hidden comment or message
+  shows a placeholder to everyone. For a profile, hide removes the photo and
+  bio from everyone but the owner (editable.hiddenByMatlao), restore brings them
+  back, and delete clears them; the account itself stays. A private message can
+  be read or moderated only after a participant reported it; any action
+  resolves its open reports. The queue lists comments (with postId), profiles
+  and reported messages (with the pending report reasons).
+- POST /admin/moderation/message/:id/dismiss closes a message's open reports
+  without acting on it (audited).
+- POST /enquiries/:id/messages/:messageId/report (participant, not the sender)
+  with {reason,details}. reason is a moderation reason code; other needs
+  details. Messages then carry reported:true for the reporter, and
+  message:null with moderated:true once Matlao hid or removed them.
+- GET /notifications -> {items}, own account only.
+- PATCH /notifications/:id/read marks only that account's notification read.
+
+Review GETs use a fresh provider check and have no ordinary-read outage grace.
+The private source snapshot and staff access are audited. This is an editorial
+workflow; automatic publication is the separate worker path above.
+
+## Keyword research and rankings (M-034)
+
+Admins and moderators only, except the public ranking reads. Every metric is
+stored only as its named source reported it; an unreported metric is null and
+nothing is estimated.
+
+- GET /admin/keywords?country=&source=&q=&cursor= -> {items, nextCursor,
+  batches?}. Pages of 100, newest observation first; the first page also lists
+  the 20 latest imports. Each item has keyword, source, sourceDetail, batchId,
+  countryCode, locality, language, observedOn, periodStart, periodEnd,
+  monthlySearchVolume, trendIndex, competition and cpcUsd.
+- GET /admin/keywords/ai-writer?country= -> {source:'ai_writer', items:
+  [{keyword,countryCode,posts,lastPublishedAt}]}: the AI writer's keywords on
+  published posts, grouped by country, top 200. They carry no metrics.
+- POST /admin/keywords/import with {source:'search_trends'|'dataforseo',
+  sourceDetail, countryCode, language, locality?, observedOn, periodStart?,
+  periodEnd?, rows:[{keyword, monthlySearchVolume?, trendIndex?, competition?,
+  cpcUsd?}]} (1 to 2000 rows) -> {batchId, imported, skipped:[{row,keyword?,
+  error}]}. Search trends rows take only trendIndex (0 to 100); DataForSEO
+  rows take volume, competition (0 to 1) and cost per click, never trendIndex.
+  Dates cannot be in the future. Repeats within an import are skipped.
+- DELETE /admin/keywords/batches/:id removes a mistaken import and its rows.
+- GET /admin/rankings -> {canPublish, items}; GET /admin/rankings/:id -> {canPublish, list}.
+- POST /admin/rankings with {audience:'female'|'male', countryCode, year}
+  (2020 to the current year) starts an empty draft; one list per domain,
+  audience, country, year and method (409 otherwise).
+- PUT /admin/rankings/:id with {version, sources:[{name,url?,retrievedOn,note?}],
+  methodology, entries:[{styleName,evidence}]} saves a draft. Entries are in
+  ranking order (up to 100) and each needs evidence; a published list must be
+  withdrawn first (409); a stale version is 409.
+- POST /admin/rankings/:id/publish {version} (admin) needs at least one
+  source, a method of 20 or more characters and at least one entry.
+- POST /admin/rankings/:id/withdraw {version, reason} (admin).
+- GET /rankings?country=&year=&audience= and GET /rankings/:id serve
+  published lists only, with sources, method and each entry's evidence. They
+  never show who prepared the list.
+
+Imports, removals and every ranking change are audited. The web page is
+/admin/research/.

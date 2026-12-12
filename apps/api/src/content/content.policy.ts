@@ -1,0 +1,569 @@
+import { createHash } from 'node:crypto';
+
+export class ContentValidationError extends Error {
+  readonly code: string;
+  constructor(message: string, code = 'invalid_content') {
+    super(message);
+    this.name = 'ContentValidationError';
+    this.code = code;
+  }
+}
+
+export type NarrationVisibility = 'public' | 'private';
+export type OfferingKind = 'product' | 'service';
+
+export interface PostInput {
+  clientRequestId: string;
+  collectionId: string;
+  domainId: 'hair';
+  placeId: string;
+  mediaIds: string[];
+  /** Null only for staff-managed accounts, whose posts need no narration (M-020). */
+  narrationId: string | null;
+  narrationVisibility: NarrationVisibility;
+  caption: string;
+  privateContext: string;
+  rightsConfirmed: true;
+  /** What each photo or video shows, keyed by media id. Writer input (M-020). */
+  mediaDescriptions: Record<string, string>;
+  hashtags: string[];
+  /** Managed accounts only: the original publication date of seeded content. */
+  publishedAt: string | null;
+}
+
+/** M-022: a curated post's original date is at most 10 calendar months old. */
+export const MAXIMUM_BACKDATE_MONTHS = 10;
+/** M-022: seeded posts are never dated less than two weeks ago. */
+export const MINIMUM_SEED_AGE_DAYS = 14;
+const CLOCK_SKEW_MS = 2 * 60_000;
+
+export function oldestBackdate(now: Date): Date {
+  const oldest = new Date(now);
+  oldest.setUTCMonth(oldest.getUTCMonth() - MAXIMUM_BACKDATE_MONTHS);
+  return oldest;
+}
+
+/**
+ * A natural-looking original date for a seeded post: uniformly random between
+ * 10 months ago and 2 weeks ago, at a daytime hour with random minutes.
+ */
+export function naturalBackdate(now: Date = new Date(), random: () => number = Math.random): Date {
+  const newest = now.getTime() - MINIMUM_SEED_AGE_DAYS * 86_400_000;
+  const oldest = oldestBackdate(now).getTime();
+  const date = new Date(oldest + Math.floor(random() * (newest - oldest)));
+  date.setUTCHours(7 + Math.floor(random() * 15), Math.floor(random() * 60), Math.floor(random() * 60), 0);
+  if (date.getTime() > newest) return new Date(newest);
+  if (date.getTime() < oldest) return new Date(oldest);
+  return date;
+}
+
+export interface OfferingInput {
+  clientRequestId: string;
+  kind: OfferingKind;
+  name: string;
+  description: string;
+  placeId: string;
+  serviceAreaIds: string[];
+  imageIds: string[];
+  videoId: string | null;
+}
+
+export interface AssetEvidence {
+  id: string;
+  kind: string;
+  status: string;
+  duration_seconds: string | number | null;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PRIVATE_PLANS = new Set(['Pro', 'Max', 'Ultra']);
+const SERVICE_PLANS = new Set(['Basic', 'Plus', 'Pro', 'Max', 'Ultra']);
+
+export function objectInput(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new ContentValidationError('A JSON object is required.');
+  }
+  return value as Record<string, unknown>;
+}
+
+export function textInput(value: unknown, label: string, maximum: number, required = true): string {
+  if (value === undefined || value === null) {
+    if (!required) return '';
+    throw new ContentValidationError(`${label} is required.`);
+  }
+  if (typeof value !== 'string') throw new ContentValidationError(`${label} must be text.`);
+  // These fields are plain text. They must never be inserted as HTML by a client.
+  const text = value.replace(/\r\n?/g, '\n').trim();
+  if ((required && text.length === 0) || text.length > maximum || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(text)) {
+    throw new ContentValidationError(`${label} must contain ${required ? '1' : '0'}–${maximum} characters.`);
+  }
+  return text;
+}
+
+export function uuidInput(value: unknown, label: string): string {
+  if (typeof value !== 'string' || !UUID.test(value)) {
+    throw new ContentValidationError(`${label} must be a valid identifier.`);
+  }
+  return value.toLowerCase();
+}
+
+export function idList(value: unknown, label: string, minimum: number, maximum: number): string[] {
+  if (!Array.isArray(value) || value.length < minimum || value.length > maximum) {
+    throw new ContentValidationError(`${label} must contain ${minimum}–${maximum} items.`);
+  }
+  const ids = value.map((id) => uuidInput(id, label));
+  if (new Set(ids).size !== ids.length) throw new ContentValidationError(`${label} contains a duplicate item.`);
+  return ids;
+}
+
+export function countryCodeInput(value: unknown): string {
+  if (typeof value !== 'string' || !/^[a-z]{2}$/i.test(value)) {
+    throw new ContentValidationError('Choose a country using its two-letter code.');
+  }
+  return value.toUpperCase();
+}
+
+export function parsePostInput(value: unknown, options: { managed?: boolean; now?: Date } = {}): PostInput {
+  const body = objectInput(value);
+  const domainId = body.domainId ?? 'hair';
+  if (domainId !== 'hair') throw new ContentValidationError('This content domain is not available yet.');
+  const narrationVisibility = body.narrationVisibility ?? 'public';
+  if (narrationVisibility !== 'public' && narrationVisibility !== 'private') {
+    throw new ContentValidationError('Choose public or private narration.');
+  }
+  const mediaIds = idList(body.mediaIds, 'Post media', 1, options.managed ? 20 : 4);
+  const narrationId = options.managed && (body.narrationId === undefined || body.narrationId === null || body.narrationId === '')
+    ? null : uuidInput(body.narrationId, 'Narration');
+  if (narrationId && mediaIds.includes(narrationId)) throw new ContentValidationError('Use a separate audio recording for narration.');
+  if (body.rightsConfirmed !== true) throw new ContentValidationError('Confirm that you have permission to publish this media and recording.');
+  return {
+    clientRequestId: textInput(body.clientRequestId, 'Submission reference', 128),
+    collectionId: uuidInput(body.collectionId, 'Collection'),
+    domainId,
+    placeId: uuidInput(body.placeId, 'Locality'),
+    mediaIds,
+    narrationId,
+    narrationVisibility,
+    caption: textInput(body.caption, 'Caption', 3000, false),
+    privateContext: textInput(body.privateContext, 'Additional context', 20000, false),
+    rightsConfirmed: true,
+    mediaDescriptions: mediaDescriptionsInput(body.mediaDescriptions, mediaIds),
+    hashtags: hashtagsInput(body.hashtags),
+    publishedAt: publishedAtInput(body.publishedAt, Boolean(options.managed), options.now ?? new Date()),
+  };
+}
+
+function mediaDescriptionsInput(value: unknown, mediaIds: string[]): Record<string, string> {
+  if (value === undefined || value === null) return {};
+  const body = objectInput(value);
+  const descriptions: Record<string, string> = {};
+  for (const [id, text] of Object.entries(body)) {
+    if (!mediaIds.includes(id)) throw new ContentValidationError('Describe only the photos and videos in this post.');
+    const description = textInput(text, 'Media description', 1000, false);
+    if (description) descriptions[id] = description;
+  }
+  return descriptions;
+}
+
+export function hashtagsInput(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > 30) throw new ContentValidationError('Add up to 30 hashtags.');
+  const tags: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string') throw new ContentValidationError('Hashtags must be text.');
+    const tag = item.trim().replace(/^#/u, '');
+    if (!/^[\p{L}\p{N}_]{1,40}$/u.test(tag)) throw new ContentValidationError('A hashtag uses letters, numbers or underscores, up to 40 characters.');
+    if (!tags.some(existing => existing.toLowerCase() === tag.toLowerCase())) tags.push(tag);
+  }
+  return tags;
+}
+
+function publishedAtInput(value: unknown, managed: boolean, now: Date): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (!managed) throw new ContentValidationError('Only Matlao-managed accounts can set an original publication date.');
+  if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) throw new ContentValidationError('Give the original publication date as a date and time.');
+  const date = new Date(value);
+  if (date.getTime() > now.getTime() + CLOCK_SKEW_MS) throw new ContentValidationError('The original publication date cannot be in the future.');
+  if (date.getTime() < oldestBackdate(now).getTime()) throw new ContentValidationError('The original publication date must be within the last 10 months.');
+  return (date.getTime() > now.getTime() ? now : date).toISOString();
+}
+
+export class DraftConflictError extends Error {
+  readonly code = 'draft_conflict';
+  readonly draft: Record<string, unknown> | null;
+  constructor(draft: Record<string, unknown> | null) {
+    super('This draft was saved in another tab. Choose which version to keep.');
+    this.name = 'DraftConflictError';
+    this.draft = draft;
+  }
+}
+
+export interface DraftInput {
+  expectedGeneration: string | null;
+  expectedVersion: number;
+  caption: string;
+  privateContext: string;
+  mediaIds: string[];
+  narrationId: string | null;
+  narrationVisibility: NarrationVisibility;
+  collectionId: string | null;
+  placeId: string | null;
+}
+
+export interface DraftRevision {
+  expectedGeneration: string;
+  expectedVersion: number;
+}
+
+export function parseDraftInput(value: unknown): DraftInput {
+  const body = objectInput(value);
+  if ('rightsConfirmed' in body || 'rights' in body) {
+    throw new ContentValidationError('Permission is confirmed when you submit, not stored in the draft.');
+  }
+  const rawGeneration = body.expectedGeneration;
+  const expectedGeneration = rawGeneration === null || rawGeneration === undefined ? null : uuidInput(rawGeneration, 'Draft');
+  const expected = body.expectedVersion;
+  if (typeof expected !== 'number' || !Number.isInteger(expected) || expected < 0 || expected > 1_000_000) {
+    throw new ContentValidationError('The draft version is invalid.');
+  }
+  const narrationVisibility = body.narrationVisibility ?? 'public';
+  if (narrationVisibility !== 'public' && narrationVisibility !== 'private') {
+    throw new ContentValidationError('Choose public or private narration.');
+  }
+  const mediaIds = body.mediaIds === undefined ? [] : idList(body.mediaIds, 'Post media', 0, 4);
+  const narrationId = body.narrationId ? uuidInput(body.narrationId, 'Narration') : null;
+  if (narrationId && mediaIds.includes(narrationId)) throw new ContentValidationError('Use a separate audio recording for narration.');
+  return {
+    expectedGeneration,
+    expectedVersion: expected,
+    caption: textInput(body.caption, 'Caption', 5000, false),
+    privateContext: textInput(body.privateContext, 'Additional context', 20000, false),
+    mediaIds,
+    narrationId,
+    narrationVisibility,
+    collectionId: body.collectionId ? uuidInput(body.collectionId, 'Collection') : null,
+    placeId: body.placeId ? uuidInput(body.placeId, 'Locality') : null,
+  };
+}
+
+export function parseDraftRevision(value: unknown): DraftRevision {
+  const body = objectInput(value);
+  const expected = body.expectedVersion;
+  if (typeof expected !== 'number' || !Number.isInteger(expected) || expected < 1 || expected > 1_000_000) {
+    throw new ContentValidationError('The draft version is invalid.');
+  }
+  return { expectedGeneration: uuidInput(body.expectedGeneration, 'Draft'), expectedVersion: expected };
+}
+
+export function fingerprint(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+export function minimumNarrationSeconds(plan: string): number {
+  return plan === 'Ultra' ? 30 : 60;
+}
+
+export function mayKeepNarrationPrivate(plan: string): boolean {
+  return PRIVATE_PLANS.has(plan);
+}
+
+export function validatePostAssets(input: PostInput, plan: string, assets: AssetEvidence[]): void {
+  if (input.narrationVisibility === 'private' && !mayKeepNarrationPrivate(plan)) {
+    throw new ContentValidationError('Private narration is available on Pro, Max and Ultra.');
+  }
+  const byId = new Map(assets.map((asset) => [asset.id, asset]));
+  for (const id of input.mediaIds) {
+    const asset = byId.get(id);
+    if (!asset || !['image', 'video'].includes(asset.kind)) {
+      throw new ContentValidationError('Choose images or videos from your current account library.');
+    }
+    if (asset.status === 'deleted') throw new ContentValidationError('A selected file was deleted from your library. Choose another file.');
+    if (asset.status === 'failed') throw new ContentValidationError('A selected file failed processing. Upload it again before submitting.');
+  }
+  if (input.narrationId === null) return; // Managed accounts only; parsePostInput enforces that.
+  const narration = byId.get(input.narrationId);
+  if (!narration || narration.kind !== 'audio') {
+    throw new ContentValidationError('Choose a separate audio recording from your current account library.');
+  }
+  if (narration.status === 'deleted') throw new ContentValidationError('This narration was deleted from your library. Record a new narration for this post.');
+  if (narration.status === 'failed') throw new ContentValidationError('Narration processing failed. Upload the recording again.');
+  if (narration.status === 'ready') {
+    const duration = narration.duration_seconds === null ? Number.NaN : Number(narration.duration_seconds);
+    if (!Number.isFinite(duration) || duration < minimumNarrationSeconds(plan)) {
+      throw new ContentValidationError(`Narration must contain at least ${minimumNarrationSeconds(plan)} seconds of decoded audio.`);
+    }
+  }
+  // Pending/uploaded files are validated again by the durable publication worker.
+}
+
+export function parseOfferingInput(value: unknown): OfferingInput {
+  const body = objectInput(value);
+  if (body.kind !== 'product' && body.kind !== 'service') throw new ContentValidationError('Choose product or service.');
+  const placeId = uuidInput(body.placeId, 'Locality');
+  const serviceAreaIds = body.kind === 'service'
+    ? idList(body.serviceAreaIds ?? [placeId], 'Service operating areas', 1, 20)
+    : [];
+  if (body.kind === 'service' && !serviceAreaIds.includes(placeId)) {
+    throw new ContentValidationError('The primary locality must be one of the service operating areas.');
+  }
+  const imageIds = idList(body.imageIds, 'Offering images', 1, 8);
+  const videoId = body.videoId ? uuidInput(body.videoId, 'Offering video') : null;
+  if (videoId && imageIds.includes(videoId)) throw new ContentValidationError('An offering video cannot replace its required image.');
+  return {
+    clientRequestId: textInput(body.clientRequestId, 'Offering reference', 128),
+    kind: body.kind,
+    name: textInput(body.name, 'Offering name', 160),
+    description: textInput(body.description, 'Description', 12000),
+    placeId,
+    serviceAreaIds,
+    imageIds,
+    videoId,
+  };
+}
+
+export function validateOfferingAssets(input: OfferingInput, plan: string, assets: AssetEvidence[]): void {
+  if (input.kind === 'service' && !SERVICE_PLANS.has(plan)) {
+    throw new ContentValidationError('Basic or above is required to add a service.');
+  }
+  if (input.videoId && !PRIVATE_PLANS.has(plan)) throw new ContentValidationError('Offering videos require Pro or above.');
+  const byId = new Map(assets.map((asset) => [asset.id, asset]));
+  for (const id of input.imageIds) {
+    const asset = byId.get(id);
+    if (!asset || asset.kind !== 'image' || asset.status !== 'ready') {
+      throw new ContentValidationError('At least one processed image is required. All selected offering images must be ready in your library.');
+    }
+  }
+  if (input.videoId) {
+    const video = byId.get(input.videoId);
+    if (!video || video.kind !== 'video' || video.status !== 'ready') {
+      throw new ContentValidationError('Choose a processed video from your current account library.');
+    }
+  }
+}
+
+export interface FeedCursor { createdAt: string; id: string }
+
+export function parseCursor(value: unknown): FeedCursor | null {
+  if (value === undefined || value === '') return null;
+  if (typeof value !== 'string' || value.length > 300 || !/^[A-Za-z0-9_-]+$/.test(value)) {
+    throw new ContentValidationError('The feed cursor is invalid.');
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as Record<string, unknown>;
+    if (typeof parsed.createdAt !== 'string' || !Number.isFinite(Date.parse(parsed.createdAt))) throw new Error('date');
+    return { createdAt: new Date(parsed.createdAt).toISOString(), id: uuidInput(parsed.id, 'Cursor') };
+  } catch {
+    throw new ContentValidationError('The feed cursor is invalid.');
+  }
+}
+
+/**
+ * Lists ordered by an aggregate (people and collections by their latest post) page by
+ * position. Positions are bounded, so a cursor cannot ask for an unbounded scan.
+ */
+export const MAX_LIST_OFFSET = 2000;
+export function encodeOffsetCursor(offset: number): string {
+  return Buffer.from(JSON.stringify({ offset })).toString('base64url');
+}
+export function parseOffsetCursor(value: unknown): number {
+  if (value === undefined || value === '') return 0;
+  try {
+    if (typeof value !== 'string' || value.length > 100) throw new Error();
+    const offset = (JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as { offset?: unknown }).offset;
+    if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0 || offset > MAX_LIST_OFFSET) throw new Error();
+    return offset;
+  } catch { throw new ContentValidationError('This page link is no longer valid. Start from the beginning.'); }
+}
+
+export function encodeCursor(createdAt: Date | string, id: string): string {
+  return Buffer.from(JSON.stringify({ createdAt: new Date(createdAt).toISOString(), id })).toString('base64url');
+}
+
+export function parseLimit(value: unknown, maximum = 50): number {
+  if (value === undefined || value === '') return 20;
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) throw new ContentValidationError('Page size must be a whole number.');
+  const limit = Number(value);
+  if (limit < 1 || limit > maximum) throw new ContentValidationError(`Page size must be between 1 and ${maximum}.`);
+  return limit;
+}
+
+export const INCOMING_FOLLOW_MINIMUM = 20;
+export const FOLLOW_GRACE_HOURS = 72;
+export const INCOMING_FOLLOW_MESSAGE = 'This Free account can receive new follows after it follows 20 eligible accounts.';
+
+export type FeedModeName = 'discover' | 'following' | 'surprise';
+
+export function parseFeedMode(value: unknown): FeedModeName | null {
+  if (value === undefined || value === '') return null;
+  if (value === 'discover' || value === 'following' || value === 'surprise') return value;
+  throw new ContentValidationError('Choose For you, Following or Surprise me.');
+}
+
+export function parseFeedSeed(value: unknown): number {
+  if (value === undefined || value === '') return 1;
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) throw new ContentValidationError('The surprise seed is invalid.');
+  const seed = Number(value);
+  if (!Number.isInteger(seed) || seed < 0 || seed > 2147483647) throw new ContentValidationError('The surprise seed is invalid.');
+  return seed;
+}
+
+export function parseOptionalTag(value: unknown): string {
+  if (value === undefined || value === '') return '';
+  const tag = textInput(value, 'Hashtag', 64, false).replace(/^#/, '').toLocaleLowerCase();
+  if (tag && !/^[\p{L}\p{M}\p{N}_]+$/u.test(tag)) throw new ContentValidationError('That hashtag is not valid.');
+  return tag;
+}
+
+export function parseFeedStyle(value: unknown): string {
+  if (value === undefined || value === '') return '';
+  return textInput(value, 'Style', 80, false);
+}
+
+const feedDomainIds = new Set([
+  'hair', 'tailoring', 'nails', 'makeup', 'event-styling', 'cakes', 'photo-video',
+  'interior-styling', 'furniture', 'architecture', 'interior-finishes', 'outdoor-fabrication',
+  'gifts', 'occasion-design', 'brand-design', 'catering', 'accessories', 'commercial-spaces',
+  'experiences', 'technology',
+]);
+
+/** Feed filtering can name a reference domain. Publishing those domains stays closed. */
+export function parseFeedDomain(value: unknown): string {
+  if (value === undefined || value === '' || value === 'hair') return 'hair';
+  if (value === 'all') return 'all';
+  if (typeof value === 'string' && feedDomainIds.has(value)) return value;
+  throw new ContentValidationError('This content domain is not available yet.');
+}
+
+export interface RankAnchor {
+  id: string;
+  publishedAt: number;
+  score: number;
+  draw: number;
+}
+
+export interface RankCursor {
+  v: 2;
+  viewer: string | null;
+  mode: FeedModeName;
+  seed: number;
+  authorId: string | null;
+  placeId: string | null;
+  tag: string;
+  domainId: string;
+  style: string;
+  anchor: RankAnchor;
+}
+
+export function encodeRankCursor(cursor: RankCursor): string {
+  return Buffer.from(JSON.stringify(cursor)).toString('base64url');
+}
+
+export function parseRankCursor(value: unknown): RankCursor | null {
+  if (value === undefined || value === '') return null;
+  if (typeof value !== 'string' || value.length > 1400 || !/^[A-Za-z0-9_-]+$/.test(value)) {
+    throw new ContentValidationError('The feed cursor is invalid.');
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as Record<string, unknown>;
+    if (parsed.v !== 2 || 'rankOffset' in parsed) throw new Error('version');
+    const mode = parseFeedMode(parsed.mode);
+    if (!mode) throw new Error('mode');
+    if (typeof parsed.seed !== 'number' || !Number.isInteger(parsed.seed) || parsed.seed < 0 || parsed.seed > 2147483647) throw new Error('seed');
+    const viewer = parsed.viewer === null ? null : uuidInput(parsed.viewer, 'Cursor');
+    const authorId = parsed.authorId === null ? null : uuidInput(parsed.authorId, 'Cursor');
+    const placeId = parsed.placeId === null ? null : uuidInput(parsed.placeId, 'Cursor');
+    if (typeof parsed.tag !== 'string' || typeof parsed.style !== 'string') throw new Error('text');
+    if (parsed.tag.length > 64 || parsed.style.length > 80) throw new Error('length');
+    if (parsed.tag && !/^[\p{L}\p{M}\p{N}_]+$/u.test(parsed.tag)) throw new Error('tag');
+    if (typeof parsed.domainId !== 'string' || (parsed.domainId !== 'all' && !feedDomainIds.has(parsed.domainId))) throw new Error('domain');
+    const anchor = parsed.anchor;
+    if (!anchor || typeof anchor !== 'object' || Array.isArray(anchor)) throw new Error('anchor');
+    const key = anchor as Record<string, unknown>;
+    const id = uuidInput(key.id, 'Cursor');
+    if (typeof key.publishedAt !== 'number' || !Number.isSafeInteger(key.publishedAt) || key.publishedAt < 0) throw new Error('time');
+    if (key.score !== 0 && key.score !== 2) throw new Error('score');
+    if (typeof key.draw !== 'number' || !Number.isInteger(key.draw) || key.draw < 0 || key.draw > 4294967295) throw new Error('draw');
+    return {
+      v: 2, viewer, mode, seed: parsed.seed, authorId, placeId,
+      tag: parsed.tag, domainId: parsed.domainId, style: parsed.style,
+      anchor: { id, publishedAt: key.publishedAt, score: key.score, draw: key.draw },
+    };
+  } catch (error) {
+    if (error instanceof ContentValidationError) throw error;
+    throw new ContentValidationError('The feed cursor is invalid.');
+  }
+}
+
+const reservedHandles = new Set(['account', 'admin', 'api', 'explore', 'matlao', 'me', 'root', 'support']);
+
+/** Public biography length for the account's current plan. Free and Basic stay at zero. */
+export function biographyLimit(plan: string) {
+  if (plan === 'Max' || plan === 'Ultra') return 5000;
+  if (plan === 'Plus' || plan === 'Pro') return 3000;
+  return 0;
+}
+
+export function publicBiography(source: string, plan: string) {
+  return Array.from(source).slice(0, biographyLimit(plan)).join('');
+}
+
+export function linksAllowed(plan: string) {
+  return plan === 'Max' || plan === 'Ultra';
+}
+
+export type BiographyPart = { text: string; href?: string };
+
+/** Website addresses become links only on Max and Ultra, and only as http(s) URLs. */
+export function biographyParts(source: string, plan: string): BiographyPart[] {
+  const visible = publicBiography(source, plan);
+  if (!visible) return [];
+  if (!linksAllowed(plan)) return [{ text: visible }];
+  const result: BiographyPart[] = [];
+  let end = 0;
+  for (const match of visible.matchAll(/\bhttps?:\/\/[^\s<>"']+/gi)) {
+    let candidate = match[0].replace(/[.,!?;:]+$/, '');
+    if (candidate.endsWith(')') && (candidate.match(/\)/g)?.length ?? 0) > (candidate.match(/\(/g)?.length ?? 0)) {
+      candidate = candidate.slice(0, -1);
+    }
+    let url: URL;
+    try { url = new URL(candidate); } catch { continue; }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') continue;
+    if (!url.hostname || url.username || url.password || /[\\\u0000-\u001f\u007f]/.test(candidate)) continue;
+    const start = match.index ?? 0;
+    if (start > end) result.push({ text: visible.slice(end, start) });
+    result.push({ text: candidate, href: url.href });
+    end = start + candidate.length;
+  }
+  if (end < visible.length) result.push({ text: visible.slice(end) });
+  return result.length ? result : [{ text: visible }];
+}
+
+export function parseHandle(value: unknown): string | null {
+  if (value === null || value === '') return null;
+  if (typeof value !== 'string') throw new ContentValidationError('Choose a handle made of letters, numbers and underscores.');
+  const handle = value.trim().replace(/^@/, '').toLowerCase();
+  if (!/^[a-z][a-z0-9_]{2,29}$/.test(handle) || reservedHandles.has(handle)) {
+    throw new ContentValidationError('Choose a handle of 3–30 characters, starting with a letter.');
+  }
+  return handle;
+}
+
+export function parseProfilePatch(value: unknown): { handle?: string | null; bio?: string; portraitAssetId?: string | null } {
+  const source = objectInput(value);
+  const patch: { handle?: string | null; bio?: string; portraitAssetId?: string | null } = {};
+  if ('handle' in source) patch.handle = parseHandle(source.handle);
+  if ('bio' in source) {
+    if (typeof source.bio !== 'string') throw new ContentValidationError('Write the biography as text.');
+    if (source.bio.length > 20000) throw new ContentValidationError('Keep your bio within the limit for your plan.');
+    patch.bio = source.bio;
+  }
+  if ('portraitAssetId' in source) {
+    patch.portraitAssetId = source.portraitAssetId === null || source.portraitAssetId === ''
+      ? null
+      : uuidInput(source.portraitAssetId, 'Portrait');
+  }
+  if (!('handle' in patch) && !('bio' in patch) && !('portraitAssetId' in patch)) {
+    throw new ContentValidationError('Choose a profile detail to save.');
+  }
+  return patch;
+}

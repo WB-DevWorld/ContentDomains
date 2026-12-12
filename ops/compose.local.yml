@@ -1,0 +1,17 @@
+services:
+  postgres:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_USER: matlao
+      POSTGRES_DB: matlao_test
+      POSTGRES_PASSWORD: local-development-only
+    ports: ["127.0.0.1:54329:5432"]
+    volumes: [matlao_local_pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U matlao -d matlao_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  matlao_local_pg:
+

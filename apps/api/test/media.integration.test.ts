@@ -1,0 +1,768 @@
+import 'reflect-metadata';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { readFile, readdir, mkdtemp } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PGlite } from '@electric-sql/pglite';
+import { S3Client } from '@aws-sdk/client-s3';
+import { NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { MediaService } from '../dist/media.js';
+import { ProviderLimitError } from '../dist/enrichment/enrichment.js';
+import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, regenerateArticle, writeLiveArticle, reportArticleServices, withJobLease, resumeBlockedJobs, limitBackoffMinutes, generateImage, makeSmallRendition, queueSmallRenditions, SMALL_WIDTH } from '../dist/worker.js';
+
+test('media custody, private source authorization, retained quotas and worker fencing', async t => {
+  const db = new PGlite();
+  const migrations = new URL('../migrations/', import.meta.url);
+  for (const file of (await readdir(migrations)).filter(name => /^\d+.*\.sql$/.test(name)).sort()) {
+    await db.exec(await readFile(new URL(file, migrations), 'utf8'));
+  }
+  const database = {
+    query: async (sql: string, params: unknown[] = []) => {
+      const r = await db.query(sql, params);
+      return { rows: r.rows, rowCount: r.affectedRows ?? r.rows.length };
+    },
+    transaction: async (fn: (client: any) => Promise<unknown>) => db.transaction(async tx => fn({
+      query: async (sql: string, params: unknown[] = []) => {
+        const r = await tx.query(sql, params);
+        return { rows: r.rows, rowCount: r.affectedRows ?? r.rows.length };
+      },
+    })),
+  };
+  const env = {
+    NODE_ENV: 'test', B2_ENDPOINT: 'https://s3.fixture.invalid', B2_REGION: 'us-west-004',
+    B2_BUCKET: 'private-test-bucket', B2_ACCESS_KEY_ID: 'fixture-access', B2_SECRET_ACCESS_KEY: 'fixture-secret',
+    MEDIA_STORAGE_QUOTA_BYTES: '100',
+  };
+  const original = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  t.after(async () => {
+    for (const [key, value] of Object.entries(original)) value === undefined ? delete process.env[key] : process.env[key] = value;
+    await db.close();
+  });
+  const identities = new Map<string, string>();
+  let freshReads = 0;
+  const auth = {
+    requireAccount: async (req: any) => {
+      const accountId = req.accountId;
+      if (!accountId || !identities.has(accountId)) throw new UnauthorizedException('Sign in to continue');
+      return { identityId: identities.get(accountId), accountId, plan: 'Pro', displayName: 'Fixture member' };
+    },
+    requireFreshAccount: async (req: any) => { freshReads++; return auth.requireAccount(req); },
+    assertMutation: async (req: any) => auth.requireAccount(req),
+  };
+  const media = new MediaService(database as any, auth as any);
+  const req = (accountId?: string) => ({ accountId, headers: {} } as any);
+  async function account(plan = 'Pro') {
+    const id = randomUUID(), identity = randomUUID();
+    await db.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal','Fixture member',$2)", [id, plan]);
+    await db.query("INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1::uuid,'https://issuer.fixture.invalid',$1::text,$2,'Fixture member')", [identity, id]);
+    identities.set(id, identity);
+    return id;
+  }
+  async function asset(owner: string, options: { kind?: string; status?: string; bytes?: number; expires?: Date } = {}) {
+    const id = randomUUID();
+    await db.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,
+      derivative_key,content_type,rendered_content_type,byte_length,duration_seconds,upload_expires_at)
+      VALUES($1,$2,$3,$4,'fixture media',$5,$6,$7,$8,$8,$9,90,$10)`,
+    [id, owner, options.kind ?? 'image', options.status ?? 'ready', 'originals/' + owner + '/' + id,
+      'incoming/' + owner + '/' + id, 'rendered/' + owner + '/' + id,
+      options.kind === 'audio' ? 'audio/mpeg' : options.kind === 'video' ? 'video/mp4' : 'image/webp',
+      options.bytes ?? 10, options.expires ?? new Date(Date.now() + 900000)]);
+    return id;
+  }
+  async function post(owner: string, narrationId: string, visualIds: string[] = [], status = 'processing', visibility = 'private') {
+    const id = randomUUID(), collection = randomUUID(), place = randomUUID();
+    await db.query("INSERT INTO collections(id,account_id,name) VALUES($1::uuid,$2,$1::text)", [collection, owner]);
+    await db.query("INSERT INTO places(id,name,country_code,is_fine,status) VALUES($1,'Fixture locality','GH',true,'approved')", [place]);
+    await db.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,place_id,narration_asset_id,status,narration_visibility)
+      VALUES($1::uuid,$2,$1::text,'fixture',$3,$4,$5,$6,$7)`, [id, owner, collection, place, narrationId, status, visibility]);
+    for (const [position, visual] of visualIds.entries()) await db.query('INSERT INTO post_media(post_id,asset_id,position) VALUES($1,$2,$3)', [id, visual, position]);
+    return { id, place };
+  }
+  async function job(kind: string, payload: Record<string, string>, attempts = 1) {
+    const value = { id: randomUUID(), kind, payload, attempts, lease_token: randomUUID() };
+    await db.query("INSERT INTO jobs(id,kind,payload,status,attempts,lease_token,locked_until) VALUES($1,$2,$3,'running',$4,$5,now()+interval '6 minutes')",
+      [value.id, kind, JSON.stringify(payload), attempts, value.lease_token]);
+    return value;
+  }
+  function response() {
+    return { headers: new Map(), setHeader(key: string, value: string) { this.headers.set(key, value); }, redirect(status: number, url: string) { return { status, url }; } } as any;
+  }
+  function storageFixture() {
+    const objects = new Map<string, { bytes: Buffer; version: string }>();
+    const versions = new Map<string, Buffer>();
+    const fixture = {
+      objects, versions, calls: [] as string[], copies: 0, failCopiedHead: false, failDelete: false,
+      headFailure: undefined as undefined | { $metadata?: { httpStatusCode: number }; name?: string },
+      put(key: string, value: string, version = randomUUID()) { const bytes = Buffer.from(value); objects.set(key, { bytes, version }); versions.set(version, bytes); },
+      restore() { mock.mock.restore(); },
+    };
+    const mock = t.mock.method(S3Client.prototype, 'send', async (command: any) => {
+      const name = command.constructor.name, input = command.input;
+      fixture.calls.push(name);
+      if (name === 'HeadObjectCommand') {
+        if (fixture.headFailure) throw fixture.headFailure;
+        if (fixture.failCopiedHead && fixture.copies && input.Key.startsWith('originals/')) throw Object.assign(new Error('Lost storage response'), { name: 'TimeoutError' });
+        const stored = objects.get(input.Key);
+        if (!stored) throw Object.assign(new Error('Missing fixture object'), { $metadata: { httpStatusCode: 404 }, name: 'NotFound' });
+        return { ContentLength: stored.bytes.length, VersionId: stored.version };
+      }
+      if (name === 'CopyObjectCommand') {
+        fixture.copies++;
+        const source = decodeURIComponent(input.CopySource).slice(env.B2_BUCKET.length + 1);
+        fixture.put(input.Key, objects.get(source)!.bytes.toString());
+        return { VersionId: objects.get(input.Key)!.version };
+      }
+      if (name === 'DeleteObjectCommand') {
+        if (fixture.failDelete) throw new Error('Cleanup interrupted');
+        objects.delete(input.Key); return {};
+      }
+      throw new Error('Unexpected fixture storage operation');
+    });
+    return fixture;
+  }
+  async function reserved(owner: string, kind = 'image') {
+    const reservation = await media.begin(req(owner), { kind, fileName: kind === 'audio' ? 'narration.wav' : 'photo.png', contentType: kind === 'audio' ? 'audio/wav' : 'image/png', byteLength: 4 });
+    const row: any = (await db.query('SELECT * FROM media_assets WHERE id=$1', [reservation.id])).rows[0];
+    return { reservation, row };
+  }
+  async function jobsFor(id: string) {
+    return (await db.query("SELECT count(*)::int AS count FROM jobs WHERE kind='process-media' AND payload->>'assetId'=$1", [id])).rows[0].count;
+  }
+
+  await t.test('the library marks a narration that already belongs to a post', async () => {
+    const owner = await account();
+    const free = await asset(owner, { kind: 'audio' });
+    const used = await asset(owner, { kind: 'audio' });
+    const failedOnly = await asset(owner, { kind: 'audio' });
+    const photo = await asset(owner);
+    await post(owner, used, [photo]);
+    await post(owner, failedOnly, [], 'failed');
+    const items = new Map((await media.list(req(owner))).items.map((item: any) => [item.id, item]));
+    assert.equal(items.get(free).usedAsNarration, false);
+    assert.equal(items.get(used).usedAsNarration, true);
+    assert.equal(items.get(failedOnly).usedAsNarration, false);
+    assert.equal('usedAsNarration' in items.get(photo), false);
+  });
+  await t.test('a narration can be deleted only once no live post uses it, and then never plays again', async () => {
+    const owner = await account(), stranger = await account();
+    const storage = storageFixture();
+    try {
+      const narration = await asset(owner, { kind: 'audio' });
+      const photo = await asset(owner);
+      const live = await post(owner, narration, [photo], 'published', 'public');
+      storage.put('rendered/' + owner + '/' + narration, 'rendered audio');
+      storage.put('originals/' + owner + '/' + narration, 'original audio');
+      await assert.rejects(media.remove(req(stranger), narration), NotFoundException);
+      await assert.rejects(media.remove(req(owner), photo), /Only narration recordings/);
+      await assert.rejects(media.remove(req(owner), narration), (error: any) => error.getResponse().error === 'narration_in_use');
+      await db.query("UPDATE posts SET status='deleted' WHERE id=$1", [live.id]);
+      assert.deepEqual(await media.remove(req(owner), narration), { deleted: true });
+      assert.equal(storage.objects.has('rendered/' + owner + '/' + narration), false);
+      assert.equal(storage.objects.has('originals/' + owner + '/' + narration), false);
+      assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [narration])).rows[0].status, 'deleted');
+      assert.equal((await media.list(req(owner))).items.some((item: any) => item.id === narration), false);
+      await assert.rejects(media.content(req(owner), response(), narration), NotFoundException);
+      await assert.rejects(media.remove(req(owner), narration), NotFoundException);
+    } finally {
+      storage.restore();
+    }
+  });
+
+  await t.test('failed and expired reservations remain charged while their objects may be retained', async () => {
+    const owner = await account();
+    await asset(owner, { status: 'failed', bytes: 80 });
+    await asset(owner, { status: 'pending', bytes: 10, expires: new Date(Date.now() - 1000) });
+    await assert.rejects(media.begin(req(owner), { kind: 'image', contentType: 'image/png', byteLength: 11 }), /storage allowance/);
+    const permitted = await media.begin(req(owner), { kind: 'image', contentType: 'image/png', byteLength: 10 });
+    const target = new URL(permitted.uploadUrl);
+    assert.ok(target.pathname.includes('/incoming/' + owner + '/'));
+    assert.ok(!target.pathname.includes('/originals/'));
+    assert.equal(target.searchParams.get('X-Amz-Expires'), '600');
+  });
+
+  await t.test('completion copies custody once and cannot be changed by overwriting the incoming key', async () => {
+    const owner = await account();
+    const reservation = await media.begin(req(owner), { kind: 'image', contentType: 'image/png', byteLength: 4 });
+    const row: any = (await db.query('SELECT * FROM media_assets WHERE id=$1', [reservation.id])).rows[0];
+    const objects = new Map<string, Buffer>([[row.upload_key, Buffer.from('safe')]]);
+    let copies = 0;
+    const mock = t.mock.method(S3Client.prototype, 'send', async (command: any) => {
+      const input = command.input;
+      if (command.constructor.name === 'HeadObjectCommand') {
+        if (!objects.has(input.Key)) throw { $metadata: { httpStatusCode: 404 } };
+        return { ContentLength: objects.get(input.Key)!.length };
+      }
+      if (command.constructor.name === 'CopyObjectCommand') {
+        copies++;
+        const source = decodeURIComponent(input.CopySource).slice(env.B2_BUCKET.length + 1);
+        objects.set(input.Key, Buffer.from(objects.get(source)!));
+        return {};
+      }
+      if (command.constructor.name === 'DeleteObjectCommand') { objects.delete(input.Key); return {}; }
+      throw new Error('Unexpected fixture storage operation');
+    });
+    try {
+      await media.complete(req(owner), reservation.id);
+      objects.set(row.upload_key, Buffer.from('evil'));
+      await media.complete(req(owner), reservation.id);
+      assert.equal(objects.get(row.object_key)?.toString(), 'safe');
+      assert.equal(copies, 1);
+      assert.equal((await db.query("SELECT count(*)::int AS count FROM jobs WHERE kind='process-media' AND payload->>'assetId'=$1", [reservation.id])).rows[0].count, 1);
+      await assert.rejects(media.complete(req(await account()), reservation.id));
+    } finally { mock.mock.restore(); }
+  });
+
+  await t.test('repeating a reservation request keeps one charge and rejects changed metadata', async () => {
+    const owner = await account(), clientRequestId = randomUUID();
+    const input = { kind: 'audio', fileName: 'narration.wav', contentType: 'audio/wav', byteLength: 4, clientRequestId };
+    const first = await media.begin(req(owner), input);
+    const again = await media.begin(req(owner), { ...input, contentType: 'AUDIO/WAV; codecs=pcm' });
+    assert.equal(again.id, first.id);
+    assert.equal('resumeRequired' in again && again.resumeRequired, true);
+    assert.ok(!('uploadUrl' in again));
+    await assert.rejects(media.begin(req(owner), { ...input, byteLength: 5 }), /different file/);
+    await assert.rejects(media.begin(req(owner), { ...input, fileName: 'another.wav' }), /different file/);
+    const retained: any = (await db.query('SELECT count(*)::int AS count,sum(byte_length)::int AS bytes FROM media_assets WHERE account_id=$1', [owner])).rows[0];
+    assert.deepEqual(retained, { count: 1, bytes: 4 });
+    assert.notEqual((await media.begin(req(await account()), input)).id, first.id);
+    await assert.rejects(media.begin(req(owner), { ...input, clientRequestId: 'invalid' }), /identified/);
+  });
+
+  await t.test('expired uploads with incoming bytes recover the same asset, quota and single job', async () => {
+    for (const status of ['pending', 'failed']) {
+      const owner = await account(), { row } = await reserved(owner, 'audio'), storage = storageFixture();
+      try {
+        await db.query("UPDATE media_assets SET status=$2,upload_expires_at=now()-interval '1 minute' WHERE id=$1", [row.id, status]);
+        const before = await media.list(req(owner));
+        assert.equal(before.items[0].uploadRecovery, 'expired');
+        storage.put(row.upload_key, 'safe');
+        const result = await media.resume(req(owner), row.id);
+        assert.equal(result.action, 'received');
+        assert.equal(result.action === 'received' && result.media.id, row.id);
+        assert.equal(result.action === 'received' && result.media.status, 'uploaded');
+        assert.equal(result.action === 'received' && result.media.durationSeconds, null);
+        await Promise.all([media.resume(req(owner), row.id), media.complete(req(owner), row.id)]);
+        assert.equal(storage.copies, 1);
+        assert.equal(await jobsFor(row.id), 1);
+        const retained: any = (await db.query('SELECT count(*)::int AS count,sum(byte_length)::int AS bytes FROM media_assets WHERE account_id=$1', [owner])).rows[0];
+        assert.deepEqual(retained, { count: 1, bytes: 4 });
+        assert.equal((await media.list(req(owner))).items[0].uploadRecovery, undefined);
+      } finally { storage.restore(); }
+    }
+  });
+
+  await t.test('a copied original survives ambiguous confirmation, incoming overwrite and late copy versions', async () => {
+    const owner = await account(), { row } = await reserved(owner), storage = storageFixture();
+    try {
+      storage.put(row.upload_key, 'safe'); storage.failCopiedHead = true;
+      await assert.rejects(media.complete(req(owner), row.id), /could not check/);
+      assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [row.id])).rows[0].status, 'pending');
+      assert.equal(await jobsFor(row.id), 0);
+      const originalVersion = storage.objects.get(row.object_key)!.version;
+      storage.put(row.upload_key, 'evil'); storage.failCopiedHead = false;
+      const result = await media.resume(req(owner), row.id);
+      assert.equal(result.action, 'received'); assert.equal(storage.copies, 1);
+      let saved: any = (await db.query('SELECT * FROM media_assets WHERE id=$1', [row.id])).rows[0];
+      assert.equal(saved.original_version_id, originalVersion);
+      assert.equal(storage.versions.get(saved.original_version_id)!.toString(), 'safe');
+      // A previous storage-side operation can finish after a timeout. Its new
+      // current version must not replace the immutable version selected for decode.
+      storage.put(row.object_key, 'late');
+      await media.resume(req(owner), row.id);
+      saved = (await db.query('SELECT * FROM media_assets WHERE id=$1', [row.id])).rows[0];
+      assert.equal(saved.original_version_id, originalVersion);
+      assert.equal(storage.versions.get(saved.original_version_id)!.toString(), 'safe');
+      assert.equal(await jobsFor(row.id), 1);
+    } finally { storage.restore(); }
+  });
+
+  await t.test('missing or wrong-size incoming bytes renew only the same stored reservation', async () => {
+    const owner = await account(), { row } = await reserved(owner, 'audio'), storage = storageFixture();
+    try {
+      await db.query("UPDATE media_assets SET upload_expires_at=now()-interval '1 minute' WHERE id=$1", [row.id]);
+      for (const incoming of [undefined, 'wrong size']) {
+        if (incoming) storage.put(row.upload_key, incoming);
+        const result = await media.resume(req(owner), row.id);
+        assert.equal(result.action, 'upload');
+        if (result.action !== 'upload') throw new Error('Expected renewal');
+        assert.equal(result.id, row.id); assert.equal(result.byteLength, 4); assert.equal(result.contentType, 'audio/wav');
+        assert.equal(result.headers['Content-Type'], 'audio/wav');
+        assert.ok(new URL(result.uploadUrl).pathname.endsWith(row.upload_key));
+        const saved: any = (await db.query('SELECT * FROM media_assets WHERE id=$1', [row.id])).rows[0];
+        assert.ok(new Date(saved.upload_expires_at).getTime() > Date.now());
+        assert.equal(saved.status, 'pending'); assert.equal(Number(saved.byte_length), 4);
+      }
+      assert.equal(storage.copies, 0); assert.equal(await jobsFor(row.id), 0);
+      assert.equal((await db.query('SELECT count(*)::int AS count FROM media_assets WHERE account_id=$1', [owner])).rows[0].count, 1);
+      storage.put(row.object_key, 'invalid original');
+      await assert.rejects(media.resume(req(owner), row.id), /saved original could not be verified/);
+      assert.equal(storage.copies, 0);
+    } finally { storage.restore(); }
+  });
+
+  await t.test('storage denial and timeouts never become missing bytes or renewed permission', async () => {
+    const owner = await account(), { row } = await reserved(owner), storage = storageFixture();
+    try {
+      await db.query("UPDATE media_assets SET upload_expires_at=now()-interval '1 minute' WHERE id=$1", [row.id]);
+      const before: any = (await db.query('SELECT status,upload_expires_at FROM media_assets WHERE id=$1', [row.id])).rows[0];
+      for (const failure of [{ $metadata: { httpStatusCode: 403 } }, { name: 'TimeoutError' }, { name: 'NotFound' }]) {
+        storage.headFailure = failure;
+        await assert.rejects(media.resume(req(owner), row.id), /could not check/);
+        assert.deepEqual((await db.query('SELECT status,upload_expires_at FROM media_assets WHERE id=$1', [row.id])).rows[0], before);
+      }
+      assert.equal(await jobsFor(row.id), 0); assert.equal(storage.copies, 0);
+    } finally { storage.restore(); }
+  });
+
+  await t.test('foreign owners and previously processed failures cannot reopen an upload', async () => {
+    const owner = await account(), stranger = await account(), { row } = await reserved(owner), storage = storageFixture();
+    try {
+      await assert.rejects(media.resume(req(stranger), row.id));
+      assert.equal(storage.calls.length, 0);
+      await db.query("UPDATE media_assets SET status='failed',upload_expires_at=now()-interval '1 minute' WHERE id=$1", [row.id]);
+      await job('process-media', { assetId: row.id });
+      await assert.rejects(media.resume(req(owner), row.id), /could not be processed/);
+      assert.equal((await media.list(req(owner))).items[0].uploadRecovery, undefined);
+      assert.equal(storage.calls.length, 0);
+      for (const property of ['derivative_key', 'duration_seconds']) {
+        const another = await reserved(owner);
+        await db.query(`UPDATE media_assets SET status='failed',upload_expires_at=now()-interval '1 minute',${property}=$2 WHERE id=$1`, [another.row.id, property === 'derivative_key' ? 'rendered/fixture' : 90]);
+        await assert.rejects(media.resume(req(owner), another.row.id), /could not be processed/);
+      }
+      assert.equal(storage.calls.length, 0);
+    } finally { storage.restore(); }
+  });
+
+  await t.test('incoming cleanup failure does not reverse acceptance or create another job', async () => {
+    const owner = await account(), { row } = await reserved(owner), storage = storageFixture();
+    try {
+      storage.put(row.upload_key, 'safe'); storage.failDelete = true;
+      assert.equal((await media.resume(req(owner), row.id)).action, 'received');
+      assert.equal((await media.complete(req(owner), row.id)).media.status, 'uploaded');
+      assert.equal(await jobsFor(row.id), 1); assert.equal(storage.copies, 1);
+      assert.equal(Number((await db.query('SELECT byte_length FROM media_assets WHERE id=$1', [row.id])).rows[0].byte_length), 4);
+    } finally { storage.restore(); }
+  });
+
+  await t.test('photos get a 720-pixel Data Saver rendition, and older photos are backfilled', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'matlao-test-'));
+    const png = join(dir, 'tall.png');
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x7a4b3a:s=2000x2500', '-frames:v', '1', '-y', png]);
+    const source = await readFile(png);
+    const owner = await account(), upload = await asset(owner, { status: 'uploaded', bytes: source.byteLength });
+    await db.query('UPDATE media_assets SET derivative_key=NULL WHERE id=$1', [upload]);
+    const put = new Map<string, Buffer>();
+    const mock = t.mock.method(S3Client.prototype, 'send', async (command: any) => {
+      const name = command.constructor.name, input = command.input;
+      if (name === 'GetObjectCommand') { const bytes = input.Key.startsWith('originals/') ? source : put.get(input.Key)!; return { Body: { transformToByteArray: async () => new Uint8Array(bytes) } }; }
+      if (name === 'PutObjectCommand') { put.set(input.Key, Buffer.from(input.Body)); return {}; }
+      return {};
+    });
+    try {
+      await processMedia(database as any, await job('process-media', { assetId: upload }));
+      const ready: any = (await db.query('SELECT status,width,height,small_key,small_width,small_height FROM media_assets WHERE id=$1', [upload])).rows[0];
+      assert.equal(ready.status, 'ready');
+      assert.deepEqual([ready.width, ready.height], [2000, 2500]);
+      assert.deepEqual([ready.small_width, ready.small_height], [SMALL_WIDTH, 900]);
+      assert.match(ready.small_key, /-sm\.webp$/);
+      assert.ok(put.get(ready.small_key)!.byteLength < put.get([...put.keys()].find(key => !key.endsWith('-sm.webp'))!)!.byteLength);
+      // An older photo without a small rendition is queued once and backfilled.
+      await db.query('UPDATE media_assets SET small_key=NULL,small_width=NULL,small_height=NULL WHERE id=$1', [upload]);
+      assert.ok(await queueSmallRenditions(database as any) >= 1);
+      await queueSmallRenditions(database as any);
+      assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='small-rendition' AND payload->>'assetId'=$1", [upload])).rows[0].n, 1);
+      await makeSmallRendition(database as any, await job('small-rendition', { assetId: upload }));
+      assert.equal((await db.query('SELECT small_width FROM media_assets WHERE id=$1', [upload])).rows[0].small_width, SMALL_WIDTH);
+    } finally { mock.mock.restore(); }
+  });
+
+  await t.test('workers fetch the accepted immutable version while legacy null versions remain readable', async () => {
+    for (const version of ['accepted-version', null]) {
+      const owner = await account(), upload = await asset(owner, { status: 'uploaded' }), running = await job('process-media', { assetId: upload });
+      await db.query('UPDATE media_assets SET original_version_id=$2 WHERE id=$1', [upload, version]);
+      let observed: string | undefined;
+      const sentinel = new Error('Fixture stops before decoding');
+      const mock = t.mock.method(S3Client.prototype, 'send', async (command: any) => {
+        assert.equal(command.constructor.name, 'GetObjectCommand');
+        observed = command.input.VersionId;
+        throw sentinel;
+      });
+      try { await assert.rejects(processMedia(database as any, running), error => error === sentinel); assert.equal(observed, version ?? undefined); }
+      finally { mock.mock.restore(); }
+    }
+  });
+
+  await t.test('private sources require ownership; review reads require a fresh granted identity and exact post linkage', async () => {
+    const owner = await account(), stranger = await account(), staff = await account('Free');
+    const narration = await asset(owner, { kind: 'audio' }), visual = await asset(owner), unrelated = await asset(owner);
+    const published = await post(owner, narration, [visual], 'published');
+    await assert.rejects(media.content(req(), response(), narration));
+    await assert.rejects(media.content(req(stranger), response(), narration));
+    assert.equal((await media.content(req(owner), response(), narration)).status, 302);
+    assert.equal((await media.content(req(), response(), visual)).status, 302);
+    await db.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [owner, stranger]);
+    await assert.rejects(media.content(req(stranger), response(), visual));
+    assert.equal((await media.content(req(), response(), visual)).status, 302);
+    assert.equal((await media.content(req(owner), response(), visual)).status, 302);
+    await db.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [owner, stranger]);
+    const portrait = await asset(owner);
+    const privateLibrary = await asset(owner);
+    await assert.rejects(media.content(req(), response(), portrait));
+    await assert.rejects(media.content(req(), response(), privateLibrary));
+    await db.query('UPDATE accounts SET portrait_asset_id=$2 WHERE id=$1', [owner, portrait]);
+    assert.equal((await media.content(req(), response(), portrait)).status, 302);
+    await assert.rejects(media.content(req(), response(), privateLibrary));
+    await db.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [owner, stranger]);
+    await assert.rejects(media.content(req(stranger), response(), portrait));
+    assert.equal((await media.content(req(owner), response(), portrait)).status, 302);
+    await db.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [owner, stranger]);
+    await assert.rejects(media.content(req(staff), response(), narration, published.id));
+    await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [identities.get(staff)]);
+    const reviewed = await media.content(req(staff), response(), narration, published.id);
+    assert.equal(reviewed.status, 302);
+    assert.equal(new URL(reviewed.url).searchParams.get('X-Amz-Expires'), '60');
+    await assert.rejects(media.content(req(staff), response(), unrelated, published.id));
+    await assert.rejects(media.content(req(staff), response(), unrelated));
+    await db.query('DELETE FROM staff_roles WHERE identity_id=$1', [identities.get(staff)]);
+    await assert.rejects(media.content(req(staff), response(), narration, published.id));
+    const audit: any[] = (await db.query("SELECT * FROM audit_events WHERE action='admin.review_media_read'")).rows;
+    assert.equal(audit.length, 1);
+    assert.equal(audit[0].actor_id, identities.get(staff));
+    assert.equal(audit[0].resource_id, narration);
+    assert.equal(audit[0].metadata.postId, published.id);
+    assert.ok(freshReads >= 4);
+  });
+
+  await t.test('downgraded services and listing videos lose public asset access without losing owner access', async () => {
+    const owner = await account('Pro'), narration = await asset(owner, { kind: 'audio' });
+    const fixturePost = await post(owner, narration), photo = await asset(owner), video = await asset(owner, { kind: 'video' });
+    const offering = randomUUID();
+    await db.query("INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id) VALUES($1::uuid,$2,$1::text,'fixture','service','Service','Description',$3)", [offering, owner, fixturePost.place]);
+    await db.query("INSERT INTO offering_media(offering_id,asset_id,kind,position) VALUES($1,$2,'image',0),($1,$3,'video',1)", [offering, photo, video]);
+    assert.equal((await media.content(req(), response(), video)).status, 302);
+    await db.query("UPDATE accounts SET plan='Basic' WHERE id=$1", [owner]);
+    await assert.rejects(media.content(req(), response(), video));
+    assert.equal((await media.content(req(), response(), photo)).status, 302);
+    await db.query("UPDATE accounts SET plan='Free' WHERE id=$1", [owner]);
+    await assert.rejects(media.content(req(), response(), photo));
+    assert.equal((await media.content(req(owner), response(), video)).status, 302);
+  });
+
+  await t.test('expiry sweep is bounded and preserves the reservation charge', async () => {
+    const owner = await account();
+    for (let n = 0; n < 103; n++) await asset(owner, { status: 'pending', expires: new Date(Date.now() - 1000) });
+    const active = await asset(owner, { status: 'pending' });
+    assert.equal(await expirePendingUploads(database), 100);
+    // One expired reservation from the first test is also eligible; every sweep is capped.
+    assert.ok(await expirePendingUploads(database) <= 100);
+    const remaining: any = (await db.query('SELECT status FROM media_assets WHERE id=$1', [active])).rows[0];
+    assert.equal(remaining.status, 'pending');
+    const retained: any = (await db.query('SELECT sum(byte_length)::int AS bytes FROM media_assets WHERE account_id=$1', [owner])).rows[0];
+    assert.equal(retained.bytes, 1040);
+  });
+
+  await t.test('an expired upload fails its dependent post once with a useful diagnostic', async () => {
+    const owner = await account(), narration = await asset(owner, { kind: 'audio', status: 'pending', expires: new Date(Date.now() - 1000) });
+    const pending = await post(owner, narration), queued = await job('publish-post', { postId: pending.id });
+    let error: unknown;
+    try { await publishPost(database as any, queued); } catch (failure) { error = failure; }
+    assert.ok(error instanceof Error && /expired/.test(error.message));
+    await failJob(database as any, queued, error);
+    const saved: any = (await db.query('SELECT status,processing_message FROM posts WHERE id=$1', [pending.id])).rows[0];
+    assert.equal(saved.status, 'failed');
+    assert.ok(saved.processing_message.includes(queued.id));
+    assert.equal((await db.query('SELECT status FROM jobs WHERE id=$1', [queued.id])).rows[0].status, 'failed');
+  });
+
+  await t.test('non-expiring media dependencies also have a finite wait', async () => {
+    const owner = await account(), narration = await asset(owner, { kind: 'audio', status: 'uploaded' });
+    const pending = await post(owner, narration), queued = await job('publish-post', { postId: pending.id });
+    await db.query("UPDATE posts SET created_at=now()-interval '31 minutes' WHERE id=$1", [pending.id]);
+    let error: unknown;
+    try { await publishPost(database as any, queued); } catch (failure) { error = failure; }
+    assert.ok(error instanceof Error && /30 minutes/.test(error.message));
+    await failJob(database as any, queued, error);
+    assert.equal((await db.query('SELECT status FROM posts WHERE id=$1', [pending.id])).rows[0].status, 'failed');
+  });
+
+  await t.test('with automatic articles off the post still goes live, staff write its article, and nothing is fabricated (M-025)', async () => {
+    const owner = await account(), narration = await asset(owner, { kind: 'audio' }), visual = await asset(owner);
+    const pending = await post(owner, narration, [visual]), queued = await job('publish-post', { postId: pending.id });
+    await publishPost(database as any, queued);
+    const saved: any = (await db.query('SELECT status,article,article_status,narration_transcript,narration_visibility FROM posts WHERE id=$1', [pending.id])).rows[0];
+    assert.equal(saved.status, 'published');
+    assert.equal(saved.article_status, 'needs_staff');
+    assert.equal(saved.article, null);
+    assert.equal(saved.narration_transcript, null);
+    assert.equal(saved.narration_visibility, 'private');
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='write-article' AND payload->>'postId'=$1", [pending.id])).rows[0].n, 0);
+  });
+
+  await t.test('the worker makes an AI photo, stores it like an upload and hands it to the media pipeline (M-030)', async () => {
+    const owner = await account();
+    await db.query('UPDATE accounts SET managed=true WHERE id=$1', [owner]);
+    const id = randomUUID();
+    await db.query(`INSERT INTO media_assets(id,account_id,kind,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,source,generation_prompt,generation_options)
+      VALUES($1,$2,'image','ai.png',$3,$4,'image/png',4000000,now()+interval '7 days','ai_generated','A realistic photo of short locs in Cape Coast at golden hour.','{"size":"1024x1024","quality":"high"}')`,
+    [id, owner, `originals/${owner}/${id}`, `incoming/${owner}/${id}`]);
+    let stored = '';
+    const generator = { generate: async (request: any) => { assert.equal(request.size, '1024x1024'); return { bytes: new Uint8Array(5000), contentType: 'image/png', model: 'gpt-image-2.5-flare', inputTokens: 100, outputTokens: 6000 }; } };
+    await generateImage(database as any, await job('generate-image', { assetId: id }), { generator, store: async (key: string) => { stored = key; } });
+    assert.equal(stored, `originals/${owner}/${id}`);
+    const saved: any = (await db.query('SELECT status,byte_length,generation_model,generation_tokens FROM media_assets WHERE id=$1', [id])).rows[0];
+    assert.deepEqual([saved.status, Number(saved.byte_length), saved.generation_model, saved.generation_tokens], ['uploaded', 5000, 'gpt-image-2.5-flare', 6100]);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='process-media' AND payload->>'assetId'=$1", [id])).rows[0].n, 1);
+    // Without a key the job waits for the operator instead of failing.
+    const other = randomUUID();
+    await db.query(`INSERT INTO media_assets(id,account_id,kind,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,source,generation_prompt)
+      VALUES($1,$2,'image','ai.png',$3,$4,'image/png',4000000,now()+interval '7 days','ai_generated','Another realistic photo prompt for testing.')`, [other, owner, `originals/${owner}/${other}`, `incoming/${owner}/${other}`]);
+    const waiting = await job('generate-image', { assetId: other });
+    const failure = await generateImage(database as any, waiting, { generator: null, store: async () => {} }).catch(error => error);
+    assert.match(failure.message, /OPENAI_API_KEY/);
+    await failJob(database as any, waiting, failure);
+    assert.equal((await db.query('SELECT status FROM jobs WHERE id=$1', [waiting.id])).rows[0].status, 'blocked');
+    assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [other])).rows[0].status, 'pending');
+  });
+
+  await t.test('a provider limit or empty credit pauses the article and resumes it by itself (M-027)', async () => {
+    const words = (count: number) => Array.from({ length: count }, (_, index) => 'word' + index).join(' ');
+    const readNarration = async () => new Uint8Array([1, 2, 3]);
+    const owner = await account();
+    const paused = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)]);
+    await db.query("UPDATE posts SET status='published',article_status='writing' WHERE id=$1", [paused.id]);
+    const limited = { transcribe: async () => { throw new ProviderLimitError('openai', 'credit', 'OpenAI credit has run out.'); }, write: async () => ({ article: '', grounded: false }) };
+    const queued = await job('write-article', { postId: paused.id }, 3);
+    // Even on the last attempt, a limit never hands the article to staff.
+    const failure = await writeLiveArticle(database as any, queued, { enrichment: limited as any, readNarration }).catch(error => error);
+    assert.ok(failure instanceof ProviderLimitError);
+    await failJob(database as any, queued, failure);
+    const waiting: any = (await db.query("SELECT status,attempts,payload,available_at>now()+interval '4 minutes' AS later FROM jobs WHERE id=$1", [queued.id])).rows[0];
+    assert.equal(waiting.status, 'pending');
+    assert.equal(waiting.attempts, 2, 'the paused try does not count');
+    assert.equal(waiting.payload.limitPauses, 1);
+    assert.equal(waiting.later, true);
+    assert.equal((await db.query('SELECT article_status FROM posts WHERE id=$1', [paused.id])).rows[0].article_status, 'writing');
+    const notice: any = (await db.query("SELECT value FROM platform_settings WHERE key='provider_limit'")).rows[0].value;
+    assert.equal(notice.provider, 'openai');
+    assert.equal(notice.reason, 'credit');
+    assert.deepEqual([0, 1, 2, 3, 9].map(limitBackoffMinutes), [5, 10, 20, 30, 30]);
+
+    // Credit restored: the next try writes the article and clears the notice.
+    const restored = { transcribe: async () => 'A spoken explanation of the knotless braids.', write: async () => ({ article: words(320), grounded: true }) };
+    await writeLiveArticle(database as any, await job('write-article', { postId: paused.id }, 2), { enrichment: restored as any, readNarration });
+    assert.equal((await db.query('SELECT article_status FROM posts WHERE id=$1', [paused.id])).rows[0].article_status, 'ready');
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM platform_settings WHERE key='provider_limit'")).rows[0].n, 0);
+
+    // Jobs blocked by a missing key are tried again after a few minutes.
+    const blocked = randomUUID();
+    await db.query("INSERT INTO jobs(id,kind,payload,status,attempts,updated_at) VALUES($1,'write-article',$2,'blocked',1,now()-interval '10 minutes')", [blocked, JSON.stringify({ postId: paused.id })]);
+    assert.ok(await resumeBlockedJobs(database as any) >= 1);
+    assert.equal((await db.query('SELECT status FROM jobs WHERE id=$1', [blocked])).rows[0].status, 'pending');
+    await db.query('DELETE FROM jobs WHERE id=$1', [blocked]);
+  });
+
+  await t.test('automatic articles: the post goes live first, the AI article follows, and staff write anything thin or failing', async () => {
+    const words = (count: number) => Array.from({ length: count }, (_, index) => 'word' + index).join(' ');
+    const fake = (article: string, grounded = true, failure?: Error) => ({
+      transcribe: async () => { if (failure) throw failure; return 'A spoken explanation of the knotless braids.'; },
+      write: async (source: any) => { assert.equal(source.privateContext, ''); assert.match(source.transcript, /knotless/); return { article, grounded }; },
+    });
+    const readNarration = async () => new Uint8Array([1, 2, 3]);
+    const owner = await account();
+
+    const live = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)], 'processing', 'public');
+    // Publish first, then write: both steps run as the worker would (M-023).
+    const goLive = async (id: string, enrichment: any, attempts = 1) => {
+      await publishPost(database as any, await job('publish-post', { postId: id }), { enrichment, readNarration });
+      return writeLiveArticle(database as any, await job('write-article', { postId: id }, attempts), { enrichment, readNarration });
+    };
+    await publishPost(database as any, await job('publish-post', { postId: live.id }), { enrichment: fake(words(320)), readNarration });
+    const early: any = (await db.query('SELECT status,article,article_status FROM posts WHERE id=$1', [live.id])).rows[0];
+    assert.equal(early.status, 'published');
+    assert.equal(early.article, null);
+    assert.equal(early.article_status, 'writing');
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='write-article' AND payload->>'postId'=$1", [live.id])).rows[0].n, 1);
+    const liveNotice: any = (await db.query("SELECT body FROM notifications WHERE post_id=$1 AND kind='post_published'", [live.id])).rows[0];
+    assert.match(liveNotice.body, /being written/);
+    await writeLiveArticle(database as any, await job('write-article', { postId: live.id }), { enrichment: fake(words(320)), readNarration });
+    const published: any = (await db.query('SELECT status,article_origin,article_status,narration_transcript,article FROM posts WHERE id=$1', [live.id])).rows[0];
+    assert.equal(published.status, 'published');
+    assert.equal(published.article_status, 'ready');
+    assert.equal(published.article_origin, 'ai_assisted');
+    assert.match(published.narration_transcript, /knotless/);
+    const notice: any = (await db.query("SELECT title,body FROM notifications WHERE post_id=$1 AND kind='article_ready'", [live.id])).rows[0];
+    assert.match(notice.body, /check it/);
+    // The article is the AI writer's action, with no staff member attached.
+    const aiVersion: any = (await db.query("SELECT source,actor_identity_id FROM article_versions WHERE post_id=$1", [live.id])).rows[0];
+    assert.equal(aiVersion.source, 'ai');
+    assert.equal(aiVersion.actor_identity_id, null);
+
+    for (const enrichment of [fake(words(120)), fake(words(400), false), fake('<p>' + words(400) + '</p>')]) {
+      const thin = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)]);
+      await goLive(thin.id, enrichment);
+      const held: any = (await db.query('SELECT status,article,article_status,narration_transcript FROM posts WHERE id=$1', [thin.id])).rows[0];
+      assert.equal(held.status, 'published', 'the post stays live while staff write the article');
+      assert.equal(held.article, null);
+      assert.equal(held.article_status, 'needs_staff');
+      assert.match(held.narration_transcript, /knotless/);
+    }
+
+    const outage = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)]);
+    const broken = fake(words(400), true, new Error('provider down'));
+    await assert.rejects(goLive(outage.id, broken, 1), /provider down/);
+    assert.equal((await db.query('SELECT status,article_status FROM posts WHERE id=$1', [outage.id])).rows[0].article_status, 'writing');
+    await writeLiveArticle(database as any, await job('write-article', { postId: outage.id }, 3), { enrichment: broken, readNarration });
+    const stalled: any = (await db.query('SELECT status,article_status FROM posts WHERE id=$1', [outage.id])).rows[0];
+    assert.equal(stalled.status, 'published');
+    assert.equal(stalled.article_status, 'needs_staff');
+
+    // The cost ledger records which services ran and an estimate at the admin's prices.
+    const costed = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)]);
+    const labelled = { ...fake(words(330)), labels: { transcribeProvider: 'openai', transcribeModel: 'gpt-transcribe', writerProvider: 'anthropic', writerModel: 'claude-opus-5-5' } };
+    labelled.write = async () => ({ article: words(330), grounded: true, usage: { inputTokens: 1000000, outputTokens: 0 } }) as any;
+    await goLive(costed.id, labelled);
+    const run: any = (await db.query('SELECT outcome,writer_provider,writer_model,input_tokens,estimated_cost_usd FROM article_runs WHERE post_id=$1', [costed.id])).rows[0];
+    assert.equal(run.outcome, 'published');
+    assert.equal(run.writer_model, 'claude-opus-5-5');
+    assert.ok(Number(run.estimated_cost_usd) >= 4 && Number(run.estimated_cost_usd) < 4.1);
+
+    await reportArticleServices(database as any, { MATLAO_AUTO_ARTICLES: 'true', OPENAI_API_KEY: 'secret-test-key' });
+    const status: any = (await db.query("SELECT value FROM platform_settings WHERE key='article_worker'")).rows[0].value;
+    assert.deepEqual(status.writers, { openai: true, anthropic: false });
+    assert.ok(!JSON.stringify(status).includes('secret-test-key'));
+
+    // Staff regeneration rewrites from the stored transcript with staff keywords, and
+    // keeps the current article when the writer cannot ground a new one.
+    let seen: any;
+    const rewriter = (text: string, grounded = true) => ({ transcribe: async () => { throw new Error('must not transcribe again'); }, write: async (source: any) => { seen = source; return { article: text, grounded, keywords: ['ai keyword'] }; } });
+    await db.query("UPDATE posts SET article_regeneration='pending' WHERE id=$1", [live.id]);
+    await regenerateArticle(database as any, await job('regenerate-article', { postId: live.id, keywords: ['staff keyword'] } as any), { enrichment: rewriter(words(350)) });
+    assert.deepEqual(seen.keywords, ['staff keyword']);
+    assert.match(seen.transcript, /knotless/);
+    const rewritten: any = (await db.query('SELECT article,article_keywords,article_regeneration FROM posts WHERE id=$1', [live.id])).rows[0];
+    assert.equal(rewritten.article_regeneration, 'done');
+    assert.deepEqual(rewritten.article_keywords, ['staff keyword']);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM article_versions WHERE post_id=$1 AND source='regenerated'", [live.id])).rows[0].n, 1);
+    await db.query("UPDATE posts SET article_regeneration='pending' WHERE id=$1", [live.id]);
+    await regenerateArticle(database as any, await job('regenerate-article', { postId: live.id }), { enrichment: rewriter(words(40)) });
+    const kept: any = (await db.query('SELECT article,article_regeneration FROM posts WHERE id=$1', [live.id])).rows[0];
+    assert.equal(kept.article, rewritten.article);
+    assert.equal(kept.article_regeneration, 'failed');
+
+    // Curated accounts publish without narration, from captions, media descriptions and
+    // hashtags, on their original date (M-020).
+    const curatedOwner = await account();
+    await db.query('UPDATE accounts SET managed=true WHERE id=$1', [curatedOwner]);
+    const photo = await asset(curatedOwner);
+    const curatedPost = await post(curatedOwner, null as any, [photo]);
+    const original = new Date(Date.now() - 250 * 86400000);
+    await db.query("UPDATE posts SET caption='Knotless braids',hashtags=ARRAY['knotless'],requested_published_at=$2 WHERE id=$1", [curatedPost.id, original]);
+    await db.query("UPDATE post_media SET description='Side view of knotless braids' WHERE post_id=$1", [curatedPost.id]);
+    let curatedSource: any;
+    const silentWriter = { transcribe: async () => { throw new Error('no audio to transcribe'); }, write: async (source: any) => { curatedSource = source; return { article: words(320), grounded: true }; } };
+    await publishPost(database as any, await job('publish-post', { postId: curatedPost.id }), { enrichment: silentWriter, readNarration: async () => { throw new Error('no narration'); } });
+    await writeLiveArticle(database as any, await job('write-article', { postId: curatedPost.id }), { enrichment: silentWriter, readNarration: async () => { throw new Error('no narration'); } });
+    const curatedLive: any = (await db.query('SELECT status,published_at,narration_transcript FROM posts WHERE id=$1', [curatedPost.id])).rows[0];
+    assert.equal(curatedLive.status, 'published');
+    assert.equal(new Date(curatedLive.published_at).toISOString(), original.toISOString());
+    assert.equal(curatedLive.narration_transcript, null);
+    assert.equal(curatedSource.transcript, '');
+    assert.deepEqual(curatedSource.mediaDescriptions, ['Side view of knotless braids']);
+    assert.deepEqual(curatedSource.hashtags, ['knotless']);
+    // An ordinary account without narration still fails.
+    const plainOwner = await account();
+    const unnarrated = await post(plainOwner, null as any, [await asset(plainOwner)]);
+    await assert.rejects(publishPost(database as any, await job('publish-post', { postId: unnarrated.id }), { enrichment: silentWriter, readNarration }), /minimum duration/);
+
+    const previous = process.env.MATLAO_AUTO_ARTICLES;
+    process.env.MATLAO_AUTO_ARTICLES = 'yes';
+    try {
+      const misconfigured = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)]);
+      await assert.rejects(publishPost(database as any, await job('publish-post', { postId: misconfigured.id })), /must be true or false/);
+    } finally {
+      if (previous === undefined) delete process.env.MATLAO_AUTO_ARTICLES; else process.env.MATLAO_AUTO_ARTICLES = previous;
+    }
+  });
+
+  await t.test('an expired or replaced worker cannot fail assets or replace a moderator decision', async () => {
+    const owner = await account(), upload = await asset(owner, { status: 'uploaded' });
+    const stale = await job('process-media', { assetId: upload }, 3);
+    await db.query('UPDATE jobs SET lease_token=$2 WHERE id=$1', [stale.id, randomUUID()]);
+    await assert.rejects(withJobLease(database as any, stale, async () => { throw new Error('Must not run'); }), LostJobLease);
+    await failJob(database as any, stale, new Error('old worker failure'));
+    assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [upload])).rows[0].status, 'uploaded');
+    const expired = await job('process-media', { assetId: upload }, 3);
+    await db.query("UPDATE jobs SET locked_until=now()-interval '1 second' WHERE id=$1", [expired.id]);
+    await assert.rejects(withJobLease(database as any, expired, async () => null), LostJobLease);
+    const narration = await asset(owner, { kind: 'audio' }), removed = await post(owner, narration, [], 'removed');
+    const publishing = await job('publish-post', { postId: removed.id }, 3);
+    await failJob(database as any, publishing, new Error('late failure'));
+    assert.equal((await db.query('SELECT status FROM posts WHERE id=$1', [removed.id])).rows[0].status, 'removed');
+  });
+  await t.test('admin AI switches and the monthly budget pause AI work, which resumes by itself (M-032)', async () => {
+    const words = (count: number) => Array.from({ length: count }, (_, index) => 'word' + index).join(' ');
+    const readNarration = async () => new Uint8Array([1, 2, 3]);
+    const fake = { transcribe: async () => 'A spoken explanation of the knotless braids.', write: async () => ({ article: words(320), grounded: true }) };
+    const controls = async (value: unknown) => db.query(`INSERT INTO platform_settings(key,value) VALUES('ai_controls',$1::jsonb)
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=platform_settings.version+1`, [JSON.stringify(value)]);
+    const owner = await account();
+    try {
+      // Automatic articles off: the post still goes live and no AI job is queued.
+      await controls({ features: { articles: false } });
+      const quiet = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)], 'processing', 'public');
+      await publishPost(database as any, await job('publish-post', { postId: quiet.id }), { enrichment: fake as any, readNarration });
+      assert.deepEqual(Object.values((await db.query('SELECT status,article_status FROM posts WHERE id=$1', [quiet.id])).rows[0]), ['published', 'needs_staff']);
+      assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='write-article' AND payload->>'postId'=$1", [quiet.id])).rows[0].n, 0);
+
+      // Budget spent: the article waits, keeps "writing" and is not handed to staff.
+      await controls({ monthlyBudgetUsd: 0 });
+      const waiting = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)]);
+      await db.query("UPDATE posts SET status='published',article_status='writing' WHERE id=$1", [waiting.id]);
+      const queued = await job('write-article', { postId: waiting.id }, 3);
+      const stopped = await writeLiveArticle(database as any, queued, { enrichment: fake as any, readNarration }).catch(error => error);
+      assert.match(stopped.message, /budget has been reached/);
+      await failJob(database as any, queued, stopped);
+      assert.equal((await db.query('SELECT status FROM jobs WHERE id=$1', [queued.id])).rows[0].status, 'blocked');
+      assert.equal((await db.query('SELECT article_status FROM posts WHERE id=$1', [waiting.id])).rows[0].article_status, 'writing');
+      // Budget raised: the resumed job writes the article.
+      await controls({ monthlyBudgetUsd: 1000 });
+      await db.query("UPDATE jobs SET status='running',locked_until=now()+interval '6 minutes' WHERE id=$1", [queued.id]);
+      await writeLiveArticle(database as any, queued, { enrichment: fake as any, readNarration });
+      assert.equal((await db.query('SELECT article_status FROM posts WHERE id=$1', [waiting.id])).rows[0].article_status, 'ready');
+
+      // Photos off: the job waits; turned on, the photo is made and its cost recorded at the admin's price.
+      await db.query('UPDATE accounts SET managed=true WHERE id=$1', [owner]);
+      const id = randomUUID();
+      await db.query(`INSERT INTO media_assets(id,account_id,kind,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,source,generation_prompt)
+        VALUES($1,$2,'image','ai.png',$3,$4,'image/png',4000000,now()+interval '7 days','ai_generated','A realistic photo of cornrows in Accra on a bright morning.')`, [id, owner, `originals/${owner}/${id}`, `incoming/${owner}/${id}`]);
+      const generator = { generate: async () => ({ bytes: new Uint8Array(5000), contentType: 'image/png', model: 'gpt-image-2.5-flare', inputTokens: 1000, outputTokens: 10000 }) };
+      await controls({ features: { images: false } });
+      const photo = await job('generate-image', { assetId: id });
+      const off = await generateImage(database as any, photo, { generator, store: async () => {} }).catch(error => error);
+      assert.match(off.message, /turned off/);
+      await failJob(database as any, photo, off);
+      assert.deepEqual([(await db.query('SELECT status FROM jobs WHERE id=$1', [photo.id])).rows[0].status, (await db.query('SELECT status FROM media_assets WHERE id=$1', [id])).rows[0].status], ['blocked', 'pending']);
+      await controls({ imagePrices: { 'gpt-image-2.5-flare': { textInputPerMillion: 4, imageOutputPerMillion: 20 } } });
+      await generateImage(database as any, await job('generate-image', { assetId: id }), { generator, store: async () => {} });
+      assert.equal(Number((await db.query('SELECT generation_cost_usd FROM media_assets WHERE id=$1', [id])).rows[0].generation_cost_usd), 0.204);
+    } finally { await db.query("DELETE FROM platform_settings WHERE key='ai_controls'"); }
+  });
+  await t.test('the Library pages past 200 files, newest first', async () => {
+    const owner = await account();
+    await db.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,created_at)
+      SELECT gen_random_uuid(),$1::uuid,'image','ready','f'||n||'.webp','o/'||n||'/'||$1::text,'u/'||n||'/'||$1::text,'image/webp',100,now()+interval '1 hour',now()-make_interval(secs=>n)
+      FROM generate_series(1,201) AS n`, [owner]);
+    const first: any = await media.list(req(owner));
+    assert.equal(first.items.length, 200);
+    assert.ok(first.nextCursor);
+    const second: any = await media.list(req(owner), first.nextCursor);
+    assert.equal(second.items.length, 1);
+    assert.equal(second.nextCursor, null);
+    assert.equal(new Set([...first.items, ...second.items].map((item: any) => item.id)).size, 201);
+    await assert.rejects(media.list(req(owner), 'garbage'), /cursor|page/i);
+  });
+});

@@ -1,0 +1,89 @@
+.sf-facets-trigger,
+.sf-selected-chips button,
+.sf-filter-actions button:not(.solid-control) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid #e0d5dc;
+  color: #573248;
+  background: white;
+  border-radius: 24px;
+  padding: 7px 13px;
+  font: 650 0.82rem var(--sans);
+}
+.sf-facets-trigger {
+  min-height: 36px;
+}
+.sf-facets-trigger b {
+  background: #6c2c50;
+  color: white;
+  border-radius: 10px;
+  min-width: 17px;
+}
+.sf-selected-chips {
+  display: flex;
+  gap: 8px;
+  padding-bottom: 12px;
+  flex-wrap: wrap;
+}
+.sf-filter-dialog label {
+  display: grid;
+  gap: 7px;
+  color: #3c2f36;
+  font-weight: 650;
+  margin: 15px 0;
+}
+.sf-filter-dialog select {
+  width: 100%;
+  border: 1px solid #d8cbd3;
+  border-radius: 9px;
+  min-height: 42px;
+  padding: 8px;
+  background: white;
+  font: inherit;
+}
+.sf-filter-actions {
+  display: flex;
+  gap: 9px;
+  justify-content: space-between;
+  margin-top: 20px;
+}
+.sf-hashtag {
+  color: #765069;
+  font-weight: 580;
+}
+.sf-post-foot a:nth-child(2):not(:last-child) {
+  margin-right: auto;
+}
+
+.sf-topic-rail > div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sf-topic-rail :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  padding: 5px 12px;
+  font: 610 0.8rem var(--sans);
+}
+.sf-topic-rail [aria-pressed="true"] {
+  background: var(--soft-plum);
+  color: var(--plum);
+  border-color: var(--soft-plum);
+}
+.sf-filter-dialog label.sf-data {
+  display: flex;
+  align-items: center;
+  font-size: 0.86rem;
+  font-weight: 550;
+}
+.sf-data input {
+  accent-color: var(--plum);
+  width: 18px;
+  height: 18px;
+}

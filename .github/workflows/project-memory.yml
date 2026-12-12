@@ -1,0 +1,25 @@
+name: Project memory
+on:
+  pull_request:
+  push:
+    branches: [main, feat/production-foundation]
+permissions:
+  contents: read
+jobs:
+  continuity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check shared guidance, decision history and handoff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            node docs/handoff/check-memory.mjs "$BASE_SHA" --pr
+          else
+            node docs/handoff/check-memory.mjs "$BASE_SHA"
+          fi

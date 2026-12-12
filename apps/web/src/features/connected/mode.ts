@@ -1,0 +1,90 @@
+export function safeReturnTo(value: string | null | undefined): string {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || /[\\\r\n]/.test(value)) return "/";
+  try {
+    const url = new URL(value, "https://matlao.invalid");
+    if (url.origin !== "https://matlao.invalid" || /^\/(?:api\/auth|account)(?:\/|$)/.test(url.pathname)) return "/";
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return "/";
+  }
+}
+
+export function signInPath(returnTo = "/") {
+  return "/api/auth/login?returnTo=" + encodeURIComponent(safeReturnTo(returnTo));
+}
+
+export function signupPath(returnTo = "/") {
+  return "/api/auth/signup?returnTo=" + encodeURIComponent(safeReturnTo(returnTo));
+}
+
+/** The current route, including a query and fragment, after open-redirect checks. */
+export function routeReturnTo(pathname: string, search = "", hash = "") {
+  const path = pathname.startsWith("/") ? pathname : "/";
+  const query = !search || search === "?" ? "" : search.startsWith("?") ? search : "?" + search;
+  const fragment = !hash || hash === "#" ? "" : hash.startsWith("#") ? hash : "#" + hash;
+  return safeReturnTo(path + query + fragment);
+}
+
+/** Profile sign-in returns to /me/ when the page did not ask for another destination. */
+export function profileSignInReturn(next: string | null | undefined, supplied: boolean) {
+  if (!supplied) return safeReturnTo("/me/");
+  return safeReturnTo(next);
+}
+
+export function postPath(id: string) {
+  return "/post/?id=" + encodeURIComponent(id);
+}
+
+export function profilePath(id: string) {
+  return "/profile/?id=" + encodeURIComponent(id);
+}
+
+export function collectionPath(id: string) {
+  return "/collection/?id=" + encodeURIComponent(id);
+}
+
+export function feedRequest(input: {
+  mode: "discover" | "following" | "surprise";
+  seed?: number;
+  authorId?: string;
+  placeId?: string;
+  tag?: string;
+  domainId?: string;
+  style?: string;
+  cursor?: string;
+}) {
+  const params = new URLSearchParams();
+  params.set("mode", input.mode);
+  if (input.mode === "surprise" && input.seed !== undefined) params.set("seed", String(input.seed));
+  if (input.authorId) params.set("authorId", input.authorId);
+  if (input.placeId) params.set("placeId", input.placeId);
+  if (input.tag) params.set("tag", input.tag);
+  if (input.domainId) params.set("domainId", input.domainId);
+  if (input.style) params.set("style", input.style);
+  if (input.cursor) params.set("cursor", input.cursor);
+  return "/api/posts?" + params.toString();
+}
+
+export function isUsableUpload(status: string) {
+  return ["uploaded", "processing", "ready"].includes(status);
+}
+
+export function publicationMessage(status: string) {
+  if (status === "published") return "Your post is live.";
+  if (status === "needs_review") return "Your post is waiting for review.";
+  if (status === "failed") return "Your post needs attention before it can be published.";
+  if (status === "removed") return "This post has been removed.";
+  if (status === "hidden") return "Matlao hid this post from public view.";
+  if (status === "returned") return "Matlao moved this post back to draft.";
+  return "Your post was received. Its media and narration are being checked before publication.";
+}
+
+/** A server response must not turn a media source into an executable URL. */
+export function safeMediaUrl(value: string | undefined): string | undefined {
+  if (!value) return;
+  if (value.startsWith("/") && !value.startsWith("//") && !/[\\\r\n]/.test(value)) return value;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" && !url.username && !url.password) return url.href;
+  } catch { /* An unavailable asset has no source. */ }
+}

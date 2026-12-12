@@ -1,0 +1,199 @@
+"use client";
+import { Activity, Suspense, createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { api, ApiError, errorText } from "./api";
+import { parseSession, type Session } from "./contracts";
+import { signInPath, signupPath } from "./mode";
+import { useRouteReturn } from "./route-return";
+import {
+  accountRecoveryView, createSessionMonitor, initialSessionState, isReauthenticationMessage,
+  sameSessionOwner, sessionExpiry, sessionOwnerKey, sessionRequestEpoch, type SessionState,
+} from "./session-recovery";
+
+type SessionContext = SessionState & {
+  refresh(): void;
+  reauthenticate(): void;
+  reauthenticating: boolean;
+  reauthenticationError: string;
+  reauthenticationUrl: string;
+};
+const completionPath = "/auth-complete/";
+const Context = createContext<SessionContext>({
+  ...initialSessionState, refresh() {}, reauthenticate() {}, reauthenticating: false,
+  reauthenticationError: "", reauthenticationUrl: signInPath(completionPath),
+});
+type PendingSignIn = { popup: Window | null; attempt: string; started: number; previousCsrf: string | null };
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState(initialSessionState);
+  const [reauthenticating, setReauthenticating] = useState(false);
+  const [reauthenticationError, setReauthenticationError] = useState("");
+  const [reauthenticationUrl, setReauthenticationUrl] = useState(signInPath(completionPath));
+  const monitor = useRef<ReturnType<typeof createSessionMonitor> | null>(null);
+  const pendingSignIn = useRef<PendingSignIn | null>(null);
+  const refresh = useCallback(() => { void monitor.current?.refresh(true); }, []);
+  const reauthenticate = useCallback(() => {
+    if (pendingSignIn.current) {
+      try {
+        if (pendingSignIn.current.popup && !pendingSignIn.current.popup.closed) {
+          pendingSignIn.current.popup.focus();
+          void monitor.current?.refresh();
+          return;
+        }
+      } catch { /* A closed or severed window can be replaced by this explicit click. */ }
+    }
+    const attempt = crypto.randomUUID();
+    const url = signInPath(completionPath + "?attempt=" + attempt);
+    setReauthenticationUrl(url);
+    setReauthenticationError("");
+    let popup: Window | null = null;
+    try { popup = window.open(url, "_blank", "popup,width=540,height=720"); }
+    catch { /* The separate-tab link remains available. */ }
+    pendingSignIn.current = {
+      popup, attempt, started: Date.now(), previousCsrf: monitor.current?.getState().session?.csrfToken ?? null,
+    };
+    setReauthenticating(true);
+    if (!popup) setReauthenticationError("The sign-in window could not be opened. Use the link below to sign in in a new tab, then return here.");
+  }, []);
+
+  useEffect(() => {
+    const sessionMonitor = createSessionMonitor({
+      load: async signal => parseSession(await api<unknown>("/api/auth/me", { signal })),
+      unauthorized: error => error instanceof ApiError && error.status === 401,
+      message: errorText,
+      changed: next => {
+        setState(next);
+        const pending = pendingSignIn.current;
+        if (pending && next.status === "authenticated" && next.session?.csrfToken !== pending.previousCsrf) {
+          pendingSignIn.current = null;
+          setReauthenticating(false);
+          setReauthenticationError("");
+        }
+      },
+    });
+    monitor.current = sessionMonitor;
+    const check = () => {
+      sessionMonitor.expireIfNeeded();
+      if (!document.hidden) void sessionMonitor.refresh();
+    };
+    const expire = (event: Event) => {
+      const epoch = (event as CustomEvent<{ epoch?: number }>).detail?.epoch;
+      if (epoch !== undefined && epoch !== sessionRequestEpoch()) return;
+      sessionMonitor.expire();
+    };
+    const completed = (event: MessageEvent) => {
+      const pending = pendingSignIn.current;
+      if (!pending || !isReauthenticationMessage(event, location.origin, pending.popup, pending.attempt)) return;
+      // The popup cannot supply an identity, capability or token. Re-read the HttpOnly-cookie session.
+      void sessionMonitor.refresh(true);
+    };
+    window.addEventListener("matlao:session-expired", expire);
+    window.addEventListener("focus", check);
+    window.addEventListener("pageshow", check);
+    window.addEventListener("online", check);
+    window.addEventListener("message", completed);
+    document.addEventListener("visibilitychange", check);
+    const interval = setInterval(check, 30000);
+    const signInPoll = setInterval(() => {
+      const pending = pendingSignIn.current;
+      if (!pending) return;
+      if (Date.now() - pending.started >= 10 * 60 * 1000) {
+        pendingSignIn.current = null;
+        setReauthenticating(false);
+        setReauthenticationError("Sign-in has not been confirmed. You can try again; keep this tab open to retain your work.");
+        return;
+      }
+      // COOP or a browser may remove window.opener. Cookie verification still works without a message.
+      void sessionMonitor.refresh();
+    }, 3000);
+    void sessionMonitor.refresh();
+
+    // A preview installed on this origin must not retain its public export cache.
+    if ("serviceWorker" in navigator) void navigator.serviceWorker.getRegistrations().then(registrations => {
+      for (const registration of registrations) {
+        const worker = registration.active ?? registration.waiting ?? registration.installing;
+        if (worker && new URL(worker.scriptURL).origin === location.origin && new URL(worker.scriptURL).pathname === "/sw.js") void registration.unregister();
+      }
+    }).catch(() => {});
+    if ("caches" in window) void caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("mane-atlas-public-v1-")).map(key => caches.delete(key)))).catch(() => {});
+    return () => {
+      sessionMonitor.stop();
+      if (monitor.current === sessionMonitor) monitor.current = null;
+      clearInterval(interval);
+      clearInterval(signInPoll);
+      window.removeEventListener("matlao:session-expired", expire);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("pageshow", check);
+      window.removeEventListener("online", check);
+      window.removeEventListener("message", completed);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
+
+  useEffect(() => {
+    const expires = sessionExpiry(state.session);
+    if (expires === null) return;
+    const timer = setTimeout(() => {
+      if (monitor.current?.expireIfNeeded()) void monitor.current.refresh();
+    }, Math.max(0, expires - Date.now()));
+    return () => clearTimeout(timer);
+  }, [state.session]);
+
+  return <Context.Provider value={{ ...state, refresh, reauthenticate, reauthenticating, reauthenticationError, reauthenticationUrl }}>{children}</Context.Provider>;
+}
+export const useSession = () => useContext(Context);
+
+function GuestPromptLinks() {
+  const to = useRouteReturn();
+  return <div className="ct-empty"><span className="ct-eyebrow">Your Matlao</span><h1>Make room for your ideas.</h1><p>Sign in to share posts, keep your media and follow up on enquiries.</p><div className="ct-actions"><a className="ct-button" href={signInPath(to)}>Sign in</a><a className="ct-button ct-button-soft" href={signupPath(to)}>Create an account</a></div></div>;
+}
+
+function GuestPrompt() {
+  return <Suspense fallback={<div className="ct-empty" role="status">Opening sign-in…</div>}><GuestPromptLinks /></Suspense>;
+}
+
+function SessionRecovery({ retained = false, differentAccount = false, discard }: { retained?: boolean; differentAccount?: boolean; discard?: () => void }) {
+  const { status, error, checking, refresh, reauthenticate, reauthenticating, reauthenticationError, reauthenticationUrl } = useSession();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus(); }, []);
+  return <section className="ct-empty ct-session-recovery" aria-labelledby="session-recovery-heading">
+    <span className="ct-eyebrow">Your Matlao</span>
+    <h1 id="session-recovery-heading" ref={heading} tabIndex={-1}>{differentAccount ? "This work belongs to another account." : status === "error" ? "We couldn’t check your session." : "Sign in again to continue."}</h1>
+    {differentAccount ? <p>Sign in with the account that started this work to continue. You can also discard the unsent work and start with the account you just signed in to.</p> : <p>{status === "error" ? error : "Your session has ended. Please sign in again before making changes."}</p>}
+    {retained && <p className="ct-session-retained">Your unsent details and selected files are kept only in this open tab. Keep it open while you sign in.</p>}
+    <div className="ct-actions"><button className="ct-button" type="button" onClick={reauthenticate}>{reauthenticating ? "Open sign-in window" : differentAccount ? "Sign in to the original account" : "Sign in again"}</button><button className="ct-button ct-button-soft" type="button" onClick={refresh} disabled={checking}>{checking ? "Checking…" : "Check again"}</button></div>
+    {reauthenticating && <p role="status">Finish signing in in the other window, then return to this tab.</p>}
+    {reauthenticationError && <p className="ct-error-text" role="alert">{reauthenticationError}</p>}
+    <p><a className="ct-text-link" href={reauthenticationUrl} target="_blank" rel="noopener noreferrer">Open sign-in in a new tab</a></p>
+    {differentAccount && discard && <button className="ct-text-button ct-session-discard" type="button" onClick={discard}>Discard unsent work and use this account</button>}
+  </section>;
+}
+
+/** Retains only this mounted tab's work; hidden children never receive another account's session. */
+function RetainedAccountRequired({ children }: { children: ReactNode }) {
+  const current = useSession();
+  const [retained, setRetained] = useState<Session | null>(current.session);
+  const { confirmed, differentAccount, visible, snapshot } = accountRecoveryView(retained, current);
+  useEffect(() => {
+    if (confirmed && (!retained || sameSessionOwner(retained, confirmed))) setRetained(confirmed);
+  }, [confirmed, retained]);
+  const fallback = !retained && current.status === "loading"
+    ? <div className="ct-empty" role="status">Opening your account…</div>
+    : !retained && current.status === "guest"
+      ? <GuestPrompt />
+      : <SessionRecovery retained={Boolean(retained)} differentAccount={differentAccount} discard={confirmed ? () => setRetained(confirmed) : undefined} />;
+  return <>
+    {!visible && fallback}
+    {snapshot && <Context.Provider value={{ ...current, session: snapshot, status: visible ? "authenticated" : current.status === "authenticated" ? "expired" : current.status }}>
+      <Activity mode={visible ? "visible" : "hidden"}><div key={sessionOwnerKey(snapshot)}>{children}</div></Activity>
+    </Context.Provider>}
+  </>;
+}
+
+export function AccountRequired({ children, preserveOnExpiry = false }: { children: ReactNode; preserveOnExpiry?: boolean }) {
+  const { status, session } = useSession();
+  if (preserveOnExpiry) return <RetainedAccountRequired>{children}</RetainedAccountRequired>;
+  if (status === "loading") return <div className="ct-empty" role="status">Opening your account…</div>;
+  if (status === "expired" || status === "error") return <SessionRecovery />;
+  if (!session) return <GuestPrompt />;
+  return <div key={sessionOwnerKey(session)}>{children}</div>;
+}

@@ -1,0 +1,379 @@
+.ms-shop {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: clamp(1rem, 3.8vw, 3.5rem) clamp(1rem, 3.5vw, 2.5rem) 7rem;
+  color: var(--ink);
+}
+.ms-shop h1,
+.ms-shop h2,
+.ms-feed-module h2 {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+.ms-hero h1 {
+  font-size: clamp(3rem, 8vw, 5.2rem);
+  line-height: 0.99;
+  margin: 0.12em 0;
+}
+.ms-hero > div > small {
+  letter-spacing: 0.15em;
+  font-weight: 750;
+  color: var(--plum);
+}
+.ms-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.ms-hero p,
+.ms-shop p {
+  line-height: 1.45;
+}
+.ms-hero p {
+  margin: 0.55rem 0 0;
+}
+.ms-shop label {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+.ms-shop select {
+  padding: 0.6rem 0.8rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  color: var(--ink);
+  min-height: 42px;
+}
+.ms-preview {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin: 1.1rem 0;
+}
+.ms-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  overflow-x: auto;
+  padding: 0.3rem 0 0.6rem;
+}
+.ms-shop button,
+.ms-tabs a {
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  padding: 0.45rem 0.88rem;
+  background: var(--paper);
+  font-weight: 650;
+  min-height: 40px;
+  color: var(--ink);
+  white-space: normal;
+}
+.ms-tabs a {
+  margin-left: auto;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.ms-tabs button {
+  white-space: nowrap;
+}
+.ms-tabs button[aria-pressed="true"],
+.ms-shop .ms-primary {
+  background: var(--plum);
+  color: white;
+  border-color: var(--plum);
+}
+.ms-shop button:disabled {
+  opacity: 0.5;
+}
+.ms-heading,
+.ms-feed-module > div:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.ms-heading h2 {
+  font-size: clamp(1.8rem, 4vw, 2.4rem);
+  margin: 0.6em 0 0.45em;
+}
+.ms-heading small,
+.ms-shop small,
+.ms-feed-module small {
+  color: var(--muted);
+}
+.ms-products {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.1rem;
+}
+.ms-products article {
+  min-width: 0;
+  scroll-margin-top: 5rem;
+}
+.ms-products article:target {
+  outline: 2px solid var(--plum);
+  outline-offset: 4px;
+  border-radius: 0.75rem;
+}
+.ms-products img,
+.ms-rail img {
+  object-fit: cover;
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 0.75rem;
+}
+.ms-products article > div {
+  padding: 0.65rem 0.1rem;
+}
+.ms-products small,
+.ms-receipt header small,
+.ms-external a small {
+  font-size: 0.73rem;
+  text-transform: uppercase;
+  letter-spacing: 0.065em;
+}
+.ms-products h3,
+.ms-receipt h3 {
+  margin: 0.2rem 0;
+  font-size: 1.05rem;
+  line-height: 1.2;
+}
+.ms-products p {
+  margin: 0.35rem 0 0.6rem;
+  font-size: 0.87rem;
+  color: var(--muted);
+}
+.ms-buy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+}
+.ms-buy button {
+  min-height: 35px;
+  padding: 0.24rem 0.65rem;
+}
+.ms-external,
+.ms-bag,
+#ms-orders {
+  margin-top: 1.6rem;
+  scroll-margin-top: 4.5rem;
+}
+.ms-external a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.85rem 0.15rem;
+  border-top: 1px solid var(--line);
+  text-decoration: none;
+}
+.ms-external a strong,
+.ms-external a small,
+.ms-bag li small {
+  display: block;
+}
+.ms-external a > span:last-child {
+  color: var(--plum);
+  font-size: 0.83rem;
+  font-weight: 700;
+}
+.ms-bag {
+  background: var(--panel);
+  border-radius: 1rem;
+  padding: 0.65rem 1rem 1rem;
+}
+.ms-bag ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ms-bag li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.7rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.ms-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.ms-stepper button {
+  border-radius: 50%;
+  width: 34px;
+  min-height: 34px;
+  padding: 0;
+}
+.ms-bag form {
+  max-width: 570px;
+  margin: 1rem 0 0.25rem;
+}
+.ms-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.7rem;
+  margin: 0.75rem 0;
+}
+.ms-shop .ms-consent {
+  display: flex;
+  align-items: center;
+  margin: 0.9rem 0;
+}
+.ms-bag input {
+  accent-color: var(--plum);
+}
+.ms-receipt {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: 1rem;
+  margin: 0.8rem 0;
+}
+.ms-receipt button {
+  margin: 0.3rem 0.4rem 0.3rem 0;
+}
+.ms-receipt dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.ms-receipt dd {
+  font-weight: 650;
+}
+.ms-receipt details {
+  margin-top: 0.65rem;
+}
+.ms-receipt summary {
+  cursor: pointer;
+}
+.ms-toast {
+  background: var(--plum-dark);
+  color: white;
+  padding: 0.7rem 1rem;
+  border-radius: 0.7rem;
+  margin: 1rem 0;
+  line-height: 1.35;
+}
+.ms-feed-module {
+  max-width: 100%;
+  overflow: hidden;
+}
+.ms-rail {
+  display: flex;
+  gap: 0.7rem;
+  overflow: auto;
+}
+.ms-rail a {
+  width: 125px;
+  flex: none;
+  text-decoration: none;
+}
+.ms-rail strong,
+.ms-rail small {
+  display: block;
+}
+.ms-feed-module h2 {
+  font-size: 1.6rem;
+}
+.ms-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 760px) {
+  .ms-products {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  .ms-products p {
+    font-size: 0.79rem;
+  }
+}
+@media (max-width: 390px) {
+  .ms-shop {
+    padding-inline: 0.8rem;
+  }
+  .ms-fields {
+    grid-template-columns: 1fr;
+  }
+  .ms-heading {
+    flex-wrap: wrap;
+  }
+  .ms-products h3 {
+    font-size: 0.96rem;
+  }
+  .ms-bag li {
+    gap: 0.35rem;
+  }
+  .ms-shop .ms-stepper button {
+    width: 30px;
+    min-height: 30px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ms-shop * {
+    scroll-behavior: auto;
+  }
+}
+.ms-settings fieldset {
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  padding: 0.65rem;
+  margin: 0.75rem 0;
+}
+.ms-settings fieldset label,
+.ms-settings form > label {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  margin: 0.3rem 0.75rem 0.3rem 0;
+}
+.ms-settings form > label:last-of-type {
+  display: grid;
+}
+.ms-settings input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+.ms-search {
+  margin-block: 1.3rem;
+}
+.ms-search p {
+  margin-block: 0.7rem;
+}
+@media (max-width: 850px) {
+  .ms-shop {
+    padding-bottom: 10rem;
+  }
+  .ms-tabs {
+    position: fixed;
+    bottom: calc(65px + env(safe-area-inset-bottom, 0px));
+    left: 0;
+    right: 0;
+    z-index: 5;
+    gap: 0.42rem;
+    padding: 0.5rem 0.85rem;
+    background: linear-gradient(transparent, var(--paper) 85%);
+    scrollbar-width: thin;
+  }
+  .ms-tabs button,
+  .ms-tabs a {
+    flex: none;
+    background: var(--paper);
+    border-color: var(--line);
+    box-shadow: 0 2px 6px #40263712;
+  }
+  .ms-tabs button[aria-pressed="true"] {
+    background: var(--plum);
+  }
+}

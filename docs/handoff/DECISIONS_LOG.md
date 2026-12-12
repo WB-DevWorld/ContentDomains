@@ -7,3 +7,249 @@ Append new entries. Keep each original decision and its evidence. A change recei
 **Accepted by owner.** Use [AGENTS.md](../../AGENTS.md) and the three tracked handoff files for every agent. An editor's private memory, a historical export or a conversation alone cannot give a new collaborator a verifiable account of the current implementation.
 
 **Consequence.** Maintain a single live tracker with the implementation. While the default branch has only introductory material, its entry pages route agents to the working copies identified by [the master](README.md). On integration, the merged files take over. Never maintain separate ChatGPT, Cursor or Claude histories. Without write access, provide a complete unapplied patch and disclose the limitation. The handoff remains pending until the actual files are updated.
+
+## M-002 · 9 December 2026 architecture record · One application, separate worker
+
+**Established.** Keep the TypeScript web and NestJS API in a pnpm workspace with PostgreSQL for durable state and jobs. A separate worker handles slow media work with the API's domain logic. Splitting every capability into an independent service would add coordination and failure modes before the first product journey is proven. Stable identifiers and adapters keep a future provider change possible. Use compatible additive migrations and qualify both the worker and API against the installed schema. [Architecture](../ARCHITECTURE.md) · [worker](../../apps/api/src/worker.ts).
+
+## M-003 · 9 December 2026 architecture record · Identity and local authority
+
+**Established.** AccessLobby authenticates the issuer and subject. Matlao authorizes the acting account, resources, staff grants and plan on the server. Email matching could merge unrelated people. Prototype account choices could fabricate privileges. Connected mode is the default and preview remains explicit. Missing identity configuration leaves sign-in unavailable. Local sign-out, cross-application logout and provider revocation need separate evidence. [Authentication](../../apps/api/src/auth/README.md) · [API contract](../API-CONTRACT.md).
+
+## M-004 · 9 December 2026 architecture record · Private originals and human publication
+
+**Established.** Store private originals in B2 behind account-owned asset IDs. Publish eligible renditions only through authorized uses. Reusing a file avoids duplicating storage while preserving consent and usage checks. A public bucket or client-only visibility switch would bypass that boundary. Hair is the first enabled domain. Require collection, fine locality, separate narration and rights. Human reviewers verify grounded content until automated enrichment qualifies. This adds review time and forbids inventing content to reach a word count. [Architecture](../ARCHITECTURE.md) · [publication checks](../POST-REPAIR-ACCEPTANCE-2026-12-10.md).
+
+## M-005 · 9 December 2026 owner clarification · v10 governs interaction design
+
+**Supersedes the v7/v8 design baseline and the earlier prompt-specific frontend exclusion.** Preserve [v7](../PROTOTYPE-V7-INTEGRATION.md) and [v8](../PROTOTYPE-V8-INTEGRATION.md) as history. Use [v10](../PROTOTYPE-V10-INTEGRATION.md) for the social experience, including the restored mark, inclusive language and neutral media numbering. Work in bounded connected slices and add missing backend capabilities. Wholesale demo imports would replace genuine sessions, permissions and persistence. Reference adoption alone establishes neither visual acceptance nor commercial approval.
+
+## M-006 · 9 December 2026 architecture record · Commerce remains gated
+
+**Established.** Keep member offerings separate from the official shop and FLAIROC. Model cancellation, refund progress and paid delivery independently. Simulated payments and provisional pricing would promise benefits or dispatch without reconciliation. Leave billing, promotions, checkout and destructive cleanup disabled until their approvals and operational checks exist. [Commercial rules](../ARCHITECTURE.md#commercial-policy-retained) · [launch gates](../LAUNCH-STATUS.md).
+
+## M-007 · 10–11 December 2026 implementation record · Recovery and concurrency
+
+**Implemented in stages.** An open form alone cannot recover a saved draft after reload. Persist acknowledged drafts per account, reject conflicting changes and keep stale tabs from recreating discarded rows. The same-account fixes in `570ff00` and `20c6bb8` follow failures on the earlier releases. This does not promise recovery of unsent file bytes or private data across accounts. Online renewal remains off in the recorded staging configuration. [Recovery history](../SESSION-UPLOAD-RECOVERY.md) · [migration 0009](../../apps/api/migrations/0009_post_drafts.sql) · [staging checks](../STAGING-SETUP-RECORD-2026-12-09.md).
+
+## M-008 · 11 December 2026 implementation record · Collection-first profiles
+
+**Implemented with partial acceptance.** Present real collection covers and published posts before detail. Use initials when no portrait exists. Keep owner-only editing, handle uniqueness, eligible portraits and plan-limited biography data on the server. Invented identity fields or a browser-only editor would misrepresent public records. The added schema requires migration 0010. Owner display evidence cannot establish guest, blocked viewer or saved-edit outcomes. [Contract](../API-CONTRACT.md) · [profile migration](../../apps/api/migrations/0010_account_profiles.sql) · [portfolio](../../apps/web/src/features/connected/ProfilePortfolio.tsx).
+
+## M-009 · 11 December 2026 · How handoffs stay consistent
+
+**Implementation of M-001.** Tool-specific entry files point to the shared rule. The master owns navigation, the tracker owns current evidence and the log preserves decisions. Earlier runbooks retain historical detail. A lightweight repository check catches missing files, broken entry points and edited decision history. It cannot prove a person read a file or that a claimed deployment occurred. The next agent must check the evidence independently.
+
+For a new entry use the next free ID, effective date, subject, authority and state, chosen approach, alternatives and reasons, impact and constraints, relevant paths or evidence, and any superseded ID. Append corrections instead of rewriting this record.
+
+## M-010 · 11 December 2026 · One live handoff and a dated Cursor audit
+
+**Continuity decision implementing M-001 and M-009.** Preserve the [nine-file Cursor audit](../../cursor-handoff/README.md) at its historical scope. Its internal directions to refresh a separate tracker or decision history conflict with the shared protocol and are retired. Rewriting the audit would obscure what was known at the time. Maintaining two current versions would recreate the drift already visible in the migration count and next steps. Use the [handoff](PROJECT_HANDOFF.md) to reconcile the two, with engineering and operating detail in supporting guides. Update only the shared memory for current work.
+
+## M-011 · 11 December 2026 · Scope of account editing and social actions
+
+**Implementation clarification to M-008.** “Owner” there identifies the active account whose profile is being edited. [AuthService.assertMutation](../../apps/api/src/auth/auth.service.ts) accepts owner or editor membership. [Profile PATCH](../../apps/api/src/content/content.controller.ts) also checks the target account. This distinction matters before enabling delegated access. The observed personal owner does not demonstrate delegated or organization support. Site review remains a separate grant. Neither a plan nor a profile edit may grant it.
+
+**Existing policy, recorded for continuity.** Use the [contract](../API-CONTRACT.md) and [engagement service](../../apps/api/src/content/content.engagement.ts). The Free threshold applies to new incoming follows based on the target's 20 eligible outgoing follows. Maintain existing relationships except for explicit unfollow or block. A qualifying block at the threshold grants a 72-hour grace period. This avoids silently deleting a social network or penalizing an involuntary drop. Replies beyond level three retain the addressee at the third level. Enquiries belong to their participants and retain an offering snapshot so later listing changes cannot silently alter the terms being discussed.
+
+## M-012 · 11 December 2026 · Priority after source comparison
+
+**Handoff recommendation based on verification, pending engineering resolution.** The [Saved comparison](PROJECT_HANDOFF.md#saved-comparison-and-test-cases) is complete at source level. Before extending the surfaces that render posts, verify the per-post narration boundary with isolated multi-item persistence tests. The focused check in the [tracker](IMPLEMENTATION_STATUS.md) identified an unresolved privacy issue. A passing single-item test does not establish all page-level behavior. Keep live data and detailed incident evidence out of public documentation. This changes the recommended order of investigation. It preserves M-004 and M-005, existing product scope and the separate independent-person acceptance gate.
+
+## M-014 · 11 December 2026 · Blocks hide comments for the viewer
+
+**Implementation decision by the agent on the owner's instruction to fix review findings.** A block in either direction already hides posts and stops interaction. It now also hides that person's comments from the viewer's comment list and card preview. The viewer's own comments stay. Replies to a hidden comment stay visible without naming its author, so a conversation is not silently cut. Guests and unrelated members see the discussion unchanged, and counts are unchanged. Removing the whole reply thread was rejected because it would hide other people's words. M-013 is recorded on the branch `docs/public-cleanup`. [Engagement service](../../apps/api/src/content/content.engagement.ts) · [test](../../apps/api/test/content.persistence.test.ts).
+
+## M-015 · 11 December 2026 · A narration belongs to one post
+
+**Owner decision, implemented on `fix/review-findings`.** A narration and its transcript can never be reused on another post, public or private, by anyone including the owner. It appears in the owner's Library, where it can be played or deleted, but the app offers no download. This supersedes the earlier informed-consent path for public reuse of a previously private recording (`allowPublicNarrationReuse`, error `public_narration_reuse_confirmation_required`); the column stays for history and is always false for new posts.
+
+The server refuses a recording that any earlier post holds, including a deleted one, with `narration_already_used`. Only a submission whose processing failed releases it, because it was never shown. Staff approval also refuses a post whose recording another post holds, so older shared data cannot be published again. On the owner's choice of 11 December, a narration that belongs to a live post cannot be deleted from the Library; the owner deletes the post first (new owner `DELETE /posts/:id`). The alternatives were taking the post down automatically, or leaving it up without audio, which breaks the narration rule. Deleted posts and recordings keep tombstone rows for ownership, quota and moderation history; stored files are removed and the transcript and private context are cleared. Download prevention is limited to the app's controls and inline delivery: any browser can capture audio it plays. Storage charge release for deleted recordings is not built. [Migration 0012](../../apps/api/migrations/0012_owner_deletion.sql) · [content service](../../apps/api/src/content/content.service.ts) · [media](../../apps/api/src/media.ts) · [Library](../../apps/web/src/features/connected/Library.tsx) · [tests](../../apps/api/test/content.persistence.test.ts).
+
+## M-016 · 11 December 2026 · Preview mode leaves the web app
+
+**Owner decision (takeover review answer, 11 December), implemented on `refactor/remove-preview-mode`. Supersedes the clause of M-003 that preview remains explicit.** The web app has one build: the connected app backed by the API. The browser-local preview mode, its route group, sample data, local stores, offline export, service worker build and their tests were deleted. Keeping two rendering paths in one package doubled the review surface, kept simulated accounts and commerce one environment variable away from a deployment, and was no longer the design reference. The approved design reference is the v10 prototype, kept unchanged in `references/prototypes/v10` and described in [the v10 map](../PROTOTYPE-V10-INTEGRATION.md). Old preview addresses still open `/unavailable/`, and the app still unregisters an old preview service worker and clears its cache. Files were removed only when no App Router entry reached them; two narration-duration checks moved to a new test. The `fake-indexeddb` development dependency is now unused but stays until the integration owner updates the root manifests and lockfile. Unused preview selectors in `globals.css` were not pruned. Git history keeps the removed code. [Web README](../../apps/web/README.md) · [next.config.ts](../../apps/web/next.config.ts).
+
+## M-017 · 11 December 2026 · The owner's own 8 December rules, recorded
+
+**Owner-specified on 8 December 2026 in the blueprint chat, recorded by the agent after reading the project files on 11 December. Not yet confirmed for production.** These rules were written by the owner but held in no decision record, so agents treated some as AI proposals. Only the prices and quotas in that chat were AI proposals; those stay unapproved. Commerce, billing and promotion stay off (M-006) until the owner confirms launch terms.
+
+- Plans: Free, Basic, Plus, Pro, Max and Ultra appear only under an Upgrade menu for signed-in members. Everyone starts on Free, which Free members do not see; higher plans see it as a downgrade.
+- Interest selection and suggested follows are optional onboarding steps.
+- Free, Basic and Plus may add ten post videos a month (enforced). Every product or service needs an image; Pro and above may add video (enforced). Only Pro and above may stop others attaching services to their posts (enforced). Bios: 3,000 characters on Plus and Pro, 5,000 with links on Max and Ultra (enforced).
+- Promotion: own or any post, never a product or service; top three slots on archive, tag and search pages; must target a country, a town is optional; minimum USD 1; a click adds 300% of the impression cost, an enquiry 500% with no click cost.
+- Billing: monthly, quarterly or annual by choice. Reminders 7, 3 and 1 days before, on the day, and 2, 3, 5 and 7 days after; then benefits end and the account moves to Free. After 30 days without renewal the higher plan's data and additions are deleted. A late payment does not reset the billing cycle. Deletion must respect M-015: it cannot strand a post without its narration.
+- Seeds: 50 to 100 staff-managed accounts with real logins and mixed plans, 5 to 20 image posts each with AI-generated images, no video, no products or services.
+- Official shop, FLAIROC and delivery terms as recorded in [ARCHITECTURE](../ARCHITECTURE.md) and [LAUNCH-STATUS](../LAUNCH-STATUS.md): admin-only selling, Ghana by default, FLAIROC without prices in a new tab, no pay on delivery, declined delivery fee means cancel and refund.
+- From the original voice brief: narration describes the media and must not be a song; enquiries are not live chat; post pages show related posts; wording stays role-neutral and the design must not copy another brand.
+
+Older owner wording superseded by later owner wording: two comment levels (now three), country-level location (now a fine locality), "focus is not the socialness" (now social-first). Open owner questions from the same sources, not decided: whether the AI label is hidden from search engines and how many posts a guest sees before signing in. Three further questions were answered the same day (M-018). Sources are in the project files, which stay outside this public repository.
+
+## M-018 · 11 December 2026 · Download scope, automatic articles and public transcripts
+
+**Owner decisions, 11 December 2026, answering the project-file review.**
+
+1. **"No download" covers narration only.** M-015's rule does not extend to photos, videos or an account export. Those remain allowed in principle; neither is built yet.
+2. **AI articles publish automatically.** This restores the owner's 8 December instruction: once the article is ready it goes live, and the creator is notified to review and edit it in a minimal rich-text editor. It supersedes the human-publication clause of M-004 for posts the automatic writer can complete. The agent had recommended keeping staff review until an automatic writer exists and is tested; the owner chose otherwise. The existing rules still bind the writer: at least 300 grounded useful words, no invented facts, an "AI-assisted" label, and private context used as source but never shown. A post the writer cannot ground stays with staff review rather than being padded. The providers were chosen later the same day (M-019).
+3. **Public narration shows its transcript to everyone; private narration never does.** This matches the API contract and the per-post projection fixed in PR 2. AGENTS.md's "source transcripts" means the transcript of a private narration.
+
+## M-019 · 11 December 2026 · ChatGPT or Claude writes articles, chosen by an admin, with costs shown
+
+**Owner decisions, 11 December 2026: "we will go with A and chatgpt for now. we will build B and C later", then "I said claude and chatgpt. the operator or admin of the app will choose. the cost should be include in the setting configyration point".** Implemented on `fix/audit-findings`.
+
+- **Transcription (A):** OpenAI's cloud transcription (`gpt-transcribe`, list price USD 0.0045 a minute), English by default. Claude does not accept audio, so OpenAI transcribes whichever writer is chosen. Own-server Whisper (B) and testing on Ghanaian voices (C) are deferred; they can register as other transcribers.
+- **Writer:** ChatGPT (OpenAI Responses API) or Claude (Anthropic Messages API), both with strict JSON output and the same grounded brief. A Matlao admin, not a moderator, chooses the writer and model in **Settings › Automatic articles** (`/settings/articles/`). The choice is stored in `platform_settings` and audited. Until an admin saves a choice, the operator's `MATLAO_ARTICLE_PROVIDER` (default `openai`) applies.
+- **Cost at the point of choice:** the settings page lists every offered model with its price per million tokens, an estimated cost per article and per 1,000 articles, and the last 30 days of estimated spend from a new `article_runs` ledger. List prices were checked on 11 December 2026 from the providers' published pricing (Claude prices from Anthropic's model table; GPT-6.2 Sol, Terra, Luna and gpt-transcribe from OpenAI's docs; GPT-6.2 Astra from two pricing summaries, not OpenAI directly). Admins can correct any price. Estimates are not the bill.
+- **Keys stay with the operator.** `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` reach only the worker container. The worker reports yes/no flags for which keys are present; no key is stored in the database or shown. `MATLAO_AUTO_ARTICLES=true` is still the master switch.
+- **Agent choices, open to change:** default writer ChatGPT with GPT-6.2 Sol (mid-priced); default Claude model Claude Opus 5.5; Claude Opus 5.5 and Sonnet 5.5 requests opt into Anthropic's server-side fallback so a policy decline can be retried on another Claude model, and a final decline sends the post to staff review. OpenAI requests set `store: false`. The creator's private context is sent to the chosen provider as source material, as M-018 requires, but the brief forbids quoting it.
+- **Dependency:** `@anthropic-ai/sdk` added to `apps/api` (lockfile updated, frozen install passes). OpenAI is called with `fetch`, no new dependency.
+
+[Settings](../../apps/api/src/enrichment/settings.ts) · [OpenAI](../../apps/api/src/enrichment/openai.ts) · [Claude](../../apps/api/src/enrichment/anthropic.ts) · [Migration 0014](../../apps/api/migrations/0014_article_settings.sql) · [Settings page](../../apps/web/src/features/connected/ArticleSettings.tsx).
+
+## M-020 · 11 December 2026 · Staff AI panel, managed accounts, seeding and one moderation system
+
+**Owner specification, 11 December 2026 (thread message at 19:37 Accra), with one card answer.** Recorded in full here because it changes several standing rules. Built in stages; only stage 1 exists so far.
+
+- **Inputs to keyword research and articles:** narration transcript, image and video descriptions, caption, tags and hashtags, domain, categories, location and other post metadata. A post may hold any mix of one or more images and videos.
+- **Staff AI panel (stage 2, not built):** a keyword list visible to staff only, editable by staff with the article, and a regenerate action. On an ordinary member's post staff may edit only the article and keywords, never the creator's own content, and once the creator edits or approves the post staff can no longer edit anything; they can only moderate. Earlier article versions are kept.
+- **Moderation (stage 1, built on `feat/moderation`):** one path for posts, products and services by any account: flag, clear flag, move back to draft, hide, restore and delete, each with a reason from a fixed list ("Other" needs a note), recorded with staff member and time. Hide and draft notify the owner; flags are internal. Staff (admin or moderator) may moderate; whether delete should be admin-only is open.
+- **Managed accounts (stage 3, not built):** a separate role and portal lets staff create accounts, manage them and act as them. These accounts cannot sell, buy or send enquiries; they can follow, post, comment and react; narration is optional for their posts. This is an owner-approved exception to the narration requirement in AGENTS.md for these accounts only. Staff holding the role can always edit everything on these posts; other staff can edit only the article and keywords until a role holder edits or approves, then only moderate.
+- **Seeding (stage 4, not built):** 100 to 500 managed accounts with 20 to 50 posts each, created manually, in batches, by import, CLI or API through the same validation. This supersedes M-017's 50 to 100 accounts with 5 to 20 posts. **Card answer:** seeded profiles carry a visible "Curated by Matlao" label, and their posts keep backdated publication dates of 6 to 10 months. The agent recommended labels with real dates; the owner chose labels with backdates.
+- **Rankings (not built):** top 100 female and top 100 male hairstyles per country for each year 2020 to 2026, West Africa first. The agent will not invent rankings; a data source is an open owner question.
+- **Unchanged:** the follow-20 rule stays.
+- **Open owner questions:** how staff sign in as managed accounts (recommended: audited switch-in from the portal, since AccessLobby is the only login system), the ranking data source, and the keyword source (recommended: the AI writer first).
+
+
+## M-021 · 11 December 2026 · Staff AI panel built (M-020 stage 2)
+
+**Agent implementation of the owner's M-020 specification, on `feat/staff-article-panel`.** Staff (admin or moderator) can see and edit a post's search keywords and article and queue a regeneration. Regeneration rewrites from the stored transcript, post details and keywords and never re-transcribes. Every article change is kept in `article_versions`. Keywords never reach member or public projections. The creator's "Approve article" or own edit locks the article and keywords against staff, who can then only moderate. Pending the owner's answer on keyword research, the writer itself returns 5 to 15 keywords drawn only from the post material. Image and video descriptions and hashtags are not stored inputs yet; they come with managed accounts (stage 3). [Migration 0016](../../apps/api/migrations/0016_article_keywords.sql) · [staff panel](../../apps/web/src/features/connected/StaffArticle.tsx).
+
+## M-022 · 11 December 2026 · Curated accounts: switch-in, rankings, keyword sources and backdate window
+
+**Owner answers, 11 December 2026 (thread messages at 19:49 and 19:54 Accra).** They answer the open questions in M-020 and change one detail of its card answer.
+
+- **Sign-in as managed accounts:** "Staff with the right role for such accounts switch into the account from the portal, with every action logged, and no passwords to store." Built on `feat/managed-accounts` as the `account_manager` staff role, the `/curated-accounts/` portal and `POST /auth/switch-account`.
+- **Rankings:** top 100 hairstyle rankings for 2020 to 2026 come from search trends, surveys and similar sources. From 2027 there are two rankings: one from Matlao's own activity and one from search trends and surveys. Not built; no ranking may be invented.
+- **Keyword research:** start with keywords from the AI writer, from search trends and from DataForSEO, aimed at local SEO. The project files already ask that each keyword keep its source, geography, language, date and real metrics, and that search volumes are never manufactured. Only the AI writer's keywords exist so far (M-021).
+- **Backdate window (supersedes "6 to 10 months" in M-020's card answer):** seeded posts get natural, random original dates between 10 months ago (oldest) and 2 weeks ago (newest), counted from when each is posted. A staff member posting manually as a curated account may pick any date and time within the last 10 months, including now. The server enforces the 10-month limit and refuses future dates; the seeding window lives in `naturalBackdate()` for stage 4.
+- **Agent choices, open to change:** curated sessions cannot open the portal or switch onward, the curated label is shown next to the name on posts, feed cards, Explore tiles and profiles, and a banner shows on every page while a staff member is switched in.
+
+## M-023 · 11 December 2026 · Posts go live before their article; AI work is recorded as the AI's
+
+**Owner decision, 11 December 2026 (thread message at 20:01 Accra):** "after a creator submits their post for the first time, it goes live even while ai writer is still working on the article in the background. the article is published live to the post once its been complete and the creator is informed to go check. even if the article is generated, it should be see as AI action to the staff not as staff action." This supersedes M-018's "a post goes public once its article is ready" for automatic articles.
+
+- With automatic articles on, a post is published once its media and narration checks pass. A separate `write-article` job transcribes and writes; the article then appears on the post and the creator is notified to check it, approve it or edit it.
+- Article versions written by the writer are stored as source `ai` or `regenerated` with no staff identity, and staff screens label them "Written by the AI writer" or "Rewritten by the AI writer" (a staff request is shown as "at X's request", not as X's work).
+- **Agent choices, open to change:** if the writer cannot ground 300 words, refuses or keeps failing, the post stays live without an article and staff write it from the review queue ("Live posts that need an article"); before this change such posts were held back. With automatic articles off, posts still wait for staff review before publication, because nothing would otherwise write the article. A narration that already belongs to another post still holds the post for review.
+
+**Owner card answer, 11 December 2026 (20:03 Accra), moderation scope:** "Also reported private messages". The M-020 moderation tools (flag, hide, restore, delete with listed reasons and history) will extend to comments, place reviews, profile photos and bios, and to private enquiry messages only after someone reports one. Not built yet.
+
+## M-024 · 11 December 2026 · Curated accounts default to the highest plan; moderation reaches comments, profiles and reported messages
+
+**Owner decision, 11 December 2026 (thread message at 20:08 Accra):** "by default, Curated accounts should have the benefits of the highest paid user plan that does not contradict its rules. also their palns can be normal changed by the account manager role staff." New curated accounts start on Ultra; account managers change the plan from the portal (audited). The curated rules still win over any plan: no selling, buying or enquiries, and narration stays optional.
+
+**Built for the M-023 card answer ("Also reported private messages").** The moderation tools now cover comments (hide, restore, delete, flag), profile photos and bios (hide, restore, delete clears them; the account stays), and private enquiry messages, which staff can read or act on only after a participant reports one. A hidden portrait is no longer served to others. Place reviews in this codebase are staff locality decisions, not member reviews, so there was nothing member-written to add there. Agent choices, open to change: a hidden comment or message shows a placeholder to everyone, including its author; staff may close a message report with no action.
+
+## M-025 · 11 December 2026 · Posts always go live; admin area; creators see AI work as the AI's
+
+**Owner decisions, 11 December 2026 (thread message at 20:23 Accra):** "creator see AI work labelled "Written by the AI writer" or "Rewritten by the AI writer", never as a staff member's work." "If automatic articles are turned off on the server, posts by Creators still go live as in other social media without waiting for a review." "also the automatic article settings, health, writers, etc should be in admin settings." This supersedes the agent choice in M-023 that kept posts in review when automatic articles are off.
+
+- With automatic articles off, a post goes live once its media and narration checks pass and its article waits for staff (`article_status` `needs_staff`). No transcript or article is invented. A narration shared with another post is still held for review.
+- The creator sees the article's history on their own post, for example "Written by the AI writer, then edited by you". The public label stays "AI-assisted article".
+- A new staff area at `/admin/` links to each tool a role can use. Article settings moved to `/admin/settings/articles/` (the old address redirects) and gained a health section: article jobs by status, posts being written or waiting for staff, and a warning when the worker has not checked in for five minutes. The worker now reports every minute.
+
+**Same message, recorded for the next steps (not built in this change):**
+- "an account can be an individual or an organisation (and there are several types of organisations) as you know is done by or in AccessLobby." AccessLobby's current contract has a personal context and flat organisations with owner, administrator and member roles; its account-architecture audit lists company or business, supplier, farm, school, agency, manufacturer, retailer, logistics company, nonprofit and professional organisation as examples, and leaves legal kind and verification open (its Q-004). AccessLobby stores no organisation type yet.
+- Reviews of products and services by people who enquired with the creator or bought in the shop, labelled with how they dealt with the seller, and protection against a seller deleting an offering to erase bad reviews.
+
+## M-026 · 11 December 2026 · Verified product and service reviews that sellers cannot erase
+
+**Built for the owner's request in M-025:** "writing Review should be available on a product or service to users who enquire about creator products and services and in the main app store. other should see that the review was left by someone who purchase in the shop or enquired with the creator. also how will a be creator/seller who want to evade consequently by deleting their service or product so that the bad reviews will also be gone?"
+
+- Only someone who sent an enquiry about the offering can review it, and the review shows "Enquired with the seller". "Bought in the Matlao shop" is reserved for when the shop has checkout; the shop lists nothing today, so no purchase review can be verified yet.
+- Against evasion: reviews belong to the seller as well as the offering. Sellers archive offerings and cannot delete them; archived and Matlao-removed offerings keep their reviews on the seller's profile, marked "no longer listed", and in the seller's overall rating. Sellers cannot edit or remove reviews; they get one public reply each. Only staff remove a review, through the moderation system with a recorded reason.
+- **Agent choices, open to change:** one review per person per offering, editable by its author until moderated; an enquiry ignored by the seller still qualifies; blocked people's reviews are hidden from each other only.
+
+
+## M-027 · 11 December 2026 · Articles list, generation in bulk, health suggestions and automatic resume
+
+**Owner decisions, 11 December 2026 (thread message at 20:50 Accra), approving the PR 10 proposals:** "there should be a list so staff know which post have no article or something else wrote and so that they can bulk activate generate the articles or do so one by one." On the creator's article history: "yes never mentioning the staff". On health: "if possible, suggestions of what should be done." "I agree with everything above. they are approved. also start everything else that does not require me or have any other blockers. Also if the limit or credit runs out, restart the activities and tasks automatically when ever the limit or credit is restored."
+
+**Owner card answer, same time, organisation type:** "Chosen in Matlao, shown as stated". The organisation owner chooses the type in Matlao, and it shows as self-described until AccessLobby can verify types.
+
+- `/admin/articles/` lists live posts with no article, being written, written by someone other than the AI writer, or written by the AI writer. Staff generate one post or up to 100 at a time. Posts the creator approved or edited are skipped with a reason.
+- The creator's article history never mentions staff. **Owner correction, 11 December 2026 (21:10 Accra):** "no it should be AI not Matlao". All article work, including staff and reviewer edits, reads as the AI writer's ("Written by the AI writer", "rewritten by the AI writer"), and creator-facing article notices name the AI writer.
+- The admin health section lists suggestions worked out from counts and worker flags, for example a missing key, a stale worker, an empty credit balance or posts without an article.
+- A rate limit, overload or empty credit from OpenAI or Anthropic no longer uses up an attempt or hands the article to staff. The job waits 5, 10, 20, then every 30 minutes and resumes by itself; the first success clears the notice. Jobs blocked by a missing setting are retried every five minutes.
+- **Agent choices, open to change:** the backoff steps; generating for a post that already has an article rewrites it and keeps the current one if the writer cannot ground a new one; account managers see only managed accounts in the list.
+
+## M-028 · 11 December 2026 · Organisation accounts with a type stated by their owner
+
+**Built for the owner's M-025 request and the M-027 card answer ("Chosen in Matlao, shown as stated").**
+
+- Organisations and roles come only from AccessLobby's read-only membership projection (`GET /v1/my-organizations`, contract `accesslobby.memberships.v0.1`). Matlao keeps a local organisation account linked by the AccessLobby organisation ID. An owner or administrator brings the organisation to Matlao; members can then act for it. Roles map owner to owner, administrator to editor, member to viewer.
+- Acting for an organisation rechecks the membership with AccessLobby on every write and fresh read, and at least every 30 seconds otherwise. It fails closed when AccessLobby is unavailable. An ended membership sends the session back to the person's own account. Opening, the type and an ended membership are audited.
+- The organisation's owner chooses its type from AccessLobby's examples (company or business, supplier, farm, school, agency, manufacturer, retailer, logistics company, nonprofit, professional organisation) or "other" with a short description. Profiles show it as "Farm · as stated", never as verified.
+- **Off by default.** The server needs `MATLAO_ORGANIZATIONS=true`, and AccessLobby must allowlist the Matlao client for `/v1/my-organizations`; whether it does was not checked. A household or informal group is not offered as a type, following AccessLobby's account-types guidance.
+- **Agent choices, open to change:** only owners set the type; administrators can bring an organisation to Matlao; new organisation accounts start on Free; organisation accounts follow the ordinary plan rules.
+- **Revised the same day, superseding the type list above.** The owner approved AccessLobby's shared organisation kinds ("yes, as described above. and build it as soon as possible so that Matlao and other peer apps can start using it.", recorded as accepted in AccessLobby ADR 023). Matlao uses option A from that record: it stores the owner's answer now, using exactly AccessLobby's ten values (`business`, `sole_proprietor`, `nonprofit`, `educational_institution`, `association`, `cooperative`, `community_organization`, `government_institution`, `project_organization`, `informal_group`), plus a separate free-text business category of 2 to 80 characters (for example, "Hair salon"). Supplier, seller, agency and similar are roles inside an app, not kinds, and there is no "other". Both are shown as "Self-described", with source `self_described_in_matlao`, and grant nothing. When AccessLobby ships `accesslobby.memberships.v0.2`, Matlao offers the owner to copy its values there and never copies or overwrites silently. Migration 0021 was edited in place because it is unmerged and was never applied anywhere.
+
+## M-029 · 11 December 2026 · Seeding curated accounts by import, API and command line
+
+**Built for M-020 stage 4 and the M-022 backdate rules, as approved work that needed nothing more from the owner.**
+
+- Account managers import up to 100 curated accounts per call, each with an import key so a retried batch never duplicates them. New accounts start on Ultra (M-024).
+- Posts are imported up to 50 per call per curated account and go through the same validation as the Studio, then the normal publish and AI-article pipeline. Without a date, a post gets a natural one between 10 months and 2 weeks ago; a given date must be within the last 10 months. A repeated submission reference returns the existing post. Each import is audited.
+- The same service runs from the command line (`node dist/seed-import.js --manager <staff identity id> manifest.json`) for the operator.
+- **Not built, needs the owner:** where seeded photos come from and who holds their rights. Imports use only media already uploaded to the curated account's library and only the text the import supplies; nothing writes captions, facts or rankings.
+
+## M-030 · 11 December 2026 · Seeded photos made with AI, with a quiet label
+
+**Owner decisions, 11 December 2026 (thread messages at 21:12 and 21:15 Accra):** "ALL OF these below are possible and shiuld be done but primarily, staff will give a details prompt to ai on the platform or outside Matlao, and the AI will create the very human realistic image for the post." The options were staff uploads Matlao has rights to, a licensed stock service, and photos from real creators. On labelling, the owner chose "Label them \"Made with AI\"" and added: "dont call attention to it as much as possible. the ai label should be easily missed and overloaked and forgotten."
+
+- Account managers write a detailed prompt in the curated-accounts portal and the worker has OpenAI's Image API make the photo (default `gpt-image-2.5-flare`, rates checked 11 December 2026: $30 per million image output tokens). It goes through the ordinary media pipeline into that account's library. Every prompt gets fixed guidance for a natural, realistic photo with no text, logos or identifiable real people. The prompt is staff-only.
+- Staff record where other photos came from: made with AI outside Matlao, owned by Matlao, licensed (credit and licence required) or given by a creator (credit required).
+- Photos made with AI carry a small, translucent "Made with AI" note in the corner of the post photo and "(made with AI)" in its description for screen readers. It stays legible so it still counts as a disclosure.
+- **Agent choices, open to change:** default portrait, high quality; the note shows on the post page, not on feed tiles; a stock-service importer waits until the owner names a service.
+
+## M-031 · 11 December 2026 · Photo sizes, quality and a working Data Saver
+
+**Owner message, 11 December 2026 (21:18 Accra), on photo sources:** "also pay attention to quality resoulution, data saver, dimnesions of the Matlao app should been or have, etc."
+
+- The app shows photos mostly in 4:5 portrait frames up to about 680 pixels wide, and up to 900 pixels tall on the post page. Every photo keeps its 1600-pixel WebP (quality 82) and now also gets a 720-pixel WebP (quality 72), sharp on phones at 2x density. Browsers choose between them with srcset; album covers use the small one.
+- Data Saver is now a working switch in the account menu. It follows the browser's Save-Data or reduced-data hint until the person changes it, loads only the small photos, shows one album cover instead of three, and stops videos preloading. It promises smaller photos only "where one is ready", because older photos are backfilled gradually.
+- AI photos default to portrait (1024×1536), and the fixed guidance asks for the subject to be centred so the 4:5 feed crop keeps it whole.
+- **Agent choices, open to change:** 720 and 1600 pixel widths and the quality levels; video renditions are unchanged (1280 pixels, H.264).
+
+## M-032 · 11 December 2026 · Admin switches, budget and price updates for every AI feature
+
+**Built for the owner's messages: "the admin setting should be able to turn it off. in fact all ai or cost consuming things or features should be able to be calculated (regular cost structure or pricings info updated cheaply), turn off or deactivead, etc by the admin or operator of the app." and "if possible all pricing updates a should also be automatic or at least click button to fetch and update."**
+
+- `/admin/settings/ai/` lets an admin turn off automatic articles, staff rewrites (including bulk generation) and AI photos separately, set a monthly budget for all AI features together, choose the image model and edit image prices. Spend since the 1st of the month (UTC) is shown per feature. The operator's server keys and `MATLAO_AUTO_ARTICLES` still apply; these switches can only narrow them.
+- A feature that is off, or a spent budget, refuses new staff requests with the reason. Work already queued is blocked and resumes by itself when the feature is on again, the budget is raised or the month changes. With automatic articles off, posts still go live (M-025). A blocked article job now keeps the post "writing" instead of handing it to staff, which fixes a gap from M-027.
+- Neither OpenAI nor Anthropic offers a pricing API, so "Check prices now" reads their public Markdown pricing pages and compares them with Matlao's prices; nothing changes until an admin applies them. An optional daily check applies changes of up to 3 times the stored price by itself and holds bigger ones for an admin. A price that is not found is reported and kept, never guessed.
+- The source guidance "Keep AI costs down without losing quality: spending caps, cheaper models for routine work, the top model when it matters" (the owner's AI collaboration instructions) agrees with this.
+- OpenAI's pricing page lists GPT Image 2.6 (Flare and Sunburst) at the same prices as 2.5, so both are offered; the default stays GPT Image 2.5 Flare until an admin changes it.
+- **Agent choices, open to change:** one budget for all features rather than one per feature; the 3-times limit for automatic price changes; months in UTC; staff-requested articles count as rewrites.
+- **Not checked:** no request to the real pricing pages was made from the app; the API and worker need outbound HTTPS to `developers.openai.com` and `platform.claude.com`.
+
+## M-033 · 12 December 2026 · Finishing the audit items: service approvals, follow sync and paging
+
+**Owner instruction, 11 December 2026 (21:25 Accra):** "Start everything else that does not require me or have any other blockers." These were the open audit items with no owner decision outstanding.
+
+- Staff now decide third-party services that creators asked to add to someone else's post. They appear in the review queue with the post, the provider and the relevance note. Approval re-checks the current state (post published, service active, provider on Plus or higher, post owner still allows attachments, no block either way) so a stale request cannot go live. The provider is told the outcome, and each decision is audited.
+- A Follow button now agrees with every other Follow button for the same person on the page after any of them changes.
+- The people list, public collections and the media Library now page instead of stopping at a fixed number. The Library uses newest-first keyset paging in pages of 200; people and collections use pages of 40 and stop after 2000 rows.
+- **Agent choices, open to change:** page sizes; the 2000-row limit; the decline note is optional and stays staff-only.
+- **Not done:** the follow-count item waits for account suspension, which does not exist yet.
+
+## M-034 · 12 December 2026 · Keyword research records and sourced hairstyle rankings
+
+**Built for the owner's answers in M-022:** keyword research starts "with keywords from the AI writer, from search trends and from DataForSEO, aimed at local SEO", and top 100 hairstyle rankings for 2020 to 2026 "come from search trends, surveys and similar sources", with "no ranking" invented. The project files ask that each keyword keep its source, geography, language, date and real metrics, and that search volumes are never manufactured.
+
+- Staff (admins and moderators) import keyword rows exported from search trends or DataForSEO at `/admin/research/`. Each import records the source, a description of where it came from, country, language, an optional locality, the date it was read and the period it covers. Metrics are kept exactly as reported. Search trends rows take only relative interest (0 to 100); DataForSEO rows take volume, competition and cost per click. The database refuses metrics a source does not measure, and an empty cell stays empty.
+- The AI writer's keywords stay on posts and are shown grouped by country with the number of posts. They have no metrics.
+- Rankings are one list per country, year and audience (female or male), each with named sources, a description of the method and evidence on every entry. A list may be shorter than 100 when the sources rank fewer. Staff prepare drafts; only an admin publishes or withdraws. Published lists are public at `GET /rankings`.
+- The database already allows a separate Matlao-activity ranking for 2027 onward; it is not built and cannot be typed in.
+- **Agent choices, open to change:** staff paste exports instead of Matlao calling DataForSEO directly, because that needs the owner's DataForSEO account and is a paid service that the M-032 controls would have to cover; one import is up to 2000 rows; moderators may import and draft; female and male are the two audiences, as the owner wrote them.
+- **Not built:** a direct DataForSEO or trends connection, use of these keywords by the AI writer, and a public rankings page in the app.

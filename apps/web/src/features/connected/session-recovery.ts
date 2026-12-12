@@ -1,0 +1,139 @@
+import type { Session } from "./contracts";
+
+export type SessionStatus = "loading" | "authenticated" | "guest" | "expired" | "error";
+export type SessionState = { status: SessionStatus; session: Session | null; error: string; checking: boolean };
+export const initialSessionState: SessionState = { status: "loading", session: null, error: "", checking: false };
+
+/** A shared account alone is not permission to recover another person's private work. */
+export function sameSessionOwner(left: Session | null, right: Session | null): boolean {
+  return Boolean(left && right && left.user.id === right.user.id && left.account.id === right.account.id);
+}
+
+export function sessionOwnerKey(session: Session): string {
+  return JSON.stringify([session.user.id, session.account.id]);
+}
+
+export function accountRecoveryView(retained: Session | null, current: SessionState) {
+  const confirmed = current.status === "authenticated" ? current.session : null;
+  const differentAccount = Boolean(retained && confirmed && !sameSessionOwner(retained, confirmed));
+  const visible = Boolean(confirmed && !differentAccount);
+  return { confirmed, differentAccount, visible, snapshot: visible ? confirmed : retained };
+}
+
+export function sessionExpiry(session: (Session & { expiresAt?: string }) | null): number | null {
+  if (session?.expiresAt === undefined) return null; // Older servers can still be checked through /auth/me.
+  const expires = Date.parse(session.expiresAt);
+  return Number.isFinite(expires) ? expires : 0;
+}
+
+let requestEpoch = 0;
+let workEpoch = 0;
+/** Responses from older authority may be ignored without cancelling same-account work. */
+export const sessionRequestEpoch = (): number => requestEpoch;
+/** Identity, CSRF or verification loss invalidates actions as well as old responses. */
+export const sessionWorkEpoch = (): number => workEpoch;
+export const advanceSessionRequestEpoch = (): number => { workEpoch++; return ++requestEpoch; };
+
+export const reauthenticationMessageType = "matlao:reauthentication-complete";
+export function validReauthenticationAttempt(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+/** A completion message is only a hint to fetch /auth/me, never authentication. */
+export function isReauthenticationMessage(
+  event: { origin: string; source: unknown; data: unknown },
+  origin: string,
+  popup: unknown,
+  attempt: string,
+): boolean {
+  if (!popup || event.origin !== origin || event.source !== popup || !validReauthenticationAttempt(attempt)) return false;
+  const data = event.data;
+  return Boolean(data && typeof data === "object" &&
+    (data as { type?: unknown }).type === reauthenticationMessageType &&
+    (data as { attempt?: unknown }).attempt === attempt);
+}
+
+type MonitorOptions = {
+  load(signal: AbortSignal): Promise<Session>;
+  unauthorized(error: unknown): boolean;
+  message(error: unknown): string;
+  changed(state: SessionState): void;
+  now?(): number;
+};
+
+/** Owns request ordering independently of React, including non-cooperative late responses. */
+export function createSessionMonitor(options: MonitorOptions) {
+  let state = initialSessionState;
+  let seenAccount = false;
+  let stopped = false;
+  let revision = 0;
+  let controller: AbortController | null = null;
+  let pending: Promise<void> | null = null;
+  const now = options.now ?? Date.now;
+  const publish = (next: SessionState) => {
+    state = next;
+    if (!stopped) options.changed(next);
+  };
+  const cancel = () => {
+    revision++;
+    controller?.abort();
+    controller = null;
+    pending = null;
+  };
+  const expire = () => {
+    if (stopped) return;
+    cancel();
+    advanceSessionRequestEpoch();
+    publish({ status: seenAccount ? "expired" : "guest", session: null, error: "", checking: false });
+  };
+  const expireIfNeeded = (): boolean => {
+    const expires = sessionExpiry(state.session);
+    if (expires !== null && expires <= now()) { expire(); return true; }
+    return false;
+  };
+  const refresh = (force = false): Promise<void> => {
+    if (stopped) return Promise.resolve();
+    expireIfNeeded();
+    if (pending && !force) return pending;
+    if (force) cancel();
+    const attempt = ++revision;
+    const request = new AbortController();
+    controller = request;
+    publish({ ...state, checking: true });
+    pending = Promise.resolve().then(() => options.load(request.signal)).then(session => {
+      if (stopped || request.signal.aborted || attempt !== revision) return;
+      const expires = sessionExpiry(session);
+      seenAccount = true;
+      if (expires !== null && expires <= now()) {
+        advanceSessionRequestEpoch();
+        publish({ status: "expired", session: null, error: "", checking: false });
+        return;
+      }
+      if (state.status !== "authenticated" || !sameSessionOwner(state.session, session) || state.session?.csrfToken !== session.csrfToken) {
+        advanceSessionRequestEpoch();
+      } else {
+        const previousExpiry = sessionExpiry(state.session);
+        // Server renewal preserves this cookie and CSRF token. Fence a late old
+        // 401, while letting an upload or post continue with the same authority.
+        if (expires !== null && previousExpiry !== null && expires > previousExpiry) requestEpoch++;
+      }
+      publish({ status: "authenticated", session, error: "", checking: false });
+    }).catch(error => {
+      if (stopped || request.signal.aborted || attempt !== revision) return;
+      advanceSessionRequestEpoch();
+      publish(options.unauthorized(error)
+        ? { status: seenAccount ? "expired" : "guest", session: null, error: "", checking: false }
+        : { status: "error", session: null, error: options.message(error), checking: false });
+    }).finally(() => {
+      if (attempt === revision) { controller = null; pending = null; }
+    });
+    return pending;
+  };
+  return {
+    getState: () => state,
+    refresh,
+    expire,
+    expireIfNeeded,
+    stop() { stopped = true; cancel(); },
+  };
+}

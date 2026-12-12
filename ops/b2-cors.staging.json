@@ -1,0 +1,11 @@
+{
+  "CORSRules": [
+    {
+      "ID": "matlao-staging-browser-media",
+      "AllowedOrigins": ["https://staging.matlao.com"],
+      "AllowedMethods": ["PUT", "GET", "HEAD"],
+      "AllowedHeaders": ["content-type"],
+      "MaxAgeSeconds": 600
+    }
+  ]
+}

@@ -1,0 +1,169 @@
+export type Plan = "Free" | "Basic" | "Plus" | "Pro" | "Max" | "Ultra";
+export type Account = { id: string; displayName: string; kind: string; plan: Plan; /** A Matlao-curated account a staff member has switched into (M-020). */ managed?: boolean;
+  /** Organisation context only (M-027): local role mapped from AccessLobby, and the owner's stated type. */
+  role?: "owner" | "editor" | "viewer"; organizationType?: { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string } | null };
+export type Session = {
+  account: Account;
+  user: { id: string; displayName: string };
+  csrfToken: string;
+  /** Current authority deadline, not a promise that an expired session can renew. */
+  expiresAt?: string;
+  capabilities: {
+    publishing: boolean;
+    media: boolean;
+    enquiries: boolean;
+    commerce: boolean;
+    promotions: boolean;
+    organizationManagement: boolean;
+    editorialReview?: boolean;
+    /** Admin only: choose the article writer and see its cost (M-019). */
+    platformSettings?: boolean;
+    /** Account managers: create curated accounts and switch into them (M-020). */
+    accountManagement?: boolean;
+    /** The server lets people act for their AccessLobby organisations (M-027). */
+    organizations?: boolean;
+  };
+};
+export type Collection = { id: string; name: string };
+export type Place = { id: string; name: string; parentName?: string; regionName?: string; countryCode: string };
+export type MediaItem = {
+  id: string;
+  kind: "image" | "video" | "audio";
+  status: "pending" | "uploaded" | "processing" | "ready" | "failed";
+  /** Audio only: true once the recording belongs to a post. Narrations are single-use. */
+  usedAsNarration?: boolean;
+  fileName?: string;
+  contentType?: string;
+  byteLength?: number;
+  durationSeconds?: number | null;
+  width?: number;
+  height?: number;
+  url?: string;
+  transcript?: string;
+  /** Owner-only recovery hints. Absent on public projections and processing failures. */
+  uploadRecovery?: "pending" | "expired";
+  uploadExpiresAt?: string;
+  /** A small, unobtrusive note on AI-made photos (M-030). */
+  madeWithAi?: boolean;
+  /** The 720-pixel Data Saver rendition and its real size, when it exists. */
+  smallUrl?: string; smallWidth?: number; smallHeight?: number;
+};
+export type Post = {
+  id: string;
+  accountId: string;
+  domainId?: string;
+  status: "processing" | "published" | "needs_review" | "failed" | "removed" | "hidden" | "returned";
+  caption: string;
+  /** Owner only: why the post is held, hidden or back in draft. */
+  processingMessage?: string;
+  createdAt: string;
+  publishedAt?: string;
+  author: { id: string; displayName: string; /** Shown as "Curated by Matlao". */ curated?: boolean };
+  collection?: Collection;
+  hashtags?: string[];
+  place?: Place;
+  media: MediaItem[];
+  narration?: MediaItem;
+  narrationVisibility: "public" | "private";
+  privateContext?: string;
+  article?: string;
+  articleOrigin?: "human_reviewed" | "ai_assisted" | string;
+  /** The post is live and its article is still being written (M-023). */
+  articlePending?: boolean;
+  /** Set once the creator has edited an AI-assisted article. */
+  articleEditedAt?: string;
+  /** Owner only: who wrote the article, in order: ai, regenerated, staff, review, creator (M-025). */
+  articleSources?: string[];
+  /** Owner only: when the creator approved or edited the article, locking staff edits. */
+  articleApprovedAt?: string;
+  /** Owner only: guards article edits against another tab's change. */
+  version?: number;
+  ownOfferingKind?: "product" | "service";
+  likeCount?: number;
+  commentCount?: number;
+  liked?: boolean;
+  saved?: boolean;
+  authorFollowed?: boolean;
+  latestComment?: { id: string; accountId: string; displayName: string; body: string };
+};
+export type PublicPerson = { id: string; displayName: string; publishedCount?: number };
+export type FeedPage = Page<Post> & {
+  mode?: "discover" | "following" | "surprise";
+  seed?: number;
+  followingCount?: number;
+  following?: PublicPerson[];
+  people?: PublicPerson[];
+  places?: Place[];
+  tags?: string[];
+};
+export type ProfileBioPart = { text: string; href?: string };
+export type ProfileCover = { url: string; width?: number; height?: number };
+export type PublicProfile = {
+  account: { id: string; displayName: string; kind: string; handle: string | null; location: string; portraitUrl?: string; curated?: boolean; organizationType?: { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string } };
+  bio: ProfileBioPart[];
+  followerCount: number;
+  followingCount: number;
+  followedByViewer: boolean;
+  collectionCount: number;
+  postCount: number;
+  collections: { id: string; name: string; publishedCount: number; covers: ProfileCover[]; coverUrl?: string }[];
+  nextCursor?: string | null;
+  posts: Post[];
+  editable?: {
+    bio: string;
+    handle: string | null;
+    portraitAssetId: string | null;
+    bioLimit: number;
+    linksAllowed: boolean;
+    bioHidden: boolean;
+    /** Matlao hid the photo and bio from others after review. */
+    hiddenByMatlao?: boolean;
+  };
+};
+export type PublicCollection = { collection: { id: string; name: string; owner: { id: string; displayName: string } }; items: Post[]; nextCursor?: string | null };
+export type Notification = { id: string; kind: string; title: string; body: string; postId?: string | null; createdAt: string; readAt?: string | null };
+export type Thread = {
+  id: string;
+  offeringId: string;
+  postId?: string | null;
+  status: "new" | "responded" | "closed" | "reported";
+  createdAt: string;
+  updatedAt?: string;
+  sender: { id: string; displayName: string };
+  recipient: { id: string; displayName: string };
+  offering: { id: string; name: string; kind: "product" | "service"; description?: string; place?: Place };
+  messages?: Message[];
+};
+/** message is null once Matlao hid or removed it after a report. */
+export type Message = { id: string; accountId: string; message: string | null; moderated?: boolean; reported?: boolean; createdAt: string };
+export type Offering = {
+  id: string; accountId: string; kind: "product" | "service"; name: string; description: string;
+  status: string; version: number; owner: { id: string; displayName: string }; place: Place;
+  serviceAreas: Place[]; media: MediaItem[]; action: "enquiry";
+};
+export type Attachment = { id: string; postId: string; kind: "own" | "third_party_service"; pinned: boolean; offering: Offering };
+export type ReviewPost = Post & { version: number };
+export type ReviewQueueData = {
+  manualReview: true;
+  posts: Pick<ReviewPost, "id" | "version" | "status" | "caption" | "createdAt" | "author" | "place" | "narrationVisibility">[];
+  reports: { id: string; postId: string; reason: string; details: string; status: string; createdAt: string }[];
+  placeRequests: { id: string; name: string; parentName: string; countryCode: string; status: string; createdAt: string }[];
+  /** Live posts whose article the AI writer could not ground; staff write it (M-023). */
+  articlesNeeded?: { id: string; title: string; owner: string; updatedAt: string }[];
+  /** Another account's service on a post, waiting for staff before anyone else sees it. */
+  serviceAttachments?: { id: string; postId: string; postTitle: string; creator: string; provider: string; providerPlan: string; service: { name: string; description: string }; relevanceNote: string; createdAt: string }[];
+};
+export type Page<T> = { items: T[]; nextCursor?: string | null };
+
+export function parseSession(value: unknown): Session {
+  if (!value || typeof value !== "object") throw new Error("Invalid session response.");
+  const s = value as Partial<Session>;
+  if (!s.account || !s.user || typeof s.account.id !== "string" || !s.account.id || typeof s.account.displayName !== "string" || typeof s.account.kind !== "string" ||
+      !["Free", "Basic", "Plus", "Pro", "Max", "Ultra"].includes(s.account.plan) || typeof s.user.id !== "string" || !s.user.id || typeof s.user.displayName !== "string" ||
+      typeof s.csrfToken !== "string" || !s.csrfToken || !s.capabilities ||
+      (s.expiresAt !== undefined && (typeof s.expiresAt !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(s.expiresAt) || !Number.isFinite(Date.parse(s.expiresAt)))) ||
+      ["publishing", "media", "enquiries"].some(key => typeof s.capabilities?.[key as keyof Session["capabilities"]] !== "boolean")) {
+    throw new Error("Your session could not be confirmed. Please try again.");
+  }
+  return s as Session;
+}
