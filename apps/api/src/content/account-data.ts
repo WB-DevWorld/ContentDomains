@@ -135,7 +135,7 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       const assets = (await client.query<{ object_key: string | null; original_version_id: string | null; upload_key: string | null; derivative_key: string | null; small_key: string | null }>(
         `UPDATE media_assets SET status='deleted',deleted_at=now(),link_token=NULL,updated_at=now() WHERE account_id=$1 AND status<>'deleted'
          RETURNING object_key,original_version_id,upload_key,derivative_key,small_key`, [id])).rows;
-      for (const table of ['post_likes', 'post_saves', 'notifications']) await client.query(`DELETE FROM ${table} WHERE account_id=$1`, [id]);
+      for (const table of ['post_likes', 'post_saves', 'notifications', 'push_subscriptions', 'notification_settings']) await client.query(`DELETE FROM ${table} WHERE account_id=$1`, [id]);
       await client.query('DELETE FROM account_follows WHERE follower_account_id=$1 OR followee_account_id=$1', [id]);
       await client.query('DELETE FROM account_follow_grace WHERE account_id=$1', [id]);
       await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
