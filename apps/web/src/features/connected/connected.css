@@ -315,3 +315,7 @@ button.mn-continue { display: inline-flex; align-items: center; gap: 8px; min-he
 .ct-ranking li strong { display: block; }
 .ct-ranking li small { display: block; color: var(--muted, #6d6761); font-size: .82rem; }
 .ct-session-recovery ol { text-align: left; max-width: 470px; margin: 4px auto 22px; padding-left: 22px; color: var(--muted); font-size: .88rem; line-height: 1.65; }
+fieldset.ct-form-section { min-inline-size: 0; }
+fieldset.ct-form-section > legend { float: left; width: 100%; padding: 0; margin: 0 0 10px; }
+fieldset.ct-form-section > legend h2 { margin: 0; font-size: 1.05rem; font-weight: 650; }
+fieldset.ct-form-section > legend + * { clear: both; }

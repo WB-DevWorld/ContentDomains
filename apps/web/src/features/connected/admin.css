@@ -40,3 +40,4 @@
 .ct-admin-plan-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .ct-admin-meta { color: var(--muted); font-size: .74rem; margin: 6px 2px; }
 @media (max-width: 600px) { .ct-admin-toolbar .ct-field { min-width: 0; flex: 1; } }
+.ct-shell[data-admin="true"] fieldset.ct-form-section > legend h2 { font-size: .95rem; }

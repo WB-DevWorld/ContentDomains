@@ -84,7 +84,7 @@ function AiSettingsContent() {
     <form className="ct-form" onSubmit={event => { event.preventDefault(); save(); }}>
       <fieldset className="ct-form-section"><legend><h2>Features</h2></legend>
         {view.features.map(item => <label key={item.feature} className="ct-check"><input type="checkbox" checked={draft.features[item.feature]} onChange={event => setDraft({ ...draft, features: { ...draft.features, [item.feature]: event.target.checked } })} />
-          <span><strong>{item.label}</strong><small> · {money(item.spentThisMonthUsd)} this month</small></span></label>)}
+          <span><strong>{item.label}</strong><small>{money(item.spentThisMonthUsd)} this month</small></span></label>)}
         <p className="ct-field-note">With automatic articles off, posts still go live and staff can add the article. Work already queued waits while its feature is off and carries on when you turn it back on.</p>
       </fieldset>
 
