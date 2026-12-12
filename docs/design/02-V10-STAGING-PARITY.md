@@ -2,6 +2,8 @@
 
 12 December 2026 · Africa/Accra · Baseline: [v10 prototype audit](01-V10-PROTOTYPE-AUDIT.md) · Implementation under review: `https://staging.matlao.com`
 
+> **Re-check, 12 December 2026, 23:15:** see [Document 6](06-V10-PARITY-RECHECK-2026-12-12.md). 60% of the 131 in-scope v10 capabilities are implemented, 17% are partial, 13% are missing and 11% are in other work.
+
 > **Update, 12 December 2026, 22:40 (M-055):** the owner put every v10 page in scope, so the "Excluded" rows (Shop, Plans and Promote) are now in scope. `feat/v10-all-pages` adds People to follow, Find your people, Products and services, the editorial seed page, the look and maker addresses and `/views/`, and it matches v10 page-title typography. Shop and Plans arrive with billing PR 63 and Promote with its own PR. The counts below are the 17:55 baseline and have not been re-observed on staging.
 
 ## Answer
