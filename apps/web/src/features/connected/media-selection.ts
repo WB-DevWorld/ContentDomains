@@ -49,3 +49,12 @@ export function postPhotoPath(id: string, index: number): string {
   const path = postPath(id);
   return index > 0 ? path + "&photo=" + String(index + 1) : path;
 }
+
+/**
+ * The address for a small photo tile (Explore grid, feed thumbnails, related posts). Tiles are
+ * at most a few hundred pixels wide, so they use the 720-pixel rendition whenever the server
+ * made one, with or without Data Saver; otherwise the full photo.
+ */
+export function tileImageUrl(item: { url?: string | null; smallUrl?: string | null } | null | undefined): string | undefined {
+  return item?.smallUrl || item?.url || undefined;
+}

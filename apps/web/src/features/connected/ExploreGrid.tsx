@@ -4,8 +4,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { MediaItem, Page, Post, PublicPerson } from "./contracts";
 import { feedDomains, topicStyles } from "./domains";
-import { collectionPath, postPath, profilePath, routeReturnTo } from "./mode";
+import { collectionPath, postPath, profilePath, routeReturnTo, safeMediaUrl } from "./mode";
 import { MorePosts, usePostPages } from "./post-pages";
+import { tileImageUrl } from "./media-selection";
 import { PostSaveButton, postExploreTitle } from "./PostActions";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
@@ -59,7 +60,7 @@ function ExploreFrame({ post, first }: { post: Post; first: boolean }) {
   const height = readyImage?.width && readyImage.height ? readyImage.height : 5;
   const narration = post.narration?.durationSeconds;
   return <span className="ct-ex-frame">
-    {readyImage ? <img src={readyImage.url} alt="" width={width} height={height} sizes="(max-width: 650px) 46vw, (max-width: 1100px) 30vw, 320px" loading={first ? "eager" : "lazy"} decoding="async" /> : <span className="ct-ex-state">{frameCopy(visual)}</span>}
+    {readyImage ? <img src={safeMediaUrl(tileImageUrl(readyImage))} alt="" width={width} height={height} sizes="(max-width: 650px) 46vw, (max-width: 1100px) 30vw, 320px" loading={first ? "eager" : "lazy"} decoding="async" /> : <span className="ct-ex-state">{frameCopy(visual)}</span>}
     {(visual?.kind === "video" || typeof narration === "number") && <span className="ct-ex-media">
       {visual?.kind === "video" && <span>Video</span>}
       {typeof narration === "number" && <span>{clock(narration)}</span>}
