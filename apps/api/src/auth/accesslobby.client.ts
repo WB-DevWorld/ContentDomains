@@ -99,7 +99,7 @@ export class AccessLobbyClient {
     return this.cached.document;
   }
 
-  async authorizationUrl(state: string, nonce: string, verifier: string, signup: boolean, reauth = false): Promise<string> {
+  async authorizationUrl(state: string, nonce: string, verifier: string, signup: boolean, reauth = false, askPassword = false): Promise<string> {
     const discovery = await this.discovery(true);
     const url = new URL(discovery.authorization_endpoint);
     url.searchParams.set('client_id', this.config.clientId);
@@ -113,6 +113,8 @@ export class AccessLobbyClient {
     if (signup) url.searchParams.set('prompt', 'create');
     // A password check: AccessLobby must ask again even when it still remembers the person.
     else if (reauth) { url.searchParams.set('prompt', 'login'); url.searchParams.set('max_age', '0'); }
+    // After a sign-out: never let a remembered AccessLobby sign-in reopen the account silently.
+    else if (askPassword) url.searchParams.set('prompt', 'login');
     return url.toString();
   }
 
