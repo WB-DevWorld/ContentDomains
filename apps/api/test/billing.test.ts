@@ -1,0 +1,247 @@
+import 'reflect-metadata';
+import test, { before } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createHmac, randomUUID } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+import { BillingService } from '../dist/billing/billing.service.js';
+import { DEFAULT_PLAN_SETTINGS, parseBillingSettings, parsePlanSettings } from '../dist/billing/plan-settings.js';
+import { changeOutcome, dueAt, effectivePlan } from '../dist/billing/terms.js';
+
+// M-052: plans, prices and WooCommerce billing, including manual MoMo via WooCommerce.
+const DAY = 86_400_000;
+const pg = new PGlite();
+function client(connection: any) {
+  return { query: async (statement: string, params: unknown[] = []) => {
+    const result = await connection.query(statement, params);
+    return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length };
+  } };
+}
+const sql = client(pg);
+const database = { ...sql, transaction: (fn: any) => pg.transaction((tx) => fn(client(tx))) };
+const actor = (displayName: string) => ({ identityId: randomUUID(), accountId: randomUUID(), plan: 'Free', displayName });
+const admin = actor('Billing admin');
+const ama = actor('Ama Mensah');
+const kofi = actor('Kofi Owusu');
+const editor = { ...actor('Editor'), accountId: ama.accountId };
+const curated = actor('Curated account');
+const SECRET = 'webhook-secret';
+const env = { MATLAO_BILLING_MODE: 'test', WOOCOMMERCE_URL: 'https://staging-headless.example.test', WOOCOMMERCE_CONSUMER_KEY: 'ck_x', WOOCOMMERCE_CONSUMER_SECRET: 'cs_x', WOOCOMMERCE_WEBHOOK_SECRET: SECRET, APP_ORIGIN: 'https://staging.example.test' };
+
+// A small in-memory WooCommerce.
+const orders = new Map<number, any>();
+let nextOrder = 100;
+let wooDown = false;
+const fetcher = async (url: string, init: any) => {
+  if (wooDown) return new Response('down', { status: 503 });
+  assert.match(init.headers.Authorization, /^Basic /);
+  const path = new URL(url).pathname.replace('/wp-json/wc/v3', '');
+  if (init.method === 'POST' && path === '/orders') {
+    const body = JSON.parse(init.body);
+    const order = { id: nextOrder++, status: 'pending', currency: body.currency, total: body.fee_lines[0].total, order_key: 'wc_order_' + nextOrder, meta_data: body.meta_data, payment_method: '', payment_method_title: '' };
+    orders.set(order.id, order);
+    return Response.json(order, { status: 201 });
+  }
+  const match = /^\/orders\/(\d+)$/.exec(path);
+  if (match && orders.has(Number(match[1]))) {
+    const order = orders.get(Number(match[1]));
+    if (init.method === 'PUT') Object.assign(order, JSON.parse(init.body));
+    return Response.json(order);
+  }
+  return new Response('missing', { status: 404 });
+};
+let clock = Date.UTC(2027, 0, 15, 10);
+const billing = new BillingService(database as any, { env, fetcher: fetcher as any, now: () => clock });
+const closed = new BillingService(database as any, { env: { APP_ORIGIN: 'https://staging.example.test' }, now: () => clock });
+
+function sign(body: string, secret = SECRET) { return createHmac('sha256', secret).update(body).digest('base64'); }
+async function deliver(orderId: number, delivery = randomUUID(), secret = SECRET) {
+  const body = JSON.stringify({ id: orderId, status: orders.get(orderId)?.status });
+  return billing.webhook(Buffer.from(body), { 'x-wc-webhook-signature': sign(body, secret), 'x-wc-webhook-delivery-id': delivery, 'x-wc-webhook-topic': 'order.updated' });
+}
+async function plan(account: { accountId: string }) {
+  return (await sql.query('SELECT plan FROM accounts WHERE id=$1', [account.accountId])).rows[0].plan;
+}
+
+before(async () => {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql']) {
+    await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
+  }
+  for (const [index, account] of [admin, ama, kofi, curated].entries()) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [account.accountId, account.displayName]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [account.identityId, 'https://users.example.test', account.identityId, account.accountId, account.displayName, `person${index}@example.test`]);
+    await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [account.identityId, account.accountId]);
+  }
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [editor.identityId, 'https://users.example.test', editor.identityId, ama.accountId, 'Editor']);
+  await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'editor')", [editor.identityId, ama.accountId]);
+  await sql.query('UPDATE accounts SET managed=true WHERE id=$1', [curated.accountId]);
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'admin')", [admin.identityId]);
+});
+
+test('renewal dates keep the anniversary, including short months', () => {
+  const term = { anchor: Date.UTC(2027, 0, 31), anniversaryDay: 31, interval: 'monthly' as const };
+  assert.equal(new Date(dueAt(term, 1)).toISOString().slice(0, 10), '2027-02-28');
+  assert.equal(new Date(dueAt(term, 2)).toISOString().slice(0, 10), '2027-03-31');
+  assert.equal(new Date(dueAt({ ...term, interval: 'annual' }, 1)).toISOString().slice(0, 10), '2028-01-31');
+});
+
+test('upgrades are prorated, downgrades wait, and a late return pays only the rest of the period', () => {
+  const now = Date.UTC(2027, 0, 15);
+  const fresh = changeOutcome(null, 'Max', 'monthly', now, DEFAULT_PLAN_SETTINGS);
+  assert.equal(fresh.action, 'pay');
+  assert.equal(fresh.action === 'pay' && fresh.quote.amount, 300);
+  const term = { plan: 'Plus' as const, interval: 'monthly' as const, anchor: Date.UTC(2027, 0, 1), anniversaryDay: 1, paidPeriods: 1, scheduledPlan: null, scheduledInterval: null };
+  const upgrade = changeOutcome(term, 'Pro', 'monthly', Date.UTC(2027, 0, 16, 12), DEFAULT_PLAN_SETTINGS);
+  assert.equal(upgrade.action === 'pay' && upgrade.quote.kind, 'upgrade');
+  assert.equal(upgrade.action === 'pay' && upgrade.quote.amount, 35); // (150-80) x half the month
+  assert.equal(changeOutcome(term, 'Basic', 'monthly', now, DEFAULT_PLAN_SETTINGS).action, 'schedule');
+  assert.equal(changeOutcome(term, 'Ultra', 'annual', now, DEFAULT_PLAN_SETTINGS).action, 'schedule');
+  // Paid late on 4 February: renews the period that was due, anchor unchanged.
+  const late = changeOutcome(term, 'Plus', 'monthly', Date.UTC(2027, 1, 4), DEFAULT_PLAN_SETTINGS);
+  assert.equal(late.action === 'pay' && late.quote.kind, 'renewal');
+  assert.equal(late.action === 'pay' && new Date(late.quote.periodEnd).toISOString().slice(0, 10), '2027-03-01');
+  // Back on 16 March after missing February: prorated reactivation to 1 April, no arrears.
+  const back = changeOutcome(term, 'Plus', 'monthly', Date.UTC(2027, 2, 16, 12), DEFAULT_PLAN_SETTINGS);
+  assert.equal(back.action === 'pay' && back.quote.kind, 'reactivation');
+  assert.ok(back.action === 'pay' && back.quote.amount < 80 && back.quote.amount > 35);
+  assert.equal(effectivePlan(term, Date.UTC(2027, 1, 5), 7), 'Plus');
+  assert.equal(effectivePlan(term, Date.UTC(2027, 1, 9), 7), 'Free');
+});
+
+test('admins edit prices and rules within safe limits', async () => {
+  const draft = structuredClone(DEFAULT_PLAN_SETTINGS);
+  draft.plans.Max.prices.monthly = 320;
+  const next = parsePlanSettings(draft, DEFAULT_PLAN_SETTINGS);
+  assert.equal(next.termsVersion, 2);
+  assert.equal(parsePlanSettings(DEFAULT_PLAN_SETTINGS, DEFAULT_PLAN_SETTINGS).termsVersion, 1);
+  const bad = structuredClone(DEFAULT_PLAN_SETTINGS); bad.plans.Free.prices.monthly = 5;
+  assert.throws(() => parsePlanSettings(bad, DEFAULT_PLAN_SETTINGS), /Free must cost GHS 0/);
+  const order = structuredClone(DEFAULT_PLAN_SETTINGS); order.plans.Pro.prices.annual = 100;
+  assert.throws(() => parsePlanSettings(order, DEFAULT_PLAN_SETTINGS), /must cost more/);
+  assert.throws(() => parseBillingSettings({ reminderDays: [-7], graceDays: 7, cleanupDays: 5, intervals: { monthly: true, quarterly: true, annual: true }, checkoutEnabled: true }), /after the grace/);
+  await assert.rejects(billing.updatePlans(ama, draft), /admin role/);
+  await billing.updatePlans(admin, draft);
+  assert.equal(((await billing.catalog()) as any).plans.find((p: any) => p.plan === 'Max').prices.monthly, 320);
+  draft.plans.Max.prices.monthly = 300;
+  await billing.updatePlans(admin, draft);
+  const audit = await sql.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.plans_changed'");
+  assert.equal(audit.rows[0].n, 2);
+});
+
+test('checkout stays closed until the server, WooCommerce and the admin switch all allow it', async () => {
+  await assert.rejects(closed.choose(ama, { plan: 'Max', interval: 'monthly' }), /not switched on/);
+  await assert.rejects(billing.choose(ama, { plan: 'Max', interval: 'monthly' }), /paused by an admin/);
+  const settings: any = await billing.adminView(admin);
+  await billing.updateBilling(admin, { ...settings.billing, checkoutEnabled: true });
+  assert.equal(((await billing.catalog()) as any).checkout.available, true);
+  await assert.rejects(billing.choose(editor, { plan: 'Max', interval: 'monthly' }), /Only the account owner/);
+  await assert.rejects(billing.choose(curated, { plan: 'Max', interval: 'monthly' }), /Curated accounts/);
+});
+
+test('a paid WooCommerce order activates the plan once; forged, duplicate and unpaid deliveries change nothing', async () => {
+  const chosen: any = await billing.choose(ama, { plan: 'Max', interval: 'monthly' });
+  assert.equal(chosen.action, 'pay');
+  assert.equal(chosen.amount, 300);
+  assert.match(chosen.paymentUrl, /^https:\/\/staging-headless\.example\.test\/checkout\/order-pay\/\d+\/\?pay_for_order=true&key=/);
+  const orderId = [...orders.keys()].at(-1)!;
+  await assert.rejects(deliver(orderId, randomUUID(), 'wrong-secret'), /Signature/);
+  // Manual MoMo: the order waits on-hold until staff confirm the transfer in WooCommerce.
+  orders.get(orderId).status = 'on-hold';
+  await deliver(orderId);
+  assert.equal(await plan(ama), 'Free');
+  orders.get(orderId).status = 'processing';
+  orders.get(orderId).payment_method_title = 'Mobile Money (manual)';
+  const delivery = randomUUID();
+  await deliver(orderId, delivery);
+  assert.equal(await plan(ama), 'Max');
+  assert.deepEqual(await deliver(orderId, delivery), { received: true, duplicate: true });
+  await deliver(orderId);
+  const sub = (await sql.query('SELECT * FROM account_subscriptions WHERE account_id=$1', [ama.accountId])).rows[0];
+  assert.equal(sub.version, 1);
+  assert.equal(new Date(sub.paid_through).toISOString().slice(0, 10), '2027-02-15');
+  const invoice: any = await billing.invoice(ama, chosen.invoice);
+  assert.equal(invoice.status, 'paid');
+  assert.equal(invoice.paymentMethod, 'Mobile Money (manual)');
+  const mine: any = await billing.mine(ama);
+  assert.equal(mine.term.plan, 'Max');
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM notifications WHERE account_id=$1 AND kind='billing'", [ama.accountId])).rows[0].n, 1);
+  // WooCommerce's unsigned ping when a webhook is saved.
+  assert.deepEqual(await billing.webhook(Buffer.from('webhook_id=12'), {}), { received: true });
+});
+
+test('a wrong amount or money for a replaced invoice is held for staff instead of applied', async () => {
+  const first: any = await billing.choose(kofi, { plan: 'Basic', interval: 'monthly' });
+  const firstOrder = [...orders.keys()].at(-1)!;
+  const second: any = await billing.choose(kofi, { plan: 'Plus', interval: 'monthly' });
+  const secondOrder = [...orders.keys()].at(-1)!;
+  assert.equal(orders.get(firstOrder).status, 'cancelled');
+  orders.get(firstOrder).status = 'completed';
+  await deliver(firstOrder);
+  assert.equal(await plan(kofi), 'Free');
+  assert.equal((await sql.query('SELECT status FROM billing_invoices WHERE id=$1', [first.invoice])).rows[0].status, 'needs_review');
+  orders.get(secondOrder).status = 'processing';
+  orders.get(secondOrder).total = '8.00';
+  await deliver(secondOrder);
+  assert.equal(await plan(kofi), 'Free');
+  assert.equal((await sql.query('SELECT status FROM billing_invoices WHERE id=$1', [second.invoice])).rows[0].status, 'needs_review');
+  await assert.rejects(billing.resolveInvoice(admin, second.invoice, {}), /Say what was done/);
+  await billing.resolveInvoice(admin, second.invoice, { note: 'Refunded in WooCommerce' });
+  assert.equal((await sql.query('SELECT status FROM billing_invoices WHERE id=$1', [second.invoice])).rows[0].status, 'void');
+});
+
+test('when WooCommerce is down nothing is charged and the invoice closes', async () => {
+  wooDown = true;
+  await assert.rejects(billing.choose(kofi, { plan: 'Plus', interval: 'monthly' }), /did not answer/);
+  wooDown = false;
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM billing_invoices WHERE account_id=$1 AND status IN ('open','awaiting_payment')", [kofi.accountId])).rows[0].n, 0);
+});
+
+test('reminders, seven days of grace, then Free; paying late keeps the anniversary', async () => {
+  clock = Date.UTC(2027, 1, 8, 12); // 7 days before 15 February
+  let run: any = await billing.runCycle();
+  assert.equal(run.reminders, 1);
+  assert.equal((await billing.runCycle() as any).reminders, 0);
+  clock = Date.UTC(2027, 1, 15, 12);
+  run = await billing.runCycle();
+  assert.equal(run.grace, 1);
+  assert.equal(await plan(ama), 'Max');
+  clock = Date.UTC(2027, 1, 22, 12);
+  run = await billing.runCycle();
+  assert.equal(run.lapsed, 1);
+  assert.equal(await plan(ama), 'Free');
+  const keys = (await sql.query("SELECT event_key FROM notifications WHERE account_id=$1 AND event_key LIKE 'billing:reminder:%' ORDER BY created_at", [ama.accountId])).rows.map((r: any) => r.event_key.split(':').at(-1));
+  assert.deepEqual(keys, ['-7', '0']);
+  // Paying on 24 February restores the period that was due, through 15 March.
+  const quote: any = await billing.quote(ama, { plan: 'Max', interval: 'monthly' });
+  assert.equal(quote.kind, 'renewal');
+  assert.equal(quote.amount, 300);
+  const chosen: any = await billing.choose(ama, { plan: 'Max', interval: 'monthly' });
+  const orderId = [...orders.keys()].at(-1)!;
+  orders.get(orderId).status = 'processing';
+  await deliver(orderId);
+  assert.equal(await plan(ama), 'Max');
+  const sub = (await sql.query('SELECT * FROM account_subscriptions WHERE account_id=$1', [ama.accountId])).rows[0];
+  assert.equal(new Date(sub.paid_through).toISOString().slice(0, 10), '2027-03-15');
+  assert.equal(sub.status, 'active');
+  assert.ok(chosen.invoice);
+});
+
+test('a downgrade waits for the period end and staff-given plans are left alone', async () => {
+  const scheduled: any = await billing.choose(ama, { plan: 'Plus', interval: 'monthly' });
+  assert.equal(scheduled.action, 'schedule');
+  assert.equal(await plan(ama), 'Max');
+  clock = Date.UTC(2027, 2, 15, 12);
+  await billing.runCycle();
+  assert.equal(await plan(ama), 'Plus');
+  const quote: any = await billing.quote(ama, { plan: 'Plus', interval: 'monthly' });
+  assert.equal(quote.amount, 80);
+  // Staff give Ultra by hand; the lapse no longer touches the plan.
+  await sql.query("UPDATE accounts SET plan='Ultra' WHERE id=$1", [ama.accountId]);
+  clock = Date.UTC(2027, 2, 23, 12);
+  await billing.runCycle();
+  assert.equal(await plan(ama), 'Ultra');
+  // Cleanup is recorded when due, never executed here.
+  clock = Date.UTC(2027, 3, 15, 12);
+  const run: any = await billing.runCycle();
+  assert.equal(run.cleanupDue, 1);
+});

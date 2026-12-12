@@ -1,0 +1,173 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { api, errorText } from "./api";
+import { useResource } from "./resource";
+import { AccountRequired, useSession } from "./session";
+import { viewerScope } from "./social-scope";
+import { Loading, Problem } from "./Shell";
+
+// Admin > Plans (M-052): prices, allowances and renewal rules, the payment connection,
+// current memberships and payments that need a person. Changes need a recent password,
+// are audited, and apply to new invoices only; an open invoice keeps its price.
+type Interval = "monthly" | "quarterly" | "annual";
+const INTERVALS: Interval[] = ["monthly", "quarterly", "annual"];
+const PLANS = ["Free", "Basic", "Plus", "Pro", "Max", "Ultra"] as const;
+type PlanEntry = { prices: Record<Interval, number>; summary: string; allowances: Record<string, number> };
+type PlanSettings = { currency: string; termsVersion: number; plans: Record<string, PlanEntry> };
+type Billing = { reminderDays: number[]; graceDays: number; cleanupDays: number; intervals: Record<Interval, boolean>; checkoutEnabled: boolean };
+type View = {
+  plans: PlanSettings; billing: Billing; updated: Record<"plans" | "billing", { by: string | null; at: string } | null>;
+  allowances: { key: string; label: string; enforced: boolean }[];
+  server: { mode: "off" | "test" | "live"; woocommerce: string | null; checkoutOpen: boolean; reason: string | null };
+  subscriptions: { accountId: string; displayName: string; handle: string | null; plan: string; accountPlan: string; interval: Interval; status: string; paidThrough: string; scheduledPlan: string | null; cleanupDueAt: string | null }[];
+  invoices: { id: string; accountId: string; displayName: string; plan: string; interval: Interval; amount: number; currency: string; status: string; wooOrderId: number | null; paymentMethod: string | null; createdAt: string; note: string | null }[];
+};
+const day = (value: string) => new Date(value).toLocaleDateString();
+const MODE: Record<View["server"]["mode"], string> = { off: "Off", test: "Test payments", live: "Live payments" };
+
+export default function AdminPlans() {
+  return <AccountRequired><AdminPlansContent /></AccountRequired>;
+}
+
+function AdminPlansContent() {
+  const { session } = useSession();
+  const allowed = session?.capabilities.platformSettings === true;
+  const result = useResource<View>(allowed ? "/api/admin/billing" : null, viewerScope(session));
+  const [plans, setPlans] = useState<PlanSettings | null>(null);
+  const [billing, setBilling] = useState<Billing | null>(null);
+  const [reminders, setReminders] = useState("");
+  const [busy, setBusy] = useState("");
+  const [issue, setIssue] = useState("");
+  const [receipt, setReceipt] = useState("");
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!result.data) return;
+    setPlans(structuredClone(result.data.plans)); setBilling(structuredClone(result.data.billing)); setReminders(result.data.billing.reminderDays.join(", "));
+  }, [result.data]);
+
+  if (!session) return <div className="ct-page"><Loading text="Checking your account…" /></div>;
+  if (!allowed) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
+  if (result.error) return <div className="ct-page"><Problem message={result.error} retry={result.reload} /></div>;
+  const view = result.data;
+  if (!view || !plans || !billing) return <div className="ct-page"><Loading text="Opening plans…" /></div>;
+
+  async function run(label: string, path: string, method: "PUT" | "POST", body: unknown, done: string) {
+    if (!session) return;
+    setBusy(label); setIssue(""); setReceipt("");
+    try { await api(path, { method, csrfToken: session.csrfToken, body }); setReceipt(done); result.reload(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(""); }
+  }
+  const setPrice = (plan: string, interval: Interval, value: string) => setPlans(current => current && ({ ...current, plans: { ...current.plans, [plan]: { ...current.plans[plan], prices: { ...current.plans[plan].prices, [interval]: Number(value) } } } }));
+  const setAllowance = (plan: string, key: string, value: string) => setPlans(current => current && ({ ...current, plans: { ...current.plans, [plan]: { ...current.plans[plan], allowances: { ...current.plans[plan].allowances, [key]: Number(value) } } } }));
+  const setSummary = (plan: string, value: string) => setPlans(current => current && ({ ...current, plans: { ...current.plans, [plan]: { ...current.plans[plan], summary: value } } }));
+  const plansDirty = JSON.stringify(plans.plans) !== JSON.stringify(view.plans.plans);
+  const parsedReminders = reminders.split(/[\s,]+/).filter(Boolean).map(Number);
+  const billingDraft = { ...billing, reminderDays: parsedReminders };
+  const billingDirty = JSON.stringify(billingDraft) !== JSON.stringify(view.billing);
+  const review = view.invoices.filter(invoice => invoice.status === "needs_review");
+
+  return <div className="ct-page ct-settings-page ap-page">
+    <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Plans and billing</h1>
+      <p>Prices, allowances and renewal rules. Changes need a recent password, are recorded under your name and apply to new payments; a payment already started keeps its price. Featured members has its own settings.</p></div>
+      <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {receipt && <p className="mb-notice" role="status">{receipt}</p>}
+
+    <section className="ap-section" aria-labelledby="ap-payments">
+      <h2 id="ap-payments">Payments</h2>
+      <dl className="ap-facts">
+        <div><dt>Server</dt><dd>{MODE[view.server.mode]}</dd></div>
+        <div><dt>WooCommerce</dt><dd>{view.server.woocommerce ?? "Not connected"}</dd></div>
+        <div><dt>Member checkout</dt><dd>{view.server.checkoutOpen ? "Open" : view.server.reason}</dd></div>
+      </dl>
+      <label className="ap-switch"><input type="checkbox" checked={billing.checkoutEnabled} onChange={event => setBilling({ ...billing, checkoutEnabled: event.target.checked })} /> Let members buy plans{view.server.mode === "off" || !view.server.woocommerce ? " (also needs the server settings above)" : ""}</label>
+      <small className="ap-hint">Payment methods, including manual MoMo, are set in WooCommerce. A manual MoMo order waits on hold; when staff mark it Processing or Completed in WooCommerce, the plan starts here.</small>
+    </section>
+
+    <section className="ap-section" aria-labelledby="ap-prices">
+      <h2 id="ap-prices">Prices ({plans.currency})</h2>
+      <div className="ct-admin-table-wrap"><table className="ct-admin-table ap-grid">
+        <thead><tr><th scope="col">Plan</th>{INTERVALS.map(interval => <th key={interval} scope="col">{interval}</th>)}<th scope="col">Summary members see</th></tr></thead>
+        <tbody>{PLANS.map(plan => <tr key={plan}><th scope="row">{plan}</th>
+          {INTERVALS.map(interval => <td key={interval}><input type="number" min={0} step="0.01" aria-label={`${plan} ${interval} price`} value={plans.plans[plan].prices[interval]} disabled={plan === "Free"} onChange={event => setPrice(plan, interval, event.target.value)} /></td>)}
+          <td><input className="ap-wide" aria-label={`${plan} summary`} value={plans.plans[plan].summary} maxLength={300} onChange={event => setSummary(plan, event.target.value)} /></td>
+        </tr>)}</tbody>
+      </table></div>
+    </section>
+
+    <section className="ap-section" aria-labelledby="ap-allowances">
+      <h2 id="ap-allowances">Allowances</h2>
+      <div className="ct-admin-table-wrap"><table className="ct-admin-table ap-grid">
+        <thead><tr><th scope="col">Allowance</th>{PLANS.map(plan => <th key={plan} scope="col">{plan}</th>)}</tr></thead>
+        <tbody>{view.allowances.map(row => <tr key={row.key}><th scope="row">{row.label}{!row.enforced && <small>Shown to members, not yet enforced</small>}</th>
+          {PLANS.map(plan => <td key={plan}><input type="number" min={0} step={1} aria-label={`${plan} ${row.label}`} value={plans.plans[plan].allowances[row.key]} onChange={event => setAllowance(plan, row.key, event.target.value)} /></td>)}
+        </tr>)}</tbody>
+      </table></div>
+      <div className="ap-save">
+        <button className="ct-button" type="button" disabled={!plansDirty || busy !== ""} onClick={() => void run("plans", "/api/admin/billing/plans", "PUT", { plans: plans.plans }, "Prices and allowances saved.")}>{busy === "plans" ? "Saving…" : "Save prices and allowances"}</button>
+        {plansDirty && <button className="ct-button ct-button-soft" type="button" onClick={() => setPlans(structuredClone(view.plans))}>Undo changes</button>}
+        <small>Terms version {view.plans.termsVersion}{view.updated.plans ? ` · last changed ${day(view.updated.plans.at)}` : " · owner-approved defaults (12 December 2026)"}</small>
+      </div>
+    </section>
+
+    <section className="ap-section" aria-labelledby="ap-rules">
+      <h2 id="ap-rules">Renewal rules</h2>
+      <div className="ap-rules">
+        <label className="ct-field">Reminder days (negative before, positive after)<input value={reminders} onChange={event => setReminders(event.target.value)} /></label>
+        <label className="ct-field">Grace days<input type="number" min={0} max={60} value={billing.graceDays} onChange={event => setBilling({ ...billing, graceDays: Number(event.target.value) })} /></label>
+        <label className="ct-field">Cleanup after (days)<input type="number" min={1} max={365} value={billing.cleanupDays} onChange={event => setBilling({ ...billing, cleanupDays: Number(event.target.value) })} /></label>
+        <fieldset className="ap-intervals"><legend>Intervals offered</legend>{INTERVALS.map(interval => <label key={interval}><input type="checkbox" checked={billing.intervals[interval]} onChange={event => setBilling({ ...billing, intervals: { ...billing.intervals, [interval]: event.target.checked } })} /> {interval}</label>)}</fieldset>
+      </div>
+      <small className="ap-hint">Cleanup is recorded when due; nothing is deleted automatically yet.</small>
+      <div className="ap-save">
+        <button className="ct-button" type="button" disabled={!billingDirty || busy !== ""} onClick={() => void run("billing", "/api/admin/billing/settings", "PUT", billingDraft, "Renewal rules saved.")}>{busy === "billing" ? "Saving…" : "Save rules and checkout switch"}</button>
+      </div>
+    </section>
+
+    {review.length > 0 && <section className="ap-section" aria-labelledby="ap-review">
+      <h2 id="ap-review">Payments that need a person ({review.length})</h2>
+      <div className="ct-admin-table-wrap"><table className="ct-admin-table">
+        <thead><tr><th scope="col">Member</th><th scope="col">Payment</th><th scope="col">Why</th><th scope="col">Done</th></tr></thead>
+        <tbody>{review.map(invoice => <tr key={invoice.id}>
+          <td><strong>{invoice.displayName}</strong><small>{day(invoice.createdAt)}</small></td>
+          <td>{invoice.currency} {invoice.amount} · {invoice.plan}, {invoice.interval}<small>WooCommerce order {invoice.wooOrderId ?? "none"}{invoice.paymentMethod ? " · " + invoice.paymentMethod : ""}</small></td>
+          <td>{invoice.note}</td>
+          <td><div className="ct-admin-plan-form">
+            <input aria-label="What was done" placeholder="Refunded, or plan given by hand" value={notes[invoice.id] ?? ""} onChange={event => setNotes({ ...notes, [invoice.id]: event.target.value })} />
+            <button className="ct-button" type="button" disabled={!notes[invoice.id]?.trim() || busy !== ""} onClick={() => void run("resolve", `/api/admin/billing/invoices/${encodeURIComponent(invoice.id)}/resolve`, "POST", { note: notes[invoice.id] }, "Marked as handled.")}>Mark handled</button>
+          </div></td>
+        </tr>)}</tbody>
+      </table></div>
+    </section>}
+
+    <section className="ap-section" aria-labelledby="ap-members">
+      <h2 id="ap-members">Paid memberships ({view.subscriptions.length})</h2>
+      {view.subscriptions.length === 0 ? <p className="ct-muted">No paid memberships yet. Plans given by staff are on <Link href="/admin/users/">Users</Link>.</p> :
+        <div className="ct-admin-table-wrap"><table className="ct-admin-table">
+          <thead><tr><th scope="col">Member</th><th scope="col">Plan</th><th scope="col">Status</th><th scope="col">Paid through</th><th scope="col">Next</th></tr></thead>
+          <tbody>{view.subscriptions.map(row => <tr key={row.accountId}>
+            <td><strong>{row.displayName}</strong>{row.handle && <small>@{row.handle}</small>}</td>
+            <td>{row.plan}, {row.interval}{row.accountPlan !== row.plan && <small>Account now on {row.accountPlan}</small>}</td>
+            <td><span className="ct-admin-badge">{row.status}</span></td>
+            <td>{day(row.paidThrough)}</td>
+            <td>{row.scheduledPlan ? `${row.scheduledPlan} at period end` : row.cleanupDueAt ? `Cleanup due ${day(row.cleanupDueAt)}` : "Renews"}</td>
+          </tr>)}</tbody>
+        </table></div>}
+    </section>
+
+    <section className="ap-section" aria-labelledby="ap-invoices">
+      <h2 id="ap-invoices">Recent payments</h2>
+      {view.invoices.length === 0 ? <p className="ct-muted">No payments yet.</p> :
+        <div className="ct-admin-table-wrap"><table className="ct-admin-table">
+          <thead><tr><th scope="col">When</th><th scope="col">Member</th><th scope="col">Plan</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col">Order</th></tr></thead>
+          <tbody>{view.invoices.map(invoice => <tr key={invoice.id}>
+            <td>{day(invoice.createdAt)}</td><td>{invoice.displayName}</td><td>{invoice.plan}, {invoice.interval}</td>
+            <td>{invoice.currency} {invoice.amount}</td><td>{invoice.status.replace("_", " ")}{invoice.paymentMethod && <small>{invoice.paymentMethod}</small>}</td>
+            <td>{invoice.wooOrderId ?? "—"}{invoice.status === "awaiting_payment" && <button className="ct-button ct-button-soft ap-check" type="button" disabled={busy !== ""} onClick={() => void run("check", `/api/admin/billing/invoices/${encodeURIComponent(invoice.id)}/check`, "POST", {}, "Checked with WooCommerce.")}>Check now</button>}</td>
+          </tr>)}</tbody>
+        </table></div>}
+    </section>
+  </div>;
+}

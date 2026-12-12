@@ -718,3 +718,22 @@ kept in collection_shares, post_shares and media_shares (migration 0031).
   {id, displayName, handle}, never the caller, hidden profiles or blocked
   accounts either way.
 - A post following a link collection also opens with the collection's key.
+
+## Plans and billing (M-052)
+
+Payments run through headless WooCommerce; see [BILLING-WOOCOMMERCE.md](BILLING-WOOCOMMERCE.md).
+
+| Method and path | Who | Result |
+| --- | --- | --- |
+| `GET /api/plans` | Anyone | Currency, offered intervals, every plan's prices, summary and allowances, reminder/grace/cleanup days, and whether checkout is open (`checkout.available`, `reason`, `testPayments`). |
+| `GET /api/billing/me` | Signed in | The catalogue plus the account's plan, `canManage` (owner, not curated), current `term` (interval, status `active`/`grace`/`lapsed`, `anchorAt`, `paidThrough`, `graceEndsAt`, scheduled change) and the last ten invoices. |
+| `POST /api/billing/quote` `{plan, interval}` | Signed in | `{action:"pay", kind, amount, currency, periodEnd}` or `{action:"schedule"|"none", message}`. Changes nothing. |
+| `POST /api/billing/choose` `{plan, interval}` | Owner, CSRF | Schedules a downgrade or interval change, or creates an invoice and WooCommerce order and returns `{action:"pay", invoice, amount, currency, paymentUrl}`. 503 when checkout is closed or WooCommerce does not answer (nothing charged). A newer choice voids an unpaid one. |
+| `GET /api/billing/invoices/:id` | Owner of the invoice | The invoice; asks WooCommerce first while it is waiting. |
+| `DELETE /api/billing/invoices/:id` | Owner, CSRF | Cancels a waiting invoice and its WooCommerce order. |
+| `POST /api/billing/woocommerce/webhook` | WooCommerce | Raw body, `X-WC-Webhook-Signature` checked; 403 on a bad signature; duplicates by `X-WC-Webhook-Delivery-ID` are ignored. The order is read back before any change. |
+| `GET /api/admin/billing` | Admin | Settings, server mode, WooCommerce origin, paid memberships and recent invoices (needs-review first). |
+| `PUT /api/admin/billing/plans` `{plans}` | Admin, recent password | Saves prices, summaries and allowances; audited `admin.plans_changed`. |
+| `PUT /api/admin/billing/settings` | Admin, recent password | Saves reminder days, grace and cleanup days, intervals and the checkout switch; audited `admin.billing_changed`. |
+| `POST /api/admin/billing/invoices/:id/check` | Admin, CSRF | Reads the WooCommerce order now. |
+| `POST /api/admin/billing/invoices/:id/resolve` `{note}` | Admin, recent password | Closes an invoice that needed a person, with what was done. |

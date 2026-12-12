@@ -1,0 +1,165 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { api, errorText } from "./api";
+import { useResource } from "./resource";
+import { AccountRequired, useSession } from "./session";
+import { viewerScope } from "./social-scope";
+import { Loading, Problem } from "./Shell";
+
+// Membership (M-052): the v10 plans page with real terms. Prices, allowances and
+// renewal rules come from the server, where admins set them. Payment happens on
+// Matlao's WooCommerce checkout, which offers card and mobile money (including manual
+// MoMo, confirmed by staff); the plan changes here only once WooCommerce confirms.
+type Interval = "monthly" | "quarterly" | "annual";
+type PlanName = "Free" | "Basic" | "Plus" | "Pro" | "Max" | "Ultra";
+type PlanEntry = { plan: PlanName; prices: Record<Interval, number>; summary: string; allowances: Record<string, number> };
+type Invoice = { id: string; kind: string; plan: PlanName; interval: Interval; amount: number; currency: string; periodEnd: string; status: string; paymentUrl: string | null; paymentMethod: string | null; createdAt: string; paidAt: string | null };
+type View = {
+  currency: string; intervals: Interval[]; allowances: { key: string; label: string }[]; plans: PlanEntry[];
+  reminderDays: number[]; graceDays: number; cleanupDays: number;
+  checkout: { available: boolean; reason: string | null; testPayments: boolean };
+  plan: PlanName; canManage: boolean; manageReason: string | null;
+  term: null | { plan: PlanName; interval: Interval; status: string; anchorAt: string; paidThrough: string; graceEndsAt: string; scheduledPlan: PlanName | null; scheduledInterval: Interval | null; cleanupDueAt: string | null };
+  invoices: Invoice[];
+};
+type Quote = { action: "pay"; kind: string; amount: number; currency: string; periodEnd: string } | { action: "schedule" | "none"; message: string; effectiveAt?: string | null };
+
+const INTERVAL_LABEL: Record<Interval, string> = { monthly: "Monthly", quarterly: "Quarterly", annual: "Annual" };
+const date = (value: string) => new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+const money = (currency: string, amount: number) => `${currency} ${amount.toLocaleString(undefined, { minimumFractionDigits: amount % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
+export default function Membership() {
+  return <AccountRequired><MembershipContent /></AccountRequired>;
+}
+
+function MembershipContent() {
+  const { session, refresh } = useSession();
+  const view = useResource<View>(session ? "/api/billing/me" : null, viewerScope(session));
+  const [interval, setInterval] = useState<Interval>("monthly");
+  const [selection, setSelection] = useState<PlanName | "">("");
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const [notice, setNotice] = useState("");
+  const data = view.data;
+  const waiting = data?.invoices.find(invoice => invoice.status === "awaiting_payment") ?? null;
+
+  useEffect(() => { if (data?.term) setInterval(data.term.interval); }, [data?.term]);
+  const choices = data ? data.plans.filter(entry => entry.plan !== "Free" || data.plan !== "Free") : [];
+  const plan = (choices.find(entry => entry.plan === selection) ?? choices.find(entry => entry.plan !== data?.plan && entry.plan !== "Free") ?? choices[0])?.plan;
+
+  useEffect(() => {
+    if (!session || !plan || !data?.canManage) { setQuote(null); return; }
+    let live = true;
+    api<Quote>("/api/billing/quote", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval } })
+      .then(result => { if (live) setQuote(result); }).catch(() => { if (live) setQuote(null); });
+    return () => { live = false; };
+  }, [session, plan, interval, data?.canManage, data?.term?.paidThrough, data?.term?.scheduledPlan]);
+
+  // While a payment is open, check with the server every 15 seconds.
+  useEffect(() => {
+    if (!waiting || !session) return;
+    const timer = window.setInterval(() => {
+      api<Invoice>(`/api/billing/invoices/${encodeURIComponent(waiting.id)}`).then(invoice => {
+        if (invoice.status !== "awaiting_payment") { view.reload(); refresh(); if (invoice.status === "paid") setNotice(`Payment received. ${invoice.plan} is active.`); }
+      }).catch(() => undefined);
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [waiting?.id, session, view.reload, refresh]);
+
+  if (view.error) return <div className="ct-page"><Problem message={view.error} retry={view.reload} /></div>;
+  if (!data || !session || !plan) return <div className="ct-page"><Loading text="Opening membership…" /></div>;
+  const entry = data.plans.find(item => item.plan === plan)!;
+  const intervals = data.intervals.length ? data.intervals : (["monthly"] as Interval[]);
+
+  async function choose() {
+    if (!session || busy || !plan) return;
+    setBusy(true); setIssue(""); setNotice("");
+    try {
+      const result = await api<{ action: string; message?: string; paymentUrl?: string | null }>("/api/billing/choose", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval } });
+      if (result.action === "pay" && result.paymentUrl) {
+        window.open(result.paymentUrl, "_blank", "noopener");
+        setNotice("Checkout opened in a new tab. This page updates once the payment is confirmed. Mobile money sent by hand is confirmed by staff, which can take a few hours.");
+      } else setNotice(result.message ?? "Saved.");
+      view.reload();
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  async function cancelPayment(invoice: Invoice) {
+    if (!session) return;
+    setBusy(true); setIssue("");
+    try { await api(`/api/billing/invoices/${encodeURIComponent(invoice.id)}`, { method: "DELETE", csrfToken: session.csrfToken }); setNotice("Payment cancelled. Nothing was charged."); view.reload(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+
+  const term = data.term;
+  const action = quote?.action === "pay" ? `Pay ${money(data.currency, quote.amount)}${quote.kind === "upgrade" ? " for the upgrade" : ""}`
+    : quote?.action === "schedule" ? (plan === "Free" ? "Don’t renew" : quote.message.startsWith("Scheduled change cancelled") ? "Keep my current plan" : `Switch to ${plan} at period end`) : null;
+
+  return <div className="ct-page mb-page">
+    <header className="ct-heading"><div><span className="ct-eyebrow">Membership</span><h1>{data.plan === "Free" ? "Upgrade" : "Manage membership"}</h1><p>Find a plan for the way you create. You are on <strong>{data.plan}</strong>.</p></div></header>
+    {data.checkout.testPayments && <p className="mb-test" role="note">Test payments: this server uses WooCommerce’s test settings. No real money moves.</p>}
+
+    {term && <section className="mb-card" aria-labelledby="mb-term">
+      <h2 id="mb-term">Billing period</h2>
+      <p>{term.plan}, {INTERVAL_LABEL[term.interval].toLowerCase()}. {term.status === "active" ? <>Paid through <strong>{date(term.paidThrough)}</strong>.</> : term.status === "grace" ? <>Renewal was due {date(term.paidThrough)}. Benefits stay until <strong>{date(term.graceEndsAt)}</strong>.</> : <>Not renewed. Renew by <strong>{term.cleanupDueAt ? date(term.cleanupDueAt) : "soon"}</strong> to keep what the plan added.</>}</p>
+      {term.scheduledPlan && <p>{term.scheduledPlan === "Free" ? "Your plan will not renew." : `${term.scheduledPlan} (${INTERVAL_LABEL[term.scheduledInterval ?? term.interval].toLowerCase()}) starts when this period ends.`}</p>}
+      <small>Your renewal date stays anchored to {date(term.anchorAt)}. Paying late restores the period that was due; it never moves the date.</small>
+    </section>}
+
+    {waiting && <section className="mb-card mb-waiting" aria-live="polite">
+      <h2>Waiting for payment</h2>
+      <p>{waiting.plan}, {INTERVAL_LABEL[waiting.interval].toLowerCase()}: {money(waiting.currency, waiting.amount)}. Started {date(waiting.createdAt)}.</p>
+      <div className="mb-actions">
+        {waiting.paymentUrl && <a className="ct-button" href={waiting.paymentUrl} target="_blank" rel="noopener">Open checkout</a>}
+        <button type="button" className="ct-button ct-button-soft" onClick={() => void cancelPayment(waiting)} disabled={busy}>Cancel this payment</button>
+      </div>
+    </section>}
+
+    <section className="mb-card" aria-labelledby="mb-choose">
+      <h2 id="mb-choose">Choose a plan</h2>
+      <div className="mb-intervals" role="group" aria-label="Billing interval">
+        {intervals.map(value => <button key={value} type="button" aria-pressed={interval === value} onClick={() => setInterval(value)}>{INTERVAL_LABEL[value]}</button>)}
+      </div>
+      <div className="mb-plans" role="radiogroup" aria-label="Plans">
+        {choices.map(item => <button key={item.plan} type="button" role="radio" aria-checked={item.plan === plan} className="mb-plan" onClick={() => setSelection(item.plan)}>
+          <strong>{item.plan}{item.plan === data.plan ? " · current" : item.plan === "Free" ? " · downgrade" : ""}</strong>
+          <span>{money(data.currency, item.prices[interval])}<small> {item.plan === "Free" ? "" : INTERVAL_LABEL[interval].toLowerCase()}</small></span>
+        </button>)}
+      </div>
+      <h3>{plan} · {money(data.currency, entry.prices[interval])} {plan === "Free" ? "" : INTERVAL_LABEL[interval].toLowerCase()}</h3>
+      <p>{entry.summary}</p>
+      <details><summary>View {plan} allowances</summary>
+        <dl className="mb-rows">{data.allowances.map(row => <div key={row.key}><dt>{row.label}</dt><dd>{(entry.allowances[row.key] ?? 0).toLocaleString()}</dd></div>)}</dl>
+      </details>
+      {!data.canManage ? <p className="ct-muted">{data.manageReason}</p>
+        : quote?.action === "pay" && !data.checkout.available ? <p className="ct-muted">{data.checkout.reason}</p>
+        : action ? <>
+          {quote?.action === "pay" && <p>{quote.kind === "upgrade" ? `The difference for the rest of this period. ${plan} starts as soon as the payment is confirmed.` : quote.kind === "reactivation" ? `The rest of the current period, through ${date(quote.periodEnd)}. No missed periods are charged.` : `Access through ${date(quote.periodEnd)}.`}</p>}
+          {quote?.action === "schedule" && term && <p>No charge today. The change applies on {date(term.paidThrough)}.</p>}
+          <button type="button" className="ct-button" onClick={() => void choose()} disabled={busy}>{busy ? "Working…" : action}</button>
+          {quote?.action === "pay" && <small className="mb-fine">You pay on Matlao’s secure checkout by card or mobile money. If you send mobile money by hand, staff confirm it and the plan starts then.</small>}
+        </> : <p className="ct-muted">{quote?.action === "none" ? quote.message : "Checking the price…"}</p>}
+      {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+      {notice && <p className="mb-notice" role="status">{notice}</p>}
+    </section>
+
+    <details className="mb-card">
+      <summary>Renewals and what happens if you don’t pay</summary>
+      <p>Reminders come {data.reminderDays.filter(d => d < 0).map(d => Math.abs(d)).join(", ")} days before your renewal date, on the day, and {data.reminderDays.filter(d => d > 0).join(", ")} days after.</p>
+      <p>Benefits stay for {data.graceDays} days after the renewal date. Then the account moves to Free. Your followers and public posts stay.</p>
+      <p>After {data.cleanupDays} days without renewal, things only the paid plan allowed can be removed. You see the list and a date before anything goes, and renewing in time keeps it.</p>
+      <p>Upgrades start as soon as payment is confirmed and cost only the difference for the rest of the period. Downgrades and interval changes start at the end of the paid period.</p>
+    </details>
+
+    {data.invoices.length > 0 && <section className="mb-card"><h2>Payments</h2>
+      <ul className="mb-history">{data.invoices.map(invoice => <li key={invoice.id}>
+        <span>{date(invoice.createdAt)} · {invoice.plan}, {INTERVAL_LABEL[invoice.interval].toLowerCase()}</span>
+        <span>{money(invoice.currency, invoice.amount)} · {invoice.status === "paid" ? `paid${invoice.paymentMethod ? " by " + invoice.paymentMethod : ""}` : invoice.status === "awaiting_payment" ? "waiting" : invoice.status === "needs_review" ? "being checked by staff" : "cancelled"}</span>
+      </li>)}</ul>
+    </section>}
+    <p className="ct-muted"><Link href="/account/">Account settings</Link></p>
+  </div>;
+}

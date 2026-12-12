@@ -1,4 +1,5 @@
 import { organizationTypeView } from '../auth/organization-types.js';
+import { allowance, loadSettings } from '../billing/plan-settings.js';
 import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/enrichment.js';
 import { ConflictException, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -282,7 +283,9 @@ export class ContentService {
         );
       }
       const videoCount = assets.filter((asset) => input.mediaIds.includes(asset.id) && asset.kind === 'video').length;
-      if (videoCount && ['Free', 'Basic', 'Plus'].includes(plan)) {
+      // Monthly video publications come from the admin's plan settings (M-052).
+      const videoLimit = videoCount ? allowance((await loadSettings(client)).plans, plan, 'videoPublications') : 0;
+      if (videoCount) {
         const used = await client.query<{ count: string }>(
           `SELECT count(*)::text AS count FROM post_media pm JOIN posts p ON p.id=pm.post_id
            JOIN media_assets m ON m.id=pm.asset_id
@@ -290,8 +293,8 @@ export class ContentService {
            AND p.created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')`,
           [account.accountId],
         );
-        if (Number(used.rows[0]?.count ?? 0) + videoCount > 10) {
-          throw new ContentValidationError('Your plan allows ten post video uses per month. Processing submissions reserve a use until they succeed or fail.');
+        if (Number(used.rows[0]?.count ?? 0) + videoCount > videoLimit) {
+          throw new ContentValidationError(`Your plan allows ${videoLimit} post video uses per month. Processing submissions reserve a use until they succeed or fail.`);
         }
       }
       const id = randomUUID();

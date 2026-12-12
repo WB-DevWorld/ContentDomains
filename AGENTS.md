@@ -20,14 +20,14 @@ These files are the project's persistent knowledge base and shared source of tru
 This repository belongs to Eco MVP of Peers Apps. Matlao is an inclusive, social-first PWA.
 
 ## Authority and scope
-- Latest explicit user decisions override historical proposals. Prices and quotas in the December 8 blueprint were AI proposals and remain unapproved. The owner wrote the renewal, cleanup and promotion terms (M-017); they are not yet confirmed for production, so commerce stays off.
+- Latest explicit user decisions override historical proposals. On 12 December 2026 the owner approved the December 8 blueprint's prices, quotas and renewal terms and asked for every number to be admin-configurable (M-050, M-052). Plan payments go through headless WooCommerce (headless.matlao.com; staging-headless.matlao.com on staging), manual MoMo included; Matlao stays the only subscription scheduler. Real charging stays off in production until payments pass end to end on staging and the owner approves. Promotion terms (M-017) are not yet built.
 - AccessLobby is the only production identity authority. Authenticate centrally and authorize every resource locally. Never accept browser actor/plan/staff overrides in connected mode.
 - Use v10 as the latest owner-supplied prototype and interaction reference; see docs/PROTOTYPE-V10-INTEGRATION.md. Preserve the restored v7 mark, inclusive language, neutral photo numbering and social emphasis. The owner clarified that the earlier frontend exclusion applied only to that infrastructure prompt; bounded connected frontend work may now continue alongside acceptance. V7/v8 remain history. Match the intended v10 UI/UX and build missing API capabilities; the existing API is not a ceiling on fidelity. Preserve real server authority. The app has no preview mode or browser-local simulations (M-016); the prototype stays in references/prototypes/v10. Latest reference does not automatically approve every prototype commercial rule or establish final visual acceptance.
 - Keep personal and organization ownership distinct. Public content must exclude private narration, its transcript and extra context. A public narration shows its transcript to everyone (M-018).
 - Posts require separate narration, collection, domain and a fine locality. Minimum narration is 60 seconds. Ultra permits 30 seconds. Articles require 300 grounded useful words. Do not invent missing facts.
 - One own product/service per post. Products never attach to someone else's post. Geography exemption never overrides blocks/moderation.
 - The Free follow limit of 20 governs new incoming follows only. Preserve existing followers. Limit comments to three levels.
-- Cancellation and refund progress are separate. No dispatch while any required payment is missing. Do not activate simulated commerce or unapproved prices.
+- Cancellation and refund progress are separate. No dispatch while any required payment is missing. Never activate simulated payments: a plan changes only on a WooCommerce order Matlao has read back as paid.
 
 ## Working together
 - One integration owner maintains root manifests/lockfile, shared migrations and API contracts. Parallel work uses separate branches/worktrees and bounded paths.

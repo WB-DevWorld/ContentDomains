@@ -1,0 +1,502 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { createHash, randomUUID } from 'node:crypto';
+import { DatabaseService, type SqlClient } from '../database.js';
+import type { ActingAccount } from '../content/content.service.js';
+import {
+  ALLOWANCES, INTERVALS, PLANS, isInterval, isPlan, loadSettings, parseBillingSettings, parsePlanSettings,
+  type BillingSettings, type Interval, type LoadedSettings, type Plan,
+} from './plan-settings.js';
+import { DAY, changeOutcome, effectivePlan, paidThrough, type Quote, type Term } from './terms.js';
+import { DEAD_STATUSES, PAID_STATUSES, WooClient, WooUnavailable, billingMode, metaValue, verifyWebhook, wooConfig, type Fetcher, type WooOrder } from './woocommerce.js';
+
+// Plans and billing (M-052). Matlao is the only subscription scheduler; WooCommerce
+// collects each payment as one order, through whatever gateways it offers, including
+// manual MoMo, where staff confirm the transfer in WooCommerce and the order webhook
+// activates the plan here. accounts.plan stays the one field every rule reads.
+
+type SubscriptionRow = {
+  account_id: string; plan: Exclude<Plan, 'Free'>; billing_interval: Interval; anchor_at: Date | string; anniversary_day: number;
+  paid_periods: number; paid_through: Date | string; status: 'active' | 'grace' | 'lapsed' | 'ended';
+  scheduled_plan: Plan | null; scheduled_interval: Interval | null; lapsed_at: Date | string | null; cleanup_due_at: Date | string | null; version: number;
+};
+type InvoiceRow = {
+  id: string; account_id: string; kind: Quote['kind']; plan: Plan; billing_interval: Interval; amount: string | number; currency: string;
+  period_start: Date | string; period_end: Date | string; next_term: unknown; term_version: number | null; terms_version: number;
+  status: 'open' | 'awaiting_payment' | 'paid' | 'void' | 'needs_review'; woo_order_id: string | number | null; payment_url: string | null;
+  payment_method: string | null; created_at: Date | string; paid_at: Date | string | null; note: string | null;
+};
+
+const iso = (value: Date | string | number | null) => (value === null ? null : new Date(value).toISOString());
+const ms = (value: Date | string) => new Date(value).getTime();
+
+export function termOf(row: SubscriptionRow): Term {
+  return {
+    plan: row.plan, interval: row.billing_interval, anchor: ms(row.anchor_at), anniversaryDay: Number(row.anniversary_day),
+    paidPeriods: Number(row.paid_periods), scheduledPlan: row.scheduled_plan, scheduledInterval: row.scheduled_interval,
+  };
+}
+
+export type BillingOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: () => number };
+
+@Injectable()
+export class BillingService {
+  private readonly env: NodeJS.ProcessEnv;
+  private readonly fetcher?: Fetcher;
+  private readonly now: () => number;
+  constructor(private readonly db: DatabaseService, options?: BillingOptions) {
+    this.env = options?.env ?? process.env;
+    this.fetcher = options?.fetcher;
+    this.now = options?.now ?? Date.now;
+  }
+
+  private woo(): WooClient | null {
+    const config = wooConfig(this.env);
+    return config ? new WooClient(config, this.fetcher) : null;
+  }
+
+  /** Why member checkout is closed, or null when it is open. */
+  private checkoutClosed(settings: LoadedSettings): string | null {
+    if (billingMode(this.env) === 'off') return 'Payments are not switched on for this server yet. Staff can still give plans.';
+    if (!wooConfig(this.env)) return 'The payment service is not connected yet. Staff can still give plans.';
+    if (!settings.billing.checkoutEnabled) return 'Plan purchases are paused by an admin.';
+    return null;
+  }
+
+  private environment() { try { return new URL(this.env.APP_ORIGIN ?? '').host || 'unknown'; } catch { return 'unknown'; } }
+
+  // ---------- Members ----------
+
+  async catalog() {
+    const settings = await loadSettings(this.db);
+    return this.catalogView(settings);
+  }
+
+  private catalogView(settings: LoadedSettings) {
+    const closed = this.checkoutClosed(settings);
+    return {
+      currency: settings.plans.currency,
+      termsVersion: settings.plans.termsVersion,
+      intervals: INTERVALS.filter((interval) => settings.billing.intervals[interval]),
+      allowances: ALLOWANCES.map(({ key, label }) => ({ key, label })),
+      plans: PLANS.map((plan) => ({ plan, ...settings.plans.plans[plan] })),
+      reminderDays: settings.billing.reminderDays,
+      graceDays: settings.billing.graceDays,
+      cleanupDays: settings.billing.cleanupDays,
+      checkout: { available: closed === null, reason: closed, testPayments: billingMode(this.env) === 'test' },
+    };
+  }
+
+  async mine(account: ActingAccount) {
+    const settings = await loadSettings(this.db);
+    const rows = await this.db.query<SubscriptionRow & { account_plan: Plan; managed: boolean }>(
+      `SELECT a.plan AS account_plan, a.managed, s.* FROM accounts a LEFT JOIN account_subscriptions s ON s.account_id=a.id WHERE a.id=$1`, [account.accountId]);
+    const row = rows.rows[0];
+    if (!row) throw new NotFoundException('Account not found.');
+    const invoices = await this.db.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE account_id=$1 ORDER BY created_at DESC LIMIT 10', [account.accountId]);
+    const owner = await this.isOwner(this.db, account);
+    const term = row.plan ? termOf(row) : null;
+    return {
+      ...this.catalogView(settings),
+      plan: row.account_plan,
+      canManage: owner && !row.managed,
+      manageReason: row.managed ? 'Curated accounts do not buy plans; an account manager sets them.' : owner ? null : 'Only the account owner can change its plan.',
+      term: term && row.status !== 'ended' ? {
+        plan: term.plan, interval: term.interval, status: row.status, anchorAt: iso(term.anchor), paidThrough: iso(paidThrough(term)),
+        graceEndsAt: iso(paidThrough(term) + settings.billing.graceDays * DAY), scheduledPlan: term.scheduledPlan, scheduledInterval: term.scheduledInterval,
+        cleanupDueAt: iso(row.cleanup_due_at), version: Number(row.version),
+      } : null,
+      invoices: invoices.rows.map((invoice) => this.invoiceView(invoice)),
+    };
+  }
+
+  private invoiceView(row: InvoiceRow) {
+    return {
+      id: row.id, kind: row.kind, plan: row.plan, interval: row.billing_interval, amount: Number(row.amount), currency: row.currency,
+      periodStart: iso(row.period_start), periodEnd: iso(row.period_end), status: row.status,
+      paymentUrl: row.status === 'awaiting_payment' ? row.payment_url : null, paymentMethod: row.payment_method,
+      createdAt: iso(row.created_at), paidAt: iso(row.paid_at),
+    };
+  }
+
+  private async isOwner(client: Pick<SqlClient, 'query'>, account: ActingAccount) {
+    const role = await client.query("SELECT 1 FROM account_memberships WHERE identity_id=$1 AND account_id=$2 AND role='owner'", [account.identityId, account.accountId]);
+    return role.rows.length > 0;
+  }
+
+  /** Shows what choosing a plan costs now, without changing anything. */
+  async quote(account: ActingAccount, value: unknown) {
+    const { plan, interval } = choice(value);
+    const settings = await loadSettings(this.db);
+    const found = await this.db.query<SubscriptionRow>('SELECT * FROM account_subscriptions WHERE account_id=$1', [account.accountId]);
+    const term = found.rows[0] && found.rows[0].status !== 'ended' ? termOf(found.rows[0]) : null;
+    if (!settings.billing.intervals[interval] && plan !== 'Free') throw new BadRequestException('That billing interval is not offered.');
+    const outcome = changeOutcome(term, plan, interval, this.now(), settings.plans);
+    if (outcome.action === 'pay') return { action: 'pay', kind: outcome.quote.kind, plan, interval, amount: outcome.quote.amount, currency: settings.plans.currency, periodEnd: iso(outcome.quote.periodEnd) };
+    if (outcome.action === 'schedule') return { action: 'schedule', message: outcome.message, effectiveAt: term ? iso(paidThrough(term)) : null };
+    return { action: 'none', message: outcome.message };
+  }
+
+  /**
+   * Applies a member's choice. Downgrades and interval changes are scheduled for the
+   * end of the paid period. Anything that costs money creates an invoice and one
+   * WooCommerce order, and returns its payment page.
+   */
+  async choose(account: ActingAccount, value: unknown) {
+    const { plan, interval } = choice(value);
+    const settings = await loadSettings(this.db);
+    if (plan !== 'Free' && !settings.billing.intervals[interval]) throw new BadRequestException('That billing interval is not offered.');
+    const prepared = await this.db.transaction(async (client) => {
+      const owner = await this.isOwner(client, account);
+      const acc = await client.query<{ managed: boolean; display_name: string }>('SELECT managed,display_name FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      if (!acc.rows[0]) throw new NotFoundException('Account not found.');
+      if (acc.rows[0].managed) throw new ForbiddenException('Curated accounts do not buy plans; an account manager sets them.');
+      if (!owner) throw new ForbiddenException('Only the account owner can change its plan.');
+      const found = await client.query<SubscriptionRow>('SELECT * FROM account_subscriptions WHERE account_id=$1 FOR UPDATE', [account.accountId]);
+      const row = found.rows[0] && found.rows[0].status !== 'ended' ? found.rows[0] : null;
+      const term = row ? termOf(row) : null;
+      const outcome = changeOutcome(term, plan, interval, this.now(), settings.plans);
+      if (outcome.action === 'none') return { done: { action: 'none' as const, message: outcome.message } };
+      if (outcome.action === 'schedule') {
+        await client.query('UPDATE account_subscriptions SET scheduled_plan=$2,scheduled_interval=$3,version=version+1,updated_at=now() WHERE account_id=$1',
+          [account.accountId, outcome.term.scheduledPlan, outcome.term.scheduledInterval]);
+        await audit(client, account.identityId, account.accountId, 'billing.change_scheduled', { plan, interval });
+        return { done: { action: 'schedule' as const, message: outcome.message } };
+      }
+      const closed = this.checkoutClosed(settings);
+      if (closed) throw new ServiceUnavailableException(closed);
+      // A new choice replaces an unpaid one. Its WooCommerce order is cancelled below.
+      const stale = await client.query<{ id: string; woo_order_id: string | null }>(
+        "UPDATE billing_invoices SET status='void',note='Replaced by a newer choice.',updated_at=now() WHERE account_id=$1 AND status IN ('open','awaiting_payment') RETURNING id,woo_order_id", [account.accountId]);
+      const id = randomUUID();
+      const q = outcome.quote;
+      await client.query(
+        `INSERT INTO billing_invoices(id,account_id,kind,plan,billing_interval,amount,currency,period_start,period_end,next_term,term_version,terms_version,status,created_by)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,'open',$13)`,
+        [id, account.accountId, q.kind, q.plan, q.interval, q.amount, settings.plans.currency, iso(q.periodStart), iso(q.periodEnd), JSON.stringify(q.next),
+          row ? Number(row.version) : null, settings.plans.termsVersion, account.identityId]);
+      const email = await client.query<{ email: string | null }>('SELECT email FROM identities WHERE id=$1', [account.identityId]);
+      return { invoice: { id, quote: q, name: acc.rows[0].display_name, email: email.rows[0]?.email ?? null }, stale: stale.rows };
+    });
+    if ('done' in prepared && prepared.done) return prepared.done;
+    const { invoice, stale } = prepared as { invoice: { id: string; quote: Quote; name: string; email: string | null }; stale: { id: string; woo_order_id: string | null }[] };
+    const woo = this.woo();
+    if (!woo) throw new ServiceUnavailableException('The payment service is not connected yet.');
+    for (const old of stale) if (old.woo_order_id) await woo.cancelOrder(Number(old.woo_order_id)).catch(() => undefined);
+    const label = `Matlao ${invoice.quote.plan} plan, ${invoice.quote.interval}${invoice.quote.kind === 'upgrade' ? ' upgrade' : ''}`;
+    let order: WooOrder;
+    try {
+      order = await woo.createOrder({ invoiceId: invoice.id, accountId: account.accountId, environment: this.environment(), label, amount: invoice.quote.amount, currency: settings.plans.currency, email: invoice.email, name: invoice.name });
+    } catch {
+      await this.db.query("UPDATE billing_invoices SET status='void',note='The payment service could not create the order.',updated_at=now() WHERE id=$1", [invoice.id]);
+      throw new ServiceUnavailableException('The payment service did not answer. Nothing was charged. Please try again shortly.');
+    }
+    const paymentUrl = woo.paymentUrl(order);
+    await this.db.query("UPDATE billing_invoices SET status='awaiting_payment',woo_order_id=$2,payment_url=$3,updated_at=now() WHERE id=$1", [invoice.id, order.id, paymentUrl]);
+    await audit(this.db, account.identityId, account.accountId, 'billing.invoice_created', { invoice: invoice.id, plan: invoice.quote.plan, interval: invoice.quote.interval, amount: invoice.quote.amount, order: order.id });
+    return { action: 'pay' as const, invoice: invoice.id, amount: invoice.quote.amount, currency: settings.plans.currency, paymentUrl };
+  }
+
+  /** The member's view of one invoice. Asks WooCommerce when it is still waiting. */
+  async invoice(account: ActingAccount, idValue: unknown) {
+    const id = uuid(idValue);
+    const found = await this.db.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE id=$1 AND account_id=$2', [id, account.accountId]);
+    if (!found.rows[0]) throw new NotFoundException('Invoice not found.');
+    if (found.rows[0].status === 'awaiting_payment') await this.reconcileInvoice(found.rows[0]).catch(() => undefined);
+    const fresh = await this.db.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE id=$1', [id]);
+    return this.invoiceView(fresh.rows[0]);
+  }
+
+  async cancelInvoice(account: ActingAccount, idValue: unknown) {
+    const id = uuid(idValue);
+    const found = await this.db.query<InvoiceRow>("UPDATE billing_invoices SET status='void',note='Cancelled by the member.',updated_at=now() WHERE id=$1 AND account_id=$2 AND status IN ('open','awaiting_payment') RETURNING *", [id, account.accountId]);
+    const row = found.rows[0];
+    if (!row) throw new ConflictException('This invoice can no longer be cancelled.');
+    if (row.woo_order_id) await this.woo()?.cancelOrder(Number(row.woo_order_id)).catch(() => undefined);
+    return this.invoiceView(row);
+  }
+
+  // ---------- WooCommerce ----------
+
+  /** Order webhooks. The body only says which order changed; the order is read back before anything changes. */
+  async webhook(raw: Buffer | undefined, headers: Record<string, string | string[] | undefined>) {
+    const config = wooConfig(this.env);
+    if (!config) throw new ServiceUnavailableException('Billing is not connected.');
+    const header = (name: string) => { const v = headers[name]; return Array.isArray(v) ? v[0] : v; };
+    const body = raw ?? Buffer.alloc(0);
+    let parsed: { id?: unknown } | null = null;
+    try { parsed = JSON.parse(body.toString('utf8')); } catch { parsed = null; }
+    // WooCommerce's first delivery is an unsigned form-encoded ping when a webhook is saved.
+    if (!parsed && /^webhook_id=\d+$/.test(body.toString('utf8').trim())) return { received: true };
+    if (!verifyWebhook(body, header('x-wc-webhook-signature'), config.webhookSecret)) throw new ForbiddenException('Signature check failed.');
+    const orderId = typeof parsed?.id === 'number' && Number.isSafeInteger(parsed.id) ? parsed.id : null;
+    const delivery = header('x-wc-webhook-delivery-id') || createHash('sha256').update(body).digest('hex');
+    const seen = await this.db.query("INSERT INTO billing_events(id,source,delivery_id,topic,woo_order_id,outcome) VALUES($1,'woocommerce',$2,$3,$4,'received') ON CONFLICT (source,delivery_id) DO NOTHING RETURNING id",
+      [randomUUID(), delivery, header('x-wc-webhook-topic') ?? null, orderId]);
+    if (!seen.rows[0]) return { received: true, duplicate: true };
+    if (orderId === null) return { received: true };
+    const invoice = await this.db.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE woo_order_id=$1', [orderId]);
+    if (!invoice.rows[0]) {
+      await this.db.query("UPDATE billing_events SET outcome='not_matlao' WHERE id=$1", [seen.rows[0].id]);
+      return { received: true };
+    }
+    const outcome = await this.reconcileInvoice(invoice.rows[0]);
+    await this.db.query('UPDATE billing_events SET outcome=$2,invoice_id=$3 WHERE id=$1', [seen.rows[0].id, outcome, invoice.rows[0].id]);
+    return { received: true };
+  }
+
+  /** Reads the order from WooCommerce and applies a verified payment once. */
+  async reconcileInvoice(invoice: InvoiceRow): Promise<string> {
+    const woo = this.woo();
+    if (!woo || !invoice.woo_order_id) return 'not_connected';
+    let order: WooOrder;
+    try { order = await woo.getOrder(Number(invoice.woo_order_id)); } catch (error) {
+      if (error instanceof WooUnavailable) return 'unavailable';
+      throw error;
+    }
+    if (metaValue(order, '_matlao_invoice') !== invoice.id) return this.flag(invoice.id, 'The WooCommerce order does not carry this invoice.');
+    if (DEAD_STATUSES.has(order.status)) {
+      if (['open', 'awaiting_payment'].includes(invoice.status)) await this.db.query("UPDATE billing_invoices SET status='void',note=$2,updated_at=now() WHERE id=$1", [invoice.id, `WooCommerce order ${order.status}.`]);
+      if (invoice.status === 'paid' && order.status === 'refunded') return this.flag(invoice.id, 'The WooCommerce order was refunded after the plan was applied. Review the plan.');
+      return order.status;
+    }
+    if (!PAID_STATUSES.has(order.status)) return order.status;
+    if (order.currency !== invoice.currency || Math.round(Number(order.total) * 100) !== Math.round(Number(invoice.amount) * 100)) {
+      return this.flag(invoice.id, `Paid amount ${order.currency} ${order.total} does not match the invoice.`);
+    }
+    return this.applyPayment(invoice.id, order);
+  }
+
+  private async flag(invoiceId: string, note: string) {
+    await this.db.query("UPDATE billing_invoices SET status='needs_review',note=$2,updated_at=now() WHERE id=$1 AND status<>'needs_review'", [invoiceId, note]);
+    return 'needs_review';
+  }
+
+  private async applyPayment(invoiceId: string, order: WooOrder): Promise<string> {
+    return this.db.transaction(async (client) => {
+      const found = await client.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE id=$1 FOR UPDATE', [invoiceId]);
+      const invoice = found.rows[0];
+      if (!invoice || invoice.status === 'paid' || invoice.status === 'needs_review') return 'already_handled';
+      const method = order.payment_method_title || order.payment_method || null;
+      if (invoice.status === 'void') {
+        // Money arrived for a replaced or cancelled invoice. Staff credit or refund it in WooCommerce.
+        await client.query("UPDATE billing_invoices SET status='needs_review',payment_method=$2,paid_at=now(),note='Paid after it was replaced or cancelled. Credit or refund it.',updated_at=now() WHERE id=$1", [invoiceId, method]);
+        return 'needs_review';
+      }
+      const sub = await client.query<SubscriptionRow>('SELECT * FROM account_subscriptions WHERE account_id=$1 FOR UPDATE', [invoice.account_id]);
+      const current = sub.rows[0];
+      const expected = invoice.term_version === null ? null : Number(invoice.term_version);
+      const live = current && current.status !== 'ended' ? Number(current.version) : null;
+      if (expected !== live) {
+        await client.query("UPDATE billing_invoices SET status='needs_review',payment_method=$2,paid_at=now(),note='The membership changed after this invoice was made. Apply or refund it by hand.',updated_at=now() WHERE id=$1", [invoiceId, method]);
+        return 'needs_review';
+      }
+      const next = (typeof invoice.next_term === 'string' ? JSON.parse(invoice.next_term) : invoice.next_term) as Term;
+      const through = paidThrough(next);
+      await client.query(
+        `INSERT INTO account_subscriptions(account_id,plan,billing_interval,anchor_at,anniversary_day,paid_periods,paid_through,status,scheduled_plan,scheduled_interval,version)
+         VALUES($1,$2,$3,$4,$5,$6,$7,'active',$8,$9,1)
+         ON CONFLICT (account_id) DO UPDATE SET plan=excluded.plan,billing_interval=excluded.billing_interval,anchor_at=excluded.anchor_at,
+           anniversary_day=excluded.anniversary_day,paid_periods=excluded.paid_periods,paid_through=excluded.paid_through,status='active',
+           scheduled_plan=excluded.scheduled_plan,scheduled_interval=excluded.scheduled_interval,lapsed_at=NULL,cleanup_due_at=NULL,
+           version=account_subscriptions.version+1,updated_at=now()`,
+        [invoice.account_id, next.plan, next.interval, iso(next.anchor), next.anniversaryDay, next.paidPeriods, iso(through), next.scheduledPlan, next.scheduledInterval]);
+      const before = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [invoice.account_id]);
+      await client.query('UPDATE accounts SET plan=$2 WHERE id=$1', [invoice.account_id, next.plan]);
+      await client.query("UPDATE billing_invoices SET status='paid',paid_at=now(),payment_method=$2,updated_at=now() WHERE id=$1", [invoiceId, method]);
+      await audit(client, null, invoice.account_id, 'billing.paid', { invoice: invoiceId, order: order.id, from: before.rows[0]?.plan, to: next.plan, interval: next.interval, amount: Number(invoice.amount), paidThrough: iso(through), method });
+      await notify(client, invoice.account_id, `billing:paid:${invoiceId}`, 'billing', `${next.plan} is active`,
+        `Payment received. Your ${next.plan} plan runs through ${day(through)}.`);
+      return 'paid';
+    });
+  }
+
+  // ---------- Renewal cycle (worker) ----------
+
+  /** Sends due reminders, moves unpaid terms to grace and then to Free, and checks waiting orders. */
+  async runCycle() {
+    const settings = await loadSettings(this.db);
+    const now = this.now();
+    const result = { reminders: 0, grace: 0, lapsed: 0, scheduled: 0, reconciled: 0, voided: 0, cleanupDue: 0 };
+    const subs = await this.db.query<SubscriptionRow>("SELECT * FROM account_subscriptions WHERE status IN ('active','grace','lapsed')");
+    for (const row of subs.rows) {
+      const outcome = await this.advance(row, settings.billing, now);
+      for (const key of Object.keys(outcome) as (keyof typeof outcome)[]) result[key] += outcome[key];
+    }
+    if (this.woo()) {
+      const waiting = await this.db.query<InvoiceRow>("SELECT * FROM billing_invoices WHERE status='awaiting_payment' AND updated_at < now() - interval '2 minutes' ORDER BY updated_at LIMIT 20");
+      for (const invoice of waiting.rows) {
+        const outcome = await this.reconcileInvoice(invoice).catch(() => 'error');
+        if (outcome === 'paid') result.reconciled++;
+        else if (['pending', 'on-hold'].includes(outcome) && now - ms(invoice.created_at) > 14 * DAY) {
+          // Two weeks without payment: close it so a stale order cannot buy the wrong period.
+          await this.db.query("UPDATE billing_invoices SET status='void',note='Not paid within 14 days.',updated_at=now() WHERE id=$1 AND status='awaiting_payment'", [invoice.id]);
+          await this.woo()?.cancelOrder(Number(invoice.woo_order_id)).catch(() => undefined);
+          result.voided++;
+        } else await this.db.query('UPDATE billing_invoices SET updated_at=now() WHERE id=$1', [invoice.id]);
+      }
+    }
+    return result;
+  }
+
+  private async advance(row: SubscriptionRow, billing: BillingSettings, now: number) {
+    const out = { reminders: 0, grace: 0, lapsed: 0, scheduled: 0, reconciled: 0, voided: 0, cleanupDue: 0 };
+    const term = termOf(row);
+    const due = paidThrough(term);
+    return this.db.transaction(async (client) => {
+      const account = await client.query<{ plan: Plan }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [row.account_id]);
+      const accountPlan = account.rows[0]?.plan;
+      // Staff can give a different plan by hand (M-040); billing then leaves the account's plan alone.
+      const billingOwnsPlan = accountPlan === term.plan || accountPlan === term.scheduledPlan || (row.status === 'lapsed' && accountPlan === 'Free');
+      const setPlan = async (plan: Plan, reason: string) => {
+        if (!billingOwnsPlan || accountPlan === plan) return;
+        await client.query('UPDATE accounts SET plan=$2 WHERE id=$1', [row.account_id, plan]);
+        await audit(client, null, row.account_id, 'billing.plan_changed', { from: accountPlan, to: plan, reason });
+      };
+      if (row.status === 'lapsed') {
+        if (row.cleanup_due_at && now >= ms(row.cleanup_due_at)) {
+          // Cleanup is recorded, not executed: deletion needs the itemised retention review (M-052).
+          await client.query("UPDATE account_subscriptions SET status='ended',updated_at=now(),version=version+1 WHERE account_id=$1", [row.account_id]);
+          await audit(client, null, row.account_id, 'billing.cleanup_due', { cleanupDueAt: iso(row.cleanup_due_at), executed: false });
+          out.cleanupDue++;
+        }
+        return out;
+      }
+      // A scheduled move to Free ends the term on the due date, with no reminders or grace.
+      if (term.scheduledPlan === 'Free') {
+        if (now >= due) {
+          await client.query("UPDATE account_subscriptions SET status='lapsed',lapsed_at=now(),cleanup_due_at=$2,version=version+1,updated_at=now() WHERE account_id=$1", [row.account_id, iso(due + billing.cleanupDays * DAY)]);
+          await setPlan('Free', 'Cancelled at period end.');
+          await notify(client, row.account_id, `billing:ended:${row.account_id}:${iso(due)}`, 'billing', 'Your plan has ended', 'You are on Free now. You can choose a plan again at any time.');
+          out.scheduled++;
+        }
+        return out;
+      }
+      // Reminders: the latest reached day only, so a late worker never sends a backlog.
+      // On the day the grace period ends, the move-to-Free notice replaces the reminder.
+      const lapsing = now >= due + billing.graceDays * DAY;
+      const reached = lapsing ? [] : billing.reminderDays.filter((offset) => now >= due + offset * DAY && now < due + (offset + 1) * DAY);
+      for (const offset of reached.slice(-1)) {
+        const when = offset < 0 ? `on ${day(due)}` : offset === 0 ? 'today' : `${offset} day${offset === 1 ? '' : 's'} ago`;
+        const graceEnd = day(due + billing.graceDays * DAY);
+        const text = offset < 0 ? `Your ${term.plan} plan renews ${when}. Renew from Membership to keep its benefits.`
+          : `Your ${term.plan} renewal was due ${when}. Benefits stay until ${graceEnd}; after that the account moves to Free.`;
+        const sent = await notify(client, row.account_id, `billing:reminder:${row.account_id}:${iso(due)}:${offset}`, 'billing', offset < 0 ? 'Renewal coming up' : 'Renewal overdue', text);
+        if (sent) out.reminders++;
+      }
+      if (lapsing) {
+        await client.query("UPDATE account_subscriptions SET status='lapsed',lapsed_at=now(),cleanup_due_at=$2,version=version+1,updated_at=now() WHERE account_id=$1", [row.account_id, iso(due + billing.cleanupDays * DAY)]);
+        await setPlan('Free', `Not renewed within ${billing.graceDays} days.`);
+        await notify(client, row.account_id, `billing:lapsed:${row.account_id}:${iso(due)}`, 'billing', 'You are on Free now',
+          `Your ${term.plan} renewal was not paid. Renew by ${day(due + billing.cleanupDays * DAY)} to keep what the plan added.`);
+        out.lapsed++;
+      } else if (now >= due && row.status === 'active') {
+        await client.query("UPDATE account_subscriptions SET status='grace',version=version+1,updated_at=now() WHERE account_id=$1", [row.account_id]);
+        const plan = effectivePlan(term, now, billing.graceDays);
+        if (plan !== term.plan) await setPlan(plan, 'Scheduled change at period end.');
+        out.grace++;
+      }
+      return out;
+    });
+  }
+
+  // ---------- Admin ----------
+
+  async adminView(account: ActingAccount) {
+    await requireAdmin(this.db, account);
+    const settings = await loadSettings(this.db);
+    const subs = await this.db.query<SubscriptionRow & { display_name: string; handle: string | null; account_plan: string }>(
+      `SELECT s.*,a.display_name,a.handle,a.plan AS account_plan FROM account_subscriptions s JOIN accounts a ON a.id=s.account_id
+       WHERE s.status<>'ended' ORDER BY s.paid_through LIMIT 200`);
+    const invoices = await this.db.query<InvoiceRow & { display_name: string }>(
+      `SELECT i.*,a.display_name FROM billing_invoices i JOIN accounts a ON a.id=i.account_id
+       ORDER BY (i.status='needs_review') DESC, i.created_at DESC LIMIT 100`);
+    return {
+      plans: settings.plans, billing: settings.billing, updated: settings.updated,
+      allowances: ALLOWANCES,
+      server: { mode: billingMode(this.env), woocommerce: wooConfig(this.env)?.baseUrl ?? null, checkoutOpen: this.checkoutClosed(settings) === null, reason: this.checkoutClosed(settings) },
+      subscriptions: subs.rows.map((row) => ({
+        accountId: row.account_id, displayName: row.display_name, handle: row.handle, plan: row.plan, accountPlan: row.account_plan,
+        interval: row.billing_interval, status: row.status, anchorAt: iso(row.anchor_at), paidThrough: iso(row.paid_through),
+        scheduledPlan: row.scheduled_plan, cleanupDueAt: iso(row.cleanup_due_at),
+      })),
+      invoices: invoices.rows.map((row) => ({ ...this.invoiceView(row), accountId: row.account_id, displayName: row.display_name, wooOrderId: row.woo_order_id === null ? null : Number(row.woo_order_id), note: row.note })),
+    };
+  }
+
+  async updatePlans(account: ActingAccount, value: unknown) {
+    await requireAdmin(this.db, account);
+    return this.db.transaction(async (client) => {
+      const settings = await loadSettings(client);
+      const next = parsePlanSettings(value, settings.plans);
+      await client.query(`INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('plans',$1::jsonb,$2,now())
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_by=excluded.updated_by,updated_at=now()`, [JSON.stringify(next), account.identityId]);
+      await audit(client, account.identityId, account.accountId, 'admin.plans_changed', { termsVersion: next.termsVersion, before: settings.plans.plans, after: next.plans });
+      return { plans: next };
+    });
+  }
+
+  async updateBilling(account: ActingAccount, value: unknown) {
+    await requireAdmin(this.db, account);
+    const next = parseBillingSettings(value);
+    return this.db.transaction(async (client) => {
+      const settings = await loadSettings(client);
+      await client.query(`INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('billing',$1::jsonb,$2,now())
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_by=excluded.updated_by,updated_at=now()`, [JSON.stringify(next), account.identityId]);
+      await audit(client, account.identityId, account.accountId, 'admin.billing_changed', { before: settings.billing, after: next });
+      return { billing: next };
+    });
+  }
+
+  /** Staff note on an invoice that needs a person (late or mismatched money); refunds happen in WooCommerce. */
+  async resolveInvoice(account: ActingAccount, idValue: unknown, value: unknown) {
+    await requireAdmin(this.db, account);
+    const id = uuid(idValue);
+    const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '';
+    if (!note) throw new BadRequestException('Say what was done, for example refunded in WooCommerce or plan given by hand.');
+    const found = await this.db.query("UPDATE billing_invoices SET status='void',note=$2,updated_at=now() WHERE id=$1 AND status='needs_review' RETURNING account_id", [id, `Resolved: ${note}`]);
+    if (!found.rows[0]) throw new ConflictException('Only invoices that need review can be resolved here.');
+    await audit(this.db, account.identityId, (found.rows[0] as { account_id: string }).account_id, 'admin.invoice_resolved', { invoice: id, note });
+    return { resolved: true };
+  }
+
+  async checkInvoice(account: ActingAccount, idValue: unknown) {
+    await requireAdmin(this.db, account);
+    const found = await this.db.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE id=$1', [uuid(idValue)]);
+    if (!found.rows[0]) throw new NotFoundException('Invoice not found.');
+    return { outcome: await this.reconcileInvoice(found.rows[0]) };
+  }
+}
+
+function choice(value: unknown): { plan: Plan; interval: Interval } {
+  const body = (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<string, unknown>;
+  if (!isPlan(body.plan)) throw new BadRequestException('Choose a plan.');
+  const interval = body.interval === undefined && body.plan === 'Free' ? 'monthly' : body.interval;
+  if (!isInterval(interval)) throw new BadRequestException('Choose monthly, quarterly or annual billing.');
+  return { plan: body.plan, interval };
+}
+
+function uuid(value: unknown): string {
+  if (typeof value !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value)) throw new BadRequestException('Invoice must be a valid identifier.');
+  return value.toLowerCase();
+}
+
+function day(value: number) {
+  return new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Accra' });
+}
+
+async function requireAdmin(client: Pick<SqlClient, 'query'>, account: ActingAccount) {
+  const role = await client.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin'", [account.identityId]);
+  if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao admin role is required.');
+}
+
+async function audit(client: Pick<SqlClient, 'query'>, actor: string | null, accountId: string, action: string, metadata: unknown) {
+  await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+    [randomUUID(), actor, accountId, action, accountId, JSON.stringify(metadata)]);
+}
+
+async function notify(client: Pick<SqlClient, 'query'>, accountId: string, key: string, kind: string, title: string, body: string) {
+  const done = await client.query('INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT (event_key) DO NOTHING RETURNING id',
+    [randomUUID(), accountId, key, kind, title, body]);
+  return done.rows.length > 0;
+}
