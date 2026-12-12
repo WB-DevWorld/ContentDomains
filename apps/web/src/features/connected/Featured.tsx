@@ -21,15 +21,19 @@ export type FeaturedStatus = {
   eligiblePosts: { id: string; caption: string; publishedAt: string }[];
 };
 
-export function featuredPath(country?: string) {
-  return "/api/featured" + (country && /^[A-Za-z]{2}$/.test(country) ? "?country=" + country.toUpperCase() : "");
+export function featuredPath(country?: string, area?: string) {
+  const params = new URLSearchParams();
+  if (country && /^[A-Za-z]{2}$/.test(country)) params.set("country", country.toUpperCase());
+  if (area?.trim()) params.set("area", area.trim().slice(0, 120));
+  const query = params.toString();
+  return "/api/featured" + (query ? "?" + query : "");
 }
 
 const timeFormat = (value: string) => new Date(value).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
 
-export function FeaturedMembers({ country }: { country?: string }) {
+export function FeaturedMembers({ country, area }: { country?: string; area?: string }) {
   const { session } = useSession();
-  const featured = useResource<FeaturedPage>(featuredPath(country), session?.user.id ?? "public");
+  const featured = useResource<FeaturedPage>(featuredPath(country, area), session?.user.id ?? "public");
   const [opened, open] = useState("");
   const items = featured.data?.items ?? [];
   // The rail is extra discovery: it stays out of the way while loading, empty or failing.
