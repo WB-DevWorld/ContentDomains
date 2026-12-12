@@ -157,6 +157,11 @@ export class ContentController {
     return this.content.getPost(id, await this.optionalAccount(request), key);
   }
 
+  @Get('posts/:id/related')
+  async related(@Req() request: Request, @Param('id') id: string, @Query('key') key?: string) {
+    return this.content.relatedPosts(id, await this.optionalAccount(request), key);
+  }
+
   @Patch('posts/:id/visibility')
   async setPostVisibility(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
     return this.content.setPostVisibility(await this.auth.assertMutation(request), id, body);
