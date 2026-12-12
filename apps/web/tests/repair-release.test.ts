@@ -59,15 +59,18 @@ test("domain shortlist ignores malformed storage and keeps titles separate from 
   assert.doesNotMatch(links, /\.ct-profile-links a \{/);
 });
 
-test("data saver and style controls do not claim a capability that is absent", () => {
+test("data saver uses real small renditions and style controls do not claim a capability that is absent", () => {
   const feed = read("../src/features/connected/Feed.tsx");
   const shell = read("../src/features/connected/Shell.tsx");
-  assert.match(feed, /Smaller photos are not ready/);
+  const frame = read("../src/features/connected/PostMedia.tsx");
+  // Data Saver now has server-provided 720-pixel renditions; it only promises them where one is ready.
+  assert.match(feed, /smaller size where one is ready/);
+  assert.match(shell, /role="switch" aria-checked=\{dataSaver\}/);
+  assert.match(shell, /smaller size where one is ready/);
+  assert.match(frame, /saver && small \? small : source/);
+  assert.doesNotMatch(frame, /-sm\.webp/, "never derive a private rendition path in the browser");
   assert.match(feed, /Style classification is not available yet/);
   assert.match(feed, /disabled=\{name !== allStyles\}/);
-  assert.doesNotMatch(feed, /use smaller photos/);
-  assert.match(shell, /Smaller photos are not available yet/);
-  assert.doesNotMatch(shell, /role="switch" aria-checked=\{lowData/);
 });
 
 test("a draft load keeps newer typing and acknowledges only the saved revision", () => {

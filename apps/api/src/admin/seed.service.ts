@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
@@ -6,6 +6,7 @@ import { ContentService, type ActingAccount } from '../content/content.service.j
 import { naturalBackdate } from '../content/content.policy.js';
 import { record, reviewId } from './admin.policy.js';
 import { IMAGE_QUALITIES, IMAGE_SIZES, imageEstimateUsd } from '../enrichment/images.js';
+import { aiBlock } from '../enrichment/ai-controls.js';
 
 const SOURCES = ['ai_external', 'owned', 'licensed', 'creator', 'upload'] as const;
 
@@ -112,6 +113,9 @@ export class SeedService {
     if (!(IMAGE_QUALITIES as readonly unknown[]).includes(quality)) throw new BadRequestException('Choose medium, high or very high quality.');
     return this.db.transaction(async (client) => {
       await this.requireAccountManager(client, account);
+      // Admin AI settings (M-032): no new photos while the feature is off or the budget is spent.
+      const blocked = await aiBlock(client, 'images');
+      if (blocked) throw new ConflictException(blocked);
       const found = await client.query('SELECT 1 FROM accounts WHERE id=$1 AND managed FOR UPDATE', [id]);
       if (!found.rows.length) throw new NotFoundException('Curated account not found.');
       const assetId = randomUUID();
@@ -130,11 +134,11 @@ export class SeedService {
     const id = reviewId(idValue, 'Account');
     return this.db.transaction(async (client) => {
       await this.requireAccountManager(client, account);
-      const rows = await client.query<{ id: string; status: string; generation_prompt: string; generation_model: string | null; generation_tokens: number | null; generation_options: Record<string, string> | null; created_at: Date | string }>(
-        "SELECT id,status,generation_prompt,generation_model,generation_tokens,generation_options,created_at FROM media_assets WHERE account_id=$1 AND source='ai_generated' ORDER BY created_at DESC LIMIT 50", [id]);
+      const rows = await client.query<{ id: string; status: string; generation_prompt: string; generation_model: string | null; generation_tokens: number | null; generation_cost_usd: string | null; generation_options: Record<string, string> | null; created_at: Date | string }>(
+        "SELECT id,status,generation_prompt,generation_model,generation_tokens,generation_cost_usd,generation_options,created_at FROM media_assets WHERE account_id=$1 AND source='ai_generated' ORDER BY created_at DESC LIMIT 50", [id]);
       return { items: rows.rows.map(row => ({ id: row.id, status: row.status, prompt: row.generation_prompt, model: row.generation_model, options: row.generation_options,
         // Token totals only: the image share dominates, so the estimate uses the output rate.
-        estimatedCostUsd: row.generation_tokens ? imageEstimateUsd(0, row.generation_tokens) : null, createdAt: new Date(row.created_at).toISOString() })) };
+        estimatedCostUsd: row.generation_cost_usd !== null ? Number(row.generation_cost_usd) : row.generation_tokens ? imageEstimateUsd(0, row.generation_tokens) : null, createdAt: new Date(row.created_at).toISOString() })) };
     });
   }
 

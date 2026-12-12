@@ -5,9 +5,10 @@
 import { EnrichmentConfigurationError } from './enrichment.js';
 import { OPENAI_API, openAIFailure } from './openai.js';
 
-/** Current at 11 December 2026: OpenAI's GPT Image 2.5 for quick work; Sunburst is the slower, more precise option. */
+/** Current at 11 December 2026: OpenAI's GPT Image 2.5 for quick work; Sunburst is the slower, more precise option.
+ * OpenAI's pricing page also lists GPT Image 2.6 at the same prices, so an admin can choose it in AI settings. */
 export const DEFAULT_IMAGE_MODEL = 'gpt-image-2.5-flare';
-export const IMAGE_MODELS = ['gpt-image-2.5-flare', 'gpt-image-2.5-sunburst'] as const;
+export const IMAGE_MODELS = ['gpt-image-2.5-flare', 'gpt-image-2.5-sunburst', 'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const;
 export const IMAGE_SIZES = ['1024x1024', '1024x1536', '1536x1024'] as const;
 export const IMAGE_QUALITIES = ['medium', 'high', 'xhigh'] as const;
 /** OpenAI's listed rates for these models, US dollars per million tokens, checked 11 December 2026. */
@@ -18,7 +19,7 @@ export type GeneratedImage = { bytes: Uint8Array; contentType: string; model: st
 export interface ImageGenerator { generate(request: ImageRequest): Promise<GeneratedImage> }
 
 /** Realism and safety guidance added to every staff prompt. Staff text stays first. */
-export const IMAGE_GUIDANCE = 'A natural, realistic photograph of the kind a real person would post: true-to-life skin, hair texture and lighting, ordinary everyday setting, no text, no watermark, no logos, no celebrities or identifiable real people.';
+export const IMAGE_GUIDANCE = 'A natural, realistic photograph of the kind a real person would post: true-to-life skin, hair texture and lighting, ordinary everyday setting, no text, no watermark, no logos, no celebrities or identifiable real people. Keep the main subject centred with some space above and below, so a 4:5 portrait crop in the feed keeps it whole.';
 
 export function imageEstimateUsd(inputTokens: number, outputTokens: number) {
   return Number(((inputTokens * IMAGE_PRICES.textInputPerMillion + outputTokens * IMAGE_PRICES.imageOutputPerMillion) / 1_000_000).toFixed(4));
