@@ -1,6 +1,6 @@
 # Matlao moderation and the AccessLobby boundary
 
-**Proposed design · 12 December 2026 · Decision [M-036](handoff/DECISIONS_LOG.md#m-036--12-december-2026--moderation-boundary-with-accesslobby-proposed).** Nothing here is built or accepted. Written against `main` at `8d09f52`. Every choice is an open owner decision (section 9), and its default applies until the owner decides. No code, migration or setting changes with this document.
+**Proposed design · 12 December 2026 · Decision [M-036](handoff/DECISIONS_LOG.md#m-036--12-december-2026--moderation-boundary-with-accesslobby-proposed).** Nothing here is built or accepted. Written against `main` at `8d09f52`, rebased onto `7085a68`. Every choice is an open owner decision (section 9), and its default applies until the owner decides. No code, migration or setting changes with this document.
 
 Companion record: AccessLobby [ADR 024, moderation boundary between AccessLobby and peer apps](https://github.com/WB-DevWorld/AccessLobby/blob/docs/adr-024-moderation-boundary-20261212/docs/adr/024-moderation-boundary.md) (proposed, branch `docs/adr-024-moderation-boundary-20261212`). Both documents use the same words and contract names.
 
@@ -223,15 +223,15 @@ All are **open**. Each recommendation is a recommendation only.
 
 ## 10. Phased plan
 
-Estimates are focused engineering days. They exclude review wait, CI, staging and owner decisions. Migration numbers are the next free ones at build time (currently `0027` onward on `main`); the integration owner allocates them (AGENTS.md). Named here, not written.
+Estimates are focused engineering days. They exclude review wait, CI, staging and owner decisions. Migration numbers are the next free ones at build time. `0027` is already claimed by the open `feat/attach-privacy-rankings` work, so the placeholders below start at `0028`; the integration owner allocates the real numbers (AGENTS.md). Named here, not written.
 
 | Phase | Scope | Migration (named, not written) | Effort | Depends on |
 | --- | --- | --- | --- | --- |
-| M1 | Sanctions, enforcement in `assertMutation`, lift job, notices, staff panel, follow-count fix, curated freeze | `0027_account_sanctions.sql` | 6–10 | Decisions 1–3 |
-| M2 | Reports for every target, `POST /reports`, merged reasons, report limits and grouping, report-and-block | `0028_report_targets.sql` | 4–7 | Decisions 6–7 |
-| M3 | Appeals, strike history, staff permission tiers | `0029_moderation_appeals.sql` | 5–8 | Decisions 4–5 |
-| M4 | Read AccessLobby `error` codes; v0.2 `organizationStatus`; standing cache and polling | `0030_accesslobby_standing.sql` | 4–7 | AccessLobby ADR 024 phases 1 and 4 |
-| M5 | Referral client and records, child-safety runbook | `0031_moderation_referrals.sql` | 2–4 | AccessLobby ADR 024 phase 3; decisions 8 and 11 |
+| M1 | Sanctions, enforcement in `assertMutation`, lift job, notices, staff panel, follow-count fix, curated freeze | `0028_account_sanctions.sql` | 6–10 | Decisions 1–3 |
+| M2 | Reports for every target, `POST /reports`, merged reasons, report limits and grouping, report-and-block | `0029_report_targets.sql` | 4–7 | Decisions 6–7 |
+| M3 | Appeals, strike history, staff permission tiers | `0030_moderation_appeals.sql` | 5–8 | Decisions 4–5 |
+| M4 | Read AccessLobby `error` codes; v0.2 `organizationStatus`; standing cache and polling | `0031_accesslobby_standing.sql` | 4–7 | AccessLobby ADR 024 phases 1 and 4 |
+| M5 | Referral client and records, child-safety runbook | `0032_moderation_referrals.sql` | 2–4 | AccessLobby ADR 024 phase 3; decisions 8 and 11 |
 | | **Total** | | **21–36** | |
 
 M1 to M3 need nothing from AccessLobby and can start once the owner decides. M4 and M5 wait for the matching AccessLobby phases.
