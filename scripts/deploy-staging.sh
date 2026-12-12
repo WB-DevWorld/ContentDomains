@@ -101,14 +101,22 @@ sed -i -e "s|^APP_REVISION=.*|APP_REVISION=$sha|" -e "s|^MATLAO_API_IMAGE=.*|MAT
 rollback() {
   log "Release failed: $1. Restoring $current."
   cp -p "$MATLAO_ENV_FILE.pre-$short-$stamp" "$MATLAO_ENV_FILE"
-  compose_old up -d --remove-orphans api worker web </dev/null || true
+  compose_old up -d --no-deps --remove-orphans api worker web </dev/null || true
   status "failed $sha: $1; rolled back to $current $(date -u +%FT%TZ)"
   printf '%s\n' "$sha" >> "$failed_list"
   exit 1
 }
-compose_new up -d --remove-orphans postgres migrate api worker web </dev/null || rollback "compose up or migrations"
+# The database keeps running across releases. Its bind-mounted init script lives in
+# each revision's source folder, so a plain `up` saw a changed path and recreated
+# PostgreSQL on every release (staging, 12 December). --no-recreate starts it only if
+# it is missing; changing its image or settings stays an operator step. The app
+# services use --no-deps so their depends_on cannot recreate it either.
+compose_new up -d --no-recreate --wait postgres </dev/null || rollback "database start"
+compose_new up -d --no-deps --force-recreate migrate </dev/null || rollback "compose up or migrations"
+docker wait "$(compose_new ps -a -q migrate)" >/dev/null || rollback "migrations did not finish"
 migrate_exit="$(docker inspect --format '{{.State.ExitCode}}' "$(compose_new ps -a -q migrate)")"
 [ "$migrate_exit" = 0 ] || rollback "migrations exited $migrate_exit"
+compose_new up -d --no-deps --remove-orphans api worker web </dev/null || rollback "compose up"
 for _ in $(seq 1 40); do
   unhealthy="$(for c in api web; do docker inspect --format '{{.State.Health.Status}}' "$(compose_new ps -q "$c")"; done | grep -vc '^healthy$' || true)"
   [ "$unhealthy" = 0 ] && break; sleep 3
