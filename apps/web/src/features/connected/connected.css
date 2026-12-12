@@ -324,3 +324,8 @@ fieldset.ct-form-section { min-inline-size: 0; }
 fieldset.ct-form-section > legend { float: left; width: 100%; padding: 0; margin: 0 0 10px; }
 fieldset.ct-form-section > legend h2 { margin: 0; font-size: 1.05rem; font-weight: 650; }
 fieldset.ct-form-section > legend + * { clear: both; }
+
+/* v10 spreads the people row with space-between because its sample feed always has five
+   people. With fewer real people the row breaks apart, so keep the v10 gap and start
+   aligned until the row is as full as v10's (Post + five people + People = 7 items). */
+.ct-shell .sf-faces:not(:has(> :nth-child(7))) { justify-content: flex-start; }
