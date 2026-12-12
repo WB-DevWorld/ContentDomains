@@ -512,6 +512,8 @@ test('related posts group the creator, similar and different work, and respect p
     await assert.rejects(content.relatedPosts(alike.post.id, viewer.accountId), /Post not found/);
   } finally { await engagement.block(viewer, other.accountId, true); }
   await assert.rejects(content.relatedPosts(hidden.post.id, viewer.accountId), /Post not found/);
+  // Keep later feed tests independent of these fixtures.
+  await sql.query("UPDATE posts SET status='removed' WHERE id = ANY($1::uuid[])", [[base, mine, alike, unlike, hidden].map(item => item.post.id)]);
 });
 
 test('an account can remove only its own save after publication is removed or its creator blocks it', async () => {
