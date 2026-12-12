@@ -6,7 +6,7 @@
 //
 // Operator settings, read only by the worker: OPENAI_API_KEY, optional
 // MATLAO_TRANSCRIBE_MODEL and MATLAO_TRANSCRIBE_LANGUAGE (default en).
-import {EnrichmentConfigurationError,registerTranscriber,registerWriter,type ArticleDraft,type ArticleSource,type Transcriber,type Writer} from './enrichment.js';
+import {EnrichmentConfigurationError,ProviderLimitError,registerTranscriber,registerWriter,type ArticleDraft,type ArticleSource,type Transcriber,type Writer} from './enrichment.js';
 import {ARTICLE_INSTRUCTIONS,ARTICLE_SCHEMA,articleMaterial,parseDraftJson} from './prompt.js';
 import {TRANSCRIPTION} from './settings.js';
 
@@ -17,6 +17,17 @@ export const DEFAULT_OPENAI_ARTICLE_MODEL = 'gpt-6.2-sol';
 type Fetch = typeof fetch;
 
 /** A provider error that never carries the key or the creator's words. */
+/** 429 means a rate limit or, with insufficient_quota, an exhausted credit; 5xx overload resumes too. */
+export async function openAIFailure(operation: string, response: Response): Promise<Error> {
+  if (response.status === 429 || response.status === 503 || response.status === 529) {
+    let code = '';
+    try { code = String(((await response.json()) as {error?: {code?: unknown; type?: unknown}}).error?.code ?? ''); } catch { /* no body */ }
+    const reason = code === 'insufficient_quota' ? 'credit' : response.status === 429 ? 'rate_limit' : 'overloaded';
+    return new ProviderLimitError('openai', reason, `OpenAI ${operation} paused: ${reason === 'credit' ? 'the account has run out of credit or quota' : reason === 'rate_limit' ? 'rate limit reached' : 'the service is overloaded'}.`);
+  }
+  return new OpenAIRequestError(operation, response.status);
+}
+
 export class OpenAIRequestError extends Error {
   constructor(readonly operation: string, readonly status: number) { super(`OpenAI ${operation} failed with HTTP ${status}.`); }
 }
@@ -37,7 +48,7 @@ export function openAITranscriber(options: OpenAIOptions): Transcriber {
       if (options.language) form.append('language', options.language);
       form.append('response_format', 'json');
       const response = await request(`${OPENAI_API}/audio/transcriptions`, {method: 'POST', headers: {Authorization: `Bearer ${options.apiKey}`}, body: form, signal: AbortSignal.timeout(options.timeoutMs ?? 120000)});
-      if (!response.ok) throw new OpenAIRequestError('transcription', response.status);
+      if (!response.ok) throw await openAIFailure('transcription', response);
       const body = await response.json() as {text?: unknown};
       if (typeof body.text !== 'string') throw new Error('OpenAI transcription returned no text.');
       return body.text;
@@ -66,7 +77,7 @@ export function openAIWriter(options: OpenAIOptions): Writer {
           text: {format: {type: 'json_schema', name: 'matlao_article', strict: true, schema: ARTICLE_SCHEMA}},
         }),
       });
-      if (!response.ok) throw new OpenAIRequestError('article', response.status);
+      if (!response.ok) throw await openAIFailure('article', response);
       return parseArticleResponse(await response.json());
     },
   };

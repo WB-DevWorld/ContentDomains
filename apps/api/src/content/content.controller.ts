@@ -7,6 +7,7 @@ import { AuthService } from '../auth/auth.service.js';
 import { ContentService } from './content.service.js';
 import { ContentEngagementService } from './content.engagement.js';
 import { ContentValidationError, DraftConflictError, uuidInput } from './content.policy.js';
+import { ContentReviewService } from './content.reviews.js';
 
 @Catch(ContentValidationError, DraftConflictError)
 export class ContentValidationFilter implements ExceptionFilter {
@@ -23,7 +24,7 @@ export class ContentValidationFilter implements ExceptionFilter {
 @Controller()
 @UseFilters(new ContentValidationFilter())
 export class ContentController {
-  constructor(private readonly content: ContentService, private readonly auth: AuthService, private readonly engagement: ContentEngagementService) {}
+  constructor(private readonly content: ContentService, private readonly auth: AuthService, private readonly engagement: ContentEngagementService, private readonly reviews: ContentReviewService) {}
 
   @Get('collections')
   async collections(@Req() request: Request) {
@@ -31,8 +32,8 @@ export class ContentController {
   }
 
   @Get('collections/public')
-  async publicCollections(@Req() request: Request) {
-    return this.content.listPublicCollections(await this.optionalAccount(request));
+  async publicCollections(@Req() request: Request, @Query() query: Record<string, unknown>) {
+    return this.content.listPublicCollections(await this.optionalAccount(request), query);
   }
 
   @Get('collections/:id')
@@ -131,6 +132,11 @@ export class ContentController {
     return this.content.editArticle(await this.auth.assertMutation(request), id, body);
   }
 
+  @Patch('posts/:id')
+  async editManagedPost(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.content.editManagedPost(await this.auth.assertMutation(request), id, body);
+  }
+
   @Post('posts/:id/article/approve')
   async approveArticle(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
     return this.content.approveArticle(await this.auth.assertMutation(request), id, body);
@@ -158,6 +164,36 @@ export class ContentController {
     return this.content.getOffering(id, await this.optionalAccount(request));
   }
 
+  @Get('offerings/:id/reviews')
+  async offeringReviews(@Req() request: Request, @Param('id') id: string) {
+    return this.reviews.offeringReviews(id, await this.optionalAccount(request));
+  }
+
+  @Post('offerings/:id/reviews')
+  async writeReview(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.reviews.writeReview(await this.auth.assertMutation(request), id, body);
+  }
+
+  @Post('reviews/:id/reply')
+  async replyToReview(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.reviews.reply(await this.auth.assertMutation(request), id, body);
+  }
+
+  @Get('accounts/:id/reviews')
+  async sellerReviews(@Req() request: Request, @Param('id') id: string) {
+    return this.reviews.sellerReviews(id, await this.optionalAccount(request));
+  }
+
+  @Post('offerings/:id/archive')
+  async archiveOffering(@Req() request: Request, @Param('id') id: string) {
+    return this.reviews.setArchived(await this.auth.assertMutation(request), id, true);
+  }
+
+  @Post('offerings/:id/unarchive')
+  async unarchiveOffering(@Req() request: Request, @Param('id') id: string) {
+    return this.reviews.setArchived(await this.auth.assertMutation(request), id, false);
+  }
+
   @Get('enquiries')
   async enquiries(@Req() request: Request) { return this.content.listEnquiries(await this.auth.requireAccount(request)); }
 
@@ -174,6 +210,11 @@ export class ContentController {
   @Post('enquiries/:id/replies')
   async reply(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
     return this.content.replyToEnquiry(await this.auth.assertMutation(request), id, body);
+  }
+
+  @Post('enquiries/:id/messages/:messageId/report')
+  async reportMessage(@Req() request: Request, @Param('id') id: string, @Param('messageId') messageId: string, @Body() body: unknown) {
+    return this.content.reportEnquiryMessage(await this.auth.assertMutation(request), id, messageId, body);
   }
 
   @Get('posts/:id/comments')

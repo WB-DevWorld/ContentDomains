@@ -1,5 +1,5 @@
-import ArticleSettings from "@/features/connected/ArticleSettings";
-export const metadata = { title: "Article settings", robots: { index: false, follow: false } };
-export default function ArticleSettingsPage() {
-  return <ArticleSettings />;
+import { permanentRedirect } from "next/navigation";
+// Article settings moved into the admin area (M-025).
+export default function ArticleSettingsMoved() {
+  permanentRedirect("/admin/settings/articles/");
 }

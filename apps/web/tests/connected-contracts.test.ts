@@ -144,8 +144,8 @@ test("studio submission explains automatic or reviewed articles and keeps the ow
   const studio = readFileSync(new URL("../src/features/connected/Studio.tsx", import.meta.url), "utf8");
   const library = readFileSync(new URL("../src/features/connected/Library.tsx", import.meta.url), "utf8");
   const upload = readFileSync(new URL("../src/features/connected/upload.ts", import.meta.url), "utf8");
-  // M-018: posts publish once an article is ready, written automatically or by a reviewer.
-  assert.match(studio, /Your post goes public once its article is ready\./);
+  // M-023: posts go live before their article, which follows in the background.
+  assert.match(studio, /Your post goes live as soon as its media checks pass\./);
   assert.doesNotMatch(studio, /appear publicly after its media and narration checks/);
   assert.match(studio, /<UploadPanel/);
   assert.match(studio, /Choose a new audio recording/);

@@ -7,8 +7,7 @@ import { ConnectedPostCard } from "./Feed";
 import { collectionPath, profilePath, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
 import { CollectionPostGrid } from "./ProfilePortfolio";
-import { MorePosts, usePostPages } from "./post-pages";
-import { useResource } from "./resource";
+import { MorePosts, usePages, usePostPages } from "./post-pages";
 import { useSession } from "./session";
 import { socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
@@ -67,21 +66,23 @@ export function ConnectedSaved() {
 
 export function ConnectedCommunity() {
   const { session } = useSession();
-  const people = useResource<{ items: PublicPerson[] }>("/api/people", viewerScope(session));
+  const people = usePages<PublicPerson>("/api/people", viewerScope(session));
   useSocialRefresh(session, people.reload);
   return <div className="ct-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Community</span><h1>People with published posts</h1></div></header>
-    {people.loading && !people.data ? <Loading text="Opening the community…" /> : people.error ? <Problem message={people.error} retry={people.reload} /> : people.data?.items.length ? <div className="ct-profile-links">{people.data.items.map(person => <Link key={person.id} href={profilePath(person.id)}><span className="ct-avatar" aria-hidden="true">{initials(person.displayName)}</span><strong>{person.displayName}</strong><span>{person.publishedCount} published</span></Link>)}</div> : <p>No published accounts yet.</p>}
+    {people.loading && !people.data ? <Loading text="Opening the community…" /> : people.error ? <Problem message={people.error} retry={people.reload} /> : people.items.length ? <><div className="ct-profile-links">{people.items.map(person => <Link key={person.id} href={profilePath(person.id)}><span className="ct-avatar" aria-hidden="true">{initials(person.displayName)}</span><strong>{person.displayName}</strong><span>{person.publishedCount} published</span></Link>)}</div>
+      <MorePosts nextCursor={people.nextCursor} more={people.more} busy={people.loading || people.moreBusy} error={people.moreError} count={people.items.length} label="Show more people" noun={["person", "people"]} /></> : <p>No published accounts yet.</p>}
   </div>;
 }
 
 export function ConnectedCollections() {
   const { session } = useSession();
-  const collections = useResource<{ items: { id: string; name: string; publishedCount: number; owner: { id: string; displayName: string } }[] }>("/api/collections/public", viewerScope(session));
+  const collections = usePages<{ id: string; name: string; publishedCount: number; owner: { id: string; displayName: string } }>("/api/collections/public", viewerScope(session));
   useSocialRefresh(session, collections.reload);
   return <div className="ct-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Collections</span><h1>Published collections</h1><p>Drafts and private library material stay with their owner.</p></div></header>
-    {collections.loading && !collections.data ? <Loading text="Opening collections…" /> : collections.error ? <Problem message={collections.error} retry={collections.reload} /> : collections.data?.items.length ? <div className="ct-profile-links">{collections.data.items.map(collection => <Link key={collection.id} href={collectionPath(collection.id)}><strong>{collection.name}</strong><span>{collection.owner.displayName} · {collection.publishedCount} published</span></Link>)}</div> : <p>No published collections yet.</p>}
+    {collections.loading && !collections.data ? <Loading text="Opening collections…" /> : collections.error ? <Problem message={collections.error} retry={collections.reload} /> : collections.items.length ? <><div className="ct-profile-links">{collections.items.map(collection => <Link key={collection.id} href={collectionPath(collection.id)}><strong>{collection.name}</strong><span>{collection.owner.displayName} · {collection.publishedCount} published</span></Link>)}</div>
+      <MorePosts nextCursor={collections.nextCursor} more={collections.more} busy={collections.loading || collections.moreBusy} error={collections.moreError} count={collections.items.length} label="Show more collections" noun={["collection", "collections"]} /></> : <p>No published collections yet.</p>}
   </div>;
 }
 
