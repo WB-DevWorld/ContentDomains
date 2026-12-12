@@ -77,3 +77,23 @@ Branch `fix/v10-design-foundations`, started on `main` `09c2753`, rebased onto `
 ## Remaining verification
 
 Guest and second-person views on staging, posts with services and multiple photos, enquiries, Saved after PR #49's release, keyboard and screen-reader journeys, real phones on weak networks.
+
+## 12 December 2026, 22:40 · All v10 pages and v10 typography (M-055)
+
+Branch `feat/v10-all-pages`. The owner asked for every v10 page on staging and for v10's typography to be replicated.
+
+- **Typography:** the `--type-title-*` tokens and the matching rules in `connected.css`. These title sizes, weights and fonts were measured in a local build at 1440 px, and each matches the prototype's measured value:
+
+  | Page | Font | Size and weight |
+  | --- | --- | --- |
+  | Activity | DM Sans | 49.6px / 750 |
+  | Library | DM Sans | 51.2px / 700 |
+  | Studio | DM Sans | 33.6px / 770 |
+  | Explore and Saved | DM Sans | 36px / 760 |
+  | Community, Collections, People to follow | Cormorant | 72px / 600 |
+  | Products and services | Cormorant | 67.2px / 600 |
+  | Find your people | DM Sans | 49.6px / 750 |
+
+  Admin stays compact and uses DM Sans.
+- **Pages:** these pages are new. People to follow and Find your people use the v10 markup with real people. Products and services opens the offerings page. The editorial seed preview opens the curated accounts page. The look and maker addresses redirect. `/views/` is the v10 preview harness.
+- **Not yet built:** Promote (next PR) and Plans (billing PR 63).

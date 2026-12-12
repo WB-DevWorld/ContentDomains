@@ -107,3 +107,18 @@
   --reading-max: 780px;
   --target-min: 44px;
 }
+
+/* Page title roles, measured from the v10 prototype (12 Dec 2026). v10 uses DM Sans bold
+   titles on app pages and Cormorant titles on editorial and listing pages. */
+:root {
+  --type-title-surface: 700 clamp(2rem, 5vw, 3.2rem) / 1.1 var(--font-body);      /* Library, Admin, Plans, Promote (mn-surface) */
+  --type-title-account: 750 clamp(2rem, 5vw, 3.1rem) / 1.05 var(--font-body);     /* Activity, Find your people (ac-page) */
+  --type-title-chooser: 750 clamp(1.75rem, 4vw, 2.15rem) / 1.05 var(--font-body); /* Account chooser (ac-chooser) */
+  --type-title-studio: 770 clamp(1.7rem, 4vw, 2.1rem) / 1.12 var(--font-body);    /* Studio (st-header) */
+  --type-title-gallery: 760 clamp(1.7rem, 2.5vw, 2.25rem) / 1.15 var(--font-body); /* Explore, Saved (mx-header) */
+  --type-title-editorial: 600 clamp(2.3rem, 5vw, 4.5rem) / 0.99 var(--font-display); /* Community, Collections, People (community-page, interior) */
+  --type-title-listing: 600 clamp(2.4rem, 6vw, 4.2rem) / 1 var(--font-display);   /* Products and services (ml-page) */
+  --tracking-title-tight: -0.06em;
+  --tracking-title: -0.05em;
+  --tracking-title-display: -0.045em;
+}
