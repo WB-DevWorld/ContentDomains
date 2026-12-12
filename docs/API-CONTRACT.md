@@ -471,6 +471,15 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   /signin-problem/?reason=not_admitted|unavailable|expired instead of returning
   JSON (M-041). Only those fixed codes are used; nothing from the provider is
   reflected. Other errors still return the JSON error envelope.
+- GET /admin/settings/keys (admin role) -> {storageReady,workerCanRead,workerReportedAt,
+  keys:[{provider,label,usedFor,saved:{last4,updatedAt,updatedBy}|null,serverHasKey,
+  inEffect:"matlao"|"server"|"none"|null,unreadable}],autoArticles:{saved,server,inEffect,source}}
+  (M-046). Keys are write-only: only the last four characters are ever returned.
+  PUT /admin/settings/keys/:provider {key} (openai or anthropic), DELETE
+  /admin/settings/keys/:provider and PUT /admin/settings/keys/auto-articles
+  {enabled:true|false|null} need a recent password (403 reauth_required), are audited
+  (admin.ai_key_set|replaced|removed, admin.auto_articles_changed) and return the view.
+  Saving returns 409 until MATLAO_SETTINGS_ENCRYPTION_KEY is set on the API.
 - GET /admin/users?q=&offset= (admin role) -> {items:[{id,kind,displayName,handle,
   plan,curated,createdAt,posts (live: not deleted, removed or failed),people:[{id,displayName,email,role,staffRoles}]}],
   total,nextOffset,plans}. q matches account name, username, sign-in name or email;

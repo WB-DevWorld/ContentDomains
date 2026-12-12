@@ -18,6 +18,7 @@ import {loadImageGenerator,type ImageGenerator} from './enrichment/images.js';
 import {articleCost,storedArticleSettings,type ArticleSettings} from './enrichment/settings.js';
 import {aiBlock,imageCostUsd,loadAiControls,type AiFeature} from './enrichment/ai-controls.js';
 import {IMAGE_PRICES} from './enrichment/images.js';
+import { aiEnvironment, settingsKey } from './ai-secrets.js';
 import {dailyPriceCheck} from './enrichment/price-update.js';
 
 const exec=promisify(execFile);
@@ -104,7 +105,7 @@ export async function generateImage(db:WorkerDatabase,job:Job,options:{generator
  if(block)throw new NeedsConfiguration(block);
  const ai=await loadAiControls(db);
  let generator:ImageGenerator|null;
- try{generator=options.generator!==undefined?options.generator:loadImageGenerator(process.env,asset.generation_model??(ai.saved?ai.controls.imageModel:undefined));}
+ try{generator=options.generator!==undefined?options.generator:loadImageGenerator((await aiEnvironment(db)).env,asset.generation_model??(ai.saved?ai.controls.imageModel:undefined));}
  catch(error){if(error instanceof EnrichmentConfigurationError)throw new NeedsConfiguration(error.message);throw error;}
  if(!generator)throw new NeedsConfiguration('Making photos with AI needs OPENAI_API_KEY on the worker.');
  if(!options.store&&!storageConfigured())throw new NeedsConfiguration('Media storage configuration is required.');
@@ -188,7 +189,7 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
  const stored=await db.query<{value:unknown}>("SELECT value FROM platform_settings WHERE key='articles'");
  const settings:ArticleSettings=storedArticleSettings(stored.rows[0]?.value);
  let enrichment:Enrichment|null;
- try{enrichment=options.enrichment!==undefined?options.enrichment:loadEnrichment(process.env,stored.rows.length?{writer:settings.writer,model:settings.models[settings.writer]}:undefined);}
+ try{enrichment=options.enrichment!==undefined?options.enrichment:loadEnrichment((await aiEnvironment(db)).env,stored.rows.length?{writer:settings.writer,model:settings.models[settings.writer]}:undefined);}
  catch(error){if(error instanceof EnrichmentConfigurationError)throw new NeedsConfiguration(error.message);throw error;}
  // With automatic articles off the post still goes live at once, as on other social
  // apps (owner decision M-025); staff write its article, and nothing is fabricated.
@@ -230,7 +231,7 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
  const stored=await db.query<{value:unknown}>("SELECT value FROM platform_settings WHERE key='articles'");
  const settings:ArticleSettings=storedArticleSettings(stored.rows[0]?.value);
  let enrichment:Enrichment|null;
- try{enrichment=options.enrichment!==undefined?options.enrichment:loadEnrichment(process.env,stored.rows.length?{writer:settings.writer,model:settings.models[settings.writer]}:undefined);}
+ try{enrichment=options.enrichment!==undefined?options.enrichment:loadEnrichment((await aiEnvironment(db)).env,stored.rows.length?{writer:settings.writer,model:settings.models[settings.writer]}:undefined);}
  catch(error){if(error instanceof EnrichmentConfigurationError)throw new NeedsConfiguration(error.message);throw error;}
  const unnarrated=!post.narration_asset_id;
  // Staff-requested articles count as rewrites; the rest are automatic articles (M-032).
@@ -311,7 +312,7 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
  const stored=await db.query<{value:unknown}>("SELECT value FROM platform_settings WHERE key='articles'");
  const settings=storedArticleSettings(stored.rows[0]?.value);
  let enrichment:Enrichment|null;
- try{enrichment=options.enrichment!==undefined?options.enrichment:loadEnrichment(process.env,stored.rows.length?{writer:settings.writer,model:settings.models[settings.writer]}:undefined);}
+ try{enrichment=options.enrichment!==undefined?options.enrichment:loadEnrichment((await aiEnvironment(db)).env,stored.rows.length?{writer:settings.writer,model:settings.models[settings.writer]}:undefined);}
  catch(error){if(error instanceof EnrichmentConfigurationError)throw new NeedsConfiguration(error.message);throw error;}
  if(!enrichment){await finish('failed','Automatic articles are turned off on the server.');return;}
  if(!(await loadAiControls(db)).controls.features.rewrites){await finish('failed','AI rewrites are turned off in admin AI settings.');return;}
@@ -388,9 +389,12 @@ export async function failJob(db:WorkerDatabase,job:Job,error:unknown):Promise<v
  * Tells admin settings which article services this worker can reach. Only yes/no
  * flags are stored; keys never leave the worker's environment (M-019).
  */
-export async function reportArticleServices(db:WorkerDatabase,env:NodeJS.ProcessEnv=process.env) {
+export async function reportArticleServices(db:WorkerDatabase,base:NodeJS.ProcessEnv=process.env) {
+ // M-046: values an admin saved in Matlao win over the server's; the report says which applies.
+ const ai=await aiEnvironment(db,base);const env=ai.env;
  const status={autoArticles:env.MATLAO_AUTO_ARTICLES==='true',transcription:Boolean(env.OPENAI_API_KEY?.trim()),
-  writers:{openai:Boolean(env.OPENAI_API_KEY?.trim()),anthropic:Boolean(env.ANTHROPIC_API_KEY?.trim())},reportedAt:new Date().toISOString()};
+  writers:{openai:Boolean(env.OPENAI_API_KEY?.trim()),anthropic:Boolean(env.ANTHROPIC_API_KEY?.trim())},
+  sources:ai.sources,server:ai.server,unreadable:ai.unreadable,settingsKey:settingsKey(base)!==null,reportedAt:new Date().toISOString()};
  await db.query(`INSERT INTO platform_settings(key,value) VALUES('article_worker',$1::jsonb)
   ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=platform_settings.version+1,updated_at=now()`,[JSON.stringify(status)]);
 }

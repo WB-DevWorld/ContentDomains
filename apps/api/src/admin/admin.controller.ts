@@ -1,13 +1,14 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { AdminService } from './admin.service.js';
 import { SeedService } from './seed.service.js';
 import { UsersService } from './users.service.js';
+import { AiKeysService } from './ai-keys.service.js';
 
 @Controller()
 export class AdminController {
-  constructor(private readonly admin: AdminService, private readonly auth: AuthService, private readonly seed: SeedService, private readonly users: UsersService) {}
+  constructor(private readonly admin: AdminService, private readonly auth: AuthService, private readonly seed: SeedService, private readonly users: UsersService, private readonly keys: AiKeysService) {}
 
   @Get('admin/users')
   async listUsers(@Req() request: Request, @Query() query: Record<string, unknown>) { return this.users.list(await this.auth.requireFreshAccount(request), query); }
@@ -95,6 +96,19 @@ export class AdminController {
 
   @Put('admin/settings/articles')
   async updateArticleSettings(@Req() request: Request, @Body() body: unknown) { return this.admin.updateArticleSettings(await this.auth.assertMutation(request), body); }
+
+  // M-046: write-only AI keys and the automatic-articles switch. Changes need a recent password.
+  @Get('admin/settings/keys')
+  async aiKeys(@Req() request: Request) { return this.keys.view(await this.auth.requireFreshAccount(request)); }
+
+  @Put('admin/settings/keys/auto-articles')
+  async setAutoArticles(@Req() request: Request, @Body() body: unknown) { return this.keys.setAutoArticles(await this.auth.assertRecentPassword(request), body); }
+
+  @Put('admin/settings/keys/:provider')
+  async setAiKey(@Req() request: Request, @Param('provider') provider: string, @Body() body: unknown) { return this.keys.setKey(await this.auth.assertRecentPassword(request), provider, body); }
+
+  @Delete('admin/settings/keys/:provider')
+  async removeAiKey(@Req() request: Request, @Param('provider') provider: string) { return this.keys.removeKey(await this.auth.assertRecentPassword(request), provider); }
 
   @Get('admin/settings/ai')
   async aiSettings(@Req() request: Request) { return this.admin.aiSettings(await this.auth.requireFreshAccount(request)); }

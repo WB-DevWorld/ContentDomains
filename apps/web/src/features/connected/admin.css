@@ -40,11 +40,13 @@
 .ct-admin-plan-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .ct-admin-meta { color: var(--muted); font-size: .75rem; margin: 6px 2px; }
 @media (max-width: 600px) { .ct-admin-toolbar .ct-field { min-width: 0; flex: 1; } }
-.ct-shell[data-admin="true"] fieldset.ct-form-section > legend h2 { font-size: .95rem; }
+.ct-shell[data-admin="true"] fieldset.ct-form-section > legend h2,
+.ct-shell[data-admin="true"] section.ct-form-section > h2 { font-size: .95rem; margin: 0 0 6px; }
+.ct-shell[data-admin="true"] section.ct-form-section > p { margin: 4px 0; font-size: .82rem; }
 
 /* Plain labelled inputs inside settings cards get the same field style as .ct-field. */
-.ct-shell[data-admin="true"] fieldset.ct-form-section label:has(> input:not([type="checkbox"]):not([type="radio"])),
+.ct-shell[data-admin="true"] .ct-form-section label:has(> input:not([type="checkbox"]):not([type="radio"])),
 .ct-shell[data-admin="true"] fieldset.ct-form-section label:has(> select) { display: grid; gap: 5px; margin: 8px 0; font-size: .78rem; font-weight: 600; }
-.ct-shell[data-admin="true"] fieldset.ct-form-section label > input:not([type="checkbox"]):not([type="radio"]),
+.ct-shell[data-admin="true"] .ct-form-section label > input:not([type="checkbox"]):not([type="radio"]),
 .ct-shell[data-admin="true"] fieldset.ct-form-section label > select { width: 100%; max-width: 360px; min-width: 0; background: #fff; color: var(--ink); padding: 7px 9px; border: 1px solid #958490; border-radius: 6px; font-size: .82rem; font-weight: 400; }
 .ct-shell[data-admin="true"] .ct-inline-fields { display: flex; flex-wrap: wrap; gap: 12px; }

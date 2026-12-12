@@ -240,6 +240,9 @@ body.ct-app {
 .ct-session-recovery { max-width: 680px; margin-inline: auto; }
 .ct-password-check { display: grid; gap: 10px; margin: 0 0 18px; padding: 16px 20px; border: 1px solid #958490; border-left: 3px solid var(--plum); border-radius: 10px; background: white; }
 .ct-password-check p { margin: 0; line-height: 1.6; }
+.ct-choice-row { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0 24px; }
+.ct-choice-row legend { font-weight: 600; margin-bottom: 4px; }
+.ct-choice-row .ct-check { margin: 8px 0; }
 .ct-session-recovery h1:focus { outline: none; }
 .ct-session-recovery .ct-session-retained { padding: 16px 20px; border: 1px solid var(--line); border-radius: 10px; background: white; }
 .ct-session-recovery .ct-actions { justify-content: center; flex-wrap: wrap; }

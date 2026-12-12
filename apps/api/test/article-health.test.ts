@@ -12,7 +12,7 @@ test('health suggestions say what to do, in plain words, without keys or content
   const stale = articleSuggestions({ now, worker: { ...worker, reportedAt: '2026-12-11T11:00:00Z' }, writer: 'openai', limit: null, counts });
   assert.ok(stale.some(item => /restart/.test(item.text) && item.level === 'action'));
   const keyless = articleSuggestions({ now, worker: { ...worker, writers: { openai: true, anthropic: false } }, writer: 'anthropic', limit: null, counts });
-  assert.ok(keyless.some(item => /ANTHROPIC_API_KEY/.test(item.text)));
+  assert.ok(keyless.some(item => /Anthropic/.test(item.text) && /has no key/.test(item.text) && item.link === '/admin/settings/keys/'));
   const credit = articleSuggestions({ now, worker, writer: 'openai', limit: { provider: 'openai', reason: 'credit' }, counts: { ...counts, pendingOldestMinutes: 90 } });
   assert.ok(credit.some(item => /Add credit/.test(item.text) && /resume by themselves/.test(item.text)));
   assert.ok(!credit.some(item => /oldest waiting job/.test(item.text)), 'a known limit explains the wait');
