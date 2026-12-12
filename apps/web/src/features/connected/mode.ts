@@ -18,6 +18,11 @@ export function passwordCheckPath(returnTo = "/") {
   return "/api/auth/login?reauth=1&returnTo=" + encodeURIComponent(safeReturnTo(returnTo));
 }
 
+/** After a session ran out: ask AccessLobby, without showing any page, whether the person is still signed in (M-051). */
+export function quietReturnPath(returnTo = "/") {
+  return "/api/auth/login?quiet=1&returnTo=" + encodeURIComponent(safeReturnTo(returnTo));
+}
+
 export function signupPath(returnTo = "/") {
   return "/api/auth/signup?returnTo=" + encodeURIComponent(safeReturnTo(returnTo));
 }

@@ -49,6 +49,10 @@ AccessLobby's sign-out page, which the browser opens. Every sign-out also sets a
 HttpOnly signed-out marker cookie for 30 days and 1 hour: while it is present,
 GET /auth/login sends prompt=login, so a remembered AccessLobby sign-in cannot
 silently reopen the account. A completed sign-in clears it (M-048).
+GET /auth/me answers 401 with error session_resumable when this browser's own
+session ran out on time; the page may then open GET /auth/login?quiet=1, which
+asks AccessLobby with prompt=none. If AccessLobby declines, the callback removes
+the ended session cookie and returns to the page (M-051).
 
 Errors are JSON with a message and an error string. Content errors can include
 narration_already_used (POST /posts) and narration_in_use (DELETE /media/:id).

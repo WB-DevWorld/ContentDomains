@@ -7,7 +7,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { AuthService } from '../dist/auth/auth.service.js';
+import { AuthService, QuietReturnDeclined } from '../dist/auth/auth.service.js';
 import { hash, pkceChallenge, unseal } from '../dist/auth/auth.crypto.js';
 
 const deferred = () => {
@@ -468,5 +468,40 @@ test('online renewal uses signed tokens, one-use database claims and fresh recei
     await assert.rejects(() => f.service.me(f.req), refused(401));
     assert.equal(refreshPosts, before);
     assert.equal(replayPosts, 0);
+  });
+  await t.test('M-051: a session that ran out may quietly return through AccessLobby, once, and never after sign-out', async () => {
+    const f = await login();
+    const service = f.service;
+    // Still signed in: nothing to resume.
+    assert.equal(await service.quietReturnPossible(f.req), false);
+    // The token ran out while the computer slept; the overall limit has not.
+    now = new Date(f.original.expires_at).getTime() + 1000;
+    await assert.rejects(() => service.me(f.req), refused(401));
+    assert.equal(await service.quietReturnPossible(f.req), true);
+    const browser = { headers: { cookie: f.req.headers.cookie }, socket: { remoteAddress: '127.0.0.1' } };
+    const quiet = await service.start(browser, '/saved/', false, false, true);
+    const url = new URL(quiet.url);
+    assert.equal(url.searchParams.get('prompt'), 'none');
+    const flowCookie = quiet.setCookie.split(';')[0]!;
+    // AccessLobby no longer remembers the person: back to the page, session cookie removed.
+    await assert.rejects(() => service.callback({ headers: { cookie: flowCookie + '; ' + f.req.headers.cookie } },
+      { state: url.searchParams.get('state')!, error: 'login_required', iss: issuer }), (error: any) => {
+      assert.ok(error instanceof QuietReturnDeclined);
+      assert.equal(error.returnTo, '/saved/');
+      assert.ok(error.cookies.some((value: string) => value.startsWith('matlao_session=;') && /Max-Age=0/.test(value)));
+      return true;
+    });
+    // Without the cookie the page asks no more: an ordinary sign-in is offered.
+    assert.equal(await service.quietReturnPossible(anonymous), false);
+    // A quiet request without an ended session is an ordinary sign-in.
+    assert.equal(new URL((await service.start(anonymous, '/', false, false, true)).url).searchParams.get('prompt'), null);
+    // Past the overall limit, nothing quiet happens.
+    now = new Date(f.original.absolute_expires_at).getTime() + 1000;
+    assert.equal(await service.quietReturnPossible(f.req), false);
+    // After a sign-out, never.
+    const g = await login();
+    await service.logout({ headers: { ...g.req.headers, origin, 'x-csrf-token': g.me.csrfToken } }, 'this_app');
+    now = new Date(g.original.expires_at).getTime() + 1000;
+    assert.equal(await service.quietReturnPossible(g.req), false, 'a signed-out session is revoked');
   });
 });

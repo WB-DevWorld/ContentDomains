@@ -99,7 +99,7 @@ export class AccessLobbyClient {
     return this.cached.document;
   }
 
-  async authorizationUrl(state: string, nonce: string, verifier: string, signup: boolean, reauth = false, askPassword = false): Promise<string> {
+  async authorizationUrl(state: string, nonce: string, verifier: string, signup: boolean, reauth = false, askPassword = false, silent = false): Promise<string> {
     const discovery = await this.discovery(true);
     const url = new URL(discovery.authorization_endpoint);
     url.searchParams.set('client_id', this.config.clientId);
@@ -115,6 +115,8 @@ export class AccessLobbyClient {
     else if (reauth) { url.searchParams.set('prompt', 'login'); url.searchParams.set('max_age', '0'); }
     // After a sign-out: never let a remembered AccessLobby sign-in reopen the account silently.
     else if (askPassword) url.searchParams.set('prompt', 'login');
+    // A quiet return after a session ran out: AccessLobby must not show any page (M-051).
+    else if (silent) url.searchParams.set('prompt', 'none');
     return url.toString();
   }
 
