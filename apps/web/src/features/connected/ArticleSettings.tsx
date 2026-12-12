@@ -75,7 +75,7 @@ function ArticleSettingsContent() {
         <strong>{worker.autoArticles ? "Automatic articles are on." : "Automatic articles are off. Posts still go live; Matlao staff write their articles."}</strong>
         <p>Server keys: OpenAI {worker.writers.openai ? "set" : "missing"} · Anthropic {worker.writers.anthropic ? "set" : "missing"}. Reported {new Date(worker.reportedAt).toLocaleString()}.</p>
         {Date.now() - new Date(worker.reportedAt).getTime() > 5 * 60_000 && <p className="ct-error-text">The worker has not checked in for over five minutes. Posts may not be processed until the operator restarts it.</p>}
-        <p className="ct-field-note">The operator turns this on and sets the keys on the server (MATLAO_AUTO_ARTICLES, OPENAI_API_KEY, ANTHROPIC_API_KEY). Keys are never shown or stored here.</p>
+        <p className="ct-field-note">Admins turn this on and add the keys in <Link className="ct-text-link" href="/admin/settings/keys/">Keys and automatic articles</Link>.</p>
       </>}
     </section>
 

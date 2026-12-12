@@ -350,3 +350,12 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Migration numbering:** this takes 0029; `feat/share-lists-cascade` renumbers its migration to 0030.
 - **Agent choices, open to change:** the 15-minute window, the list of actions that ask for the password, and a staff limit measured from the last password entry. Not built yet: seeing and ending sessions on other devices.
 
+## M-046 · 12 December 2026 · Admins set AI keys and automatic articles in Matlao
+
+**Owner question, 12 December 2026 (16:15 Accra):** "the admin and operators cannot always be connecting to the server.. isn't there a UI for this in Matlao? if not, i think there should be one". **Owner choice (16:17, decision card):** "Yes, admin page (recommended)".
+
+- Admin > Keys lets an admin save, replace or remove the OpenAI and Anthropic keys and set automatic articles on, off or back to the server's setting. A value saved in Matlao wins; the server environment stays as the fallback. The page shows, for each value, what is in effect, where it comes from, who changed it and when, and how to undo it (Chameleon settings transparency, M-043).
+- Keys are write-only and encrypted at rest with `MATLAO_SETTINGS_ENCRYPTION_KEY`, separate from the sign-in key; only the last four characters are stored readable, returned or audited. Every change needs a recent password (M-045) and the admin role, and is written to `audit_events`. Migration `0030_platform_secrets.sql` (additive). The monthly budget and feature switches on AI and costs (M-032) still apply.
+- **Migration numbering:** `feat/share-lists-cascade` now renumbers to 0031.
+- **Agent choices, open to change:** the key format check is by shape only (no test call to the provider, which would cost money); there is no key history.
+

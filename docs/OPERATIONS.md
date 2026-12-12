@@ -54,6 +54,14 @@ Required for login:
 NODE_ENV=production, APP_ORIGIN, DATABASE_URL, AUTH_MODE=accesslobby,
 ACCESSLOBBY_ISSUER, ACCESSLOBBY_API_URL, ACCESSLOBBY_CLIENT_ID,
 AUTH_ENCRYPTION_KEY and the registered client secret when applicable.
+AI keys in admin settings (M-046): set MATLAO_SETTINGS_ENCRYPTION_KEY (32 random bytes,
+base64, e.g. `openssl rand -base64 32`) once in the environment file shared by the API and
+worker, then recreate both. Admins then save OpenAI and Anthropic keys and the automatic
+articles switch in Admin > Keys; a value saved there wins over OPENAI_API_KEY,
+ANTHROPIC_API_KEY and MATLAO_AUTO_ARTICLES, which stay as the fallback. Losing or changing
+that key makes saved keys unreadable (the page says so); admins then save them again.
+Migration 0030 adds platform_secrets.
+
 Session length (M-045): SESSION_LIFETIME_SECONDS (default 3600, at most 2592000 = 30
 days) is the members' limit and needs renewal on plus an AccessLobby idle and maximum
 session at least as long; raise it only after AccessLobby confirms that. Staff powers end

@@ -78,7 +78,7 @@ function AiSettingsContent() {
       <strong>{money(view.spend.totalUsd)} spent this month{view.spend.budgetUsd !== null ? ` of ${money(view.spend.budgetUsd)}` : ""}.</strong>
       {view.spend.budgetReached ? <p>The monthly budget is reached. AI work waits and resumes by itself when you raise the budget or the new month starts. Posts still go live.</p>
         : view.spend.remainingUsd !== null ? <p>{money(view.spend.remainingUsd)} left this month.</p> : <p>No monthly limit is set.</p>}
-      {view.operator && <p className="ct-field-note">Server keys: OpenAI {view.operator.openai ? "set" : "missing"} · Anthropic {view.operator.anthropic ? "set" : "missing"} · automatic articles {view.operator.autoArticles ? "allowed" : "off"} on the server. The operator controls these; switches here can only turn features off.</p>}
+      {view.operator && <p className="ct-field-note">Keys in use: OpenAI {view.operator.openai ? "set" : "missing"} · Anthropic {view.operator.anthropic ? "set" : "missing"} · automatic articles {view.operator.autoArticles ? "on" : "off"}. Change these in <Link className="ct-text-link" href="/admin/settings/keys/">Keys and automatic articles</Link>; switches here can only turn features off.</p>}
     </section>
 
     <form className="ct-form" onSubmit={event => { event.preventDefault(); save(); }}>

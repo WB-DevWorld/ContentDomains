@@ -2,7 +2,9 @@
  * Plain-language suggestions for the admin article health panel (M-027). Pure and
  * content-free: it reads counts and worker status only, never keys or post text.
  */
-export type WorkerStatus = { autoArticles: boolean; transcription: boolean; writers: { openai: boolean; anthropic: boolean }; reportedAt: string } | null;
+export type WorkerStatus = { autoArticles: boolean; transcription: boolean; writers: { openai: boolean; anthropic: boolean }; reportedAt: string;
+  sources?: { openai: 'matlao' | 'server' | 'none'; anthropic: 'matlao' | 'server' | 'none'; autoArticles: 'matlao' | 'server' };
+  server?: { openai: boolean; anthropic: boolean; autoArticles: boolean }; unreadable?: ('openai' | 'anthropic')[]; settingsKey?: boolean } | null;
 export type ProviderLimit = { provider: string; reason: 'rate_limit' | 'credit' | 'overloaded'; message?: string; since?: string; lastSeen?: string } | null;
 export type HealthCounts = { blocked: number; failed: number; pendingOldestMinutes: number | null; articlesWriting: number; articlesNeedingStaff: number };
 export type Suggestion = { level: 'action' | 'info'; text: string; link?: string };
@@ -20,10 +22,10 @@ export function articleSuggestions(input: { now: Date; worker: WorkerStatus; wri
     out.push({ level: 'action', text: 'The worker has not checked in for over five minutes. Ask the operator to check that it is running and restart it if needed.' });
   }
   if (!worker.autoArticles) {
-    out.push({ level: 'info', text: 'Automatic articles are off on the server. Posts still go live; to have the AI writer write articles, the operator sets MATLAO_AUTO_ARTICLES=true.' });
+    out.push({ level: 'info', text: 'Automatic articles are off. Posts still go live; an admin can turn the AI writer on in Keys and automatic articles.', link: '/admin/settings/keys/' });
   } else {
-    if (!worker.transcription) out.push({ level: 'action', text: 'Narrations cannot be transcribed because the OpenAI key is missing on the server. Ask the operator to set OPENAI_API_KEY.' });
-    if (!worker.writers[writer]) out.push({ level: 'action', text: `The chosen writer (${PROVIDER[writer]}) has no key on the server. Ask the operator to set ${writer === 'openai' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY'}, or choose a writer whose key is set.` });
+    if (!worker.transcription) out.push({ level: 'action', text: 'Narrations cannot be transcribed because no OpenAI key is set. An admin can add one in Keys and automatic articles.', link: '/admin/settings/keys/' });
+    if (!worker.writers[writer]) out.push({ level: 'action', text: `The chosen writer (${PROVIDER[writer]}) has no key. An admin can add one in Keys and automatic articles, or choose a writer whose key is set.`, link: '/admin/settings/keys/' });
   }
   if (limit) {
     const who = PROVIDER[limit.provider] ?? limit.provider;
