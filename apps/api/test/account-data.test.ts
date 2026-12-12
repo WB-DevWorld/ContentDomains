@@ -101,3 +101,27 @@ test('deleting waits 30 days, can be cancelled, then removes the member and noth
   assert.equal(await count("SELECT count(*)::int AS n FROM audit_events WHERE account_id=$1 AND action='account.deleted_after_grace'"), 1);
   assert.deepEqual(await purgeDueAccounts(database as any), []);
 });
+
+test('the purge ends the deleted account\'s Matlao sessions only', async () => {
+  const leaving = actor('Free', 'Session member'), staying = actor('Free', 'Session friend');
+  for (const person of [leaving, staying]) {
+    await sql.query('INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,$2,$3,$4)', [person.accountId, person.kind, person.displayName, person.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [person.identityId, 'https://data.example.test', person.identityId, person.accountId, person.displayName]);
+  }
+  const columns = (await sql.query("SELECT column_name,is_nullable,column_default,data_type FROM information_schema.columns WHERE table_name='auth_sessions'")).rows as any[];
+  const session = async (person: typeof leaving) => {
+    const values: Record<string, unknown> = { id: randomUUID(), token_hash: randomUUID(), identity_id: person.identityId, active_account_id: person.accountId, issuer: 'https://data.example.test', client_id: 'matlao', subject: person.identityId, provider_sid: randomUUID() };
+    for (const c of columns) if (!(c.column_name in values) && c.is_nullable === 'NO' && c.column_default === null)
+      values[c.column_name] = c.data_type.includes('timestamp') ? new Date(Date.now() + 3600e3) : c.data_type === 'uuid' ? randomUUID() : c.data_type.includes('int') ? 1 : c.data_type === 'boolean' ? false : 'fixture';
+    const keys = Object.keys(values);
+    await sql.query(`INSERT INTO auth_sessions(${keys.join(',')}) VALUES(${keys.map((_, i) => '$' + (i + 1)).join(',')})`, keys.map((k) => values[k]));
+    return values.id as string;
+  };
+  const gone = await session(leaving), kept = await session(staying);
+  await data.requestDeletion(leaving, { confirm: 'DELETE' });
+  await sql.query("UPDATE account_deletions SET requested_at=requested_at-interval '31 days',due_at=due_at-interval '31 days' WHERE account_id=$1", [leaving.accountId]);
+  await purgeDueAccounts(database as any);
+  const revoked = async (id: string) => (await sql.query('SELECT revoked_at FROM auth_sessions WHERE id=$1', [id])).rows[0].revoked_at;
+  assert.ok(await revoked(gone));
+  assert.equal(await revoked(kept), null);
+});
