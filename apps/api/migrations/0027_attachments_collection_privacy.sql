@@ -1,4 +1,4 @@
--- M-036. Services attach without approval when the plan allows; a report can name the
+-- M-037. Services attach without approval when the plan allows; a report can name the
 -- attached service so staff review the attachment, the post and the reasons together.
 ALTER TABLE content_reports ADD COLUMN IF NOT EXISTS attachment_id uuid REFERENCES post_attachments(id);
 CREATE INDEX IF NOT EXISTS content_reports_attachment ON content_reports(attachment_id) WHERE attachment_id IS NOT NULL;

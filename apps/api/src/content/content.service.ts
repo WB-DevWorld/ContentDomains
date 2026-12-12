@@ -84,7 +84,7 @@ export class ContentService {
   }
 
   /**
-   * Who can see a collection (M-036). Public is the default; Basic and above may make
+   * Who can see a collection (M-037). Public is the default; Basic and above may make
    * it private, Plus and above may share it with one account, Pro and above may share
    * it with anyone who has the link. A plan that later drops keeps the stricter
    * setting rather than exposing the collection.
@@ -371,7 +371,7 @@ export class ContentService {
   }
 
   /**
-   * Who can see a post (M-036): everyone, only the owner, one chosen account, or anyone
+   * Who can see a post (M-037): everyone, only the owner, one chosen account, or anyone
    * with the link. Same plan rules as collections; a lower plan keeps the stricter setting.
    */
   async setPostVisibility(account: ActingAccount, idValue: unknown, value: unknown) {
@@ -496,7 +496,7 @@ export class ContentService {
         place: placeDto({ ...post, id: post.place_id, name: post.place_name }),
         media: rows.rows.filter((asset) => asset.post_id === post.id).map((asset) => this.assetDto(asset, post.id, undefined, post.visibility === 'link' ? post.link_token : null)),
         narrationVisibility: post.narration_visibility,
-        // M-036: everyone sees that a post is limited; only the owner sees with whom and the link.
+        // M-037: everyone sees that a post is limited; only the owner sees with whom and the link.
         ...(post.visibility !== 'public' ? { visibility: post.visibility } : {}),
         ...(owner && post.visibility !== 'public' ? { privacy: collectionPrivacyView({ visibility: post.visibility, link_token: post.link_token, shared_with_account_id: post.shared_with_account_id, shared_with_name: null }) } : {}),
         likeCount: likeCount.get(post.id) ?? 0,
@@ -615,7 +615,7 @@ export class ContentService {
   private async projectOfferings(client: SqlClient, rows: OfferingRow[], viewerAccountId?: string) {
     if (!rows.length) return [];
     const ids = rows.map((row) => row.id);
-    // M-036: each photo or video keeps its own privacy setting.
+    // M-037: each photo or video keeps its own privacy setting.
     const media = await client.query<AssetRow & { offering_id: string; position: number }>(
       `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,om.offering_id,om.position
        FROM offering_media om JOIN media_assets m ON m.id=om.asset_id
@@ -1434,7 +1434,7 @@ function uniqueViolation(error: unknown) {
   return code === '23505' || /duplicate key|accounts_handle_lower/i.test(message);
 }
 
-// M-036: a library item's own setting. A link-only item opens only through its own link,
+// M-037: a library item's own setting. A link-only item opens only through its own link,
 // so inside a post or offering it shows to its owner and nobody else.
 const ASSET_SEEN = "(m.visibility='public' OR m.account_id=$2::uuid OR (m.visibility='person' AND m.shared_with_account_id=$2::uuid))";
 export const PLAN_ORDER = ['Free', 'Basic', 'Plus', 'Pro', 'Max', 'Ultra'];

@@ -61,7 +61,7 @@ export class AdminService {
       const requests = await client.query<{ id: string; name: string; parent_name: string; country_code: string; status: string; created_at: Date }>(
         "SELECT id,name,parent_name,country_code,status,created_at FROM place_requests WHERE status='pending' ORDER BY created_at,id LIMIT 50",
       );
-      // Requests made before M-036, when another account's service waited for staff.
+      // Requests made before M-037, when another account's service waited for staff.
       const services = await client.query<{ id: string; post_id: string; caption: string; creator: string; provider: string; provider_plan: string; offering_name: string; offering_description: string; relevance_note: string; created_at: Date | string }>(
         `SELECT pa.id,pa.post_id,p.caption,creator.display_name AS creator,provider.display_name AS provider,provider.plan AS provider_plan,
            o.name AS offering_name,o.description AS offering_description,pa.relevance_note,pa.created_at
@@ -106,7 +106,7 @@ export class AdminService {
       if (!row) throw new NotFoundException('Service attachment not found.');
       const current = (await client.query<{ status: string }>('SELECT status FROM post_attachments WHERE id=$1', [id])).rows[0]!.status;
       if (body.decision === 'remove') {
-        // M-036: services go live without approval; after a report staff can take one down.
+        // M-037: services go live without approval; after a report staff can take one down.
         if (current !== 'active') throw new ConflictException('This service is no longer on the post.');
         await client.query("UPDATE post_attachments SET status='inactive',reviewed_by=$2,reviewed_at=now(),updated_at=now() WHERE id=$1", [id, account.identityId]);
         await this.audit(client, account.identityId, row.provider_account_id, 'admin.service_attachment_removed', id, { postId: row.post_id, note: note || undefined });

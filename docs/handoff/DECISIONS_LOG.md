@@ -261,7 +261,9 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 - PRs 1 to 19 were merged top-down into `main` with merge commits; `main` equals the last branch's tree. Merging to `main` builds and publishes container images in CI; nothing was deployed.
 - The research compares Pexels, Unsplash, Pixabay, Nappy, Wikimedia Commons, Shutterstock, Adobe Stock, Getty Images, iStock and Magnific (formerly Freepik). The recommendation is free sources first (Pexels, Unsplash, Pixabay), Shutterstock as the first paid source, a quiet "Stock photo" label, and stock never passed off as a creator's own work. Paid API prices are not published and were not guessed. Not built; the owner decides.
 
-## M-036 · 12 December 2026 · Services attach without approval; privacy settings; public rankings page
+## M-037 · 12 December 2026 · Services attach without approval; privacy settings; public rankings page
+
+_Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 32). Early commit messages on this branch say M-036._
 
 **Owner instructions, 12 December 2026 (Accra):** "users whose plan allow should be able to attach their services without further approval. However, when reported, the attachment, post, reasons, etc can be review by staff. Also collections are created default public but those in basic plan and above can make their collection private. Those in plus plan and above can also make their collection seen by one assigned users. Those in pro plan and above can also make their collection seen by anyone with the link whether they are logged or not. Also add a public rankings page". On whether a private collection hides its posts, the owner chose "The collection page and listing are hidden, but each post stays public in the feed and search", adding "Media (videos, images, audio, etc) can also have privacy settings. the all fall with the same plan rules and benefits." Asked whether that meant each photo or video, the owner answered "Yes. also each media in the library has their own privacy settings and the defualt for all kinds of privacy settings is public."
 

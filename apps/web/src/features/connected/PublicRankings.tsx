@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useResource } from "./resource";
 import { Loading, Problem } from "./Shell";
 
-// Published hairstyle rankings (M-034, M-036). Every place shows the evidence the
+// Published hairstyle rankings (M-034, M-037). Every place shows the evidence the
 // ranking's sources gave for it; nothing here is computed or estimated by Matlao.
 type Summary = { id: string; audience: "female" | "male"; countryCode: string; year: number; method: string; publishedAt: string | null; entries: number };
 type Detail = Summary & { methodology: string; sources: { name: string; url?: string; retrievedOn: string; note?: string }[]; entries: { position: number; styleName: string; evidence: string }[] };

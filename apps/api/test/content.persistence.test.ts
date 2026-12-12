@@ -978,7 +978,7 @@ test('services go live at once; a report brings the attachment to staff, who can
     await assert.rejects(admin.reviewServiceAttachment(staff, attached.attachment.id, { decision: 'remove' }), /no longer on the post/);
     const told: any = (await sql.query("SELECT title FROM notifications WHERE account_id=$1 AND kind='service_attachment'", [provider.accountId])).rows;
     assert.deepEqual(told.map((row: any) => row.title), ['Your service was removed from a post']);
-    // A request left waiting from before M-036 can still be decided, with every rule checked again.
+    // A request left waiting from before M-037 can still be decided, with every rule checked again.
     const second = (await publishedPost()).post;
     const legacy = await engagement.attachOffering(provider, second.id, { offeringId: remote.id, relevanceNote: 'Also relevant examples.' });
     await sql.query("UPDATE post_attachments SET status='pending_review' WHERE id=$1", [legacy.attachment.id]);

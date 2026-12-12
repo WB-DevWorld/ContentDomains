@@ -308,10 +308,10 @@ video requires Pro+. The current plan is also checked when projecting listings.
 
 GET /posts/:id/attachments returns active permitted attachments. POST
 /posts/:id/attachment with offeringId attaches an owned offering; an owned post
-has only one owned offering. Third-party services (M-036) need relevanceNote,
+has only one owned offering. Third-party services (M-037) need relevanceNote,
 the current plan/quota, geography, no block either way and a public post; when
 those checks pass the attachment is active at once, with no staff approval.
-Requests made before M-036 may still be pending_review; GET /admin/review lists
+Requests made before M-037 may still be pending_review; GET /admin/review lists
 them as serviceAttachments and POST /admin/service-attachments/:id/review
 (staff) with {decision:'approve'|'decline', note?} decides them once (409 if
 already decided). Approval re-checks that the post is published, the service
@@ -594,7 +594,7 @@ nothing is estimated.
 Imports, removals and every ranking change are audited. The web page is
 /admin/research/.
 
-## Privacy settings for collections, posts and library files (M-036)
+## Privacy settings for collections, posts and library files (M-037)
 
 Every collection, post and library file has its own setting, public by default:
 `public` (everyone), `private` (owner only, Basic+), `person` (the owner and one

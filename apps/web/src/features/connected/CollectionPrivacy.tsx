@@ -6,7 +6,7 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 import { Problem } from "./Shell";
 
-// Who can see a collection, a post or a library file (M-036). Each has its own setting,
+// Who can see a collection, a post or a library file (M-037). Each has its own setting,
 // public by default; a collection's setting does not hide the posts in it. The server checks the plan on every change.
 export type Visibility = "public" | "private" | "person" | "link";
 export type Privacy = { visibility: Visibility; sharedWith?: { id: string | null; displayName: string | null }; linkKey?: string };

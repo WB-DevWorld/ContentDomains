@@ -103,7 +103,7 @@ export class ContentEngagementService {
     const reason = textInput(body.reason, 'Report reason', 40);
     if (!REPORT_REASONS.has(reason)) throw new ContentValidationError('Choose a supported report reason.');
     const details = textInput(body.details, 'Report details', 5000, false);
-    // A report may name a service attached to the post (M-036); staff then see the
+    // A report may name a service attached to the post (M-037); staff then see the
     // attachment, the post and the reasons together.
     const attachmentId = body.attachmentId === undefined || body.attachmentId === null ? null : uuidInput(body.attachmentId, 'Attachment');
     await this.content.requireAccessiblePost(postId, account.accountId);
@@ -316,7 +316,7 @@ export class ContentEngagementService {
         );
         if (Number(used.rows[0]?.count ?? 0) >= quota) throw new ForbiddenException('Your active service attachment allowance is full.');
         if (plan === 'Plus' || plan === 'Pro') await requireDifferentServiceAreas(client, offeringId, post.place_id);
-        // M-036: an eligible plan attaches straight away. A report sends the
+        // M-037: an eligible plan attaches straight away. A report sends the
         // attachment, the post and the reasons to staff, who can remove it.
       }
       const id = randomUUID();

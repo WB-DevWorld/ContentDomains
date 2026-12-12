@@ -9,7 +9,7 @@ import { AuthService } from './auth/auth.service.js';
 import { canReadAsset, checkStoredLength, validateUpload } from './media-policy.js';
 import { encodeCursor, parseCursor, type FeedCursor } from './content/content.policy.js';
 import { COLLECTION_PLAN, PLAN_ORDER } from './content/content.service.js';
-// M-036: a post's own privacy decides who may load its media.
+// M-037: a post's own privacy decides who may load its media.
 const POST_SEEN="(p.visibility='public' OR p.account_id=$2::uuid OR (p.visibility='person' AND p.shared_with_account_id=$2::uuid) OR (p.visibility='link' AND p.link_token=$4::text))";
 
 export interface Asset {
@@ -17,7 +17,7 @@ export interface Asset {
  visibility?:string;shared_with_account_id?:string|null;link_token?:string|null;
 }
 type OwnedAsset=Asset&{created_at:Date|string;has_processing_history:boolean;used_as_narration:boolean;shared_with_name:string|null};
-// M-036: who may open a library item. The owner sees where it is shared and its link.
+// M-037: who may open a library item. The owner sees where it is shared and its link.
 function privacyDto(a:{visibility?:string;shared_with_account_id?:string|null;link_token?:string|null;shared_with_name?:string|null}){
  const visibility=a.visibility??'public';
  return {visibility,...(visibility==='person'?{sharedWith:{id:a.shared_with_account_id,displayName:a.shared_with_name??null}}:{}),...(visibility==='link'?{linkKey:a.link_token}:{})};
@@ -178,7 +178,7 @@ export class MediaService {
   }
   return {deleted:true};
  }
- // M-036: public by default; Basic may make an item private, Plus may share it with one
+ // M-037: public by default; Basic may make an item private, Plus may share it with one
  // account, Pro may share it with anyone who has its link. A lower plan keeps stricter settings.
  async setVisibility(req:Request,id:string,body:unknown) {
   const actor=await this.auth.assertMutation(req);uuid(id);
@@ -251,7 +251,7 @@ export class MediaService {
       OR (b.blocker_account_id=$2 AND b.blocked_account_id=$3::uuid))
    )
   ) AS allowed`,[id,accountId??null,a.account_id,linkParam(key)]);
-   // M-036: the item's own setting applies first. Shared with one account or by its own
+   // M-037: the item's own setting applies first. Shared with one account or by its own
    // link, it opens on its own; otherwise it also needs a public use such as a post.
    const visibility=a.visibility??'public';
    const direct=(visibility==='person'&&Boolean(accountId)&&a.shared_with_account_id===accountId)||(visibility==='link'&&linkParam(mediaKey)!==null&&a.link_token===mediaKey);
