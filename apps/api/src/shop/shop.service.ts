@@ -1,0 +1,394 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { DatabaseService, type SqlClient } from '../database.js';
+import type { ActingAccount } from '../content/content.service.js';
+import { BillingService } from '../billing/billing.service.js';
+import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooConfig, type Fetcher, type WooOrder, type WooProduct } from '../billing/woocommerce.js';
+import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-settings.js';
+
+// The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
+// stock come from WooCommerce; Matlao keeps the bag and the v10 order stages, and creates
+// a WooCommerce goods order, then a separate delivery order once staff quote delivery.
+// Nothing ships while a payment is missing. On staging, MATLAO_BILLING_MODE=simulate
+// gives v10's labelled sample products and simulated payments (M-056), refused on matlao.com.
+
+export type Product = { id: string; title: string; description: string; category: string; price: number; currency: string; stock: number; image: string | null; pickup: boolean; sample: boolean };
+type Line = { productId: string; title: string; quantity: number; unitPrice: number };
+type OrderRow = {
+  id: string; account_id: string; stage: Stage; method: 'pickup' | 'delivery'; country: string; area: string; lines: unknown;
+  goods_total: string | number; currency: string; simulated: boolean; goods_woo_order_id: string | number | null; goods_payment_url: string | null;
+  goods_paid_at: Date | string | null; delivery_quote: string | number | null; delivery_woo_order_id: string | number | null; delivery_payment_url: string | null;
+  delivery_paid_at: Date | string | null; refund_amount: string | number | null; note: string | null; version: number; created_at: Date | string; updated_at: Date | string;
+};
+export type Stage = 'awaiting-payment' | 'awaiting-quote' | 'quote-ready' | 'delivery-due' | 'ready-to-dispatch' | 'dispatched' | 'pickup' | 'collected' | 'refund-pending' | 'refunded' | 'cancelled' | 'needs-review';
+
+/** The v10 prototype's sample shelf, offered only in simulate mode on staging. */
+export const SAMPLE_PRODUCTS: Product[] = [
+  { id: 'sample-comb', title: 'Amber detangling comb', description: 'Wide rounded teeth and a compact handle.', category: 'Styling tools', price: 38, currency: 'GHS', stock: 8, image: '/media/shop/comb.webp', pickup: true, sample: true },
+  { id: 'sample-scrunchie', title: 'Plum satin scrunchie', description: 'One gathered satin tie in deep plum.', category: 'Accessories', price: 22, currency: 'GHS', stock: 12, image: '/media/shop/scrunchie.webp', pickup: true, sample: true },
+  { id: 'sample-clips', title: 'Studio sectioning clips', description: 'A set of three long clips in terracotta.', category: 'Styling tools', price: 36, currency: 'GHS', stock: 10, image: '/media/shop/clips.webp', pickup: true, sample: true },
+  { id: 'sample-pick', title: 'Wood-handled hair pick', description: 'Metal tines and a smooth wooden grip.', category: 'Styling tools', price: 45, currency: 'GHS', stock: 5, image: '/media/shop/pick.webp', pickup: true, sample: true },
+  { id: 'sample-wrap', title: 'Cinnamon satin wrap', description: 'A soft square wrap with a stitched edge.', category: 'Accessories', price: 58, currency: 'GHS', stock: 7, image: '/media/shop/wrap.webp', pickup: true, sample: true },
+  { id: 'sample-brush', title: 'Detailing edge brush', description: 'Fine bristles and a tapered sectioning tip.', category: 'Styling tools', price: 24, currency: 'GHS', stock: 6, image: '/media/shop/brush.webp', pickup: true, sample: true },
+];
+
+const plain = (html: string | undefined) => (html ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#8217;/g, '’').replace(/\s+/g, ' ').trim().slice(0, 400);
+const iso = (value: Date | string | null) => (value === null ? null : new Date(value).toISOString());
+const round = (value: number) => Math.round(value * 100) / 100;
+
+export function productFromWoo(product: WooProduct, currency: string): Product | null {
+  if (product.status !== 'publish' || product.type !== 'simple' || product.purchasable === false) return null;
+  const price = Number(product.price);
+  if (!Number.isFinite(price) || price <= 0) return null;
+  const stock = product.stock_status === 'outofstock' ? 0 : product.manage_stock && typeof product.stock_quantity === 'number' ? Math.max(0, product.stock_quantity) : 99;
+  const tags = (product.tags ?? []).map((tag) => tag.slug);
+  return {
+    id: `woo-${product.id}`, title: product.name, description: plain(product.short_description || product.description), category: product.categories?.[0]?.name ?? 'Shop',
+    price, currency, stock, image: product.images?.[0]?.src ?? null, pickup: !tags.includes('no-pickup'), sample: false,
+  };
+}
+
+export type ShopOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: () => number };
+
+@Injectable()
+export class ShopService {
+  private readonly env: NodeJS.ProcessEnv;
+  private readonly fetcher?: Fetcher;
+  private cache: { at: number; products: Product[] } | null = null;
+  constructor(private readonly db: DatabaseService, billing: BillingService | null, options?: ShopOptions) {
+    this.env = options?.env ?? process.env;
+    this.fetcher = options?.fetcher;
+    billing?.onOtherOrder((orderId) => this.reconcileWooOrder(orderId));
+  }
+
+  private mode() { return billingMode(this.env); }
+  private woo(): WooClient | null { const config = wooConfig(this.env); return config ? new WooClient(config, this.fetcher) : null; }
+  private environment() { try { return new URL(this.env.APP_ORIGIN ?? '').host || 'unknown'; } catch { return 'unknown'; } }
+  private simulated() { return this.mode() === 'simulate' && !this.woo(); }
+
+  /** Products from WooCommerce, cached for a minute; v10's samples in simulate mode. */
+  async products(): Promise<{ products: Product[]; source: 'woocommerce' | 'sample' | 'none'; reason: string | null }> {
+    if (this.simulated()) return { products: SAMPLE_PRODUCTS, source: 'sample', reason: null };
+    const woo = this.woo();
+    if (!woo || this.mode() === 'off') return { products: [], source: 'none', reason: 'Matlao products appear here once the shop is connected.' };
+    if (this.cache && Date.now() - this.cache.at < 60_000) return { products: this.cache.products, source: 'woocommerce', reason: null };
+    try {
+      const products = (await woo.listProducts()).map((p) => productFromWoo(p, 'GHS')).filter((p): p is Product => p !== null);
+      this.cache = { at: Date.now(), products };
+      return { products, source: 'woocommerce', reason: null };
+    } catch {
+      return { products: this.cache?.products ?? [], source: this.cache ? 'woocommerce' : 'none', reason: 'The shop could not be reached just now.' };
+    }
+  }
+
+  async catalog() {
+    const { settings } = await loadShopSettings(this.db);
+    const products = await this.products();
+    return {
+      settings: { ...settings },
+      products: settings.officialEnabled ? products.products.filter((p) => p.stock > 0) : [],
+      source: products.source, reason: settings.officialEnabled ? products.reason : 'The official shop is closed.',
+      payments: { simulated: this.simulated(), mode: this.mode() },
+    };
+  }
+
+  // ---------- Bag ----------
+
+  async bag(account: ActingAccount) {
+    const rows = await this.db.query<{ product_id: string; quantity: number }>('SELECT product_id,quantity FROM shop_bag_items WHERE account_id=$1 ORDER BY updated_at', [account.accountId]);
+    const { products } = await this.products();
+    const lines = rows.rows.map((row) => {
+      const product = products.find((p) => p.id === row.product_id);
+      return { productId: row.product_id, quantity: Number(row.quantity), title: product?.title ?? 'No longer offered', unitPrice: product?.price ?? 0, available: Boolean(product && product.stock >= Number(row.quantity)), stock: product?.stock ?? 0, pickup: product?.pickup ?? false };
+    });
+    const orders = await this.db.query<OrderRow>('SELECT * FROM shop_orders WHERE account_id=$1 ORDER BY created_at DESC LIMIT 30', [account.accountId]);
+    return { lines, total: round(lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)), orders: orders.rows.map((row) => this.orderView(row)) };
+  }
+
+  async setQuantity(account: ActingAccount, productId: unknown, value: unknown) {
+    if (typeof productId !== 'string' || !/^(woo-[0-9]{1,18}|sample-[a-z0-9-]{1,40})$/.test(productId)) throw new BadRequestException('Choose a product.');
+    const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    const quantity = body.quantity;
+    if (typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 0 || quantity > 99) throw new BadRequestException('Quantity must be 0 to 99.');
+    if (quantity === 0) {
+      await this.db.query('DELETE FROM shop_bag_items WHERE account_id=$1 AND product_id=$2', [account.accountId, productId]);
+      return this.bag(account);
+    }
+    const { settings } = await loadShopSettings(this.db);
+    if (!settings.officialEnabled) throw new ConflictException('The official shop is closed.');
+    const product = (await this.products()).products.find((p) => p.id === productId);
+    if (!product) throw new ConflictException('This item is no longer offered.');
+    if (quantity > product.stock) throw new ConflictException(`Only ${product.stock} left.`);
+    await this.db.query(`INSERT INTO shop_bag_items(account_id,product_id,quantity) VALUES($1,$2,$3)
+      ON CONFLICT (account_id,product_id) DO UPDATE SET quantity=excluded.quantity,updated_at=now()`, [account.accountId, productId, quantity]);
+    return this.bag(account);
+  }
+
+  // ---------- Checkout ----------
+
+  /**
+   * Checks the bag against current WooCommerce prices and stock and the admin's market
+   * rules, then makes a goods order. Delivery is quoted afterwards and paid separately.
+   */
+  async checkout(account: ActingAccount, value: unknown) {
+    const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    const method = body.method === 'pickup' ? 'pickup' : body.method === 'delivery' ? 'delivery' : null;
+    if (!method) throw new BadRequestException('Choose delivery or pickup.');
+    const market = typeof body.market === 'string' ? body.market : '';
+    const country = typeof body.country === 'string' ? body.country : '';
+    const area = typeof body.area === 'string' ? body.area.trim().slice(0, 120) : '';
+    if (body.accept !== true) throw new BadRequestException(method === 'delivery' ? 'Confirm that you understand the separate delivery quote.' : 'Confirm that you will collect at the pickup desk.');
+    const { settings } = await loadShopSettings(this.db);
+    if (!settings.officialEnabled || !settings.officialCountries.includes(market)) throw new ConflictException('The official shop is unavailable in your shopping country.');
+    if (method === 'delivery' && (!settings.deliveryCountries.includes(country) || area.length < 2)) throw new BadRequestException('Choose an eligible delivery country and enter your area.');
+    if (method === 'pickup' && !settings.pickupEnabled) throw new ConflictException('Pickup is not offered right now.');
+    const simulated = this.simulated();
+    const woo = this.woo();
+    if (!simulated && (this.mode() === 'off' || !woo)) throw new ServiceUnavailableException('Payments are not switched on for this server yet.');
+    const { products } = await this.products();
+    const prepared = await this.db.transaction(async (client) => {
+      const acc = await client.query<{ managed: boolean; display_name: string }>('SELECT managed,display_name FROM accounts WHERE id=$1', [account.accountId]);
+      if (acc.rows[0]?.managed) throw new ForbiddenException('Curated accounts do not buy from the shop.');
+      const rows = await client.query<{ product_id: string; quantity: number }>('SELECT product_id,quantity FROM shop_bag_items WHERE account_id=$1 FOR UPDATE', [account.accountId]);
+      if (!rows.rows.length) throw new ConflictException('Your bag is empty.');
+      const lines: Line[] = rows.rows.map((row) => {
+        const product = products.find((p) => p.id === row.product_id);
+        if (!product) throw new ConflictException('An item is no longer offered. Remove it from the bag to continue.');
+        if (Number(row.quantity) > product.stock) throw new ConflictException(`Stock changed for ${product.title}. Update your bag.`);
+        if (method === 'pickup' && !product.pickup) throw new ConflictException(`Pickup is unavailable for ${product.title}.`);
+        return { productId: product.id, title: product.title, quantity: Number(row.quantity), unitPrice: product.price };
+      });
+      if (typeof body.bagSnapshot === 'string' && body.bagSnapshot !== JSON.stringify(lines.map((l) => [l.productId, l.quantity, l.unitPrice]))) {
+        throw new ConflictException('Your bag changed. Review it before checking out.');
+      }
+      const id = randomUUID();
+      const goods = round(lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0));
+      const stage: Stage = simulated ? (method === 'pickup' ? 'pickup' : 'awaiting-quote') : 'awaiting-payment';
+      await client.query(`INSERT INTO shop_orders(id,account_id,stage,method,country,area,lines,goods_total,currency,simulated,goods_paid_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,'GHS',$9,$10)`,
+        [id, account.accountId, stage, method, method === 'pickup' ? 'GH' : country, method === 'pickup' ? settings.pickupDesk : area, JSON.stringify(lines), goods, simulated, simulated ? new Date().toISOString() : null]);
+      await client.query('DELETE FROM shop_bag_items WHERE account_id=$1', [account.accountId]);
+      await audit(client, account.identityId, account.accountId, 'shop.order_created', { order: id, goods, method, simulated });
+      const email = await client.query<{ email: string | null }>('SELECT email FROM identities WHERE id=$1', [account.identityId]);
+      return { id, lines, name: acc.rows[0]?.display_name ?? '', email: email.rows[0]?.email ?? null, goods };
+    });
+    if (simulated) return this.order(account, prepared.id);
+    let order: WooOrder;
+    try {
+      order = await woo!.createGoodsOrder({
+        shopOrderId: prepared.id, accountId: account.accountId, environment: this.environment(), email: prepared.email, name: prepared.name,
+        lines: prepared.lines.map((line) => ({ productId: Number(line.productId.slice(4)), quantity: line.quantity })),
+        note: method === 'pickup' ? `Pickup: ${settings.pickupDesk}` : `Delivery to ${area}, ${country}. Delivery is quoted separately.`,
+      });
+    } catch {
+      await this.db.query("UPDATE shop_orders SET stage='cancelled',note='The payment service could not create the order.',updated_at=now() WHERE id=$1", [prepared.id]);
+      throw new ServiceUnavailableException('The shop did not answer. Nothing was charged. Your bag was cleared; please add the items again.');
+    }
+    // WooCommerce prices the order; a different total is shown before payment, never hidden.
+    await this.db.query('UPDATE shop_orders SET goods_woo_order_id=$2,goods_payment_url=$3,goods_total=$4,updated_at=now() WHERE id=$1',
+      [prepared.id, order.id, woo!.paymentUrl(order), Number(order.total) || prepared.goods]);
+    return this.order(account, prepared.id);
+  }
+
+  async order(account: ActingAccount, id: string) {
+    const found = await this.db.query<OrderRow>('SELECT * FROM shop_orders WHERE id=$1 AND account_id=$2', [id, account.accountId]);
+    if (!found.rows[0]) throw new NotFoundException('Order not found.');
+    return this.orderView(found.rows[0]);
+  }
+
+  private orderView(row: OrderRow) {
+    return {
+      id: row.id, stage: row.stage, method: row.method, country: row.country, area: row.area,
+      lines: (typeof row.lines === 'string' ? JSON.parse(row.lines) : row.lines) as Line[],
+      goods: Number(row.goods_total), currency: row.currency, simulated: row.simulated,
+      goodsPaymentUrl: row.stage === 'awaiting-payment' ? row.goods_payment_url : null, goodsPaidAt: iso(row.goods_paid_at),
+      quote: row.delivery_quote === null ? null : Number(row.delivery_quote), deliveryPaymentUrl: row.stage === 'delivery-due' ? row.delivery_payment_url : null,
+      deliveryPaidAt: iso(row.delivery_paid_at), refund: row.refund_amount === null ? null : Number(row.refund_amount), note: row.note,
+      wooOrderId: row.goods_woo_order_id === null ? null : Number(row.goods_woo_order_id), createdAt: iso(row.created_at), version: Number(row.version),
+    };
+  }
+
+  /**
+   * Member and staff steps, following v10's delivery rules: a quote, then accept and pay
+   * it, or decline and get a full refund of the goods. Simulated orders let the member
+   * play the shop's part too, as the prototype does.
+   */
+  async act(account: ActingAccount, idValue: unknown, value: unknown, staff = false) {
+    const id = uuid(idValue);
+    const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    const action = typeof body.action === 'string' ? body.action : '';
+    if (staff) await requireAdmin(this.db, account);
+    const { settings } = await loadShopSettings(this.db);
+    let deliveryOrder: { amount: number; goodsOrderId: number; email: string | null; name: string } | null = null;
+    const result = await this.db.transaction(async (client) => {
+      const found = await client.query<OrderRow>(`SELECT * FROM shop_orders WHERE id=$1 ${staff ? '' : 'AND account_id=$2'} FOR UPDATE`, staff ? [id] : [id, account.accountId]);
+      const row = found.rows[0];
+      if (!row) throw new NotFoundException('Order not found.');
+      const shopPart = staff || row.simulated;
+      const set = async (stage: Stage, extra = '', params: unknown[] = []) => {
+        await client.query(`UPDATE shop_orders SET stage=$2${extra},version=version+1,updated_at=now() WHERE id=$1`, [row.id, stage, ...params]);
+        await audit(client, account.identityId, row.account_id, 'shop.order_stage', { order: row.id, from: row.stage, to: stage, action, staff, simulated: row.simulated });
+      };
+      const goods = Number(row.goods_total);
+      switch (action) {
+        case 'issue-quote': {
+          if (!shopPart) throw new ForbiddenException('Staff issue delivery quotes.');
+          if (row.stage !== 'awaiting-quote') throw new ConflictException('The order has already moved to another stage.');
+          const amount = staff ? money(body.amount) : /osu/i.test(row.area) ? 18 : 30;
+          await set('quote-ready', ',delivery_quote=$3', [amount]);
+          await notify(client, row.account_id, `shop:quote:${row.id}`, 'Delivery quote ready', `Delivery to ${row.area} costs GHS ${amount}. Accept and pay it, or decline to cancel and get a full refund.`);
+          break;
+        }
+        case 'accept-quote': {
+          if (row.stage !== 'quote-ready') throw new ConflictException('The order has already moved to another stage.');
+          if (!row.simulated) {
+            const email = await client.query<{ email: string | null }>('SELECT i.email FROM identities i WHERE i.id=$1', [account.identityId]);
+            deliveryOrder = { amount: Number(row.delivery_quote), goodsOrderId: Number(row.goods_woo_order_id), email: email.rows[0]?.email ?? null, name: account.displayName };
+          }
+          await set('delivery-due');
+          break;
+        }
+        case 'pay-delivery': {
+          if (!row.simulated) throw new BadRequestException('Pay the delivery on the checkout page.');
+          if (row.stage !== 'delivery-due') throw new ConflictException('The order has already moved to another stage.');
+          await set('ready-to-dispatch', ',delivery_paid_at=now()');
+          break;
+        }
+        case 'decline-quote': {
+          if (!['quote-ready', 'delivery-due'].includes(row.stage)) throw new ConflictException('The order has already moved to another stage.');
+          const paid = goods + (row.delivery_paid_at ? Number(row.delivery_quote ?? 0) : 0);
+          await set('refund-pending', ',refund_amount=$3', [paid]);
+          break;
+        }
+        case 'switch-pickup': {
+          if (!['awaiting-quote', 'quote-ready', 'delivery-due'].includes(row.stage) || !settings.pickupEnabled) throw new ConflictException('Pickup is unavailable at this stage.');
+          await set('pickup', ",method='pickup',area=$3,country='GH',delivery_quote=NULL", [settings.pickupDesk]);
+          break;
+        }
+        case 'confirm-refund': {
+          if (!shopPart || (!row.simulated && !staff)) throw new ForbiddenException('Staff confirm refunds.');
+          if (row.stage !== 'refund-pending') throw new ConflictException('The order has already moved to another stage.');
+          await set('refunded');
+          break;
+        }
+        case 'dispatch': {
+          if (!staff) throw new ForbiddenException('Staff dispatch orders.');
+          if (row.stage !== 'ready-to-dispatch') throw new ConflictException('Dispatch waits for both payments.');
+          await set('dispatched');
+          break;
+        }
+        case 'collected': {
+          if (!staff) throw new ForbiddenException('Staff record collection.');
+          if (row.stage !== 'pickup') throw new ConflictException('Only paid pickup orders can be collected.');
+          await set('collected');
+          break;
+        }
+        default: throw new BadRequestException('Choose an order step.');
+      }
+      return row.id;
+    });
+    if (deliveryOrder) {
+      const d = deliveryOrder as { amount: number; goodsOrderId: number; email: string | null; name: string };
+      const woo = this.woo();
+      try {
+        if (!woo) throw new Error('not connected');
+        const order = await woo.createDeliveryOrder({ shopOrderId: result, goodsOrderId: d.goodsOrderId, amount: d.amount, currency: 'GHS', environment: this.environment(), email: d.email, name: d.name });
+        await this.db.query('UPDATE shop_orders SET delivery_woo_order_id=$2,delivery_payment_url=$3,updated_at=now() WHERE id=$1', [result, order.id, woo.paymentUrl(order)]);
+      } catch {
+        await this.db.query("UPDATE shop_orders SET stage='quote-ready',updated_at=now() WHERE id=$1", [result]);
+        throw new ServiceUnavailableException('The shop did not answer. Nothing was charged; try accepting the quote again shortly.');
+      }
+    }
+    const fresh = await this.db.query<OrderRow>('SELECT * FROM shop_orders WHERE id=$1', [result]);
+    return this.orderView(fresh.rows[0]);
+  }
+
+  // ---------- WooCommerce ----------
+
+  /** Called by the shared, signature-checked webhook for orders that are not plan invoices. */
+  async reconcileWooOrder(orderId: number): Promise<string | null> {
+    const found = await this.db.query<OrderRow>('SELECT * FROM shop_orders WHERE goods_woo_order_id=$1 OR delivery_woo_order_id=$1', [orderId]);
+    const row = found.rows[0];
+    if (!row) return null;
+    const woo = this.woo();
+    if (!woo) return 'not_connected';
+    let order: WooOrder;
+    try { order = await woo.getOrder(orderId); } catch { return 'unavailable'; }
+    const isGoods = Number(row.goods_woo_order_id) === orderId;
+    if (metaValue(order, isGoods ? '_matlao_shop_order' : '_matlao_shop_delivery') !== row.id) return this.review(row.id, 'The WooCommerce order does not carry this shop order.');
+    if (isGoods) {
+      if (order.status === 'refunded') { await this.stage(row, ['refund-pending', 'pickup', 'awaiting-quote', 'quote-ready', 'delivery-due', 'ready-to-dispatch'], 'refunded'); return 'refunded'; }
+      if (DEAD_STATUSES.has(order.status)) { await this.stage(row, ['awaiting-payment'], 'cancelled'); return order.status; }
+      if (!PAID_STATUSES.has(order.status)) return order.status;
+      if (Math.round(Number(order.total) * 100) !== Math.round(Number(row.goods_total) * 100) || order.currency !== row.currency) return this.review(row.id, `Paid ${order.currency} ${order.total} does not match the order.`);
+      await this.stage(row, ['awaiting-payment'], row.method === 'pickup' ? 'pickup' : 'awaiting-quote', ',goods_paid_at=now()');
+      return 'paid';
+    }
+    if (DEAD_STATUSES.has(order.status) || !PAID_STATUSES.has(order.status)) return order.status;
+    if (Math.round(Number(order.total) * 100) !== Math.round(Number(row.delivery_quote) * 100)) return this.review(row.id, `Delivery paid ${order.total} does not match the quote.`);
+    await this.stage(row, ['delivery-due'], 'ready-to-dispatch', ',delivery_paid_at=now()');
+    return 'paid';
+  }
+
+  private async stage(row: OrderRow, from: Stage[], to: Stage, extra = '') {
+    const done = await this.db.query(`UPDATE shop_orders SET stage=$2${extra},version=version+1,updated_at=now() WHERE id=$1 AND stage = ANY($3::text[]) RETURNING id`, [row.id, to, from]);
+    if (done.rows.length) {
+      await audit(this.db, null, row.account_id, 'shop.order_stage', { order: row.id, from: row.stage, to, source: 'woocommerce' });
+      if (to === 'awaiting-quote' || to === 'pickup') await notify(this.db, row.account_id, `shop:paid:${row.id}`, 'Payment received', to === 'pickup' ? `Your order is paid and will be ready at ${row.area}.` : 'Your goods are paid. The shop will send a delivery quote.');
+    }
+  }
+
+  private async review(id: string, note: string) {
+    await this.db.query("UPDATE shop_orders SET stage='needs-review',note=$2,updated_at=now() WHERE id=$1 AND stage<>'needs-review'", [id, note]);
+    return 'needs_review';
+  }
+
+  // ---------- Admin ----------
+
+  async adminView(account: ActingAccount) {
+    await requireAdmin(this.db, account);
+    const { settings, updated } = await loadShopSettings(this.db);
+    const products = await this.products();
+    const orders = await this.db.query<OrderRow & { display_name: string }>(
+      `SELECT o.*,a.display_name FROM shop_orders o JOIN accounts a ON a.id=o.account_id
+       ORDER BY (o.stage IN ('needs-review','awaiting-quote','refund-pending','ready-to-dispatch','pickup')) DESC, o.created_at DESC LIMIT 100`);
+    return {
+      settings, updated, products: products.products, source: products.source, reason: products.reason,
+      payments: { mode: this.mode(), simulated: this.simulated(), woocommerce: wooConfig(this.env)?.baseUrl ?? null },
+      orders: orders.rows.map((row) => ({ ...this.orderView(row), accountId: row.account_id, displayName: row.display_name })),
+    };
+  }
+
+  async updateSettings(account: ActingAccount, value: unknown) {
+    await requireAdmin(this.db, account);
+    const next = parseShopSettings(value);
+    const { settings } = await loadShopSettings(this.db);
+    await this.db.query(`INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('shop',$1::jsonb,$2,now())
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_by=excluded.updated_by,updated_at=now()`, [JSON.stringify(next), account.identityId]);
+    await audit(this.db, account.identityId, account.accountId, 'admin.shop_changed', { before: settings, after: next });
+    return { settings: next };
+  }
+}
+
+export type { ShopSettings };
+
+function uuid(value: unknown): string {
+  if (typeof value !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value)) throw new BadRequestException('Order must be a valid identifier.');
+  return value.toLowerCase();
+}
+function money(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100000 || Math.round(value * 100) !== value * 100) throw new BadRequestException('Enter a delivery amount in GHS with at most two decimals.');
+  return value;
+}
+async function requireAdmin(client: Pick<SqlClient, 'query'>, account: ActingAccount) {
+  const role = await client.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin'", [account.identityId]);
+  if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao admin role is required.');
+}
+async function audit(client: Pick<SqlClient, 'query'>, actor: string | null, accountId: string, action: string, metadata: unknown) {
+  await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+    [randomUUID(), actor, accountId, action, accountId, JSON.stringify(metadata)]);
+}
+async function notify(client: Pick<SqlClient, 'query'>, accountId: string, key: string, title: string, body: string) {
+  await client.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,$3,'shop',$4,$5) ON CONFLICT (event_key) DO NOTHING",
+    [randomUUID(), accountId, key, title, body]);
+}

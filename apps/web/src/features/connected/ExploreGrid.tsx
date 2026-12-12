@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { ShopSearchResults } from "./ShopRails";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { MediaItem, Page, Post, PublicPerson } from "./contracts";
@@ -148,6 +149,7 @@ export function ConnectedExplore() {
       {count ? <div className="ct-ex-grid">{result.items.map((post, index) => <ExploreTile key={post.id} post={post} first={index === 0} returnTo={returnTo} areaHref={areaHref} />)}</div> : <div className="ct-ex-empty"><h2>{filtered ? "No matching posts" : "No published posts yet"}</h2><p>{filtered ? "Try another name, place or domain." : "Published posts will appear here."}</p>{filtered && <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair" })}>Show all posts</button>}</div>}
       <MorePosts nextCursor={result.nextCursor} more={result.more} busy={result.loading || result.moreBusy} error={result.moreError} count={count} label="Show more" />
     </>}
+    {q && <ShopSearchResults query={q} />}
     {q && <section className="ct-ex-people"><h2>People</h2>
       {result.loading && !result.data ? null : result.data?.people.length ? <div className="ct-profile-links">{result.data.people.map(person => <Link key={person.id} href={profilePath(person.id)}><strong>{person.displayName}</strong><span>Published posts</span></Link>)}</div> : <p>No published accounts match.</p>}
     </section>}

@@ -73,10 +73,3 @@ export function ConnectedPublicCollection() {
 export { ConnectedProfile } from "./ProfilePortfolio";
 
 export { ConnectedDomains } from "./DomainBrowser";
-
-export function ConnectedShelf() {
-  return <main className="ms-shop">
-    <header className="ms-hero"><div><small>MATLAO SHOP</small><h1>The styling shelf</h1><p>Tools and finishing touches for your next look.</p></div></header>
-    <p className="ms-empty">Nothing is listed for sale yet.</p>
-  </main>;
-}
