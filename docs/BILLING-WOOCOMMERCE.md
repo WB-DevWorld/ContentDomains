@@ -17,7 +17,7 @@ Matlao is the only scheduler. Do not install WooCommerce Subscriptions for plans
 
 ## Simulated payments on staging
 
-With `MATLAO_BILLING_MODE=simulate` the Membership page works like the v10 prototype: choosing a plan makes an invoice and a labelled **Simulate payment** button completes it on the server (audited as `simulated`, notification says no money moved). Nothing is sent to WooCommerce. The API refuses this mode when `APP_ORIGIN` is matlao.com or www.matlao.com, so production can never simulate. Switch staging to `test` once WooCommerce is connected.
+With `MATLAO_BILLING_MODE=simulate` the Membership page works like the v10 prototype: choosing a plan makes an invoice and a labelled **Simulate payment** button completes it on the server (audited as `simulated`, notification says no money moved). Nothing is sent to WooCommerce. The API refuses this mode when `APP_ORIGIN` is matlao.com or www.matlao.com, so production can never simulate. Switch staging to `test` once WooCommerce is connected. `ops/compose.yml` passes `MATLAO_BILLING_MODE` and the `WOOCOMMERCE_*` values to both the API and the worker with empty defaults, so nothing changes until a value is set in the server env file.
 
 ## Connect a WooCommerce installation
 
