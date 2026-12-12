@@ -347,3 +347,16 @@ test("saved uses the v10 tile grid with server search, a full count and private 
   assert.match(saved, /Discover posts/);
   assert.doesNotMatch(saved, /on this device/);
 });
+
+test("featured members are staff-chosen, hide when empty and never mention payment", () => {
+  const rail = readFileSync(new URL("../src/features/connected/Featured.tsx", import.meta.url), "utf8");
+  const admin = readFileSync(new URL("../src/features/connected/FeaturedAdmin.tsx", import.meta.url), "utf8");
+  const feed = readFileSync(new URL("../src/features/connected/Feed.tsx", import.meta.url), "utf8");
+  assert.match(rail, /Chosen by the Matlao team/);
+  assert.match(rail, /if \(!items\.length\) return null/);
+  assert.doesNotMatch(rail, /Paid membership benefit/);
+  assert.match(feed, /mode === "discover" && !selected && <FeaturedMembers \/>/);
+  assert.match(admin, /\/api\/admin\/featured/);
+  assert.match(admin, /Members don’t pay for this/);
+  assert.match(rail, /\/\^\[A-Za-z\]\{2\}\$\/\.test\(country\)/);
+});

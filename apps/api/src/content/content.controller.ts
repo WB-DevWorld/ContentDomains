@@ -106,6 +106,11 @@ export class ContentController {
     return this.content.postPrivacyImpact(await this.auth.requireAccount(request), id);
   }
 
+  @Get('featured')
+  async featured(@Req() request: Request, @Query() query: Record<string, unknown>) {
+    return this.content.featuredMembers(query, await this.optionalAccount(request));
+  }
+
   @Get('people')
   async people(@Req() request: Request, @Query() query: Record<string, unknown>) {
     return this.content.listPeople(query, await this.optionalAccount(request));

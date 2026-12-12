@@ -694,3 +694,24 @@ kept in collection_shares, post_shares and media_shares (migration 0031).
   {id, displayName, handle}, never the caller, hidden profiles or blocked
   accounts either way.
 - A post following a link collection also opens with the collection's key.
+
+## Featured members (staff-chosen)
+
+Migration 0034. The v10 prototype makes Featured members a paid Max/Ultra
+benefit with monthly quotas; those prices and quotas are unapproved (M-017), so
+staff choose who appears until the owner decides otherwise.
+
+- GET /featured?country=XX (public, optional sign-in): up to 10 open features,
+  each `{ id, member: { id, displayName }, endsAt, post }`. `post` is the normal
+  public post projection. A feature shows only while its post is published and
+  public, and never to a viewer who blocked or was blocked by the member. A
+  country shows features for that country plus those with no country. Order
+  rotates hourly. An invalid country answers 400.
+- GET /admin/featured (moderator or admin): open features and those ended in the
+  last 30 days, with `limit` (10) and whether each post still shows.
+- POST /admin/featured `{ postId, days: 1-30, countryCode?: "XX" | null }`
+  (moderator or admin, CSRF): features the post's own creator. One open feature
+  per member and at most 10 open; expired windows free their slot. Only a
+  published public post qualifies. Audited as `admin.member_featured`.
+- POST /admin/featured/:id/end: ends it now; repeating changes nothing.
+  Audited once as `admin.feature_ended`.

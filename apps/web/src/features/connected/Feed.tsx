@@ -21,6 +21,7 @@ import "./v10-facets.css";
 import "./v10-post-media.css";
 import "./v10-social.css";
 import { CuratedBadge } from "./Curated";
+import { FeaturedMembers } from "./Featured";
 
 const allStyles = "All styles";
 
@@ -396,6 +397,7 @@ function FeedContent() {
         {style !== allStyles && <button type="button" onClick={() => { setStyle(allStyles); setTag(""); }}>{style} ×</button>}
         {tag && <button type="button" onClick={() => setTag("")}>#{tag} ×</button>}
       </div>}
+      {mode === "discover" && !selected && <FeaturedMembers />}
       <Results key={request} request={request} page={feed.data} loading={feed.loading || !ready} error={feed.error} reload={feed.reload} mode={mode} followingCount={feed.data?.followingCount ?? 0} style={style} reset={reset} />
     </section>
     <CommunityAside posts={feed.data?.items ?? []} />

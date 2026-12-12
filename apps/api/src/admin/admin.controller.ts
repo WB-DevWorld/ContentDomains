@@ -16,6 +16,15 @@ export class AdminController {
   @Put('admin/users/:id/plan')
   async setUserPlan(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.users.setPlan(await this.auth.assertRecentPassword(request), id, body); }
 
+  @Get('admin/featured')
+  async featuredList(@Req() request: Request) { return this.admin.featuredList(await this.auth.requireFreshAccount(request)); }
+
+  @Post('admin/featured')
+  async featureMember(@Req() request: Request, @Body() body: unknown) { return this.admin.featureMember(await this.auth.assertMutation(request), body); }
+
+  @Post('admin/featured/:id/end')
+  async endFeature(@Req() request: Request, @Param('id') id: string) { return this.admin.endFeature(await this.auth.assertMutation(request), id); }
+
   @Get('admin/review')
   async queue(@Req() request: Request) { return this.admin.reviewQueue(await this.auth.requireFreshAccount(request)); }
 

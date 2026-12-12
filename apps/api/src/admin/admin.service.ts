@@ -18,6 +18,9 @@ import { applyStoredPrices, runPriceCheck, storedPriceCheck } from '../enrichmen
 import { IMAGE_MODELS } from '../enrichment/images.js';
 import { ArticleSettingsError, PRICES_CHECKED_ON, TRANSCRIPTION, TYPICAL_ARTICLE, articleEstimates, parseArticleSettings, storedArticleSettings } from '../enrichment/settings.js';
 
+/** Most members featured at once, matching the ten circles of the v10 rail. */
+const FEATURED_LIMIT = 10;
+
 const FINE_KINDS = new Set(['town', 'village', 'hamlet', 'suburb', 'neighbourhood', 'locality']);
 const REVIEWABLE = new Set(['processing', 'needs_review', 'failed']);
 interface ReviewPost {
@@ -257,6 +260,73 @@ export class AdminService {
       await this.audit(client, account.identityId, post.account_id, 'admin.post_removed', id, { version: version + 1, reason });
       await this.notify(client, post.account_id, `post:${id}:removed:${version + 1}`, 'post_removed', 'Your post was removed', reason, id);
       return { post: { id, status: 'removed', version: version + 1 } };
+    });
+  }
+
+  /** Staff-chosen featured members (migration 0034): open and recently ended features. */
+  async featuredList(account: ActingAccount) {
+    return this.db.transaction(async (client) => {
+      await this.requireStaff(client, account);
+      const rows = await client.query<{ id: string; account_id: string; display_name: string; post_id: string; caption: string; post_status: string; post_visibility: string;
+        country_code: string | null; starts_at: Date | string; ends_at: Date | string; ended_at: Date | string | null }>(
+        `SELECT f.id,f.account_id,a.display_name,f.post_id,p.caption,p.status AS post_status,p.visibility AS post_visibility,f.country_code,f.starts_at,f.ends_at,f.ended_at
+         FROM featured_members f JOIN accounts a ON a.id=f.account_id JOIN posts p ON p.id=f.post_id
+         WHERE f.ended_at IS NULL OR f.ended_at > now() - interval '30 days'
+         ORDER BY (f.ended_at IS NULL AND f.ends_at>now()) DESC, f.ends_at DESC, f.id LIMIT 100`);
+      const iso = (value: Date | string | null) => value === null ? null : new Date(value).toISOString();
+      return { limit: FEATURED_LIMIT, items: rows.rows.map((row) => {
+        const open = row.ended_at === null && new Date(row.ends_at).getTime() > Date.now();
+        return { id: row.id, member: { id: row.account_id, displayName: row.display_name },
+          post: { id: row.post_id, caption: row.caption, showing: row.post_status === 'published' && row.post_visibility === 'public' },
+          countryCode: row.country_code?.trim() ?? null, startsAt: iso(row.starts_at), endsAt: iso(row.ends_at), endedAt: iso(row.ended_at) ?? (open ? null : iso(row.ends_at)), open };
+      }) };
+    });
+  }
+
+  /** Feature a member's own published public post for 1 to 30 days, optionally in one country. */
+  async featureMember(account: ActingAccount, value: unknown) {
+    const body = record(value);
+    const postId = reviewId(body.postId, 'Post');
+    const days = Number(body.days);
+    if (!Number.isInteger(days) || days < 1 || days > 30) throw new BadRequestException('Choose between 1 and 30 days.');
+    const country = body.countryCode === undefined || body.countryCode === null || body.countryCode === '' ? null
+      : typeof body.countryCode === 'string' && /^[A-Za-z]{2}$/.test(body.countryCode) ? body.countryCode.toUpperCase() : undefined;
+    if (country === undefined) throw new BadRequestException('Country must be a two-letter code.');
+    return this.db.transaction(async (client) => {
+      await this.requireStaff(client, account);
+      // Serialise featuring so the limit holds under concurrent requests.
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('featured_members'))");
+      const post = (await client.query<{ account_id: string; status: string; visibility: string }>('SELECT account_id,status,visibility FROM posts WHERE id=$1', [postId])).rows[0];
+      if (!post) throw new NotFoundException('Post not found.');
+      if (post.status !== 'published' || post.visibility !== 'public') throw new ConflictException('Only a published public post can be featured.');
+      // Close features whose window has passed so they free their slot.
+      await client.query('UPDATE featured_members SET ended_at=ends_at WHERE ended_at IS NULL AND ends_at<=now()');
+      if ((await client.query('SELECT 1 FROM featured_members WHERE account_id=$1 AND ended_at IS NULL', [post.account_id])).rows.length) {
+        throw new ConflictException('This member is already featured. End that feature first.');
+      }
+      const open = Number((await client.query<{ count: string }>('SELECT count(*)::text AS count FROM featured_members WHERE ended_at IS NULL')).rows[0]?.count ?? 0);
+      if (open >= FEATURED_LIMIT) throw new ConflictException(`Up to ${FEATURED_LIMIT} members can be featured at once. End one first.`);
+      const id = randomUUID();
+      const row = (await client.query<{ ends_at: Date | string }>(
+        `INSERT INTO featured_members(id,account_id,post_id,country_code,ends_at,created_by) VALUES($1,$2,$3,$4,now() + make_interval(days => $5::int),$6) RETURNING ends_at`,
+        [id, post.account_id, postId, country, days, account.identityId])).rows[0]!;
+      await this.audit(client, account.identityId, post.account_id, 'admin.member_featured', id, { postId, days, countryCode: country });
+      return { feature: { id, memberId: post.account_id, postId, countryCode: country, endsAt: new Date(row.ends_at).toISOString() } };
+    });
+  }
+
+  /** End a feature now. Ending one that already ended changes nothing. */
+  async endFeature(account: ActingAccount, idValue: unknown) {
+    const id = reviewId(idValue, 'Feature');
+    return this.db.transaction(async (client) => {
+      await this.requireStaff(client, account);
+      const row = (await client.query<{ account_id: string; ended_at: Date | string | null }>('SELECT account_id,ended_at FROM featured_members WHERE id=$1 FOR UPDATE', [id])).rows[0];
+      if (!row) throw new NotFoundException('Feature not found.');
+      if (row.ended_at === null) {
+        await client.query('UPDATE featured_members SET ended_at=LEAST(now(),ends_at) WHERE id=$1', [id]);
+        await this.audit(client, account.identityId, row.account_id, 'admin.feature_ended', id, {});
+      }
+      return { feature: { id, ended: true } };
     });
   }
 

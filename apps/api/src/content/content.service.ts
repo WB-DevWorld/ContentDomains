@@ -515,6 +515,36 @@ export class ContentService {
     return { groups };
   }
 
+  /**
+   * Featured members chosen by staff (migration 0034). Up to ten members whose feature is
+   * open now, each with their featured post, which must still be published and public.
+   * A country narrows the list to features for that country and features with no country.
+   * Blocks in either direction hide a member. Order is stable for an hour, then rotates.
+   */
+  async featuredMembers(query: Record<string, unknown>, viewerAccountId?: string) {
+    const country = typeof query.country === 'string' && /^[A-Za-z]{2}$/.test(query.country) ? query.country.toUpperCase() : null;
+    if (query.country !== undefined && query.country !== '' && !country) throw new ContentValidationError('Country must be a two-letter code.');
+    const rows = await this.db.query<PostRow & { feature_id: string; feature_ends_at: Date | string }>(
+      `${POST_SELECT.replace('SELECT p.*', 'SELECT p.*, f.id AS feature_id, f.ends_at AS feature_ends_at')}
+       JOIN featured_members f ON f.post_id=p.id AND f.account_id=p.account_id
+       WHERE f.ended_at IS NULL AND f.starts_at<=now() AND f.ends_at>now()
+         AND p.status='published' AND p.visibility='public'
+         AND ($1::text IS NULL OR f.country_code IS NULL OR f.country_code=$1)
+         AND ($2::uuid IS NULL OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$2)
+              OR (b.blocker_account_id=$2 AND b.blocked_account_id=p.account_id)))
+       ORDER BY md5(f.id::text || date_trunc('hour', now())::text), f.id LIMIT 10`,
+      [country, viewerAccountId ?? null],
+    );
+    const posts = rows.rows.length ? await this.projectPosts(this.db, rows.rows, undefined, viewerAccountId) : [];
+    const byId = new Map(posts.map((post: { id: string }) => [post.id, post]));
+    return { items: rows.rows.flatMap((row) => {
+      const post = byId.get(row.id);
+      return post ? [{ id: row.feature_id, member: { id: row.account_id, displayName: row.display_name }, endsAt: new Date(row.feature_ends_at).toISOString(), post }] : [];
+    }) };
+  }
+
   async requireAccessiblePost(id: string, viewerAccountId?: string, publishedOnly = false, key?: unknown) {
     const post = await this.db.query<{ id: string; account_id: string; status: string; seen: boolean }>(
       `SELECT p.id,p.account_id,p.status,${postSeenSql('$2::uuid', '$3::text')} AS seen FROM posts p WHERE p.id=$1`, [id, viewerAccountId ?? null, linkKey(key)],
