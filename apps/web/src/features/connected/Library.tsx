@@ -14,20 +14,46 @@ import { fileKind, matchesUploadFile, resumeUpload, uploadFile, type UploadReser
 import { sessionWorkEpoch } from "./session-recovery";
 
 export default function ConnectedLibrary() { return <AccountRequired preserveOnExpiry><LibraryContent /></AccountRequired>; }
+const KINDS = [["all", "All files"], ["image", "Photos"], ["video", "Clips"], ["audio", "Voice notes"]] as const;
+
 function LibraryContent() {
   const { session, status } = useSession();
-  const library = usePages<MediaItem>("/api/media", session!.account.id);
+  // Library organisation, after v10: type, in use or not, file-name search and order, all on the server.
+  const [kind, setKind] = useState("all");
+  const [use, setUse] = useState("all");
+  const [sort, setSort] = useState("newest");
+  const [draft, setDraft] = useState("");
+  const [q, setQ] = useState("");
+  const params = new URLSearchParams();
+  if (kind !== "all") params.set("kind", kind);
+  if (use !== "all") params.set("use", use);
+  if (sort !== "newest") params.set("sort", sort);
+  if (q) params.set("q", q);
+  const query = params.toString();
+  const filtered = Boolean(query);
+  const library = usePages<MediaItem>("/api/media" + (query ? "?" + query : ""), session!.account.id);
   const pending = library.items.some(item => ["pending", "uploaded", "processing"].includes(item.status));
   useEffect(() => {
     if (!pending || status !== "authenticated") return;
     const timer = setInterval(() => { if (!document.hidden) library.reload(); }, 10000);
     return () => clearInterval(timer);
   }, [pending, library.reload, status]);
+  function clear() { setKind("all"); setUse("all"); setSort("newest"); setDraft(""); setQ(""); }
   return <div className="ct-page"><header className="ct-heading"><div><span className="ct-eyebrow">Your creative collection</span><h1>A home for your media.</h1><p>Keep photos, videos and narration together, ready for your next post.</p></div><Link className="ct-button ct-button-soft" href="/studio/">Create a post</Link></header>
     <UploadPanel onUploaded={library.reload} onPending={library.reload} />
     <div className="ct-section-heading"><h2>Your files</h2><button className="ct-text-button" disabled={library.loading} onClick={library.reload}>Refresh</button></div>
-    {library.loading && !library.data ? <Loading text="Opening your library…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : !library.items.length ? <Empty title="Keep the details you love."><p>Add your first photo, clip or spoken explanation above.</p></Empty> : <><div className="ct-library-grid">{library.items.map(item => <MediaTile key={item.id} item={item} onRecovered={library.reload} onDeleted={library.reload} onPrivacyChanged={library.reload} />)}</div>
-      <MorePosts nextCursor={library.nextCursor} more={library.more} busy={library.loading || library.moreBusy} error={library.moreError} count={library.items.length} label="Show older files" noun={["file", "files"]} /></>}
+    <div className="ct-library-tools">
+      <div className="ct-library-kinds" role="group" aria-label="Show file type">{KINDS.map(([value, label]) => <button key={value} type="button" aria-pressed={kind === value} onClick={() => setKind(value)}>{label}</button>)}</div>
+      <form role="search" aria-label="Search your files" onSubmit={event => { event.preventDefault(); setQ(draft.trim()); }}>
+        <input type="search" aria-label="Search by file name" placeholder="Search by file name" value={draft} onChange={event => { setDraft(event.target.value); if (!event.target.value) setQ(""); }} />
+        <button className="ct-button ct-button-soft" type="submit">Search</button>
+      </form>
+      <label className="ct-field ct-library-select">Use<select value={use} onChange={event => setUse(event.target.value)}><option value="all">All files</option><option value="used">In a post</option><option value="unused">Not used yet</option></select></label>
+      <label className="ct-field ct-library-select">Order<select value={sort} onChange={event => setSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
+    </div>
+    {filtered && <p className="ct-field-note" role="status">Showing {library.items.length}{library.nextCursor ? "+" : ""} {library.items.length === 1 ? "file" : "files"} that match. <button className="ct-text-button" type="button" onClick={clear}>Show all files</button></p>}
+    {library.loading && !library.data ? <Loading text="Opening your library…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : !library.items.length ? (filtered ? <Empty title="No files match."><p>Try another type, use or name.</p><button className="ct-button" type="button" onClick={clear}>Show all files</button></Empty> : <Empty title="Keep the details you love."><p>Add your first photo, clip or spoken explanation above.</p></Empty>) : <><div className="ct-library-grid">{library.items.map(item => <MediaTile key={item.id} item={item} onRecovered={library.reload} onDeleted={library.reload} onPrivacyChanged={library.reload} />)}</div>
+      <MorePosts nextCursor={library.nextCursor} more={library.more} busy={library.loading || library.moreBusy} error={library.moreError} count={library.items.length} label="Show more files" noun={["file", "files"]} /></>}
   </div>;
 }
 
@@ -114,7 +140,7 @@ export function MediaTile({ item, onRecovered, onDeleted, onPrivacyChanged }: { 
     const players = Array.from(tile.current?.querySelectorAll("audio,video") ?? []) as HTMLMediaElement[];
     return () => { for (const player of players) player.pause(); };
   }, [source]);
-  return <article ref={tile} className="ct-media-tile"><div className={"ct-media-preview ct-media-" + item.kind}>{source && item.kind === "image" ? <img src={source} alt={item.fileName || "Your uploaded photo"} loading="lazy" /> : source && item.kind === "video" ? <video src={source} controls preload="metadata" playsInline /> : source && item.kind === "audio" ? <audio src={source} controls preload="none" {...narrationPlaybackProps} /> : <Icon name={item.kind === "audio" ? "activity" : "studio"} size={32} />}</div><div className="ct-media-description"><strong>{item.fileName || (item.kind === "audio" ? "Spoken explanation" : "Uploaded " + item.kind)}</strong><span className={"ct-status ct-status-" + item.status}>{item.uploadRecovery === "expired" ? "Upload paused" : mediaStatus(item.status)}</span>{typeof item.byteLength === "number" && <small>{(item.byteLength / 1024 / 1024).toFixed(1)} MB{typeof item.durationSeconds === "number" ? " · " + Math.round(item.durationSeconds) + " seconds" : ""}</small>}{onRecovered && item.uploadRecovery && <UploadRecovery item={item} onRecovered={onRecovered} />}{onDeleted && <MediaRemoval item={item} onDeleted={onDeleted} />}{onPrivacyChanged && item.status !== "pending" && <MediaPrivacy mediaId={item.id} current={item.privacy ?? { visibility: "public" }} onChanged={onPrivacyChanged} />}</div></article>;
+  return <article ref={tile} className="ct-media-tile"><div className={"ct-media-preview ct-media-" + item.kind}>{source && item.kind === "image" ? <img src={source} alt={item.fileName || "Your uploaded photo"} loading="lazy" /> : source && item.kind === "video" ? <video src={source} controls preload="metadata" playsInline /> : source && item.kind === "audio" ? <audio src={source} controls preload="none" {...narrationPlaybackProps} /> : <Icon name={item.kind === "audio" ? "activity" : "studio"} size={32} />}</div><div className="ct-media-description"><strong>{item.fileName || (item.kind === "audio" ? "Spoken explanation" : "Uploaded " + item.kind)}</strong><span className={"ct-status ct-status-" + item.status}>{item.uploadRecovery === "expired" ? "Upload paused" : mediaStatus(item.status)}</span>{item.status === "ready" && <small className="ct-media-use">{item.usedAsNarration || item.usedOnPost ? "In a post" : "Not used yet"}</small>}{typeof item.byteLength === "number" && <small>{(item.byteLength / 1024 / 1024).toFixed(1)} MB{typeof item.durationSeconds === "number" ? " · " + Math.round(item.durationSeconds) + " seconds" : ""}</small>}{onRecovered && item.uploadRecovery && <UploadRecovery item={item} onRecovered={onRecovered} />}{onDeleted && <MediaRemoval item={item} onDeleted={onDeleted} />}{onPrivacyChanged && item.status !== "pending" && <MediaPrivacy mediaId={item.id} current={item.privacy ?? { visibility: "public" }} onChanged={onPrivacyChanged} />}</div></article>;
 }
 // A narration is listened to here and deleted here, never downloaded or reused (M-015).
 // One that belongs to a post stays until that post is deleted.
