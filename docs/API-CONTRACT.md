@@ -663,3 +663,12 @@ not be the owner and must not block or be blocked by the owner.
 
 GET /rankings and GET /rankings/:id (M-034) now have a public page at
 /rankings/ with country, year and audience filters.
+
+## Narration waveform
+
+A ready audio file stores `waveform`: 56 loudness bars from 0 to 100
+(migration 0033), measured by the worker when it processes the recording.
+Older recordings are measured by a backfill job on the worker's sweep. A
+post's `narration.waveform` carries the bars when they exist; the player
+draws them and falls back to its plain progress bar when they are missing.
+The bars follow the same visibility as the narration itself.

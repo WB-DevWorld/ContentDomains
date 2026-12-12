@@ -39,6 +39,8 @@ export type MediaItem = {
   contentType?: string;
   byteLength?: number;
   durationSeconds?: number | null;
+  /** Audio only: 0-100 loudness bars measured by the worker (0033). */
+  waveform?: number[];
   width?: number;
   height?: number;
   url?: string;

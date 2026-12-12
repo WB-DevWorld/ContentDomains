@@ -447,9 +447,9 @@ export class ContentService {
     );
     // Never retrieve private narration assets for another account's public projection.
     const narrationIds = posts.filter((post) => post.narration_visibility === 'public' || post.account_id === viewerAccountId).map((post) => post.narration_asset_id);
-    const narrations = narrationIds.length ? await client.query<AssetRow>(
-      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height FROM media_assets m WHERE m.id=ANY($1::uuid[]) AND ${ASSET_SEEN}`, [narrationIds, viewerAccountId ?? null],
-    ) : { rows: [] as AssetRow[] };
+    const narrations = narrationIds.length ? await client.query<AssetRow & { waveform?: number[] | null }>(
+      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,m.waveform FROM media_assets m WHERE m.id=ANY($1::uuid[]) AND ${ASSET_SEEN}`, [narrationIds, viewerAccountId ?? null],
+    ) : { rows: [] as (AssetRow & { waveform?: number[] | null })[] };
     const byNarration = new Map(narrations.rows.map((asset) => [asset.id, asset]));
     const ownOffers = await client.query<{ post_id: string; kind: 'product' | 'service' }>(
       `SELECT pa.post_id,o.kind FROM post_attachments pa JOIN posts p ON p.id=pa.post_id
@@ -530,7 +530,9 @@ export class ContentService {
         saved: saved.has(post.id),
         authorFollowed: followed.has(post.account_id),
         ...(preview ? { latestComment: { id: preview.id, accountId: preview.account_id, displayName: preview.display_name, body: preview.body } } : {}),
-        ...(narration ? { narration: { ...this.assetDto(narration, post.id, undefined, post.visibility === 'link' ? post.link_token : null), transcript: post.narration_transcript ?? undefined } } : {}),
+        ...(narration ? { narration: { ...this.assetDto(narration, post.id, undefined, post.visibility === 'link' ? post.link_token : null), transcript: post.narration_transcript ?? undefined,
+          // Bar heights measured by the worker (0 to 100); absent until measured.
+          ...(Array.isArray(narration.waveform) && narration.waveform.length ? { waveform: narration.waveform.map(Number) } : {}) } } : {}),
         ...(post.article ? { article: post.article } : {}),
         ...(post.article_origin ? { articleOrigin: post.article_origin } : {}),
         // M-023: a live post whose article is still being written.
