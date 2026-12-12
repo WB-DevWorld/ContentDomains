@@ -88,6 +88,9 @@ export class AdminController {
   @Post('admin/moderation/message/:id/dismiss')
   async dismissMessageReports(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.dismissMessageReports(await this.auth.assertMutation(request), id, body); }
 
+  @Post('admin/moderation/:kind/:id/dismiss')
+  async dismissMemberReports(@Req() request: Request, @Param('kind') kind: string, @Param('id') id: string, @Body() body: unknown) { return this.admin.dismissMemberReports(await this.auth.assertMutation(request), kind, id, body); }
+
   @Get('admin/moderation/:kind/:id')
   async moderationHistory(@Req() request: Request, @Param('kind') kind: string, @Param('id') id: string) { return this.admin.moderationHistory(await this.auth.requireFreshAccount(request), kind, id); }
 

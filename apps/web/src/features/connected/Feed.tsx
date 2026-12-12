@@ -398,7 +398,7 @@ function FeedContent() {
         {style !== allStyles && <button type="button" onClick={() => { setStyle(allStyles); setTag(""); }}>{style} ×</button>}
         {tag && <button type="button" onClick={() => setTag("")}>#{tag} ×</button>}
       </div>}
-      {mode === "discover" && !selected && <FeaturedMembers />}
+      {mode === "discover" && !selected && <FeaturedMembers area={place?.name} />}
       <Results key={request} request={request} page={feed.data} loading={feed.loading || !ready} error={feed.error} reload={feed.reload} mode={mode} followingCount={feed.data?.followingCount ?? 0} style={style} reset={reset} />
     </section>
     <CommunityAside posts={feed.data?.items ?? []} />

@@ -367,7 +367,10 @@ test("featured members is a Max and Ultra benefit that counts real views and hid
   assert.match(rail, /viewer === item\.member\.id/);
   assert.match(rail, /Extend your featured window until/);
   assert.match(rail, /Quiet areas can show none/);
-  assert.match(feed, /mode === "discover" && !selected && <FeaturedMembers \/>/);
+  assert.match(feed, /mode === "discover" && !selected && <FeaturedMembers area=\{place\?\.name\} \/>/);
+  const explore = readFileSync(new URL("../src/features/connected/ExploreGrid.tsx", import.meta.url), "utf8");
+  assert.match(explore, /\{!q && <FeaturedMembers area=\{area\} \/>\}/);
+  assert.match(rail, /params\.set\("area", area\.trim\(\)\.slice\(0, 120\)\)/);
   assert.match(post, /owner && post\.status === "published" && <FeaturePost postId=\{post\.id\} \/>/);
   assert.match(admin, /\/api\/admin\/featured\/settings/);
   assert.match(admin, /session\?\.capabilities\.platformSettings && list\.data && <SettingsForm/);
@@ -389,4 +392,15 @@ test("photo tiles use the small rendition whenever the server made one", () => {
   const sources = ["ExploreGrid.tsx", "Feed.tsx", "Post.tsx"].map(name => readFileSync(new URL("../src/features/connected/" + name, import.meta.url), "utf8"));
   for (const source of sources) assert.match(source, /tileImageUrl\(/);
   assert.doesNotMatch(sources[0], /<img src=\{readyImage\.url\}/);
+});
+
+test("members report someone else's comment or profile and staff can close it (launch checklist 2.3)", () => {
+  const discussion = readFileSync(new URL("../src/features/connected/Discussion.tsx", import.meta.url), "utf8");
+  const profile = readFileSync(new URL("../src/features/connected/ProfilePortfolio.tsx", import.meta.url), "utf8");
+  const queue = readFileSync(new URL("../src/features/connected/ModerationQueue.tsx", import.meta.url), "utf8");
+  assert.match(discussion, /comment\.author\.id !== session\.account\.id && <ReportMember kind="comment"/);
+  assert.match(discussion, /"\/api\/comments\/"/);
+  assert.match(discussion, /"\/api\/accounts\/"/);
+  assert.match(profile, /\{!own && <ReportMember kind="profile"/);
+  assert.match(queue, /\/api\/admin\/moderation\/\$\{kind\}\//);
 });

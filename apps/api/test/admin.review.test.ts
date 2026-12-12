@@ -38,7 +38,7 @@ const reviewBody = (extra: Record<string, unknown> = {}) => ({
 });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0038_member_reports.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const account of [author, reader, moderator, administrator]) {
@@ -457,6 +457,43 @@ test('comments, profiles and reported private messages share the moderation tool
 });
 
 function outsiderAccount() { return actor('Free', 'Unrelated person'); }
+
+test('members report a comment or a profile, staff see the reasons, and each reporter hears back', async () => {
+  const { post } = await submittedPost();
+  await admin.publishReviewedPost(moderator, post.id, reviewBody());
+  const commentId = randomUUID();
+  await sql.query("INSERT INTO post_comments(id,post_id,account_id,client_request_id,depth,body) VALUES($1,$2,$3,$4,1,'A comment someone reports')", [commentId, post.id, author.accountId, randomUUID()]);
+  // Only someone else's visible comment or profile, with a listed reason.
+  await assert.rejects(engagement.reportMember(author, 'comment', commentId, { reason: 'spam' }), /your own comment/);
+  await assert.rejects(engagement.reportMember(reader, 'profile', reader.accountId, { reason: 'spam' }), /your own profile/);
+  await assert.rejects(engagement.reportMember(reader, 'comment', commentId, { reason: 'made_up' }), /supported report reason/);
+  await assert.rejects(engagement.reportMember(reader, 'comment', randomUUID(), { reason: 'spam' }), /not found/);
+  const first: any = await engagement.reportMember(reader, 'comment', commentId, { reason: 'harassment', details: 'Aimed at me.' });
+  assert.equal(first.report.status, 'pending');
+  // Reporting again updates the same report rather than adding another.
+  const again: any = await engagement.reportMember(reader, 'comment', commentId, { reason: 'hate' });
+  assert.equal(again.report.id, first.report.id);
+  await engagement.reportMember(reader, 'profile', author.accountId, { reason: 'impersonation' });
+  const queue: any = await admin.moderationQueue(moderator);
+  const comment = queue.items.find((item: any) => item.kind === 'comment' && item.id === commentId);
+  assert.deepEqual(comment.reports, ['hate']);
+  assert.equal(comment.postId, post.id);
+  assert.deepEqual(queue.items.find((item: any) => item.kind === 'profile' && item.id === author.accountId).reports, ['impersonation']);
+  // Members cannot read the queue or close reports.
+  await assert.rejects(admin.dismissMemberReports(reader, 'comment', commentId, {}), /required|staff|Forbidden/i);
+  // Acting on the comment closes its reports and tells the reporter.
+  await admin.moderate(moderator, 'comment', commentId, { action: 'hide', reason: 'inappropriate', version: 1 });
+  assert.equal((await sql.query("SELECT status FROM member_reports WHERE target_id=$1", [commentId])).rows[0].status, 'resolved');
+  await assert.rejects(admin.dismissMemberReports(moderator, 'comment', commentId, {}), /No open report/);
+  // Closing a profile report without action also tells the reporter.
+  assert.equal((await admin.dismissMemberReports(moderator, 'profile', author.accountId, { note: 'Checked, it is them.' }) as any).dismissed, 1);
+  assert.equal((await admin.moderationQueue(moderator) as any).items.some((item: any) => item.kind === 'profile' && item.id === author.accountId && item.reports), false);
+  const notices = await sql.query("SELECT count(*)::int AS n FROM notifications WHERE account_id=$1 AND kind='report_reviewed' AND event_key LIKE 'member-report:%'", [reader.accountId]);
+  assert.equal(notices.rows[0].n, 2);
+  await assert.rejects(admin.dismissMemberReports(moderator, 'post', post.id, {}), /Not found/);
+  // A hidden comment can no longer be reported.
+  await assert.rejects(engagement.reportMember(moderator, 'comment', commentId, { reason: 'spam' }), /not found/);
+});
 
 test('reviews need a real enquiry, survive the seller archiving the offering, and only staff can remove them (M-025)', async () => {
   const reviews = new ContentReviewService(database as any);

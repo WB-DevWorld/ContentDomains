@@ -132,6 +132,36 @@ export class ContentEngagementService {
     });
   }
 
+  /**
+   * A member reports someone else's comment or profile (launch checklist 2.3).
+   * One report per member and item; sending again updates it and reopens it.
+   */
+  async reportMember(account: ActingAccount, kind: 'comment' | 'profile', idValue: unknown, value: unknown) {
+    const id = uuidInput(idValue, kind === 'comment' ? 'Comment' : 'Account');
+    const body = objectInput(value);
+    const reason = textInput(body.reason, 'Report reason', 40);
+    if (!REPORT_REASONS.has(reason)) throw new ContentValidationError('Choose a supported report reason.');
+    const details = textInput(body.details ?? '', 'Report details', 2000, false);
+    let owner: string;
+    if (kind === 'comment') {
+      const found = await this.db.query<{ account_id: string; post_id: string }>("SELECT account_id,post_id FROM post_comments WHERE id=$1 AND status='visible'", [id]);
+      const comment = found.rows[0];
+      if (!comment) throw new NotFoundException('Comment not found.');
+      await this.content.requireAccessiblePost(comment.post_id, account.accountId);
+      owner = comment.account_id;
+    } else {
+      const found = await this.db.query<{ id: string }>('SELECT id FROM accounts WHERE id=$1', [id]);
+      if (!found.rows[0]) throw new NotFoundException('Profile not found.');
+      owner = id;
+    }
+    if (owner === account.accountId) throw new ContentValidationError(kind === 'comment' ? 'You cannot report your own comment.' : 'You cannot report your own profile.');
+    const saved = await this.db.query<{ id: string }>(
+      `INSERT INTO member_reports(id,target_kind,target_id,account_id,reason,details) VALUES($1,$2,$3,$4,$5,$6)
+       ON CONFLICT(target_kind,target_id,account_id) DO UPDATE SET reason=EXCLUDED.reason,details=EXCLUDED.details,status='pending',created_at=now(),resolved_by=NULL,resolved_at=NULL
+       RETURNING id`, [randomUUID(), kind, id, account.accountId, reason, details]);
+    return { report: { id: saved.rows[0]!.id, status: 'pending' } };
+  }
+
   async block(account: ActingAccount, targetValue: unknown, remove = false) {
     const target = uuidInput(targetValue, 'Account');
     if (target === account.accountId) throw new ContentValidationError('You cannot block your own account.');
