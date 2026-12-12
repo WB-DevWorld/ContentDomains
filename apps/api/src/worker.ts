@@ -482,7 +482,7 @@ async function runWorker() {
   await resumeBlockedJobs(db).catch(()=>process.stderr.write('Blocked jobs could not be resumed.\n'));
   await queueSmallRenditions(db).catch(()=>process.stderr.write('Small renditions could not be queued.\n'));
   await queueWaveforms(db).catch(()=>process.stderr.write('Waveforms could not be queued.\n'));
-  // Accounts whose 30 days to change their mind have passed (M-062). Files go after commit.
+  // Accounts whose 30 days to change their mind have passed (M-063). Files go after commit.
   await purgeDueAccounts(db).then(async done=>{if(!storageConfigured())return;const s3=storageClient();for(const {keys} of done)await Promise.all(keys.map(k=>s3.send(new DeleteObjectCommand({Bucket:process.env.B2_BUCKET,...k}),{abortSignal:AbortSignal.timeout(5000)}).catch(()=>{})));}).catch(()=>process.stderr.write('Account deletions could not be completed.\n'));
   // Daily published-price check, only when an admin turned it on (M-032).
   await dailyPriceCheck(db).catch(()=>process.stderr.write('Daily price check failed.\n'));

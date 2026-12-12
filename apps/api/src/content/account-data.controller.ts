@@ -3,7 +3,7 @@ import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { AccountDataService } from './account-data.js';
 
-/** Download my data and delete my account (M-062). */
+/** Download my data and delete my account (M-063). */
 @Controller('me')
 export class AccountDataController {
   constructor(private readonly data: AccountDataService, private readonly auth: AuthService) {}

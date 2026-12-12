@@ -14,7 +14,7 @@ test("the account menu reaches Account and settings, and the page lists every me
   assert.match(account, /rel="noopener noreferrer"/);
 });
 
-test("Your data downloads the export and schedules deletion only after typing DELETE (M-062)", () => {
+test("Your data downloads the export and schedules deletion only after typing DELETE (M-063)", () => {
   const account = read("features/connected/Account.tsx");
   assert.match(account, /api<unknown>\("\/api\/me\/export"\)/);
   assert.match(account, /disabled=\{Boolean\(busy\) \|\| typed !== "DELETE"\}/);

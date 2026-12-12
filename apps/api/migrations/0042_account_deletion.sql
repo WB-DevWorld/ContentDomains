@@ -1,4 +1,4 @@
--- Members delete their own account with 30 days to change their mind (M-062, owner
+-- Members delete their own account with 30 days to change their mind (M-063, owner
 -- decision 12 December 2026). The worker removes content once due_at passes.
 CREATE TABLE IF NOT EXISTS account_deletions (
   id uuid PRIMARY KEY,

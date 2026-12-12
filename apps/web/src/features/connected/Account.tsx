@@ -80,7 +80,7 @@ type Deletion = { requestedAt: string; dueAt: string } | null;
 const longDate = (value: string) => new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 
 /**
- * Download my data and delete my account (M-062, owner decision 12 December 2026).
+ * Download my data and delete my account (M-063, owner decision 12 December 2026).
  * Deleting gives 30 days to change your mind; until then everything stays as it is.
  */
 function YourData() {

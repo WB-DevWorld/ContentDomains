@@ -68,7 +68,7 @@ test('members download their own data', async () => {
   assert.equal(exported.posts.some((p: any) => p.id === friendPost), false);
 });
 
-test('deleting waits 30 days, can be cancelled, then removes the member and nothing else (M-062)', async () => {
+test('deleting waits 30 days, can be cancelled, then removes the member and nothing else (M-063)', async () => {
   await assert.rejects(data.requestDeletion(member, { confirm: 'delete' }), /Type DELETE/);
   await assert.rejects(data.requestDeletion(org, { confirm: 'DELETE' }), /Organisation accounts/);
   const asked: any = await data.requestDeletion(member, { confirm: 'DELETE' });

@@ -349,7 +349,7 @@ export class BillingService {
     const now = this.now();
     const result = { reminders: 0, grace: 0, lapsed: 0, scheduled: 0, reconciled: 0, voided: 0, cleanupDue: 0, deleted: 0 };
     const deletions = await this.deletionStates(this.db);
-    // A finished account deletion (M-062) ends billing: membership ends, unpaid orders close, nothing renews.
+    // A finished account deletion (M-063) ends billing: membership ends, unpaid orders close, nothing renews.
     for (const accountId of deletions.completed) {
       if (await this.endForDeletion(accountId)) result.deleted++;
     }
@@ -376,7 +376,7 @@ export class BillingService {
   }
 
   /**
-   * Account deletion requests (M-062, migration 0042). Works before and after that
+   * Account deletion requests (M-063, migration 0042). Works before and after that
    * migration: without the table there are no requests.
    */
   private async deletionStates(client: Pick<SqlClient, 'query'>) {
@@ -392,7 +392,7 @@ export class BillingService {
     return { open, completed };
   }
 
-  /** True when the account has an open deletion request (M-062). */
+  /** True when the account has an open deletion request (M-063). */
   async deletionPending(client: Pick<SqlClient, 'query'>, accountId: string) {
     return (await this.deletionStates(client)).open.has(accountId);
   }
@@ -450,7 +450,7 @@ export class BillingService {
       // On the day the grace period ends, the move-to-Free notice replaces the reminder.
       const lapsing = now >= due + billing.graceDays * DAY;
       const reached = lapsing ? [] : billing.reminderDays.filter((offset) => now >= due + offset * DAY && now < due + (offset + 1) * DAY);
-      // No renewal reminders while the member is deleting the account (M-062).
+      // No renewal reminders while the member is deleting the account (M-063).
       for (const offset of deletionPending ? [] : reached.slice(-1)) {
         const when = offset < 0 ? `on ${day(due)}` : offset === 0 ? 'today' : `${offset} day${offset === 1 ? '' : 's'} ago`;
         const graceEnd = day(due + billing.graceDays * DAY);

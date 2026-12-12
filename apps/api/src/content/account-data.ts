@@ -5,7 +5,7 @@ import type { SqlClient } from '../database.js';
 import type { ActingAccount } from './content.service.js';
 import { objectInput } from './content.policy.js';
 
-/** Owner decision 12 December 2026 23:32: 30 days to change your mind (M-062). */
+/** Owner decision 12 December 2026 23:32: 30 days to change your mind (M-063). */
 export const DELETION_GRACE_DAYS = 30;
 export const DELETED_NAME = 'Deleted account';
 
@@ -14,7 +14,7 @@ const iso = (value: Date | string | null | undefined) => (value ? new Date(value
 export type DeletionView = { requestedAt: string; dueAt: string } | null;
 
 /**
- * Members' own data (M-062): download everything they put into Matlao, and close the
+ * Members' own data (M-063): download everything they put into Matlao, and close the
  * account with 30 days to change their mind. Nothing about other people is exported
  * beyond the names of accounts the member chose to follow or block.
  */
@@ -110,7 +110,7 @@ export class AccountDataService {
 export type StoredKey = { Key: string; VersionId?: string };
 
 /**
- * The worker removes accounts whose 30 days have passed (M-062). Content is removed the
+ * The worker removes accounts whose 30 days have passed (M-063). Content is removed the
  * way the owner would remove it (posts, comments and library files become 'deleted' and
  * stored files are erased); social links go; the profile becomes "Deleted account".
  * Records other people and staff rely on stay: enquiry messages, reports, moderation,

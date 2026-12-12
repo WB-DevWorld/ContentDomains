@@ -481,7 +481,7 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .ct-switch:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .ct-switch, .ct-switch span { transition: none; } }
 
-/* Account › Your data (M-062) */
+/* Account › Your data (M-063) */
 .ct-your-data { margin-top: 28px; display: grid; gap: 12px; }
 .ct-data-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 13px; background: white; }
 .ct-data-row > div { display: grid; gap: 3px; min-width: 0; }
