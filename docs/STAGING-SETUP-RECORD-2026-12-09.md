@@ -887,6 +887,16 @@ Operator: Claude, on the owner's PC through the owner's SSH key (live, not opera
 - **Found:** each release adds about 2 GB (20 GB free on a shared disk) with no cleanup, and a failed release would be retried every five minutes. Both fixed on `ops/deploy-hardening`.
 - **Not proven:** automatic rollback after a failed release; a release started by the timer; the 02:30 run on schedule; any off-host copy; signed-in use of the admin pages. Anything merged to main with green CI now runs on staging as root, so who can merge to main matters; branch protection was not checked.
 
+## 7c. 12 December 2026 signed-in check on `52fe0e4`
+
+The owner signed in through Cloudflare Access and AccessLobby in their own Edge; Claude looked through Claude in Chrome without changing data. Account: personal, Free plan, staff role moderator (`editorialReview` true, `platformSettings` false).
+
+- Feed with the published Hair post (photo, voice note, transcript, actions), conversation preview and More to explore; library with four Ready files and privacy; Studio's three steps; Moderation and Editorial review (both empty); `/admin/` home with its four links. No browser console errors.
+- `/admin/settings/ai/` shows "not available for your account", which is correct for a moderator.
+- Defect: on library photo cards the picture overflowed behind the file name. Fixed on `fix/library-card-layout`.
+- The built-in browser of the Claude desktop app cannot pass Cloudflare's sign-in check; use a normal browser.
+- Not checked: any change of data, a second person, phones.
+
 ## 8. Accessible records and protected secrets
 
 Cursor reported these workstation files outside Git:
