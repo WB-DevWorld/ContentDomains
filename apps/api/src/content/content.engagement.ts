@@ -349,7 +349,16 @@ export class ContentEngagementService {
       );
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
-      if (like) await client.query('INSERT INTO post_likes(account_id, post_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [account.accountId, postId]);
+      if (like) {
+        const added = await client.query('INSERT INTO post_likes(account_id, post_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING post_id', [account.accountId, postId]);
+        const ownerId = post.rows[0].account_id;
+        // One notice per person and post, so liking again after an unlike never repeats it (M-062).
+        if (added.rows.length && ownerId !== account.accountId) {
+          const name = (await client.query<{ display_name: string }>('SELECT display_name FROM accounts WHERE id=$1', [account.accountId])).rows[0]?.display_name ?? 'Someone';
+          await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'like',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
+            [randomUUID(), ownerId, `like:${account.accountId}:${postId}`, `${name} liked your post`, 'Open the post to see it.', postId]);
+        }
+      }
       else await client.query('DELETE FROM post_likes WHERE account_id=$1 AND post_id=$2', [account.accountId, postId]);
       const count = await client.query<{ count: string }>('SELECT count(*)::text AS count FROM post_likes WHERE post_id=$1', [postId]);
       return { liked: like, likeCount: Number(count.rows[0]?.count ?? 0) };

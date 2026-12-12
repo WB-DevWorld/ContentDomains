@@ -870,8 +870,18 @@ export class ContentService {
         'INSERT INTO enquiry_messages(id,enquiry_id,account_id,client_request_id,body) VALUES($1,$2,$3,$4,$5)',
         [randomUUID(), id, account.accountId, input.clientRequestId, input.message],
       );
+      await this.notifyEnquiry(client, offering.accountId, `enquiry:${id}`, 'enquiry', account.accountId, 'sent you an enquiry', input.message, input.postId ?? null);
       return { enquiry: await this.readEnquiry(client, id, account.accountId) };
     });
+  }
+
+  /** Tells the other side of an enquiry (M-062). Members can switch enquiry notices off. */
+  private async notifyEnquiry(client: SqlClient, to: string, eventKey: string, kind: 'enquiry' | 'enquiry_reply', from: string, action: string, message: string, postId: string | null) {
+    if (to === from) return;
+    const name = (await client.query<{ display_name: string }>('SELECT display_name FROM accounts WHERE id=$1', [from])).rows[0]?.display_name ?? 'Someone';
+    const excerpt = message.length > 120 ? message.slice(0, 117).trimEnd() + '…' : message;
+    await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(event_key) DO NOTHING`,
+      [randomUUID(), to, eventKey, kind, `${name} ${action}`, excerpt, postId]);
   }
 
   async listEnquiries(account: ActingAccount) {
@@ -906,10 +916,13 @@ export class ContentService {
       }
       if (enquiry.status === 'closed' || enquiry.status === 'reported') throw new ForbiddenException('This enquiry does not accept further replies.');
       await this.assertUnblocked(client, enquiry.sender_account_id, enquiry.recipient_account_id);
+      const messageId = randomUUID();
       await client.query(
         'INSERT INTO enquiry_messages(id,enquiry_id,account_id,client_request_id,body) VALUES($1,$2,$3,$4,$5)',
-        [randomUUID(), id, account.accountId, clientRequestId, message],
+        [messageId, id, account.accountId, clientRequestId, message],
       );
+      const other = enquiry.sender_account_id === account.accountId ? enquiry.recipient_account_id : enquiry.sender_account_id;
+      await this.notifyEnquiry(client, other, `enquiry-message:${messageId}`, 'enquiry_reply', account.accountId, 'replied to your enquiry', message, null);
       await client.query(
         `UPDATE enquiries SET status=CASE WHEN recipient_account_id=$2 THEN 'responded' ELSE status END,updated_at=now() WHERE id=$1`, [id, account.accountId],
       );

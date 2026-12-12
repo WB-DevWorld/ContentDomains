@@ -508,3 +508,12 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Limits:** no messages from 22:00 to 07:00 Accra (held to the morning), at most 5 a day per member (more become one summary), nothing older than 24 hours, and notifications from before this release are never sent.
 - **Delivery:** standard web push (VAPID and aes128gcm) to Google, Mozilla, Apple and Microsoft push services only, with no new dependency. The push keys are made on first use and sealed with the existing settings encryption key, so no new server setting is needed. Devices the push service reports gone, or that fail 5 times, are removed; at most 10 devices per member.
 - **Agent choices, open to change:** the four groups, the quiet hours, the daily limit of 5, the 19:00 follower summary and the 15-second send cycle. Not built yet: a likes summary, mentions, share-list and security or billing messages, and admin switches for these rules.
+
+## M-062 · 12 December 2026 · Members choose which notices they get; safety, moderation and billing always show
+
+**Owner decision, 12 December 2026 (23:32 Accra), in the project chat:** to "letting members switch off follows, likes, comments and enquiries, while safety, moderation and billing notices always stay on", the owner answered "YES DO THIS". **Refines** M-061's push groups.
+
+- **Switches:** comments (with replies to you), likes, follows, enquiries (new enquiries and replies), and your posts and Featured (post live, article ready, featured). They apply to the Activity list, the unread badge and every device alike; one setting per account.
+- **Always shown:** safety, moderation, billing, shop and report notices, and any kind not named in a switch, so a new notice is never silently hidden.
+- **New notices:** a like tells the post owner once per person and post (unliking and liking again does not repeat it); an enquiry tells the recipient, and each reply tells the other side.
+- **Agent choices, open to change:** keeping "your posts and Featured" as a fifth switch; likes join the 19:00 summary with followers on devices; earlier stored names carry over (replies to comments, followers to follows, posts or featured to the posts switch).
