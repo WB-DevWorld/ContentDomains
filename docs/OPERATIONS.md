@@ -197,9 +197,16 @@ Host settings are in `/etc/matlao/deploy.conf` (paths only, no secrets). The log
 `matlao-deploy-staging --dry-run` or `--sha <commit>`. A failed migration is not undone
 by the rollback; use the recorded recovery point only after a person has reviewed it.
 
+A commit whose release failed is listed in `failed-revisions` in the state folder and the
+timer does not try it again; fix the cause, then retry by hand with `--sha`. After a
+successful release the script keeps the three newest build folders and Matlao image tags
+(`MATLAO_KEEP_RELEASES`, at least 2, always including the running and previous release).
+Blobs in the local registry are not garbage-collected; watch free disk space.
+
 `matlao-backup.timer` runs [backup-nightly.sh](../scripts/backup-nightly.sh) at 02:30 UTC:
-dump, checksum, restore check, 14-day retention and, once `MATLAO_BACKUP_COPY_CMD` is set,
-an off-host copy. Until then backups live only on the staging host.
+dump, checksum, restore check and, once `MATLAO_BACKUP_COPY_CMD` is set, an off-host copy.
+Nothing is deleted until `MATLAO_BACKUP_KEEP_DAYS` (at least 7) is set (M-039). Until an
+off-host copy exists, backups live only on the staging host.
 
 Install or update, as root on the staging host, from the reviewed checkout:
 

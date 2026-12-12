@@ -13,13 +13,19 @@
 #   MATLAO_BACKUP_DIR=/opt/matlao/backups
 #   MATLAO_STATE_DIR=/opt/matlao/staging
 #   MATLAO_ENVIRONMENT=staging                      refuses anything else
+#   MATLAO_KEEP_RELEASES=3                          build folders and images kept (min 2)
 # Usage: deploy-staging.sh [--sha <40-char sha>] [--dry-run]
+# A commit whose release failed is written to $MATLAO_STATE_DIR/failed-revisions and the
+# timer never retries it. Retry it by hand with --sha after fixing the cause.
 set -euo pipefail
 umask 077
 conf=/etc/matlao/deploy.conf
 test -r "$conf" || { echo "Missing $conf" >&2; exit 2; }
+# Export every setting so scripts/backup.sh and restore-check.sh receive them.
+set -a
 # shellcheck disable=SC1090
 . "$conf"
+set +a
 [ "${MATLAO_ENVIRONMENT:-}" = staging ] || { echo "deploy-staging.sh only deploys staging" >&2; exit 2; }
 : "${MATLAO_ENV_FILE:?}" "${MATLAO_SRC:?}" "${MATLAO_BUILD_ROOT:?}" "${MATLAO_ROUTING_FILE:?}" "${MATLAO_REGISTRY:?}" "${MATLAO_BACKUP_DIR:?}" "${MATLAO_STATE_DIR:?}"
 repo=WB-DevWorld/ContentDomains
@@ -36,6 +42,10 @@ sha="${want_sha:-$(git -C "$MATLAO_SRC" rev-parse origin/main)}"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { log "Bad revision $sha"; exit 2; }
 current="$(sed -n 's/^APP_REVISION=//p' "$MATLAO_ENV_FILE" | tail -1)"
 if [ "$sha" = "$current" ]; then log "Already running $sha"; exit 0; fi
+failed_list="$MATLAO_STATE_DIR/failed-revisions"
+if [ -z "$want_sha" ] && [ -f "$failed_list" ] && grep -qx "$sha" "$failed_list"; then
+  log "Release of $sha failed before; not retrying automatically. Use --sha to retry."; exit 0
+fi
 
 # Deploy only a commit whose CI passed: verify and both container builds.
 runs="$(curl -fsS -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo/commits/$sha/check-runs?per_page=100")"
@@ -83,6 +93,7 @@ rollback() {
   cp -p "$MATLAO_ENV_FILE.pre-$short-$stamp" "$MATLAO_ENV_FILE"
   compose_old up -d --remove-orphans api worker web </dev/null || true
   status "failed $sha: $1; rolled back to $current $(date -u +%FT%TZ)"
+  printf '%s\n' "$sha" >> "$failed_list"
   exit 1
 }
 compose_new up -d --remove-orphans postgres migrate api worker web </dev/null || rollback "compose up or migrations"
@@ -102,3 +113,19 @@ for path in /api/health/live /api/health/ready; do
 done
 log "Deployed $sha; health and revision verified."
 status "deployed $sha $(date -u +%FT%TZ) recovery_point=$dump"
+
+# 5. Keep only the newest releases (running one and the one before it at least). This
+# removes Matlao's own build folders and image tags only, never other projects' images.
+keep="${MATLAO_KEEP_RELEASES:-3}"; [ "$keep" -ge 2 ] 2>/dev/null || keep=3
+prev_short="${current:0:7}"
+ls -1dt "$MATLAO_BUILD_ROOT"/src-* 2>/dev/null | tail -n +"$((keep + 1))" | while read -r old; do
+  old_short="${old##*/src-}"
+  [ "$old_short" = "$short" ] || [ "$old_short" = "$prev_short" ] && continue
+  old_sha="$(git -C "$old" rev-parse HEAD 2>/dev/null || true)"
+  git -C "$MATLAO_SRC" worktree remove --force "$old" 2>/dev/null || rm -rf -- "$old"
+  if [[ "$old_sha" =~ ^[0-9a-f]{40}$ ]]; then
+    docker image rm "$MATLAO_REGISTRY/matlao-api:$old_sha" "$MATLAO_REGISTRY/matlao-web:$old_sha" >/dev/null 2>&1 || true
+  fi
+  log "Removed old release $old_short"
+done
+git -C "$MATLAO_SRC" worktree prune

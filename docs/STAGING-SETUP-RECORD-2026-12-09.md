@@ -873,6 +873,20 @@ Operator: Claude, running on the owner's PC through the owner's SSH key (live, n
 - **Rollback:** `/opt/matlao/staging/rollback-pre-df1d85c-20261212T135114Z.txt` and the previous environment file. The previous version is expected to run on the new schema (all changes additive) but rollback was not rehearsed.
 - **Not checked:** signed-in journeys (sign-in, upload, publish, privacy), browser and phone layouts, two-person privacy.
 
+## 7b. 12 December 2026 automatic deployment installed; release of main `52fe0e4`
+
+Operator: Claude, on the owner's PC through the owner's SSH key (live, not operator-reported). Times UTC.
+
+- **Installed** `matlao-deploy-staging`, `matlao-backup-nightly` and the four systemd units from `52fe0e4` per [OPERATIONS](OPERATIONS.md). `/etc/matlao/deploy.conf` holds paths only. `/opt/matlao/src` tracked only an old feature branch, so `main` was added. Its uncommitted one-line `ops/compose.yml` edit (session renewal, already on main) is kept in a git stash and as `/opt/matlao/staging/src-b9b44bf-local-compose-20261212T140436Z.patch`.
+- **Dry runs:** 14:04 refused (CI pending); 14:05 CI green, stopped before any change.
+- **First real run 14:06:01:** exit 1 before any backup, build or change, because the scripts did not export `MATLAO_ENV_FILE` to `backup.sh`. Worked around on the host by marking that line `export`; fixed in the scripts on `ops/deploy-hardening`.
+- **Release 14:06:21–14:07:54, exit 0.** Recovery point `matlao-20261212T140621Z.dump`, checksum OK, restore check passed (27 migrations, 1 account, 1 post). API and worker `sha256:c7530825e988e2c8e5763f26d37fcf50f3b0a43eade2d67bcf2bc41fa26f7436`; web `sha256:b2d7e44b89353fdcea5e46e21f40f4a23ecbd0ccab7034db47af7439c47590b7`. Rollback file `/opt/matlao/staging/rollback-pre-52fe0e4-20261212T140621Z.txt`.
+- **Results:** api, web and PostgreSQL healthy, worker running, no restarts or error lines; live and ready report `52fe0e4`; smoke passed on the internal network; `/admin/`, `/admin/articles/`, `/admin/research/`, `/admin/settings/articles/` and `/admin/settings/ai/` return 200 with the right titles; the admin settings API still answers guests 401; the public URL redirects to Cloudflare Access; row counts unchanged (1 account, 1 post, 4 media, 1 identity, 1 staff role, 27 migrations); tunnel not recreated; no host ports.
+- **Refusals (running app unchanged):** unknown commit exit 22 (GitHub 422); short commit ID exit 2; running commit exit 0 "Already running".
+- **Timers enabled.** The deploy timer ran at 14:08 and 14:13 and logged "Already running". The backup ran by hand with exit 0 (`matlao-20261212T140822Z.dump`); next scheduled run 13 December 02:30. Retention was set to 3,650 days on the host until the owner chooses; dumps are about 160 KB.
+- **Found:** each release adds about 2 GB (20 GB free on a shared disk) with no cleanup, and a failed release would be retried every five minutes. Both fixed on `ops/deploy-hardening`.
+- **Not proven:** automatic rollback after a failed release; a release started by the timer; the 02:30 run on schedule; any off-host copy; signed-in use of the admin pages. Anything merged to main with green CI now runs on staging as root, so who can merge to main matters; branch protection was not checked.
+
 ## 8. Accessible records and protected secrets
 
 Cursor reported these workstation files outside Git:

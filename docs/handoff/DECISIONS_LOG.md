@@ -286,3 +286,12 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - Public launch depends on an AccessLobby production realm with self sign-up, email verification and password reset. Until it exists, the most that can honestly ship on matlao.com is an invite-only release.
 - **Agent choices, open to change:** Matlao production as an isolated Compose project on the existing production server (internal network, no host ports, Traefik route, its own volume and B2 bucket) instead of a new server; staging release before any production work; production backup fixed before anything is added to that server.
 - **Migration numbering:** the moderation design (PR 32) reserved 0028 to 0032. This branch of work takes the next number on main instead, because a reservation that is not yet a file would make later migrations run out of order. M-036 stays with PR 32.
+
+## M-039 · 12 December 2026 · Production waits for AccessLobby production; staging deploys itself
+
+**Owner decision, 12 December 2026 (14:11 Accra):** on the question "Which sign-in should Matlao's first production release use?" the owner chose "Wait for AccessLobby production".
+
+- Matlao production is not opened to anyone, invite-only included, until the AccessLobby production realm is live. Production preparation that exposes nothing (isolated Compose project, its own bucket, environment and backups) continues and still needs the owner's approval before it runs on the production server.
+- Staging deploys every green `main` commit by itself (M-038, PR 37, installed 12 December). Because of that, merging to `main` is effectively a staging release.
+- **Agent choices, open to change:** the nightly backup deletes nothing until the owner sets `MATLAO_BACKUP_KEEP_DAYS` (minimum 7); the timer never retries a commit whose release failed; the host keeps the three newest releases' build folders and image tags.
+
