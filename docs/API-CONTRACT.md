@@ -331,6 +331,14 @@ in GET /admin/moderation; acting on the item or closing the report tells each
 reporter that it was reviewed (notification kind report_reviewed).
 POST or DELETE /accounts/:id/block controls new contact without erasing
 participants' existing enquiry records.
+GET /me/export returns the member's own data as JSON (M-062): account, collections,
+posts (with private notes), media list, comments, likes, saved, following (names),
+followerCount, blocked, offerings, enquiryMessages, reports, notifications.
+GET /me/deletion returns {deletion:{requestedAt,dueAt}|null}. POST /me/deletion with
+{confirm:"DELETE"} needs a recent password (403 reauth_required otherwise) and
+schedules deletion 30 days ahead, personal accounts only; repeating keeps the date.
+DELETE /me/deletion cancels (409 when nothing is scheduled).
+GET /account/links returns {signInSecurityUrl|null} from ACCESSLOBBY_ACCOUNT_URL.
 GET /me/blocks returns {items:[{id,displayName,blockedAt}]}, the accounts the
 signed-in member blocked, newest first, so they can unblock them.
 GET /me/reports returns the member's own report receipts:
