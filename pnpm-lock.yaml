@@ -35,8 +35,8 @@ importers:
         specifier: 5.3.0
         version: 5.3.0
       jose:
-        specifier: 6.2.19
-        version: 6.2.19
+        specifier: 6.3.1
+        version: 6.3.1
       pg:
         specifier: 8.23.1
         version: 8.23.1
@@ -831,8 +831,8 @@ packages:
     resolution: {integrity: sha512-RKYVTCjAnRthyJes037NX/IiqeidgN1xc3j1RjFfECFp28A1GVwK9nA+i0rJPaHqSZwygLzRnFlzUuHFoWWy+Q==}
     engines: {node: '>=6'}
 
-  jose@6.2.19:
-    resolution: {integrity: sha512-NnThKzdK4dJTUQOBoMB0bF3Xmw4EtbFTo4xzeLaoBwcuOdBVDQcKB3/86DUTWjVMXkZOdaqZVo2OU6DllhS+9Q==}
+  jose@6.3.1:
+    resolution: {integrity: sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg==}
 
   json-schema-to-ts@3.1.1:
     resolution: {integrity: sha512-+DWg8jCJG2TEnpy7kOm/7/AxaYoaRbjVB4LFZLySZlWn8exGs3A4OLJR966cVvU26N7X9TWxl+Jsw7dzAqKT6g==}
@@ -1851,7 +1851,7 @@ snapshots:
 
   iterare@1.2.1: {}
 
-  jose@6.2.19: {}
+  jose@6.3.1: {}
 
   json-schema-to-ts@3.1.1:
     dependencies:
