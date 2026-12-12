@@ -232,3 +232,24 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 - OpenAI's pricing page lists GPT Image 2.6 (Flare and Sunburst) at the same prices as 2.5, so both are offered; the default stays GPT Image 2.5 Flare until an admin changes it.
 - **Agent choices, open to change:** one budget for all features rather than one per feature; the 3-times limit for automatic price changes; months in UTC; staff-requested articles count as rewrites.
 - **Not checked:** no request to the real pricing pages was made from the app; the API and worker need outbound HTTPS to `developers.openai.com` and `platform.claude.com`.
+
+## M-033 · 12 December 2026 · Finishing the audit items: service approvals, follow sync and paging
+
+**Owner instruction, 11 December 2026 (21:25 Accra):** "Start everything else that does not require me or have any other blockers." These were the open audit items with no owner decision outstanding.
+
+- Staff now decide third-party services that creators asked to add to someone else's post. They appear in the review queue with the post, the provider and the relevance note. Approval re-checks the current state (post published, service active, provider on Plus or higher, post owner still allows attachments, no block either way) so a stale request cannot go live. The provider is told the outcome, and each decision is audited.
+- A Follow button now agrees with every other Follow button for the same person on the page after any of them changes.
+- The people list, public collections and the media Library now page instead of stopping at a fixed number. The Library uses newest-first keyset paging in pages of 200; people and collections use pages of 40 and stop after 2000 rows.
+- **Agent choices, open to change:** page sizes; the 2000-row limit; the decline note is optional and stays staff-only.
+- **Not done:** the follow-count item waits for account suspension, which does not exist yet.
+
+## M-034 · 12 December 2026 · Keyword research records and sourced hairstyle rankings
+
+**Built for the owner's answers in M-022:** keyword research starts "with keywords from the AI writer, from search trends and from DataForSEO, aimed at local SEO", and top 100 hairstyle rankings for 2020 to 2026 "come from search trends, surveys and similar sources", with "no ranking" invented. The project files ask that each keyword keep its source, geography, language, date and real metrics, and that search volumes are never manufactured.
+
+- Staff (admins and moderators) import keyword rows exported from search trends or DataForSEO at `/admin/research/`. Each import records the source, a description of where it came from, country, language, an optional locality, the date it was read and the period it covers. Metrics are kept exactly as reported. Search trends rows take only relative interest (0 to 100); DataForSEO rows take volume, competition and cost per click. The database refuses metrics a source does not measure, and an empty cell stays empty.
+- The AI writer's keywords stay on posts and are shown grouped by country with the number of posts. They have no metrics.
+- Rankings are one list per country, year and audience (female or male), each with named sources, a description of the method and evidence on every entry. A list may be shorter than 100 when the sources rank fewer. Staff prepare drafts; only an admin publishes or withdraws. Published lists are public at `GET /rankings`.
+- The database already allows a separate Matlao-activity ranking for 2027 onward; it is not built and cannot be typed in.
+- **Agent choices, open to change:** staff paste exports instead of Matlao calling DataForSEO directly, because that needs the owner's DataForSEO account and is a paid service that the M-032 controls would have to cover; one import is up to 2000 rows; moderators may import and draft; female and male are the two audiences, as the owner wrote them.
+- **Not built:** a direct DataForSEO or trends connection, use of these keywords by the AI writer, and a public rankings page in the app.

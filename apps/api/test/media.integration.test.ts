@@ -751,4 +751,18 @@ test('media custody, private source authorization, retained quotas and worker fe
       assert.equal(Number((await db.query('SELECT generation_cost_usd FROM media_assets WHERE id=$1', [id])).rows[0].generation_cost_usd), 0.204);
     } finally { await db.query("DELETE FROM platform_settings WHERE key='ai_controls'"); }
   });
+  await t.test('the Library pages past 200 files, newest first', async () => {
+    const owner = await account();
+    await db.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,created_at)
+      SELECT gen_random_uuid(),$1::uuid,'image','ready','f'||n||'.webp','o/'||n||'/'||$1::text,'u/'||n||'/'||$1::text,'image/webp',100,now()+interval '1 hour',now()-make_interval(secs=>n)
+      FROM generate_series(1,201) AS n`, [owner]);
+    const first: any = await media.list(req(owner));
+    assert.equal(first.items.length, 200);
+    assert.ok(first.nextCursor);
+    const second: any = await media.list(req(owner), first.nextCursor);
+    assert.equal(second.items.length, 1);
+    assert.equal(second.nextCursor, null);
+    assert.equal(new Set([...first.items, ...second.items].map((item: any) => item.id)).size, 201);
+    await assert.rejects(media.list(req(owner), 'garbage'), /cursor|page/i);
+  });
 });

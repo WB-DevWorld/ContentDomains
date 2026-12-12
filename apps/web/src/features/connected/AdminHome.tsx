@@ -15,6 +15,7 @@ function Home() {
     caps?.platformSettings && { href: "/admin/settings/ai/", title: "AI features and costs", text: "Turn each AI feature on or off, set a monthly budget, and check or update prices." },
     caps?.platformSettings && { href: "/admin/settings/articles/", title: "Automatic articles", text: "AI writers and models, prices and costs, worker and queue health." },
     (caps?.editorialReview || caps?.accountManagement) && { href: "/admin/articles/", title: "Articles", text: "Live posts with no article, or one the AI writer did not write. Generate them one by one or in bulk." },
+    caps?.editorialReview && { href: "/admin/research/", title: "Keywords and rankings", text: "Import keyword data from search trends and DataForSEO, see AI writer keywords, and prepare sourced hairstyle rankings." },
     caps?.editorialReview && { href: "/review-queue/", title: "Editorial review", text: "Posts waiting for review, live posts that need an article, reports and place requests." },
     caps?.editorialReview && { href: "/moderation/", title: "Moderation", text: "Flagged and hidden posts, products, services, comments, profiles and reported messages." },
     caps?.accountManagement && !session?.account.managed && { href: "/curated-accounts/", title: "Curated accounts", text: "Create curated accounts, change their plan and switch in." },

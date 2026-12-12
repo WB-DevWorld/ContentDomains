@@ -61,7 +61,8 @@ qualification, original absolute deadline, one-use credential claims and fallbac
 
 ## Library
 
-- GET /media -> {items: MediaItem[]}, own account only.
+- GET /media?cursor= -> {items: MediaItem[], nextCursor}, own account only,
+  newest first in pages of 200. nextCursor is null on the last page.
 - POST /media/uploads with {kind,fileName,contentType,byteLength,clientRequestId?}
   -> {id,uploadUrl,headers,expiresInSeconds}.
   New clients retain a stable UUID before sending. Repeating that account-scoped
@@ -241,6 +242,9 @@ limit, is rejected. The response is the owner's profile.
 GET /collections remains the owner-only list.
 GET /collections/:id returns one collection and its published posts.
 GET /collections/public lists collections that have a published post.
+It and GET /people return {items, nextCursor} in pages of 40; pass
+?cursor= to continue. Paging stops after 2000 rows, and a malformed cursor
+returns 400 "This page link is no longer valid. Start from the beginning."
 Drafts, review-pending posts, private library material, source transcripts and
 supporting context stay out of these projections. Posts do not carry a separate
 credited-creator field; the author is the publisher.
@@ -303,7 +307,13 @@ GET /posts/:id/attachments returns active permitted attachments. POST
 /posts/:id/attachment with offeringId attaches an owned offering; an owned post
 has only one owned offering. Third-party service requests need relevanceNote
 and examples, current plan/quota, geography and blocks; they remain
-pending_review until their relevance is approved. DELETE removes the caller's
+pending_review until their relevance is approved. GET /admin/review lists them
+as serviceAttachments. POST /admin/service-attachments/:id/review (staff) with
+{decision:'approve'|'decline', note?} decides once (409 if already decided).
+Approval re-checks that the post is published, the service is active, the
+provider is still on Plus or higher, the post owner still allows attachments
+and neither blocks the other; the provider is notified either way and the
+decision is audited. DELETE removes the caller's
 attachment. PATCH /posts/:id/attachment-policy {allow} is available to the
 post owner on Pro+.
 
@@ -341,7 +351,8 @@ This is persisted correspondence, with no socket or live-chat claim.
 
 Staff capability is an operator-assigned identity grant, independent of plan.
 
-- GET /admin/review -> {manualReview:true,posts,reports,placeRequests}.
+- GET /admin/review -> {manualReview:true,posts,reports,placeRequests,
+  serviceAttachments}.
 - GET /admin/posts/:id -> {post} including authorized private review sources.
 - POST /admin/posts/:id/review with {version,transcript,article,
   factsChecked:true,rightsReviewed:true,transcriptChecked:true}.
@@ -536,3 +547,42 @@ Review GETs use a fresh provider check and have no ordinary-read outage grace.
 The private source snapshot and staff access are audited. This is an editorial
 workflow; automatic publication is the separate worker path above.
 
+## Keyword research and rankings (M-034)
+
+Admins and moderators only, except the public ranking reads. Every metric is
+stored only as its named source reported it; an unreported metric is null and
+nothing is estimated.
+
+- GET /admin/keywords?country=&source=&q=&cursor= -> {items, nextCursor,
+  batches?}. Pages of 100, newest observation first; the first page also lists
+  the 20 latest imports. Each item has keyword, source, sourceDetail, batchId,
+  countryCode, locality, language, observedOn, periodStart, periodEnd,
+  monthlySearchVolume, trendIndex, competition and cpcUsd.
+- GET /admin/keywords/ai-writer?country= -> {source:'ai_writer', items:
+  [{keyword,countryCode,posts,lastPublishedAt}]}: the AI writer's keywords on
+  published posts, grouped by country, top 200. They carry no metrics.
+- POST /admin/keywords/import with {source:'search_trends'|'dataforseo',
+  sourceDetail, countryCode, language, locality?, observedOn, periodStart?,
+  periodEnd?, rows:[{keyword, monthlySearchVolume?, trendIndex?, competition?,
+  cpcUsd?}]} (1 to 2000 rows) -> {batchId, imported, skipped:[{row,keyword?,
+  error}]}. Search trends rows take only trendIndex (0 to 100); DataForSEO
+  rows take volume, competition (0 to 1) and cost per click, never trendIndex.
+  Dates cannot be in the future. Repeats within an import are skipped.
+- DELETE /admin/keywords/batches/:id removes a mistaken import and its rows.
+- GET /admin/rankings -> {canPublish, items}; GET /admin/rankings/:id -> {canPublish, list}.
+- POST /admin/rankings with {audience:'female'|'male', countryCode, year}
+  (2020 to the current year) starts an empty draft; one list per domain,
+  audience, country, year and method (409 otherwise).
+- PUT /admin/rankings/:id with {version, sources:[{name,url?,retrievedOn,note?}],
+  methodology, entries:[{styleName,evidence}]} saves a draft. Entries are in
+  ranking order (up to 100) and each needs evidence; a published list must be
+  withdrawn first (409); a stale version is 409.
+- POST /admin/rankings/:id/publish {version} (admin) needs at least one
+  source, a method of 20 or more characters and at least one entry.
+- POST /admin/rankings/:id/withdraw {version, reason} (admin).
+- GET /rankings?country=&year=&audience= and GET /rankings/:id serve
+  published lists only, with sources, method and each entry's evidence. They
+  never show who prepared the list.
+
+Imports, removals and every ranking change are audited. The web page is
+/admin/research/.
