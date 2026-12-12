@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import { json } from 'express';
+import { json, raw } from 'express';
 import { AppModule } from './module.js';
 import { SafeErrorFilter } from './errors.js';
 
@@ -9,6 +9,8 @@ const origin=new URL(process.env.APP_ORIGIN);
 if(process.env.NODE_ENV==='production' && origin.protocol!=='https:') throw new Error('Production APP_ORIGIN must be HTTPS');
 const app = await NestFactory.create(AppModule,{bodyParser:false,logger:['error','warn']});
 app.setGlobalPrefix('api');
+// WooCommerce signs the exact bytes it sends, so its webhook keeps the raw body (M-052).
+app.use('/api/billing/woocommerce/webhook',raw({limit:'512kb',type:()=>true}));
 app.use(json({limit:'128kb',type:'application/json'}));
 app.use((req:any,res:any,next:any)=>{
   res.setHeader('X-Content-Type-Options','nosniff');

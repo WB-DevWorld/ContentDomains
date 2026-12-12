@@ -5,6 +5,8 @@ import { AuthModule } from './auth/auth.module.js';
 import { ContentModule } from './content/content.module.js';
 import { MediaModule } from './media.js';
 import { AdminModule } from './admin/admin.module.js';
-@Module({imports:[DatabaseModule,HealthModule,AuthModule,ContentModule,MediaModule,AdminModule]})
+import { BillingModule } from './billing/billing.module.js';
+import { ShopModule } from './shop/shop.module.js';
+@Module({imports:[DatabaseModule,HealthModule,AuthModule,ContentModule,MediaModule,AdminModule,BillingModule,ShopModule]})
 export class AppModule {}
 

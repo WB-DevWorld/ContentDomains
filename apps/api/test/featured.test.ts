@@ -58,10 +58,10 @@ async function readyAsset(owner: typeof author, kind: string) {
   [id, owner.accountId, kind, `fixture-${id}`, `original/${id}`, `upload/${id}`, `review/${id}`, kind === 'audio' ? 'audio/mp4' : 'image/webp', kind === 'audio' ? 61 : null]);
   return id;
 }
-async function publishedPost(owner: typeof author, narrationVisibility = 'private') {
+async function publishedPost(owner: typeof author, narrationVisibility = 'private', place = placeId) {
   const collection = (await content.createCollection(owner, { name: `Featured fixture ${randomUUID()}` })).collection;
   const { post } = await content.createPost(owner, {
-    clientRequestId: randomUUID(), collectionId: collection.id, domainId: 'hair', placeId,
+    clientRequestId: randomUUID(), collectionId: collection.id, domainId: 'hair', placeId: place,
     mediaIds: [await readyAsset(owner, 'image')], narrationId: await readyAsset(owner, 'audio'),
     narrationVisibility, caption: 'A featured fixture post.', privateContext: 'PRIVATE CONTEXT SENTINEL', rightsConfirmed: true,
   });
@@ -234,4 +234,25 @@ test('only admins change featured settings, and invalid numbers are refused', as
   const audit = await sql.query("SELECT metadata FROM audit_events WHERE action='admin.featured_settings'");
   assert.equal(audit.rows[0].metadata.before.monthly.Max, 20);
   await featured.updateSettings(administrator, current);
+});
+
+test("the viewer's selected area comes first, then the fair rotation", async () => {
+  await sql.query("UPDATE featured_members SET ended_at=now() WHERE ended_at IS NULL");
+  const otherPlace = randomUUID();
+  await sql.query(`INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source)
+    VALUES($1,'Featured other area','Featured other city','GH','neighbourhood',true,'approved','test-fixture')`, [otherPlace]);
+  const near = actor('Max', 'Area member near');
+  const far = actor('Max', 'Area member far');
+  for (const account of [near, far]) await addAccount(account);
+  await featured.activate(near, { postId: await publishedPost(near, 'public', otherPlace) });
+  await featured.activate(far, { postId: await publishedPost(far, 'public') });
+  const nearId = (await featured.list({})).items.find((item: any) => item.member.id === near.accountId).id;
+  // The local member has been seen more, so without an area it comes second.
+  await featured.record(reader, { kind: 'seen', ids: [nearId] });
+  assert.equal((await featured.list({})).items[0].member.id, far.accountId);
+  assert.equal((await featured.list({ area: 'Featured Other Area' })).items[0].member.id, near.accountId);
+  assert.equal((await featured.list({ area: 'featured other city' })).items[0].member.id, near.accountId);
+  assert.equal((await featured.list({ placeId: otherPlace })).items[0].member.id, near.accountId);
+  // Preference, not a filter: the other member still shows.
+  assert.equal((await featured.list({ area: 'Featured other area' })).items.length, 2);
 });

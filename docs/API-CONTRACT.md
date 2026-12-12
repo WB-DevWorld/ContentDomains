@@ -322,6 +322,13 @@ returns {report:{id,status:"pending"}}. This means received, not
 moderator-resolved. attachmentId reports a third-party service attached to that
 post (400 when it is not on the post); the staff queue then shows the
 attachment with the post and the reasons.
+POST /comments/:id/reports and POST /accounts/:id/reports (a profile) use
+{reason,details?} with the same reasons and return
+{report:{id,status:"pending"}}. Only someone else's visible comment on a post
+the reporter can open, or someone else's profile. One report per member and
+item; sending again updates the reason and reopens it. Staff see open reasons
+in GET /admin/moderation; acting on the item or closing the report tells each
+reporter that it was reviewed (notification kind report_reviewed).
 POST or DELETE /accounts/:id/block controls new contact without erasing
 participants' existing enquiry records.
 
@@ -595,6 +602,9 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   and reported messages (with the pending report reasons).
 - POST /admin/moderation/message/:id/dismiss closes a message's open reports
   without acting on it (audited).
+- POST /admin/moderation/comment/:id/dismiss and POST
+  /admin/moderation/profile/:id/dismiss close member reports without action
+  ({note?} -> {dismissed}); 404 when none is open.
 - POST /enquiries/:id/messages/:messageId/report (participant, not the sender)
   with {reason,details}. reason is a moderation reason code; other needs
   details. Messages then carry reported:true for the reporter, and
@@ -724,13 +734,14 @@ kept in collection_shares, post_shares and media_shares (migration 0031).
 Migration 0034. A Max and Ultra benefit, plus staff picks. Numbers come from
 `commercial_settings` key `featured`, which admins edit.
 
-- GET /featured?country=XX (public, optional sign-in): up to `railSize` (10)
+- GET /featured?country=XX&area=name&placeId=uuid (public, optional sign-in): up to `railSize` (10)
   open features, each `{ id, source: "member"|"staff", member: { id,
   displayName }, endsAt, post, posts }` (`posts` holds one or, on Ultra, two
   public posts). Hidden: posts no longer published and public, members in a
   block with the viewer, and member features whose plan no longer includes
   activations. Order: fewest counted appearances in 7 days, then least recently
-  shown. A country keeps member features whose post is in that country and
+  shown, after members whose post is in the selected `area` (place or parent
+  place name, any case) or `placeId`, which are preferred, not required. A country keeps member features whose post is in that country and
   staff picks for it or for everywhere.
 - POST /featured/appearances `{ kind: "seen"|"open", ids }` (signed in, CSRF):
   counts open features other than the viewer's own, at most
@@ -750,9 +761,42 @@ Migration 0034. A Max and Ultra benefit, plus staff picks. Numbers come from
 - PUT /admin/featured/settings (admin, recent password, CSRF): the whole
   settings object; daily may not exceed monthly. Audited with before and after.
 
+## Plans and billing (M-052)
+
+Payments run through headless WooCommerce; see [BILLING-WOOCOMMERCE.md](BILLING-WOOCOMMERCE.md).
+
+| Method and path | Who | Result |
+| --- | --- | --- |
+| `GET /api/plans` | Anyone | Currency, offered intervals, every plan's prices, summary and allowances, reminder/grace/cleanup days, and whether checkout is open (`checkout.available`, `reason`, `testPayments`). |
+| `GET /api/billing/me` | Signed in | The catalogue plus the account's plan, `canManage` (owner, not curated), current `term` (interval, status `active`/`grace`/`lapsed`, `anchorAt`, `paidThrough`, `graceEndsAt`, scheduled change) and the last ten invoices. |
+| `POST /api/billing/quote` `{plan, interval}` | Signed in | `{action:"pay", kind, amount, currency, periodEnd}` or `{action:"schedule"|"none", message}`. Changes nothing. |
+| `POST /api/billing/choose` `{plan, interval}` | Owner, CSRF | Schedules a downgrade or interval change, or creates an invoice and WooCommerce order and returns `{action:"pay", invoice, amount, currency, paymentUrl}`. 503 when checkout is closed or WooCommerce does not answer (nothing charged). A newer choice voids an unpaid one. |
+| `GET /api/billing/invoices/:id` | Owner of the invoice | The invoice; asks WooCommerce first while it is waiting. |
+| `DELETE /api/billing/invoices/:id` | Owner, CSRF | Cancels a waiting invoice and its WooCommerce order. |
+| `POST /api/billing/woocommerce/webhook` | WooCommerce | Raw body, `X-WC-Webhook-Signature` checked; 403 on a bad signature; duplicates by `X-WC-Webhook-Delivery-ID` are ignored. The order is read back before any change. |
+| `GET /api/admin/billing` | Admin | Settings, server mode, WooCommerce origin, paid memberships and recent invoices (needs-review first). |
+| `PUT /api/admin/billing/plans` `{plans}` | Admin, recent password | Saves prices, summaries and allowances; audited `admin.plans_changed`. |
+| `PUT /api/admin/billing/settings` | Admin, recent password | Saves reminder days, grace and cleanup days, intervals and the checkout switch; audited `admin.billing_changed`. |
+| `POST /api/admin/billing/invoices/:id/check` | Admin, CSRF | Reads the WooCommerce order now. |
+| `POST /api/admin/billing/invoices/:id/resolve` `{note}` | Admin, recent password | Closes an invoice that needed a person, with what was done. |
+
+## Official shop (M-057)
+
+| Method and path | Who | Result |
+| --- | --- | --- |
+| `GET /api/shop` | Anyone | Market settings (countries, delivery, pickup, FLAIROC links, domains), products in stock (`id` is `woo-<n>` or, on simulated staging, `sample-<name>`), `source` (`woocommerce`, `sample`, `none`), `reason`, `payments.simulated`. |
+| `GET /api/shop/bag` | Signed in | Bag lines with current price and availability, total, and the last 30 orders. |
+| `PUT /api/shop/bag/:productId` `{quantity}` | Signed in, CSRF | Sets a quantity (0 removes); checks stock and that the shop is open. |
+| `POST /api/shop/checkout` `{method, market, country, area, accept, bagSnapshot}` | Signed in, CSRF | Rechecks the bag and makes the order: a WooCommerce goods order with `goodsPaymentUrl`, or on simulated staging an order already paid. |
+| `POST /api/shop/orders/:id/steps` `{action}` | Order owner, CSRF | `accept-quote` (makes the WooCommerce delivery order), `decline-quote`, `switch-pickup`; on simulated orders also `issue-quote`, `pay-delivery`, `confirm-refund`. |
+| `GET /api/admin/shop` · `PUT /api/admin/shop/settings` | Admin (settings: recent password) | Settings, catalogue source and orders; saves settings, audited `admin.shop_changed`. |
+| `POST /api/admin/shop/orders/:id/steps` `{action, amount?}` | Admin, CSRF | `issue-quote` with an amount, `dispatch`, `collected`, and `confirm-refund` for simulated orders. |
+
+WooCommerce order webhooks for shop orders arrive at `POST /api/billing/woocommerce/webhook` (M-052).
+
 ### App install (M-053, M-060)
 
-Settings live in `commercial_settings` key `install` (migration 0037): `{ bar,
+Settings live in `commercial_settings` key `install` (migration 0039): `{ bar,
 moments, menu, phoneCode, hideDays }`, defaults all `true` and 7.
 
 - GET /install/settings (public): `{ settings }`.
