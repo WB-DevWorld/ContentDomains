@@ -496,15 +496,20 @@ export function parseRankCursor(value: unknown): RankCursor | null {
 
 const reservedHandles = new Set(['account', 'admin', 'api', 'explore', 'matlao', 'me', 'root', 'support']);
 
-/** Public biography length for the account's current plan. Free and Basic stay at zero. */
-export function biographyLimit(plan: string) {
+/**
+ * Public biography length for the account's current plan. Admin > Plans sets it
+ * (allowance bioCharacters, M-052); without a stored value the defaults apply:
+ * Free and Basic zero, Plus and Pro 3,000, Max and Ultra 5,000.
+ */
+export function biographyLimit(plan: string, limit?: number) {
+  if (limit !== undefined) return limit;
   if (plan === 'Max' || plan === 'Ultra') return 5000;
   if (plan === 'Plus' || plan === 'Pro') return 3000;
   return 0;
 }
 
-export function publicBiography(source: string, plan: string) {
-  return Array.from(source).slice(0, biographyLimit(plan)).join('');
+export function publicBiography(source: string, plan: string, limit?: number) {
+  return Array.from(source).slice(0, biographyLimit(plan, limit)).join('');
 }
 
 export function linksAllowed(plan: string) {
@@ -514,8 +519,8 @@ export function linksAllowed(plan: string) {
 export type BiographyPart = { text: string; href?: string };
 
 /** Website addresses become links only on Max and Ultra, and only as http(s) URLs. */
-export function biographyParts(source: string, plan: string): BiographyPart[] {
-  const visible = publicBiography(source, plan);
+export function biographyParts(source: string, plan: string, limit?: number): BiographyPart[] {
+  const visible = publicBiography(source, plan, limit);
   if (!visible) return [];
   if (!linksAllowed(plan)) return [{ text: visible }];
   const result: BiographyPart[] = [];

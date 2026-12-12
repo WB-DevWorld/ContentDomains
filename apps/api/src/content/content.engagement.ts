@@ -1,5 +1,5 @@
 import { postSeenSql } from './privacy.js';
-import { ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
@@ -7,6 +7,7 @@ import { ContentService } from './content.service.js';
 import type { ActingAccount } from './content.service.js';
 import { ContentValidationError, encodeCursor, FOLLOW_GRACE_HOURS, INCOMING_FOLLOW_MESSAGE, INCOMING_FOLLOW_MINIMUM, objectInput, parseCursor, parseLimit, textInput, uuidInput } from './content.policy.js';
 import { requireDifferentServiceAreas } from './content.attachment-policy.js';
+import { allowance, loadSettings } from '../billing/plan-settings.js';
 
 const CONTROL_PLANS = new Set(['Pro', 'Max', 'Ultra']);
 const ATTACHMENT_PLANS = new Set(['Plus', 'Pro', 'Max', 'Ultra']);
@@ -310,7 +311,7 @@ export class ContentEngagementService {
         await this.assertUnblocked(client, account.accountId, post.account_id);
         if (CONTROL_PLANS.has(post.creator_plan) && !post.allow_service_attachments) throw new ForbiddenException('The creator does not allow service attachments on this post.');
         if (!relevanceNote) throw new ContentValidationError('Explain how your service and its examples relate to this post.');
-        const quota = this.attachmentQuota(plan);
+        const quota = allowance((await loadSettings(client)).plans, plan, 'attachmentsOnOthers');
         const used = await client.query<{ count: string }>(
           `SELECT count(*)::text AS count FROM post_attachments WHERE provider_account_id=$1
            AND kind='third_party_service' AND status IN ('active','pending_review') AND post_id<>$2`, [account.accountId, postId],
@@ -374,13 +375,6 @@ export class ContentEngagementService {
     return { items };
   }
 
-  private attachmentQuota(plan: string): number {
-    const value = process.env[`MATLAO_ATTACHMENT_LIMIT_${plan.toUpperCase()}`];
-    if (!value || !/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 10000) {
-      throw new ServiceUnavailableException('Third-party service attachments are awaiting a configured plan allowance.');
-    }
-    return Number(value);
-  }
 
   private async outgoingFollowCount(client: SqlClient, accountId: string) {
     const count = await client.query<{ count: string }>(

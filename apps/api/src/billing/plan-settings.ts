@@ -16,15 +16,15 @@ export const INTERVAL_MONTHS: Record<Interval, number> = { monthly: 1, quarterly
 
 /** Allowance keys, their labels and whether Matlao enforces them yet. */
 export const ALLOWANCES = [
-  { key: 'storageGb', label: 'Storage (GB)', enforced: false },
+  { key: 'storageGb', label: 'Storage (GB)', enforced: true },
   { key: 'articleGenerations', label: 'Article generations per month', enforced: false },
   { key: 'narrationMinutes', label: 'Narration minutes per month', enforced: false },
   { key: 'videoPublications', label: 'Video publications per month', enforced: true },
-  { key: 'activeProducts', label: 'Active products', enforced: false },
-  { key: 'activeServices', label: 'Active services', enforced: false },
-  { key: 'attachmentsOnOthers', label: 'Services attached to others’ posts', enforced: false },
+  { key: 'activeProducts', label: 'Active products', enforced: true },
+  { key: 'activeServices', label: 'Active services', enforced: true },
+  { key: 'attachmentsOnOthers', label: 'Services attached to others’ posts', enforced: true },
   { key: 'organizationSeats', label: 'Organisation seats', enforced: false },
-  { key: 'bioCharacters', label: 'Biography characters', enforced: false },
+  { key: 'bioCharacters', label: 'Biography characters', enforced: true },
 ] as const;
 export type AllowanceKey = (typeof ALLOWANCES)[number]['key'];
 

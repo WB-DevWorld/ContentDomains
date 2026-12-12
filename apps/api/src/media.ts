@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { AuthService } from './auth/auth.service.js';
 import { canReadAsset, checkStoredLength, validateUpload } from './media-policy.js';
 import { encodeCursor, parseCursor, type FeedCursor } from './content/content.policy.js';
+import { allowance, loadSettings } from './billing/plan-settings.js';
 import { checkSharedPeople, linkKey, newLinkToken, parseSharedIds, parseVisibility, postSeenSql, privacyView, replaceShares, requirePlanFor, sharedPeople } from './content/privacy.js';
 // M-037: a post's own privacy decides who may load its media.
 const POST_SEEN=postSeenSql('$2::uuid','$4::text');
@@ -89,10 +90,13 @@ export class MediaService {
   const actor=await this.auth.assertMutation(req);
   let input:ReturnType<typeof validateUpload>;try{input=validateUpload(body);}catch(e){throw new BadRequestException((e as Error).message);}
   const s3=storageClient(),id=randomUUID(),key='originals/'+actor.accountId+'/'+id,uploadKey='incoming/'+actor.accountId+'/'+id;
-  const quota=Number(process.env.MEDIA_STORAGE_QUOTA_BYTES||1073741824);
-  if(!Number.isSafeInteger(quota)||quota<=0)throw new ServiceUnavailableException();
+  // Storage follows the plan's allowance in Admin > Plans (M-052). MEDIA_STORAGE_QUOTA_BYTES,
+  // when set, stays a server-wide ceiling that operations can lower below any plan.
+  const ceiling=process.env.MEDIA_STORAGE_QUOTA_BYTES?Number(process.env.MEDIA_STORAGE_QUOTA_BYTES):Infinity;
+  if(ceiling!==Infinity&&(!Number.isSafeInteger(ceiling)||ceiling<=0))throw new ServiceUnavailableException();
   const result=await this.db.transaction(async c=>{
-   await c.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE',[actor.accountId]);
+   const owner=await c.query<{plan:string}>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE',[actor.accountId]);
+   const quota=Math.min(ceiling,allowance((await loadSettings(c)).plans,owner.rows[0]?.plan??'Free','storageGb')*1024**3);
    if(input.clientRequestId){
     const prior=await c.query<Asset>('SELECT * FROM media_assets WHERE account_id=$1 AND client_request_id=$2 FOR UPDATE',[actor.accountId,input.clientRequestId]);
     const a=prior.rows[0];
@@ -105,7 +109,7 @@ export class MediaService {
    // server-copied original. Release capacity only after verified object cleanup
    // removes the retained record; changing its processing state is not deletion.
    const used=await c.query<{total:string}>('SELECT coalesce(sum(byte_length),0)::text AS total FROM media_assets WHERE account_id=$1',[actor.accountId]);
-   if(Number(used.rows[0].total)+input.byteLength>quota)throw new BadRequestException('This account has reached its storage allowance.');
+   if(Number(used.rows[0].total)+input.byteLength>quota)throw new BadRequestException('This account has reached its storage allowance. Remove files you no longer need or choose a larger plan in Membership.');
    const r=await c.query<Asset>("INSERT INTO media_assets(id,account_id,kind,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,client_request_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '15 minutes',$9) RETURNING *",[id,actor.accountId,input.kind,input.fileName,key,uploadKey,input.contentType,input.byteLength,input.clientRequestId??null]);
    return {asset:r.rows[0],reused:false};
   });

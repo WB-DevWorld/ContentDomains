@@ -8,6 +8,7 @@ import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
 import { feedDraw } from '../dist/content/feed-rank.js';
 import { AdminService } from '../dist/admin/admin.service.js';
+import { archiveOffering } from '../dist/content/content.reviews.js';
 
 const pg = new PGlite();
 function client(connection: any) {
@@ -1262,4 +1263,26 @@ test('an owner deletes an empty collection; its name is free again and posts can
   assert.notEqual(again.id, id);
   const audit = await sql.query("SELECT actor_id FROM audit_events WHERE action IN ('collection.deleted_by_owner','post.deleted_by_owner') AND account_id=$1", [owner.accountId]);
   assert.equal(audit.rows.length, 2);
+});
+
+test('plan allowances from Admin > Plans limit active products, relisting and bios', async () => {
+  const seller = actor('Basic', 'Test allowance seller');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Basic')", [seller.accountId, seller.displayName]);
+  const set = (path: string, value: number) => sql.query(`UPDATE commercial_settings SET value=jsonb_set(value::jsonb,'{plans,Basic,allowances,${path}}',$1::jsonb) WHERE key='plans'`, [String(value)]);
+  await set('activeProducts', 1);
+  await set('bioCharacters', 12);
+  try {
+    const first = await offering(seller, 'product');
+    await assert.rejects(offering(seller, 'product'), /allows 1 active products/);
+    await database.transaction((c: any) => archiveOffering(c, seller.accountId, first.id, true));
+    const second = await offering(seller, 'product');
+    await assert.rejects(database.transaction((c: any) => archiveOffering(c, seller.accountId, first.id, false)), /allows 1 active products/);
+    assert.ok(second.id);
+    await assert.rejects(() => content.updateProfile(seller, { bio: 'This biography is longer than twelve.' }), /within 12 characters/);
+    const saved = await content.updateProfile(seller, { bio: 'Short bio.' });
+    assert.equal(saved.editable?.bioLimit, 12);
+  } finally {
+    await set('activeProducts', 40);
+    await set('bioCharacters', 0);
+  }
 });
