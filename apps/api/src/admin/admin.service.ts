@@ -301,6 +301,7 @@ export class AdminService {
         }
       }
       if (kind === 'message') await client.query("UPDATE message_reports SET status='resolved' WHERE message_id=$1 AND status='pending'", [id]);
+      if (kind === 'comment' || kind === 'profile') await this.closeMemberReports(client, account, kind, id);
       const reason = reasonLabel(input.reason);
       const message = input.note ? `${reason}. ${input.note}` : reason;
       if (kind === 'post' && ['hide', 'return_to_draft', 'delete'].includes(input.action)) {
@@ -327,6 +328,32 @@ export class AdminService {
       await this.audit(client, account.identityId, closed.rows[0].account_id, 'moderation.report_dismissed', id, { kind: 'message', reports: closed.rows.length, note });
       return { dismissed: closed.rows.length };
     });
+  }
+
+  /** Closes the open reports of a comment or profile without any action on it. */
+  async dismissMemberReports(account: ActingAccount, kindValue: unknown, idValue: unknown, value: unknown) {
+    if (kindValue !== 'comment' && kindValue !== 'profile') throw new NotFoundException('Not found.');
+    const kind = kindValue;
+    const id = reviewId(idValue, kind === 'comment' ? 'Comment' : 'Profile');
+    const note = typeof record(value).note === 'string' ? String(record(value).note).trim().slice(0, 2000) : '';
+    return this.db.transaction(async (client) => {
+      await this.requireStaff(client, account);
+      const owner = await client.query<{ account_id: string }>(kind === 'comment' ? 'SELECT account_id FROM post_comments WHERE id=$1' : 'SELECT id AS account_id FROM accounts WHERE id=$1', [id]);
+      const closed = await this.closeMemberReports(client, account, kind, id);
+      if (!closed) throw new NotFoundException(`No open report for this ${kind}.`);
+      await this.audit(client, account.identityId, owner.rows[0]!.account_id, 'moderation.report_dismissed', id, { kind, reports: closed, note });
+      return { dismissed: closed };
+    });
+  }
+
+  /** Resolves open member reports and tells each reporter it was reviewed. */
+  private async closeMemberReports(client: SqlClient, account: ActingAccount, kind: 'comment' | 'profile', id: string) {
+    const closed = await client.query<{ id: string; account_id: string }>(
+      "UPDATE member_reports SET status='resolved',resolved_by=$3,resolved_at=now() WHERE target_kind=$1 AND target_id=$2 AND status='pending' RETURNING id,account_id", [kind, id, account.identityId]);
+    for (const report of closed.rows) {
+      await this.notify(client, report.account_id, `member-report:${report.id}:resolved:${Date.now()}`, 'report_reviewed', 'Your report was reviewed', 'A Matlao moderator reviewed your report. Thank you for helping keep Matlao safe.', null);
+    }
+    return closed.rows.length;
   }
 
   /**
@@ -575,6 +602,10 @@ export class AdminService {
     return this.db.transaction(async (client) => {
       await this.requireStaff(client, account);
       const touched = (kind: string, alias: string, fallback: string) => `coalesce((SELECT max(m.created_at) FROM moderation_actions m WHERE m.target_kind='${kind}' AND m.target_id=${alias}.id),${fallback})`;
+      // Member reports of comments and profiles (launch checklist 2.3).
+      const pending = (kind: string, alias: string) => `EXISTS(SELECT 1 FROM member_reports r WHERE r.target_kind='${kind}' AND r.target_id=${alias}.id AND r.status='pending')`;
+      const reasons = (kind: string, alias: string) => `ARRAY(SELECT r.reason FROM member_reports r WHERE r.target_kind='${kind}' AND r.target_id=${alias}.id AND r.status='pending' ORDER BY r.created_at)`;
+      const reported = (kind: string, alias: string, base: string) => `greatest(${base},(SELECT max(r.created_at) FROM member_reports r WHERE r.target_kind='${kind}' AND r.target_id=${alias}.id AND r.status='pending'))`;
       const rows = await client.query<{ kind: string; id: string; title: string; status: string; flagged: boolean; owner: string; updated_at: Date | string; post_id: string | null; reports: string[] | null }>(
         `SELECT * FROM (
            SELECT 'post' AS kind,p.id,coalesce(nullif(p.caption,''),'Untitled post') AS title,p.status,p.flagged_at IS NOT NULL AS flagged,a.display_name AS owner,p.updated_at,p.id AS post_id,NULL::text[] AS reports
@@ -583,11 +614,11 @@ export class AdminService {
            SELECT 'offering',o.id,o.name,o.status,o.flagged_at IS NOT NULL,a.display_name,o.updated_at,NULL::uuid,NULL::text[]
            FROM content_offerings o JOIN accounts a ON a.id=o.account_id WHERE o.flagged_at IS NOT NULL OR o.status IN ('hidden','returned')
            UNION ALL
-           SELECT 'comment',c.id,c.body,c.status,c.flagged_at IS NOT NULL,a.display_name,${touched('comment', 'c', 'c.created_at')},c.post_id,NULL::text[]
-           FROM post_comments c JOIN accounts a ON a.id=c.account_id WHERE c.flagged_at IS NOT NULL OR c.status='hidden'
+           SELECT 'comment',c.id,c.body,c.status,c.flagged_at IS NOT NULL,a.display_name,${reported('comment', 'c', touched('comment', 'c', 'c.created_at'))},c.post_id,${reasons('comment', 'c')}
+           FROM post_comments c JOIN accounts a ON a.id=c.account_id WHERE c.flagged_at IS NOT NULL OR c.status='hidden' OR ${pending('comment', 'c')}
            UNION ALL
-           SELECT 'profile',a.id,'Profile photo and bio of '||a.display_name,a.profile_status,a.profile_flagged_at IS NOT NULL,a.display_name,${touched('profile', 'a', 'a.created_at')},NULL::uuid,NULL::text[]
-           FROM accounts a WHERE a.profile_flagged_at IS NOT NULL OR a.profile_status='hidden'
+           SELECT 'profile',a.id,'Profile photo and bio of '||a.display_name,a.profile_status,a.profile_flagged_at IS NOT NULL,a.display_name,${reported('profile', 'a', touched('profile', 'a', 'a.created_at'))},NULL::uuid,${reasons('profile', 'a')}
+           FROM accounts a WHERE a.profile_flagged_at IS NOT NULL OR a.profile_status='hidden' OR ${pending('profile', 'a')}
            UNION ALL
            SELECT 'review',r.id,r.body,r.status,r.flagged_at IS NOT NULL,a.display_name,${touched('review', 'r', 'r.created_at')},NULL::uuid,NULL::text[]
            FROM offering_reviews r JOIN accounts a ON a.id=r.reviewer_account_id WHERE r.flagged_at IS NOT NULL OR r.status='hidden'

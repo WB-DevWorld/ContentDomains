@@ -287,6 +287,16 @@ export class ContentController {
     return this.engagement.report(await this.auth.assertMutation(request), id, body);
   }
 
+  @Post('comments/:id/reports')
+  async reportComment(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.engagement.reportMember(await this.auth.assertMutation(request), 'comment', id, body);
+  }
+
+  @Post('accounts/:id/reports')
+  async reportProfile(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.engagement.reportMember(await this.auth.assertMutation(request), 'profile', id, body);
+  }
+
   @Post('accounts/:id/block')
   async block(@Req() request: Request, @Param('id') id: string) {
     return this.engagement.block(await this.auth.assertMutation(request), id);
