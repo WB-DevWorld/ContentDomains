@@ -388,6 +388,35 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   outputPerMillion}},transcriptionPerMinute}}. Only listed models are accepted;
   prices are US dollars between 0 and 10,000. A stale version returns 409. The
   change is audited.
+- GET /admin/settings/ai (admin role only) -> {controls:{features:{articles,
+  rewrites,images},imageModel,imagePrices:{model:{textInputPerMillion,
+  imageOutputPerMillion}},monthlyBudgetUsd|null,autoUpdatePrices},version,saved,
+  features:[{feature,label,on,spentThisMonthUsd}],spend:{monthStart,totalUsd,
+  budgetUsd,remainingUsd,budgetReached},imageModels,operator:{autoArticles,openai,
+  anthropic,reportedAt}|null,priceCheck|null,priceSources,autoApplyFactor} (M-032).
+  The web page is /admin/settings/ai/. Spend is estimated since the 1st of the
+  month (UTC) from article runs and generated photos.
+- PUT /admin/settings/ai (admin role only) with {version,controls}. A stale
+  version returns 409; the change is audited. Turning a feature off or reaching
+  the budget makes POST /admin/articles/generate, POST
+  /admin/posts/:id/article/regenerate and POST
+  /admin/managed-accounts/:id/media/generate return 409 with the reason. Queued
+  worker jobs for that feature are blocked and resume by themselves when the
+  feature is on again, the budget is raised or a new month starts. With
+  automatic articles off, posts still go live with article_status needs_staff.
+- POST /admin/settings/ai/prices/check (admin role only) reads OpenAI's and
+  Anthropic's public Markdown pricing pages from the API server and stores the
+  comparison as priceCheck {checkedAt,sources:[{provider,url,ok,error?}],
+  items:[{key,kind,provider,model,label,current,published|null,changed}]}.
+  Nothing changes. A page that cannot be read or a price that is not found is
+  reported, never guessed.
+- POST /admin/settings/ai/prices/apply (admin role only) with {keys?} applies
+  published prices from the last check (at most a week old; 409 otherwise) to
+  the article and image prices. Only the server's own check is used, never
+  values from the browser. Audited. With autoUpdatePrices on, the worker checks
+  once a day and applies changes within autoApplyFactor (3 times) by itself;
+  bigger changes wait for an admin. Migration 0025_ai_controls.sql adds
+  media_assets.generation_cost_usd.
 - GET /admin/posts/:id/article (staff) -> {post:{id,status,version,article,
   keywords,articleOrigin,creatorLockedAt,regeneration},versions}. Keywords are
   staff-only and never appear in member or public projections (M-020).

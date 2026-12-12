@@ -220,3 +220,15 @@ Older owner wording superseded by later owner wording: two comment levels (now t
 - Data Saver is now a working switch in the account menu. It follows the browser's Save-Data or reduced-data hint until the person changes it, loads only the small photos, shows one album cover instead of three, and stops videos preloading. It promises smaller photos only "where one is ready", because older photos are backfilled gradually.
 - AI photos default to portrait (1024×1536), and the fixed guidance asks for the subject to be centred so the 4:5 feed crop keeps it whole.
 - **Agent choices, open to change:** 720 and 1600 pixel widths and the quality levels; video renditions are unchanged (1280 pixels, H.264).
+
+## M-032 · 11 December 2026 · Admin switches, budget and price updates for every AI feature
+
+**Built for the owner's messages: "the admin setting should be able to turn it off. in fact all ai or cost consuming things or features should be able to be calculated (regular cost structure or pricings info updated cheaply), turn off or deactivead, etc by the admin or operator of the app." and "if possible all pricing updates a should also be automatic or at least click button to fetch and update."**
+
+- `/admin/settings/ai/` lets an admin turn off automatic articles, staff rewrites (including bulk generation) and AI photos separately, set a monthly budget for all AI features together, choose the image model and edit image prices. Spend since the 1st of the month (UTC) is shown per feature. The operator's server keys and `MATLAO_AUTO_ARTICLES` still apply; these switches can only narrow them.
+- A feature that is off, or a spent budget, refuses new staff requests with the reason. Work already queued is blocked and resumes by itself when the feature is on again, the budget is raised or the month changes. With automatic articles off, posts still go live (M-025). A blocked article job now keeps the post "writing" instead of handing it to staff, which fixes a gap from M-027.
+- Neither OpenAI nor Anthropic offers a pricing API, so "Check prices now" reads their public Markdown pricing pages and compares them with Matlao's prices; nothing changes until an admin applies them. An optional daily check applies changes of up to 3 times the stored price by itself and holds bigger ones for an admin. A price that is not found is reported and kept, never guessed.
+- The source guidance "Keep AI costs down without losing quality: spending caps, cheaper models for routine work, the top model when it matters" (the owner's AI collaboration instructions) agrees with this.
+- OpenAI's pricing page lists GPT Image 2.6 (Flare and Sunburst) at the same prices as 2.5, so both are offered; the default stays GPT Image 2.5 Flare until an admin changes it.
+- **Agent choices, open to change:** one budget for all features rather than one per feature; the 3-times limit for automatic price changes; months in UTC; staff-requested articles count as rewrites.
+- **Not checked:** no request to the real pricing pages was made from the app; the API and worker need outbound HTTPS to `developers.openai.com` and `platform.claude.com`.

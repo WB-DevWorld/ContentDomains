@@ -86,6 +86,18 @@ export class AdminController {
   @Put('admin/settings/articles')
   async updateArticleSettings(@Req() request: Request, @Body() body: unknown) { return this.admin.updateArticleSettings(await this.auth.assertMutation(request), body); }
 
+  @Get('admin/settings/ai')
+  async aiSettings(@Req() request: Request) { return this.admin.aiSettings(await this.auth.requireFreshAccount(request)); }
+
+  @Put('admin/settings/ai')
+  async updateAiSettings(@Req() request: Request, @Body() body: unknown) { return this.admin.updateAiSettings(await this.auth.assertMutation(request), body); }
+
+  @Post('admin/settings/ai/prices/check')
+  async checkAiPrices(@Req() request: Request) { return this.admin.checkAiPrices(await this.auth.assertMutation(request)); }
+
+  @Post('admin/settings/ai/prices/apply')
+  async applyAiPrices(@Req() request: Request, @Body() body: unknown) { return this.admin.applyAiPrices(await this.auth.assertMutation(request), body); }
+
   @Get('notifications')
   async notifications(@Req() request: Request) { return this.admin.notifications(await this.auth.requireAccount(request)); }
 

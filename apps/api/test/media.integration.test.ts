@@ -703,4 +703,52 @@ test('media custody, private source authorization, retained quotas and worker fe
     await failJob(database as any, publishing, new Error('late failure'));
     assert.equal((await db.query('SELECT status FROM posts WHERE id=$1', [removed.id])).rows[0].status, 'removed');
   });
+  await t.test('admin AI switches and the monthly budget pause AI work, which resumes by itself (M-032)', async () => {
+    const words = (count: number) => Array.from({ length: count }, (_, index) => 'word' + index).join(' ');
+    const readNarration = async () => new Uint8Array([1, 2, 3]);
+    const fake = { transcribe: async () => 'A spoken explanation of the knotless braids.', write: async () => ({ article: words(320), grounded: true }) };
+    const controls = async (value: unknown) => db.query(`INSERT INTO platform_settings(key,value) VALUES('ai_controls',$1::jsonb)
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=platform_settings.version+1`, [JSON.stringify(value)]);
+    const owner = await account();
+    try {
+      // Automatic articles off: the post still goes live and no AI job is queued.
+      await controls({ features: { articles: false } });
+      const quiet = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)], 'processing', 'public');
+      await publishPost(database as any, await job('publish-post', { postId: quiet.id }), { enrichment: fake as any, readNarration });
+      assert.deepEqual(Object.values((await db.query('SELECT status,article_status FROM posts WHERE id=$1', [quiet.id])).rows[0]), ['published', 'needs_staff']);
+      assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='write-article' AND payload->>'postId'=$1", [quiet.id])).rows[0].n, 0);
+
+      // Budget spent: the article waits, keeps "writing" and is not handed to staff.
+      await controls({ monthlyBudgetUsd: 0 });
+      const waiting = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)]);
+      await db.query("UPDATE posts SET status='published',article_status='writing' WHERE id=$1", [waiting.id]);
+      const queued = await job('write-article', { postId: waiting.id }, 3);
+      const stopped = await writeLiveArticle(database as any, queued, { enrichment: fake as any, readNarration }).catch(error => error);
+      assert.match(stopped.message, /budget has been reached/);
+      await failJob(database as any, queued, stopped);
+      assert.equal((await db.query('SELECT status FROM jobs WHERE id=$1', [queued.id])).rows[0].status, 'blocked');
+      assert.equal((await db.query('SELECT article_status FROM posts WHERE id=$1', [waiting.id])).rows[0].article_status, 'writing');
+      // Budget raised: the resumed job writes the article.
+      await controls({ monthlyBudgetUsd: 1000 });
+      await db.query("UPDATE jobs SET status='running',locked_until=now()+interval '6 minutes' WHERE id=$1", [queued.id]);
+      await writeLiveArticle(database as any, queued, { enrichment: fake as any, readNarration });
+      assert.equal((await db.query('SELECT article_status FROM posts WHERE id=$1', [waiting.id])).rows[0].article_status, 'ready');
+
+      // Photos off: the job waits; turned on, the photo is made and its cost recorded at the admin's price.
+      await db.query('UPDATE accounts SET managed=true WHERE id=$1', [owner]);
+      const id = randomUUID();
+      await db.query(`INSERT INTO media_assets(id,account_id,kind,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,source,generation_prompt)
+        VALUES($1,$2,'image','ai.png',$3,$4,'image/png',4000000,now()+interval '7 days','ai_generated','A realistic photo of cornrows in Accra on a bright morning.')`, [id, owner, `originals/${owner}/${id}`, `incoming/${owner}/${id}`]);
+      const generator = { generate: async () => ({ bytes: new Uint8Array(5000), contentType: 'image/png', model: 'gpt-image-2.5-flare', inputTokens: 1000, outputTokens: 10000 }) };
+      await controls({ features: { images: false } });
+      const photo = await job('generate-image', { assetId: id });
+      const off = await generateImage(database as any, photo, { generator, store: async () => {} }).catch(error => error);
+      assert.match(off.message, /turned off/);
+      await failJob(database as any, photo, off);
+      assert.deepEqual([(await db.query('SELECT status FROM jobs WHERE id=$1', [photo.id])).rows[0].status, (await db.query('SELECT status FROM media_assets WHERE id=$1', [id])).rows[0].status], ['blocked', 'pending']);
+      await controls({ imagePrices: { 'gpt-image-2.5-flare': { textInputPerMillion: 4, imageOutputPerMillion: 20 } } });
+      await generateImage(database as any, await job('generate-image', { assetId: id }), { generator, store: async () => {} });
+      assert.equal(Number((await db.query('SELECT generation_cost_usd FROM media_assets WHERE id=$1', [id])).rows[0].generation_cost_usd), 0.204);
+    } finally { await db.query("DELETE FROM platform_settings WHERE key='ai_controls'"); }
+  });
 });

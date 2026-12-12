@@ -63,6 +63,8 @@ body.ct-app {
 .ct-problem p { margin: 0 0 10px; }
 .ct-info { padding: 17px 20px; color: #60495a; background: #f1eaf0; border: 1px solid #e2d5de; border-radius: 9px; font-size: .88rem; line-height: 1.65; margin: 20px 0; }
 .ct-info p { margin: 5px 0; }
+.ct-info.is-warning { color: #6b3a1c; background: #fbefe4; border-color: #efcfb2; }
+.ct-inline-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .ct-error-text { color: #8b382e; line-height: 1.6; font-size: .87rem; }
 .ct-success-text { color: #3c624c; line-height: 1.6; font-size: .87rem; }
 .ct-muted { color: var(--muted); font-size: .87rem; line-height: 1.7; }

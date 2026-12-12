@@ -16,6 +16,9 @@ import {enrich,writeArticle,EnrichmentConfigurationError,loadEnrichment,type Enr
 import './enrichment/providers.js';
 import {loadImageGenerator,type ImageGenerator} from './enrichment/images.js';
 import {articleCost,storedArticleSettings,type ArticleSettings} from './enrichment/settings.js';
+import {aiBlock,imageCostUsd,loadAiControls,type AiFeature} from './enrichment/ai-controls.js';
+import {IMAGE_PRICES} from './enrichment/images.js';
+import {dailyPriceCheck} from './enrichment/price-update.js';
 
 const exec=promisify(execFile);
 @Module({imports:[DatabaseModule]})class WorkerModule{}
@@ -96,8 +99,12 @@ export async function generateImage(db:WorkerDatabase,job:Job,options:{generator
  const assetId=job.payload.assetId;
  const asset=(await db.query<any>('SELECT * FROM media_assets WHERE id=$1',[assetId])).rows[0];
  if(!asset||asset.status!=='pending'||asset.source!=='ai_generated'||!asset.generation_prompt)return;
+ // Admin AI settings (M-032): photos wait while the feature is off or the month's budget is spent.
+ const block=await aiBlock(db,'images');
+ if(block)throw new NeedsConfiguration(block);
+ const ai=await loadAiControls(db);
  let generator:ImageGenerator|null;
- try{generator=options.generator!==undefined?options.generator:loadImageGenerator(process.env,asset.generation_model??undefined);}
+ try{generator=options.generator!==undefined?options.generator:loadImageGenerator(process.env,asset.generation_model??(ai.saved?ai.controls.imageModel:undefined));}
  catch(error){if(error instanceof EnrichmentConfigurationError)throw new NeedsConfiguration(error.message);throw error;}
  if(!generator)throw new NeedsConfiguration('Making photos with AI needs OPENAI_API_KEY on the worker.');
  if(!options.store&&!storageConfigured())throw new NeedsConfiguration('Media storage configuration is required.');
@@ -106,8 +113,9 @@ export async function generateImage(db:WorkerDatabase,job:Job,options:{generator
  const store=options.store??(async(key:string,bytes:Uint8Array,contentType:string)=>{await storageClient().send(new PutObjectCommand({Bucket:process.env.B2_BUCKET,Key:key,Body:bytes,ContentType:contentType,CacheControl:'private, no-store'}),{abortSignal:AbortSignal.timeout(45000)});});
  await store(asset.object_key,image.bytes,image.contentType);
  await withJobLease(db,job,async client=>{
-  const updated=await client.query(`UPDATE media_assets SET status='uploaded',byte_length=$2,content_type=$3,generation_model=$4,generation_tokens=$5,updated_at=now()
-   WHERE id=$1 AND status='pending'`,[assetId,image.bytes.byteLength,image.contentType,image.model,image.inputTokens+image.outputTokens]);
+  const cost=imageCostUsd(ai.controls.imagePrices[image.model]??IMAGE_PRICES,image.inputTokens,image.outputTokens);
+  const updated=await client.query(`UPDATE media_assets SET status='uploaded',byte_length=$2,content_type=$3,generation_model=$4,generation_tokens=$5,generation_cost_usd=$6,updated_at=now()
+   WHERE id=$1 AND status='pending'`,[assetId,image.bytes.byteLength,image.contentType,image.model,image.inputTokens+image.outputTokens,cost]);
   if(updated.rowCount)await client.query("INSERT INTO jobs(kind,payload) SELECT 'process-media',$1::jsonb WHERE NOT EXISTS(SELECT 1 FROM jobs WHERE kind='process-media' AND payload->>'assetId'=$2)",[JSON.stringify({assetId}),assetId]);
   await client.query("DELETE FROM platform_settings WHERE key='provider_limit'");
  });
@@ -184,7 +192,8 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
  catch(error){if(error instanceof EnrichmentConfigurationError)throw new NeedsConfiguration(error.message);throw error;}
  // With automatic articles off the post still goes live at once, as on other social
  // apps (owner decision M-025); staff write its article, and nothing is fabricated.
- const automatic=Boolean(enrichment);
+ // An admin can also turn automatic articles off in AI settings (M-032).
+ const automatic=Boolean(enrichment)&&(await loadAiControls(db)).controls.features.articles;
  // M-023: once the media checks pass the post goes live at once; the AI writer
  // works in the background and the article appears when it is ready.
  await withJobLease(db,job,async client=>{
@@ -224,6 +233,10 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
  try{enrichment=options.enrichment!==undefined?options.enrichment:loadEnrichment(process.env,stored.rows.length?{writer:settings.writer,model:settings.models[settings.writer]}:undefined);}
  catch(error){if(error instanceof EnrichmentConfigurationError)throw new NeedsConfiguration(error.message);throw error;}
  const unnarrated=!post.narration_asset_id;
+ // Staff-requested articles count as rewrites; the rest are automatic articles (M-032).
+ const feature:AiFeature=job.payload.requestedBy?'rewrites':'articles';
+ if(enrichment&&!(await loadAiControls(db)).controls.features[feature])enrichment=null;
+ if(enrichment){const block=await aiBlock(db,feature);if(block)throw new NeedsConfiguration(block);}
  let result:EnrichmentResult;
  if(!enrichment)result={kind:'review',transcript:null,message:'Automatic articles were turned off before this article was written. The AI writer will add the article.',usage:{inputTokens:0,outputTokens:0}};
  else try{
@@ -301,6 +314,8 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
  try{enrichment=options.enrichment!==undefined?options.enrichment:loadEnrichment(process.env,stored.rows.length?{writer:settings.writer,model:settings.models[settings.writer]}:undefined);}
  catch(error){if(error instanceof EnrichmentConfigurationError)throw new NeedsConfiguration(error.message);throw error;}
  if(!enrichment){await finish('failed','Automatic articles are turned off on the server.');return;}
+ if(!(await loadAiControls(db)).controls.features.rewrites){await finish('failed','AI rewrites are turned off in admin AI settings.');return;}
+ {const block=await aiBlock(db,'rewrites');if(block)throw new NeedsConfiguration(block);}
  const keywords:string[]=Array.isArray(job.payload.keywords)?job.payload.keywords:post.article_keywords??[];
  const result=await writeArticle(enrichment,post.narration_transcript??'',{caption:post.caption??'',privateContext:post.private_context??'',collectionName:post.collection_name??'',
   placeName:[post.place_name,post.parent_name].filter(Boolean).join(', '),domain:post.domain_id??'hair',keywords,
@@ -359,8 +374,11 @@ export async function failJob(db:WorkerDatabase,job:Job,error:unknown):Promise<v
    await client.query("UPDATE jobs SET status=$2,last_error=$3,locked_until=NULL,available_at=now()+interval '15 seconds',attempts=CASE WHEN $4 THEN greatest(attempts-1,0) ELSE attempts END,updated_at=now() WHERE id=$1",[job.id,waiting?'pending':blocked?'blocked':failed?'failed':'pending',message,waiting]);
    if(failed&&job.kind==='generate-image')await client.query("UPDATE media_assets SET status='failed',updated_at=now() WHERE id=$1 AND status='pending'",[job.payload.assetId]);
    if(failed&&job.kind==='process-media')await client.query("UPDATE media_assets SET status='failed',updated_at=now() WHERE id=$1 AND status IN('uploaded','processing')",[job.payload.assetId]);
-   if((failed||blocked)&&job.kind==='regenerate-article')await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1 AND article_regeneration='pending'",[job.payload.postId,'Regeneration failed: '+detail]);
-   if((failed||blocked)&&job.kind==='write-article')await client.query("UPDATE posts SET article_status='needs_staff',processing_message=$2,updated_at=now() WHERE id=$1 AND article_status='writing'",[job.payload.postId,'Automatic article writing was paused. The AI writer will add the article.']);
+   // A blocked job waits and resumes by itself (missing key, feature off, budget spent),
+   // so its post keeps waiting instead of being handed to staff or marked failed.
+   if(failed&&job.kind==='regenerate-article')await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1 AND article_regeneration='pending'",[job.payload.postId,'Regeneration failed: '+detail]);
+   if(blocked&&job.kind==='regenerate-article')await client.query("UPDATE posts SET article_regeneration_message=$2 WHERE id=$1 AND article_regeneration='pending'",[job.payload.postId,'Waiting: '+detail]);
+   if(failed&&job.kind==='write-article')await client.query("UPDATE posts SET article_status='needs_staff',processing_message=$2,updated_at=now() WHERE id=$1 AND article_status='writing'",[job.payload.postId,'Automatic article writing was paused. The AI writer will add the article.']);
    if(failed&&job.kind==='publish-post')await client.query("UPDATE posts SET status='failed',processing_message=$2,updated_at=now() WHERE id=$1 AND status IN('processing','draft')",[job.payload.postId,detail+' Job '+job.id+'.']);
   });
  }catch(failure){if(!(failure instanceof LostJobLease))throw failure;}
@@ -402,6 +420,8 @@ async function runWorker() {
   await reportArticleServices(db).catch(()=>process.stderr.write('Article service status could not be recorded.\n'));
   await resumeBlockedJobs(db).catch(()=>process.stderr.write('Blocked jobs could not be resumed.\n'));
   await queueSmallRenditions(db).catch(()=>process.stderr.write('Small renditions could not be queued.\n'));
+  // Daily published-price check, only when an admin turned it on (M-032).
+  await dailyPriceCheck(db).catch(()=>process.stderr.write('Daily price check failed.\n'));
   nextSweep=Date.now()+60000;
  }
  const lease=randomUUID();
