@@ -331,6 +331,17 @@ in GET /admin/moderation; acting on the item or closing the report tells each
 reporter that it was reviewed (notification kind report_reviewed).
 POST or DELETE /accounts/:id/block controls new contact without erasing
 participants' existing enquiry records.
+GET /me/blocks returns {items:[{id,displayName,blockedAt}]}, the accounts the
+signed-in member blocked, newest first, so they can unblock them.
+GET /me/reports returns the member's own report receipts:
+{items:[{id,kind:"post"|"service"|"comment"|"profile"|"message",targetId,postId,
+label,reason,details,state:"received"|"in_review"|"reviewed"|"closed",createdAt,
+reviewedAt}]}. Only the reporter's own words and the review state; never staff
+notes or other reporters.
+DELETE /comments/:id lets the author delete their own comment (404 for anyone
+else; 409 once Matlao removed it; repeating is harmless). The comment keeps its
+place with status "deleted" and message null, so replies stay; its open
+comment reports close as "closed" (migration 0040).
 
 GET /offerings (own) or ?accountId=...; POST /offerings creates a member listing
 with clientRequestId,kind,name,description,placeId,serviceAreaIds,imageIds,videoId.
@@ -812,3 +823,11 @@ moments, menu, phoneCode, hideDays }`, defaults all `true` and 7.
   totals: [{ event, route, place, count }], weekly: [{ week, event, count }] }`.
 - PUT /admin/install/settings (admin, recent password, CSRF): the settings
   object; `hideDays` 1-30. Audited with before and after.
+
+## Notifications on devices (M-061)
+
+- `GET /api/push/key` → `{ publicKey }` (base64url VAPID key). 503 when the server has no settings encryption key.
+- `POST /api/push/subscriptions` (signed in) with the browser's `PushSubscription` JSON `{ endpoint, keys: { p256dh, auth } }`. The endpoint must be https on a known push service. A device already saved moves to the current member. At most 10 devices per member; the oldest goes.
+- `DELETE /api/push/subscriptions` (signed in) with `{ endpoint }`.
+- `GET /api/notification-settings` and `PUT /api/notification-settings` (signed in) → `{ replies, posts, featured, followers }`, each true or false; unknown keys are refused.
+- Push payload, read by `/app-sw.js`: `{ title, body, url, tag, unread }`. `url` is a Matlao path; anything else opens `/activity/`.

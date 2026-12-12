@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { BillingService } from './billing/billing.service.js';
+import { deliverPushes } from './push/push-delivery.js';
 import {NestFactory} from '@nestjs/core';
 import {Module} from '@nestjs/common';
 import {randomUUID} from 'node:crypto';
@@ -465,8 +466,8 @@ export async function resumeBlockedJobs(db:WorkerDatabase){
 async function runWorker() {
  const app=await NestFactory.createApplicationContext(WorkerModule,{logger:['error','warn']});
  const db=app.get(DatabaseService);
- let stopping=false,nextSweep=0,nextBilling=0;
- const billing=new BillingService(db);
+  let stopping=false,nextSweep=0,nextBilling=0,nextPush=0;
+  const billing=new BillingService(db);
  await reportArticleServices(db).catch(()=>process.stderr.write('Article service status could not be recorded.\n'));
  const stop=()=>{stopping=true;};
  process.on('SIGTERM',stop);process.on('SIGINT',stop);
@@ -485,6 +486,11 @@ async function runWorker() {
   // Renewal reminders, grace, move to Free and waiting WooCommerce orders (M-052).
   if(Date.now()>=nextBilling){await billing.runCycle().catch(()=>process.stderr.write('Billing cycle failed.\n'));nextBilling=Date.now()+300000;}
   nextSweep=Date.now()+60000;
+ }
+ // Notifications on phones and computers (M-061): every 15 seconds.
+ if(Date.now()>=nextPush){
+  await deliverPushes(db).catch(()=>process.stderr.write('Push notifications could not be sent.\n'));
+  nextPush=Date.now()+15000;
  }
  const lease=randomUUID();
  const claimed=await db.query<Job>(`UPDATE jobs SET status='running',attempts=attempts+1,lease_token=$1,locked_until=now()+interval '6 minutes',updated_at=now()

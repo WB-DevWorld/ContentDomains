@@ -50,7 +50,7 @@ export function Discussion({ postId, linkKey }: { postId: string; linkKey?: stri
     finally { setBusy(false); }
   }
   return <section className="ct-discussion" id="comments"><div className="ct-section-heading"><h2>Join the conversation</h2><button type="button" className="ct-text-button" disabled={resource.loading} onClick={resource.reload}>Refresh</button></div>
-    {resource.loading && !resource.data ? <Loading text="Opening comments…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !comments.length ? <p className="ct-muted">Be the first to share a thought.</p> : <div className="ct-comments">{comments.map(comment => <article key={comment.id} className="ct-comment" data-depth={comment.depth}><strong>{comment.author.displayName}</strong>{comment.replyTo && <span className="ct-replying-label">Replying to {comment.replyTo.displayName}</span>}<p>{comment.message || "This comment has been removed."}</p>{session && comment.message && <button className="ct-text-button" type="button" onClick={() => { setReplyTo(comment); editor.current?.focus(); }}>Reply</button>}{session && comment.message && comment.author.id !== session.account.id && <ReportMember kind="comment" id={comment.id} label="Report" title={"Report " + comment.author.displayName + "’s comment"} />}<ModerationPanel kind="comment" id={comment.id} onChanged={resource.reload} /></article>)}</div>}
+    {resource.loading && !resource.data ? <Loading text="Opening comments…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !comments.length ? <p className="ct-muted">Be the first to share a thought.</p> : <div className="ct-comments">{comments.map(comment => <article key={comment.id} className="ct-comment" data-depth={comment.depth}><strong>{comment.author.displayName}</strong>{comment.replyTo && <span className="ct-replying-label">Replying to {comment.replyTo.displayName}</span>}<p className={comment.message ? undefined : "ct-comment-gone"}>{comment.message || (comment.status === "deleted" ? "Deleted by its author." : "This comment has been removed.")}</p>{session && comment.message && <button className="ct-text-button" type="button" onClick={() => { setReplyTo(comment); editor.current?.focus(); }}>Reply</button>}{session && comment.message && comment.author.id !== session.account.id && <ReportMember kind="comment" id={comment.id} label="Report" title={"Report " + comment.author.displayName + "’s comment"} />}{session && comment.message && comment.author.id === session.account.id && <DeleteComment commentId={comment.id} onDeleted={() => { window.dispatchEvent(new CustomEvent("matlao:comment", { detail: { scope: viewerScope(session), postId } })); resource.reload(); }} />}<ModerationPanel kind="comment" id={comment.id} onChanged={resource.reload} /></article>)}</div>}
     {nextCursor && <button type="button" className="ct-text-button" disabled={loadingMore} onClick={() => void more()}>{loadingMore ? "Opening comments…" : "More comments"}</button>}
     {issue && <Problem message={issue} />}
     {session ? <form onSubmit={event => void submit(event)} className="ct-comment-form">{replyTo && <div className="ct-reply-target"><span>Replying to {replyTo.author.displayName}</span><button type="button" className="ct-text-button" onClick={() => setReplyTo(null)}>Cancel reply</button></div>}<label className="ct-field">{replyTo ? "Your reply" : "Your comment"}<textarea ref={editor} rows={3} maxLength={3000} value={body} onChange={event => setBody(event.target.value)} required disabled={busy} /></label><button className="ct-button" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : replyTo ? "Post reply" : "Post comment"}</button></form> : status !== "loading" && <p className="ct-muted"><a className="ct-text-link" href={signInPath(postPath(postId))}>Sign in</a> to join the conversation.</p>}
@@ -114,4 +114,22 @@ export function ReportMember({ kind, id, label, title }: { kind: "comment" | "pr
 
 export function reportMemberPath(kind: "comment" | "profile", id: string) {
   return (kind === "comment" ? "/api/comments/" : "/api/accounts/") + encodeURIComponent(id) + "/reports";
+}
+
+/** The author deletes their own comment; replies keep their place under "Deleted by its author". */
+export function DeleteComment({ commentId, onDeleted }: { commentId: string; onDeleted: () => void }) {
+  const { session } = useSession();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  if (!session) return null;
+  async function remove() {
+    if (!session || busy) return;
+    setBusy(true); setIssue("");
+    try { await api("/api/comments/" + encodeURIComponent(commentId), { method: "DELETE", csrfToken: session.csrfToken }); setConfirming(false); onDeleted(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  if (!confirming) return <button className="ct-text-button" type="button" onClick={() => setConfirming(true)}>Delete</button>;
+  return <span className="ct-comment-confirm" role="group" aria-label="Delete your comment"><span>Delete this comment?</span><button className="ct-text-button" type="button" disabled={busy} onClick={() => void remove()}>{busy ? "Deleting…" : "Delete"}</button><button className="ct-text-button" type="button" disabled={busy} onClick={() => setConfirming(false)}>Keep it</button>{issue && <Problem message={issue} />}</span>;
 }

@@ -499,3 +499,12 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - Computers get "Get it on your phone" with a QR code of the site address, drawn on the device by a small encoder in the web app (no new dependency, no network request).
 - **Agent choices, open to change:** the budget of 120 steps an hour per address; staff (moderators) can see counts while only admins change settings; settings live in `commercial_settings` beside the featured settings.
 
+## M-061 · 12 December 2026 · Notifications on phones and computers, with the AI's suggested rules
+
+**Owner instruction, 12 December 2026:** on which events should notify, "YOU suggest" (22:00 Accra); then carry on with every pending task that does not need the owner (23:09 Accra). M-053 listed notifications as the next install piece.
+
+- **Asked only from a button.** Matlao never asks for notification permission on arrival. Members press "Turn on notifications" on Activity; each device is separate. iPhone and iPad need Matlao on the Home Screen first, so Safari shows the install steps instead.
+- **Events, in four groups members can switch off:** replies (a comment on your post, a reply to your comment); posts (your post published, article ready, review results and other account notices); featured (Matlao featured you); followers (new followers, sent as one summary at 19:00 Accra). Never for your own actions.
+- **Limits:** no messages from 22:00 to 07:00 Accra (held to the morning), at most 5 a day per member (more become one summary), nothing older than 24 hours, and notifications from before this release are never sent.
+- **Delivery:** standard web push (VAPID and aes128gcm) to Google, Mozilla, Apple and Microsoft push services only, with no new dependency. The push keys are made on first use and sealed with the existing settings encryption key, so no new server setting is needed. Devices the push service reports gone, or that fail 5 times, are removed; at most 10 devices per member.
+- **Agent choices, open to change:** the four groups, the quiet hours, the daily limit of 5, the 19:00 follower summary and the 15-second send cycle. Not built yet: a likes summary, mentions, share-list and security or billing messages, and admin switches for these rules.

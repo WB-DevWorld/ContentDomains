@@ -94,6 +94,7 @@ export class ContentEngagementService {
         `INSERT INTO post_comments(id,post_id,account_id,client_request_id,parent_id,reply_to_id,depth,body)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [id, postId, account.accountId, clientRequestId, parentId, requestedParentId, depth, message],
       );
+      await this.notifyComment(client, account.accountId, post.rows[0].account_id, postId, id, requestedParentId, message);
       return { comment: await this.readComment(client, id) };
     });
   }
@@ -160,6 +161,62 @@ export class ContentEngagementService {
        ON CONFLICT(target_kind,target_id,account_id) DO UPDATE SET reason=EXCLUDED.reason,details=EXCLUDED.details,status='pending',created_at=now(),resolved_by=NULL,resolved_at=NULL
        RETURNING id`, [randomUUID(), kind, id, account.accountId, reason, details]);
     return { report: { id: saved.rows[0]!.id, status: 'pending' } };
+  }
+
+  /**
+   * The author deletes their own comment (v10 parity). The row stays as 'deleted' so
+   * replies keep their place; open member reports on it close without a staff review.
+   */
+  async deleteComment(account: ActingAccount, idValue: unknown) {
+    const id = uuidInput(idValue, 'Comment');
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ account_id: string; status: string; post_id: string }>('SELECT account_id,status,post_id FROM post_comments WHERE id=$1 FOR UPDATE', [id]);
+      const comment = found.rows[0];
+      if (!comment || comment.account_id !== account.accountId) throw new NotFoundException('Comment not found.');
+      if (comment.status === 'removed') throw new ConflictException('Matlao already removed this comment.');
+      if (comment.status !== 'deleted') {
+        await client.query("UPDATE post_comments SET status='deleted',version=version+1 WHERE id=$1", [id]);
+        await client.query("UPDATE member_reports SET status='resolved',resolved_by='author_deleted',resolved_at=now() WHERE target_kind='comment' AND target_id=$1 AND status='pending'", [id]);
+      }
+      return { comment: { id, postId: comment.post_id, status: 'deleted' } };
+    });
+  }
+
+  /** The people this member has blocked, newest first, so they can unblock them. */
+  async blocks(account: ActingAccount) {
+    const rows = await this.db.query<{ id: string; display_name: string; created_at: Date | string }>(
+      `SELECT a.id,a.display_name,b.created_at FROM account_blocks b JOIN accounts a ON a.id=b.blocked_account_id
+       WHERE b.blocker_account_id=$1 ORDER BY b.created_at DESC,a.id LIMIT 500`, [account.accountId]);
+    return { items: rows.rows.map((row) => ({ id: row.id, displayName: row.display_name, blockedAt: new Date(row.created_at).toISOString() })) };
+  }
+
+  /**
+   * Receipts for every report this member sent: posts and services, comments, profiles
+   * and private messages. Only the member's own reason, details and the review state.
+   */
+  async myReports(account: ActingAccount) {
+    const rows = await this.db.query<{ id: string; kind: string; target_id: string; post_id: string | null; label: string | null; reason: string; details: string; status: string; resolved_by: string | null; created_at: Date | string; resolved_at: Date | string | null }>(
+      `SELECT * FROM (
+         SELECT r.id,CASE WHEN r.attachment_id IS NULL THEN 'post' ELSE 'service' END AS kind,r.post_id AS target_id,r.post_id,
+           coalesce(nullif(p.caption,''),'A post') AS label,r.reason,r.details,r.status,NULL::text AS resolved_by,r.created_at,r.resolved_at
+         FROM content_reports r JOIN posts p ON p.id=r.post_id WHERE r.account_id=$1
+         UNION ALL
+         SELECT r.id,'comment',r.target_id,c.post_id,'A comment by '||a.display_name,r.reason,r.details,r.status,r.resolved_by,r.created_at,r.resolved_at
+         FROM member_reports r JOIN post_comments c ON c.id=r.target_id JOIN accounts a ON a.id=c.account_id WHERE r.account_id=$1 AND r.target_kind='comment'
+         UNION ALL
+         SELECT r.id,'profile',r.target_id,NULL::uuid,a.display_name||'’s profile',r.reason,r.details,r.status,r.resolved_by,r.created_at,r.resolved_at
+         FROM member_reports r JOIN accounts a ON a.id=r.target_id WHERE r.account_id=$1 AND r.target_kind='profile'
+         UNION ALL
+         SELECT r.id,'message',m.enquiry_id,NULL::uuid,'A private message',r.reason,r.details,r.status,NULL::text,r.created_at,NULL::timestamptz
+         FROM message_reports r JOIN enquiry_messages m ON m.id=r.message_id WHERE r.account_id=$1
+       ) receipts ORDER BY created_at DESC,id LIMIT 200`, [account.accountId]);
+    return {
+      items: rows.rows.map((row) => ({
+        id: row.id, kind: row.kind, targetId: row.target_id, postId: row.post_id, label: row.label ?? '', reason: row.reason, details: row.details,
+        state: row.resolved_by === 'author_deleted' ? 'closed' : row.status === 'pending' ? 'received' : row.status === 'reviewing' ? 'in_review' : 'reviewed',
+        createdAt: new Date(row.created_at).toISOString(), reviewedAt: row.resolved_at ? new Date(row.resolved_at).toISOString() : null,
+      })),
+    };
   }
 
   async block(account: ActingAccount, targetValue: unknown, remove = false) {
@@ -252,12 +309,35 @@ export class ContentEngagementService {
           'INSERT INTO account_follows(follower_account_id, followee_account_id) VALUES($1,$2)',
           [account.accountId, target],
         );
+        // New follower (M-061): shown in Activity and summarised once a day on devices. Only the first follow ever is announced.
+        const name = (await client.query<{ display_name: string }>('SELECT display_name FROM accounts WHERE id=$1', [account.accountId])).rows[0]?.display_name ?? 'Someone';
+        await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'follow','New follower',$4,NULL) ON CONFLICT(event_key) DO NOTHING`,
+          [randomUUID(), target, `follow:${account.accountId}:${target}`, `${name} followed you.`]);
         if (await this.outgoingFollowCount(client, account.accountId) >= INCOMING_FOLLOW_MINIMUM) {
           await client.query('DELETE FROM account_follow_grace WHERE account_id=$1', [account.accountId]);
         }
       }
       return { following: true, followerCount: await this.followerCount(client, target) };
     });
+  }
+
+  /** Replies and comments for Activity and push (M-061): the post's owner, and the person replied to. Never yourself. */
+  private async notifyComment(client: SqlClient, authorId: string, ownerId: string, postId: string, commentId: string, replyToId: string | null, message: string) {
+    const name = (await client.query<{ display_name: string }>('SELECT display_name FROM accounts WHERE id=$1', [authorId])).rows[0]?.display_name ?? 'Someone';
+    const excerpt = message.length > 120 ? message.slice(0, 117).trimEnd() + '…' : message;
+    const notified = new Set<string>([authorId]);
+    if (replyToId) {
+      const target = (await client.query<{ account_id: string }>('SELECT account_id FROM post_comments WHERE id=$1', [replyToId])).rows[0]?.account_id;
+      if (target && !notified.has(target)) {
+        notified.add(target);
+        await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'reply',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
+          [randomUUID(), target, `reply:${commentId}:${target}`, `${name} replied to you`, excerpt, postId]);
+      }
+    }
+    if (!notified.has(ownerId)) {
+      await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'comment',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
+        [randomUUID(), ownerId, `comment:${commentId}:${ownerId}`, `${name} commented on your post`, excerpt, postId]);
+    }
   }
 
   async setLike(account: ActingAccount, idValue: unknown, like: boolean) {
