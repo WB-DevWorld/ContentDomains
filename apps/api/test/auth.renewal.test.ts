@@ -124,6 +124,8 @@ test('online renewal uses signed tokens, one-use database claims and fresh recei
         if (!flow) { replayPosts++; return reply(400, { error: 'invalid_grant' }); }
         refreshes.delete(credential); // This fixture enforces single use, including uncertain outcomes.
         await onRefresh?.();
+        // The provider issues the new tokens in the next whole second after the request.
+        if (mode === 'second_turns') now = Math.floor(now / 1000) * 1000 + 1000;
         if (mode === 'refresh_disconnect') { req.socket.destroy(); return; }
         if (mode === 'refresh_rejected') return reply(400, { error: 'invalid_grant' });
         if (mode === 'refresh_outage') return reply(503, { error: 'unavailable' });
@@ -230,6 +232,19 @@ test('online renewal uses signed tokens, one-use database claims and fresh recei
     assert.equal(replayPosts, 0);
   });
 
+  await t.test('a renewal whose tokens are issued in the next second keeps the session (staging, 12 December)', async () => {
+    const f = await login();
+    const old = await row(f.req);
+    now = Math.floor((new Date(old.expires_at).getTime() - 80000) / 1000) * 1000 + 960;
+    mode = 'second_turns';
+    try {
+      await f.service.me(f.req);
+      const updated = await row(f.req);
+      assert.equal(updated.revoked_at, null);
+      assert.equal(updated.credential_generation, old.credential_generation + 1);
+      assert.equal(new Date(updated.expires_at).getTime(), new Date(updated.receipt_expires_at).getTime());
+    } finally { mode = 'normal'; }
+  });
   await t.test('disabled, missing, offline and unbounded refresh credentials keep short legacy sessions', async () => {
     for (const options of [{ enabled: false }, { tokenMode: 'missing_refresh' }, { tokenMode: 'offline_refresh' }, { tokenMode: 'unbounded_refresh' }]) {
       const f = await login(options);
