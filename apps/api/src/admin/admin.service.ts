@@ -181,7 +181,7 @@ export class AdminService {
       if (post.version !== input.version) throw new ConflictException('This post changed after you opened it. Reload and review its current version.');
       if (!REVIEWABLE.has(post.status)) throw new ConflictException('Only a submitted post awaiting publication can be published through this review.');
       if (!post.rights_confirmed_at || !post.rights_confirmed_by) throw new ConflictException('The publisher must confirm media and recording permissions before this post can be published.');
-      const collection = await client.query('SELECT id FROM collections WHERE id=$1 AND account_id=$2 FOR SHARE', [post.collection_id, post.account_id]);
+      const collection = await client.query('SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL FOR SHARE', [post.collection_id, post.account_id]);
       if (!collection.rows.length) throw new ConflictException('The selected collection is no longer owned by the publisher.');
       const locality = await client.query("SELECT id FROM places WHERE id=$1 AND status='approved' AND is_fine=true FOR SHARE", [post.place_id]);
       if (!locality.rows.length) throw new ConflictException('Choose an approved fine locality before publication.');

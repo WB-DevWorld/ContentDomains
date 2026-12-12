@@ -451,6 +451,14 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   Ultra (M-024). PUT /admin/managed-accounts/:id/plan with {plan} changes it. Account managers may
   also edit and regenerate the article and keywords of any curated post, even
   after a manager has locked it.
+- DELETE /media/:id now deletes photos and videos as well as recordings (M-042).
+  A file on a live, draft or in-review post returns 409 media_in_use (narration_in_use
+  for recordings); a deleted, removed or failed post no longer holds it. Deleting a
+  photo or video takes it out of the owner's unfinished post. GET /media items carry
+  usedOnPost for photos and videos. DELETE /collections/:id deletes an owner's
+  collection once no live, draft or in-review post is in it (409 otherwise); the
+  row is kept for deleted posts, the name becomes free, and it leaves every page.
+  Owner deletions of posts, files and collections are audited.
 - GET /auth/callback that cannot finish redirects (303) to
   /signin-problem/?reason=not_admitted|unavailable|expired instead of returning
   JSON (M-041). Only those fixed codes are used; nothing from the provider is

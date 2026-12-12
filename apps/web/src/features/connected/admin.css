@@ -27,7 +27,7 @@
 .ct-admin-nav .ct-admin-label { flex: none; padding: 9px 10px 9px 0; font-size: .62rem; font-weight: 740; letter-spacing: .13em; text-transform: uppercase; color: var(--plum); align-self: center; }
 
 .ct-admin-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 10px; }
-.ct-admin-toolbar .ct-field { margin: 0; min-width: 260px; }
+.ct-admin-toolbar .ct-field, .ct-shell[data-admin="true"] .ct-admin-toolbar .ct-field { margin: 0; min-width: 260px; }
 .ct-admin-table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 9px; }
 .ct-admin-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
 .ct-admin-table th { text-align: left; font-size: .66rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--panel, #F6F4EF); padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -41,3 +41,10 @@
 .ct-admin-meta { color: var(--muted); font-size: .74rem; margin: 6px 2px; }
 @media (max-width: 600px) { .ct-admin-toolbar .ct-field { min-width: 0; flex: 1; } }
 .ct-shell[data-admin="true"] fieldset.ct-form-section > legend h2 { font-size: .95rem; }
+
+/* Plain labelled inputs inside settings cards get the same field style as .ct-field. */
+.ct-shell[data-admin="true"] fieldset.ct-form-section label:has(> input:not([type="checkbox"]):not([type="radio"])),
+.ct-shell[data-admin="true"] fieldset.ct-form-section label:has(> select) { display: grid; gap: 5px; margin: 8px 0; font-size: .78rem; font-weight: 600; }
+.ct-shell[data-admin="true"] fieldset.ct-form-section label > input:not([type="checkbox"]):not([type="radio"]),
+.ct-shell[data-admin="true"] fieldset.ct-form-section label > select { width: 100%; max-width: 360px; min-width: 0; background: #fff; color: var(--ink); padding: 7px 9px; border: 1px solid #d9ced5; border-radius: 6px; font-size: .82rem; font-weight: 400; }
+.ct-shell[data-admin="true"] .ct-inline-fields { display: flex; flex-wrap: wrap; gap: 12px; }

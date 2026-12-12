@@ -75,7 +75,7 @@ export default function ConnectedPost() {
         {post.status === "published" && <Discussion postId={post.id} linkKey={key ?? undefined} />}
         <div className="ct-secondary-detail">
           {post.article && <PostArticle post={post} owner={owner} onSaved={result.reload} />}
-          {!post.article && post.articlePending && <section className="ct-article"><h2>About this post</h2><p className="ct-muted">{owner ? "Your article is being written. We’ll let you know when it’s ready to check." : "The article for this post is on its way."}</p></section>}
+          {!post.article && post.articlePending && <section className="ct-article"><h2>About this post</h2><p className="ct-muted">{owner ? "Your article is on its way, from the AI writer or the Matlao team. We’ll let you know when it’s ready to check." : "The article for this post is on its way."}</p></section>}
           {post.status === "published" && <PostOfferings post={post} linkKey={key ?? undefined} />}
         </div>
       </div>

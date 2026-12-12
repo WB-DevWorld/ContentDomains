@@ -7,7 +7,7 @@ import { ConnectedPostCard } from "./Feed";
 import { collectionPath, profilePath, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
 import { CollectionPostGrid } from "./ProfilePortfolio";
-import { CollectionPrivacy, VISIBILITY_LABEL } from "./CollectionPrivacy";
+import { CollectionPrivacy, CollectionRemoval, VISIBILITY_LABEL } from "./CollectionPrivacy";
 import { MorePosts, usePages, usePostPages } from "./post-pages";
 import { useSession } from "./session";
 import { socialEventDetail, viewerScope } from "./social-scope";
@@ -101,6 +101,7 @@ export function ConnectedPublicCollection() {
       <Link className="ct-portfolio-back" href={profilePath(collection.owner.id)}><span aria-hidden="true">‹</span> All collections</Link>
       <header className="ct-heading"><div><h1>{collection.name}</h1><p>Published by <Link href={profilePath(collection.owner.id)}>{collection.owner.displayName}</Link>{collection.visibility && collection.visibility !== "public" ? <> · {VISIBILITY_LABEL[collection.visibility]}</> : null}</p></div></header>
       {session?.account.id === collection.owner.id && <CollectionPrivacy collectionId={collection.id} onChanged={result.reload} />}
+      {session?.account.id === collection.owner.id && !result.loading && <CollectionRemoval collectionId={collection.id} postCount={result.items.length} />}
       {result.items.length ? <CollectionPostGrid posts={result.items} /> : <p>This collection has no available posts.</p>}
       <MorePosts nextCursor={result.nextCursor} more={result.more} busy={result.loading || result.moreBusy} error={result.moreError} count={result.items.length} label="Show more" />
     </> : null}

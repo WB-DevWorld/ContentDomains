@@ -34,7 +34,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   initialPlaces = (await content.searchPlaces({ q: '' })).items.length;
@@ -1102,4 +1102,24 @@ test('a library item set to private drops out of a public post for everyone but 
   } finally {
     await sql.query("UPDATE media_assets SET visibility='public',shared_with_account_id=NULL WHERE id=$1", [photo.id]);
   }
+});
+
+test('an owner deletes an empty collection; its name is free again and posts can no longer use it (M-042)', async () => {
+  const owner = actor('Free', 'Collection deletion owner');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [owner.accountId, owner.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [owner.identityId, 'https://test.example', owner.identityId, owner.accountId, owner.displayName]);
+  await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [owner.identityId, owner.accountId]);
+  const { post, input } = await publishedPost(owner);
+  const id = input.collectionId as string;
+  await assert.rejects(content.deleteCollection(viewer, id), /Collection not found/);
+  await assert.rejects(content.deleteCollection(owner, id), /still has 1 post/);
+  await content.deletePost(owner, post.id);
+  assert.deepEqual(await content.deleteCollection(owner, id), { deleted: true });
+  assert.equal((await content.listCollections(owner)).items.some((item: any) => item.id === id), false);
+  await assert.rejects(content.deleteCollection(owner, id), /Collection not found/);
+  await assert.rejects(content.createPost(owner, { ...(await postInput(owner)), collectionId: id }), /Choose a collection owned/);
+  const again = (await content.createCollection(owner, { name: 'Test collection' })).collection;
+  assert.notEqual(again.id, id);
+  const audit = await sql.query("SELECT actor_id FROM audit_events WHERE action IN ('collection.deleted_by_owner','post.deleted_by_owner') AND account_id=$1", [owner.accountId]);
+  assert.equal(audit.rows.length, 2);
 });

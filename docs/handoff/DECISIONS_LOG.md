@@ -312,3 +312,13 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - A sign-in that AccessLobby returns but Matlao cannot finish now lands on `/signin-problem/` with plain steps (most often: verify your email) instead of raw JSON. Found when the owner's new admin identity was refused before its email was verified.
 - `scripts/restore-check.sh` now removes its throwaway container's volume (`docker rm -fv`); each check had left about 50 MB behind on staging.
 
+## M-042 · 12 December 2026 · Owners delete photos, videos and collections; test-post findings
+
+**Owner answers, 12 December 2026 (15:12 Accra):** "Old volumes: don't delete anything" and "Test post: yes you can".
+
+- The staging test post showed that a person could not delete their own photos, videos or collections, and that a recording from a deleted post still read "on a post". Owners can now delete a photo or video that no live, draft or in-review post uses, and an empty collection. A deleted collection keeps its row for deleted posts and frees its name (migration `0028_owner_deletion_more.sql`, additive). Deleting a collection never deletes posts.
+- Owner deletions of posts, files and collections are written to `audit_events`.
+- With automatic articles off, posts say the Matlao team will add the article, as M-023 already decided, instead of promising an AI article.
+- **Migration numbering:** this takes 0028 on main; `feat/share-lists-cascade` renumbers its migration to 0029 before merging.
+- **Agent choices, open to change:** a file on an unfinished post is taken out of the draft when deleted; the old staging Docker volumes stay untouched as the owner decided.
+

@@ -32,6 +32,7 @@ export type MediaItem = {
   status: "pending" | "uploaded" | "processing" | "ready" | "failed";
   /** Audio only: true once the recording belongs to a post. Narrations are single-use. */
   usedAsNarration?: boolean;
+  usedOnPost?: boolean;
   /** M-037: the owner's own setting for this file. Absent means public. */
   privacy?: { visibility: "public" | "private" | "person" | "link"; sharedWith?: { id: string | null; displayName: string | null }; linkKey?: string };
   fileName?: string;

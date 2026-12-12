@@ -78,7 +78,7 @@ export class ContentService {
   async listCollections(account: ActingAccount) {
     const result = await this.db.query<CollectionPrivacyRow & { id: string; name: string }>(
       `SELECT c.id,c.name,c.visibility,c.link_token,c.shared_with_account_id,s.display_name AS shared_with_name
-       FROM collections c LEFT JOIN accounts s ON s.id=c.shared_with_account_id WHERE c.account_id=$1 ORDER BY lower(c.name),c.id`, [account.accountId],
+       FROM collections c LEFT JOIN accounts s ON s.id=c.shared_with_account_id WHERE c.account_id=$1 AND c.deleted_at IS NULL ORDER BY lower(c.name),c.id`, [account.accountId],
     );
     return { items: result.rows.map((row) => ({ id: row.id, name: row.name, ...collectionPrivacyView(row) })) };
   }
@@ -98,7 +98,7 @@ export class ContentService {
     return this.db.transaction(async (client) => {
       const plan = (await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR SHARE', [account.accountId])).rows[0]?.plan ?? 'Free';
       if (PLAN_ORDER.indexOf(plan) < PLAN_ORDER.indexOf(needed)) throw new ForbiddenException(`${needed} or above is required for this setting.`);
-      const current = (await client.query<{ link_token: string | null }>('SELECT link_token FROM collections WHERE id=$1 AND account_id=$2 FOR UPDATE', [id, account.accountId])).rows[0];
+      const current = (await client.query<{ link_token: string | null }>('SELECT link_token FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL FOR UPDATE', [id, account.accountId])).rows[0];
       if (!current) throw new NotFoundException('Collection not found.');
       const shared = visibility === 'person' ? await this.shareTarget(client, account, body.sharedWithAccountId) : null;
       // A new link is made when link sharing starts or when the owner asks for a fresh one.
@@ -119,7 +119,7 @@ export class ContentService {
       [randomUUID(), account.accountId, name],
     );
     const collection = inserted.rows[0] ?? (await this.db.query<{ id: string; name: string }>(
-      'SELECT id,name FROM collections WHERE account_id=$1 AND lower(name)=lower($2)', [account.accountId, name],
+      'SELECT id,name FROM collections WHERE account_id=$1 AND lower(name)=lower($2) AND deleted_at IS NULL', [account.accountId, name],
     )).rows[0];
     return { collection };
   }
@@ -176,7 +176,7 @@ export class ContentService {
         return { post: await this.readPost(client, previous.rows[0].id, account.accountId) };
       }
       const collection = await client.query<{ id: string }>(
-        'SELECT id FROM collections WHERE id=$1 AND account_id=$2 FOR SHARE', [input.collectionId, account.accountId],
+        'SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL FOR SHARE', [input.collectionId, account.accountId],
       );
       if (!collection.rows[0]) throw new ContentValidationError('Choose a collection owned by your current account.');
       await this.requireApprovedPlaces(client, [input.placeId]);
@@ -267,6 +267,31 @@ export class ContentService {
         `UPDATE posts SET status='deleted',deleted_at=now(),version=version+1,narration_transcript=NULL,private_context='',
          processing_message=NULL,updated_at=now() WHERE id=$1`, [id],
       );
+      await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), account.identityId, account.accountId, 'post.deleted_by_owner', id, '{}']);
+      return { deleted: true };
+    });
+  }
+
+  // The owner deletes a collection (M-042). Only an empty one: live, draft or in-review
+  // posts must be moved or deleted first. The row stays because deleted posts still
+  // point at it; its name is free again and it leaves every page at once.
+  async deleteCollection(account: ActingAccount, idValue: unknown) {
+    const id = uuidInput(idValue, 'Collection');
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ name: string }>(
+        'SELECT name FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL FOR UPDATE', [id, account.accountId],
+      );
+      if (!found.rows[0]) throw new NotFoundException('Collection not found.');
+      const used = await client.query<{ n: number | string }>(
+        "SELECT count(*) AS n FROM posts WHERE collection_id=$1 AND status NOT IN ('failed','removed','deleted')", [id],
+      );
+      const n = Number(used.rows[0].n);
+      if (n > 0) throw new ConflictException(`This collection still has ${n} ${n === 1 ? 'post' : 'posts'}. Move or delete ${n === 1 ? 'it' : 'them'} first.`);
+      await client.query('UPDATE post_drafts SET collection_id=NULL WHERE collection_id=$1', [id]);
+      await client.query('UPDATE collections SET deleted_at=now(),link_token=NULL WHERE id=$1', [id]);
+      await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), account.identityId, account.accountId, 'collection.deleted_by_owner', id, JSON.stringify({ name: found.rows[0].name })]);
       return { deleted: true };
     });
   }
@@ -889,7 +914,7 @@ export class ContentService {
       `SELECT count(*)::text AS count FROM (
          SELECT c.id FROM collections c
          JOIN posts p ON p.collection_id=c.id AND p.status='published' AND p.visibility='public'
-         WHERE c.account_id=$1
+         WHERE c.account_id=$1 AND c.deleted_at IS NULL
          GROUP BY c.id
        ) published_collections`, [id],
     );
@@ -902,7 +927,7 @@ export class ContentService {
       `SELECT c.id, c.name, count(p.id)::text AS published_count
        FROM collections c
        JOIN posts p ON p.collection_id=c.id AND p.status='published' AND p.visibility='public'
-       WHERE c.account_id=$1
+       WHERE c.account_id=$1 AND c.deleted_at IS NULL
          AND ($4::boolean = false OR (lower(c.name), c.id) > ($2, $3::uuid))
        GROUP BY c.id, c.name
        ORDER BY lower(c.name), c.id
@@ -1075,7 +1100,7 @@ export class ContentService {
     const rows = await this.db.query<{ id: string; name: string; account_id: string; display_name: string; visibility: string }>(
       `SELECT c.id, c.name, c.account_id, a.display_name, c.visibility
        FROM collections c JOIN accounts a ON a.id=c.account_id
-       WHERE c.id=$1 AND ($2::uuid=c.account_id OR EXISTS (
+       WHERE c.id=$1 AND c.deleted_at IS NULL AND ($2::uuid=c.account_id OR EXISTS (
          SELECT 1 FROM posts p WHERE p.collection_id=c.id AND p.status='published'))
        AND (c.visibility='public' OR $2::uuid=c.account_id
          OR (c.visibility='person' AND c.shared_with_account_id=$2::uuid)
@@ -1308,7 +1333,7 @@ export class ContentService {
       const ids = input.narrationId ? [...input.mediaIds, input.narrationId] : input.mediaIds;
       if (ids.length) await this.ownedAssets(client, account.accountId, ids);
       if (input.collectionId) {
-        const collection = await client.query('SELECT id FROM collections WHERE id=$1 AND account_id=$2', [input.collectionId, account.accountId]);
+        const collection = await client.query('SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL', [input.collectionId, account.accountId]);
         if (!collection.rows[0]) throw new ContentValidationError('Choose a collection owned by your current account.');
       }
       if (input.placeId) await this.requireApprovedPlaces(client, [input.placeId]);
@@ -1364,7 +1389,7 @@ export class ContentService {
       : { rows: [] as { id: string }[] };
     const owned = new Set(known.rows.map(item => item.id));
     const collection = row.collection_id
-      ? await client.query<{ id: string }>('SELECT id FROM collections WHERE id=$1 AND account_id=$2', [row.collection_id, accountId])
+      ? await client.query<{ id: string }>('SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL', [row.collection_id, accountId])
       : { rows: [] as { id: string }[] };
     const place = row.place_id
       ? await client.query<{ id: string; name: string; parent_name: string | null; country_code: string }>(
