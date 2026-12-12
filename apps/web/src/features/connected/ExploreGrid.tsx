@@ -11,6 +11,7 @@ import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
 import "./v10-explore.css";
+import { CuratedBadge } from "./Curated";
 
 type ExplorePlace = { id: string; name: string; parentName?: string | null; countryCode: string };
 type ExplorePage = Page<Post> & { people: PublicPerson[]; places?: ExplorePlace[]; styleAvailable?: boolean };
@@ -77,7 +78,7 @@ function ExploreTile({ post, first, returnTo, areaHref }: { post: Post; first: b
       <PostSaveButton post={post} returnTo={returnTo} className="ct-ex-save" />
     </div>
     <div className="ct-ex-credit">
-      <Link href={profilePath(post.author.id)}><span className="ct-ex-initial" aria-hidden="true">{initials(post.author.displayName)}</span><span>{post.author.displayName}</span></Link>
+      <Link href={profilePath(post.author.id)}><span className="ct-ex-initial" aria-hidden="true">{initials(post.author.displayName)}</span><span>{post.author.displayName}</span></Link>{post.author.curated && <CuratedBadge />}
       {post.place && <Link className="ct-ex-place" href={areaHref(post.place.name)}>{post.place.name}</Link>}
     </div>
     {post.collection && <Link className="ct-ex-collection" href={collectionPath(post.collection.id)}>{post.collection.name}</Link>}

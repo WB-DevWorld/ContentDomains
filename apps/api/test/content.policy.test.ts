@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ContentValidationError, encodeCursor, encodeRankCursor, fingerprint, parseCursor, parseOfferingInput,
-  parsePostInput, parseRankCursor, validateOfferingAssets, validatePostAssets,
+  naturalBackdate, parsePostInput, parseRankCursor, validateOfferingAssets, validatePostAssets,
 } from '../src/content/content.policy.ts';
 
 const collection = '11111111-1111-4111-8111-111111111111';
@@ -89,4 +89,21 @@ test('feed cursor rejects malformed state and preserves stable ordering informat
   })).toString('base64url');
   assert.throws(() => parseRankCursor(legacy), ContentValidationError);
   assert.throws(() => parseRankCursor(ranked.slice(0, -4) + '$$$$'), ContentValidationError);
+});
+
+test('curated original dates stay within 10 months, and seeded dates fall between 10 months and 2 weeks ago', () => {
+  const now = new Date('2026-12-11T19:54:00Z');
+  const at = (publishedAt: string, managed = true) => parsePostInput({ ...post, publishedAt }, { managed, now }).publishedAt;
+  assert.equal(at('2026-12-11T19:54:00Z'), '2026-12-11T19:54:00.000Z');
+  assert.equal(at('2026-12-11T19:55:00Z'), '2026-12-11T19:54:00.000Z', 'a slightly fast clock is read as now');
+  assert.equal(at('2026-02-11T19:54:00Z'), '2026-02-11T19:54:00.000Z');
+  assert.throws(() => at('2026-02-11T19:53:00Z'), /last 10 months/);
+  assert.throws(() => at('2026-12-11T20:30:00Z'), /future/);
+  assert.throws(() => at('2026-06-01T10:00:00Z', false), /Matlao-managed/);
+  const newest = now.getTime() - 14 * 86_400_000;
+  const oldest = new Date('2026-02-11T19:54:00Z').getTime();
+  for (const value of [0, 0.25, 0.5, 0.999999]) {
+    const date = naturalBackdate(now, () => value).getTime();
+    assert.ok(date >= oldest && date <= newest, `seeded date ${new Date(date).toISOString()} is within the window`);
+  }
 });
