@@ -21,7 +21,7 @@ function OwnOfferings() {
   const [adding, setAdding] = useState(false);
   const [receipt, setReceipt] = useState("");
   if (session!.account.managed) return <div className="ct-page ct-narrow"><div className="ct-empty"><h1>Curated accounts don’t sell products or services.</h1><p>They can post, comment, react and follow.</p></div></div>;
-  return <div className="ct-page ct-narrow"><header className="ct-heading"><div><span className="ct-eyebrow">On your account</span><h1>What would you like to offer?</h1><p>Keep your products and services here, then attach one to a post after it’s published.</p></div></header>
+  return <div className="ct-page ct-narrow"><header className="ct-heading ct-type-listing"><div><span className="ct-eyebrow">On your account</span><h1>What would you like to offer?</h1><p>Keep your products and services here, then attach one to a post after it’s published.</p></div></header>
     {receipt && <p className="ct-success-text" role="status">{receipt}</p>}
     <p className="ct-field-note">Adding an offering does not create a feed post or list it in the official shop. People can send you an enquiry about an attached offering.</p>
     {session!.capabilities.publishing && <button className="ct-button" type="button" onClick={() => setAdding(value => !value)}>{adding ? "Close form" : "Add a product or service"}</button>}

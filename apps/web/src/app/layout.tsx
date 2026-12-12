@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import ConnectedShell from "@/features/connected/Shell";
 import { SessionProvider } from "@/features/connected/session";
 import "./globals.css";
+import "./tokens.css";
 const indexing = process.env.MATLAO_INDEXING_ENABLED === "true";
 export const metadata: Metadata = {
   title: { default: "Feed | Matlao", template: "%s | Matlao" },

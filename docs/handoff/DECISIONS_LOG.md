@@ -416,6 +416,31 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Agent choices, open to change:** moments (first post, first save, first follow) each show once per device and only while the offer is not hidden; the 30-day lapse of the installed mark; wording.
 - **Known gap:** on iPhone and iPad, Safari cannot see a Home Screen app, so a signed-out visitor who installed but still uses Safari sees the offer every 7 days. An account-level installed record (and an optional "I've installed it" choice) awaits the owner.
 
+## M-054 · 12 December 2026 · Design system standard and v10 parity baseline
+
+**Owner request, 12 December 2026 (17:47 Accra):** an exhaustive v10 prototype-to-staging audit, discovery of Matlao's design and system architecture, official standards, and implemented improvements, with five documents in the repository.
+
+- [docs/design/](../design/README.md) holds the prototype audit, the parity report, the design system, the architecture review and the implementation log. The design system is the standard for interface work, under M-043 (v10 governs appearance, Chameleon governs behaviour) and M-041 (compact admin).
+- **Parity baseline:** staging is not at v10 parity. Of 56 in-scope items, 18 were exact, 28 present with differences, 8 missing and 2 unverified when observed (17:55 to 18:00 UTC). Commerce surfaces are excluded by decision, not counted as gaps.
+- **Tokens:** `apps/web/src/app/tokens.css` adds semantic tokens (`--color-*`, `--text-*`, `--space-*`, `--radius-*`, `--shadow-*`, `--duration-*`) over the v10 primitives without changing any pixel. New and edited CSS uses semantic tokens; literals migrate file by file. Ported `v10-*.css` files stay diffable against the prototype; connected-only adaptations go in `connected.css`.
+- **Agent choices, open to change:** the token names and the four standard breakpoints (1140, 900, 760, 420); the 24px minimum target with 44px for primary touch targets; keeping both neutral families until the owner compares them side by side; aligning the feed people row left until it is full.
+- **Fixed:** the `.sf-sr` visually hidden utility (never ported, so hidden headings and counts were visible on staging); the unstyled Health table on Admin > Article writer.
+
+## M-055 · 12 December 2026 · Every v10 prototype page goes on staging, with v10 typography
+
+**Owner request, 12 December 2026 (22:10 and 22:14 Accra):** "do not turn anything in v10 prototype off. put them all in staging … also notice and replicate the various typographies and fonts", then "move everything in the prototype to staging."
+
+- No v10 page stays behind the `/unavailable/` rewrite on staging. Built on `feat/v10-all-pages`: `/makers/` (People to follow), `/discover-people/` (Find your people), `/listings/` (the member's products and services, same as `/offerings/`), `/community/editorial/` (the staff seeding page, same as `/curated-accounts/`, M-020), `/look/<id>/` and `/maker/<id>/` (redirect to the real post and profile), and the `/views/` responsive preview with its sample files under `/review/`. Shop and Plans come with the billing work (M-052, M-056, PR 63); Promote follows in its own PR on M-056's server-side simulate switch. Until then `/plans/` and `/promote/` still open the unavailable page.
+- Pages use real server data. Nothing is simulated in the browser (M-016). Interest chips on Find your people filter only for the visit.
+- `/api/people` now also returns `kind`, `curated`, `followedByViewer` and up to three public collection names. This is an additive change.
+- The web app allows same-origin framing (`X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`) so `/views/` can frame the app. Framing by other sites stays refused.
+- **Typography:** page titles follow the v10 role for each page, as measured in the prototype. The tokens are `--type-title-*` in `tokens.css`.
+  - DM Sans 700 for app surfaces: Library and the default.
+  - DM Sans 750 for Activity and Find your people.
+  - DM Sans 770 for Studio.
+  - DM Sans 760 for Explore and Saved. This also fixes the Georgia fallback caused by an undefined `--serif`.
+  - Cormorant 600 for Community, Collections, People to follow and Products and services.
+  - Admin keeps its compact size (M-041) in DM Sans.
 ## M-052 · 12 December 2026 · Plans, prices and billing through headless WooCommerce
 
 **Owner decision, 12 December 2026 (20:44 Accra), in the project chat:** "Use all the AI suggestions from that chat. also the numebrs and prices and rules shopuld be configuable by the admin. we also decided that woocommerce headless.matlao.com and staging-headless.matloa.com will handle payment providers and billing and manual momo can be permitted since it can auto subsubrie." Recorded with M-050 (the same approval, as it applies to Featured members). **Supersedes** the hold in M-006 and M-017 on prices, quotas and billing, and the M-038 line that WooCommerce is not on the launch path.

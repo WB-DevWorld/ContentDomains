@@ -32,7 +32,7 @@ export function ConnectedCommunity() {
   const people = usePages<PublicPerson>("/api/people", viewerScope(session));
   useSocialRefresh(session, people.reload);
   return <div className="ct-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Community</span><h1>People with published posts</h1></div></header>
+    <header className="ct-heading ct-type-editorial"><div><span className="ct-eyebrow">Community</span><h1>People with published posts</h1></div></header>
     {people.loading && !people.data ? <Loading text="Opening the community…" /> : people.error ? <Problem message={people.error} retry={people.reload} /> : people.items.length ? <><div className="ct-profile-links">{people.items.map(person => <Link key={person.id} href={profilePath(person.id)}><span className="ct-avatar" aria-hidden="true">{initials(person.displayName)}</span><strong>{person.displayName}</strong><span>{person.publishedCount} published</span></Link>)}</div>
       <MorePosts nextCursor={people.nextCursor} more={people.more} busy={people.loading || people.moreBusy} error={people.moreError} count={people.items.length} label="Show more people" noun={["person", "people"]} /></> : <p>No published accounts yet.</p>}
   </div>;
@@ -43,7 +43,7 @@ export function ConnectedCollections() {
   const collections = usePages<{ id: string; name: string; publishedCount: number; owner: { id: string; displayName: string } }>("/api/collections/public", viewerScope(session));
   useSocialRefresh(session, collections.reload);
   return <div className="ct-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Collections</span><h1>Published collections</h1><p>Drafts and private library material stay with their owner.</p></div></header>
+    <header className="ct-heading ct-type-editorial"><div><span className="ct-eyebrow">Collections</span><h1>Published collections</h1><p>Drafts and private library material stay with their owner.</p></div></header>
     {collections.loading && !collections.data ? <Loading text="Opening collections…" /> : collections.error ? <Problem message={collections.error} retry={collections.reload} /> : collections.items.length ? <><div className="ct-profile-links">{collections.items.map(collection => <Link key={collection.id} href={collectionPath(collection.id)}><strong>{collection.name}</strong><span>{collection.owner.displayName} · {collection.publishedCount} published</span></Link>)}</div>
       <MorePosts nextCursor={collections.nextCursor} more={collections.more} busy={collections.loading || collections.moreBusy} error={collections.moreError} count={collections.items.length} label="Show more collections" noun={["collection", "collections"]} /></> : <p>No published collections yet.</p>}
   </div>;
@@ -61,7 +61,7 @@ export function ConnectedPublicCollection() {
   return <div className="ct-page ct-collection-page">
     {!id ? <p>Open a collection from a profile.</p> : result.loading && !result.data ? <Loading text="Opening the collection…" /> : missing ? <section><h1>This collection is unavailable.</h1><Link className="ct-portfolio-back" href="/collections/">All collections</Link></section> : result.error ? <Problem message={result.error} retry={result.reload} /> : collection ? <>
       <Link className="ct-portfolio-back" href={profilePath(collection.owner.id)}><span aria-hidden="true">‹</span> All collections</Link>
-      <header className="ct-heading"><div><h1>{collection.name}</h1><p>Published by <Link href={profilePath(collection.owner.id)}>{collection.owner.displayName}</Link>{collection.visibility && collection.visibility !== "public" ? <> · {VISIBILITY_LABEL[collection.visibility]}</> : null}</p></div></header>
+      <header className="ct-heading ct-type-editorial"><div><h1>{collection.name}</h1><p>Published by <Link href={profilePath(collection.owner.id)}>{collection.owner.displayName}</Link>{collection.visibility && collection.visibility !== "public" ? <> · {VISIBILITY_LABEL[collection.visibility]}</> : null}</p></div></header>
       {session?.account.id === collection.owner.id && <CollectionPrivacy collectionId={collection.id} onChanged={result.reload} />}
       {session?.account.id === collection.owner.id && !result.loading && <CollectionRemoval collectionId={collection.id} postCount={result.items.length} />}
       {result.items.length ? <CollectionPostGrid posts={result.items} /> : <p>This collection has no available posts.</p>}

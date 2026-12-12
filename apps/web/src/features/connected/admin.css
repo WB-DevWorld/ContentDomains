@@ -19,7 +19,7 @@
 .ct-shell[data-admin="true"] .ct-profile-links > a > span { font-size: .76rem; line-height: 1.45; }
 .ct-shell[data-admin="true"] .ct-empty h1 { font-size: 1.4rem; }
 
-.ct-admin-nav { position: sticky; top: var(--mast-height, 64px); z-index: 5; background: var(--panel, #F6F4EF); border-bottom: 1px solid var(--line); }
+.ct-admin-nav { position: sticky; top: var(--mast-height, 64px); z-index: 5; background: var(--color-bg-subtle); border-bottom: 1px solid var(--line); }
 .ct-admin-nav > div { width: min(100% - 32px, 1240px); margin: 0 auto; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .ct-admin-nav a { flex: none; padding: 9px 11px; font-size: .78rem; font-weight: 620; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
 .ct-admin-nav a:hover { color: var(--plum); }
@@ -30,11 +30,11 @@
 .ct-admin-toolbar .ct-field, .ct-shell[data-admin="true"] .ct-admin-toolbar .ct-field { margin: 0; min-width: 260px; }
 .ct-admin-table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 9px; }
 .ct-admin-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
-.ct-admin-table th { text-align: left; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--panel, #F6F4EF); padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ct-admin-table th { text-align: left; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--color-bg-subtle); padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .ct-admin-table td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .ct-admin-table tr:last-child td { border-bottom: 0; }
 .ct-admin-table small { display: block; color: var(--muted); font-size: .75rem; }
-.ct-admin-table select, .ct-admin-table input { padding: 5px 7px; font-size: .78rem; border: 1px solid #958490; border-radius: 6px; background: #fff; color: var(--ink); }
+.ct-admin-table select, .ct-admin-table input { padding: 5px 7px; font-size: .78rem; border: 1px solid var(--color-border-field); border-radius: 6px; background: #fff; color: var(--ink); }
 .ct-admin-table input { width: 160px; }
 .ct-admin-badge { display: inline-block; padding: 1px 7px; margin: 1px 3px 1px 0; border-radius: 99px; background: var(--soft-plum); color: var(--plum); font-size: .75rem; font-weight: 680; }
 .ct-admin-plan-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -48,5 +48,5 @@
 .ct-shell[data-admin="true"] .ct-form-section label:has(> input:not([type="checkbox"]):not([type="radio"])),
 .ct-shell[data-admin="true"] fieldset.ct-form-section label:has(> select) { display: grid; gap: 5px; margin: 8px 0; font-size: .78rem; font-weight: 600; }
 .ct-shell[data-admin="true"] .ct-form-section label > input:not([type="checkbox"]):not([type="radio"]),
-.ct-shell[data-admin="true"] fieldset.ct-form-section label > select { width: 100%; max-width: 360px; min-width: 0; background: #fff; color: var(--ink); padding: 7px 9px; border: 1px solid #958490; border-radius: 6px; font-size: .82rem; font-weight: 400; }
+.ct-shell[data-admin="true"] fieldset.ct-form-section label > select { width: 100%; max-width: 360px; min-width: 0; background: #fff; color: var(--ink); padding: 7px 9px; border: 1px solid var(--color-border-field); border-radius: 6px; font-size: .82rem; font-weight: 400; }
 .ct-shell[data-admin="true"] .ct-inline-fields { display: flex; flex-wrap: wrap; gap: 12px; }

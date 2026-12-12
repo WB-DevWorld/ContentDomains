@@ -15,7 +15,8 @@ const contentSecurityPolicy = [
   "font-src 'self' data:",
   "object-src 'none'",
   "base-uri 'self'",
-  "frame-ancestors 'none'",
+  // Same-origin framing only, for the v10 responsive preview at /views/.
+  "frame-ancestors 'self'",
   "form-action 'self'",
 ].join("; ");
 const config: NextConfig = {
@@ -27,9 +28,11 @@ const config: NextConfig = {
   async rewrites() {
     return {
       beforeFiles: [
-        ...["discover-people", "listings", "look", "maker", "makers", "promote"].map(path => ({ source: `/${path}/:path*`, destination: "/unavailable/" })),
-        { source: "/views/:path*", destination: "/unavailable/" },
-        { source: "/review/:path*", destination: "/unavailable/" },
+        // Every v10 page goes on staging (M-055). Plans is live (M-052); Promote arrives with its
+        // campaign API and until then opens the unavailable page, not a 404.
+        ...["promote"].map(path => ({ source: `/${path}/:path*`, destination: "/unavailable/" })),
+        // v10's responsive preview harness is a static page.
+        { source: "/views/", destination: "/views/index.html" },
         { source: "/api/:path*", destination: apiOrigin.origin + "/api/:path*" },
       ],
       afterFiles: [], fallback: [],
@@ -37,10 +40,10 @@ const config: NextConfig = {
   },
   async headers() {
     return [
-      { source: "/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }, { key: "X-Frame-Options", value: "DENY" }, { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy }, { key: "Permissions-Policy", value: "camera=(), geolocation=(), microphone=(self)" }] },
+      { source: "/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }, { key: "X-Frame-Options", value: "SAMEORIGIN" }, { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy }, { key: "Permissions-Policy", value: "camera=(), geolocation=(), microphone=(self)" }] },
       // The app worker must be re-checked on every visit so a fix reaches installed apps quickly (M-053).
       { source: "/app-sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }, { key: "Service-Worker-Allowed", value: "/" }] },
-      ...["/api/:path*", "/auth-complete/:path*", "/account/:path*", "/studio/:path*", "/library/:path*", "/activity/:path*", "/me/:path*", "/review-queue/:path*", "/admin/:path*", "/moderation/:path*", "/curated-accounts/:path*", "/settings/:path*", "/offerings/:path*", "/saved/:path*", "/explore/:path*", "/profile/:path*", "/collection/:path*", "/collections/:path*", "/community/:path*", "/domains/:path*", "/shop/:path*"].map(source => ({ source, headers: [{ key: "Cache-Control", value: "private, no-store" }] })),
+      ...["/api/:path*", "/auth-complete/:path*", "/account/:path*", "/studio/:path*", "/library/:path*", "/activity/:path*", "/me/:path*", "/review-queue/:path*", "/admin/:path*", "/moderation/:path*", "/curated-accounts/:path*", "/makers/:path*", "/discover-people/:path*", "/listings/:path*", "/settings/:path*", "/offerings/:path*", "/saved/:path*", "/explore/:path*", "/profile/:path*", "/collection/:path*", "/collections/:path*", "/community/:path*", "/domains/:path*", "/shop/:path*"].map(source => ({ source, headers: [{ key: "Cache-Control", value: "private, no-store" }] })),
     ];
   },
 };
