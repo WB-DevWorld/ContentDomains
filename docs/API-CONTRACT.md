@@ -322,6 +322,13 @@ returns {report:{id,status:"pending"}}. This means received, not
 moderator-resolved. attachmentId reports a third-party service attached to that
 post (400 when it is not on the post); the staff queue then shows the
 attachment with the post and the reasons.
+POST /comments/:id/reports and POST /accounts/:id/reports (a profile) use
+{reason,details?} with the same reasons and return
+{report:{id,status:"pending"}}. Only someone else's visible comment on a post
+the reporter can open, or someone else's profile. One report per member and
+item; sending again updates the reason and reopens it. Staff see open reasons
+in GET /admin/moderation; acting on the item or closing the report tells each
+reporter that it was reviewed (notification kind report_reviewed).
 POST or DELETE /accounts/:id/block controls new contact without erasing
 participants' existing enquiry records.
 
@@ -595,6 +602,9 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   and reported messages (with the pending report reasons).
 - POST /admin/moderation/message/:id/dismiss closes a message's open reports
   without acting on it (audited).
+- POST /admin/moderation/comment/:id/dismiss and POST
+  /admin/moderation/profile/:id/dismiss close member reports without action
+  ({note?} -> {dismissed}); 404 when none is open.
 - POST /enquiries/:id/messages/:messageId/report (participant, not the sender)
   with {reason,details}. reason is a moderation reason code; other needs
   details. Messages then carry reported:true for the reporter, and
@@ -783,3 +793,20 @@ Payments run through headless WooCommerce; see [BILLING-WOOCOMMERCE.md](BILLING-
 | `POST /api/admin/shop/orders/:id/steps` `{action, amount?}` | Admin, CSRF | `issue-quote` with an amount, `dispatch`, `collected`, and `confirm-refund` for simulated orders. |
 
 WooCommerce order webhooks for shop orders arrive at `POST /api/billing/woocommerce/webhook` (M-052).
+
+### App install (M-053, M-060)
+
+Settings live in `commercial_settings` key `install` (migration 0039): `{ bar,
+moments, menu, phoneCode, hideDays }`, defaults all `true` and 7.
+
+- GET /install/settings (public): `{ settings }`.
+- POST /install/events `{ event, route, place }` (public, no sign-in, no CSRF):
+  adds one to today's UTC tally in `install_counts`. `event` is one of shown,
+  tapped, accepted, declined, hidden, installed, launched, guide, phone_code;
+  `route` one of the web app's install routes; `place` one of bar, moment,
+  menu, guide, app. Nothing about the person is stored. Over 120 steps an hour
+  from one address, steps are dropped and `{ counted: false }` is returned.
+- GET /admin/install?days=1-365 (moderator or admin): `{ days, settings,
+  totals: [{ event, route, place, count }], weekly: [{ week, event, count }] }`.
+- PUT /admin/install/settings (admin, recent password, CSRF): the settings
+  object; `hideDays` 1-30. Audited with before and after.
