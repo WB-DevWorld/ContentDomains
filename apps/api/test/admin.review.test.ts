@@ -7,6 +7,8 @@ import { PGlite } from '@electric-sql/pglite';
 import { AdminService } from '../dist/admin/admin.service.js';
 import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
+import { ContentReviewService } from '../dist/content/content.reviews.js';
+import { SeedService } from '../dist/admin/seed.service.js';
 
 const pg = new PGlite();
 function client(connection: any) {
@@ -36,7 +38,7 @@ const reviewBody = (extra: Record<string, unknown> = {}) => ({
 });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const account of [author, reader, moderator, administrator]) {
@@ -330,8 +332,15 @@ test('account managers run curated accounts that post without narration, keep ba
   await assert.rejects(admin.createManagedAccount(moderator, { displayName: 'Not allowed' }), /account manager role/);
   const created: any = await admin.createManagedAccount(manager, { displayName: 'Curated Osu Braids', plan: 'Pro' });
   const curated = { identityId: manager.identityId, accountId: created.account.id, plan: 'Pro', displayName: 'Curated Osu Braids' };
-  assert.equal((await admin.managedAccounts(manager) as any).items[0].id, curated.accountId);
+  assert.ok((await admin.managedAccounts(manager) as any).items.some((item: any) => item.id === curated.accountId));
   await assert.rejects(admin.managedAccounts(moderator), /account manager role/);
+  // M-024: curated accounts start on Ultra; account managers change the plan.
+  const defaulted: any = await admin.createManagedAccount(manager, { displayName: 'Curated default plan' });
+  assert.equal(defaulted.account.plan, 'Ultra');
+  assert.equal(((await admin.setManagedAccountPlan(manager, defaulted.account.id, { plan: 'Max' })) as any).account.plan, 'Max');
+  await assert.rejects(admin.setManagedAccountPlan(moderator, defaulted.account.id, { plan: 'Free' }), /account manager role/);
+  await assert.rejects(admin.setManagedAccountPlan(manager, manager.accountId, { plan: 'Ultra' }), /not found/);
+  await assert.rejects(admin.setManagedAccountPlan(manager, defaulted.account.id, { plan: 'Gold' }), /Choose a plan/);
 
   const photos = [randomUUID(), randomUUID()];
   for (const id of photos) await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,derivative_key,content_type,byte_length,upload_expires_at)
@@ -390,4 +399,268 @@ test('staff write the article for a live post the AI writer could not ground, an
   assert.equal(saved.processing_message, null);
   assert.equal((await sql.query("SELECT count(*)::int AS n FROM notifications WHERE post_id=$1 AND kind='article_ready'", [post.id])).rows[0].n, 1);
   assert.ok(!((await admin.reviewQueue(moderator)) as any).articlesNeeded.some((item: any) => item.id === post.id));
+});
+
+test('comments, profiles and reported private messages share the moderation tools', async () => {
+  const { post } = await submittedPost();
+  await admin.publishReviewedPost(moderator, post.id, reviewBody());
+  const commentId = randomUUID();
+  await sql.query("INSERT INTO post_comments(id,post_id,account_id,client_request_id,depth,body) VALUES($1,$2,$3,$4,1,'A rude comment')", [commentId, post.id, reader.accountId, randomUUID()]);
+  // Comments: hide removes the text for everyone, restore brings it back, no draft step.
+  await assert.rejects(admin.moderate(moderator, 'comment', commentId, { action: 'return_to_draft', reason: 'spam', version: 1 }), /does not apply/);
+  const hidden: any = await admin.moderate(moderator, 'comment', commentId, { action: 'hide', reason: 'inappropriate', version: 1 });
+  assert.equal(hidden.content.status, 'hidden');
+  const comments: any = await engagement.comments(post.id, {}, undefined);
+  assert.equal(comments.items.find((item: any) => item.id === commentId).message, null);
+  assert.ok((await admin.moderationQueue(moderator) as any).items.some((item: any) => item.kind === 'comment' && item.id === commentId && item.postId === post.id));
+  await admin.moderate(moderator, 'comment', commentId, { action: 'restore', reason: 'other', note: 'Context checked.', version: 2 });
+  assert.equal(((await engagement.comments(post.id, {}, undefined)) as any).items.find((item: any) => item.id === commentId).message, 'A rude comment');
+  assert.equal((await admin.moderationHistory(moderator, 'comment', commentId) as any).items.length, 2);
+
+  // Profiles: hiding removes the photo and bio for others; deleting clears them.
+  await sql.query("UPDATE accounts SET bio='Bio under review' WHERE id=$1", [author.accountId]);
+  await admin.moderate(moderator, 'profile', author.accountId, { action: 'hide', reason: 'inappropriate', version: 1 });
+  const publicView: any = await content.publicProfile(author.accountId, reader.accountId);
+  assert.deepEqual(publicView.bio, []);
+  const ownView: any = await content.publicProfile(author.accountId, author.accountId);
+  assert.equal(ownView.editable.hiddenByMatlao, true);
+  await admin.moderate(moderator, 'profile', author.accountId, { action: 'delete', reason: 'inappropriate', version: 2 });
+  const cleared: any = (await sql.query('SELECT bio,portrait_asset_id,profile_status FROM accounts WHERE id=$1', [author.accountId])).rows[0];
+  assert.equal(cleared.bio, '');
+  assert.equal(cleared.portrait_asset_id, null);
+  assert.equal(cleared.profile_status, 'visible');
+
+  // Private messages: staff cannot touch one until a participant reports it.
+  const offeringId = randomUUID(), enquiryId = randomUUID(), messageId = randomUUID();
+  await sql.query(`INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id)
+    VALUES($1,$2,$3,'fixture','product','Message fixture','A product used only in this isolated test.',$4)`, [offeringId, author.accountId, randomUUID(), placeId]);
+  await sql.query("INSERT INTO enquiries(id,sender_account_id,recipient_account_id,client_request_id,request_fingerprint,offering_id,offering_snapshot) VALUES($1,$2,$3,$4,'f',$5,'{}'::jsonb)",
+    [enquiryId, reader.accountId, author.accountId, randomUUID(), offeringId]);
+  await sql.query("INSERT INTO enquiry_messages(id,enquiry_id,account_id,client_request_id,body) VALUES($1,$2,$3,$4,'An abusive private message')", [messageId, enquiryId, reader.accountId, randomUUID()]);
+  await assert.rejects(admin.moderate(moderator, 'message', messageId, { action: 'hide', reason: 'inappropriate', version: 1 }), /not found/);
+  assert.ok(!(await admin.moderationQueue(moderator) as any).items.some((item: any) => item.id === messageId));
+  await assert.rejects(content.reportEnquiryMessage(reader, enquiryId, messageId, { reason: 'inappropriate' }), /someone else sent/);
+  await assert.rejects(content.reportEnquiryMessage(outsiderAccount(), enquiryId, messageId, { reason: 'inappropriate' }), /not found/);
+  await content.reportEnquiryMessage(author, enquiryId, messageId, { reason: 'inappropriate', details: 'Abusive.' });
+  const listed: any = (await admin.moderationQueue(moderator) as any).items.find((item: any) => item.id === messageId);
+  assert.deepEqual(listed.reports, ['inappropriate']);
+  await admin.moderate(moderator, 'message', messageId, { action: 'hide', reason: 'inappropriate', version: 1 });
+  const thread: any = await content.getEnquiry(author, enquiryId);
+  const shown = thread.enquiry.messages.find((item: any) => item.id === messageId);
+  assert.equal(shown.message, null);
+  assert.equal(shown.moderated, true);
+  assert.equal((await sql.query("SELECT status FROM message_reports WHERE message_id=$1", [messageId])).rows[0].status, 'resolved');
+  await content.reportEnquiryMessage(author, enquiryId, messageId, { reason: 'spam' });
+  assert.equal((await admin.dismissMessageReports(moderator, messageId, {}) as any).dismissed, 1);
+  await assert.rejects(admin.dismissMessageReports(moderator, messageId, {}), /No open report/);
+  await assert.rejects(admin.moderate(reader, 'comment', commentId, { action: 'flag', reason: 'spam', version: 3 }), /operator-assigned/);
+});
+
+function outsiderAccount() { return actor('Free', 'Unrelated person'); }
+
+test('reviews need a real enquiry, survive the seller archiving the offering, and only staff can remove them (M-025)', async () => {
+  const reviews = new ContentReviewService(database as any);
+  const seller = actor('Pro', 'Review seller'), buyer = actor('Free', 'Review buyer'), stranger = actor('Free', 'Review stranger');
+  for (const person of [seller, buyer, stranger]) await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [person.accountId, person.displayName, person.plan]);
+  const offeringId = randomUUID(), enquiryId = randomUUID();
+  await sql.query(`INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id)
+    VALUES($1,$2,$3,'fixture','product','Braiding hair pack','A product used only in this isolated test.',$4)`, [offeringId, seller.accountId, randomUUID(), placeId]);
+  await sql.query("INSERT INTO enquiries(id,sender_account_id,recipient_account_id,client_request_id,request_fingerprint,offering_id,offering_snapshot) VALUES($1,$2,$3,$4,'f',$5,'{}'::jsonb)",
+    [enquiryId, buyer.accountId, seller.accountId, randomUUID(), offeringId]);
+
+  await assert.rejects(reviews.writeReview(stranger, offeringId, { rating: 1, body: 'Never dealt with them.' }), /enquired/);
+  await assert.rejects(reviews.writeReview(seller, offeringId, { rating: 5, body: 'Great.' }), /own product/);
+  await assert.rejects(reviews.writeReview(buyer, offeringId, { rating: 6, body: 'Too many stars.' }), /1 to 5/);
+  const written: any = await reviews.writeReview(buyer, offeringId, { rating: 2, body: 'Slow to reply and the colour was wrong.' });
+  assert.equal(written.review.basisLabel, 'Enquired with the seller');
+  const listed: any = await reviews.offeringReviews(offeringId, stranger.accountId);
+  assert.deepEqual(listed.summary, { count: 1, average: 2 });
+  assert.equal(listed.mayReview, false);
+  assert.equal((await reviews.offeringReviews(offeringId, buyer.accountId) as any).mayReview, true);
+
+  // The seller replies once publicly, cannot remove the review, and archiving keeps it.
+  await assert.rejects(reviews.reply(buyer, written.review.id, { body: 'Not mine to answer.' }), /Only the seller/);
+  const replied: any = await reviews.reply(seller, written.review.id, { body: 'Sorry, we have changed suppliers.' });
+  assert.equal(replied.review.sellerReply.body, 'Sorry, we have changed suppliers.');
+  await reviews.setArchived(seller, offeringId, true);
+  await assert.rejects(reviews.setArchived(buyer, offeringId, false), /not found/);
+  const kept: any = await reviews.sellerReviews(seller.accountId, stranger.accountId);
+  assert.equal(kept.items.length, 1);
+  assert.equal(kept.items[0].offeringListed, false);
+  assert.deepEqual(kept.summary, { count: 1, average: 2 });
+  // Even if Matlao removes the listing, the seller's reviews remain.
+  const version = (await sql.query('SELECT version FROM content_offerings WHERE id=$1', [offeringId])).rows[0].version;
+  await sql.query("UPDATE content_offerings SET status='active' WHERE id=$1", [offeringId]);
+  await admin.moderate(moderator, 'offering', offeringId, { action: 'delete', reason: 'fraud', version });
+  assert.equal((await reviews.sellerReviews(seller.accountId) as any).items.length, 1);
+
+  // Only staff remove a review, with a reason, and it leaves the rating.
+  await admin.moderate(moderator, 'review', written.review.id, { action: 'hide', reason: 'inappropriate', version: 2 });
+  assert.deepEqual((await reviews.sellerReviews(seller.accountId) as any).summary, { count: 0, average: null });
+  assert.ok((await admin.moderationQueue(moderator) as any).items.some((item: any) => item.kind === 'review' && item.id === written.review.id));
+  await assert.rejects(reviews.writeReview(buyer, offeringId, { rating: 5, body: 'Changing my story.' }), /not found|moderated/);
+});
+
+test('staff list live posts by article state and queue AI articles in bulk or one at a time (M-027)', async () => {
+  const live = async (articleText: string | null, source?: string, locked = false) => {
+    const { post } = await submittedPost();
+    await sql.query("UPDATE posts SET status='published',article=$2,article_status=$3,creator_locked_at=$4 WHERE id=$1",
+      [post.id, articleText, articleText ? 'ready' : 'needs_staff', locked ? new Date() : null]);
+    if (articleText && source) await sql.query('INSERT INTO article_versions(post_id,article,keywords,source) VALUES($1,$2,$3,$4)', [post.id, articleText, [], source]);
+    return post.id;
+  };
+  const missing = await live(null), byStaff = await live(article, 'staff'), byAi = await live(article, 'ai'), locked = await live(article, 'creator', true);
+  await assert.rejects(admin.articleList(author, {}), /operator-assigned/);
+  const needs: any = await admin.articleList(moderator, {});
+  assert.equal(needs.show, 'needs_article');
+  assert.ok(needs.items.some((item: any) => item.id === missing && item.writtenBy === 'none' && item.canGenerate));
+  assert.ok(!needs.items.some((item: any) => item.id === byAi));
+  const other: any = await admin.articleList(moderator, { show: 'not_ai' });
+  assert.ok(other.items.some((item: any) => item.id === byStaff && item.writtenBy === 'staff'));
+  assert.ok(other.items.some((item: any) => item.id === locked && !item.canGenerate && /creator/.test(item.blockedReason)));
+  assert.ok(!other.items.some((item: any) => item.id === byAi || item.id === missing));
+  assert.ok((await admin.articleList(moderator, { show: 'ai' }) as any).items.some((item: any) => item.id === byAi));
+
+  await assert.rejects(admin.generateArticles(author, { postIds: [missing] }), /operator-assigned/);
+  await assert.rejects(admin.generateArticles(moderator, { postIds: [] }), /between 1 and 100/);
+  const result: any = await admin.generateArticles(moderator, { postIds: [missing, byStaff, locked] });
+  assert.equal(result.queued, 2);
+  assert.deepEqual(result.results.map((item: any) => [item.id, item.queued, item.kind ?? null]), [[missing, true, 'write'], [byStaff, true, 'rewrite'], [locked, false, null]]);
+  const written: any = (await sql.query('SELECT article_status FROM posts WHERE id=$1', [missing])).rows[0];
+  assert.equal(written.article_status, 'writing');
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM jobs WHERE kind='write-article' AND payload->>'postId'=$1", [missing])).rows[0].n, 1);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM jobs WHERE kind='regenerate-article' AND payload->>'postId'=$1", [byStaff])).rows[0].n, 1);
+  // Asking again while the writer works queues nothing more.
+  const again: any = await admin.generateArticles(moderator, { postIds: [missing, byStaff] });
+  assert.equal(again.queued, 0);
+  assert.ok((await admin.articleList(moderator, { show: 'writing' }) as any).items.some((item: any) => item.id === missing));
+});
+
+test('account managers import curated accounts and posts through the Studio validation, with natural dates (M-022)', async () => {
+  const seed = new SeedService(database as any, content);
+  const manager = actor('Free', 'Seed test manager');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [manager.accountId, manager.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [manager.identityId, 'https://review.example.test', manager.identityId, manager.accountId, manager.displayName]);
+  await assert.rejects(seed.importAccounts(manager, { accounts: [{ importKey: 'a', displayName: 'A' }] }), /account manager/);
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [manager.identityId]);
+  await assert.rejects(seed.importAccounts(manager, { accounts: [] }), /between 1 and 100/);
+  const first: any = await seed.importAccounts(manager, { accounts: [{ importKey: 'seed-1', displayName: 'Accra Braids Studio' }, { importKey: '', displayName: 'No key' }, { importKey: 'seed-2', displayName: 'Kumasi Curls', plan: 'Pro' }] });
+  assert.equal(first.created, 2);
+  assert.match(first.results[1].error, /import key/);
+  const again: any = await seed.importAccounts(manager, { accounts: [{ importKey: 'seed-1', displayName: 'Accra Braids Studio' }] });
+  assert.deepEqual([again.created, again.results[0].id, again.results[0].created], [0, first.results[0].id, false]);
+  const curated = first.results[0].id;
+  const stored: any = (await sql.query('SELECT plan,managed,managed_by FROM accounts WHERE id=$1', [curated])).rows[0];
+  assert.deepEqual([stored.plan, stored.managed, stored.managed_by], ['Ultra', true, manager.identityId]);
+
+  const image = async () => {
+    const id = randomUUID();
+    await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,derivative_key,content_type,byte_length,upload_expires_at)
+      VALUES($1,$2,'image','ready',$3,$4,$5,$6,'image/webp',500,now()+interval '1 hour')`, [id, curated, `seed-${id}`, `original/${id}`, `upload/${id}`, `review/${id}`]);
+    return id;
+  };
+  const now = new Date('2026-12-11T12:00:00Z');
+  const posts = [
+    { clientRequestId: 'seed-post-1', collection: 'Knotless braids', placeId, mediaIds: [await image()], caption: 'Waist-length knotless braids.', hashtags: ['knotless'], rightsConfirmed: true },
+    { clientRequestId: 'seed-post-2', collection: 'Knotless braids', placeId, mediaIds: [await image()], publishedAt: '2026-11-30T09:00:00Z', rightsConfirmed: true },
+    { clientRequestId: 'seed-post-3', collection: 'Knotless braids', placeId, mediaIds: [await image()] },
+    { clientRequestId: 'seed-post-4', collection: 'Knotless braids', placeId, mediaIds: [randomUUID()], rightsConfirmed: true },
+  ];
+  const imported: any = await seed.importPosts(manager, curated, { posts }, () => now);
+  assert.equal(imported.created, 2);
+  assert.match(imported.results[2].error, /permission/);
+  assert.ok(imported.results[3].error);
+  const natural = new Date(imported.results[0].publishedAt).getTime();
+  assert.ok(natural <= now.getTime() - 14 * 86400000 && natural >= new Date('2026-02-11T00:00:00Z').getTime(), 'a natural date between 10 months and 2 weeks ago');
+  assert.equal(imported.results[1].publishedAt, '2026-11-30T09:00:00Z');
+  const saved: any = (await sql.query('SELECT account_id,narration_asset_id,hashtags FROM posts WHERE id=$1', [imported.results[0].postId])).rows[0];
+  assert.deepEqual([saved.account_id, saved.narration_asset_id, saved.hashtags], [curated, null, ['knotless']]);
+  // Retrying the same batch creates nothing new.
+  const retried: any = await seed.importPosts(manager, curated, { posts: posts.slice(0, 1) }, () => now);
+  assert.deepEqual([retried.created, retried.results[0].postId, retried.results[0].existing], [0, imported.results[0].postId, true]);
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM posts WHERE account_id=$1', [curated])).rows[0].n, 2);
+  await assert.rejects(seed.importPosts(manager, author.accountId, { posts: posts.slice(0, 1) }), /Curated account not found/);
+});
+
+test('staff have the AI make photos for curated accounts and record where other photos came from (M-030)', async () => {
+  const seed = new SeedService(database as any, content);
+  const manager = actor('Free', 'Image test manager');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [manager.accountId, manager.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [manager.identityId, 'https://review.example.test', manager.identityId, manager.accountId, manager.displayName]);
+  const curated: any = (await (async () => { await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [manager.identityId]); return seed.importAccounts(manager, { accounts: [{ importKey: 'image-1', displayName: 'Tamale Twists' }] }); })()).results[0].id;
+  const prompt = 'A young man in Tamale with neat two-strand twists, natural window light, casual shirt, everyday street behind him.';
+  await assert.rejects(seed.generateImage(author, curated, { prompt }), /account manager/);
+  await assert.rejects(seed.generateImage(manager, curated, { prompt: 'too short' }), /20 to 4,000/);
+  await assert.rejects(seed.generateImage(manager, curated, { prompt, size: '9x9' }), /square, portrait or landscape/);
+  await assert.rejects(seed.generateImage(manager, author.accountId, { prompt }), /Curated account not found/);
+  const made: any = await seed.generateImage(manager, curated, { prompt, size: '1024x1024' });
+  const asset: any = (await sql.query('SELECT account_id,status,source,generation_prompt,generation_options FROM media_assets WHERE id=$1', [made.asset.id])).rows[0];
+  assert.deepEqual([asset.account_id, asset.status, asset.source, asset.generation_prompt, asset.generation_options.size], [curated, 'pending', 'ai_generated', prompt, '1024x1024']);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM jobs WHERE kind='generate-image' AND payload->>'assetId'=$1", [made.asset.id])).rows[0].n, 1);
+  const listed: any = await seed.generatedImages(manager, curated);
+  assert.deepEqual(listed.items.map((item: any) => [item.id, item.status]), [[made.asset.id, 'pending']]);
+  await assert.rejects(seed.recordSource(manager, curated, made.asset.id, { source: 'owned' }), /made with AI in Matlao/);
+
+  const upload = randomUUID();
+  await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at)
+    VALUES($1,$2,'image','ready','photo.jpg',$3,$4,'image/jpeg',500,now()+interval '1 hour')`, [upload, curated, `original/${upload}`, `upload/${upload}`]);
+  await assert.rejects(seed.recordSource(manager, curated, upload, { source: 'licensed', credit: 'A photographer' }), /licence/);
+  await assert.rejects(seed.recordSource(manager, curated, upload, { source: 'creator' }), /credit/);
+  await assert.rejects(seed.recordSource(manager, curated, upload, { source: 'stolen' }), /Choose where/);
+  assert.deepEqual((await seed.recordSource(manager, curated, upload, { source: 'licensed', credit: 'A photographer', licence: 'Standard stock licence, ref 123' }) as any).asset.source, 'licensed');
+  assert.deepEqual((await seed.recordSource(manager, curated, upload, { source: 'ai_external' }) as any).asset, { id: upload, source: 'ai_external', credit: null, licence: null });
+});
+
+test('admins turn AI features off, set a monthly budget and apply checked prices (M-032)', async () => {
+  await assert.rejects(admin.aiSettings(moderator), /admin role is required/);
+  const first: any = await admin.aiSettings(administrator);
+  assert.equal(first.version, 0);
+  assert.deepEqual(first.features.map((item: any) => [item.feature, item.on]), [['articles', true], ['rewrites', true], ['images', true]]);
+  assert.equal(first.spend.budgetUsd, null);
+  await assert.rejects(admin.updateAiSettings(moderator, { version: 0, controls: {} }), /admin role is required/);
+  await assert.rejects(admin.updateAiSettings(administrator, { version: 0, controls: { features: { images: 'off' } } }), /on or off/);
+  const off: any = await admin.updateAiSettings(administrator, { version: 0, controls: { features: { rewrites: false, images: false } } });
+  assert.equal(off.version, 1);
+  await assert.rejects(admin.updateAiSettings(administrator, { version: 0, controls: {} }), /another tab/);
+
+  // Rewrites off: staff cannot queue AI articles.
+  const { post } = await submittedPost();
+  await sql.query("UPDATE posts SET status='published',article=NULL,article_status='needs_staff' WHERE id=$1", [post.id]);
+  await assert.rejects(admin.generateArticles(moderator, { postIds: [post.id] }), /turned off in admin AI settings/);
+  // Images off: account managers cannot ask for AI photos.
+  const seed = new SeedService(database as any, content);
+  const manager = actor('Free', 'AI controls manager');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [manager.accountId, manager.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [manager.identityId, 'https://review.example.test', manager.identityId, manager.accountId, manager.displayName]);
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [manager.identityId]);
+  const curated: any = (await seed.importAccounts(manager, { accounts: [{ importKey: 'ai-controls-1', displayName: 'Kumasi Braids' }] })).results[0].id;
+  const prompt = 'A woman in Kumasi with neat knotless braids, soft daylight, an ordinary street behind her.';
+  await assert.rejects(seed.generateImage(manager, curated, { prompt }), /turned off in admin AI settings/);
+
+  // A budget already spent stops new work even with every feature on.
+  await sql.query("INSERT INTO article_runs(post_id,outcome,transcribe_provider,transcribe_model,writer_provider,writer_model,audio_seconds,input_tokens,output_tokens,estimated_cost_usd) VALUES($1,'published','openai','gpt-transcribe','openai','gpt-6.2-sol',60,1000,2000,3)", [post.id]);
+  const budget: any = await admin.updateAiSettings(administrator, { version: 1, controls: { monthlyBudgetUsd: 2 } });
+  assert.deepEqual([budget.spend.totalUsd >= 3, budget.spend.budgetReached, budget.spend.remainingUsd], [true, true, 0]);
+  await assert.rejects(seed.generateImage(manager, curated, { prompt }), /budget has been reached/);
+  const raised: any = await admin.updateAiSettings(administrator, { version: 2, controls: { monthlyBudgetUsd: 1000 } });
+  assert.equal(raised.spend.budgetReached, false);
+  assert.ok((await seed.generateImage(manager, curated, { prompt }) as any).asset.id);
+
+  // Prices from the server's own check are applied; nothing is taken from the browser.
+  await assert.rejects(admin.applyAiPrices(administrator, {}), /Check prices first/);
+  const check = { checkedAt: new Date().toISOString(), sources: [], items: [
+    { key: 'writer:gpt-6.2-sol', kind: 'writer', provider: 'openai', model: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', current: { inputPerMillion: 2, outputPerMillion: 10 }, published: { inputPerMillion: 2.5, outputPerMillion: 11 }, changed: true },
+    { key: 'image:gpt-image-2.5-flare', kind: 'image', provider: 'openai', model: 'gpt-image-2.5-flare', label: 'gpt-image-2.5-flare', current: { textInputPerMillion: 5, imageOutputPerMillion: 30 }, published: { textInputPerMillion: 5, imageOutputPerMillion: 33 }, changed: true },
+  ] };
+  await sql.query("INSERT INTO platform_settings(key,value) VALUES('ai_price_check',$1::jsonb)", [JSON.stringify(check)]);
+  const shown: any = await admin.aiSettings(administrator);
+  assert.deepEqual(shown.priceCheck.items.map((item: any) => item.changed), [true, true]);
+  await assert.rejects(admin.applyAiPrices(moderator, {}), /admin role is required/);
+  const applied: any = await admin.applyAiPrices(administrator, { keys: ['writer:gpt-6.2-sol', 'image:gpt-image-2.5-flare'] });
+  assert.deepEqual(applied.applied, ['writer:gpt-6.2-sol', 'image:gpt-image-2.5-flare']);
+  assert.equal(applied.controls.imagePrices['gpt-image-2.5-flare'].imageOutputPerMillion, 33);
+  assert.deepEqual(applied.priceCheck.items.map((item: any) => item.changed), [false, false]);
+  assert.equal((await admin.articleSettings(administrator) as any).settings.prices['gpt-6.2-sol'].inputPerMillion, 2.5);
+  const actions = (await sql.query("SELECT action FROM audit_events WHERE action LIKE 'ai_settings.%' ORDER BY created_at")).rows.map((row: any) => row.action);
+  assert.deepEqual(actions, ['ai_settings.update', 'ai_settings.update', 'ai_settings.update', 'ai_settings.prices_applied']);
 });

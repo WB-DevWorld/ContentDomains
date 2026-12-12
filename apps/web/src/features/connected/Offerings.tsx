@@ -10,6 +10,7 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
 import { PlacePicker } from "./Studio";
+import { ArchiveControl, OfferingReviews } from "./Reviews";
 
 export default function ConnectedOfferings() { return <AccountRequired><OwnOfferings /></AccountRequired>; }
 
@@ -25,7 +26,7 @@ function OwnOfferings() {
     {session!.capabilities.publishing && <button className="ct-button" type="button" onClick={() => setAdding(value => !value)}>{adding ? "Close form" : "Add a product or service"}</button>}
     {adding && <OfferingForm onSaved={offering => { setReceipt(offering.name + " was added to your account."); setAdding(false); resource.reload(); }} />}
     <div className="ct-section-heading"><h2>Your offerings</h2><button className="ct-text-button" onClick={resource.reload} disabled={resource.loading}>Refresh</button></div>
-    {resource.loading && !resource.data ? <Loading text="Opening your offerings…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !resource.data?.items.length ? <Empty title="Something worth sharing."><p>Add an illustrated product or a service available through your account.</p></Empty> : <div className="ct-offering-list">{resource.data.items.map(offering => <OfferingCard key={offering.id} offering={offering} />)}</div>}
+    {resource.loading && !resource.data ? <Loading text="Opening your offerings…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !resource.data?.items.length ? <Empty title="Something worth sharing."><p>Add an illustrated product or a service available through your account.</p></Empty> : <div className="ct-offering-list">{resource.data.items.map(offering => <div key={offering.id}><OfferingCard offering={offering} /><ArchiveControl offering={offering} onChanged={resource.reload} /></div>)}</div>}
   </div>;
 }
 
@@ -106,7 +107,7 @@ function OwnAttachment({ postId, current, onChanged }: { postId: string; current
 function OfferingCard({ offering, postId }: { offering: Offering; postId?: string }) {
   const image = offering.media.find(item => item.kind === "image");
   const source = safeMediaUrl(image?.url);
-  return <article className="ct-offering-card">{source && <img src={source} alt={offering.name} loading="lazy" />}<div className="ct-offering-copy"><span className="ct-eyebrow">{offering.kind === "service" ? "Service available" : "Product"}</span><h3>{offering.name}</h3><p className="ct-offering-provider">Offered by {offering.owner.displayName} · {offering.place.name}</p><p className="ct-preserve-text">{offering.description}</p>{offering.kind === "service" && offering.serviceAreas.length > 0 && <p className="ct-field-note">Available in {offering.serviceAreas.map(place => place.name).join(", ")}</p>}{postId && <EnquiryButton offering={offering} postId={postId} />}<ModerationPanel kind="offering" id={offering.id} /></div></article>;
+  return <article className="ct-offering-card">{source && <img src={source} alt={offering.name} loading="lazy" />}<div className="ct-offering-copy"><span className="ct-eyebrow">{offering.kind === "service" ? "Service available" : "Product"}</span><h3>{offering.name}</h3><p className="ct-offering-provider">Offered by {offering.owner.displayName} · {offering.place.name}</p><p className="ct-preserve-text">{offering.description}</p>{offering.kind === "service" && offering.serviceAreas.length > 0 && <p className="ct-field-note">Available in {offering.serviceAreas.map(place => place.name).join(", ")}</p>}{postId && <EnquiryButton offering={offering} postId={postId} />}<OfferingReviews offeringId={offering.id} sellerId={offering.accountId} /><ModerationPanel kind="offering" id={offering.id} /></div></article>;
 }
 
 function EnquiryButton({ offering, postId }: { offering: Offering; postId: string }) {
