@@ -175,6 +175,45 @@ The HTTP smoke check verifies listener/database/anonymous boundaries only.
 It does not prove AccessLobby registration, storage, CORS, email or content
 correctness.
 
+## Automatic staging deployment and nightly backup (M-038)
+
+Staging deploys itself. Every five minutes `matlao-staging-deploy.timer` runs the
+installed copy of [deploy-staging.sh](../scripts/deploy-staging.sh). It:
+
+1. reads `origin/main` from the public repository and stops if staging already runs it;
+2. stops unless GitHub reports `verify`, `containers (api)` and `containers (web)` green
+   for that exact commit;
+3. takes a backup, checks its SHA-256 and restores it into a throwaway container;
+4. builds both images from the exact commit into the local registry;
+5. records a rollback file, switches the image digests and `APP_REVISION`, lets the
+   migrate service run, and waits for API and web health;
+6. confirms both health endpoints report the new revision, otherwise restores the
+   previous environment file and images.
+
+It needs no credentials in GitHub and refuses any environment except staging.
+Host settings are in `/etc/matlao/deploy.conf` (paths only, no secrets). The log is
+`/var/log/matlao-staging-deploy.log`; the last outcome is in
+`/opt/matlao/staging/last-deploy-status.txt`. Run it by hand with
+`matlao-deploy-staging --dry-run` or `--sha <commit>`. A failed migration is not undone
+by the rollback; use the recorded recovery point only after a person has reviewed it.
+
+`matlao-backup.timer` runs [backup-nightly.sh](../scripts/backup-nightly.sh) at 02:30 UTC:
+dump, checksum, restore check, 14-day retention and, once `MATLAO_BACKUP_COPY_CMD` is set,
+an off-host copy. Until then backups live only on the staging host.
+
+Install or update, as root on the staging host, from the reviewed checkout:
+
+```bash
+install -m 0750 scripts/deploy-staging.sh /usr/local/sbin/matlao-deploy-staging
+install -m 0750 scripts/backup-nightly.sh /usr/local/sbin/matlao-backup-nightly
+install -m 0644 ops/systemd/matlao-*.service ops/systemd/matlao-*.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now matlao-staging-deploy.timer matlao-backup.timer
+```
+
+Production is never deployed by these units. It receives the same image digests
+through a manual, approved release.
+
 ## Initial staff role
 
 The owner must first sign in with the intended, verified AccessLobby identity.

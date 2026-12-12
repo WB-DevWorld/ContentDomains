@@ -1,0 +1,12 @@
+[Unit]
+Description=Deploy the latest green main to Matlao staging
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/matlao
+# Installed copy, reviewed by the operator; reinstall it when scripts/deploy-staging.sh changes.
+ExecStart=/usr/local/sbin/matlao-deploy-staging
+StandardOutput=append:/var/log/matlao-staging-deploy.log
+StandardError=append:/var/log/matlao-staging-deploy.log
