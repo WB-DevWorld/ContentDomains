@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Pull-based continuous deployment for STAGING (M-038). Run by a systemd timer on the
+# staging host. It needs no credentials in GitHub: it reads the public repository and
+# the public CI results, builds the images on the host and redeploys the "matlao"
+# Compose project. Never point this at production.
+#
+# Host settings live in /etc/matlao/deploy.conf (root-only, no secrets):
+#   MATLAO_ENV_FILE=/etc/matlao/staging.env         protected environment file
+#   MATLAO_SRC=/opt/matlao/src                      git checkout of the repository
+#   MATLAO_BUILD_ROOT=/opt/matlao/build             per-release source folders
+#   MATLAO_ROUTING_FILE=/opt/matlao/staging/compose.routing.yml
+#   MATLAO_REGISTRY=127.0.0.1:5000                  local registry
+#   MATLAO_BACKUP_DIR=/opt/matlao/backups
+#   MATLAO_STATE_DIR=/opt/matlao/staging
+#   MATLAO_ENVIRONMENT=staging                      refuses anything else
+# Usage: deploy-staging.sh [--sha <40-char sha>] [--dry-run]
+set -euo pipefail
+umask 077
+conf=/etc/matlao/deploy.conf
+test -r "$conf" || { echo "Missing $conf" >&2; exit 2; }
+# shellcheck disable=SC1090
+. "$conf"
+[ "${MATLAO_ENVIRONMENT:-}" = staging ] || { echo "deploy-staging.sh only deploys staging" >&2; exit 2; }
+: "${MATLAO_ENV_FILE:?}" "${MATLAO_SRC:?}" "${MATLAO_BUILD_ROOT:?}" "${MATLAO_ROUTING_FILE:?}" "${MATLAO_REGISTRY:?}" "${MATLAO_BACKUP_DIR:?}" "${MATLAO_STATE_DIR:?}"
+repo=WB-DevWorld/ContentDomains
+dry_run=0; want_sha=""
+while [ $# -gt 0 ]; do case "$1" in --dry-run) dry_run=1;; --sha) want_sha="$2"; shift;; *) echo "Unknown option $1" >&2; exit 2;; esac; shift; done
+
+lock="$MATLAO_STATE_DIR/deploy.lock"
+exec 9>"$lock"; flock -n 9 || { echo "Another deployment is running."; exit 0; }
+log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
+status() { printf '%s\n' "$*" > "$MATLAO_STATE_DIR/last-deploy-status.txt"; }
+
+git -C "$MATLAO_SRC" fetch -q origin main
+sha="${want_sha:-$(git -C "$MATLAO_SRC" rev-parse origin/main)}"
+[[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { log "Bad revision $sha"; exit 2; }
+current="$(sed -n 's/^APP_REVISION=//p' "$MATLAO_ENV_FILE" | tail -1)"
+if [ "$sha" = "$current" ]; then log "Already running $sha"; exit 0; fi
+
+# Deploy only a commit whose CI passed: verify and both container builds.
+runs="$(curl -fsS -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo/commits/$sha/check-runs?per_page=100")"
+ci_ok="$(printf '%s' "$runs" | python3 -c '
+import json,sys
+runs=json.load(sys.stdin)["check_runs"]
+need={"verify","containers (api)","containers (web)"}
+done={r["name"] for r in runs if r["status"]=="completed" and r["conclusion"]=="success"}
+pending=[r["name"] for r in runs if r["status"]!="completed"]
+failed=[r["name"] for r in runs if r["status"]=="completed" and r["conclusion"] not in ("success","skipped","neutral")]
+print("failed" if failed else "ok" if need<=done else "pending")')"
+if [ "$ci_ok" != ok ]; then log "CI for $sha is $ci_ok; not deploying."; status "skipped $sha ci=$ci_ok $(date -u +%FT%TZ)"; exit 0; fi
+log "Deploying $sha (running $current)"
+[ "$dry_run" = 1 ] && { log "Dry run: stopping before any change."; exit 0; }
+
+short="${sha:0:7}"; src="$MATLAO_BUILD_ROOT/src-$short"; stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+if [ ! -d "$src" ]; then git -C "$MATLAO_SRC" worktree add --detach "$src" "$sha" >/dev/null; fi
+[ "$(git -C "$src" rev-parse HEAD)" = "$sha" ] || { log "Source folder is not at $sha"; exit 1; }
+
+compose_old() { docker compose -p matlao --env-file "$MATLAO_ENV_FILE" -f "$MATLAO_BUILD_ROOT/src-${current:0:7}/ops/compose.yml" -f "$MATLAO_ROUTING_FILE" "$@"; }
+compose_new() { docker compose -p matlao --env-file "$MATLAO_ENV_FILE" -f "$src/ops/compose.yml" -f "$MATLAO_ROUTING_FILE" "$@"; }
+
+# 1. Recovery point, checked by a real restore into a throwaway container.
+( cd "$src" && MATLAO_COMPOSE_FILE="$MATLAO_BUILD_ROOT/src-${current:0:7}/ops/compose.yml" bash scripts/backup.sh "$MATLAO_BACKUP_DIR" ) </dev/null
+dump="$(ls -1t "$MATLAO_BACKUP_DIR"/matlao-*.dump | head -1)"
+( cd "$MATLAO_BACKUP_DIR" && sha256sum -c "$(basename "$dump").sha256" ) </dev/null
+POSTGRES_IMAGE="$(sed -n 's/^POSTGRES_IMAGE=//p' "$MATLAO_ENV_FILE" | tail -1)" bash "$src/scripts/restore-check.sh" "$dump" </dev/null
+log "Recovery point $dump"
+
+# 2. Build both images from the exact commit and push them to the local registry.
+for component in api web; do
+  docker build -q -f "$src/ops/Dockerfile.$component" -t "$MATLAO_REGISTRY/matlao-$component:$sha" "$src" >/dev/null
+  docker push -q "$MATLAO_REGISTRY/matlao-$component:$sha" >/dev/null
+done
+api_ref="$(docker inspect --format '{{index .RepoDigests 0}}' "$MATLAO_REGISTRY/matlao-api:$sha")"
+web_ref="$(docker inspect --format '{{index .RepoDigests 0}}' "$MATLAO_REGISTRY/matlao-web:$sha")"
+
+# 3. Switch, keeping the previous environment file for rollback.
+cp -p "$MATLAO_ENV_FILE" "$MATLAO_ENV_FILE.pre-$short-$stamp"
+printf 'previous_revision=%s\nprevious_env=%s\nrecovery_point=%s\n' "$current" "$MATLAO_ENV_FILE.pre-$short-$stamp" "$dump" > "$MATLAO_STATE_DIR/rollback-pre-$short-$stamp.txt"
+sed -i -e "s|^APP_REVISION=.*|APP_REVISION=$sha|" -e "s|^MATLAO_API_IMAGE=.*|MATLAO_API_IMAGE=$api_ref|" -e "s|^MATLAO_WEB_IMAGE=.*|MATLAO_WEB_IMAGE=$web_ref|" "$MATLAO_ENV_FILE"
+
+rollback() {
+  log "Release failed: $1. Restoring $current."
+  cp -p "$MATLAO_ENV_FILE.pre-$short-$stamp" "$MATLAO_ENV_FILE"
+  compose_old up -d --remove-orphans api worker web </dev/null || true
+  status "failed $sha: $1; rolled back to $current $(date -u +%FT%TZ)"
+  exit 1
+}
+compose_new up -d --remove-orphans postgres migrate api worker web </dev/null || rollback "compose up or migrations"
+migrate_exit="$(docker inspect --format '{{.State.ExitCode}}' "$(compose_new ps -a -q migrate)")"
+[ "$migrate_exit" = 0 ] || rollback "migrations exited $migrate_exit"
+for _ in $(seq 1 40); do
+  unhealthy="$(for c in api web; do docker inspect --format '{{.State.Health.Status}}' "$(compose_new ps -q "$c")"; done | grep -vc '^healthy$' || true)"
+  [ "$unhealthy" = 0 ] && break; sleep 3
+done
+[ "$unhealthy" = 0 ] || rollback "api or web did not become healthy"
+
+# 4. Verify from inside the project network.
+web_container="$(compose_new ps -q web)"
+for path in /api/health/live /api/health/ready; do
+  body="$(docker exec "$web_container" node -e "fetch('http://matlao-api:3001'+process.argv[1]).then(async r=>{if(r.status!==200)process.exit(1);process.stdout.write(await r.text())}).catch(()=>process.exit(1))" "$path")" || rollback "$path did not return 200"
+  printf '%s' "$body" | grep -q "\"$sha\"" || rollback "$path reported another revision"
+done
+log "Deployed $sha; health and revision verified."
+status "deployed $sha $(date -u +%FT%TZ) recovery_point=$dump"
