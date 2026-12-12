@@ -267,3 +267,29 @@ test('staging can simulate a payment like v10; the production origin refuses sim
   assert.equal(audit.rows[0].metadata.simulated, true);
 });
 
+
+test('an account being deleted gets no renewal reminders or new plans, and billing ends once it is deleted (M-062)', async () => {
+  // Same shape as migration 0042 (account deletion), which may land separately.
+  await pg.exec(`CREATE TABLE IF NOT EXISTS account_deletions (id uuid PRIMARY KEY, account_id uuid NOT NULL REFERENCES accounts(id), requested_by uuid,
+    requested_at timestamptz NOT NULL DEFAULT now(), due_at timestamptz NOT NULL, cancelled_at timestamptz, completed_at timestamptz)`);
+  const esi = actor('Esi Boateng');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Pro')", [esi.accountId, esi.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [esi.identityId, 'https://users.example.test', esi.identityId, esi.accountId, esi.displayName]);
+  await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [esi.identityId, esi.accountId]);
+  const due = clock + 3 * DAY;
+  await sql.query(`INSERT INTO account_subscriptions(account_id,plan,billing_interval,anchor_at,anniversary_day,paid_periods,paid_through)
+    VALUES($1,'Pro','monthly',$2,$3,1,$4)`, [esi.accountId, new Date(due - 31 * DAY).toISOString(), new Date(due).getUTCDate(), new Date(due).toISOString()]);
+  const request = randomUUID();
+  await sql.query("INSERT INTO account_deletions(id,account_id,due_at) VALUES($1,$2,now()+interval '30 days')", [request, esi.accountId]);
+  clock = due - 3 * DAY + 3_600_000;
+  await billing.runCycle();
+  const reminders = await sql.query("SELECT 1 FROM notifications WHERE account_id=$1 AND event_key LIKE 'billing:reminder:%'", [esi.accountId]);
+  assert.equal(reminders.rows.length, 0);
+  await assert.rejects(billing.choose(esi, { plan: 'Max', interval: 'monthly' }), /being deleted/);
+  await sql.query('UPDATE account_deletions SET completed_at=now() WHERE id=$1', [request]);
+  const run: any = await billing.runCycle();
+  assert.equal(run.deleted, 1);
+  assert.equal((await sql.query('SELECT status FROM account_subscriptions WHERE account_id=$1', [esi.accountId])).rows[0].status, 'ended');
+  assert.equal((await billing.runCycle() as any).deleted, 0);
+  await sql.query('DROP TABLE account_deletions');
+});

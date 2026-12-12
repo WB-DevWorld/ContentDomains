@@ -44,3 +44,7 @@ The same connection serves the shop: published simple products appear on `/shop/
 ## Not built yet
 
 Automatic deletion at the cleanup day (needs the itemised retention review), enforcement of allowances other than monthly video publications, storage and processing top-ups, USD prices, tax lines (VAT/NHIL) and invoices as documents.
+
+## Account deletion (M-062)
+
+An open deletion request stops renewal reminders and new paid plans, but keeps the paid period in case the member changes their mind. When the deletion completes, the worker ends the subscription, voids unpaid invoices and cancels their WooCommerce orders. Nothing is refunded automatically.
