@@ -1050,3 +1050,56 @@ test('collection visibility follows the plan and limits who can open the collect
     await sql.query("UPDATE collections SET visibility='public',shared_with_account_id=NULL,link_token=NULL WHERE id=$1", [collectionId]);
   }
 });
+
+test('a post\'s own privacy hides it everywhere except from the people it allows', async () => {
+  const { post } = await publishedPost(creator, { caption: 'Privacy check twist out ' + randomUUID().slice(0, 8) });
+  const setting = (visibility: string, extra: Record<string, unknown> = {}) => content.setPostVisibility(creator, post.id, { visibility, ...extra });
+  const searchFinds = async (viewerId?: string) => (await content.searchPublic({ q: 'Privacy check twist out', domain: 'all' }, viewerId)).items.some((item: any) => item.id === post.id);
+  try {
+    await assert.rejects(content.setPostVisibility(viewer, post.id, { visibility: 'private' }), /Basic or above/);
+    assert.equal(await searchFinds(viewer.accountId), true);
+    assert.equal((await setting('private')).post.visibility, 'private');
+    assert.equal(await searchFinds(viewer.accountId), false);
+    await assert.rejects(content.getPost(post.id, viewer.accountId), /Post not found/);
+    await assert.rejects(content.getPost(post.id), /Post not found/);
+    assert.equal((await content.getPost(post.id, creator.accountId)).post.privacy.visibility, 'private');
+    assert.ok(!(await content.publicProfile(creator.accountId, viewer.accountId)).posts?.some?.((item: any) => item.id === post.id));
+    await assert.rejects(engagement.setLike(viewer, post.id, true), /Post not found/);
+    await setting('person', { sharedWithAccountId: viewer.accountId });
+    assert.equal((await content.getPost(post.id, viewer.accountId)).post.visibility, 'person');
+    assert.equal((await content.getPost(post.id, viewer.accountId)).post.privacy, undefined, 'only the owner sees with whom');
+    await engagement.setLike(viewer, post.id, true);
+    assert.equal(await searchFinds(viewer.accountId), false, 'still not listed in search');
+    await assert.rejects(content.getPost(post.id, provider.accountId), /Post not found/);
+    const key = (await setting('link')).post.linkKey as string;
+    const opened = (await content.getPost(post.id, undefined, key)).post;
+    assert.ok(opened.media.every((item: any) => !item.url || item.url.includes('key=' + encodeURIComponent(key))), 'media links carry the key');
+    await assert.rejects(content.getPost(post.id, undefined, 'x'.repeat(32)), /Post not found/);
+    await assert.rejects(engagement.comments(post.id, {}, undefined), /Post not found/);
+    assert.ok((await engagement.comments(post.id, { key }, undefined)).items);
+    await sql.query("UPDATE accounts SET plan='Plus' WHERE id=$1", [creator.accountId]);
+    await assert.rejects(content.setPostVisibility({ ...creator, plan: 'Plus' }, post.id, { visibility: 'link', newLink: true }), /Pro or above/);
+  } finally {
+    await sql.query("UPDATE accounts SET plan='Pro' WHERE id=$1", [creator.accountId]);
+    await engagement.setLike(viewer, post.id, false).catch(() => undefined);
+    await sql.query("UPDATE posts SET visibility='public',shared_with_account_id=NULL,link_token=NULL WHERE id=$1", [post.id]);
+  }
+});
+
+test('a library item set to private drops out of a public post for everyone but its owner', async () => {
+  const { post } = await publishedPost(creator, { caption: 'Media privacy check ' + randomUUID().slice(0, 8) });
+  const before = (await content.getPost(post.id, viewer.accountId)).post;
+  const photo = before.media[0];
+  assert.ok(photo, 'the fixture post has a photo');
+  try {
+    await sql.query("UPDATE media_assets SET visibility='private' WHERE id=$1", [photo.id]);
+    assert.equal((await content.getPost(post.id, viewer.accountId)).post.media.some((item: any) => item.id === photo.id), false);
+    assert.equal((await content.getPost(post.id)).post.media.some((item: any) => item.id === photo.id), false);
+    assert.equal((await content.getPost(post.id, creator.accountId)).post.media.some((item: any) => item.id === photo.id), true);
+    await sql.query("UPDATE media_assets SET visibility='person',shared_with_account_id=$2 WHERE id=$1", [photo.id, viewer.accountId]);
+    assert.equal((await content.getPost(post.id, viewer.accountId)).post.media.some((item: any) => item.id === photo.id), true);
+    assert.equal((await content.getPost(post.id, provider.accountId)).post.media.some((item: any) => item.id === photo.id), false);
+  } finally {
+    await sql.query("UPDATE media_assets SET visibility='public',shared_with_account_id=NULL WHERE id=$1", [photo.id]);
+  }
+});

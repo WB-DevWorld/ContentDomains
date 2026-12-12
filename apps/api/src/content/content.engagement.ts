@@ -23,7 +23,7 @@ export class ContentEngagementService {
 
   async comments(idValue: unknown, query: Record<string, unknown>, viewerAccountId?: string) {
     const id = uuidInput(idValue, 'Post');
-    await this.content.requireAccessiblePost(id, undefined, true);
+    await this.content.requireAccessiblePost(id, viewerAccountId, true, query.key);
     // A block in either direction hides that person's comments from the viewer, as it hides their posts.
     // Replies to a hidden comment stay, without naming the hidden person.
     const cursor = parseCursor(query.cursor);
@@ -61,7 +61,7 @@ export class ContentEngagementService {
     const requestedParentId = body.parentId ? uuidInput(body.parentId, 'Parent comment') : null;
     return this.db.transaction(async (client) => {
       await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
-      const post = await client.query<{ account_id: string }>("SELECT account_id FROM posts WHERE id=$1 AND status='published' FOR SHARE", [postId]);
+      const post = await client.query<{ account_id: string }>("SELECT account_id FROM posts WHERE id=$1 AND status='published' AND (visibility='public' OR account_id=$2 OR (visibility='person' AND shared_with_account_id=$2)) FOR SHARE", [postId, account.accountId]);
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
       const previous = await client.query<{ id: string; body: string; reply_to_id: string | null }>(
@@ -233,7 +233,7 @@ export class ContentEngagementService {
     return this.db.transaction(async (client) => {
       await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
       const post = await client.query<{ account_id: string }>(
-        "SELECT account_id FROM posts WHERE id=$1 AND status='published' FOR SHARE", [postId],
+        "SELECT account_id FROM posts WHERE id=$1 AND status='published' AND (visibility='public' OR account_id=$2 OR (visibility='person' AND shared_with_account_id=$2)) FOR SHARE", [postId, account.accountId],
       );
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
@@ -255,7 +255,7 @@ export class ContentEngagementService {
         return { saved: false };
       }
       const post = await client.query<{ account_id: string }>(
-        "SELECT account_id FROM posts WHERE id=$1 AND status='published' FOR SHARE", [postId],
+        "SELECT account_id FROM posts WHERE id=$1 AND status='published' AND (visibility='public' OR account_id=$2 OR (visibility='person' AND shared_with_account_id=$2)) FOR SHARE", [postId, account.accountId],
       );
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
@@ -291,7 +291,7 @@ export class ContentEngagementService {
       const plan = provider.rows[0]?.plan ?? 'Free';
       const posts = await client.query<{ account_id: string; place_id: string; allow_service_attachments: boolean; creator_plan: string }>(
         `SELECT p.account_id,p.place_id,p.allow_service_attachments,a.plan AS creator_plan FROM posts p JOIN accounts a ON a.id=p.account_id
-         WHERE p.id=$1 AND p.status='published' FOR SHARE OF p`, [postId],
+         WHERE p.id=$1 AND p.status='published' AND p.visibility='public' FOR SHARE OF p`, [postId],
       );
       const post = posts.rows[0];
       if (!post) throw new NotFoundException('Post not found.');
@@ -337,9 +337,9 @@ export class ContentEngagementService {
     return { removed: true };
   }
 
-  async attachments(idValue: unknown, viewerAccountId?: string) {
+  async attachments(idValue: unknown, viewerAccountId?: string, key?: unknown) {
     const postId = uuidInput(idValue, 'Post');
-    const post = await this.content.requireAccessiblePost(postId, undefined, true);
+    const post = await this.content.requireAccessiblePost(postId, viewerAccountId, true, key);
     // A block in either direction hides the post's attachments and every provider the
     // viewer blocked or was blocked by, matching posts and comments (M-014).
     if (viewerAccountId && viewerAccountId !== post.account_id && await this.content.isBlocked(this.db, viewerAccountId, post.account_id)) {

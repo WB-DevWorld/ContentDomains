@@ -1,6 +1,6 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpException, Injectable, Module, NotFoundException, Param, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpException, Injectable, Module, NotFoundException, Param, Patch, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client, type HeadObjectCommandOutput } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { DatabaseService, type SqlClient } from './database.js';
@@ -8,11 +8,21 @@ import { AuthModule } from './auth/auth.module.js';
 import { AuthService } from './auth/auth.service.js';
 import { canReadAsset, checkStoredLength, validateUpload } from './media-policy.js';
 import { encodeCursor, parseCursor, type FeedCursor } from './content/content.policy.js';
+import { COLLECTION_PLAN, PLAN_ORDER } from './content/content.service.js';
+// M-036: a post's own privacy decides who may load its media.
+const POST_SEEN="(p.visibility='public' OR p.account_id=$2::uuid OR (p.visibility='person' AND p.shared_with_account_id=$2::uuid) OR (p.visibility='link' AND p.link_token=$4::text))";
 
 export interface Asset {
  id:string;account_id:string;kind:'image'|'video'|'audio';status:string;file_name:string;object_key:string;original_version_id?:string|null;upload_key:string;derivative_key:string|null;content_type:string;rendered_content_type:string|null;byte_length:string|number;duration_seconds:string|number|null;upload_expires_at:Date;
+ visibility?:string;shared_with_account_id?:string|null;link_token?:string|null;
 }
-type OwnedAsset=Asset&{created_at:Date|string;has_processing_history:boolean;used_as_narration:boolean};
+type OwnedAsset=Asset&{created_at:Date|string;has_processing_history:boolean;used_as_narration:boolean;shared_with_name:string|null};
+// M-036: who may open a library item. The owner sees where it is shared and its link.
+function privacyDto(a:{visibility?:string;shared_with_account_id?:string|null;link_token?:string|null;shared_with_name?:string|null}){
+ const visibility=a.visibility??'public';
+ return {visibility,...(visibility==='person'?{sharedWith:{id:a.shared_with_account_id,displayName:a.shared_with_name??null}}:{}),...(visibility==='link'?{linkKey:a.link_token}:{})};
+}
+function linkParam(value?:string):string|null {return typeof value==='string'&&value.length>=32&&value.length<=64?value:null;}
 type UploadPermission={id:string;uploadUrl:string;headers:Record<string,string>;expiresInSeconds:number};
 function recoverable(a:Asset,hasProcessingHistory:boolean):boolean {
  return !hasProcessingHistory&&!a.derivative_key&&a.duration_seconds===null&&
@@ -50,13 +60,13 @@ export class MediaService {
   let cursor:FeedCursor|null;
   try{cursor=parseCursor(cursorValue);}catch(error){throw new BadRequestException((error as Error).message);}
   // A narration belongs to one post (M-015). Studio offers only unused recordings.
-  const result=await this.db.query<OwnedAsset>(`SELECT m.*,EXISTS(SELECT 1 FROM jobs j WHERE j.kind='process-media' AND j.payload->>'assetId'=m.id::text) AS has_processing_history,
+  const result=await this.db.query<OwnedAsset>(`SELECT m.*,(SELECT display_name FROM accounts s WHERE s.id=m.shared_with_account_id) AS shared_with_name,EXISTS(SELECT 1 FROM jobs j WHERE j.kind='process-media' AND j.payload->>'assetId'=m.id::text) AS has_processing_history,
    EXISTS(SELECT 1 FROM posts p WHERE p.narration_asset_id=m.id AND p.status<>'failed') AS used_as_narration
    FROM media_assets m WHERE m.account_id=$1 AND m.status<>'deleted'
     AND ($2::timestamptz IS NULL OR (m.created_at,m.id)<($2::timestamptz,$3::uuid))
    ORDER BY m.created_at DESC,m.id DESC LIMIT 201`,[actor.accountId,cursor?.createdAt??null,cursor?.id??null]);
   const page=result.rows.slice(0,200),last=page.at(-1);
-  return {nextCursor:result.rows.length>200&&last?encodeCursor(last.created_at,last.id):null,items:page.map(a=>({...assetDto(a),...(a.kind==='audio'?{usedAsNarration:Boolean(a.used_as_narration)}:{}),...(recoverable(a,a.has_processing_history)?{
+  return {nextCursor:result.rows.length>200&&last?encodeCursor(last.created_at,last.id):null,items:page.map(a=>({...assetDto(a),privacy:privacyDto(a),...(a.kind==='audio'?{usedAsNarration:Boolean(a.used_as_narration)}:{}),...(recoverable(a,a.has_processing_history)?{
    uploadRecovery:new Date(a.upload_expires_at).getTime()<=Date.now()?'expired':'pending',uploadExpiresAt:new Date(a.upload_expires_at).toISOString()
   }:{})}))};
  }
@@ -168,7 +178,36 @@ export class MediaService {
   }
   return {deleted:true};
  }
- async content(req:Request,res:Response,id:string,reviewPostId?:string,size?:string) {
+ // M-036: public by default; Basic may make an item private, Plus may share it with one
+ // account, Pro may share it with anyone who has its link. A lower plan keeps stricter settings.
+ async setVisibility(req:Request,id:string,body:unknown) {
+  const actor=await this.auth.assertMutation(req);uuid(id);
+  const input=(body&&typeof body==='object'&&!Array.isArray(body)?body:{}) as {visibility?:unknown;sharedWithAccountId?:unknown;newLink?:unknown};
+  const visibility=input.visibility;
+  if(typeof visibility!=='string'||!['public','private','person','link'].includes(visibility))throw new BadRequestException('Choose public, private, one person or anyone with the link.');
+  return this.db.transaction(async c=>{
+   const plan=(await c.query<{plan:string}>('SELECT plan FROM accounts WHERE id=$1 FOR SHARE',[actor.accountId])).rows[0]?.plan??'Free';
+   const needed=COLLECTION_PLAN[visibility];
+   if(PLAN_ORDER.indexOf(plan)<PLAN_ORDER.indexOf(needed))throw new ForbiddenException(`${needed} or above is required for this setting.`);
+   const current=(await c.query<{link_token:string|null}>("SELECT link_token FROM media_assets WHERE id=$1 AND account_id=$2 AND status<>'deleted' FOR UPDATE",[id,actor.accountId])).rows[0];
+   if(!current)throw new NotFoundException();
+   let shared:string|null=null,name:string|null=null;
+   if(visibility==='person'){
+    if(typeof input.sharedWithAccountId!=='string')throw new BadRequestException('Choose the account to share with.');
+    shared=uuid(input.sharedWithAccountId);
+    if(shared===actor.accountId)throw new BadRequestException('Choose someone other than yourself.');
+    const target=await c.query<{display_name:string}>('SELECT display_name FROM accounts WHERE id=$1',[shared]);
+    if(!target.rows.length)throw new NotFoundException('That account was not found.');
+    const blocked=await c.query('SELECT 1 FROM account_blocks WHERE (blocker_account_id=$1 AND blocked_account_id=$2) OR (blocker_account_id=$2 AND blocked_account_id=$1) LIMIT 1',[actor.accountId,shared]);
+    if(blocked.rows.length)throw new ForbiddenException('You cannot share with an account you have blocked or that has blocked you.');
+    name=target.rows[0].display_name;
+   }
+   const token=visibility==='link'?(current.link_token&&input.newLink!==true?current.link_token:randomBytes(24).toString('base64url')):null;
+   await c.query('UPDATE media_assets SET visibility=$3,shared_with_account_id=$4,link_token=$5,updated_at=now() WHERE id=$1 AND account_id=$2',[id,actor.accountId,visibility,shared,token]);
+   return {media:{id,privacy:privacyDto({visibility,shared_with_account_id:shared,link_token:token,shared_with_name:name})}};
+  });
+ }
+ async content(req:Request,res:Response,id:string,reviewPostId?:string,size?:string,key?:string,mediaKey?:string) {
   uuid(id);
   const r=await this.db.query<Asset>('SELECT * FROM media_assets WHERE id=$1',[id]);
   const a=r.rows[0];if(!a||a.status!=='ready'||!a.derivative_key)throw new NotFoundException();
@@ -188,10 +227,15 @@ export class MediaService {
    let accountId:string|undefined;
    try{accountId=(await this.auth.requireAccount(req)).accountId;}
    catch(error){if(!(error instanceof HttpException)||![401,403].includes(error.getStatus()))throw error;}
-   const publicRef=await this.db.query<{allowed:boolean}>(`SELECT (
+   const publicRef=await this.db.query<{allowed:boolean;blocked:boolean}>(`SELECT EXISTS (
+    SELECT 1 FROM account_blocks b
+    WHERE $2::uuid IS NOT NULL
+     AND ((b.blocker_account_id=$3::uuid AND b.blocked_account_id=$2)
+      OR (b.blocker_account_id=$2 AND b.blocked_account_id=$3::uuid))
+   ) AS blocked,(
    EXISTS(
-    SELECT 1 FROM post_media m JOIN posts p ON p.id=m.post_id WHERE m.asset_id=$1 AND p.status='published'
-    UNION ALL SELECT 1 FROM posts p WHERE p.narration_asset_id=$1 AND p.status='published' AND p.narration_visibility='public'
+    SELECT 1 FROM post_media m JOIN posts p ON p.id=m.post_id WHERE m.asset_id=$1 AND p.status='published' AND ${POST_SEEN}
+    UNION ALL SELECT 1 FROM posts p WHERE p.narration_asset_id=$1 AND p.status='published' AND p.narration_visibility='public' AND ${POST_SEEN}
     UNION ALL SELECT 1 FROM offering_media om JOIN content_offerings o ON o.id=om.offering_id
      JOIN accounts owner ON owner.id=o.account_id
      WHERE om.asset_id=$1 AND o.status='active'
@@ -206,8 +250,13 @@ export class MediaService {
      AND ((b.blocker_account_id=$3::uuid AND b.blocked_account_id=$2)
       OR (b.blocker_account_id=$2 AND b.blocked_account_id=$3::uuid))
    )
-  ) AS allowed`,[id,accountId??null,a.account_id]);
-   if(!canReadAsset(a.account_id,accountId,Boolean(publicRef.rows[0]?.allowed)))throw new NotFoundException();
+  ) AS allowed`,[id,accountId??null,a.account_id,linkParam(key)]);
+   // M-036: the item's own setting applies first. Shared with one account or by its own
+   // link, it opens on its own; otherwise it also needs a public use such as a post.
+   const visibility=a.visibility??'public';
+   const direct=(visibility==='person'&&Boolean(accountId)&&a.shared_with_account_id===accountId)||(visibility==='link'&&linkParam(mediaKey)!==null&&a.link_token===mediaKey);
+   const seen=visibility==='public'?Boolean(publicRef.rows[0]?.allowed):direct&&!publicRef.rows[0]?.blocked;
+   if(!canReadAsset(a.account_id,accountId,seen))throw new NotFoundException();
   }
   // ?size=small serves the Data Saver rendition when it exists, otherwise the normal one.
   const small=size==='small'&&a.kind==='image'?(a as Asset&{small_key?:string|null}).small_key:null;
@@ -222,7 +271,8 @@ class MediaController {
  @Post('uploads') begin(@Req() req:Request,@Body() body:unknown){return this.media.begin(req,body);}
  @Post(':id/resume') resume(@Req() req:Request,@Param('id') id:string){return this.media.resume(req,id);}
  @Post(':id/complete') complete(@Req() req:Request,@Param('id') id:string){return this.media.complete(req,id);}
- @Get(':id/content') content(@Req() req:Request,@Res() res:Response,@Param('id') id:string,@Query('reviewPostId') reviewPostId?:string,@Query('size') size?:string){return this.media.content(req,res,id,reviewPostId,size);}
+ @Get(':id/content') content(@Req() req:Request,@Res() res:Response,@Param('id') id:string,@Query('reviewPostId') reviewPostId?:string,@Query('size') size?:string,@Query('key') key?:string,@Query('mediaKey') mediaKey?:string){return this.media.content(req,res,id,reviewPostId,size,key,mediaKey);}
+ @Patch(':id/visibility') setVisibility(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){return this.media.setVisibility(req,id,body);}
  @Delete(':id') remove(@Req() req:Request,@Param('id') id:string){return this.media.remove(req,id);}
 }
 @Module({imports:[AuthModule],providers:[MediaService],controllers:[MediaController],exports:[MediaService]})

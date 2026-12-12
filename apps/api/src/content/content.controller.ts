@@ -148,8 +148,13 @@ export class ContentController {
   }
 
   @Get('posts/:id')
-  async post(@Req() request: Request, @Param('id') id: string) {
-    return this.content.getPost(id, await this.optionalAccount(request));
+  async post(@Req() request: Request, @Param('id') id: string, @Query('key') key?: string) {
+    return this.content.getPost(id, await this.optionalAccount(request), key);
+  }
+
+  @Patch('posts/:id/visibility')
+  async setPostVisibility(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.content.setPostVisibility(await this.auth.assertMutation(request), id, body);
   }
 
   @Get('offerings')
@@ -268,7 +273,7 @@ export class ContentController {
   }
 
   @Get('posts/:id/attachments')
-  async attachments(@Req() request: Request, @Param('id') id: string) { return this.engagement.attachments(id, await this.optionalAccount(request)); }
+  async attachments(@Req() request: Request, @Param('id') id: string, @Query('key') key?: string) { return this.engagement.attachments(id, await this.optionalAccount(request), key); }
 
   @Post('posts/:id/attachment')
   async attach(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {

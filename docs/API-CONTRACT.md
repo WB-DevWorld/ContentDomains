@@ -293,8 +293,11 @@ For a signed-in viewer, GET leaves out comments whose author the viewer blocked
 or was blocked by (the viewer's own comments stay). A reply to a hidden comment
 stays, with replyTo null. Feed cards' latestComment follows the same rule.
 
-POST /posts/:id/reports uses {clientRequestId,reason,details?} and returns
-{report:{id,status:"pending"}}. This means received, not moderator-resolved.
+POST /posts/:id/reports uses {clientRequestId,reason,details?,attachmentId?} and
+returns {report:{id,status:"pending"}}. This means received, not
+moderator-resolved. attachmentId reports a third-party service attached to that
+post (400 when it is not on the post); the staff queue then shows the
+attachment with the post and the reasons.
 POST or DELETE /accounts/:id/block controls new contact without erasing
 participants' existing enquiry records.
 
@@ -305,15 +308,19 @@ video requires Pro+. The current plan is also checked when projecting listings.
 
 GET /posts/:id/attachments returns active permitted attachments. POST
 /posts/:id/attachment with offeringId attaches an owned offering; an owned post
-has only one owned offering. Third-party service requests need relevanceNote
-and examples, current plan/quota, geography and blocks; they remain
-pending_review until their relevance is approved. GET /admin/review lists them
-as serviceAttachments. POST /admin/service-attachments/:id/review (staff) with
-{decision:'approve'|'decline', note?} decides once (409 if already decided).
-Approval re-checks that the post is published, the service is active, the
-provider is still on Plus or higher, the post owner still allows attachments
-and neither blocks the other; the provider is notified either way and the
-decision is audited. DELETE removes the caller's
+has only one owned offering. Third-party services (M-036) need relevanceNote,
+the current plan/quota, geography, no block either way and a public post; when
+those checks pass the attachment is active at once, with no staff approval.
+Requests made before M-036 may still be pending_review; GET /admin/review lists
+them as serviceAttachments and POST /admin/service-attachments/:id/review
+(staff) with {decision:'approve'|'decline', note?} decides them once (409 if
+already decided). Approval re-checks that the post is published, the service
+is active, the provider is still on Plus or higher, the post owner still allows
+attachments and neither blocks the other. A report that names an attached
+service is shown to staff with the post, the service, its provider and the
+relevance note; {decision:'remove', note?} on the same route takes an active
+service off the post. The provider is notified of every decision and each is
+audited. DELETE removes the caller's
 attachment. PATCH /posts/:id/attachment-policy {allow} is available to the
 post owner on Pro+.
 
@@ -586,3 +593,37 @@ nothing is estimated.
 
 Imports, removals and every ranking change are audited. The web page is
 /admin/research/.
+
+## Privacy settings for collections, posts and library files (M-036)
+
+Every collection, post and library file has its own setting, public by default:
+`public` (everyone), `private` (owner only, Basic+), `person` (the owner and one
+chosen account, Plus+) or `link` (anyone with the link, signed in or not, Pro+).
+The plan is checked when the setting changes (403 otherwise); a later downgrade
+keeps the stricter setting. The account chosen for `person` must exist, must
+not be the owner and must not block or be blocked by the owner.
+
+- PATCH /collections/:id/visibility, PATCH /posts/:id/visibility and PATCH
+  /media/:id/visibility take {visibility, sharedWithAccountId?, newLink?} and
+  return the owner's view {visibility, sharedWith?:{id,displayName},
+  linkKey?}. A link keeps its key unless newLink is true; a new key retires
+  the old one.
+- GET /collections, GET /media and an owner's post include that view
+  (`privacy` on posts and library items). Other viewers of a limited post see
+  only `visibility`.
+- A collection's setting hides only the collection page and listing; the
+  posts in it keep their own settings. A non-public post is left out of the
+  feed, search, profiles, places, tags, saved lists and collections for
+  everyone it does not allow. Likes, saves and comments need the same access.
+  Only public posts take third-party services.
+- Link access: GET /collections/:id?key=, GET /posts/:id?key=, GET
+  /posts/:id/comments?key= and GET /posts/:id/attachments?key=. A link post's
+  media URLs carry the key. A library file's own link is GET
+  /media/:id/content?mediaKey=.
+- Inside a post or a listing, a file shows only to the people its own setting
+  allows. A `link` file therefore shows there only to its owner, because the
+  post's link is a different link. A private narration is left out of the post
+  for everyone but its owner.
+
+GET /rankings and GET /rankings/:id (M-034) now have a public page at
+/rankings/ with country, year and audience filters.

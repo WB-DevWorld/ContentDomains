@@ -7,9 +7,7 @@ import { ConnectedPostCard } from "./Feed";
 import { collectionPath, profilePath, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
 import { CollectionPostGrid } from "./ProfilePortfolio";
-import { CollectionPrivacy } from "./CollectionPrivacy";
-
-const VISIBILITY_LABEL = { private: "Only you can see this", person: "Shared with one person", link: "Shared by link" } as const;
+import { CollectionPrivacy, VISIBILITY_LABEL } from "./CollectionPrivacy";
 import { MorePosts, usePages, usePostPages } from "./post-pages";
 import { useSession } from "./session";
 import { socialEventDetail, viewerScope } from "./social-scope";

@@ -33,6 +33,7 @@ interface PostRow {
   id: string; account_id: string; collection_id: string; domain_id: string; place_id: string;
   caption: string; private_context: string; narration_asset_id: string;
   narration_visibility: 'public' | 'private'; narration_transcript: string | null;
+  visibility: string; shared_with_account_id: string | null; link_token: string | null;
   article: string | null; article_origin?: 'human_reviewed' | 'ai_assisted' | null; article_edited_at?: Date | string | null; article_status?: string | null; creator_locked_at?: Date | string | null; status: string; version: number; processing_message: string | null;
   created_at: Date | string; published_at: Date | string | null; updated_at: Date | string;
   display_name: string; collection_name: string; place_name: string;
@@ -99,14 +100,7 @@ export class ContentService {
       if (PLAN_ORDER.indexOf(plan) < PLAN_ORDER.indexOf(needed)) throw new ForbiddenException(`${needed} or above is required for this setting.`);
       const current = (await client.query<{ link_token: string | null }>('SELECT link_token FROM collections WHERE id=$1 AND account_id=$2 FOR UPDATE', [id, account.accountId])).rows[0];
       if (!current) throw new NotFoundException('Collection not found.');
-      let shared: string | null = null;
-      if (visibility === 'person') {
-        shared = uuidInput(body.sharedWithAccountId, 'Account');
-        if (shared === account.accountId) throw new ContentValidationError('Choose someone other than yourself.');
-        const exists = await client.query('SELECT 1 FROM accounts WHERE id=$1', [shared]);
-        if (!exists.rows.length) throw new NotFoundException('That account was not found.');
-        if (await this.isBlocked(client, account.accountId, shared)) throw new ForbiddenException('You cannot share with an account you have blocked or that has blocked you.');
-      }
+      const shared = visibility === 'person' ? await this.shareTarget(client, account, body.sharedWithAccountId) : null;
       // A new link is made when link sharing starts or when the owner asks for a fresh one.
       const token = visibility === 'link' ? (current.link_token && body.newLink !== true ? current.link_token : randomBytes(24).toString('base64url')) : null;
       const updated = await client.query<CollectionPrivacyRow & { id: string; name: string }>(
@@ -243,7 +237,7 @@ export class ContentService {
     if (query.domainId !== undefined && query.domainId !== 'hair') throw new ContentValidationError('This content domain is not available yet.');
     const blockViewer = ownerAccountId ? null : (viewerAccountId ?? null);
     const rows = await this.db.query<PostRow>(
-      `${POST_SELECT} WHERE ${ownerAccountId ? "p.account_id=$1 AND p.status<>'deleted'" : "p.status='published' AND $1::uuid IS NULL"}
+      `${POST_SELECT} WHERE ${ownerAccountId ? "p.account_id=$1 AND p.status<>'deleted'" : "p.status='published' AND p.visibility='public' AND $1::uuid IS NULL"}
        AND ($2::timestamptz IS NULL OR (p.created_at,p.id)<($2::timestamptz,$3::uuid))
        AND ($4::uuid IS NULL OR p.place_id=$4) AND p.domain_id='hair'
        AND ($6::uuid IS NULL OR NOT EXISTS (
@@ -360,25 +354,59 @@ export class ContentService {
     return row.rows[0]?.managed === true;
   }
 
-  async getPost(id: unknown, viewerAccountId?: string) {
-    return { post: await this.readPost(this.db, uuidInput(id, 'Post'), viewerAccountId) };
+  async getPost(id: unknown, viewerAccountId?: string, key?: unknown) {
+    return { post: await this.readPost(this.db, uuidInput(id, 'Post'), viewerAccountId, linkKey(key)) };
   }
 
-  async requireAccessiblePost(id: string, viewerAccountId?: string, publishedOnly = false) {
-    const post = await this.db.query<{ id: string; account_id: string; status: string }>(
-      'SELECT id,account_id,status FROM posts WHERE id=$1', [id],
+  async requireAccessiblePost(id: string, viewerAccountId?: string, publishedOnly = false, key?: unknown) {
+    const post = await this.db.query<{ id: string; account_id: string; status: string } & PostPrivacy>(
+      'SELECT id,account_id,status,visibility,shared_with_account_id,link_token FROM posts WHERE id=$1', [id],
     );
     const row = post.rows[0];
-    if (!row || row.status === 'deleted' || (row.status !== 'published' && (publishedOnly || row.account_id !== viewerAccountId))) {
+    if (!row || row.status === 'deleted' || (row.status !== 'published' && (publishedOnly || row.account_id !== viewerAccountId))
+      || !postVisibleTo(row, viewerAccountId, linkKey(key))) {
       throw new NotFoundException('Post not found.');
     }
     return row;
   }
 
-  private async readPost(client: SqlClient, id: string, viewerAccountId?: string) {
+  /**
+   * Who can see a post (M-036): everyone, only the owner, one chosen account, or anyone
+   * with the link. Same plan rules as collections; a lower plan keeps the stricter setting.
+   */
+  async setPostVisibility(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = uuidInput(idValue, 'Post');
+    const body = objectInput(value);
+    const visibility = body.visibility;
+    if (!['public', 'private', 'person', 'link'].includes(visibility as string)) throw new ContentValidationError('Choose public, private, one person or anyone with the link.');
+    return this.db.transaction(async (client) => {
+      const plan = (await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR SHARE', [account.accountId])).rows[0]?.plan ?? 'Free';
+      const needed = COLLECTION_PLAN[visibility as string];
+      if (PLAN_ORDER.indexOf(plan) < PLAN_ORDER.indexOf(needed)) throw new ForbiddenException(`${needed} or above is required for this setting.`);
+      const current = (await client.query<{ link_token: string | null }>("SELECT link_token FROM posts WHERE id=$1 AND account_id=$2 AND status<>'deleted' FOR UPDATE", [id, account.accountId])).rows[0];
+      if (!current) throw new NotFoundException('Post not found.');
+      const shared = visibility === 'person' ? await this.shareTarget(client, account, body.sharedWithAccountId) : null;
+      const token = visibility === 'link' ? (current.link_token && body.newLink !== true ? current.link_token : randomBytes(24).toString('base64url')) : null;
+      await client.query('UPDATE posts SET visibility=$3,shared_with_account_id=$4,link_token=$5,updated_at=now() WHERE id=$1 AND account_id=$2', [id, account.accountId, visibility, shared, token]);
+      const name = shared ? (await client.query<{ display_name: string }>('SELECT display_name FROM accounts WHERE id=$1', [shared])).rows[0]?.display_name ?? null : null;
+      return { post: { id, ...collectionPrivacyView({ visibility: visibility as string, link_token: token, shared_with_account_id: shared, shared_with_name: name }) } };
+    });
+  }
+
+  private async shareTarget(client: SqlClient, account: ActingAccount, value: unknown) {
+    const shared = uuidInput(value, 'Account');
+    if (shared === account.accountId) throw new ContentValidationError('Choose someone other than yourself.');
+    const exists = await client.query('SELECT 1 FROM accounts WHERE id=$1', [shared]);
+    if (!exists.rows.length) throw new NotFoundException('That account was not found.');
+    if (await this.isBlocked(client, account.accountId, shared)) throw new ForbiddenException('You cannot share with an account you have blocked or that has blocked you.');
+    return shared;
+  }
+
+  private async readPost(client: SqlClient, id: string, viewerAccountId?: string, key: string | null = null) {
     const rows = await client.query<PostRow>(`${POST_SELECT} WHERE p.id=$1`, [id]);
     const post = rows.rows[0];
     if (!post || post.status === 'deleted' || (post.status !== 'published' && post.account_id !== viewerAccountId)) throw new NotFoundException('Post not found.');
+    if (!postVisibleTo(post, viewerAccountId, key)) throw new NotFoundException('Post not found.');
     if (viewerAccountId && viewerAccountId !== post.account_id && await this.isBlocked(client, viewerAccountId, post.account_id)) {
       throw new NotFoundException('Post not found.');
     }
@@ -390,12 +418,12 @@ export class ContentService {
     const rows = await client.query<AssetRow & { post_id: string; position: number }>(
       `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,m.source,m.small_key,m.small_width,m.small_height,pm.post_id,pm.position
        FROM post_media pm JOIN media_assets m ON m.id=pm.asset_id
-       WHERE pm.post_id=ANY($1::uuid[]) ORDER BY pm.post_id,pm.position`, [posts.map((post) => post.id)],
+       WHERE pm.post_id=ANY($1::uuid[]) AND ${ASSET_SEEN} ORDER BY pm.post_id,pm.position`, [posts.map((post) => post.id), viewerAccountId ?? null],
     );
     // Never retrieve private narration assets for another account's public projection.
     const narrationIds = posts.filter((post) => post.narration_visibility === 'public' || post.account_id === viewerAccountId).map((post) => post.narration_asset_id);
     const narrations = narrationIds.length ? await client.query<AssetRow>(
-      'SELECT id,kind,status,content_type,byte_length,duration_seconds,width,height FROM media_assets WHERE id=ANY($1::uuid[])', [narrationIds],
+      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height FROM media_assets m WHERE m.id=ANY($1::uuid[]) AND ${ASSET_SEEN}`, [narrationIds, viewerAccountId ?? null],
     ) : { rows: [] as AssetRow[] };
     const byNarration = new Map(narrations.rows.map((asset) => [asset.id, asset]));
     const ownOffers = await client.query<{ post_id: string; kind: 'product' | 'service' }>(
@@ -466,15 +494,18 @@ export class ContentService {
         author: { id: post.account_id, displayName: post.display_name, ...(post.author_managed ? { curated: true } : {}) },
         collection: { id: post.collection_id, name: post.collection_name },
         place: placeDto({ ...post, id: post.place_id, name: post.place_name }),
-        media: rows.rows.filter((asset) => asset.post_id === post.id).map((asset) => this.assetDto(asset, post.id)),
+        media: rows.rows.filter((asset) => asset.post_id === post.id).map((asset) => this.assetDto(asset, post.id, undefined, post.visibility === 'link' ? post.link_token : null)),
         narrationVisibility: post.narration_visibility,
+        // M-036: everyone sees that a post is limited; only the owner sees with whom and the link.
+        ...(post.visibility !== 'public' ? { visibility: post.visibility } : {}),
+        ...(owner && post.visibility !== 'public' ? { privacy: collectionPrivacyView({ visibility: post.visibility, link_token: post.link_token, shared_with_account_id: post.shared_with_account_id, shared_with_name: null }) } : {}),
         likeCount: likeCount.get(post.id) ?? 0,
         commentCount: commentCount.get(post.id) ?? 0,
         liked: liked.has(post.id),
         saved: saved.has(post.id),
         authorFollowed: followed.has(post.account_id),
         ...(preview ? { latestComment: { id: preview.id, accountId: preview.account_id, displayName: preview.display_name, body: preview.body } } : {}),
-        ...(narration ? { narration: { ...this.assetDto(narration, post.id), transcript: post.narration_transcript ?? undefined } } : {}),
+        ...(narration ? { narration: { ...this.assetDto(narration, post.id, undefined, post.visibility === 'link' ? post.link_token : null), transcript: post.narration_transcript ?? undefined } } : {}),
         ...(post.article ? { article: post.article } : {}),
         ...(post.article_origin ? { articleOrigin: post.article_origin } : {}),
         // M-023: a live post whose article is still being written.
@@ -488,8 +519,8 @@ export class ContentService {
     });
   }
 
-  private assetDto(asset: AssetRow & { width?: number | string | null; height?: number | string | null; source?: string | null; small_key?: string | null; small_width?: number | null; small_height?: number | null }, postId?: string, offeringId?: string) {
-    const scope = postId ? `?postId=${encodeURIComponent(postId)}` : offeringId ? `?offeringId=${encodeURIComponent(offeringId)}` : '';
+  private assetDto(asset: AssetRow & { width?: number | string | null; height?: number | string | null; source?: string | null; small_key?: string | null; small_width?: number | null; small_height?: number | null }, postId?: string, offeringId?: string, key: string | null = null) {
+    const scope = postId ? `?postId=${encodeURIComponent(postId)}${key ? '&key=' + encodeURIComponent(key) : ''}` : offeringId ? `?offeringId=${encodeURIComponent(offeringId)}` : '';
     const width = Number(asset.width);
     const height = Number(asset.height);
     return {
@@ -563,7 +594,7 @@ export class ContentService {
       `${OFFER_SELECT} WHERE o.account_id=$1 ${owner ? '' : "AND o.status='active' AND (o.kind='product' OR a.plan IN ('Basic','Plus','Pro','Max','Ultra'))"}
        ORDER BY o.created_at DESC,o.id DESC LIMIT 100`, [accountId],
     );
-    return { items: await this.projectOfferings(this.db, rows.rows) };
+    return { items: await this.projectOfferings(this.db, rows.rows, viewerAccountId) };
   }
 
   async getOffering(id: unknown, viewerAccountId?: string) {
@@ -578,16 +609,17 @@ export class ContentService {
     if (!row || (row.account_id !== viewerAccountId && (row.status !== 'active' || (row.kind === 'service' && row.owner_plan === 'Free')))) {
       throw new NotFoundException('Offering not found.');
     }
-    return (await this.projectOfferings(client, [row]))[0];
+    return (await this.projectOfferings(client, [row], viewerAccountId))[0];
   }
 
-  private async projectOfferings(client: SqlClient, rows: OfferingRow[]) {
+  private async projectOfferings(client: SqlClient, rows: OfferingRow[], viewerAccountId?: string) {
     if (!rows.length) return [];
     const ids = rows.map((row) => row.id);
+    // M-036: each photo or video keeps its own privacy setting.
     const media = await client.query<AssetRow & { offering_id: string; position: number }>(
       `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,om.offering_id,om.position
        FROM offering_media om JOIN media_assets m ON m.id=om.asset_id
-       WHERE om.offering_id=ANY($1::uuid[]) ORDER BY om.offering_id,om.position`, [ids],
+       WHERE om.offering_id=ANY($1::uuid[]) AND ${ASSET_SEEN} ORDER BY om.offering_id,om.position`, [ids, viewerAccountId ?? null],
     );
     const areas = await client.query<PlaceRow & { offering_id: string }>(
       `SELECT p.id,p.name,p.parent_name,p.region_name,p.country_code,oa.offering_id
@@ -758,7 +790,7 @@ export class ContentService {
     }>(
       `SELECT p.id, p.account_id, p.created_at, p.published_at, p.caption
        FROM posts p
-       WHERE p.status='published'
+       WHERE p.status='published' AND p.visibility='public'
          AND ($1::text='all' OR p.domain_id=$1)
          AND ($2::uuid IS NULL OR p.place_id=$2)
          AND ($3::uuid IS NULL OR p.account_id=$3)
@@ -789,7 +821,7 @@ export class ContentService {
       lastSeen = take[take.length - 1] ?? lastSeen;
       const hydrated = await this.db.query<PostRow>(
         `${POST_SELECT}
-         WHERE p.id = ANY($1::uuid[]) AND p.status='published'
+         WHERE p.id = ANY($1::uuid[]) AND p.status='published' AND p.visibility='public'
            AND ($2::text='all' OR p.domain_id=$2)
            AND ($3::uuid IS NULL OR p.place_id=$3)
            AND ($4::uuid IS NULL OR p.account_id=$4)
@@ -821,7 +853,7 @@ export class ContentService {
     const rows = await this.db.query<PostRow & { saved_at: Date | string }>(
       `${POST_SELECT.replace('SELECT p.*', 'SELECT p.*, s.created_at AS saved_at')}
        JOIN post_saves s ON s.post_id=p.id
-       WHERE s.account_id=$1 AND p.status='published'
+       WHERE s.account_id=$1 AND p.status='published' AND (p.visibility='public' OR (p.visibility='person' AND p.shared_with_account_id=$1))
          AND ($2::timestamptz IS NULL OR (s.created_at,p.id)<($2::timestamptz,$3::uuid))
          AND NOT EXISTS (
            SELECT 1 FROM account_blocks b
@@ -849,14 +881,14 @@ export class ContentService {
       throw new NotFoundException('Account not found.');
     }
     const published = await this.db.query<{ count: string }>(
-      "SELECT count(*)::text AS count FROM posts WHERE account_id=$1 AND status='published'", [id],
+      "SELECT count(*)::text AS count FROM posts WHERE account_id=$1 AND status='published' AND visibility='public'", [id],
     );
     const publishedCount = Number(published.rows[0]?.count ?? 0);
     if (publishedCount === 0 && viewerAccountId !== id) throw new NotFoundException('Account not found.');
     const collectionTotal = await this.db.query<{ count: string }>(
       `SELECT count(*)::text AS count FROM (
          SELECT c.id FROM collections c
-         JOIN posts p ON p.collection_id=c.id AND p.status='published'
+         JOIN posts p ON p.collection_id=c.id AND p.status='published' AND p.visibility='public'
          WHERE c.account_id=$1
          GROUP BY c.id
        ) published_collections`, [id],
@@ -869,7 +901,7 @@ export class ContentService {
     const collections = await this.db.query<{ id: string; name: string; published_count: string }>(
       `SELECT c.id, c.name, count(p.id)::text AS published_count
        FROM collections c
-       JOIN posts p ON p.collection_id=c.id AND p.status='published'
+       JOIN posts p ON p.collection_id=c.id AND p.status='published' AND p.visibility='public'
        WHERE c.account_id=$1
          AND ($4::boolean = false OR (lower(c.name), c.id) > ($2, $3::uuid))
        GROUP BY c.id, c.name
@@ -884,7 +916,7 @@ export class ContentService {
          SELECT c.id AS collection_id, p.id AS post_id, m.id AS asset_id, m.width, m.height, m.small_key IS NOT NULL AS has_small, m.small_width, m.small_height,
                 row_number() OVER (PARTITION BY c.id ORDER BY p.published_at DESC NULLS LAST, p.id DESC, pm.position, m.id) AS ordinal
          FROM collections c
-         JOIN posts p ON p.collection_id=c.id AND p.status='published'
+         JOIN posts p ON p.collection_id=c.id AND p.status='published' AND p.visibility='public'
          JOIN post_media pm ON pm.post_id=p.id
          JOIN media_assets m ON m.id=pm.asset_id AND m.kind='image' AND m.status='ready'
          WHERE c.account_id=$1
@@ -910,12 +942,12 @@ export class ContentService {
       `SELECT DISTINCT l.name, l.country_code
        FROM posts p
        JOIN places l ON l.id=p.place_id
-       WHERE p.account_id=$1 AND p.status='published'
+       WHERE p.account_id=$1 AND p.status='published' AND p.visibility='public'
        ORDER BY l.name
        LIMIT 6`, [id],
     );
     const posts = await this.db.query<PostRow>(
-      `${POST_SELECT} WHERE p.account_id=$1 AND p.status='published'
+      `${POST_SELECT} WHERE p.account_id=$1 AND p.status='published' AND p.visibility='public'
        ORDER BY p.published_at DESC NULLS LAST, p.created_at DESC, p.id DESC LIMIT 12`, [id],
     );
     const own = viewerAccountId === id;
@@ -1014,7 +1046,7 @@ export class ContentService {
       `SELECT c.id, c.name, c.account_id, a.display_name, count(p.id)::text AS published_count
        FROM collections c
        JOIN accounts a ON a.id=c.account_id
-       JOIN posts p ON p.collection_id=c.id AND p.status='published'
+       JOIN posts p ON p.collection_id=c.id AND p.status='published' AND p.visibility='public'
        WHERE c.visibility='public' AND ($1::uuid IS NULL OR NOT EXISTS (
          SELECT 1 FROM account_blocks b
          WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$1)
@@ -1056,7 +1088,7 @@ export class ContentService {
       throw new NotFoundException('Collection not found.');
     }
     const posts = await this.db.query<PostRow>(
-      `${POST_SELECT} WHERE p.collection_id=$1 AND p.status='published'
+      `${POST_SELECT} WHERE p.collection_id=$1 AND p.status='published' AND (p.visibility='public' OR p.account_id=$4::uuid OR (p.visibility='person' AND p.shared_with_account_id=$4::uuid))
        AND ($2::timestamptz IS NULL OR (p.created_at,p.id)<($2::timestamptz,$3::uuid))
        AND ($4::uuid IS NULL OR NOT EXISTS (
          SELECT 1 FROM account_blocks b
@@ -1093,7 +1125,7 @@ export class ContentService {
               OR (b.blocker_account_id=$3 AND b.blocked_account_id=p.account_id)))`;
     const posts = await this.db.query<PostRow>(
       `${POST_SELECT}
-       WHERE p.status='published'
+       WHERE p.status='published' AND p.visibility='public'
          AND ${textMatch}
          AND ($2::text IS NULL OR lower(l.name)=lower($2) OR lower(coalesce(l.parent_name,''))=lower($2))
          AND ${blockMatch}
@@ -1109,7 +1141,7 @@ export class ContentService {
       `SELECT a.id, a.display_name
        FROM accounts a
        WHERE a.display_name ILIKE $1
-         AND EXISTS (SELECT 1 FROM posts p WHERE p.account_id=a.id AND p.status='published' AND ($3::text = 'all' OR p.domain_id = $3))
+         AND EXISTS (SELECT 1 FROM posts p WHERE p.account_id=a.id AND p.status='published' AND p.visibility='public' AND ($3::text = 'all' OR p.domain_id = $3))
          AND ($2::uuid IS NULL OR NOT EXISTS (
            SELECT 1 FROM account_blocks b
            WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$2)
@@ -1121,7 +1153,7 @@ export class ContentService {
       `SELECT DISTINCT l.id, l.name, l.parent_name, l.country_code
        FROM posts p JOIN accounts a ON a.id=p.account_id
        JOIN collections c ON c.id=p.collection_id JOIN places l ON l.id=p.place_id
-       WHERE p.status='published'
+       WHERE p.status='published' AND p.visibility='public'
          AND ${textMatch}
          AND ($2::uuid IS NULL OR NOT EXISTS (
            SELECT 1 FROM account_blocks b
@@ -1148,7 +1180,7 @@ export class ContentService {
     const rows = await this.db.query<{ id: string; display_name: string; published_count: string }>(
       `SELECT a.id, a.display_name, count(p.id)::text AS published_count
        FROM accounts a
-       JOIN posts p ON p.account_id=a.id AND p.status='published'
+       JOIN posts p ON p.account_id=a.id AND p.status='published' AND p.visibility='public'
        WHERE ($1::text IS NULL OR a.display_name ILIKE $1)
          AND ($2::uuid IS NULL OR NOT EXISTS (
            SELECT 1 FROM account_blocks b
@@ -1184,11 +1216,11 @@ export class ContentService {
     const places = await this.db.query<PlaceRow>(
       `SELECT l.id, l.name, l.parent_name, l.region_name, l.country_code
        FROM places l
-       WHERE l.id IN (SELECT place_id FROM posts WHERE status='published')
+       WHERE l.id IN (SELECT place_id FROM posts WHERE status='published' AND visibility='public')
        ORDER BY lower(l.name), l.id LIMIT 100`,
     );
     const captions = await this.db.query<{ caption: string }>(
-      "SELECT caption FROM posts WHERE status='published' AND position('#' in caption) > 0 LIMIT 400",
+      "SELECT caption FROM posts WHERE status='published' AND visibility='public' AND position('#' in caption) > 0 LIMIT 400",
     );
     return {
       people: people.items.map((person) => ({ id: person.id, displayName: person.displayName })),
@@ -1402,11 +1434,23 @@ function uniqueViolation(error: unknown) {
   return code === '23505' || /duplicate key|accounts_handle_lower/i.test(message);
 }
 
-const PLAN_ORDER = ['Free', 'Basic', 'Plus', 'Pro', 'Max', 'Ultra'];
-const COLLECTION_PLAN: Record<string, string> = { public: 'Free', private: 'Basic', person: 'Plus', link: 'Pro' };
+// M-036: a library item's own setting. A link-only item opens only through its own link,
+// so inside a post or offering it shows to its owner and nobody else.
+const ASSET_SEEN = "(m.visibility='public' OR m.account_id=$2::uuid OR (m.visibility='person' AND m.shared_with_account_id=$2::uuid))";
+export const PLAN_ORDER = ['Free', 'Basic', 'Plus', 'Pro', 'Max', 'Ultra'];
+export const COLLECTION_PLAN: Record<string, string> = { public: 'Free', private: 'Basic', person: 'Plus', link: 'Pro' };
 type CollectionPrivacyRow = { visibility: string; link_token: string | null; shared_with_account_id: string | null; shared_with_name: string | null };
 function collectionPrivacyView(row: CollectionPrivacyRow) {
   return { visibility: row.visibility,
     ...(row.visibility === 'person' ? { sharedWith: { id: row.shared_with_account_id, displayName: row.shared_with_name } } : {}),
     ...(row.visibility === 'link' ? { linkKey: row.link_token } : {}) };
+}
+type PostPrivacy = { account_id: string; visibility: string; shared_with_account_id: string | null; link_token: string | null };
+function linkKey(value: unknown): string | null {
+  return typeof value === 'string' && value.length >= 32 && value.length <= 64 ? value : null;
+}
+export function postVisibleTo(post: PostPrivacy, viewerAccountId: string | undefined, key: string | null) {
+  return post.visibility === 'public' || post.account_id === viewerAccountId
+    || (post.visibility === 'person' && Boolean(viewerAccountId) && post.shared_with_account_id === viewerAccountId)
+    || (post.visibility === 'link' && key !== null && post.link_token === key);
 }

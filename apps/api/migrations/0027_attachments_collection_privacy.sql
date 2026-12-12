@@ -11,9 +11,34 @@ ALTER TABLE collections ADD COLUMN IF NOT EXISTS shared_with_account_id uuid REF
 ALTER TABLE collections ADD COLUMN IF NOT EXISTS link_token text;
 ALTER TABLE collections DROP CONSTRAINT IF EXISTS collections_visibility_check;
 ALTER TABLE collections ADD CONSTRAINT collections_visibility_check CHECK (
-  (visibility = 'public' AND shared_with_account_id IS NULL AND link_token IS NULL)
-  OR (visibility = 'private' AND shared_with_account_id IS NULL AND link_token IS NULL)
+  (visibility IN ('public', 'private') AND shared_with_account_id IS NULL AND link_token IS NULL)
   OR (visibility = 'person' AND shared_with_account_id IS NOT NULL AND link_token IS NULL)
   OR (visibility = 'link' AND shared_with_account_id IS NULL AND link_token ~ '^[A-Za-z0-9_-]{32,64}$'));
 CREATE UNIQUE INDEX IF NOT EXISTS collections_link_token ON collections(link_token) WHERE link_token IS NOT NULL;
 CREATE INDEX IF NOT EXISTS collections_not_public ON collections(id) WHERE visibility <> 'public';
+
+-- Posts carry the same four settings with the same plan rules. A collection's setting
+-- hides only the collection; a post is hidden only by its own setting.
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT 'public';
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS shared_with_account_id uuid REFERENCES accounts(id);
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS link_token text;
+ALTER TABLE posts DROP CONSTRAINT IF EXISTS posts_visibility_check;
+ALTER TABLE posts ADD CONSTRAINT posts_visibility_check CHECK (
+  (visibility IN ('public', 'private') AND shared_with_account_id IS NULL AND link_token IS NULL)
+  OR (visibility = 'person' AND shared_with_account_id IS NOT NULL AND link_token IS NULL)
+  OR (visibility = 'link' AND shared_with_account_id IS NULL AND link_token ~ '^[A-Za-z0-9_-]{32,64}$'));
+CREATE UNIQUE INDEX IF NOT EXISTS posts_link_token ON posts(link_token) WHERE link_token IS NOT NULL;
+CREATE INDEX IF NOT EXISTS posts_shared_with ON posts(shared_with_account_id) WHERE shared_with_account_id IS NOT NULL;
+
+-- Each photo, video and recording in the Library has its own setting, public by
+-- default, with the same plan rules. A post shows a library item only to the people
+-- that item's own setting allows.
+ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT 'public';
+ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS shared_with_account_id uuid REFERENCES accounts(id);
+ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS link_token text;
+ALTER TABLE media_assets DROP CONSTRAINT IF EXISTS media_assets_visibility_check;
+ALTER TABLE media_assets ADD CONSTRAINT media_assets_visibility_check CHECK (
+  (visibility IN ('public', 'private') AND shared_with_account_id IS NULL AND link_token IS NULL)
+  OR (visibility = 'person' AND shared_with_account_id IS NOT NULL AND link_token IS NULL)
+  OR (visibility = 'link' AND shared_with_account_id IS NULL AND link_token ~ '^[A-Za-z0-9_-]{32,64}$'));
+CREATE UNIQUE INDEX IF NOT EXISTS media_assets_link_token ON media_assets(link_token) WHERE link_token IS NOT NULL;

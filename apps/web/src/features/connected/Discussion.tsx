@@ -10,9 +10,9 @@ import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { ModerationPanel } from "./Moderation";
 
-export function Discussion({ postId }: { postId: string }) {
+export function Discussion({ postId, linkKey }: { postId: string; linkKey?: string }) {
   const { session, status } = useSession();
-  const resource = useResource<Page<Comment>>("/api/posts/" + encodeURIComponent(postId) + "/comments?limit=50", session?.account.id ?? "guest");
+  const resource = useResource<Page<Comment>>("/api/posts/" + encodeURIComponent(postId) + "/comments?limit=50" + (linkKey ? "&key=" + encodeURIComponent(linkKey) : ""), session?.account.id ?? "guest");
   const [extra, setExtra] = useState<Comment[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>();
   const [loadingMore, setLoadingMore] = useState(false);
@@ -29,7 +29,7 @@ export function Discussion({ postId }: { postId: string }) {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true); setIssue("");
     try {
-      const result = await api<Page<Comment>>("/api/posts/" + encodeURIComponent(postId) + "/comments?limit=50&cursor=" + encodeURIComponent(nextCursor));
+      const result = await api<Page<Comment>>("/api/posts/" + encodeURIComponent(postId) + "/comments?limit=50&cursor=" + encodeURIComponent(nextCursor) + (linkKey ? "&key=" + encodeURIComponent(linkKey) : ""));
       setExtra(previous => [...previous, ...result.items]); setCursor(result.nextCursor ?? null);
     } catch (error) { setIssue(errorText(error)); }
     finally { setLoadingMore(false); }
