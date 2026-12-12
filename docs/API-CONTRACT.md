@@ -437,13 +437,17 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   with AccessLobby (other reads reuse a check for up to 30 seconds) and fails
   closed with 503 when AccessLobby is unavailable; an ended membership returns
   the session to the person's own account with 403. PUT /auth/organization-type
-  with {type,label?} (owner only) sets one of business, supplier, farm, school,
-  agency, manufacturer, retailer, logistics, nonprofit, professional or other
-  (label 2-40 characters). GET /auth/me then returns account.role,
-  account.organizationType {type,label,selfDescribed:true},
-  capabilities.organizations and, for owners, capabilities.organizationManagement
-  true. Public profiles of organisations carry account.organizationType, shown
-  as stated, never as verified. Migration 0021_organisation_accounts.sql.
+  with {type?,businessCategory?} (owner only; at least one) sets one of
+  AccessLobby's ten shared kinds (ADR 023): business, sole_proprietor,
+  nonprofit, educational_institution, association, cooperative,
+  community_organization, government_institution, project_organization or
+  informal_group (null clears it), and a business category of 2-80 characters.
+  GET /auth/me then returns account.role, account.organizationType
+  {type,label,businessCategory,verification:'self_described',
+  source:'self_described_in_matlao'}, capabilities.organizations and, for
+  owners, capabilities.organizationManagement true. Public profiles of
+  organisations carry account.organizationType, shown as self-described, never
+  as verified. Migration 0021_organisation_accounts.sql.
 - GET /admin/moderation/reasons -> {reasons:[{code,label}]}.
 - GET /admin/moderation -> {items} flagged, hidden and returned posts and
   offerings, newest change first, at most 100.
