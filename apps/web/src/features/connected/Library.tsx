@@ -59,7 +59,7 @@ function LibraryContent() {
   </div>;
 }
 
-export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,audio/*", label = "Add to your library" }: { onUploaded(item: MediaItem): void; onPending?(): void; accept?: string; label?: string }) {
+export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,audio/*", label = "Add to your library", camera = false }: { onUploaded(item: MediaItem): void; onPending?(): void; accept?: string; label?: string; camera?: boolean }) {
   const { session, status } = useSession();
   const enabled = status === "authenticated" && Boolean(session?.capabilities.media);
   const dataSaver = useDataSaver();
@@ -72,7 +72,13 @@ export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,a
   const input = useRef<HTMLInputElement>(null);
   const controller = useRef<AbortController | null>(null);
   const reservation = useRef<UploadReservation | null>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
   useEffect(() => () => controller.current?.abort(), []);
+  function choose(selected: File | null) {
+    if (selected && reservation.current && !matchesUploadFile(selected, reservation.current.info)) reservation.current = null;
+    setFile(selected); setNote("");
+    setIssue(selected && (!fileKind(selected) || !selected.size) ? "Choose a non-empty photo, video or audio file." : "");
+  }
   async function upload() {
     if (!file || !session || !enabled || busy) return;
     const epoch = sessionWorkEpoch();
@@ -98,7 +104,9 @@ export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,a
       if (reservation.current?.id) onPending?.();
     } finally { if (controller.current === attempt) { setBusy(false); controller.current = null; } }
   }
-  return <section className="ct-upload-panel" aria-label={label}><div className="ct-upload-icon"><Icon name="plus" size={25} /></div><div className="ct-upload-body"><h2>{label}</h2><p>Choose a file up to 64 MB. Photos: JPEG, PNG or WebP. Video: up to 60 seconds. Audio: up to 5 minutes.</p><input ref={input} type="file" accept={accept} aria-label={label} disabled={busy || !enabled} onChange={event => { const selected = event.target.files?.[0] ?? null; if (selected && reservation.current && !matchesUploadFile(selected, reservation.current.info)) reservation.current = null; setFile(selected); setNote(""); setIssue(selected && (!fileKind(selected) || !selected.size) ? "Choose a non-empty photo, video or audio file." : ""); }} />
+  return <section className="ct-upload-panel" aria-label={label}><div className="ct-upload-icon"><Icon name="plus" size={25} /></div><div className="ct-upload-body"><h2>{label}</h2><p>Choose a file up to 64 MB. Photos: JPEG, PNG or WebP. Video: up to 60 seconds. Audio: up to 5 minutes.</p><input ref={input} type="file" accept={accept} aria-label={label} disabled={busy || !enabled} onChange={event => choose(event.target.files?.[0] ?? null)} />
+    {camera && <div className="ct-capture"><button className="ct-button ct-button-soft" type="button" disabled={busy || !enabled} onClick={() => cameraInput.current?.click()}>Take a photo or clip</button><input ref={cameraInput} className="ct-sr" type="file" accept="image/*,video/*" capture="environment" tabIndex={-1} aria-hidden="true" onChange={event => { choose(event.target.files?.[0] ?? null); event.target.value = ""; }} /><small>Opens your camera on a phone or tablet.</small></div>}
+    {file && !busy && <p className="ct-field-note">Selected: {file.name || "your file"}</p>}
     {!enabled && <p className="ct-info">{status === "authenticated" ? "Uploads are temporarily unavailable. You can keep this file selected and try again later." : "Sign in to resume your selected file."}</p>}
     {busy && <div className="ct-upload-progress"><progress max={100} value={percent} aria-label="Upload progress" /><span role="status">{stage}</span></div>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}{note && <p className="ct-success-text" role="status">{note}</p>}</div><div className="ct-upload-actions">{busy ? <button className="ct-button ct-button-soft" type="button" onClick={() => controller.current?.abort()}>Pause upload</button> : <button className="ct-button" type="button" disabled={!enabled || !file || !fileKind(file) || !file.size} onClick={() => void upload()}>{reservation.current ? "Resume upload" : "Upload file"}</button>}</div></section>;
