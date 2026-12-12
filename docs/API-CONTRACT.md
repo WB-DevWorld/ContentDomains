@@ -794,6 +794,23 @@ Payments run through headless WooCommerce; see [BILLING-WOOCOMMERCE.md](BILLING-
 
 WooCommerce order webhooks for shop orders arrive at `POST /api/billing/woocommerce/webhook` (M-052).
 
+### App install (M-053, M-060)
+
+Settings live in `commercial_settings` key `install` (migration 0039): `{ bar,
+moments, menu, phoneCode, hideDays }`, defaults all `true` and 7.
+
+- GET /install/settings (public): `{ settings }`.
+- POST /install/events `{ event, route, place }` (public, no sign-in, no CSRF):
+  adds one to today's UTC tally in `install_counts`. `event` is one of shown,
+  tapped, accepted, declined, hidden, installed, launched, guide, phone_code;
+  `route` one of the web app's install routes; `place` one of bar, moment,
+  menu, guide, app. Nothing about the person is stored. Over 120 steps an hour
+  from one address, steps are dropped and `{ counted: false }` is returned.
+- GET /admin/install?days=1-365 (moderator or admin): `{ days, settings,
+  totals: [{ event, route, place, count }], weekly: [{ week, event, count }] }`.
+- PUT /admin/install/settings (admin, recent password, CSRF): the settings
+  object; `hideDays` 1-30. Audited with before and after.
+
 ## Notifications on devices (M-061)
 
 - `GET /api/push/key` → `{ publicKey }` (base64url VAPID key). 503 when the server has no settings encryption key.
