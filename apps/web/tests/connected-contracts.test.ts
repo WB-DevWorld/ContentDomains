@@ -122,9 +122,16 @@ test("pending files and pending posts are never presented as ready or published"
   const post = readFileSync(new URL("../src/features/connected/Post.tsx", import.meta.url), "utf8");
   const renderer = readFileSync(new URL("../src/features/connected/PostMedia.tsx", import.meta.url), "utf8");
   const feed = readFileSync(new URL("../src/features/connected/Feed.tsx", import.meta.url), "utf8");
-  assert.ok(post.indexOf("<PublicNarration") < post.indexOf("<Discussion"));
-  assert.ok(post.indexOf("<Discussion") < post.indexOf("ct-article"));
-  assert.ok(post.indexOf("<ReportPost") < post.indexOf("<PostOfferings"));
+  // v10 post detail: media and narration lead, Comments and Services share a tabbed panel.
+  const page = post.slice(post.indexOf("export default function ConnectedPost"));
+  assert.ok(page.indexOf("<PostMedia") < page.indexOf("<PublicNarration"));
+  assert.ok(page.indexOf("<PublicNarration") < page.indexOf("<PostArticle"));
+  assert.ok(page.indexOf("<ReportPost") < page.indexOf("<PostPanel"));
+  assert.match(post, /role="tablist"/);
+  assert.match(post, /id="ld-pane-comments"[^]*<Discussion/);
+  assert.match(post, /id="ld-pane-services"[^]*<PostOfferings/);
+  assert.match(post, /<RelatedPosts postId=/);
+  assert.match(post, /This post is unavailable/);
   assert.match(feed, /Join the conversation/);
   const actions = readFileSync(new URL("../src/features/connected/PostActions.tsx", import.meta.url), "utf8");
   const discussion = readFileSync(new URL("../src/features/connected/Discussion.tsx", import.meta.url), "utf8");
@@ -312,4 +319,39 @@ test("the library filters on the server by type, use, name and order", () => {
   for (const key of ["kind", "use", "sort", "q"]) assert.match(library, new RegExp(`params\\.set\\("${key}"`));
   assert.match(library, /Not used yet/);
   assert.match(library, /No files match/);
+});
+
+test("privacy controls share with a list of people and ask before changing what is inside", () => {
+  const privacy = readFileSync(new URL("../src/features/connected/CollectionPrivacy.tsx", import.meta.url), "utf8");
+  assert.match(privacy, /\/api\/people\/share-search\?q=/);
+  assert.match(privacy, /sharedWithAccountIds/);
+  assert.match(privacy, /privacy-impact/);
+  assert.match(privacy, /Apply to everything inside/);
+  assert.match(privacy, /Let each keep its own setting/);
+  assert.match(privacy, /of 100 people/);
+  assert.doesNotMatch(privacy, /Paste the profile link/);
+});
+
+test("studio publishes in four steps and reviews before submitting", () => {
+  const studio = readFileSync(new URL("../src/features/connected/Studio.tsx", import.meta.url), "utf8");
+  assert.match(studio, /const STEPS = \["Media", "Narration", "Details", "Review"\]/);
+  assert.match(studio, /aria-label="Publishing steps"/);
+  assert.match(studio, /aria-current=\{index === step \? "step" : undefined\}/);
+  for (const index of [0, 1, 2, 3]) assert.match(studio, new RegExp(`hidden=\\{step !== ${index}\\}`));
+  assert.match(studio, /Review your post/);
+  assert.match(studio, /if \(step !== 3\) \{ go\(/);
+  assert.ok(studio.indexOf("I have permission to share") < studio.indexOf("Review your post"));
+});
+
+test("saved uses the v10 tile grid with server search, a full count and private wording", () => {
+  const saved = readFileSync(new URL("../src/features/connected/Saved.tsx", import.meta.url), "utf8");
+  assert.match(saved, /className="ct-ex-grid"/);
+  assert.match(saved, /ExploreTile/);
+  assert.doesNotMatch(saved, /ConnectedPostCard/);
+  assert.match(saved, /"\/api\/saved" \+ \(q \? "\?q=" \+ encodeURIComponent\(q\)/);
+  assert.match(saved, /saved\.data\?\.total/);
+  assert.match(saved, /Only you can see what you save/);
+  assert.match(saved, /No saved posts match/);
+  assert.match(saved, /Discover posts/);
+  assert.doesNotMatch(saved, /on this device/);
 });

@@ -131,7 +131,7 @@ export function FollowControl({ accountId, name, following }: { accountId: strin
   </span>;
 }
 
-export function PostActions({ post, photoIndex = 0 }: { post: Post; photoIndex?: number }) {
+export function PostActions({ post, photoIndex = 0, linkKey }: { post: Post; photoIndex?: number; linkKey?: string }) {
   const action = useSocialAction(post.id);
   const { session, scope } = action;
   const likeCountId = useId();
@@ -206,7 +206,8 @@ export function PostActions({ post, photoIndex = 0 }: { post: Post; photoIndex?:
     } finally { if (action.finish(attempt)) setBusy(""); }
   }
   async function share() {
-    const url = new URL(postPhotoPath(post.id, photoIndex), location.origin).href;
+    // A link-only post keeps its key so the person receiving it can open it (M-037).
+    const url = new URL(postPhotoPath(post.id, photoIndex) + (linkKey ? "&key=" + encodeURIComponent(linkKey) : ""), location.origin).href;
     setStatus(""); setManualUrl("");
     if (navigator.share) {
       try { await navigator.share({ title, url }); return; }

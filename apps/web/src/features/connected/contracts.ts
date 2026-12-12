@@ -34,7 +34,7 @@ export type MediaItem = {
   usedAsNarration?: boolean;
   usedOnPost?: boolean;
   /** M-037: the owner's own setting for this file. Absent means public. */
-  privacy?: { visibility: "public" | "private" | "person" | "link"; sharedWith?: { id: string | null; displayName: string | null }; linkKey?: string };
+  privacy?: { visibility: "public" | "private" | "person" | "link"; sharedWith?: { id: string; displayName: string; handle?: string | null }[]; linkKey?: string; follows?: "collection" | "post" };
   fileName?: string;
   contentType?: string;
   byteLength?: number;
@@ -56,7 +56,7 @@ export type Post = {
   accountId: string;
   /** M-037: set when the post is not public; privacy only for the owner. */
   visibility?: "private" | "person" | "link";
-  privacy?: { visibility: "public" | "private" | "person" | "link"; sharedWith?: { id: string | null; displayName: string | null }; linkKey?: string };
+  privacy?: { visibility: "public" | "private" | "person" | "link"; sharedWith?: { id: string; displayName: string; handle?: string | null }[]; linkKey?: string; follows?: "collection" | "post" };
   domainId?: string;
   status: "processing" | "published" | "needs_review" | "failed" | "removed" | "hidden" | "returned";
   caption: string;

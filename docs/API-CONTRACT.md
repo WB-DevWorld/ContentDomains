@@ -215,7 +215,15 @@ server never invents either.
 
 POST and DELETE /posts/:id/like return {liked,likeCount}. POST and DELETE
 /posts/:id/save return {saved}. Both are idempotent for a published post.
+GET /posts/:id/related (guest or member, optional key) -> {groups:[{kind:"creator"|
+"similar"|"different",title,items:[post]}]}. Up to six published public posts per group
+from the same domain; similar means shared hashtags, the same place or the same collection
+name. Blocks either way are excluded. Not found when the post itself is not visible.
 GET /saved lists the caller's own saves. Saves are private to that account.
+Optional q (up to eight words, a leading # ignored) keeps saves whose caption,
+publisher, collection, place or hashtags contain every word. Private narration,
+transcripts and context are never searched. The first page adds total, the
+number of matching saves across all pages, and query, the words used.
 A client that loses the response reads GET /posts/:id or GET /accounts/:id/profile
 and shows that result. It does not repeat the write or keep a guessed state.
 If that read also fails, the outcome stays unconfirmed.
@@ -670,3 +678,26 @@ GET /media takes optional kind (image, video or audio; "all" means none), use
 (used: in a live or pending post, as media or narration; unused), q (file-name
 words, at most 80 characters, matched literally) and sort (newest, the default,
 or oldest). The cursor follows the chosen order. Unknown values answer 400.
+
+## Share lists and following settings (M-047)
+
+`person` now means the owner and a list of up to 100 chosen accounts (Plus+),
+kept in collection_shares, post_shares and media_shares (migration 0031).
+
+- The three PATCH …/visibility routes take {visibility, sharedWithAccountIds?:
+  [uuid], sharedWithAccountId? (older single form), applyTo?, newLink?}. With
+  `person` and no list, the existing list is kept. The owner's view is
+  {visibility, sharedWith?:[{id,displayName,handle}], linkKey?, follows?}.
+- applyTo `everything` on a collection makes every post in it, and the files in
+  those posts, follow the collection's setting now and when it changes; on a
+  post it makes the post's files follow it. `each` lets everything inside keep
+  its own setting. Leaving it out keeps what each item already does. Changing a
+  post or file directly stops it following. `follows` is "collection" or "post".
+- GET /collections/:id/privacy-impact -> {posts, postsFollowing,
+  postsWithOtherSettings, files, filesWithOwnSettings}; GET
+  /posts/:id/privacy-impact -> {followsCollection, collection:{name,visibility},
+  files, filesFollowing, filesWithOtherSettings}. Owner only.
+- GET /people/share-search?q= (signed in, two characters or more) -> up to 10
+  {id, displayName, handle}, never the caller, hidden profiles or blocked
+  accounts either way.
+- A post following a link collection also opens with the collection's key.

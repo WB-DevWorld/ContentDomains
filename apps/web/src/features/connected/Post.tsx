@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { RichView } from "@/features/studio/RichText";
 import { api, errorText } from "./api";
 import { narrationPlaybackProps } from "./audio-guard";
@@ -13,14 +13,98 @@ import { StaffArticlePanel } from "./StaffArticle";
 import { PostOfferings } from "./Offerings";
 import { PostPrivacy, VISIBILITY_LABEL } from "./CollectionPrivacy";
 import { postPhotoPath, selectedVisualIndex, visualMedia } from "./media-selection";
-import { collectionPath, profilePath, publicationMessage, safeMediaUrl } from "./mode";
-import { FollowControl, PostActions } from "./PostActions";
+import { collectionPath, postPath, profilePath, publicationMessage, safeMediaUrl } from "./mode";
+import { FollowControl, PostActions, postExploreTitle } from "./PostActions";
 import { PostMedia } from "./PostMedia";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
 import { CuratedBadge } from "./Curated";
+import "./v10-post-detail.css";
+
+type PostTab = "comments" | "services";
+
+function tabForHash(): PostTab {
+  return location.hash === "#services" || location.hash === "#original-service" ? "services" : "comments";
+}
+
+/** The first line of the caption is the heading; the rest is shown below it, never twice. */
+function detailHeading(post: Post) {
+  const caption = post.caption.trim();
+  const first = caption.split(/\n/u)[0].trim();
+  if (!caption) return { title: postExploreTitle(post), rest: "" };
+  if (first.length <= 110) return { title: first, rest: caption.slice(first.length).trim() };
+  return { title: first.slice(0, 100).replace(/\s+\S*$/u, "") + "…", rest: caption };
+}
+
+function publishedOn(value?: string) {
+  if (!value) return "";
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" }).format(new Date(value));
+}
+
+/** Comments and Services side by side with the post on wide screens, after v10. */
+function PostPanel({ post, linkKey }: { post: Post; linkKey?: string }) {
+  const [tab, setTab] = useState<PostTab>("comments");
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    function read() {
+      setTab(tabForHash());
+      if (["#comments", "#services", "#original-service"].includes(location.hash)) requestAnimationFrame(() => panel.current?.scrollIntoView({ block: "start" }));
+    }
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, [post.id]);
+  function select(next: PostTab) {
+    if (location.hash !== "#" + next) history.replaceState(history.state, "", "#" + next);
+    setTab(next);
+    document.getElementById("ld-tab-" + next)?.focus({ preventScroll: true });
+  }
+  function keys(event: KeyboardEvent<HTMLButtonElement>) {
+    const next: PostTab | null = event.key === "Home" ? "comments" : event.key === "End" ? "services"
+      : event.key === "ArrowLeft" || event.key === "ArrowRight" ? (tab === "comments" ? "services" : "comments") : null;
+    if (!next) return;
+    event.preventDefault();
+    select(next);
+  }
+  return <section className="ld-panel" aria-label="Post conversation and services" ref={panel}>
+    <div className="ld-tabs" role="tablist" aria-label="Post activity">
+      {(["comments", "services"] as const).map(name => <button key={name} id={"ld-tab-" + name} type="button" role="tab" aria-selected={tab === name} aria-controls={"ld-pane-" + name} tabIndex={tab === name ? 0 : -1} onClick={() => select(name)} onKeyDown={keys}>
+        {name === "comments" ? "Comments" : "Services"}{name === "comments" && <span aria-label={(post.commentCount ?? 0) + " comments"}>{post.commentCount ?? 0}</span>}
+      </button>)}
+    </div>
+    <div className="ld-pane" id="ld-pane-comments" role="tabpanel" tabIndex={0} aria-labelledby="ld-tab-comments" hidden={tab !== "comments"}><Discussion postId={post.id} linkKey={linkKey} /></div>
+    <div className="ld-pane" id="ld-pane-services" role="tabpanel" tabIndex={0} aria-labelledby="ld-tab-services" hidden={tab !== "services"}>
+      <PostOfferings post={post} linkKey={linkKey} />
+      <p className="ld-services-note">Products and services appear here when the creator or a local provider adds one. Nothing here is required to enjoy the post.</p>
+    </div>
+  </section>;
+}
+
+function relatedCover(post: Post) {
+  const image = post.media.find(item => item.kind === "image" && item.status === "ready" && item.url);
+  return image ? <img src={image.url} alt="" width={image.width ?? 4} height={image.height ?? 5} loading="lazy" decoding="async" /> : <span className="ld-related-empty">{post.media.some(item => item.kind === "video") ? "Video" : "No photo"}</span>;
+}
+
+/** More from this creator, more like this and something different (GET /posts/:id/related). */
+function RelatedPosts({ postId }: { postId: string }) {
+  const { session } = useSession();
+  const related = useResource<{ groups: { kind: string; title: string; items: Post[] }[] }>("/api/posts/" + encodeURIComponent(postId) + "/related", viewerScope(session));
+  if (!related.data?.groups.length) return null;
+  return <div className="ld-related">
+    {related.data.groups.map(group => <section key={group.kind} aria-label={group.title}>
+      <h2>{group.title}</h2>
+      <div className="ld-related-grid">
+        {group.items.map(item => <Link key={item.id} href={postPath(item.id)}>
+          {relatedCover(item)}
+          <strong>{postExploreTitle(item)}</strong>
+          <small>{item.author.displayName}{item.place ? " · " + item.place.name : ""}</small>
+        </Link>)}
+      </div>
+    </section>)}
+  </div>;
+}
 
 export default function ConnectedPost() {
   const search = useSearchParams();
@@ -57,29 +141,58 @@ export default function ConnectedPost() {
     try { await navigator.clipboard.writeText(new URL(path, location.origin).href); setCopied("Link copied."); }
     catch { setCopied("Copy the address from your browser to share this post."); }
   }
-  return <div className="ct-page ct-post-page"><Link href="/" className="ct-text-link">← Back to the feed</Link>
-    {!id ? <div className="ct-empty"><h1>Open a post from the feed.</h1><Link className="ct-button" href="/">Explore posts</Link></div> : result.loading && !post ? <Loading text="Opening the post…" /> : result.error ? <Problem message={result.error} retry={result.reload} /> : post ? <article>
+  const missing = Boolean(result.error && /not found/i.test(result.error));
+  const place = post?.place ? [post.place.name, post.place.parentName].filter(Boolean).join(", ") : "";
+  return <div className="ld-page ct-post-detail">
+    <Link href="/" className="ld-back"><span aria-hidden="true">‹</span> Back to feed</Link>
+    {!id ? <div className="ct-empty"><h1>Open a post from the feed.</h1><Link className="ct-button" href="/">Explore posts</Link></div>
+      : result.loading && !post ? <Loading text="Opening the post…" />
+      : missing ? <div className="ct-empty"><h1>This post is unavailable.</h1><p>It may have been removed or made private.</p><Link className="ct-button" href="/">Return to feed</Link></div>
+      : result.error ? <Problem message={result.error} retry={result.reload} />
+      : post ? <>
       {post.status !== "published" && <div className="ct-info" role="status"><strong>{publicationMessage(post.status)}</strong>{post.processingMessage && (post.status === "hidden" || post.status === "returned") && <p>Reason: {post.processingMessage}</p>}<p>This post is not visible in the public feed.</p><button className="ct-text-button" onClick={result.reload} disabled={result.loading}>Check status</button></div>}
-      <header className="ct-post-byline"><Link href={profilePath(post.author.id)} className="ct-avatar" aria-label={"Open " + post.author.displayName + "’s profile"}>{initials(post.author.displayName)}</Link><div><h1><Link href={profilePath(post.author.id)}>{post.author.displayName}</Link>{post.author.curated && <> <CuratedBadge /></>}</h1><p>{post.place ? [post.place.name, post.place.parentName].filter(Boolean).join(" · ") : ""}</p></div>{post.status === "published" && <FollowControl accountId={post.author.id} name={post.author.displayName} following={Boolean(post.authorFollowed)} />}{post.status === "published" && <button className="ct-text-button" onClick={() => void copy()}>Copy link</button>}</header>
-      {copied && <p className="ct-success-text" role="status">{copied}</p>}
-      <PostMedia postId={post.id} items={post.media} authorName={post.author.displayName} caption={post.caption} query={query} />
-      {post.status === "published" && <PostActions post={post} photoIndex={selectedVisualIndex(query, visualMedia(post.media).length)} />}
-      <div className="ct-detail-copy">{post.collection && <Link className="ct-eyebrow" href={collectionPath(post.collection.id)}>{post.collection.name}</Link>}{post.caption && <p className="ct-caption-large">{post.caption}</p>}<PublicNarration post={post} />
-        {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" {...narrationPlaybackProps} />{post.narration?.transcript && <details><summary>Your source transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}</section>}
-        {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}
-        {post.visibility && <p className="ct-field-note">{VISIBILITY_LABEL[post.visibility]}</p>}
-        {owner && post.status === "published" && <PostPrivacy postId={post.id} current={post.privacy ?? { visibility: "public" }} onChanged={result.reload} />}
-        {owner ? <DeletePost postId={post.id} /> : <ReportPost postId={post.id} />}
-        <ModerationPanel kind="post" id={post.id} />
-        {!owner && <StaffArticlePanel postId={post.id} onChanged={result.reload} />}
-        {post.status === "published" && <Discussion postId={post.id} linkKey={key ?? undefined} />}
-        <div className="ct-secondary-detail">
-          {post.article && <PostArticle post={post} owner={owner} onSaved={result.reload} />}
-          {!post.article && post.articlePending && <section className="ct-article"><h2>About this post</h2><p className="ct-muted">{owner ? "Your article is on its way, from the AI writer or the Matlao team. We’ll let you know when it’s ready to check." : "The article for this post is on its way."}</p></section>}
-          {post.status === "published" && <PostOfferings post={post} linkKey={key ?? undefined} />}
-        </div>
+      <div className={"ld-post-layout" + (post.status === "published" ? "" : " ld-single")}>
+        <article className="ld-post" aria-labelledby="ld-post-title">
+          <header className="ld-author">
+            <Link href={profilePath(post.author.id)} className="ld-author-link">
+              <span className="ct-avatar" aria-hidden="true">{initials(post.author.displayName)}</span>
+              <span><strong><span className="ld-credit">Posted by </span>{post.author.displayName}</strong>{post.author.curated && <> <CuratedBadge /></>}<small>{place}</small></span>
+            </Link>
+            {post.status === "published" && !owner && <FollowControl accountId={post.author.id} name={post.author.displayName} following={Boolean(post.authorFollowed)} />}
+          </header>
+          <PostMedia postId={post.id} items={post.media} authorName={post.author.displayName} caption={post.caption} query={query} />
+          <PublicNarration post={post} />
+          <div className="ld-post-body">
+            {post.status === "published" && <PostActions post={post} photoIndex={selectedVisualIndex(query, visualMedia(post.media).length)} linkKey={key ?? undefined} />}
+            <h1 id="ld-post-title" className="ld-title">{detailHeading(post).title}</h1>
+            {detailHeading(post).rest && <p className="ld-caption ct-preserve-text">{detailHeading(post).rest}</p>}
+            {Boolean(post.hashtags?.length) && <p className="ld-tags">{post.hashtags!.map(tag => <Link key={tag} href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>)}</p>}
+            <div className="ld-post-destinations">{post.collection && <Link href={collectionPath(post.collection.id)} className="ld-collection-link">{post.collection.name}</Link>}</div>
+            {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" {...narrationPlaybackProps} />{post.narration?.transcript && <details><summary>Your source transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}</section>}
+            {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}
+            {post.article && <PostArticle post={post} owner={owner} onSaved={result.reload} />}
+            {!post.article && post.articlePending && <section className="ct-article"><h2>About this post</h2><p className="ct-muted">{owner ? "Your article is on its way, from the AI writer or the Matlao team. We’ll let you know when it’s ready to check." : "The article for this post is on its way."}</p></section>}
+            <details className="ld-post-notes">
+              <summary>Post details</summary>
+              <dl>
+                {place && <div><dt>Post location</dt><dd>{place}</dd></div>}
+                {post.collection && <div><dt>Collection</dt><dd>{post.collection.name}</dd></div>}
+                {post.publishedAt && <div><dt>Published</dt><dd>{publishedOn(post.publishedAt)}</dd></div>}
+                {post.visibility && <div><dt>Who can see it</dt><dd>{VISIBILITY_LABEL[post.visibility]}</dd></div>}
+              </dl>
+              {post.status === "published" && <button className="ct-text-button" type="button" onClick={() => void copy()}>Copy link</button>}
+              {copied && <p className="ct-success-text" role="status">{copied}</p>}
+              {owner && post.status === "published" && <PostPrivacy postId={post.id} current={post.privacy ?? { visibility: "public" }} onChanged={result.reload} />}
+              {owner ? <DeletePost postId={post.id} /> : <ReportPost postId={post.id} />}
+            </details>
+            <ModerationPanel kind="post" id={post.id} />
+            {!owner && <StaffArticlePanel postId={post.id} onChanged={result.reload} />}
+          </div>
+        </article>
+        {post.status === "published" && <PostPanel post={post} linkKey={key ?? undefined} />}
       </div>
-    </article> : null}
+      {post.status === "published" && <RelatedPosts postId={post.id} />}
+    </> : null}
   </div>;
 }
 
