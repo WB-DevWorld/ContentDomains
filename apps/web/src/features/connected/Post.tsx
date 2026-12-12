@@ -11,6 +11,7 @@ import { Discussion, ReportPost } from "./Discussion";
 import { ModerationPanel } from "./Moderation";
 import { StaffArticlePanel } from "./StaffArticle";
 import { PostOfferings } from "./Offerings";
+import { PostPrivacy, VISIBILITY_LABEL } from "./CollectionPrivacy";
 import { postPhotoPath, selectedVisualIndex, visualMedia } from "./media-selection";
 import { collectionPath, profilePath, publicationMessage, safeMediaUrl } from "./mode";
 import { FollowControl, PostActions } from "./PostActions";
@@ -24,10 +25,11 @@ import { CuratedBadge } from "./Curated";
 export default function ConnectedPost() {
   const search = useSearchParams();
   const id = search.get("id");
+  const key = search.get("key");
   const query = search.toString();
   const { session } = useSession();
   const scope = viewerScope(session);
-  const result = useResource<{ post: Post }>(id ? "/api/posts/" + encodeURIComponent(id) : null, scope);
+  const result = useResource<{ post: Post }>(id ? "/api/posts/" + encodeURIComponent(id) + (key ? "?key=" + encodeURIComponent(key) : "") : null, scope);
   const post = result.data?.post;
   const owner = Boolean(post && session?.account.id === post.accountId);
   const [copied, setCopied] = useState("");
@@ -51,7 +53,8 @@ export default function ConnectedPost() {
   async function copy() {
     if (!post || post.status !== "published") return;
     const selected = selectedVisualIndex(query, visualMedia(post.media).length);
-    try { await navigator.clipboard.writeText(new URL(postPhotoPath(post.id, selected), location.origin).href); setCopied("Link copied."); }
+    const path = postPhotoPath(post.id, selected) + (key ? "&key=" + encodeURIComponent(key) : "");
+    try { await navigator.clipboard.writeText(new URL(path, location.origin).href); setCopied("Link copied."); }
     catch { setCopied("Copy the address from your browser to share this post."); }
   }
   return <div className="ct-page ct-post-page"><Link href="/" className="ct-text-link">← Back to the feed</Link>
@@ -64,14 +67,16 @@ export default function ConnectedPost() {
       <div className="ct-detail-copy">{post.collection && <Link className="ct-eyebrow" href={collectionPath(post.collection.id)}>{post.collection.name}</Link>}{post.caption && <p className="ct-caption-large">{post.caption}</p>}<PublicNarration post={post} />
         {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" {...narrationPlaybackProps} />{post.narration?.transcript && <details><summary>Your source transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}</section>}
         {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}
+        {post.visibility && <p className="ct-field-note">{VISIBILITY_LABEL[post.visibility]}</p>}
+        {owner && post.status === "published" && <PostPrivacy postId={post.id} current={post.privacy ?? { visibility: "public" }} onChanged={result.reload} />}
         {owner ? <DeletePost postId={post.id} /> : <ReportPost postId={post.id} />}
         <ModerationPanel kind="post" id={post.id} />
         {!owner && <StaffArticlePanel postId={post.id} onChanged={result.reload} />}
-        {post.status === "published" && <Discussion postId={post.id} />}
+        {post.status === "published" && <Discussion postId={post.id} linkKey={key ?? undefined} />}
         <div className="ct-secondary-detail">
           {post.article && <PostArticle post={post} owner={owner} onSaved={result.reload} />}
           {!post.article && post.articlePending && <section className="ct-article"><h2>About this post</h2><p className="ct-muted">{owner ? "Your article is being written. We’ll let you know when it’s ready to check." : "The article for this post is on its way."}</p></section>}
-          {post.status === "published" && <PostOfferings post={post} />}
+          {post.status === "published" && <PostOfferings post={post} linkKey={key ?? undefined} />}
         </div>
       </div>
     </article> : null}

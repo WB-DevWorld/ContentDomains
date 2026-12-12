@@ -147,6 +147,41 @@ test('media custody, private source authorization, retained quotas and worker fe
     assert.equal(items.get(failedOnly).usedAsNarration, false);
     assert.equal('usedAsNarration' in items.get(photo), false);
   });
+  await t.test('each library item keeps its own privacy setting, within the plan rules', async () => {
+    const owner = await account('Pro'), friend = await account('Free'), stranger = await account('Free'), basic = await account('Basic');
+    const narration = await asset(owner, { kind: 'audio' });
+    const photo = await asset(owner);
+    await post(owner, narration, [photo], 'published', 'public');
+    const listed = (await media.list(req(owner))).items.find((item: any) => item.id === photo);
+    assert.deepEqual(listed.privacy, { visibility: 'public' });
+    assert.equal((await media.content(req(), response(), photo)).status, 302);
+    // Plan rules: Basic may go private but not share; Free keeps public only.
+    const basicPhoto = await asset(basic);
+    await assert.rejects(media.setVisibility(req(basic), basicPhoto, { visibility: 'person', sharedWithAccountId: friend }), /Plus or above/);
+    assert.equal((await media.setVisibility(req(basic), basicPhoto, { visibility: 'private' })).media.privacy.visibility, 'private');
+    await assert.rejects(media.setVisibility(req(friend), photo, { visibility: 'public' }), NotFoundException);
+    // Private: hidden from everyone but the owner, even inside a public post.
+    await media.setVisibility(req(owner), photo, { visibility: 'private' });
+    await assert.rejects(media.content(req(), response(), photo), NotFoundException);
+    await assert.rejects(media.content(req(stranger), response(), photo), NotFoundException);
+    assert.equal((await media.content(req(owner), response(), photo)).status, 302);
+    // One person: only that account, and it opens on its own.
+    const shared = await media.setVisibility(req(owner), photo, { visibility: 'person', sharedWithAccountId: friend });
+    assert.equal(shared.media.privacy.sharedWith.id, friend);
+    assert.equal((await media.content(req(friend), response(), photo)).status, 302);
+    await assert.rejects(media.content(req(stranger), response(), photo), NotFoundException);
+    // Link: anyone with the item's own link, signed in or not; a new link retires the old one.
+    const linked = await media.setVisibility(req(owner), narration, { visibility: 'link' });
+    const firstKey = linked.media.privacy.linkKey;
+    assert.match(firstKey, /^[A-Za-z0-9_-]{32,64}$/);
+    await assert.rejects(media.content(req(), response(), narration), NotFoundException);
+    assert.equal((await media.content(req(), response(), narration, undefined, undefined, undefined, firstKey)).status, 302);
+    const renewed = await media.setVisibility(req(owner), narration, { visibility: 'link', newLink: true });
+    assert.notEqual(renewed.media.privacy.linkKey, firstKey);
+    await assert.rejects(media.content(req(), response(), narration, undefined, undefined, undefined, firstKey), NotFoundException);
+    assert.equal((await media.list(req(owner))).items.find((item: any) => item.id === narration).privacy.linkKey, renewed.media.privacy.linkKey);
+    await assert.rejects(media.setVisibility(req(owner), photo, { visibility: 'everyone' }), /Choose public/);
+  });
   await t.test('a narration can be deleted only once no live post uses it, and then never plays again', async () => {
     const owner = await account(), stranger = await account();
     const storage = storageFixture();

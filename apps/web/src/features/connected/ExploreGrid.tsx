@@ -122,6 +122,7 @@ export function ConnectedExplore() {
         <Link href="/community/">People</Link>
         <Link href="/collections/">Collections</Link>
         <Link href="/domains/">Fields of inspiration</Link>
+        <Link href="/rankings/">Rankings</Link>
       </nav>
     </header>
     <div className="ct-ex-toolbar">

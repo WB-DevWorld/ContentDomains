@@ -23,7 +23,7 @@ export class ContentEngagementService {
 
   async comments(idValue: unknown, query: Record<string, unknown>, viewerAccountId?: string) {
     const id = uuidInput(idValue, 'Post');
-    await this.content.requireAccessiblePost(id, undefined, true);
+    await this.content.requireAccessiblePost(id, viewerAccountId, true, query.key);
     // A block in either direction hides that person's comments from the viewer, as it hides their posts.
     // Replies to a hidden comment stay, without naming the hidden person.
     const cursor = parseCursor(query.cursor);
@@ -61,7 +61,7 @@ export class ContentEngagementService {
     const requestedParentId = body.parentId ? uuidInput(body.parentId, 'Parent comment') : null;
     return this.db.transaction(async (client) => {
       await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
-      const post = await client.query<{ account_id: string }>("SELECT account_id FROM posts WHERE id=$1 AND status='published' FOR SHARE", [postId]);
+      const post = await client.query<{ account_id: string }>("SELECT account_id FROM posts WHERE id=$1 AND status='published' AND (visibility='public' OR account_id=$2 OR (visibility='person' AND shared_with_account_id=$2)) FOR SHARE", [postId, account.accountId]);
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
       const previous = await client.query<{ id: string; body: string; reply_to_id: string | null }>(
@@ -103,21 +103,28 @@ export class ContentEngagementService {
     const reason = textInput(body.reason, 'Report reason', 40);
     if (!REPORT_REASONS.has(reason)) throw new ContentValidationError('Choose a supported report reason.');
     const details = textInput(body.details, 'Report details', 5000, false);
+    // A report may name a service attached to the post (M-037); staff then see the
+    // attachment, the post and the reasons together.
+    const attachmentId = body.attachmentId === undefined || body.attachmentId === null ? null : uuidInput(body.attachmentId, 'Attachment');
     await this.content.requireAccessiblePost(postId, account.accountId);
     return this.db.transaction(async (client) => {
       await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
-      const existing = await client.query<{ id: string; status: string; post_id: string; reason: string; details: string }>(
-        'SELECT id,status,post_id,reason,details FROM content_reports WHERE account_id=$1 AND client_request_id=$2', [account.accountId, clientRequestId],
+      const existing = await client.query<{ id: string; status: string; post_id: string; reason: string; details: string; attachment_id: string | null }>(
+        'SELECT id,status,post_id,reason,details,attachment_id FROM content_reports WHERE account_id=$1 AND client_request_id=$2', [account.accountId, clientRequestId],
       );
       if (existing.rows[0]) {
         const row = existing.rows[0];
-        if (row.post_id !== postId || row.reason !== reason || row.details !== details) throw new ConflictException('This report reference was already used.');
+        if (row.post_id !== postId || row.reason !== reason || row.details !== details || (row.attachment_id ?? null) !== attachmentId) throw new ConflictException('This report reference was already used.');
         return { report: { id: row.id, status: row.status } };
+      }
+      if (attachmentId) {
+        const attachment = await client.query("SELECT 1 FROM post_attachments WHERE id=$1 AND post_id=$2 AND kind='third_party_service' AND status='active'", [attachmentId, postId]);
+        if (!attachment.rows.length) throw new NotFoundException('That service is not on this post.');
       }
       const id = randomUUID();
       await client.query(
-        'INSERT INTO content_reports(id,account_id,post_id,client_request_id,reason,details) VALUES($1,$2,$3,$4,$5,$6)',
-        [id, account.accountId, postId, clientRequestId, reason, details],
+        'INSERT INTO content_reports(id,account_id,post_id,client_request_id,reason,details,attachment_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [id, account.accountId, postId, clientRequestId, reason, details, attachmentId],
       );
       return { report: { id, status: 'pending' } };
     });
@@ -226,7 +233,7 @@ export class ContentEngagementService {
     return this.db.transaction(async (client) => {
       await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
       const post = await client.query<{ account_id: string }>(
-        "SELECT account_id FROM posts WHERE id=$1 AND status='published' FOR SHARE", [postId],
+        "SELECT account_id FROM posts WHERE id=$1 AND status='published' AND (visibility='public' OR account_id=$2 OR (visibility='person' AND shared_with_account_id=$2)) FOR SHARE", [postId, account.accountId],
       );
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
@@ -248,7 +255,7 @@ export class ContentEngagementService {
         return { saved: false };
       }
       const post = await client.query<{ account_id: string }>(
-        "SELECT account_id FROM posts WHERE id=$1 AND status='published' FOR SHARE", [postId],
+        "SELECT account_id FROM posts WHERE id=$1 AND status='published' AND (visibility='public' OR account_id=$2 OR (visibility='person' AND shared_with_account_id=$2)) FOR SHARE", [postId, account.accountId],
       );
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
@@ -284,7 +291,7 @@ export class ContentEngagementService {
       const plan = provider.rows[0]?.plan ?? 'Free';
       const posts = await client.query<{ account_id: string; place_id: string; allow_service_attachments: boolean; creator_plan: string }>(
         `SELECT p.account_id,p.place_id,p.allow_service_attachments,a.plan AS creator_plan FROM posts p JOIN accounts a ON a.id=p.account_id
-         WHERE p.id=$1 AND p.status='published' FOR SHARE OF p`, [postId],
+         WHERE p.id=$1 AND p.status='published' AND p.visibility='public' FOR SHARE OF p`, [postId],
       );
       const post = posts.rows[0];
       if (!post) throw new NotFoundException('Post not found.');
@@ -295,7 +302,7 @@ export class ContentEngagementService {
       if (!offering) throw new ContentValidationError('Choose an active offering owned by your current account.');
       const own = post.account_id === account.accountId;
       if (offering.kind === 'service' && plan === 'Free') throw new ForbiddenException('Basic or above is required to offer services.');
-      let status = 'active';
+      const status = 'active';
       if (!own) {
         if (offering.kind !== 'service') throw new ForbiddenException('Products may only be attached to their owner’s posts.');
         if (!ATTACHMENT_PLANS.has(plan)) throw new ForbiddenException('Plus or above is required to attach a service to another account’s post.');
@@ -309,9 +316,8 @@ export class ContentEngagementService {
         );
         if (Number(used.rows[0]?.count ?? 0) >= quota) throw new ForbiddenException('Your active service attachment allowance is full.');
         if (plan === 'Plus' || plan === 'Pro') await requireDifferentServiceAreas(client, offeringId, post.place_id);
-        // A paid plan is not a relevance approval. Staff must approve the supplied
-        // service/examples before the attachment appears to other viewers.
-        status = 'pending_review';
+        // M-037: an eligible plan attaches straight away. A report sends the
+        // attachment, the post and the reasons to staff, who can remove it.
       }
       const id = randomUUID();
       const result = await client.query<{ id: string; status: string; kind: string }>(
@@ -331,9 +337,9 @@ export class ContentEngagementService {
     return { removed: true };
   }
 
-  async attachments(idValue: unknown, viewerAccountId?: string) {
+  async attachments(idValue: unknown, viewerAccountId?: string, key?: unknown) {
     const postId = uuidInput(idValue, 'Post');
-    const post = await this.content.requireAccessiblePost(postId, undefined, true);
+    const post = await this.content.requireAccessiblePost(postId, viewerAccountId, true, key);
     // A block in either direction hides the post's attachments and every provider the
     // viewer blocked or was blocked by, matching posts and comments (M-014).
     if (viewerAccountId && viewerAccountId !== post.account_id && await this.content.isBlocked(this.db, viewerAccountId, post.account_id)) {
@@ -345,7 +351,7 @@ export class ContentEngagementService {
        JOIN accounts a ON a.id=pa.provider_account_id JOIN content_offerings o ON o.id=pa.offering_id
        WHERE pa.post_id=$1 AND pa.status='active' AND o.status='active'
        AND (o.kind='product' OR a.plan IN ('Basic','Plus','Pro','Max','Ultra'))
-       AND (pa.kind='own' OR (pa.reviewed_at IS NOT NULL AND pa.reviewed_by IS NOT NULL AND a.plan IN ('Plus','Pro','Max','Ultra')
+       AND (pa.kind='own' OR (a.plan IN ('Plus','Pro','Max','Ultra')
          AND NOT(creator.plan IN ('Pro','Max','Ultra') AND p.allow_service_attachments=false)
          AND NOT EXISTS(SELECT 1 FROM account_blocks b WHERE
            (b.blocker_account_id=p.account_id AND b.blocked_account_id=pa.provider_account_id)

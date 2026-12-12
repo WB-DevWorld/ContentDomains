@@ -50,13 +50,18 @@ export class AdminService {
       // M-023: live posts whose article the AI writer could not ground.
       const articles = await client.query<{ id: string; caption: string; owner: string; updated_at: Date | string }>(
         "SELECT p.id,p.caption,a.display_name AS owner,p.updated_at FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.article_status='needs_staff' AND p.status='published' ORDER BY p.updated_at,p.id LIMIT 50");
-      const reports = await client.query<{ id: string; post_id: string; reason: string; details: string; status: string; created_at: Date }>(
-        "SELECT id,post_id,reason,details,status,created_at FROM content_reports WHERE status IN ('pending','reviewing') ORDER BY created_at,id LIMIT 50",
+      const reports = await client.query<{ id: string; post_id: string; reason: string; details: string; status: string; created_at: Date; attachment_id: string | null;
+        attachment_status: string | null; provider: string | null; offering_name: string | null; offering_description: string | null; relevance_note: string | null; caption: string | null }>(
+        `SELECT r.id,r.post_id,r.reason,r.details,r.status,r.created_at,r.attachment_id,pa.status AS attachment_status,provider.display_name AS provider,
+           o.name AS offering_name,o.description AS offering_description,pa.relevance_note,p.caption
+         FROM content_reports r JOIN posts p ON p.id=r.post_id LEFT JOIN post_attachments pa ON pa.id=r.attachment_id
+         LEFT JOIN accounts provider ON provider.id=pa.provider_account_id LEFT JOIN content_offerings o ON o.id=pa.offering_id
+         WHERE r.status IN ('pending','reviewing') ORDER BY r.created_at,r.id LIMIT 50`,
       );
       const requests = await client.query<{ id: string; name: string; parent_name: string; country_code: string; status: string; created_at: Date }>(
         "SELECT id,name,parent_name,country_code,status,created_at FROM place_requests WHERE status='pending' ORDER BY created_at,id LIMIT 50",
       );
-      // Another account's service on a post waits for staff before anyone else sees it.
+      // Requests made before M-037, when another account's service waited for staff.
       const services = await client.query<{ id: string; post_id: string; caption: string; creator: string; provider: string; provider_plan: string; offering_name: string; offering_description: string; relevance_note: string; created_at: Date | string }>(
         `SELECT pa.id,pa.post_id,p.caption,creator.display_name AS creator,provider.display_name AS provider,provider.plan AS provider_plan,
            o.name AS offering_name,o.description AS offering_description,pa.relevance_note,pa.created_at
@@ -67,7 +72,9 @@ export class AdminService {
       return {
         manualReview: true,
         posts: posts.rows.map((post) => this.postSummary(post)),
-        reports: reports.rows.map((report) => ({ id: report.id, postId: report.post_id, reason: report.reason, details: report.details, status: report.status, createdAt: new Date(report.created_at).toISOString() })),
+        reports: reports.rows.map((report) => ({ id: report.id, postId: report.post_id, postTitle: (report.caption || 'Untitled post').slice(0, 140), reason: report.reason, details: report.details, status: report.status, createdAt: new Date(report.created_at).toISOString(),
+          ...(report.attachment_id ? { attachment: { id: report.attachment_id, status: report.attachment_status, provider: report.provider,
+            service: { name: report.offering_name, description: (report.offering_description ?? '').slice(0, 600) }, relevanceNote: report.relevance_note } } : {}) })),
         placeRequests: requests.rows.map((request) => ({ id: request.id, name: request.name, parentName: request.parent_name, countryCode: request.country_code.trim(), status: request.status, createdAt: new Date(request.created_at).toISOString() })),
         articlesNeeded: articles.rows.map((row) => ({ id: row.id, title: (row.caption || 'Untitled post').slice(0, 140), owner: row.owner, updatedAt: new Date(row.updated_at).toISOString() })),
         serviceAttachments: services.rows.map((row) => ({ id: row.id, postId: row.post_id, postTitle: (row.caption || 'Untitled post').slice(0, 140), creator: row.creator,
@@ -85,7 +92,7 @@ export class AdminService {
   async reviewServiceAttachment(account: ActingAccount, idValue: unknown, value: unknown) {
     const id = reviewId(idValue, 'Attachment');
     const body = record(value);
-    if (body.decision !== 'approve' && body.decision !== 'decline') throw new BadRequestException('Choose approve or decline.');
+    if (body.decision !== 'approve' && body.decision !== 'decline' && body.decision !== 'remove') throw new BadRequestException('Choose approve, decline or remove.');
     const note = body.note === undefined ? '' : reviewText(body.note, 'Note', 500, false);
     return this.db.transaction(async (client) => {
       await this.requireStaff(client, account);
@@ -98,6 +105,15 @@ export class AdminService {
       const row = found.rows[0];
       if (!row) throw new NotFoundException('Service attachment not found.');
       const current = (await client.query<{ status: string }>('SELECT status FROM post_attachments WHERE id=$1', [id])).rows[0]!.status;
+      if (body.decision === 'remove') {
+        // M-037: services go live without approval; after a report staff can take one down.
+        if (current !== 'active') throw new ConflictException('This service is no longer on the post.');
+        await client.query("UPDATE post_attachments SET status='inactive',reviewed_by=$2,reviewed_at=now(),updated_at=now() WHERE id=$1", [id, account.identityId]);
+        await this.audit(client, account.identityId, row.provider_account_id, 'admin.service_attachment_removed', id, { postId: row.post_id, note: note || undefined });
+        await this.notify(client, row.provider_account_id, `attachment:${id}:remove:${Date.now()}`, 'service_attachment', 'Your service was removed from a post',
+          `Matlao removed “${row.name}” from the post after a report.${note ? ' ' + note : ''} Your allowance is free to use again.`, row.post_id);
+        return { attachment: { id, status: 'inactive' } };
+      }
       if (current !== 'pending_review') throw new ConflictException('This service attachment was already decided or withdrawn.');
       if (body.decision === 'approve') {
         const blocked = await client.query(`SELECT 1 FROM account_blocks WHERE (blocker_account_id=$1 AND blocked_account_id=$2) OR (blocker_account_id=$2 AND blocked_account_id=$1) LIMIT 1`, [row.creator_id, row.provider_account_id]);

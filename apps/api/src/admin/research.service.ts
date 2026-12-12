@@ -144,7 +144,7 @@ export class ResearchService {
       const rows = await client.query<Row>(
         `SELECT min(k) AS keyword,pl.country_code,count(DISTINCT p.id)::int AS posts,max(p.published_at) AS last_published
            FROM posts p JOIN places pl ON pl.id=p.place_id CROSS JOIN LATERAL unnest(p.article_keywords) AS k
-          WHERE p.status='published' AND ($1::text IS NULL OR pl.country_code=$1)
+          WHERE p.status='published' AND p.visibility='public' AND ($1::text IS NULL OR pl.country_code=$1)
           GROUP BY lower(k),pl.country_code ORDER BY posts DESC,lower(k) LIMIT 200`, [countryCode]);
       return { source: 'ai_writer', items: rows.rows.map((row) => ({ keyword: row.keyword, countryCode: row.country_code, posts: Number(row.posts), lastPublishedAt: iso(row.last_published as Date) })) };
     });

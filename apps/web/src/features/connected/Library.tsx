@@ -5,6 +5,7 @@ import Icon from "@/components/Icon";
 import { api, errorText } from "./api";
 import { narrationPlaybackProps } from "./audio-guard";
 import type { MediaItem } from "./contracts";
+import { MediaPrivacy } from "./CollectionPrivacy";
 import { safeMediaUrl } from "./mode";
 import { MorePosts, usePages } from "./post-pages";
 import { AccountRequired, useSession } from "./session";
@@ -25,7 +26,7 @@ function LibraryContent() {
   return <div className="ct-page"><header className="ct-heading"><div><span className="ct-eyebrow">Your creative collection</span><h1>A home for your media.</h1><p>Keep photos, videos and narration together, ready for your next post.</p></div><Link className="ct-button ct-button-soft" href="/studio/">Create a post</Link></header>
     <UploadPanel onUploaded={library.reload} onPending={library.reload} />
     <div className="ct-section-heading"><h2>Your files</h2><button className="ct-text-button" disabled={library.loading} onClick={library.reload}>Refresh</button></div>
-    {library.loading && !library.data ? <Loading text="Opening your library…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : !library.items.length ? <Empty title="Keep the details you love."><p>Add your first photo, clip or spoken explanation above.</p></Empty> : <><div className="ct-library-grid">{library.items.map(item => <MediaTile key={item.id} item={item} onRecovered={library.reload} onDeleted={library.reload} />)}</div>
+    {library.loading && !library.data ? <Loading text="Opening your library…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : !library.items.length ? <Empty title="Keep the details you love."><p>Add your first photo, clip or spoken explanation above.</p></Empty> : <><div className="ct-library-grid">{library.items.map(item => <MediaTile key={item.id} item={item} onRecovered={library.reload} onDeleted={library.reload} onPrivacyChanged={library.reload} />)}</div>
       <MorePosts nextCursor={library.nextCursor} more={library.more} busy={library.loading || library.moreBusy} error={library.moreError} count={library.items.length} label="Show older files" noun={["file", "files"]} /></>}
   </div>;
 }
@@ -106,14 +107,14 @@ function UploadRecovery({ item, onRecovered }: { item: MediaItem; onRecovered(it
   </div>;
 }
 
-export function MediaTile({ item, onRecovered, onDeleted }: { item: MediaItem; onRecovered?(item: MediaItem): void; onDeleted?(): void }) {
+export function MediaTile({ item, onRecovered, onDeleted, onPrivacyChanged }: { item: MediaItem; onRecovered?(item: MediaItem): void; onDeleted?(): void; onPrivacyChanged?(): void }) {
   const source = safeMediaUrl(item.url);
   const tile = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const players = Array.from(tile.current?.querySelectorAll("audio,video") ?? []) as HTMLMediaElement[];
     return () => { for (const player of players) player.pause(); };
   }, [source]);
-  return <article ref={tile} className="ct-media-tile"><div className={"ct-media-preview ct-media-" + item.kind}>{source && item.kind === "image" ? <img src={source} alt={item.fileName || "Your uploaded photo"} loading="lazy" /> : source && item.kind === "video" ? <video src={source} controls preload="metadata" playsInline /> : source && item.kind === "audio" ? <audio src={source} controls preload="none" {...narrationPlaybackProps} /> : <Icon name={item.kind === "audio" ? "activity" : "studio"} size={32} />}</div><div className="ct-media-description"><strong>{item.fileName || (item.kind === "audio" ? "Spoken explanation" : "Uploaded " + item.kind)}</strong><span className={"ct-status ct-status-" + item.status}>{item.uploadRecovery === "expired" ? "Upload paused" : mediaStatus(item.status)}</span>{typeof item.byteLength === "number" && <small>{(item.byteLength / 1024 / 1024).toFixed(1)} MB{typeof item.durationSeconds === "number" ? " · " + Math.round(item.durationSeconds) + " seconds" : ""}</small>}{onRecovered && item.uploadRecovery && <UploadRecovery item={item} onRecovered={onRecovered} />}{onDeleted && item.kind === "audio" && <NarrationRemoval item={item} onDeleted={onDeleted} />}</div></article>;
+  return <article ref={tile} className="ct-media-tile"><div className={"ct-media-preview ct-media-" + item.kind}>{source && item.kind === "image" ? <img src={source} alt={item.fileName || "Your uploaded photo"} loading="lazy" /> : source && item.kind === "video" ? <video src={source} controls preload="metadata" playsInline /> : source && item.kind === "audio" ? <audio src={source} controls preload="none" {...narrationPlaybackProps} /> : <Icon name={item.kind === "audio" ? "activity" : "studio"} size={32} />}</div><div className="ct-media-description"><strong>{item.fileName || (item.kind === "audio" ? "Spoken explanation" : "Uploaded " + item.kind)}</strong><span className={"ct-status ct-status-" + item.status}>{item.uploadRecovery === "expired" ? "Upload paused" : mediaStatus(item.status)}</span>{typeof item.byteLength === "number" && <small>{(item.byteLength / 1024 / 1024).toFixed(1)} MB{typeof item.durationSeconds === "number" ? " · " + Math.round(item.durationSeconds) + " seconds" : ""}</small>}{onRecovered && item.uploadRecovery && <UploadRecovery item={item} onRecovered={onRecovered} />}{onDeleted && item.kind === "audio" && <NarrationRemoval item={item} onDeleted={onDeleted} />}{onPrivacyChanged && item.status !== "pending" && <MediaPrivacy mediaId={item.id} current={item.privacy ?? { visibility: "public" }} onChanged={onPrivacyChanged} />}</div></article>;
 }
 // A narration is listened to here and deleted here, never downloaded or reused (M-015).
 // One that belongs to a post stays until that post is deleted.
