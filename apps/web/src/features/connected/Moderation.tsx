@@ -4,25 +4,30 @@ import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 
-// Staff moderation for posts, products and services (M-020). Every action needs a
-// reason from the list; the history shows who did what and why.
-type Kind = "post" | "offering";
+// Staff moderation for posts, products, services, comments, profiles and reported
+// private messages (M-020, M-023). Every action needs a reason from the list; the
+// history shows who did what and why.
+export type ModerationKind = "post" | "offering" | "comment" | "profile" | "message" | "review";
+type Kind = ModerationKind;
+const LIVE: Record<Kind, string> = { post: "published", offering: "active", comment: "visible", profile: "visible", message: "visible", review: "visible" };
+const HAS_DRAFT = new Set<Kind>(["post", "offering"]);
 type Reason = { code: string; label: string };
 type History = {
   current: { status: string; version: number; flagged: boolean };
   items: { id: string; action: string; reasonLabel: string; note: string; from: string; to: string; staff: string; createdAt: string }[];
 };
-const ACTIONS: { action: string; label: string; when: (status: string, flagged: boolean, live: string) => boolean }[] = [
+const ACTIONS: { action: string; label: string; when: (status: string, flagged: boolean, live: string, kind: Kind) => boolean }[] = [
   { action: "flag", label: "Flag for staff", when: (status, flagged) => !flagged && status !== "removed" },
   { action: "unflag", label: "Clear flag", when: (status, flagged) => flagged && status !== "removed" },
   { action: "hide", label: "Hide from public", when: (status, _flagged, live) => status === live || status === "returned" },
-  { action: "return_to_draft", label: "Move back to draft", when: (status, _flagged, live) => status === live || status === "hidden" },
+  { action: "return_to_draft", label: "Move back to draft", when: (status, _flagged, live, kind) => HAS_DRAFT.has(kind) && (status === live || status === "hidden") },
   { action: "restore", label: "Restore to public", when: status => status === "hidden" || status === "returned" },
-  { action: "delete", label: "Delete", when: status => status !== "removed" },
+  { action: "delete", label: "Delete", when: (status, _flagged, _live, kind) => kind !== "profile" && status !== "removed" },
+  { action: "delete", label: "Delete the photo and bio", when: (_status, _flagged, _live, kind) => kind === "profile" },
 ];
 const ACTION_NAMES: Record<string, string> = { flag: "Flagged", unflag: "Flag cleared", hide: "Hidden", return_to_draft: "Moved to draft", restore: "Restored", delete: "Deleted" };
 
-export function ModerationPanel({ kind, id }: { kind: Kind; id: string }) {
+export function ModerationPanel({ kind, id, onChanged }: { kind: Kind; id: string; onChanged?: () => void }) {
   const { session } = useSession();
   const staff = session?.capabilities.editorialReview === true;
   const [open, setOpen] = useState(false);
@@ -37,15 +42,15 @@ export function ModerationPanel({ kind, id }: { kind: Kind; id: string }) {
   const [receipt, setReceipt] = useState("");
   if (!staff) return null;
   const current = history.data?.current;
-  const live = kind === "post" ? "published" : "active";
-  const available = current ? ACTIONS.filter(item => item.when(current.status, current.flagged, live)) : [];
+  const live = LIVE[kind];
+  const available = current ? ACTIONS.filter(item => item.when(current.status, current.flagged, live, kind)) : [];
   async function submit() {
     if (!session || !current) return;
     setBusy(true); setIssue(""); setReceipt("");
     try {
       await api(`/api/admin/moderation/${kind}/${encodeURIComponent(id)}`, { method: "POST", csrfToken: session.csrfToken, body: { action, reason, note: note.trim(), version: current.version } });
       setReceipt((ACTION_NAMES[action] ?? "Done") + ". The change is recorded in the history below.");
-      setAction(""); setReason(""); setNote(""); history.reload();
+      setAction(""); setReason(""); setNote(""); history.reload(); onChanged?.();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }

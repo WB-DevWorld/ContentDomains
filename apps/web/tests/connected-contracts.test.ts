@@ -144,8 +144,8 @@ test("studio submission explains automatic or reviewed articles and keeps the ow
   const studio = readFileSync(new URL("../src/features/connected/Studio.tsx", import.meta.url), "utf8");
   const library = readFileSync(new URL("../src/features/connected/Library.tsx", import.meta.url), "utf8");
   const upload = readFileSync(new URL("../src/features/connected/upload.ts", import.meta.url), "utf8");
-  // M-018: posts publish once an article is ready, written automatically or by a reviewer.
-  assert.match(studio, /Your post goes public once its article is ready\./);
+  // M-023: posts go live before their article, which follows in the background.
+  assert.match(studio, /Your post goes live as soon as its media checks pass\./);
   assert.doesNotMatch(studio, /appear publicly after its media and narration checks/);
   assert.match(studio, /<UploadPanel/);
   assert.match(studio, /Choose a new audio recording/);
@@ -288,4 +288,15 @@ test("staff moderate posts and offerings with a listed reason, loaded only when 
   assert.match(panel, /Choose a reason/);
   assert.match(post, /<ModerationPanel kind="post"/);
   assert.match(offerings, /<ModerationPanel kind="offering"/);
+});
+
+test("staff keywords stay in a staff-only panel that locks once the creator approves", () => {
+  const panel = readFileSync(new URL("../src/features/connected/StaffArticle.tsx", import.meta.url), "utf8");
+  const post = readFileSync(new URL("../src/features/connected/Post.tsx", import.meta.url), "utf8");
+  assert.match(panel, /capabilities\.editorialReview === true/);
+  assert.match(panel, /staff && open \?/);
+  assert.match(panel, /disabled=\{busy \|\| locked/);
+  assert.match(panel, /\/regenerate/);
+  assert.match(post, /\{!owner && <StaffArticlePanel/);
+  assert.match(post, /\/article\/approve/);
 });

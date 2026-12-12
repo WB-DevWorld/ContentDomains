@@ -14,10 +14,15 @@ export interface ArticleSource {
   collectionName: string;
   placeName: string;
   domain: string;
+  /** Staff-edited keywords to steer a regenerated article (M-020). */
+  keywords?: string[];
+  /** What the photos and videos show, in post order, and the creator's hashtags (M-020). */
+  mediaDescriptions?: string[];
+  hashtags?: string[];
 }
 
 /** grounded=false means the source cannot honestly support a 300-word article. */
-export interface ArticleDraft { article: string; grounded: boolean; reason?: string; usage?: { inputTokens: number; outputTokens: number } }
+export interface ArticleDraft { article: string; grounded: boolean; reason?: string; keywords?: string[]; usage?: { inputTokens: number; outputTokens: number } }
 
 export interface Transcriber { provider: string; model: string; transcribe(audio: Uint8Array, contentType: string): Promise<string> }
 export interface Writer { provider: string; model: string; write(source: ArticleSource): Promise<ArticleDraft> }
@@ -40,6 +45,15 @@ export function registerTranscriber(name: string, factory: TranscriberFactory) {
 export function registerWriter(name: string, factory: WriterFactory) { writers.set(name, factory); }
 
 export class EnrichmentConfigurationError extends Error {}
+
+/**
+ * A provider refused because of a rate limit, an overload or an exhausted credit or
+ * quota. The work is not wrong: the worker waits and resumes it on its own once the
+ * provider accepts requests again, without using up the job's attempts.
+ */
+export class ProviderLimitError extends Error {
+  constructor(readonly provider: string, readonly reason: 'rate_limit' | 'credit' | 'overloaded', message: string) { super(message); this.name = 'ProviderLimitError'; }
+}
 
 /** The writer an admin chose in settings. Without one, the operator's environment decides. */
 export interface WriterChoice { writer: string; model?: string }
@@ -83,7 +97,7 @@ export function cleanArticle(value: unknown): string | null {
 }
 
 export type EnrichmentResult =
-  | { kind: 'publish'; transcript: string; article: string; words: number; usage: { inputTokens: number; outputTokens: number } }
+  | { kind: 'publish'; transcript: string; article: string; words: number; keywords: string[]; usage: { inputTokens: number; outputTokens: number } }
   | { kind: 'review'; transcript: string | null; message: string; usage: { inputTokens: number; outputTokens: number } };
 
 /**
@@ -92,13 +106,18 @@ export type EnrichmentResult =
  */
 export async function enrich(enrichment: Enrichment, audio: Uint8Array, contentType: string, source: Omit<ArticleSource, 'transcript'>): Promise<EnrichmentResult> {
   const transcript = (await enrichment.transcribe(audio, contentType)).trim();
-  if (!transcript) return { kind: 'review', transcript: null, message: 'We could not make out the narration automatically. A Matlao reviewer will check it.', usage: { inputTokens: 0, outputTokens: 0 } };
+  if (!transcript) return { kind: 'review', transcript: null, message: 'We could not make out the narration automatically. The AI writer will add the article.', usage: { inputTokens: 0, outputTokens: 0 } };
+  return writeArticle(enrichment, transcript, source);
+}
+
+/** Writes from a known transcript. Used after transcription and when staff regenerate. */
+export async function writeArticle(enrichment: Pick<Enrichment, 'write'>, transcript: string, source: Omit<ArticleSource, 'transcript'>): Promise<EnrichmentResult> {
   const draft = await enrichment.write({ ...source, transcript });
   const usage = draft.usage ?? { inputTokens: 0, outputTokens: 0 };
   const article = cleanArticle(draft.article);
   const words = article ? wordCount(article) : 0;
   if (!draft.grounded || !article || words < MINIMUM_ARTICLE_WORDS) {
-    return { kind: 'review', transcript, message: 'Your narration did not give enough detail for a 300-word article without guessing. A Matlao reviewer will check it.', usage };
+    return { kind: 'review', transcript, message: 'Your post did not give enough detail for a 300-word article without guessing. The AI writer will add the article.', usage };
   }
-  return { kind: 'publish', transcript, article, words, usage };
+  return { kind: 'publish', transcript, article, words, keywords: draft.keywords ?? [], usage };
 }

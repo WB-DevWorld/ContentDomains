@@ -10,6 +10,7 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
 import { PlacePicker } from "./Studio";
+import { ArchiveControl, OfferingReviews } from "./Reviews";
 
 export default function ConnectedOfferings() { return <AccountRequired><OwnOfferings /></AccountRequired>; }
 
@@ -18,13 +19,14 @@ function OwnOfferings() {
   const resource = useResource<Page<Offering>>("/api/offerings", session!.account.id);
   const [adding, setAdding] = useState(false);
   const [receipt, setReceipt] = useState("");
+  if (session!.account.managed) return <div className="ct-page ct-narrow"><div className="ct-empty"><h1>Curated accounts don’t sell products or services.</h1><p>They can post, comment, react and follow.</p></div></div>;
   return <div className="ct-page ct-narrow"><header className="ct-heading"><div><span className="ct-eyebrow">On your account</span><h1>What would you like to offer?</h1><p>Keep your products and services here, then attach one to a post after it’s published.</p></div></header>
     {receipt && <p className="ct-success-text" role="status">{receipt}</p>}
     <p className="ct-field-note">Adding an offering does not create a feed post or list it in the official shop. People can send you an enquiry about an attached offering.</p>
     {session!.capabilities.publishing && <button className="ct-button" type="button" onClick={() => setAdding(value => !value)}>{adding ? "Close form" : "Add a product or service"}</button>}
     {adding && <OfferingForm onSaved={offering => { setReceipt(offering.name + " was added to your account."); setAdding(false); resource.reload(); }} />}
     <div className="ct-section-heading"><h2>Your offerings</h2><button className="ct-text-button" onClick={resource.reload} disabled={resource.loading}>Refresh</button></div>
-    {resource.loading && !resource.data ? <Loading text="Opening your offerings…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !resource.data?.items.length ? <Empty title="Something worth sharing."><p>Add an illustrated product or a service available through your account.</p></Empty> : <div className="ct-offering-list">{resource.data.items.map(offering => <OfferingCard key={offering.id} offering={offering} />)}</div>}
+    {resource.loading && !resource.data ? <Loading text="Opening your offerings…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !resource.data?.items.length ? <Empty title="Something worth sharing."><p>Add an illustrated product or a service available through your account.</p></Empty> : <div className="ct-offering-list">{resource.data.items.map(offering => <div key={offering.id}><OfferingCard offering={offering} /><ArchiveControl offering={offering} onChanged={resource.reload} /></div>)}</div>}
   </div>;
 }
 
@@ -105,7 +107,7 @@ function OwnAttachment({ postId, current, onChanged }: { postId: string; current
 function OfferingCard({ offering, postId }: { offering: Offering; postId?: string }) {
   const image = offering.media.find(item => item.kind === "image");
   const source = safeMediaUrl(image?.url);
-  return <article className="ct-offering-card">{source && <img src={source} alt={offering.name} loading="lazy" />}<div className="ct-offering-copy"><span className="ct-eyebrow">{offering.kind === "service" ? "Service available" : "Product"}</span><h3>{offering.name}</h3><p className="ct-offering-provider">Offered by {offering.owner.displayName} · {offering.place.name}</p><p className="ct-preserve-text">{offering.description}</p>{offering.kind === "service" && offering.serviceAreas.length > 0 && <p className="ct-field-note">Available in {offering.serviceAreas.map(place => place.name).join(", ")}</p>}{postId && <EnquiryButton offering={offering} postId={postId} />}<ModerationPanel kind="offering" id={offering.id} /></div></article>;
+  return <article className="ct-offering-card">{source && <img src={source} alt={offering.name} loading="lazy" />}<div className="ct-offering-copy"><span className="ct-eyebrow">{offering.kind === "service" ? "Service available" : "Product"}</span><h3>{offering.name}</h3><p className="ct-offering-provider">Offered by {offering.owner.displayName} · {offering.place.name}</p><p className="ct-preserve-text">{offering.description}</p>{offering.kind === "service" && offering.serviceAreas.length > 0 && <p className="ct-field-note">Available in {offering.serviceAreas.map(place => place.name).join(", ")}</p>}{postId && <EnquiryButton offering={offering} postId={postId} />}<OfferingReviews offeringId={offering.id} sellerId={offering.accountId} /><ModerationPanel kind="offering" id={offering.id} /></div></article>;
 }
 
 function EnquiryButton({ offering, postId }: { offering: Offering; postId: string }) {
@@ -130,6 +132,7 @@ function EnquiryButton({ offering, postId }: { offering: Offering; postId: strin
   }
   if (session?.account.id === offering.accountId) return <span className="ct-field-note">Your offering</span>;
   if (!session) return <a className="ct-button ct-button-soft" href={signInPath(postPath(postId))}>Sign in to send an enquiry</a>;
+  if (session.account.managed) return <span className="ct-field-note">Curated accounts don’t send enquiries.</span>;
   if (!session.capabilities.enquiries) return <span className="ct-field-note">Enquiries are temporarily unavailable.</span>;
   return <><button className="ct-button ct-button-soft" type="button" onClick={() => dialog.current?.showModal()}>Send enquiry</button><dialog ref={dialog} className="ct-dialog" onCancel={event => { if (busy) event.preventDefault(); }}><form onSubmit={event => void send(event)}><h2>Ask about {offering.name}</h2><p>Your enquiry goes to {offering.owner.displayName}. You can return to Activity for their reply.</p><label className="ct-field">Your message<textarea rows={5} value={message} onChange={event => setMessage(event.target.value)} maxLength={5000} required disabled={busy} /></label>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" disabled={busy || !message.trim()} type="submit">{busy ? "Sending enquiry…" : "Send enquiry"}</button><button className="ct-button ct-button-soft" disabled={busy} type="button" onClick={() => dialog.current?.close()}>Cancel</button></div></form></dialog></>;
 }

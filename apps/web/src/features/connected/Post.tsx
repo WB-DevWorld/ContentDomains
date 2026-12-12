@@ -9,6 +9,7 @@ import type { Post } from "./contracts";
 import { PublicNarration } from "./Feed";
 import { Discussion, ReportPost } from "./Discussion";
 import { ModerationPanel } from "./Moderation";
+import { StaffArticlePanel } from "./StaffArticle";
 import { PostOfferings } from "./Offerings";
 import { postPhotoPath, selectedVisualIndex, visualMedia } from "./media-selection";
 import { collectionPath, profilePath, publicationMessage, safeMediaUrl } from "./mode";
@@ -18,6 +19,7 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 import { socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
+import { CuratedBadge } from "./Curated";
 
 export default function ConnectedPost() {
   const search = useSearchParams();
@@ -55,7 +57,7 @@ export default function ConnectedPost() {
   return <div className="ct-page ct-post-page"><Link href="/" className="ct-text-link">← Back to the feed</Link>
     {!id ? <div className="ct-empty"><h1>Open a post from the feed.</h1><Link className="ct-button" href="/">Explore posts</Link></div> : result.loading && !post ? <Loading text="Opening the post…" /> : result.error ? <Problem message={result.error} retry={result.reload} /> : post ? <article>
       {post.status !== "published" && <div className="ct-info" role="status"><strong>{publicationMessage(post.status)}</strong>{post.processingMessage && (post.status === "hidden" || post.status === "returned") && <p>Reason: {post.processingMessage}</p>}<p>This post is not visible in the public feed.</p><button className="ct-text-button" onClick={result.reload} disabled={result.loading}>Check status</button></div>}
-      <header className="ct-post-byline"><Link href={profilePath(post.author.id)} className="ct-avatar" aria-label={"Open " + post.author.displayName + "’s profile"}>{initials(post.author.displayName)}</Link><div><h1><Link href={profilePath(post.author.id)}>{post.author.displayName}</Link></h1><p>{post.place ? [post.place.name, post.place.parentName].filter(Boolean).join(" · ") : ""}</p></div>{post.status === "published" && <FollowControl accountId={post.author.id} name={post.author.displayName} following={Boolean(post.authorFollowed)} />}{post.status === "published" && <button className="ct-text-button" onClick={() => void copy()}>Copy link</button>}</header>
+      <header className="ct-post-byline"><Link href={profilePath(post.author.id)} className="ct-avatar" aria-label={"Open " + post.author.displayName + "’s profile"}>{initials(post.author.displayName)}</Link><div><h1><Link href={profilePath(post.author.id)}>{post.author.displayName}</Link>{post.author.curated && <> <CuratedBadge /></>}</h1><p>{post.place ? [post.place.name, post.place.parentName].filter(Boolean).join(" · ") : ""}</p></div>{post.status === "published" && <FollowControl accountId={post.author.id} name={post.author.displayName} following={Boolean(post.authorFollowed)} />}{post.status === "published" && <button className="ct-text-button" onClick={() => void copy()}>Copy link</button>}</header>
       {copied && <p className="ct-success-text" role="status">{copied}</p>}
       <PostMedia postId={post.id} items={post.media} authorName={post.author.displayName} caption={post.caption} query={query} />
       {post.status === "published" && <PostActions post={post} photoIndex={selectedVisualIndex(query, visualMedia(post.media).length)} />}
@@ -64,9 +66,11 @@ export default function ConnectedPost() {
         {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}
         {owner ? <DeletePost postId={post.id} /> : <ReportPost postId={post.id} />}
         <ModerationPanel kind="post" id={post.id} />
+        {!owner && <StaffArticlePanel postId={post.id} onChanged={result.reload} />}
         {post.status === "published" && <Discussion postId={post.id} />}
         <div className="ct-secondary-detail">
           {post.article && <PostArticle post={post} owner={owner} onSaved={result.reload} />}
+          {!post.article && post.articlePending && <section className="ct-article"><h2>About this post</h2><p className="ct-muted">{owner ? "Your article is being written. We’ll let you know when it’s ready to check." : "The article for this post is on its way."}</p></section>}
           {post.status === "published" && <PostOfferings post={post} />}
         </div>
       </div>
@@ -98,10 +102,22 @@ function DeletePost({ postId }: { postId: string }) {
 
 // M-018: an AI-assisted article is labelled for everyone. The creator can edit it once
 // the post is live; the label then says the creator edited it.
-function articleLabel(post: Post) {
+function articleLabel(post: Post, owner = false) {
+  // The creator sees who wrote each part (M-025): AI work is the AI writer's, never staff's.
+  if (owner && post.articleSources?.length) return articleHistory(post.articleSources);
   if (post.articleOrigin === "ai_assisted") return post.articleEditedAt ? "AI-assisted article, edited by the creator" : "AI-assisted article";
   if (post.articleOrigin === "human_reviewed") return post.articleEditedAt ? "Reviewed article, edited by the creator" : "Reviewed article";
   return "";
+}
+
+// The creator's own history. It never mentions staff (M-027): article work reads as the AI writer's.
+const SOURCE_LABELS: Record<string, string> = { ai: "written by the AI writer", regenerated: "rewritten by the AI writer", creator: "edited by you" };
+function articleHistory(sources: string[]) {
+  const parts = sources.map((source, index) => {
+    const label = source === "ai" && index > 0 ? "rewritten by the AI writer" : SOURCE_LABELS[source] ?? "updated by the AI writer";
+    return index === 0 ? label.charAt(0).toUpperCase() + label.slice(1) : label;
+  });
+  return parts.join(", then ");
 }
 
 function countWords(text: string) {
@@ -114,9 +130,16 @@ function PostArticle({ post, owner, onSaved }: { post: Post; owner: boolean; onS
   const [text, setText] = useState(post.article ?? "");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
-  const label = articleLabel(post);
+  const label = articleLabel(post, owner);
   const editable = owner && post.status === "published" && typeof post.version === "number";
   const words = countWords(text);
+  async function approve() {
+    if (!session || typeof post.version !== "number") return;
+    setBusy(true); setIssue("");
+    try { await api<{ post: Post }>("/api/posts/" + encodeURIComponent(post.id) + "/article/approve", { method: "POST", csrfToken: session.csrfToken, body: { version: post.version } }); onSaved(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
   async function save() {
     if (!session || typeof post.version !== "number") return;
     setBusy(true); setIssue("");
@@ -129,7 +152,10 @@ function PostArticle({ post, owner, onSaved }: { post: Post; owner: boolean; onS
   return <section className="ct-article"><h2>About this post</h2>{label && <span className="ct-article-label">{label}</span>}
     {!editing ? <>
       <RichView value={post.article ?? ""} />
-      {editable && <button className="ct-text-button" type="button" onClick={() => { setText(post.article ?? ""); setEditing(true); }}>Edit article</button>}
+      {editable && <div className="ct-actions"><button className="ct-text-button" type="button" onClick={() => { setText(post.article ?? ""); setEditing(true); }}>Edit article</button>{!post.articleApprovedAt && <button className="ct-text-button" type="button" disabled={busy} onClick={() => void approve()}>Approve article</button>}</div>}
+      {owner && post.articleApprovedAt && <p className="ct-field-note">You approved this article. The AI writer can no longer change it.</p>}
+      {editable && !post.articleApprovedAt && <p className="ct-field-note">Until you approve or edit it, the AI writer may improve this article and its search keywords.</p>}
+      {!editing && issue && <p className="ct-error-text" role="alert">{issue}</p>}
     </> : <form className="ct-article-editor" onSubmit={event => { event.preventDefault(); void save(); }}>
       <label htmlFor="article-text" className="ct-field-note">Plain text, at least 300 words, from what you said and know. Do not add facts you are unsure of.</label>
       <textarea id="article-text" value={text} onChange={event => setText(event.target.value)} maxLength={50000} />
