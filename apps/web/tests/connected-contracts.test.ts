@@ -355,3 +355,11 @@ test("saved uses the v10 tile grid with server search, a full count and private 
   assert.match(saved, /Discover posts/);
   assert.doesNotMatch(saved, /on this device/);
 });
+
+test("narration waveform bars are scaled to fit the player", () => {
+  const player = readFileSync(new URL("../src/features/connected/NarrationPlayer.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/features/connected/connected.css", import.meta.url), "utf8");
+  assert.match(player, /style=\{\{ height: waveformBarPx\(height\) \}\}/);
+  assert.match(player, /Math\.round\(3 \+ value \* 0\.17\)/);
+  assert.match(css, /\.mv-wave \{ height: 20px; overflow: hidden; \}/);
+});

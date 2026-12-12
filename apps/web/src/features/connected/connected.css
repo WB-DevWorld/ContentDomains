@@ -342,3 +342,5 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .ct-share-chips li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; border-radius: 999px; background: var(--panel, #f6f4ef); font-size: .86rem; }
 .ct-share-chips button { min-height: 32px; border: 0; background: transparent; color: var(--plum); font-weight: 650; font-size: .8rem; cursor: pointer; }
 .ct-apply-to { border-top: 1px solid var(--line); padding-top: 10px; }
+/* Waveform bars never leave the narration player, whatever the data. */
+.mv-wave { height: 20px; overflow: hidden; }
