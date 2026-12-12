@@ -32,7 +32,8 @@ test("connected shell matches the v10 masthead and keeps real sign-in", () => {
   assert.doesNotMatch(styles, /#cf1d59|#b5144c|#ffedf3|#b82157/);
   assert.doesNotMatch(tokens, /#bf1a55|#ce1e5b|#fff1f5/);
   assert.doesNotMatch(shell, /AccountChooser|sena\.webp|Choose an account|Switch account|Private preview/);
-  assert.match(shop, /isPreview \? <Shop \/> : <ConnectedShelf \/>/);
+  assert.match(shop, /return <ConnectedShelf \/>/);
+  assert.doesNotMatch(shop, /isPreview|features\/shop/);
 });
 
 test("connected API mutations fail before transport when no CSRF token is available", async () => {
@@ -139,14 +140,18 @@ test("pending files and pending posts are never presented as ready or published"
   assert.doesNotMatch(renderer + feed, /AI concept|sena\.webp|framesFor|front angle|back angle/);
 });
 
-test("studio submission waits for human editorial approval and keeps the owned upload path", () => {
+test("studio submission explains automatic or reviewed articles and keeps the owned upload path", () => {
   const studio = readFileSync(new URL("../src/features/connected/Studio.tsx", import.meta.url), "utf8");
   const library = readFileSync(new URL("../src/features/connected/Library.tsx", import.meta.url), "utf8");
   const upload = readFileSync(new URL("../src/features/connected/upload.ts", import.meta.url), "utf8");
-  assert.match(studio, /Your post becomes public after our team reviews and approves it\./);
+  // M-023: posts go live before their article, which follows in the background.
+  assert.match(studio, /Your post goes live as soon as its media checks pass\./);
   assert.doesNotMatch(studio, /appear publicly after its media and narration checks/);
   assert.match(studio, /<UploadPanel/);
-  assert.match(studio, /Choose an audio recording/);
+  assert.match(studio, /Choose a new audio recording/);
+  // Narrations are single-use (M-015): used recordings are never offered again.
+  assert.match(studio, /item\.kind === "audio" && !item\.usedAsNarration/);
+  assert.doesNotMatch(studio, /allowPublicNarrationReuse/);
   assert.match(studio, /Open your library/);
   assert.match(studio, /rightsConfirmed: true/);
   assert.match(library, /uploadFile\(/);
@@ -244,4 +249,54 @@ test("the public profile leads with collections and does not invent a handle", (
   assert.match(destinations, /CollectionPostGrid/);
   assert.match(page, /ConnectedOwnerPortfolio/);
   assert.doesNotMatch(page, /ConnectedAccount/);
+});
+
+test('every narration player offers no download and the library can delete unused recordings', () => {
+  const dir = new URL("../src/features/connected/", import.meta.url);
+  for (const name of ["Library.tsx", "Post.tsx", "NarrationPlayer.tsx", "ReviewQueue.tsx"]) {
+    const source = readFileSync(new URL(name, dir), "utf8");
+    const players = source.match(/<audio\b[^>]*?(?:\/>|>)/gs) ?? [];
+    assert.ok(players.length, name + " has an audio player");
+    for (const player of players) assert.match(player, /narrationPlaybackProps/, name);
+  }
+  const guard = readFileSync(new URL("audio-guard.ts", dir), "utf8");
+  assert.match(guard, /controlsList: "nodownload/);
+  const library = readFileSync(new URL("Library.tsx", dir), "utf8");
+  assert.match(library, /Delete that post first/);
+  assert.match(library, /method: "DELETE"/);
+});
+
+test("AI-assisted articles are labelled, creators can edit them, and only admins see article costs", () => {
+  const post = readFileSync(new URL("../src/features/connected/Post.tsx", import.meta.url), "utf8");
+  const settings = readFileSync(new URL("../src/features/connected/ArticleSettings.tsx", import.meta.url), "utf8");
+  assert.match(post, /"AI-assisted article"/);
+  assert.match(post, /edited by the creator/);
+  assert.match(post, /"\/article", \{ method: "PATCH"/);
+  assert.match(post, /owner && post\.status === "published"/);
+  assert.match(settings, /capabilities\.platformSettings === true/);
+  assert.match(settings, /method: "PUT"/);
+  assert.match(settings, /per article/);
+  assert.doesNotMatch(settings, /API_KEY: /);
+});
+
+test("staff moderate posts and offerings with a listed reason, loaded only when opened", () => {
+  const panel = readFileSync(new URL("../src/features/connected/Moderation.tsx", import.meta.url), "utf8");
+  const post = readFileSync(new URL("../src/features/connected/Post.tsx", import.meta.url), "utf8");
+  const offerings = readFileSync(new URL("../src/features/connected/Offerings.tsx", import.meta.url), "utf8");
+  assert.match(panel, /capabilities\.editorialReview === true/);
+  assert.match(panel, /staff && open \?/);
+  assert.match(panel, /Choose a reason/);
+  assert.match(post, /<ModerationPanel kind="post"/);
+  assert.match(offerings, /<ModerationPanel kind="offering"/);
+});
+
+test("staff keywords stay in a staff-only panel that locks once the creator approves", () => {
+  const panel = readFileSync(new URL("../src/features/connected/StaffArticle.tsx", import.meta.url), "utf8");
+  const post = readFileSync(new URL("../src/features/connected/Post.tsx", import.meta.url), "utf8");
+  assert.match(panel, /capabilities\.editorialReview === true/);
+  assert.match(panel, /staff && open \?/);
+  assert.match(panel, /disabled=\{busy \|\| locked/);
+  assert.match(panel, /\/regenerate/);
+  assert.match(post, /\{!owner && <StaffArticlePanel/);
+  assert.match(post, /\/article\/approve/);
 });

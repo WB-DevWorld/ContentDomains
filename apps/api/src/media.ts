@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpException, Injectable, Module, NotFoundException, Param, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpException, Injectable, Module, NotFoundException, Param, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client, type HeadObjectCommandOutput } from '@aws-sdk/client-s3';
@@ -7,11 +7,12 @@ import { DatabaseService, type SqlClient } from './database.js';
 import { AuthModule } from './auth/auth.module.js';
 import { AuthService } from './auth/auth.service.js';
 import { canReadAsset, checkStoredLength, validateUpload } from './media-policy.js';
+import { encodeCursor, parseCursor, type FeedCursor } from './content/content.policy.js';
 
 export interface Asset {
  id:string;account_id:string;kind:'image'|'video'|'audio';status:string;file_name:string;object_key:string;original_version_id?:string|null;upload_key:string;derivative_key:string|null;content_type:string;rendered_content_type:string|null;byte_length:string|number;duration_seconds:string|number|null;upload_expires_at:Date;
 }
-type OwnedAsset=Asset&{has_processing_history:boolean};
+type OwnedAsset=Asset&{created_at:Date|string;has_processing_history:boolean;used_as_narration:boolean};
 type UploadPermission={id:string;uploadUrl:string;headers:Record<string,string>;expiresInSeconds:number};
 function recoverable(a:Asset,hasProcessingHistory:boolean):boolean {
  return !hasProcessingHistory&&!a.derivative_key&&a.duration_seconds===null&&
@@ -43,11 +44,19 @@ function uuid(value:string):string { if(typeof value!=='string'||!/^[a-f\d]{8}-[
 @Injectable()
 export class MediaService {
  constructor(private readonly db:DatabaseService,private readonly auth:AuthService){}
- async list(req:Request) {
+ async list(req:Request,cursorValue?:string) {
   const actor=await this.auth.requireAccount(req);
-  const result=await this.db.query<OwnedAsset>(`SELECT m.*,EXISTS(SELECT 1 FROM jobs j WHERE j.kind='process-media' AND j.payload->>'assetId'=m.id::text) AS has_processing_history
-   FROM media_assets m WHERE m.account_id=$1 ORDER BY m.created_at DESC LIMIT 200`,[actor.accountId]);
-  return {items:result.rows.map(a=>({...assetDto(a),...(recoverable(a,a.has_processing_history)?{
+  // Pages of 200, newest first; the cursor is the last file's time and ID.
+  let cursor:FeedCursor|null;
+  try{cursor=parseCursor(cursorValue);}catch(error){throw new BadRequestException((error as Error).message);}
+  // A narration belongs to one post (M-015). Studio offers only unused recordings.
+  const result=await this.db.query<OwnedAsset>(`SELECT m.*,EXISTS(SELECT 1 FROM jobs j WHERE j.kind='process-media' AND j.payload->>'assetId'=m.id::text) AS has_processing_history,
+   EXISTS(SELECT 1 FROM posts p WHERE p.narration_asset_id=m.id AND p.status<>'failed') AS used_as_narration
+   FROM media_assets m WHERE m.account_id=$1 AND m.status<>'deleted'
+    AND ($2::timestamptz IS NULL OR (m.created_at,m.id)<($2::timestamptz,$3::uuid))
+   ORDER BY m.created_at DESC,m.id DESC LIMIT 201`,[actor.accountId,cursor?.createdAt??null,cursor?.id??null]);
+  const page=result.rows.slice(0,200),last=page.at(-1);
+  return {nextCursor:result.rows.length>200&&last?encodeCursor(last.created_at,last.id):null,items:page.map(a=>({...assetDto(a),...(a.kind==='audio'?{usedAsNarration:Boolean(a.used_as_narration)}:{}),...(recoverable(a,a.has_processing_history)?{
    uploadRecovery:new Date(a.upload_expires_at).getTime()<=Date.now()?'expired':'pending',uploadExpiresAt:new Date(a.upload_expires_at).toISOString()
   }:{})}))};
  }
@@ -135,7 +144,31 @@ export class MediaService {
   if('asset' in result)await s3.send(new DeleteObjectCommand({Bucket:process.env.B2_BUCKET,Key:result.asset.upload_key}),{abortSignal:AbortSignal.timeout(5000)}).catch(()=>{});
   return result;
  }
- async content(req:Request,res:Response,id:string,reviewPostId?:string) {
+ // The owner deletes a narration from the Library (M-015). A narration that still
+ // belongs to a post stays until that post is deleted. The row is kept as a
+ // tombstone for ownership and quota history; it is never played or reused again.
+ async remove(req:Request,id:string) {
+  const actor=await this.auth.assertMutation(req);uuid(id);
+  const deleted=await this.db.transaction(async c=>{
+   const r=await c.query<Asset>("SELECT * FROM media_assets WHERE id=$1 AND account_id=$2 AND status<>'deleted' FOR UPDATE",[id,actor.accountId]);
+   const a=r.rows[0];if(!a)throw new NotFoundException();
+   if(a.kind!=='audio')throw new BadRequestException('Only narration recordings can be deleted from the library for now.');
+   if(!['ready','failed'].includes(a.status))throw new ConflictException('Wait until this recording finishes uploading and processing, then delete it.');
+   const inUse=await c.query("SELECT 1 FROM posts WHERE narration_asset_id=$1 AND status NOT IN('failed','removed','deleted') LIMIT 1",[id]);
+   if(inUse.rows.length)throw new ConflictException({message:'This narration belongs to a post. Delete that post first, then delete the recording.',error:'narration_in_use'});
+   await c.query("UPDATE media_assets SET status='deleted',deleted_at=now(),updated_at=now() WHERE id=$1",[id]);
+   return a;
+  });
+  // Remove the stored files after the tombstone commits. A failed storage call
+  // leaves an unreachable object: nothing serves a deleted recording.
+  if(storageConfigured()){
+   const s3=storageClient();
+   const keys:{Key:string;VersionId?:string}[]=[{Key:deleted.object_key,...(deleted.original_version_id?{VersionId:deleted.original_version_id}:{})},{Key:deleted.upload_key},...(deleted.derivative_key?[{Key:deleted.derivative_key}]:[])];
+   await Promise.all(keys.map(k=>s3.send(new DeleteObjectCommand({Bucket:process.env.B2_BUCKET,...k}),{abortSignal:AbortSignal.timeout(5000)}).catch(()=>{})));
+  }
+  return {deleted:true};
+ }
+ async content(req:Request,res:Response,id:string,reviewPostId?:string,size?:string) {
   uuid(id);
   const r=await this.db.query<Asset>('SELECT * FROM media_assets WHERE id=$1',[id]);
   const a=r.rows[0];if(!a||a.status!=='ready'||!a.derivative_key)throw new NotFoundException();
@@ -165,7 +198,7 @@ export class MediaService {
       AND (o.kind='product' OR owner.plan IN ('Basic','Plus','Pro','Max','Ultra'))
       AND (om.kind='image' OR owner.plan IN ('Pro','Max','Ultra'))
     UNION ALL SELECT 1 FROM accounts portrait
-     WHERE portrait.portrait_asset_id=$1 AND portrait.id=$3::uuid
+     WHERE portrait.portrait_asset_id=$1 AND portrait.id=$3::uuid AND portrait.profile_status='visible'
    )
    AND NOT EXISTS (
     SELECT 1 FROM account_blocks b
@@ -176,18 +209,21 @@ export class MediaService {
   ) AS allowed`,[id,accountId??null,a.account_id]);
    if(!canReadAsset(a.account_id,accountId,Boolean(publicRef.rows[0]?.allowed)))throw new NotFoundException();
   }
-  const url=await getSignedUrl(storageClient(),new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:a.derivative_key,ResponseContentType:a.rendered_content_type||a.content_type,ResponseCacheControl:'private, no-store'}),{expiresIn:60});
+  // ?size=small serves the Data Saver rendition when it exists, otherwise the normal one.
+  const small=size==='small'&&a.kind==='image'?(a as Asset&{small_key?:string|null}).small_key:null;
+  const url=await getSignedUrl(storageClient(),new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:small||a.derivative_key,ResponseContentType:small?'image/webp':a.rendered_content_type||a.content_type,ResponseCacheControl:'private, no-store',ResponseContentDisposition:'inline'}),{expiresIn:60});
   res.setHeader('Cache-Control','private, no-store');return res.redirect(302,url);
  }
 }
 @Controller('media')
 class MediaController {
  constructor(private readonly media:MediaService){}
- @Get() list(@Req() req:Request){return this.media.list(req);}
+ @Get() list(@Req() req:Request,@Query('cursor') cursor?:string){return this.media.list(req,cursor);}
  @Post('uploads') begin(@Req() req:Request,@Body() body:unknown){return this.media.begin(req,body);}
  @Post(':id/resume') resume(@Req() req:Request,@Param('id') id:string){return this.media.resume(req,id);}
  @Post(':id/complete') complete(@Req() req:Request,@Param('id') id:string){return this.media.complete(req,id);}
- @Get(':id/content') content(@Req() req:Request,@Res() res:Response,@Param('id') id:string,@Query('reviewPostId') reviewPostId?:string){return this.media.content(req,res,id,reviewPostId);}
+ @Get(':id/content') content(@Req() req:Request,@Res() res:Response,@Param('id') id:string,@Query('reviewPostId') reviewPostId?:string,@Query('size') size?:string){return this.media.content(req,res,id,reviewPostId,size);}
+ @Delete(':id') remove(@Req() req:Request,@Param('id') id:string){return this.media.remove(req,id);}
 }
 @Module({imports:[AuthModule],providers:[MediaService],controllers:[MediaController],exports:[MediaService]})
 export class MediaModule {}

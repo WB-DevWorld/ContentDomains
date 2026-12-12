@@ -6,7 +6,7 @@ These procedures were checked against the repository at `ee24f1f`. Commands use 
 
 ## Bring up a local connected instance
 
-Use an isolated worktree with Node 24.x, Corepack, pnpm 11.25.0 and Docker Compose. Check the [workspace](../../pnpm-workspace.yaml) and [root scripts](../../package.json) before installing. Leave the separate prototype lockfiles alone. The [older preview notes](../../apps/web/PREVIEW.md) describe an earlier package manager and static build. For media processing outside Docker, make `ffmpeg` and `ffprobe` available on the worker's PATH.
+Use an isolated worktree with Node 24.x, Corepack, pnpm 11.25.0 and Docker Compose. Check the [workspace](../../pnpm-workspace.yaml) and [root scripts](../../package.json) before installing. Leave the separate prototype lockfiles alone. For media processing outside Docker, make `ffmpeg` and `ffprobe` available on the worker's PATH.
 
 ```bash
 node --version
@@ -69,7 +69,7 @@ node docs/handoff/check-memory.mjs
 ```
 
 - `verify` runs tests, builds and type checks in order. Narrow failures with `pnpm --filter @matlao/api test` or `pnpm --filter matlao-social-pwa test`. The former builds before running `apps/api/test/*.test.ts`. The latter mixes connected and fixture tests in `apps/web/tests/`. Neither covers every real PostgreSQL grant or provider interaction.
-- For a separate demonstration, run `pnpm --filter matlao-social-pwa build:preview`, then `pnpm --filter matlao-social-pwa verify:export` in an isolated worktree. Serve `apps/web/out/` only on a dedicated local origin with a separate browser profile. Keep sample state and offline caches away from the connected app. [Connected builds](../../apps/web/next.config.ts) use standalone Next and rewrite API calls. Preview actions cannot establish real purchases, identity or publication.
+- There is no preview build any more (M-016). For a design demonstration, open the v10 prototype in `references/prototypes/v10` on its own origin. [The web build](../../apps/web/next.config.ts) uses standalone Next and rewrites API calls.
 - For browser changes, follow the affected route through navigation, mutation, refresh and another view sharing the data. Check 1440 × 900, 834 × 1112 and 390 × 844. Record the actual role, origin, viewport, before/after result and any untested paths. Keep guest, owner, independent member and staff evidence separate.
 
 ### PostgreSQL and CI

@@ -50,6 +50,13 @@ Required server settings:
   The reported staging observation was about five minutes, not a guaranteed hour.
   Without qualified online renewal this remains the short lifetime; no frontend
   action can extend an expired receipt.
+- AUTH_TRUST_CF_CONNECTING_IP: literal true/false, default false. Every request
+  reaches the API from the web container, so the socket address is the same for
+  all visitors and a per-socket sign-in budget is one budget for everybody. Set
+  true only when the deployment is reachable solely through Cloudflare, which
+  overwrites CF-Connecting-IP. Each visitor then gets 30 sign-in starts a minute,
+  with a 2,000-a-minute backstop for all starts together. A missing or malformed
+  header falls back to the socket budget of 100.
 - ACCESSLOBBY_SESSION_RENEWAL_ENABLED: literal true/false, default false. Enable
   only after qualifying the existing client's online refresh lifetime and replay
   policy. The backend may proactively use an actually issued, bounded encrypted

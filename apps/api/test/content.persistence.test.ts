@@ -7,6 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
 import { feedDraw } from '../dist/content/feed-rank.js';
+import { AdminService } from '../dist/admin/admin.service.js';
 
 const pg = new PGlite();
 function client(connection: any) {
@@ -33,7 +34,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   initialPlaces = (await content.searchPlaces({ q: '' })).items.length;
@@ -144,15 +145,125 @@ test('ownership, real current plan and fine locality are checked before a post o
   await assert.rejects(content.createPost({ ...viewer, plan: 'Ultra' }, viewerInput), /Private narration/);
 });
 
-test('previously private audio requires informed consent before public reuse and existing public audio cannot be labelled private', async () => {
+test('a narration belongs to one post and is never reused, public or private', async () => {
   const privateInput = await postInput(creator, { narrationVisibility: 'private' });
-  await content.createPost(creator, privateInput);
-  const reused = { ...privateInput, clientRequestId: randomUUID(), narrationVisibility: 'public' };
-  await assert.rejects(content.createPost(creator, reused), (error: any) => error.code === 'public_narration_reuse_confirmation_required');
-  const accepted = await content.createPost(creator, { ...reused, allowPublicNarrationReuse: true });
-  const row = await sql.query('SELECT allow_public_narration_reuse FROM posts WHERE id=$1', [accepted.post.id]);
-  assert.equal(row.rows[0].allow_public_narration_reuse, true);
-  await assert.rejects(content.createPost(creator, { ...privateInput, clientRequestId: randomUUID() }), /already used in a public/);
+  const first = await content.createPost(creator, privateInput);
+  // Retrying the same submission still returns the same post.
+  assert.equal((await content.createPost(creator, privateInput)).post.id, first.post.id);
+  for (const narrationVisibility of ['public', 'private']) {
+    await assert.rejects(
+      content.createPost(creator, { ...privateInput, clientRequestId: randomUUID(), mediaIds: [await media(creator)], narrationVisibility, allowPublicNarrationReuse: true }),
+      (error: any) => error.code === 'narration_already_used',
+    );
+  }
+  // A submission whose processing failed never became visible, so its recording may be used again.
+  await sql.query("UPDATE posts SET status='failed' WHERE id=$1", [first.post.id]);
+  const retried = await content.createPost(creator, { ...privateInput, clientRequestId: randomUUID() });
+  assert.notEqual(retried.post.id, first.post.id);
+  const library = await sql.query("SELECT EXISTS(SELECT 1 FROM posts p WHERE p.narration_asset_id=$1 AND p.status<>'failed') AS used", [privateInput.narrationId]);
+  assert.equal(library.rows[0].used, true);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [retried.post.id]);
+});
+
+test('an owner deletes a post: it leaves every page, its private text is cleared and others cannot delete it', async () => {
+  const { post, input } = await publishedPost(creator, { narrationVisibility: 'private', privateContext: 'PRIVATE NOTES' });
+  await assert.rejects(content.deletePost(viewer, post.id), /Post not found/);
+  assert.deepEqual(await content.deletePost(creator, post.id), { deleted: true });
+  await assert.rejects(content.getPost(post.id), /Post not found/);
+  await assert.rejects(content.getPost(post.id, creator.accountId), /Post not found/);
+  assert.equal((await content.listPosts({ limit: '50' })).items.some((item: any) => item.id === post.id), false);
+  assert.equal((await content.listPosts({ limit: '50' }, creator.accountId, creator.accountId)).items.some((item: any) => item.id === post.id), false);
+  const row = (await sql.query('SELECT status,narration_transcript,private_context FROM posts WHERE id=$1', [post.id])).rows[0];
+  assert.deepEqual(row, { status: 'deleted', narration_transcript: null, private_context: '' });
+  await assert.rejects(content.deletePost(creator, post.id), /Post not found/);
+  // A deleted post still holds its narration, so the recording cannot move to a new post.
+  await assert.rejects(content.createPost(creator, { ...input, clientRequestId: randomUUID() }), (error: any) => error.code === 'narration_already_used');
+});
+
+test('the creator edits a live article in plain text, with at least 300 words, and nobody else can', async () => {
+  const { post } = await publishedPost();
+  const own = (await content.getPost(post.id, creator.accountId)).post;
+  const article = Array.from({ length: 310 }, (_, index) => 'detail' + index).join(' ');
+  await assert.rejects(content.editArticle(viewer, post.id, { article, version: own.version }), /Post not found/);
+  await assert.rejects(content.editArticle(creator, post.id, { article: 'Too short.', version: own.version }), /at least 300 words/);
+  await assert.rejects(content.editArticle(creator, post.id, { article: '<b>' + article + '</b>', version: own.version }), /without HTML/);
+  await assert.rejects(content.editArticle(creator, post.id, { article, version: own.version + 5 }), /changed in another tab/);
+  const edited = (await content.editArticle(creator, post.id, { article, version: own.version })).post;
+  assert.equal(edited.article, article);
+  assert.ok(edited.articleEditedAt);
+  assert.equal(edited.version, own.version + 1);
+  const guest = (await content.getPost(post.id)).post;
+  assert.equal(guest.article, article);
+  assert.equal('version' in guest, false);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.id]);
+});
+
+test('older data that shares one recording never exposes its private post on a shared page', async () => {
+  const privateInput = await postInput(creator, { narrationVisibility: 'private', privateContext: 'PRIVATE CONTEXT SENTINEL' });
+  const privatePost = (await content.createPost(creator, privateInput)).post;
+  // New posts can no longer share a narration (M-015). Before that rule, they could; keep
+  // the projection safe for such rows by creating the second post with a fresh
+  // recording and then pointing it at the shared one.
+  const publicPost = (await content.createPost(creator, await postInput(creator, { narrationVisibility: 'public' }))).post;
+  await sql.query('UPDATE posts SET narration_asset_id=$2 WHERE id=$1', [publicPost.id, privateInput.narrationId]);
+  await sql.query("UPDATE posts SET status='published',published_at=now(),narration_transcript=$2 WHERE id=$1", [privatePost.id, 'PRIVATE TRANSCRIPT SENTINEL']);
+  await sql.query("UPDATE posts SET status='published',published_at=now(),narration_transcript=$2 WHERE id=$1", [publicPost.id, 'Public transcript of the shared recording.']);
+  const pick = (page: { items: any[] }) => {
+    const items = page.items.filter((item) => item.id === privatePost.id || item.id === publicPost.id);
+    assert.equal(items.length, 2);
+    return items;
+  };
+  const pages = [
+    await content.listPosts({ limit: '50' }),
+    await content.listPosts({ limit: '50' }, undefined, viewer.accountId),
+    await content.listPosts({ mode: 'discover', limit: '50' }),
+    await content.listPosts({ mode: 'discover', limit: '50' }, undefined, outsider.accountId),
+  ];
+  for (const page of pages) {
+    for (const item of pick(page)) {
+      if (item.id === privatePost.id) {
+        assert.equal('narration' in item, false);
+        assert.equal('privateContext' in item, false);
+        assert.equal(JSON.stringify(item).includes('SENTINEL'), false);
+      } else {
+        assert.equal(item.narration?.transcript, 'Public transcript of the shared recording.');
+      }
+    }
+  }
+  const owner = (await content.getPost(privatePost.id, creator.accountId)).post;
+  assert.equal(owner.narration?.transcript, 'PRIVATE TRANSCRIPT SENTINEL');
+  assert.equal(owner.privateContext, 'PRIVATE CONTEXT SENTINEL');
+  await sql.query("UPDATE posts SET status='removed' WHERE id = ANY($1::uuid[])", [[privatePost.id, publicPost.id]]);
+});
+
+test('a block in either direction hides that person\'s comments from the viewer, but not from others', async () => {
+  const people = [actor('Free', 'Blocked commenter'), actor('Free', 'Blocking reader'), actor('Free', 'Third participant')];
+  for (const person of people) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [person.accountId, person.displayName, person.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [person.identityId, 'https://identity.example.test', person.identityId, person.accountId, person.displayName]);
+    await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [person.identityId, person.accountId]);
+  }
+  const [blocked, reader, third] = people;
+  const { post } = await publishedPost(creator);
+  const hidden = (await engagement.createComment(blocked, post.id, { message: 'HIDDEN COMMENT SENTINEL', clientRequestId: randomUUID() })).comment;
+  const reply = (await engagement.createComment(third, post.id, { message: 'A reply that stays visible.', parentId: hidden.id, clientRequestId: randomUUID() })).comment;
+  await engagement.block(reader, blocked.accountId);
+  const forReader = await engagement.comments(post.id, {}, reader.accountId);
+  assert.equal(JSON.stringify(forReader).includes('HIDDEN COMMENT SENTINEL'), false);
+  assert.equal(JSON.stringify(forReader).includes('Blocked commenter'), false);
+  const keptReply = forReader.items.find((item: any) => item.id === reply.id);
+  assert.ok(keptReply);
+  assert.equal(keptReply.replyTo, null);
+  const forBlocked = await engagement.comments(post.id, {}, blocked.accountId);
+  assert.equal(forBlocked.items.some((item: any) => item.id === hidden.id), true);
+  for (const page of [await engagement.comments(post.id, {}), await engagement.comments(post.id, {}, third.accountId)]) {
+    assert.equal(page.items.some((item: any) => item.id === hidden.id), true);
+  }
+  const preview = (await content.listPosts({ limit: '50' }, undefined, reader.accountId)).items.find((item: any) => item.id === post.id);
+  assert.notEqual(preview?.latestComment?.id, hidden.id);
+  const guestPreview = (await content.listPosts({ limit: '50' })).items.find((item: any) => item.id === post.id);
+  assert.equal(guestPreview?.latestComment?.id, hidden.id);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.id]);
 });
 
 test('member offerings remain separate from the feed and require permitted media and tiers', async () => {
@@ -262,6 +373,33 @@ test('post-referenced enquiries reject pending third-party placements and rechec
   } finally {
     if (previous === undefined) delete process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
     else process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = previous;
+  }
+});
+
+test('a block between the viewer and a provider hides that attached service from the viewer only', async () => {
+  const previousLimit = process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+  process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = '30';
+  try {
+    const { post } = await publishedPost();
+    const remote = await offering(provider, 'service');
+    const response = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'Relevant service examples.' });
+    await sql.query("UPDATE post_attachments SET status='active',reviewed_by=$2,reviewed_at=now() WHERE id=$1", [response.attachment.id, creator.identityId]);
+    assert.equal((await engagement.attachments(post.id, viewer.accountId)).items.length, 1);
+    for (const [blocker, blocked] of [[viewer.accountId, provider.accountId], [provider.accountId, viewer.accountId]]) {
+      await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [blocker, blocked]);
+      assert.equal((await engagement.attachments(post.id, viewer.accountId)).items.length, 0);
+      assert.equal((await engagement.attachments(post.id, outsider.accountId)).items.length, 1);
+      assert.equal((await engagement.attachments(post.id)).items.length, 1);
+      assert.equal((await engagement.attachments(post.id, provider.accountId)).items.length, 1);
+      await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [blocker, blocked]);
+    }
+    await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [viewer.accountId, creator.accountId]);
+    await assert.rejects(engagement.attachments(post.id, viewer.accountId), /Post not found/);
+    await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [viewer.accountId, creator.accountId]);
+    await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.id]);
+  } finally {
+    if (previousLimit === undefined) delete process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+    else process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = previousLimit;
   }
 });
 
@@ -491,14 +629,16 @@ test('reusing one video ten times consumes ten lower-tier publication reservatio
   const base = await postInput(viewer, { mediaIds: [await media(viewer, 'video', 40)] });
   let first: any;
   for (let index = 0; index < 10; index++) {
-    const input = { ...base, clientRequestId: `video-reservation-${index}` };
+    // Each post needs its own narration (M-015); only the video is reused.
+    const input = { ...base, clientRequestId: `video-reservation-${index}`, narrationId: await media(viewer, 'audio', 60) };
     const result = await content.createPost(viewer, input);
     if (index === 0) first = { input, result };
   }
   assert.equal((await content.createPost(viewer, first.input)).post.id, first.result.post.id);
-  await assert.rejects(content.createPost(viewer, { ...base, clientRequestId: 'eleventh-video' }), /ten post video uses/);
+  const eleventh = { ...base, clientRequestId: 'eleventh-video', narrationId: await media(viewer, 'audio', 60) };
+  await assert.rejects(content.createPost(viewer, eleventh), /ten post video uses/);
   await sql.query("UPDATE posts SET status='failed' WHERE id=$1", [first.result.post.id]);
-  assert.equal((await content.createPost(viewer, { ...base, clientRequestId: 'eleventh-video' })).post.status, 'processing');
+  assert.equal((await content.createPost(viewer, eleventh)).post.status, 'processing');
 });
 
 function pageIds(page: { items: { id: string }[] }) {
@@ -809,4 +949,58 @@ test('a profile keeps its handle, portrait and plan-limited biography on the act
   await content.updateProfile({ ...owner, plan: 'Free' }, { bio: '' });
   const cleared = await content.publicProfile(owner.accountId, owner.accountId);
   assert.equal(cleared.editable.bio, '');
+});
+
+test('staff approve or decline another account\'s service on a post before anyone sees it', async () => {
+  const previous = process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+  process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = '30';
+  const admin = new AdminService(database as any);
+  const staff = actor('Free', 'Attachment reviewer');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [staff.accountId, staff.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [staff.identityId, 'https://identity.example.test', staff.identityId, staff.accountId, staff.displayName]);
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [staff.identityId]);
+  try {
+    const { post } = await publishedPost();
+    const remote = await offering(provider, 'service');
+    const pending = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'These braiding examples match this style.' });
+    assert.equal((await engagement.attachments(post.id, viewer.accountId)).items.length, 0);
+    const queue: any = await admin.reviewQueue(staff);
+    const listed = queue.serviceAttachments.find((item: any) => item.id === pending.attachment.id);
+    assert.equal(listed.relevanceNote, 'These braiding examples match this style.');
+    await assert.rejects(admin.reviewServiceAttachment(viewer, pending.attachment.id, { decision: 'approve' }), /review role is required/);
+    await assert.rejects(admin.reviewServiceAttachment(staff, pending.attachment.id, { decision: 'maybe' }), /approve or decline/);
+    // The creator turned attachments off meanwhile: approval is refused with the reason.
+    await engagement.setAttachmentPolicy(creator, post.id, { allow: false });
+    await sql.query("UPDATE post_attachments SET status='pending_review' WHERE id=$1", [pending.attachment.id]);
+    await assert.rejects(admin.reviewServiceAttachment(staff, pending.attachment.id, { decision: 'approve' }), /turned off service attachments/);
+    await engagement.setAttachmentPolicy(creator, post.id, { allow: true });
+    await sql.query("UPDATE post_attachments SET status='pending_review' WHERE id=$1", [pending.attachment.id]);
+    assert.deepEqual((await admin.reviewServiceAttachment(staff, pending.attachment.id, { decision: 'approve' }) as any).attachment.status, 'active');
+    assert.equal((await engagement.attachments(post.id, viewer.accountId)).items.length, 1);
+    await assert.rejects(admin.reviewServiceAttachment(staff, pending.attachment.id, { decision: 'decline' }), /already decided/);
+    const told: any = (await sql.query("SELECT title FROM notifications WHERE account_id=$1 AND kind='service_attachment'", [provider.accountId])).rows;
+    assert.deepEqual(told.map((row: any) => row.title), ['Your service is on the post']);
+    // Declining frees the provider's allowance and is audited.
+    const second = (await publishedPost()).post;
+    const other = await engagement.attachOffering(provider, second.id, { offeringId: remote.id, relevanceNote: 'Also relevant examples.' });
+    assert.equal((await admin.reviewServiceAttachment(staff, other.attachment.id, { decision: 'decline', note: 'The examples show a different style.' }) as any).attachment.status, 'inactive');
+    const actions = (await sql.query("SELECT action FROM audit_events WHERE actor_id=$1 AND action LIKE 'admin.service_attachment_%' ORDER BY created_at", [staff.identityId])).rows.map((row: any) => row.action);
+    assert.deepEqual(actions, ['admin.service_attachment_approved', 'admin.service_attachment_declined']);
+  } finally {
+    if (previous === undefined) delete process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+    else process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = previous;
+  }
+});
+
+test('people and collections lists page past 40, with bounded page links', async () => {
+  const { encodeOffsetCursor } = await import('../dist/content/content.policy.js');
+  const first: any = await content.listPeople({});
+  assert.ok(first.items.length <= 40);
+  assert.equal(first.nextCursor, null);
+  const collections: any = await content.listPublicCollections(undefined, {});
+  assert.equal(collections.nextCursor, null);
+  // A later page that is past the end is simply empty.
+  assert.deepEqual((await content.listPeople({ cursor: encodeOffsetCursor(40) }) as any).items, []);
+  await assert.rejects(content.listPeople({ cursor: encodeOffsetCursor(999999) }), /no longer valid/);
+  await assert.rejects(content.listPublicCollections(undefined, { cursor: 'not-a-cursor' }), /no longer valid/);
 });

@@ -61,10 +61,13 @@ function StudioContent() {
   const [caption, setCaption] = useState("");
   const [privateContext, setPrivateContext] = useState("");
   const [visibility, setVisibility] = useState<"public" | "private">("public");
-  const [reuseConfirmationNeeded, setReuseConfirmationNeeded] = useState(false);
-  const [allowPublicReuse, setAllowPublicReuse] = useState(false);
   const [place, setPlace] = useState<Place | null>(null);
   const [rights, setRights] = useState(false);
+  // Curated accounts (M-020): narration optional, hashtags, photo notes and an original date.
+  const curated = account.managed === true;
+  const [hashtags, setHashtags] = useState("");
+  const [descriptions, setDescriptions] = useState<Record<string, string>>({});
+  const [originalDate, setOriginalDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const request = useRef<{ payload: string; id: string } | null>(null);
@@ -91,8 +94,6 @@ function StudioContent() {
   function rememberDraft(draft: ServerDraft | null) {
     editTicket.current += 1;
     setRights(false);
-    setAllowPublicReuse(false);
-    setReuseConfirmationNeeded(false);
     const next = {
       caption: draft?.caption ?? "",
       privateContext: draft?.privateContext ?? "",
@@ -244,15 +245,15 @@ function StudioContent() {
   }
   const minimum = account.plan === "Ultra" ? 30 : 60;
   function changeNarration(value: string) {
-    setNarrationId(value); setReuseConfirmationNeeded(false); setAllowPublicReuse(false);
+    setNarrationId(value);
   }
   function changeVisibility(value: "public" | "private") {
-    setVisibility(value); setReuseConfirmationNeeded(false); setAllowPublicReuse(false);
+    setVisibility(value);
   }
   const privateAllowed = ["Pro", "Max", "Ultra"].includes(account.plan);
   const available = (library.data?.items ?? []).filter(item => isUsableUpload(item.status));
   const visuals = available.filter(item => item.kind !== "audio");
-  const narration = available.find(item => item.id === narrationId && item.kind === "audio");
+  const narration = available.find(item => item.id === narrationId && item.kind === "audio" && !item.usedAsNarration);
   const knownTooShort = typeof narration?.durationSeconds === "number" && narration.durationSeconds < minimum;
   const options = [...(collections.data?.items ?? [])];
   if (newCollection && !options.some(item => item.id === newCollection.id)) options.push(newCollection);
@@ -273,11 +274,15 @@ function StudioContent() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (status !== "authenticated" || busy || !session!.capabilities.publishing) return;
-    if (!mediaIds.length || !narration || knownTooShort || !collectionId || !place || !rights) {
-      setIssue("Choose your media, a qualifying spoken explanation, a collection and an approved town or area, then confirm permission."); return;
+    if (!mediaIds.length || (!curated && !narration) || (narrationId && !narration) || knownTooShort || !collectionId || !place || !rights) {
+      setIssue(curated ? "Choose your media, a collection and an approved town or area, then confirm permission." : "Choose your media, a qualifying spoken explanation, a collection and an approved town or area, then confirm permission."); return;
     }
-    if (reuseConfirmationNeeded && visibility === "public" && !allowPublicReuse) { setIssue("Confirm that you want this recording to become public, or choose a different recording."); return; }
-    const body = { collectionId, domainId: "hair", placeId: place.id, mediaIds, narrationId, narrationVisibility: visibility, caption: caption.trim(), privateContext: privateContext.trim(), rightsConfirmed: true, allowPublicNarrationReuse: visibility === "public" && allowPublicReuse };
+    const curatedFields = curated ? {
+      hashtags: hashtags.split(/[\s,]+/).map(tag => tag.replace(/^#/, "")).filter(Boolean),
+      mediaDescriptions: Object.fromEntries(Object.entries(descriptions).filter(([id, text]) => mediaIds.includes(id) && text.trim()).map(([id, text]) => [id, text.trim()])),
+      ...(originalDate ? { publishedAt: new Date(originalDate).toISOString() } : {}),
+    } : {};
+    const body = { collectionId, domainId: "hair", placeId: place.id, mediaIds, narrationId: narrationId || null, narrationVisibility: visibility, caption: caption.trim(), privateContext: privateContext.trim(), rightsConfirmed: true, ...curatedFields };
     const encoded = JSON.stringify(body);
     if (request.current?.payload !== encoded) request.current = { payload: encoded, id: crypto.randomUUID() };
     const operation = new AbortController(); operations.current.add(operation);
@@ -299,7 +304,8 @@ function StudioContent() {
     } catch (error) {
       if (operation.signal.aborted || epoch !== sessionWorkEpoch()) setIssue("Your submission was paused. After signing in, submit again to check the same post.");
       else {
-        if (error instanceof ApiError && error.code === "public_narration_reuse_confirmation_required") setReuseConfirmationNeeded(true);
+        // A narration belongs to one post. Refresh so the used recording leaves the list.
+        if (error instanceof ApiError && error.code === "narration_already_used") { setNarrationId(""); library.reload(); }
         setIssue(errorText(error));
       }
     } finally { operations.current.delete(operation); setBusy(false); }
@@ -315,13 +321,13 @@ function StudioContent() {
           {!visuals.length ? <p className="ct-muted">Upload a photo or video above. Files appear here after their upload is confirmed.</p> : <div className="ct-asset-choices">{visuals.map(item => <label className={"ct-asset-choice" + (mediaIds.includes(item.id) ? " selected" : "")} key={item.id}><input type="checkbox" checked={mediaIds.includes(item.id)} onChange={event => setMediaIds(ids => event.target.checked ? [...ids, item.id] : ids.filter(id => id !== item.id))} /><span><strong>{item.fileName || "Your " + item.kind}</strong><small>{mediaStatus(item.status)}</small></span></label>)}</div>}
         </>}
       </section>
-      <section className="ct-form-section"><div className="ct-step-heading"><span>02</span><div><h2>Tell the story</h2><p>Add a separate spoken explanation of at least {minimum} seconds.</p></div></div>
-        <label className="ct-field">Spoken explanation<select value={narrationId} onChange={event => changeNarration(event.target.value)} required><option value="">Choose an audio recording</option>{available.filter(item => item.kind === "audio").map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
+      <section className="ct-form-section"><div className="ct-step-heading"><span>02</span><div><h2>Tell the story</h2><p>{curated ? `Narration is optional for curated accounts. If you add one, it must be at least ${minimum} seconds.` : `Add a separate spoken explanation of at least ${minimum} seconds.`}</p></div></div>
+        <label className="ct-field">Spoken explanation<select value={narrationId} onChange={event => changeNarration(event.target.value)} required={!curated}><option value="">{curated ? "No narration" : "Choose a new audio recording"}</option>{available.filter(item => item.kind === "audio" && !item.usedAsNarration).map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
         {knownTooShort && <p className="ct-error-text" role="alert">This recording is shorter than {minimum} seconds. Choose a longer explanation.</p>}
-        <p className="ct-field-note">Public audio appears with an equivalent transcript. Your recording will be checked before the post becomes public.</p>
+        {curated && <CuratedFields mediaIds={mediaIds} media={visuals} hashtags={hashtags} setHashtags={setHashtags} descriptions={descriptions} setDescriptions={setDescriptions} originalDate={originalDate} setOriginalDate={setOriginalDate} />}
+        <p className="ct-field-note">Each recording belongs to one post only and cannot be downloaded. Public audio appears with an equivalent transcript. Your recording will be checked before the post becomes public.</p>
         {(privateAllowed || visibility === "private") && <label className="ct-check"><input type="checkbox" checked={visibility === "private"} disabled={!privateAllowed && visibility !== "private"} onChange={event => changeVisibility(event.target.checked ? "private" : "public")} /><span>Keep playback private<small>{privateAllowed ? "The recording can still inform the article on your post." : "This plan cannot publish private narration. Turn this off to use public playback."}</small></span></label>}
         {visibility === "private" && !privateAllowed && <p className="ct-error-text" role="status">This draft keeps the recording private. It will not be changed to public unless you turn private playback off.</p>}
-        {reuseConfirmationNeeded && visibility === "public" && <div className="ct-info"><strong>This recording was previously kept private.</strong><p>Publishing it here will make the same recording publicly playable. The earlier post can still be marked private, but this recording’s contents will be public through the new post. You can choose a different recording{privateAllowed ? " or keep playback private" : ""}.</p><label className="ct-check"><input type="checkbox" checked={allowPublicReuse} onChange={event => setAllowPublicReuse(event.target.checked)} /><span>I understand and want to publish this recording publicly.</span></label></div>}
         <label className="ct-field">Caption <span className="ct-optional">Optional</span><textarea rows={3} maxLength={5000} value={caption} onChange={event => setCaption(event.target.value)} placeholder="What would you like people to notice?" /></label>
         <details className="ct-context"><summary>Add more context <span>Optional · private</span></summary><p>Share details that will help explain this post. These notes are not displayed publicly.</p><RichText label="More context" value={privateContext} onChange={setPrivateContext} /></details>
       </section>
@@ -331,7 +337,7 @@ function StudioContent() {
         <details className="ct-context"><summary>Create a collection</summary><div className="ct-inline-form"><label className="ct-field">Collection name<input value={collectionName} onChange={event => setCollectionName(event.target.value)} maxLength={80} /></label><button className="ct-button ct-button-soft" type="button" disabled={collectionBusy || !collectionName.trim()} onClick={() => void addCollection()}>{collectionBusy ? "Creating…" : "Add collection"}</button></div>{collectionError && <p className="ct-error-text" role="alert">{collectionError}</p>}</details>
         <PlacePicker value={place} onChange={setPlace} />
       </section>
-      <section className="ct-form-section ct-submit-section"><label className="ct-check"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} required /><span>I have permission to share this media and recording, including permission from people who appear in them.</span></label><p className="ct-field-note">Uploaded files stay in your library. Caption, private notes, selected files, collection and place are saved to this account. Permission is asked again after you reload.</p><p role="status">{draftState === "loading" ? "Opening your draft…" : draftState === "saving" ? "Saving draft…" : draftState === "failed" ? (draftProblem === "load" ? "Could not open your draft." : "Could not save this draft.") : draftState === "conflict" ? (conflictDraft ? "This draft changed in another tab." : "This draft was discarded in another tab.") : draftVersion > 0 && draftMark === baseline.current ? "Draft saved to your account." : "A draft is saved to your account when you add details."}</p>{draftState === "failed" && <button className="ct-text-button" type="button" onClick={() => { if (draftProblem === "load") setLoadAttempt(attempt => attempt + 1); else void persistDraft(); }}>{draftProblem === "load" ? "Try opening again" : "Try saving again"}</button>}{draftState === "conflict" && <div className="ct-actions"><button className="ct-button" type="button" onClick={() => { rememberDraft(conflictDraft); setConflictDraft(null); loaded.current = true; setDraftState("saved"); }}>Use the saved draft</button><button className="ct-button ct-button-soft" type="button" onClick={() => { generationRef.current = conflictDraft?.generation ?? null; versionRef.current = conflictDraft?.version ?? 0; setDraftVersion(versionRef.current); setConflictDraft(null); baseline.current = null; loaded.current = true; setDraftState("saved"); }}>Keep this tab</button></div>}<button className="ct-text-button" type="button" onClick={() => void discardDraft()}>Discard draft</button>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || !mediaIds.length || !narrationId || !collectionId || !place || !rights || knownTooShort}>{busy ? "Submitting your post…" : "Submit post"}</button><Link className="ct-text-link" href="/library/">Open your library</Link></div><p className="ct-field-note">Your post becomes public after our team reviews and approves it. Discarding a draft does not delete library files.</p></section>
+      <section className="ct-form-section ct-submit-section"><label className="ct-check"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} required /><span>I have permission to share this media and recording, including permission from people who appear in them.</span></label><p className="ct-field-note">Uploaded files stay in your library. Caption, private notes, selected files, collection and place are saved to this account. Permission is asked again after you reload.</p><p role="status">{draftState === "loading" ? "Opening your draft…" : draftState === "saving" ? "Saving draft…" : draftState === "failed" ? (draftProblem === "load" ? "Could not open your draft." : "Could not save this draft.") : draftState === "conflict" ? (conflictDraft ? "This draft changed in another tab." : "This draft was discarded in another tab.") : draftVersion > 0 && draftMark === baseline.current ? "Draft saved to your account." : "A draft is saved to your account when you add details."}</p>{draftState === "failed" && <button className="ct-text-button" type="button" onClick={() => { if (draftProblem === "load") setLoadAttempt(attempt => attempt + 1); else void persistDraft(); }}>{draftProblem === "load" ? "Try opening again" : "Try saving again"}</button>}{draftState === "conflict" && <div className="ct-actions"><button className="ct-button" type="button" onClick={() => { rememberDraft(conflictDraft); setConflictDraft(null); loaded.current = true; setDraftState("saved"); }}>Use the saved draft</button><button className="ct-button ct-button-soft" type="button" onClick={() => { generationRef.current = conflictDraft?.generation ?? null; versionRef.current = conflictDraft?.version ?? 0; setDraftVersion(versionRef.current); setConflictDraft(null); baseline.current = null; loaded.current = true; setDraftState("saved"); }}>Keep this tab</button></div>}<button className="ct-text-button" type="button" onClick={() => void discardDraft()}>Discard draft</button>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || !mediaIds.length || (!curated && !narrationId) || !collectionId || !place || !rights || knownTooShort}>{busy ? "Submitting your post…" : "Submit post"}</button><Link className="ct-text-link" href="/library/">Open your library</Link></div><p className="ct-field-note">Your post goes live as soon as its media checks pass. Its article is written in the background from your narration, automatically or by a Matlao reviewer, and we let you know when it is ready to check. Discarding a draft does not delete library files.</p></section>
     </fieldset></form>
   </div>;
 }
@@ -371,5 +377,31 @@ export function PlacePicker({ value, onChange }: { value: Place | null; onChange
     <label className="ct-field">Town, neighbourhood or area<input type="search" value={query} placeholder="Search for a specific place" onChange={event => { setQuery(event.target.value); setRequestedName(event.target.value); onChange(null); }} /></label>
     {value ? <div className="ct-selected-place"><strong>{value.name}</strong><span>{[value.parentName, regionNames.of(value.countryCode)].filter(Boolean).join(" · ")}</span><button type="button" className="ct-text-button" onClick={() => onChange(null)}>Change</button></div> : places.loading ? <Loading text="Finding places…" /> : places.error ? <Problem message={places.error} retry={places.reload} /> : places.data?.items.length ? <ul className="ct-place-results" aria-label="Matching places">{places.data.items.map(place => <li key={place.id}><button type="button" onClick={() => { onChange(place); setQuery(place.name); }}><strong>{place.name}</strong><span>{[place.parentName, place.regionName].filter(Boolean).join(" · ")}</span></button></li>)}</ul> : search.length >= 2 && <p className="ct-muted">No approved places matched that search.</p>}
     <details className="ct-context"><summary>Can’t find your place?</summary><p>Ask us to add a town, neighbourhood or area. A country, region or large city alone is not specific enough.</p><label className="ct-field">Place name<input value={requestedName} maxLength={100} onChange={event => setRequestedName(event.target.value)} /></label><label className="ct-field">Nearby city, district or region<input value={parentName} maxLength={100} onChange={event => setParentName(event.target.value)} /></label><button type="button" className="ct-button ct-button-soft" disabled={busy || !requestedName.trim() || !parentName.trim()} onClick={() => void requestPlace()}>{busy ? "Sending request…" : "Request place addition"}</button>{note && <p className="ct-info" role="status">{note}</p>}{issue && <p className="ct-error-text" role="alert">{issue}</p>}</details>
+  </div>;
+}
+
+
+function localInput(date: Date) {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Extra fields for a staff member posting as a curated account (M-020, M-022). */
+function CuratedFields(props: {
+  mediaIds: string[]; media: MediaItem[];
+  hashtags: string; setHashtags: (value: string) => void;
+  descriptions: Record<string, string>; setDescriptions: (update: (value: Record<string, string>) => Record<string, string>) => void;
+  originalDate: string; setOriginalDate: (value: string) => void;
+}) {
+  const now = new Date();
+  const oldest = new Date(now);
+  oldest.setMonth(oldest.getMonth() - 10);
+  return <div className="ct-curated-fields">
+    <label className="ct-field">Hashtags<input value={props.hashtags} onChange={event => props.setHashtags(event.target.value)} placeholder="#braids #accra" maxLength={1300} /><small className="ct-field-note">Separate with spaces or commas. Up to 30.</small></label>
+    {props.mediaIds.map((id, index) => {
+      const item = props.media.find(entry => entry.id === id);
+      return <label className="ct-field" key={id}>Describe {item?.kind === "video" ? "video" : "photo"} {index + 1}<textarea rows={2} maxLength={1000} value={props.descriptions[id] ?? ""} onChange={event => props.setDescriptions(current => ({ ...current, [id]: event.target.value }))} /></label>;
+    })}
+    <label className="ct-field">Original date and time<input type="datetime-local" value={props.originalDate} min={localInput(oldest)} max={localInput(now)} onChange={event => props.setOriginalDate(event.target.value)} /><small className="ct-field-note">Any time in the last 10 months, including now. Leave empty to use the time it is published.</small></label>
   </div>;
 }

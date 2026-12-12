@@ -6,6 +6,7 @@ import RichText, { RichView } from "@/features/studio/RichText";
 import { api, ApiError, errorText } from "./api";
 import type { ReviewPost, ReviewQueueData } from "./contracts";
 import { MediaTile } from "./Library";
+import { narrationPlaybackProps } from "./audio-guard";
 import { postPath, safeMediaUrl } from "./mode";
 import { AccountRequired, useSession } from "./session";
 import { sessionWorkEpoch } from "./session-recovery";
@@ -85,6 +86,8 @@ function ReviewContent() {
       <section className="ct-review-detail">{!selected && <Empty title="Make the details count."><p>Choose a post to review its source recording and prepare the article.</p></Empty>}{detail.loading && <Loading text="Checking current private review material…" />}{detail.error && <Problem message={detail.error} retry={detail.reload} />}<Activity mode={detail.ready ? "visible" : "hidden"}>{detail.data && <ReviewEditor key={detail.data.post.id} post={detail.data.post} ready={detail.ready} recheck={() => { queue.reload(); detail.reload(); }} onChanged={message => { setReceipt(message); queue.reload(); detail.reload(); }} />}</Activity></section>
     </div>
     <Activity mode={queue.ready ? "visible" : "hidden"}>{Boolean(queue.data?.reports.length) && <section className="ct-form-section"><h2>Reports awaiting attention</h2>{queue.data!.reports.map(report => <ReportDecision key={report.id} report={report} ready={queue.ready} onChanged={queue.reload} />)}</section>}
+    {Boolean(queue.data?.articlesNeeded?.length) && <section className="ct-form-section"><h2>Live posts that need an article</h2><p className="ct-field-note">The AI writer could not ground these articles. Open each post and write it in the staff article panel.</p><ul>{queue.data!.articlesNeeded!.map(item => <li key={item.id}><Link className="ct-text-link" href={postPath(item.id)}>{item.title}</Link> <span className="ct-field-note">by {item.owner}</span></li>)}</ul></section>}
+    {Boolean(queue.data?.serviceAttachments?.length) && <section className="ct-form-section"><h2>Services added to other people’s posts</h2><p className="ct-field-note">These stay hidden until you approve them. Approve only when the service and its examples really relate to the post.</p>{queue.data!.serviceAttachments!.map(item => <ServiceDecision key={item.id} item={item} ready={queue.ready} onChanged={queue.reload} />)}</section>}
     {Boolean(queue.data?.placeRequests.length) && <section className="ct-form-section"><h2>Place requests awaiting attention</h2>{queue.data!.placeRequests.map(place => <PlaceDecision key={place.id} place={place} ready={queue.ready} onChanged={queue.reload} />)}</section>}</Activity>
   </div>;
 }
@@ -118,7 +121,7 @@ function ReviewEditor({ post, ready, recheck, onChanged }: { post: ReviewPost; r
   }
   return <div><header className="ct-review-post-heading"><h2>{post.author.displayName}</h2><p>{post.caption}</p><span className="ct-status">{post.status.replaceAll("_", " ")}</span>{post.status === "published" && <Link className="ct-text-link" href={postPath(post.id)}>Open published post ↗</Link>}</header>
     <div className="ct-review-media">{post.media.map(item => <MediaTile key={item.id} item={item} />)}</div>
-    {safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Source recording</h2><p className="ct-field-note">{post.narrationVisibility === "private" ? "Private recording. Review access does not make playback public." : "Public playback will include its equivalent transcript."}</p><audio ref={audio} src={safeMediaUrl(post.narration?.url)} controls preload="none" /></section>}
+    {safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Source recording</h2><p className="ct-field-note">{post.narrationVisibility === "private" ? "Private recording. Review access does not make playback public." : "Public playback will include its equivalent transcript."}</p><audio ref={audio} src={safeMediaUrl(post.narration?.url)} controls preload="none" {...narrationPlaybackProps} /></section>}
     {post.privateContext && <details className="ct-context" open><summary>Private supporting context</summary><RichView value={post.privateContext} /></details>}
     {!sameVersion && <div className="ct-info" role="status"><p>This post changed while you were reviewing it. Your unsent text is still here. Check the latest source before continuing.</p><button type="button" className="ct-button ct-button-soft" disabled={!ready || busy} onClick={() => { setDraft(current => acceptReviewVersion(current, post)); clearIssue(); }}>Review latest version</button></div>}
     {post.status !== "published" && post.status !== "removed" ? <form onSubmit={event => void publish(event)}><fieldset className="ct-form-fields" disabled={busy || !ready || !sameVersion}><label className="ct-field">Accurate transcript<textarea rows={9} value={transcript} onChange={event => setDraft(current => ({ ...current, transcript: event.target.value }))} maxLength={50000} required /></label><label className="ct-check"><input type="checkbox" checked={accuracy} onChange={event => setDraft(current => ({ ...current, accuracy: event.target.checked }))} required /><span>I checked the transcript against the recording, including names and language.</span></label>
@@ -153,4 +156,23 @@ function PlaceDecision({ place, ready, onChanged }: { place: ReviewQueueData["pl
     await run((signal, csrfToken) => api("/api/admin/place-requests/" + encodeURIComponent(place.id) + "/approve", { method: "POST", csrfToken, signal, body: { confirmedFine: true, kind, evidence: evidence.trim(), ...(source.trim() ? { sourceUrl: source.trim() } : {}) } }), onChanged);
   }
   return <details className="ct-context"><summary>{place.name} · {place.parentName} · {place.countryCode}</summary><form onSubmit={event => void approve(event)}><fieldset className="ct-form-fields" disabled={busy || !ready}><label className="ct-field">Locality type<select value={kind} onChange={event => setKind(event.target.value)}>{["town", "village", "hamlet", "suburb", "neighbourhood", "locality"].map(value => <option key={value} value={value}>{value}</option>)}</select></label><label className="ct-field">Evidence used to verify this place<textarea value={evidence} onChange={event => setEvidence(event.target.value)} rows={4} minLength={20} maxLength={3000} required /></label><label className="ct-field">Source URL <span className="ct-optional">Optional · HTTPS</span><input type="url" pattern="https://.*" value={source} onChange={event => setSource(event.target.value)} /></label><label className="ct-check"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} required /><span>I verified this is a genuine fine locality, not a country, region or broad city.</span></label><button className="ct-button ct-button-soft" type="submit" disabled={busy || !ready || !confirmed || evidence.trim().length < 20}>{busy ? "Approving…" : "Approve place"}</button>{issue && <Problem message={issue} />}</fieldset></form></details>;
+}
+
+function ServiceDecision({ item, ready, onChanged }: { item: NonNullable<ReviewQueueData["serviceAttachments"]>[number]; ready: boolean; onChanged(): void }) {
+  const [note, setNote] = useState("");
+  const { busy, issue, clearIssue, run } = useReviewAction(ready, onChanged);
+  async function decide(decision: "approve" | "decline") {
+    if (busy) return;
+    clearIssue();
+    await run((signal, csrfToken) => api("/api/admin/service-attachments/" + encodeURIComponent(item.id) + "/review", { method: "POST", csrfToken, signal, body: { decision, ...(note.trim() ? { note: note.trim() } : {}) } }), onChanged);
+  }
+  return <details className="ct-context"><summary>{item.service.name} by {item.provider} · on {item.creator}’s post</summary>
+    <p><Link className="ct-text-link" href={postPath(item.postId)}>{item.postTitle}</Link></p>
+    <p className="ct-field-note">{item.service.description}</p>
+    <p><strong>How it relates, in the provider’s words:</strong> {item.relevanceNote}</p>
+    <fieldset className="ct-form-fields" disabled={busy || !ready}>
+      <label className="ct-field">Note to the provider <span className="ct-optional">Optional · sent if you decline</span><textarea value={note} onChange={event => setNote(event.target.value)} rows={2} maxLength={500} /></label>
+      <div className="ct-actions"><button className="ct-button ct-button-soft" type="button" onClick={() => void decide("approve")}>{busy ? "Saving…" : "Approve"}</button><button className="ct-button ct-button-soft" type="button" onClick={() => void decide("decline")}>Decline</button></div>
+      {issue && <Problem message={issue} />}
+    </fieldset></details>;
 }

@@ -11,6 +11,7 @@ import { collectionPath, feedRequest, postPath, profilePath, safeMediaUrl } from
 import { NarrationPlayer } from "./NarrationPlayer";
 import { FollowControl, PostActions, signInHere } from "./PostActions";
 import { PostFrame } from "./PostMedia";
+import { useDataSaver } from "./data-saver";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { isCurrentSocialScope, socialEventDetail, viewerScope } from "./social-scope";
@@ -19,6 +20,7 @@ import "./v10-feed.css";
 import "./v10-facets.css";
 import "./v10-post-media.css";
 import "./v10-social.css";
+import { CuratedBadge } from "./Curated";
 
 const allStyles = "All styles";
 
@@ -104,16 +106,19 @@ function FeedConversation({ post }: { post: Post }) {
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const comment = post.latestComment;
+  // The reply target is fixed when the dialog opens, so a feed refresh while typing
+  // cannot silently move the reply to a different comment.
+  const [target, setTarget] = useState<Post["latestComment"] | null>(null);
   useEffect(() => {
     request.current = null;
-    setBody(""); setIssue(""); setBusy(false);
+    setBody(""); setIssue(""); setBusy(false); setTarget(null);
     dialog.current?.close();
     return () => { active.current?.abort(); active.current = null; };
   }, [scope, post.id]);
   async function send(event: FormEvent) {
     event.preventDefault();
     if (!session) { signInHere(); return; }
-    const value = { message: body.trim(), ...(comment ? { parentId: comment.id } : {}) };
+    const value = { message: body.trim(), ...(target ? { parentId: target.id } : {}) };
     if (!value.message || busy || active.current) return;
     const payload = JSON.stringify(value);
     if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
@@ -136,17 +141,18 @@ function FeedConversation({ post }: { post: Post }) {
   }
   return <div className="ma-preview">
     {comment && <div className="ma-preview-note"><b className="ac-monogram" aria-hidden="true">{initials(comment.displayName).slice(0, 1)}</b><p><strong>{comment.displayName}</strong> {comment.body}</p></div>}
-    <button className="ma-preview-link" type="button" aria-haspopup="dialog" onClick={() => { if (!session) { signInHere(); return; } dialog.current?.showModal(); }}>
+    <button className="ma-preview-link" type="button" aria-haspopup="dialog" onClick={() => { if (!session) { signInHere(); return; } if (!dialog.current?.open) { setTarget(comment ?? null); setIssue(""); } dialog.current?.showModal(); }}>
       {comment ? "Reply…" : "Add a comment…"}
       <span className="ma-social-sr">{comment ? " to " + comment.displayName : ""} on {post.caption || "this post"}</span>
     </button>
     <dialog ref={dialog} className="ma-dialog" aria-labelledby={"join-" + post.id} onClick={event => { if (event.target === dialog.current) dialog.current?.close(); }} onCancel={event => { if (busy) event.preventDefault(); }}>
       <form className="dialog-pad" onSubmit={event => void send(event)}>
         <button type="button" className="close-dialog" aria-label="Close comment" onClick={() => dialog.current?.close()}><Icon name="x" /></button>
-        <h2 id={"join-" + post.id}>Join the conversation</h2>
+        <h2 id={"join-" + post.id}>{target ? "Reply to " + target.displayName : "Join the conversation"}</h2>
+        {target && <blockquote className="ma-reply-target" aria-label={"Replying to " + target.displayName}><strong>{target.displayName}</strong> {target.body.length > 160 ? target.body.slice(0, 157) + "…" : target.body}</blockquote>}
         <label>Comment<textarea value={body} onChange={event => setBody(event.target.value)} rows={4} maxLength={2000} required disabled={busy} /></label>
         {issue && <p role="alert">{issue}</p>}
-        <button className="solid-control" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : comment ? "Reply" : "Post comment"}</button>
+        <button className="solid-control" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : target ? "Reply" : "Post comment"}</button>
       </form>
     </dialog>
   </div>;
@@ -164,7 +170,7 @@ export function ConnectedPostCard({ post, priority = false }: { post: Post; prio
     <header className="sf-post-head">
       <Link href={profilePath(post.author.id)} aria-label={"Open " + post.author.displayName + "’s profile"}><span className="sf-avatar">{initials(post.author.displayName)}</span></Link>
       <div className="sf-post-by">
-        <Link href={profilePath(post.author.id)}>{post.author.displayName}</Link>
+        <Link href={profilePath(post.author.id)}>{post.author.displayName}</Link>{post.author.curated && <> <CuratedBadge /></>}
         <div>
           {place && <span>{place}</span>}
           {place && when && <span>·</span>}
@@ -264,6 +270,7 @@ function FeedContent() {
   const scope = viewerScope(session);
   const peopleDialog = useRef<HTMLDialogElement>(null);
   const filterDialog = useRef<HTMLDialogElement>(null);
+  const dataSaver = useDataSaver();
   const [mode, setMode] = useState<"discover" | "following" | "surprise">("discover");
   const [surprise, setSurprise] = useState(0);
   const [authorId, setAuthorId] = useState("");
@@ -372,7 +379,7 @@ function FeedContent() {
             {topicStyles.map(name => <button type="button" key={name} aria-pressed={name === allStyles} disabled={name !== allStyles} title={name === allStyles ? undefined : "Style classification is not available yet"}>{name}</button>)}
             {topicTags.map(name => <button type="button" key={name} onClick={() => { setStyle(allStyles); setTag(name); }}>#{name}</button>)}
           </div></nav>
-          <p className="sf-data" role="status">Data saver is unavailable. Smaller photos are not ready, so the feed uses the current image.</p>
+          <p className="sf-data" role="status">{dataSaver ? "Data saver is on: photos load in a smaller size where one is ready." : "Data saver is off. Turn it on from your account menu to load smaller photos."}</p>
           <label>Style<select value={allStyles} disabled aria-describedby="style-unavailable">{topicStyles.map(name => <option key={name}>{name}</option>)}</select></label>
           <p id="style-unavailable">Style classification is not available yet. These choices do not filter posts.</p>
           <label>Post location<select value={placeId} onChange={event => setPlaceId(event.target.value)}><option value="">All locations</option>{knownPlaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>

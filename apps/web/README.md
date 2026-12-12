@@ -1,6 +1,6 @@
 # Matlao web
 
-This package retains the v4 social design and adds a connected application backed by the Matlao API. **Connected mode is the default.** The browser-local prototype is available only through an explicit preview build.
+This package is the Matlao web app, backed by the Matlao API. It has one build, the connected app. The browser-local preview mode was removed on 11 December 2026 (M-016); the approved design reference is the v10 prototype in `references/prototypes/v10`.
 
 ## Run from the workspace
 
@@ -24,7 +24,7 @@ The default build uses Next standalone output. In this monorepo its entry point 
 | `/` | Published feed, pagination, public narration transcript, attached-offering indicator |
 | `/account/`, `/me/` | Server-confirmed session, sign-in/sign-up redirect, sign-out, own post statuses and account links |
 | `/studio/` | Owned library media, narration, collection, approved locality, private context, permission attestation, idempotent submission |
-| `/library/` | Signed uploads, confirmation retry, media processing status and reusable owned assets |
+| `/library/` | Signed uploads, confirmation retry, media processing status, narration playback without download, and deletion of narrations no live post holds |
 | `/post/?id=…` | Globally resolvable post, owner processing/review states, public/private projections, comments, reports, own attachments and enquiry entry |
 | `/offerings/` | Illustrated owned products/eligible services; no payments or independent product-feed insertion |
 | `/activity/` | Account notifications, enquiry participant inbox and idempotent replies |
@@ -34,18 +34,11 @@ API DTOs are centralized in `src/features/connected/contracts.ts`. Enquiries use
 
 All writes require the CSRF token returned by `/api/auth/me`. The API independently enforces permissions and ownership. Cookies are sent only to the app origin; signed object uploads omit app credentials. Sessions and plan grants are not kept in local storage. A lost upload-confirmation response can retry the same reservation without reuploading bytes while the page remains open.
 
-Only `published` posts are described as live. Processing, review, failure and removal states remain distinct. Until a qualified automatic enrichment provider exists, an authorized reviewer can supply an accurate transcript and at least 300 supported article words, explicitly attest to grounding/rights/transcript accuracy, and publish. This is labelled human review, never AI generation. Recordings previously selected for private use require explicit consent before public reuse.
+Only `published` posts are described as live. Processing, review, failure and removal states remain distinct. Until a qualified automatic enrichment provider exists, an authorized reviewer can supply an accurate transcript and at least 300 supported article words, explicitly attest to grounding/rights/transcript accuracy, and publish. This is labelled human review, never AI generation. Each narration belongs to one post only and is never reused (M-015).
 
-## Preview mode
+## Retired preview routes
 
-```sh
-pnpm --filter matlao-social-pwa build:preview
-pnpm --filter matlao-social-pwa verify:export
-```
-
-Set `NEXT_PUBLIC_MATLAO_MODE=preview` for preview development. The historical v4 guide is preserved in [PREVIEW.md](./PREVIEW.md); its old standalone install/build instructions are superseded by this file. Preview uses static export and the original offline worker. It includes fictional account selection, local roles and simulated commercial records. Do not deploy it as a connected production release.
-
-Connected mode denies the legacy `/admin`, `/plans`, `/promote`, `/shop`, `/listings`, fixture profile/archive pages and responsive review helper routes. Their code remains under the preview route group. Connected mode does not register the preview service worker and removes its known cache/registration if this origin previously hosted the prototype. It makes no offline-publishing promise.
+The legacy `/admin`, `/plans`, `/promote`, `/listings`, fixture profile/archive pages and responsive review helper routes open `/unavailable/`. Their preview code was deleted (M-016). The app still unregisters the old preview service worker and clears its cache if this origin once hosted the prototype. It makes no offline-publishing promise.
 
 ## Qualification and remaining scope
 
