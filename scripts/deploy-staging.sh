@@ -47,7 +47,9 @@ if [ -z "$want_sha" ] && [ -f "$failed_list" ] && grep -qx "$sha" "$failed_list"
   log "Release of $sha failed before; not retrying automatically. Use --sha to retry."; exit 0
 fi
 
-# Deploy only a commit whose CI passed: verify and both container builds.
+# Deploy only a commit whose CI passed: verify and both container builds. "none" means
+# GitHub ran no checks at all for the commit; it is reported in the status file and the
+# next merge to main supersedes it.
 runs="$(curl -fsS -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo/commits/$sha/check-runs?per_page=100")"
 ci_ok="$(printf '%s' "$runs" | python3 -c '
 import json,sys
@@ -56,10 +58,18 @@ need={"verify","containers (api)","containers (web)"}
 done={r["name"] for r in runs if r["status"]=="completed" and r["conclusion"]=="success"}
 pending=[r["name"] for r in runs if r["status"]!="completed"]
 failed=[r["name"] for r in runs if r["status"]=="completed" and r["conclusion"] not in ("success","skipped","neutral")]
-print("failed" if failed else "ok" if need<=done else "pending")')"
+print("failed" if failed else "ok" if need<=done else "none" if not runs else "pending")')"
 if [ "$ci_ok" != ok ]; then log "CI for $sha is $ci_ok; not deploying."; status "skipped $sha ci=$ci_ok $(date -u +%FT%TZ)"; exit 0; fi
 log "Deploying $sha (running $current)"
 [ "$dry_run" = 1 ] && { log "Dry run: stopping before any change."; exit 0; }
+# A release that stops before the switch (backup, restore check, build) is not in
+# failed-revisions, so count attempts and stop retrying a commit after three.
+attempts_file="$MATLAO_STATE_DIR/deploy-attempts"
+tries="$(grep -cx "$sha" "$attempts_file" 2>/dev/null || true)"
+if [ -z "$want_sha" ] && [ "${tries:-0}" -ge 3 ]; then
+  log "Gave up on $sha after $tries attempts. Use --sha to retry."; status "gave up $sha after $tries attempts $(date -u +%FT%TZ)"; exit 0
+fi
+printf '%s\n' "$sha" >> "$attempts_file"
 
 short="${sha:0:7}"; src="$MATLAO_BUILD_ROOT/src-$short"; stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 if [ ! -d "$src" ]; then git -C "$MATLAO_SRC" worktree add --detach "$src" "$sha" >/dev/null; fi
