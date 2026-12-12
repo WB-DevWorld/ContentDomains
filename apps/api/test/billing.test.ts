@@ -245,3 +245,25 @@ test('a downgrade waits for the period end and staff-given plans are left alone'
   const run: any = await billing.runCycle();
   assert.equal(run.cleanupDue, 1);
 });
+
+test('staging can simulate a payment like v10; the production origin refuses simulation (M-053)', async () => {
+  const sim = new BillingService(database as any, { env: { MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://staging.example.test' }, now: () => clock });
+  const prod = new BillingService(database as any, { env: { MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://matlao.com' }, now: () => clock });
+  assert.equal(((await prod.catalog()) as any).checkout.available, false);
+  await assert.rejects(prod.choose(kofi, { plan: 'Pro', interval: 'monthly' }), /not switched on/);
+  assert.equal(((await sim.catalog()) as any).checkout.simulated, true);
+  const chosen: any = await sim.choose(kofi, { plan: 'Pro', interval: 'monthly' });
+  assert.equal(chosen.simulated, true);
+  assert.equal(chosen.paymentUrl, null);
+  assert.equal(await plan(kofi), 'Free');
+  await assert.rejects(billing.simulatePayment(kofi, chosen.invoice), /only available on staging/);
+  await assert.rejects(sim.simulatePayment(ama, chosen.invoice), /can no longer/);
+  const paid: any = await sim.simulatePayment(kofi, chosen.invoice);
+  assert.equal(paid.status, 'paid');
+  assert.equal(paid.simulated, true);
+  assert.equal(await plan(kofi), 'Pro');
+  await assert.rejects(sim.simulatePayment(kofi, chosen.invoice), /can no longer/);
+  const audit = await sql.query("SELECT metadata FROM audit_events WHERE action='billing.paid' AND account_id=$1", [kofi.accountId]);
+  assert.equal(audit.rows[0].metadata.simulated, true);
+});
+

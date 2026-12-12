@@ -23,7 +23,7 @@ type InvoiceRow = {
   id: string; account_id: string; kind: Quote['kind']; plan: Plan; billing_interval: Interval; amount: string | number; currency: string;
   period_start: Date | string; period_end: Date | string; next_term: unknown; term_version: number | null; terms_version: number;
   status: 'open' | 'awaiting_payment' | 'paid' | 'void' | 'needs_review'; woo_order_id: string | number | null; payment_url: string | null;
-  payment_method: string | null; created_at: Date | string; paid_at: Date | string | null; note: string | null;
+  payment_method: string | null; created_at: Date | string; paid_at: Date | string | null; note: string | null; simulated?: boolean;
 };
 
 const iso = (value: Date | string | number | null) => (value === null ? null : new Date(value).toISOString());
@@ -56,7 +56,9 @@ export class BillingService {
 
   /** Why member checkout is closed, or null when it is open. */
   private checkoutClosed(settings: LoadedSettings): string | null {
-    if (billingMode(this.env) === 'off') return 'Payments are not switched on for this server yet. Staff can still give plans.';
+    const mode = billingMode(this.env);
+    if (mode === 'simulate') return null;
+    if (mode === 'off') return 'Payments are not switched on for this server yet. Staff can still give plans.';
     if (!wooConfig(this.env)) return 'The payment service is not connected yet. Staff can still give plans.';
     if (!settings.billing.checkoutEnabled) return 'Plan purchases are paused by an admin.';
     return null;
@@ -82,7 +84,7 @@ export class BillingService {
       reminderDays: settings.billing.reminderDays,
       graceDays: settings.billing.graceDays,
       cleanupDays: settings.billing.cleanupDays,
-      checkout: { available: closed === null, reason: closed, testPayments: billingMode(this.env) === 'test' },
+      checkout: { available: closed === null, reason: closed, testPayments: billingMode(this.env) === 'test', simulated: billingMode(this.env) === 'simulate' },
     };
   }
 
@@ -114,7 +116,7 @@ export class BillingService {
       id: row.id, kind: row.kind, plan: row.plan, interval: row.billing_interval, amount: Number(row.amount), currency: row.currency,
       periodStart: iso(row.period_start), periodEnd: iso(row.period_end), status: row.status,
       paymentUrl: row.status === 'awaiting_payment' ? row.payment_url : null, paymentMethod: row.payment_method,
-      createdAt: iso(row.created_at), paidAt: iso(row.paid_at),
+      createdAt: iso(row.created_at), paidAt: iso(row.paid_at), simulated: row.simulated === true,
     };
   }
 
@@ -179,6 +181,12 @@ export class BillingService {
     });
     if ('done' in prepared && prepared.done) return prepared.done;
     const { invoice, stale } = prepared as { invoice: { id: string; quote: Quote; name: string; email: string | null }; stale: { id: string; woo_order_id: string | null }[] };
+    if (billingMode(this.env) === 'simulate') {
+      // Staging: the v10 simulated step. Nothing is sent to WooCommerce and no money moves.
+      await this.db.query("UPDATE billing_invoices SET status='awaiting_payment',simulated=true,updated_at=now() WHERE id=$1", [invoice.id]);
+      await audit(this.db, account.identityId, account.accountId, 'billing.invoice_created', { invoice: invoice.id, plan: invoice.quote.plan, interval: invoice.quote.interval, amount: invoice.quote.amount, simulated: true });
+      return { action: 'pay' as const, invoice: invoice.id, amount: invoice.quote.amount, currency: settings.plans.currency, paymentUrl: null, simulated: true };
+    }
     const woo = this.woo();
     if (!woo) throw new ServiceUnavailableException('The payment service is not connected yet.');
     for (const old of stale) if (old.woo_order_id) await woo.cancelOrder(Number(old.woo_order_id)).catch(() => undefined);
@@ -202,6 +210,18 @@ export class BillingService {
     const found = await this.db.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE id=$1 AND account_id=$2', [id, account.accountId]);
     if (!found.rows[0]) throw new NotFoundException('Invoice not found.');
     if (found.rows[0].status === 'awaiting_payment') await this.reconcileInvoice(found.rows[0]).catch(() => undefined);
+    const fresh = await this.db.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE id=$1', [id]);
+    return this.invoiceView(fresh.rows[0]);
+  }
+
+  /** Staging only: completes a simulated invoice as v10's "Simulate payment" does. */
+  async simulatePayment(account: ActingAccount, idValue: unknown) {
+    if (billingMode(this.env) !== 'simulate') throw new ForbiddenException('Simulated payments are only available on staging.');
+    const id = uuid(idValue);
+    const found = await this.db.query<InvoiceRow>("SELECT * FROM billing_invoices WHERE id=$1 AND account_id=$2 AND simulated=true AND status='awaiting_payment'", [id, account.accountId]);
+    if (!found.rows[0]) throw new ConflictException('This payment can no longer be simulated.');
+    const outcome = await this.applyPayment(id, { id: 0, status: 'processing', currency: found.rows[0].currency, total: String(found.rows[0].amount), payment_method_title: 'Simulated payment (staging)' });
+    if (outcome !== 'paid') throw new ConflictException('The membership changed. Review the current terms and try again.');
     const fresh = await this.db.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE id=$1', [id]);
     return this.invoiceView(fresh.rows[0]);
   }
@@ -303,9 +323,9 @@ export class BillingService {
       const before = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [invoice.account_id]);
       await client.query('UPDATE accounts SET plan=$2 WHERE id=$1', [invoice.account_id, next.plan]);
       await client.query("UPDATE billing_invoices SET status='paid',paid_at=now(),payment_method=$2,updated_at=now() WHERE id=$1", [invoiceId, method]);
-      await audit(client, null, invoice.account_id, 'billing.paid', { invoice: invoiceId, order: order.id, from: before.rows[0]?.plan, to: next.plan, interval: next.interval, amount: Number(invoice.amount), paidThrough: iso(through), method });
+      await audit(client, null, invoice.account_id, 'billing.paid', { invoice: invoiceId, order: order.id || null, simulated: invoice.simulated === true, from: before.rows[0]?.plan, to: next.plan, interval: next.interval, amount: Number(invoice.amount), paidThrough: iso(through), method });
       await notify(client, invoice.account_id, `billing:paid:${invoiceId}`, 'billing', `${next.plan} is active`,
-        `Payment received. Your ${next.plan} plan runs through ${day(through)}.`);
+        `${invoice.simulated ? 'Simulated payment recorded (staging, no money moved)' : 'Payment received'}. Your ${next.plan} plan runs through ${day(through)}.`);
       return 'paid';
     });
   }

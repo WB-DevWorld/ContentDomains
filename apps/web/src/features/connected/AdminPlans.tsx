@@ -19,12 +19,12 @@ type Billing = { reminderDays: number[]; graceDays: number; cleanupDays: number;
 type View = {
   plans: PlanSettings; billing: Billing; updated: Record<"plans" | "billing", { by: string | null; at: string } | null>;
   allowances: { key: string; label: string; enforced: boolean }[];
-  server: { mode: "off" | "test" | "live"; woocommerce: string | null; checkoutOpen: boolean; reason: string | null };
+  server: { mode: "off" | "simulate" | "test" | "live"; woocommerce: string | null; checkoutOpen: boolean; reason: string | null };
   subscriptions: { accountId: string; displayName: string; handle: string | null; plan: string; accountPlan: string; interval: Interval; status: string; paidThrough: string; scheduledPlan: string | null; cleanupDueAt: string | null }[];
   invoices: { id: string; accountId: string; displayName: string; plan: string; interval: Interval; amount: number; currency: string; status: string; wooOrderId: number | null; paymentMethod: string | null; createdAt: string; note: string | null }[];
 };
 const day = (value: string) => new Date(value).toLocaleDateString();
-const MODE: Record<View["server"]["mode"], string> = { off: "Off", test: "Test payments", live: "Live payments" };
+const MODE: Record<View["server"]["mode"], string> = { off: "Off", simulate: "Simulated payments (staging only)", test: "Test payments", live: "Live payments" };
 
 export default function AdminPlans() {
   return <AccountRequired><AdminPlansContent /></AccountRequired>;

@@ -15,10 +15,23 @@ export type WooConfig = {
   accessClientId?: string;
   accessClientSecret?: string;
 };
-export type BillingMode = 'off' | 'test' | 'live';
+export type BillingMode = 'off' | 'simulate' | 'test' | 'live';
 
+const PRODUCTION_HOSTS = new Set(['matlao.com', 'www.matlao.com']);
+
+/** True when APP_ORIGIN is the public production site, where simulation is never allowed. */
+export function isProductionOrigin(env: NodeJS.ProcessEnv = process.env): boolean {
+  try { return PRODUCTION_HOSTS.has(new URL(env.APP_ORIGIN ?? '').hostname.toLowerCase()); } catch { return false; }
+}
+
+/**
+ * off: no purchases. simulate: staging only, the v10 prototype's labelled simulated
+ * payment, recorded on the server, never on the production origin (owner, M-053).
+ * test/live: real WooCommerce orders (test or live gateway settings in WooCommerce).
+ */
 export function billingMode(env: NodeJS.ProcessEnv = process.env): BillingMode {
   const mode = env.MATLAO_BILLING_MODE?.trim();
+  if (mode === 'simulate') return isProductionOrigin(env) ? 'off' : 'simulate';
   return mode === 'test' || mode === 'live' ? mode : 'off';
 }
 

@@ -14,11 +14,11 @@ import { Loading, Problem } from "./Shell";
 type Interval = "monthly" | "quarterly" | "annual";
 type PlanName = "Free" | "Basic" | "Plus" | "Pro" | "Max" | "Ultra";
 type PlanEntry = { plan: PlanName; prices: Record<Interval, number>; summary: string; allowances: Record<string, number> };
-type Invoice = { id: string; kind: string; plan: PlanName; interval: Interval; amount: number; currency: string; periodEnd: string; status: string; paymentUrl: string | null; paymentMethod: string | null; createdAt: string; paidAt: string | null };
+type Invoice = { id: string; kind: string; plan: PlanName; interval: Interval; amount: number; currency: string; periodEnd: string; status: string; paymentUrl: string | null; paymentMethod: string | null; createdAt: string; paidAt: string | null; simulated?: boolean };
 type View = {
   currency: string; intervals: Interval[]; allowances: { key: string; label: string }[]; plans: PlanEntry[];
   reminderDays: number[]; graceDays: number; cleanupDays: number;
-  checkout: { available: boolean; reason: string | null; testPayments: boolean };
+  checkout: { available: boolean; reason: string | null; testPayments: boolean; simulated?: boolean };
   plan: PlanName; canManage: boolean; manageReason: string | null;
   term: null | { plan: PlanName; interval: Interval; status: string; anchorAt: string; paidThrough: string; graceEndsAt: string; scheduledPlan: PlanName | null; scheduledInterval: Interval | null; cleanupDueAt: string | null };
   invoices: Invoice[];
@@ -77,12 +77,23 @@ function MembershipContent() {
     if (!session || busy || !plan) return;
     setBusy(true); setIssue(""); setNotice("");
     try {
-      const result = await api<{ action: string; message?: string; paymentUrl?: string | null }>("/api/billing/choose", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval } });
-      if (result.action === "pay" && result.paymentUrl) {
+      const result = await api<{ action: string; message?: string; paymentUrl?: string | null; simulated?: boolean }>("/api/billing/choose", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval } });
+      if (result.action === "pay" && result.simulated) {
+        setNotice("Review the simulated payment below.");
+      } else if (result.action === "pay" && result.paymentUrl) {
         window.open(result.paymentUrl, "_blank", "noopener");
         setNotice("Checkout opened in a new tab. This page updates once the payment is confirmed. Mobile money sent by hand is confirmed by staff, which can take a few hours.");
       } else setNotice(result.message ?? "Saved.");
       view.reload();
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  async function simulatePayment(invoice: Invoice) {
+    if (!session) return;
+    setBusy(true); setIssue("");
+    try {
+      const paid = await api<Invoice>(`/api/billing/invoices/${encodeURIComponent(invoice.id)}/simulate`, { method: "POST", csrfToken: session.csrfToken });
+      setNotice(`Simulated payment recorded. ${paid.plan} is active on staging. No money moved.`); view.reload(); refresh();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -100,6 +111,7 @@ function MembershipContent() {
 
   return <div className="ct-page mb-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Membership</span><h1>{data.plan === "Free" ? "Upgrade" : "Manage membership"}</h1><p>Find a plan for the way you create. You are on <strong>{data.plan}</strong>.</p></div></header>
+    {data.checkout.simulated && <p className="mb-test" role="note">Staging preview: payments here are simulated and recorded on the server. No money moves, and production never offers this.</p>}
     {data.checkout.testPayments && <p className="mb-test" role="note">Test payments: this server uses WooCommerce’s test settings. No real money moves.</p>}
 
     {term && <section className="mb-card" aria-labelledby="mb-term">
@@ -110,9 +122,10 @@ function MembershipContent() {
     </section>}
 
     {waiting && <section className="mb-card mb-waiting" aria-live="polite">
-      <h2>Waiting for payment</h2>
+      <h2>{waiting.simulated ? "Simulated payment" : "Waiting for payment"}</h2>
       <p>{waiting.plan}, {INTERVAL_LABEL[waiting.interval].toLowerCase()}: {money(waiting.currency, waiting.amount)}. Started {date(waiting.createdAt)}.</p>
       <div className="mb-actions">
+        {waiting.simulated && <button type="button" className="ct-button" onClick={() => void simulatePayment(waiting)} disabled={busy}>Simulate payment of {money(waiting.currency, waiting.amount)}</button>}
         {waiting.paymentUrl && <a className="ct-button" href={waiting.paymentUrl} target="_blank" rel="noopener">Open checkout</a>}
         <button type="button" className="ct-button ct-button-soft" onClick={() => void cancelPayment(waiting)} disabled={busy}>Cancel this payment</button>
       </div>
@@ -140,7 +153,7 @@ function MembershipContent() {
           {quote?.action === "pay" && <p>{quote.kind === "upgrade" ? `The difference for the rest of this period. ${plan} starts as soon as the payment is confirmed.` : quote.kind === "reactivation" ? `The rest of the current period, through ${date(quote.periodEnd)}. No missed periods are charged.` : `Access through ${date(quote.periodEnd)}.`}</p>}
           {quote?.action === "schedule" && term && <p>No charge today. The change applies on {date(term.paidThrough)}.</p>}
           <button type="button" className="ct-button" onClick={() => void choose()} disabled={busy}>{busy ? "Working…" : action}</button>
-          {quote?.action === "pay" && <small className="mb-fine">You pay on Matlao’s secure checkout by card or mobile money. If you send mobile money by hand, staff confirm it and the plan starts then.</small>}
+          {quote?.action === "pay" && <small className="mb-fine">{data.checkout.simulated ? "On staging the next step simulates the payment, as in the v10 prototype." : "You pay on Matlao’s secure checkout by card or mobile money. If you send mobile money by hand, staff confirm it and the plan starts then."}</small>}
         </> : <p className="ct-muted">{quote?.action === "none" ? quote.message : "Checking the price…"}</p>}
       {issue && <p className="ct-error-text" role="alert">{issue}</p>}
       {notice && <p className="mb-notice" role="status">{notice}</p>}

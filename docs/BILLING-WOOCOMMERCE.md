@@ -15,6 +15,10 @@
 
 Matlao is the only scheduler. Do not install WooCommerce Subscriptions for plans: two schedulers would bill the same period twice.
 
+## Simulated payments on staging
+
+With `MATLAO_BILLING_MODE=simulate` the Membership page works like the v10 prototype: choosing a plan makes an invoice and a labelled **Simulate payment** button completes it on the server (audited as `simulated`, notification says no money moved). Nothing is sent to WooCommerce. The API refuses this mode when `APP_ORIGIN` is matlao.com or www.matlao.com, so production can never simulate. Switch staging to `test` once WooCommerce is connected.
+
 ## Connect a WooCommerce installation
 
 Staging uses `https://staging-headless.matlao.com`; production uses `https://headless.matlao.com`. Never point one environment at the other's shop.

@@ -60,6 +60,8 @@ CREATE TABLE IF NOT EXISTS billing_invoices (
   woo_order_id bigint UNIQUE,
   payment_url text,
   payment_method text,
+  -- Staging only (MATLAO_BILLING_MODE=simulate): paid by the v10 simulated step, no money moved.
+  simulated boolean NOT NULL DEFAULT false,
   created_by uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   paid_at timestamptz,

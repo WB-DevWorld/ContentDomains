@@ -26,6 +26,10 @@ export class BillingController {
   @Get('billing/invoices/:id')
   async invoice(@Req() request: Request, @Param('id') id: string) { return this.billing.invoice(await this.auth.requireAccount(request), id); }
 
+  @Post('billing/invoices/:id/simulate')
+  @HttpCode(200)
+  async simulate(@Req() request: Request, @Param('id') id: string) { return this.billing.simulatePayment(await this.auth.assertMutation(request), id); }
+
   @Delete('billing/invoices/:id')
   async cancelInvoice(@Req() request: Request, @Param('id') id: string) { return this.billing.cancelInvoice(await this.auth.assertMutation(request), id); }
 
