@@ -702,3 +702,14 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Revenue:** `campaigns.byDay` for members (budgets on the paid day, refunds on the refunded day; simulated, staff and curated left out) with a table on Admin › Revenue, and "Download CSV" built in the browser from the report shown (formula-like text is prefixed with `'`).
 - **Agent choices, open to change:** ending running campaigns rather than suspending them, so they settle without a staff step; clearing only finished delivery areas; a 2 s / 20-event batch; page view keyed by path and query.
 - **Alternatives considered:** detaching `shop_orders.account_id` (rejected: NOT NULL, and the kept "Deleted account" row already carries no personal data); one request per impression (rejected: a shop page could exhaust the shared 300-an-hour budget and stop product views and FLAIROC counts); server-side CSV (rejected: the page already holds the report).
+
+## M-080 · 13 December 2026 · Comments, reports and enquiries open in place; post page matched to v10
+
+**Authority:** the owner in the project thread, 13 December 2026 15:13 UTC: the post page "is still not perfect as in v10", popups and their contents are not refined, and "the comments on the feed and some other places are pop ups and modals: make them not pop up".
+
+- **Comments never open in a popup.** On a feed card, "Add a comment…" or "Reply…" opens a composer in the card under the latest comment; "View all N comments" goes to the post page. This differs from v10, whose feed opened a comments panel dialog; the owner's instruction wins. On the post page the thread is v10's Discussion layout in the Comments tab.
+- **Reports and enquiries open in place**, as v10's ReportButton and EnquiryButton already did: post Report or block (••• in the action row), comment, profile and service reports, and Enquire. Blocking still asks for confirmation. An enquiry no longer jumps to Activity; it confirms with an "Open enquiry" link.
+- **Kept as dialogs, as in v10:** the full-photo viewer, feed filters, the people filter and Explore filters (now v10's dialog styling). The install guide (M-053) also stays a dialog.
+- **Services tab:** v10's layout with real offerings. Offerings have no price or duration fields, so the card shows the description and photo instead of v10's From / Approx. time. The area filter uses the offerings' own place and service areas.
+- **Alternatives considered:** a bottom sheet for feed comments (rejected: still a popup); sending feed comment taps straight to the post page (rejected: loses quick replies in the feed).
+

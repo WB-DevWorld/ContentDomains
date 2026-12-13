@@ -248,6 +248,191 @@
 .ld-pane[hidden] {
   display: none;
 }
+.ld-services {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.ld-services .ld-filterhead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  margin: 0;
+}
+.ld-filterhead label {
+  font-weight: 680;
+  font-size: 0.85rem;
+}
+.ld-alternative-intro {
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--ld-muted);
+  margin: -5px 0 12px;
+}
+.ld-area-select {
+  position: relative;
+  min-width: 0;
+}
+.ld-area-select > svg {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.ld-filterhead select {
+  appearance: none;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 0.93rem;
+  color: var(--ld-ink);
+  background: white;
+  border: 1px solid #dacfd4;
+  border-radius: 12px;
+  padding: 0.5rem 42px 0.5rem 0.7rem;
+}
+.ld-pinned-credit {
+  position: sticky;
+  top: calc(var(--mast-height, 56px) + 6px);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: var(--ld-tint);
+  color: var(--ld-accent);
+  font-size: 0.82rem;
+  font-weight: 710;
+}
+.ld-pinned-credit small {
+  display: block;
+  color: var(--ld-ink);
+  font-size: 0.76rem;
+  line-height: 1.4;
+  font-weight: 540;
+  margin-top: 3px;
+}
+.ld-services #original-service,
+.ld-services :is(input, textarea, select, button) {
+  scroll-margin-top: calc(var(--mast-height, 56px) + 100px);
+}
+.ma-social-panel .ld-pinned-credit {
+  top: 0;
+}
+.ld-offer,
+.ld-services .ml-offer {
+  border: 1px solid var(--ld-line);
+  border-radius: 15px;
+  padding: 15px;
+  background: white;
+  min-width: 0;
+}
+.ld-original {
+  border-color: #d7cdd3;
+}
+.ld-makerlink {
+  width: fit-content;
+  font-size: 0.9rem;
+  margin-bottom: 12px;
+}
+.ld-offerloc,
+.ld-geo {
+  display: flex;
+  align-items: center;
+  gap: 0.33rem;
+  margin: 0;
+  color: var(--ld-muted);
+  font-size: 0.83rem;
+}
+.ld-offerloc {
+  margin-top: 2px;
+}
+.ld-services h3 {
+  font-size: 1rem;
+  line-height: 1.28;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.ld-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 1.65rem;
+  margin: 0.65rem 0 0.8rem;
+}
+.ld-facts dt {
+  font-size: 0.77rem;
+  color: var(--ld-muted);
+}
+.ld-facts dd {
+  font-size: 0.96rem;
+  font-weight: 720;
+  margin: 0.16rem 0 0;
+}
+.ld-offer-actions {
+  gap: 8px 16px;
+}
+.ld-offer-actions :is(.ac-inquire, .ac-report):has(form, .ac-report-fields) {
+  flex-basis: 100%;
+}
+.ld-services .ac-button {
+  padding: 8px 19px;
+  border-color: var(--ld-accent);
+  background: var(--ld-accent);
+  color: white;
+  font-size: 0.88rem;
+  min-height: 42px;
+  border-radius: 999px;
+  font-weight: 690;
+}
+.ld-services .ac-sub {
+  min-height: 42px;
+  color: var(--ld-muted);
+  font-size: 0.82rem;
+  text-decoration: none;
+}
+.ld-alternative-offers > h3 {
+  margin: 8px 0 12px;
+}
+.ld-link-button {
+  border: 0;
+  font-size: 0.86rem;
+  font-weight: 650;
+  min-height: 41px;
+  color: var(--ld-accent);
+  padding: 0.4rem 0.2rem;
+}
+.ld-demo-note,
+.ld-empty {
+  color: var(--ld-muted);
+  font-size: 0.83rem;
+  line-height: 1.5;
+  margin: 0.25rem 0;
+}
+.ld-offerlist {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  gap: 0.7rem;
+}
+.ld-empty {
+  padding: 13px;
+  background: #f8f5f3;
+  border-radius: 12px;
+}
+.ld-services .ml-offer {
+  flex-wrap: wrap;
+}
+.ld-services .ml-offer > div {
+  flex: 1 1 148px;
+}
+
 @container look-page (min-width: 700px) {
   .ld-post-layout {
     max-width: none;
@@ -361,6 +546,12 @@
   .ld-pane {
     padding: 13px;
   }
+  .ld-offer {
+    padding: 13px;
+  }
+  .ld-filterhead select {
+    font-size: 1rem;
+  }
 }
 
 /* Connected additions. */
@@ -379,11 +570,37 @@
 .ld-tags a { color: var(--ld-accent); font-weight: 620; }
 .ld-post > .ct-narration, .ld-post > .mv-inline, .ld-post > section { margin: 14px 16px 4px; }
 .ld-post-notes .ct-text-button { margin: 4px 0 10px; }
-.ld-pane .ct-discussion { margin: 0; padding-top: 0; border-top: 0; }
-.ld-services-note { color: var(--ld-muted); font-size: 0.85rem; line-height: 1.5; margin: 10px 0 0; }
 .ld-related-grid a { color: inherit; text-decoration: none; }
 .ld-related-empty {
   display: grid; place-items: center; aspect-ratio: 4 / 5; border-radius: 14px;
   background: var(--ld-tint); color: var(--ld-muted); font-size: 0.85rem;
 }
-.ld-pane .ct-discussion .ct-section-heading, .ld-pane .ct-discussion h2 { margin-top: 0; }
+/* v10 Services with real offerings: no price or time fields yet, so the card shows the
+   description and a small photo instead of v10's From / Approx. time facts. */
+.ld-offer-avatar {
+  display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px;
+  border-radius: 12px; background: var(--ld-tint); color: var(--ld-accent);
+  font-size: 0.82rem; font-weight: 750; letter-spacing: -0.02em;
+}
+.ld-offer-main { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.ld-offer-main > div { min-width: 0; }
+.ld-offer-main img { flex: none; width: 72px; height: 88px; object-fit: cover; border-radius: 10px; background: var(--ld-tint); }
+.ld-offer-kind { display: block; margin-top: 12px; color: var(--ld-muted); font-size: 0.75rem; font-weight: 650; }
+.ld-services .ld-offer-kind + h3 { margin-top: 2px; }
+.ld-offer-text { margin: 4px 0 0; color: var(--ld-ink); font-size: 0.9rem; line-height: 1.5; overflow-wrap: anywhere; }
+.ld-offer-actions { flex-wrap: wrap; }
+.ld-offer .ct-field-note { margin: 0; }
+.ld-offer .ct-reviews, .ld-offer > section { margin-top: 8px; }
+.ac-inquire-sent { margin: 4px 0 0; font-size: 0.88rem; line-height: 1.45; }
+.ac-inquire-sent a { color: var(--ld-accent); font-weight: 650; }
+/* The article opens like v10's "Read the full explanation". */
+.ld-post-notes.ct-article .ct-article-label { display: inline; margin: 0; font-size: 0.82rem; letter-spacing: 0; text-transform: none; color: var(--ld-muted); }
+.ld-post-notes .ct-rich { font-size: 0.95rem; line-height: 1.65; }
+/* Report or block opens under the actions, full width, like v10. */
+.ma-note-actions > .ac-report:has(.ac-report-fields), .ld-offer-actions > .ac-report:has(.ac-report-fields) { flex-basis: 100%; }
+.ma-discussion .ct-comment-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 12px; font-size: 0.8rem; color: var(--ld-muted, #686b70); }
+.ma-discussion .ct-comment-signin { display: flex; justify-content: center; margin-top: 12px; }
+.ld-pane .ld-services.ct-post-offerings { margin: 0; }
+/* Guests get links where members get buttons; they look the same. */
+.ma-note-actions > a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 3px 0; color: var(--ma-social-plum, #65324f); font-size: 0.8rem; font-weight: 650; text-decoration: none; }
+.ma-note-actions > a:hover { text-decoration: underline; }

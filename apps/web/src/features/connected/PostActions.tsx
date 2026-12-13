@@ -228,8 +228,8 @@ export function PostActions({ post, photoIndex = 0, linkKey, more }: { post: Pos
       <button type="button" className={"ma-social-icon ma-social-bookmark" + (saved ? " ma-is-kept" : "")} aria-pressed={saved} aria-label={(saved ? "Unsave " : "Save ") + title} title={saved ? "Remove from saved" : "Save"} disabled={Boolean(busy)} onClick={() => void mutate("save", !saved)}>
         <Glyph name="bookmark" filled={saved} />
       </button>
-      {more}
     </div>
+    {more}
     {(status || manualUrl) && <p className="ma-social-feedback" role="status">{status}{manualUrl && <input readOnly value={manualUrl} aria-label="Post link" onFocus={event => event.target.select()} />}</p>}
   </div>;
 }

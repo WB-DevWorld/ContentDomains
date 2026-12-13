@@ -1,6 +1,7 @@
 "use client";
 import { FeaturedMembers } from "./Featured";
 import Link from "next/link";
+import Icon from "@/components/Icon";
 import { ShopSearchResults } from "./ShopRails";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -217,13 +218,13 @@ export function ConnectedExplore() {
     {q && <section className="ct-ex-people"><h2>People</h2>
       {result.loading && !result.data ? null : result.data?.people.length ? <div className="ct-profile-links">{result.data.people.map(person => <Link key={person.id} href={profilePath(person.id)}><strong>{person.displayName}</strong><span>Published posts</span></Link>)}</div> : <p>No published accounts match.</p>}
     </section>}
-    <dialog className="ct-ex-dialog" ref={dialog} aria-labelledby="explore-filter-title" onClick={event => { if (event.target === dialog.current) dialog.current?.close(); }}>
-      <div>
-        <button type="button" aria-label="Close filters" onClick={() => dialog.current?.close()}>Close</button>
+    <dialog className="ma-dialog ct-ex-filter-dialog" ref={dialog} aria-labelledby="explore-filter-title" onClick={event => { if (event.target === dialog.current) dialog.current?.close(); }}>
+      <div className="dialog-pad">
+        <button type="button" className="close-dialog" aria-label="Close filters" onClick={() => dialog.current?.close()}><Icon name="x" /></button>
         <h2 id="explore-filter-title">Filter posts</h2>
-        <label>Content domain<select value={draftDomain} onChange={event => setDraftDomain(event.target.value)}>{feedDomains.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}<option value="all">All domains</option></select></label>
-        <label>Post location<select value={draftArea} onChange={event => setDraftArea(event.target.value)}><option value="">All locations</option>{placeOptions.map(place => <option key={place.id} value={place.name}>{place.parentName ? place.name + " · " + place.parentName : place.name}</option>)}</select></label>
-        <button type="button" onClick={() => { apply({ q: draftQ.trim(), area: draftArea, domain: draftDomain }); dialog.current?.close(); }}>Apply filters</button>
+        <label className="select-label">Content domain<select value={draftDomain} onChange={event => setDraftDomain(event.target.value)}>{feedDomains.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}<option value="all">All domains</option></select></label>
+        <label className="select-label">Post location<select value={draftArea} onChange={event => setDraftArea(event.target.value)}><option value="">All locations</option>{placeOptions.map(place => <option key={place.id} value={place.name}>{place.parentName ? place.name + " · " + place.parentName : place.name}</option>)}</select></label>
+        <button type="button" className="solid-control" onClick={() => { apply({ q: draftQ.trim(), area: draftArea, domain: draftDomain }); dialog.current?.close(); }}>Apply filters</button>
       </div>
     </dialog>
     {status === "expired" && <p role="status">Sign in again to save posts. This page stays available.</p>}
