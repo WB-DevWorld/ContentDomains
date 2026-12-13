@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useRef, useState, type TouchEvent } from "react";
 import Icon from "@/components/Icon";
 import type { MediaItem } from "./contracts";
@@ -29,11 +28,10 @@ export function PostFrame({ item, label, preview = false, lazy = false, sizes = 
 
 /**
  * v10's photo carousel (feed/PostMedia.tsx): the photo fills the frame, "1 / 3" sits top right,
- * round arrows browse, swipes work on touch, and a tap opens the full-photo viewer. In the feed
- * (openHref) a tap opens the post page instead, and the post page keeps the viewer.
+ * round arrows browse, swipes work on touch, and a tap opens the full-photo viewer.
  */
-export function MediaCarousel({ items, index, onIndex, authorName, title, priority = false, openHref }: {
-  items: readonly MediaItem[]; index: number; onIndex: (next: number) => void; authorName: string; title: string; priority?: boolean; openHref?: string;
+export function MediaCarousel({ items, index, onIndex, authorName, title, priority = false }: {
+  items: readonly MediaItem[]; index: number; onIndex: (next: number) => void; authorName: string; title: string; priority?: boolean;
 }) {
   const saver = useDataSaver();
   const [full, setFull] = useState("");
@@ -79,9 +77,7 @@ export function MediaCarousel({ items, index, onIndex, authorName, title, priori
   return <div className={"sf-media " + (items.length > 1 ? "sf-carousel" : "sf-single")} role="group" aria-roledescription={items.length > 1 ? "carousel" : undefined} aria-label={items.length > 1 ? "Post photos" : "Post photo"}
     onKeyDown={event => { if (!open && items.length > 1 && (event.key === "ArrowRight" || event.key === "ArrowLeft")) { event.preventDefault(); move(event.key === "ArrowRight" ? 1 : -1); } }}>
     <div className="sf-media-panels" data-frame={index} {...swipes}>
-      {openHref
-        ? <Link href={openHref} className="sf-photo-main ct-photo-open" aria-label={"Open post: " + title} onClick={event => { if (skipClick.current && event.detail !== 0) { skipClick.current = false; event.preventDefault(); } }}>{aiFramed}</Link>
-        : <button type="button" className="sf-photo-main" aria-label={"View full photo of " + title} onClick={event => { if (skipClick.current && event.detail !== 0) { skipClick.current = false; return; } setOpen(true); }}>{aiFramed}</button>}
+      <button type="button" className="sf-photo-main" aria-label={"View full photo of " + title} onClick={event => { if (skipClick.current && event.detail !== 0) { skipClick.current = false; return; } setOpen(true); }}>{aiFramed}</button>
     </div>
     {count}
     {paging}

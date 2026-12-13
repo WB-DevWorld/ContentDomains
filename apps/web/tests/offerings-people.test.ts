@@ -65,7 +65,9 @@ test("header shows Feed, Explore, Shop and Rankings; phones get a scrolling bar 
   assert.ok(shell.includes('className={"mn-nav-item ct-bottom-more"'));
   assert.ok(read("features/connected/connected.css").includes(".ct-bottom-more {\n    position: relative; z-index: 2;"));
   const feed = read("features/connected/Feed.tsx");
-  assert.ok(feed.includes("openHref={postPhotoPath(post.id, index)}"));
+  assert.ok(!feed.includes("openHref"));
+  assert.ok(feed.includes("if (openFromCard(event.target, event.currentTarget)) router.push(postPhotoPath(post.id, photo));"));
+  assert.ok(feed.includes(".sf-media, .sf-movie"));
   assert.ok(feed.includes('<Link className="ct-caption-open" href={postPhotoPath(post.id, photo)}>{post.caption}</Link>'));
   assert.ok(read("features/connected/ProfilePortfolio.tsx").includes('<Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>'));
   assert.ok(read("features/connected/Destinations.tsx").includes('href="/rankings/">Rankings →</Link>'));

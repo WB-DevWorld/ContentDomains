@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type FormEvent, type TouchEvent } from "react";
 import Icon from "@/components/Icon";
 import { api, errorText } from "./api";
@@ -55,7 +56,7 @@ export function PublicNarration({ post }: { post: Post }) {
 function FeedMedia({ post, index, setIndex, priority }: { post: Post; index: number; setIndex: (value: number) => void; priority: boolean }) {
   const visual = visualMedia(post.media);
   if (!visual.length) return null;
-  return <MediaCarousel items={visual} index={index} onIndex={setIndex} authorName={post.author.displayName} title={post.caption.split(/\n/u)[0].trim() || "this post"} priority={priority} openHref={postPhotoPath(post.id, index)} />;
+  return <MediaCarousel items={visual} index={index} onIndex={setIndex} authorName={post.author.displayName} title={post.caption.split(/\n/u)[0].trim() || "this post"} priority={priority} />;
 }
 
 /**
@@ -138,7 +139,16 @@ function FeedConversation({ post }: { post: Post }) {
   </div>;
 }
 
+/** Owner, 13 Dec 19:12: photos stay viewable in the card; a tap on the card's own space opens the post page. */
+const cardControls = "a, button, input, textarea, select, label, summary, details, dialog, video, audio, form, [role='button'], [role='switch'], .sf-media, .sf-movie, .sf-listen .mv-player, .ac-report, .ct-feed-conversation";
+export function openFromCard(target: EventTarget | null, card: Element) {
+  if (!(target instanceof Element) || !card.contains(target)) return false;
+  if (target.closest(cardControls)) return false;
+  return !(window.getSelection()?.toString());
+}
+
 export function ConnectedPostCard({ post, priority = false }: { post: Post; priority?: boolean }) {
+  const router = useRouter();
   const [photo, setPhoto] = useState(0);
   const [blocked, setBlockedCard] = useState(false);
   const visual = visualMedia(post.media);
@@ -148,7 +158,7 @@ export function ConnectedPostCard({ post, priority = false }: { post: Post; prio
   const tag = captionTags(post.caption)[0];
   const offering = post.ownOfferingKind === "service" ? "1 service" : post.ownOfferingKind === "product" ? "1 product" : "";
   if (blocked) return <p className="ct-safety-gone" role="status">You blocked {post.author.displayName}. Their posts and comments are hidden. <a className="ct-text-link" href="/account/#blocked">Manage blocked accounts</a></p>;
-  return <article className="sf-post sf-feature" aria-label={(post.caption || "Post") + " posted by " + post.author.displayName}>
+  return <article className="sf-post sf-feature ct-card-open" aria-label={(post.caption || "Post") + " posted by " + post.author.displayName} onClick={event => { if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return; if (openFromCard(event.target, event.currentTarget)) router.push(postPhotoPath(post.id, photo)); }}>
     <header className="sf-post-head">
       <Link href={profilePath(post.author.id)} aria-label={"Open " + post.author.displayName + "’s profile"}><span className="sf-avatar">{initials(post.author.displayName)}</span></Link>
       <div className="sf-post-by">
