@@ -71,6 +71,13 @@ export function externalFor(catalog: Catalog | null | undefined, market: string,
 }
 
 /** M-073: FLAIROC links go through Matlao's counted redirect to the exact stored address. */
+/** Brings a bag confirmation into view above the fixed install bar and bottom navigation. */
+export function revealToast(element: HTMLElement | null) {
+  if (!element || typeof element.scrollIntoView !== "function") return;
+  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  element.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+}
+
 export function flairocHref(id: string, src: "shop" | "feed" | "explore" | "post", market: string) {
   return `/api/out/flairoc/${encodeURIComponent(id)}?src=${src}&market=${encodeURIComponent(market)}`;
 }
@@ -128,6 +135,8 @@ export default function Shop() {
   const bagResource = useResource<Bag>(session ? "/api/shop/bag" : null, viewerScope(session));
   const [bag, setBag] = useState<Bag | null>(null);
   const [status, setStatus] = useState("");
+  const toastRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (status) revealToast(toastRef.current); }, [status]);
   const [busy, setBusy] = useState(false);
   const [method, setMethod] = useState<"delivery" | "pickup">("delivery");
   const [destination, setDestination] = useState("GH");
@@ -327,7 +336,7 @@ export default function Shop() {
         </form>
       </>)}
     </section>}
-    <div role="status" aria-live="polite" className={status ? "ms-toast" : ""}>{status}</div>
+    <div ref={toastRef} role="status" aria-live="polite" className={status ? "ms-toast" : ""}>{status}</div>
     {session && <section id="ms-orders">
       <div className="ms-heading"><h2>Your orders</h2><small>{session.account.displayName}</small></div>
       {bagProblem ?? (bagLoading ? <Loading text="Opening your orders…" /> : bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} />) : <p>No orders yet.</p>)}
