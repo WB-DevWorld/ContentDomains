@@ -34,4 +34,7 @@ export class PlacesAdminController {
 
   @Post('admin/places/duplicates/dismiss')
   async dismiss(@Req() request: Request, @Body() body: unknown) { return this.places.dismissDuplicate(await this.auth.assertMutation(request), body); }
+
+  @Post('admin/places/duplicates/merge-imported')
+  async mergeImported(@Req() request: Request, @Body() body: unknown) { return this.places.mergeImportedCopies(await this.auth.assertMutation(request), body); }
 }
