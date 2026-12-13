@@ -84,7 +84,7 @@ test("the four pages exist, show the draft notice and ask search engines not to 
 test("help and the policies are linked from the menu, sign-up, Studio review and problem screens", () => {
   const shell = read("features/connected/Shell.tsx");
   for (const href of ["/help/", "/rules/", "/terms/", "/privacy/"]) assert.ok(shell.includes(`<Link href="${href}">`), href);
-  assert.match(shell, /export function Problem[^\n]*href="\/help\/">Get help<\/Link>/);
+  assert.match(shell, /export function Problem[\s\S]*?href="\/help\/">Get help<\/Link>/);
   assert.match(read("app/not-found.tsx"), /href="\/help\/">Get help/);
   assert.match(read("features/connected/SignInProblem.tsx"), /href="\/help\/">Get help/);
   const links = read("features/connected/legal-links.tsx");
