@@ -26,7 +26,7 @@ export default function JoinMatlao() {
     } catch { setIssue("Couldn't reach Matlao. Check your connection and try again."); }
     finally { setBusy(false); }
   }
-  return <section className="ct-join" aria-labelledby="join-heading">
+  return <section className="ct-join ct-session-recovery" aria-labelledby="join-heading">
     <span className="ct-eyebrow">Join Matlao</span>
     <h1 id="join-heading">Matlao is opening by invitation.</h1>
     {search.has("needed") && <p role="status">To create a Matlao profile you need an invite code from a member. Your AccessLobby account is fine and nothing was changed.</p>}

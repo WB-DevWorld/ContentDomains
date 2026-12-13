@@ -240,6 +240,12 @@ body.ct-app {
 @media (max-width: 600px) { .ct-page { width: calc(100% - 32px); padding: 28px 0 100px; } .ct-heading { display: block; margin-bottom: 25px; } .ct-heading > .ct-button { margin-top: 18px; } .ct-heading h1 { font-size: 2.55rem; } .ct-heading p { font-size: .85rem; } .ct-eyebrow { font-size: var(--text-xs); } .ct-post-byline { padding: 15px; } .ct-post-caption { padding-inline: 15px; } .ct-post-card { border-radius: 10px; } .ct-upload-panel { flex-wrap: wrap; padding: 20px; gap: 15px; } .ct-upload-body { flex-basis: calc(100% - 75px); } .ct-upload-actions { padding-left: 67px; } .ct-library-grid { gap: 12px; } .ct-media-preview { height: 150px; } .ct-media-description { padding: 13px; } .ct-media-description > strong { font-size: .77rem; } .ct-form-section { padding: 23px 18px; } .ct-form-section .ct-upload-actions { padding-left: 0; } .ct-inline-form { align-items: stretch; flex-direction: column; } .ct-inline-form .ct-button { align-self: flex-start; } .ct-inbox-layout { display: block; } .ct-inbox-list { margin-bottom: 22px; } .ct-thread-panel { min-height: 0; padding: 22px 17px; } .ct-profile-heading { gap: 17px; } .ct-avatar-large { width: 65px; height: 65px; flex-basis: 65px; } .ct-profile-heading h1 { font-size: 2.1rem; } }
 @media (prefers-reduced-motion: reduce) { .ct-loader { animation: none; } }
 .ct-session-recovery { max-width: 680px; margin-inline: auto; }
+/* /join/ while Matlao is invite-only (M-066): one centred column like the sign-in pages. */
+.ct-join { padding: 48px 24px 64px; }
+.ct-join h1 { font-family: var(--display); font-size: clamp(2rem, 4vw, 3rem); font-weight: 550; line-height: 1.1; margin: 12px 0 18px; }
+.ct-join > p, .ct-join form > p { color: var(--muted); line-height: 1.7; }
+.ct-join form { margin-top: 28px; }
+.ct-join form + form { border-top: 1px solid var(--line, rgba(0,0,0,.1)); padding-top: 28px; }
 .ct-password-check { display: grid; gap: 10px; margin: 0 0 18px; padding: 16px 20px; border: 1px solid #958490; border-left: 3px solid var(--plum); border-radius: 10px; background: white; }
 .ct-password-check p { margin: 0; line-height: 1.6; }
 .ct-choice-row { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0 24px; }
