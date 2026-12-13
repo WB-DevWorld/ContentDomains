@@ -821,3 +821,11 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Pictures (agent choice, open to change):** a ranking entry has no photo, and none is invented. The API borrows the first image of a public, published post in the list's domain whose caption or hashtags clearly name the style (`apps/api/src/admin/ranking-images.ts`: whole name in the caption, the name as one hashtag, or every meaningful word present; bracketed alternatives count). The most liked match wins and a photo is used once per list. Without a match the place shows a lettered tile. The method box says pictures come from Matlao posts and are not the source's data. Positions and evidence are unchanged.
 - **API:** `GET /rankings` adds `domainId`, `topic` and `leaders` (top three names) and accepts `audience=everyone`; `GET /rankings/:id` adds `postCount` and, when matched, `image {url, smallUrl?, width?, height?, postId}` per entry. No migration (0062 was offered and not used).
 - **Follow-ups not built:** staff choosing a photo for an entry (would need a column on `ranking_entries` and a picker in Admin › Research); movement since last year (needs two published years of the same list).
+
+## M-097 · 13 December 2026 · Staff sessions up to 8 hours on staging only
+
+**Chosen by the owner, 13 December 2026 (19:24 UTC), on a decision card:** "Staging only: 8 hours". Several testers were signed out of the owner's admin account every hour by the one-hour staff limit (M-045).
+
+- `STAFF_SESSION_LIFETIME_SECONDS` may be up to 28800 when `APP_ORIGIN` is a staging origin (`isStagingOrigin()`, the same rule that gates simulated payments, M-056). On matlao.com and every other origin the maximum stays 3600, and a larger value stops the API from starting.
+- The staff password check now also follows the staging value there: staff on staging enter their password at most once per 8 hours. Members are unaffected.
+- Staging sets `STAFF_SESSION_LIFETIME_SECONDS=28800` in its environment file (operator step). Supersedes M-045's one-hour maximum for staging only.
