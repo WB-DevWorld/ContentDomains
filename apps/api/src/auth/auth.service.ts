@@ -508,6 +508,25 @@ export class AuthService {
     }
   }
 
+  /**
+   * A sign-in that could not finish (expired, reused, started elsewhere) sends the person
+   * to the home feed as a guest instead of an error page (owner, 13 December 2026). Clears
+   * every leftover sign-in flow cookie and, unless a live Matlao session is present, the
+   * session cookie. AccessLobby's own session is not touched.
+   */
+  async abandonedSignIn(req: AuthRequest): Promise<{ location: string; cookies: string[] }> {
+    const secure = (() => { try { return this.provider().config.secureCookies; } catch { return true; } })();
+    const header = typeof req.headers.cookie === 'string' ? req.headers.cookie : '';
+    const cookies = header.split(';').map((part: string) => part.trim().split('=')[0] ?? '')
+      .filter((name: string) => /^matlao_oidc_[A-Za-z0-9_-]{1,16}$/.test(name))
+      .map((name: string) => cookie(name, '', secure, 0, '/api/auth'));
+    let live = false;
+    try { await this.me(req); live = true; } catch { live = false; }
+    if (live) return { location: '/', cookies };
+    cookies.push(cookie(sessionCookieName(secure), '', secure, 0));
+    return { location: '/?signin=expired', cookies };
+  }
+
   /** Invite-only switch (M-066). Signing up is open when sign-in is not configured. */
   signupSettings(): { inviteOnly: boolean; invitesPerMember: number } {
     try { const { config } = this.provider(); return { inviteOnly: config.inviteOnly, invitesPerMember: config.invitesPerMember }; }

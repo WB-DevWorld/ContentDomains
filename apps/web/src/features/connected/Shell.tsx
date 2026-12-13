@@ -7,7 +7,7 @@ import { errorText, splitReference } from "./api";
 import { signOut, type SignOutScope } from "./signout";
 import { safeReturnTo, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
-import { PasswordCheckNotice, useSession } from "./session";
+import { PasswordCheckNotice, SignInExpiredNotice, useSession } from "./session";
 import "./v10-shell.css";
 import "./connected.css";
 import "./admin.css";
@@ -186,7 +186,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     <CuratedSessionBanner />
     <OrganizationSessionBanner />
     <InstallOffer />
-    <main className="mn-main" id="content" tabIndex={-1}>{isAdminPath(pathname) && <AdminNav />}<PasswordCheckNotice />{children}</main>
+    <main className="mn-main" id="content" tabIndex={-1}>{isAdminPath(pathname) && <AdminNav />}<PasswordCheckNotice /><SignInExpiredNotice />{children}</main>
     <nav className="mn-mobile-nav" aria-label="Mobile navigation">{destinations.map(item => <NavItem key={item.href} item={item} active={isActive(item)} />)}</nav>
   </div>;
 }
