@@ -517,7 +517,6 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Always shown:** safety, moderation, billing, shop and report notices, and any kind not named in a switch, so a new notice is never silently hidden.
 - **New notices:** a like tells the post owner once per person and post (unliking and liking again does not repeat it); an enquiry tells the recipient, and each reply tells the other side.
 - **Agent choices, open to change:** keeping "your posts and Featured" as a fifth switch; likes join the 19:00 summary with followers on devices; earlier stored names carry over (replies to comments, followers to follows, posts or featured to the posts switch).
-
 ## M-063 · 12 December 2026 · Download my data, and delete my account with 30 days to change your mind
 
 **Owner decision, 12 December 2026 (23:32 Accra), answering two questions:** build "Download my data" now; "Delete my account" comes with a 30-day window to change your mind before posts and media are removed ("YES DO THIS" to both). In the same answer the owner approved notification choices: members can switch off follows, likes, comments and enquiries, while safety, moderation and billing notices always stay on. The app-install thread built those as M-062.
