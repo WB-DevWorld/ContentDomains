@@ -97,3 +97,9 @@ test("profile actions and staff comment moderation live in ••• menus", () 
   assert.ok(discussion.includes('<ModerationPanel compact kind="comment"'));
   assert.ok(read("features/connected/Moderation.tsx").includes('"Moderate this " + kind'));
 });
+
+test("Explore video tiles show the clip's first frame unless Data Saver is on", () => {
+  const explore = read("features/connected/ExploreGrid.tsx");
+  assert.ok(explore.includes('<video className="ct-ex-poster" src={videoSource + "#t=0.1"} muted playsInline preload="metadata" aria-hidden="true" tabIndex={-1} />'));
+  assert.ok(explore.includes("!lowData && visual?.kind === \"video\""));
+});
