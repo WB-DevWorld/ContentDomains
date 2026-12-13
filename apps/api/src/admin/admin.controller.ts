@@ -31,6 +31,12 @@ export class AdminController {
   @Post('admin/service-attachments/:id/review')
   async reviewServiceAttachment(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.reviewServiceAttachment(await this.auth.assertMutation(request), id, body); }
 
+  @Get('admin/report-appeals')
+  async reportAppeals(@Req() request: Request) { return this.admin.reportAppeals(await this.auth.requireFreshAccount(request)); }
+
+  @Post('admin/report-appeals/:id/decide')
+  async decideReportAppeal(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.decideReportAppeal(await this.auth.assertMutation(request), id, body); }
+
   @Post('admin/reports/:id/resolve')
   async resolveReport(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.resolveReport(await this.auth.assertMutation(request), id, body); }
 

@@ -54,6 +54,8 @@ export class AccountDataService {
     const reports = await q(`SELECT 'post' AS kind,post_id AS "targetId",reason,details,status,created_at AS "createdAt" FROM content_reports WHERE account_id=$1
       UNION ALL SELECT target_kind,target_id,reason,details,status,created_at FROM member_reports WHERE account_id=$1
       UNION ALL SELECT 'message',message_id,reason,details,status,created_at FROM message_reports WHERE account_id=$1 ORDER BY 6`);
+    const reportAppeals = await q(`SELECT source,report_id AS "reportId",reason,status,decision_note AS "decisionNote",created_at AS "createdAt",decided_at AS "decidedAt"
+      FROM report_appeals WHERE account_id=$1 ORDER BY created_at`);
     const notifications = await q(`SELECT kind,title,body,created_at AS "createdAt" FROM notifications WHERE account_id=$1 ORDER BY created_at DESC LIMIT 1000`);
     // M-079: the member's shop orders and the campaigns they paid for. Payment links, order
     // keys and internal WooCommerce addresses are left out; the WooCommerce order number is
@@ -81,7 +83,7 @@ export class AccountDataService {
       deletion: await this.deletion(account),
       collections, posts, media, comments, likes, saved, following,
       followerCount: Number(followers?.count ?? 0),
-      blocked, offerings, enquiryMessages: messages, reports, notifications,
+      blocked, offerings, enquiryMessages: messages, reports, reportAppeals, notifications,
       shopOrders, promotionCampaigns: campaigns,
     };
   }

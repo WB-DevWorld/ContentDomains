@@ -713,3 +713,13 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Services tab:** v10's layout with real offerings. Offerings have no price or duration fields, so the card shows the description and photo instead of v10's From / Approx. time. The area filter uses the offerings' own place and service areas.
 - **Alternatives considered:** a bottom sheet for feed comments (rejected: still a popup); sending feed comment taps straight to the post page (rejected: loses quick replies in the feed).
 
+## M-083 · 13 December 2026 · Members ask once for another review of a reviewed report
+
+**Authority:** v10 prototype Activity > Reports ("Request another review", `references/prototypes/v10/src/app/activity/page.tsx`), parity item 58 in docs/design/06, and the owner's 13 December instruction to finish the follow-ups that don't need them. The 7-day limit comes from the draft community rules (section 5, Appeals).
+
+- A reporter can ask for another review of any report they made once it is reviewed: post, service, comment, profile or private message. One request per report, within 7 days of the review (a message report has no review time, so its 7 days count from the report). The reason is 1 to 800 characters, as in v10.
+- Staff see requests under Moderation with the original report and a link to the item. They change the item with the usual moderation actions (M-020), then record "kept" or "changed" with a note to the member. The member sees the outcome on the receipt and gets a notification. Decisions are audited.
+- Requests live in a separate table, `report_appeals` (migration 0052), so the three report tables and their staff flows stay unchanged.
+- **Not covered:** appeals by the owner of hidden or removed content, and of account limits. Those still go by email as the draft community rules say.
+- **Alternatives considered:** reopening the original report (rejected: loses the first decision and mixes it with new reports from other members); unlimited requests as in the v10 prototype (rejected: one request per report keeps the staff queue bounded).
+

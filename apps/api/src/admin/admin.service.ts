@@ -654,6 +654,57 @@ export class AdminService {
     });
   }
 
+  /**
+   * Members' requests for another review of a report they made (M-083). Staff see the
+   * original report, the request and a link to the item, act on the item with the
+   * usual moderation tools if needed, then record whether the decision was kept or changed.
+   */
+  async reportAppeals(account: ActingAccount) {
+    return this.db.transaction(async (client) => {
+      await this.requireStaff(client, account);
+      const rows = await client.query<{ id: string; source: string; report_id: string; reason: string; created_at: Date | string; member: string;
+        kind: string | null; target_id: string | null; post_id: string | null; report_reason: string | null; report_details: string | null; reviewed_at: Date | string | null; review_note: string | null }>(
+        `SELECT ap.id,ap.source,ap.report_id,ap.reason,ap.created_at,a.display_name AS member,
+           coalesce(CASE WHEN cr.id IS NULL THEN NULL WHEN cr.attachment_id IS NULL THEN 'post' ELSE 'service' END,mr.target_kind,CASE WHEN xr.id IS NULL THEN NULL ELSE 'message' END) AS kind,
+           coalesce(cr.post_id,mr.target_id,xm.enquiry_id) AS target_id,coalesce(cr.post_id,c.post_id) AS post_id,
+           coalesce(cr.reason,mr.reason,xr.reason) AS report_reason,coalesce(cr.details,mr.details,xr.details) AS report_details,
+           coalesce(cr.resolved_at,mr.resolved_at) AS reviewed_at,cr.resolution_note AS review_note
+         FROM report_appeals ap JOIN accounts a ON a.id=ap.account_id
+         LEFT JOIN content_reports cr ON ap.source='content' AND cr.id=ap.report_id
+         LEFT JOIN member_reports mr ON ap.source='member' AND mr.id=ap.report_id
+         LEFT JOIN post_comments c ON mr.target_kind='comment' AND c.id=mr.target_id
+         LEFT JOIN message_reports xr ON ap.source='message' AND xr.id=ap.report_id
+         LEFT JOIN enquiry_messages xm ON xm.id=xr.message_id
+         WHERE ap.status='pending' ORDER BY ap.created_at,ap.id LIMIT 100`);
+      return { items: rows.rows.map((row) => ({
+        id: row.id, kind: row.kind, reportId: row.report_id, targetId: row.target_id, postId: row.post_id, member: row.member,
+        reason: row.reason, report: { reason: row.report_reason, reasonLabel: row.report_reason ? reasonLabel(row.report_reason) : null, details: row.report_details ?? '',
+          reviewedAt: row.reviewed_at ? new Date(row.reviewed_at).toISOString() : null, note: row.review_note },
+        createdAt: new Date(row.created_at).toISOString(),
+      })) };
+    });
+  }
+
+  async decideReportAppeal(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = reviewId(idValue, 'Appeal');
+    return this.db.transaction(async (client) => {
+      await this.requireStaff(client, account);
+      const body = record(value);
+      if (body.outcome !== 'kept' && body.outcome !== 'changed') throw new BadRequestException('Choose whether the decision was kept or changed.');
+      const note = reviewText(body.note, 'Note to the member', 800);
+      if (!note.trim()) throw new BadRequestException('Tell the member what was decided.');
+      const found = await client.query<{ account_id: string; status: string; source: string; report_id: string }>('SELECT account_id,status,source,report_id FROM report_appeals WHERE id=$1 FOR UPDATE', [id]);
+      const appeal = found.rows[0];
+      if (!appeal) throw new NotFoundException('Appeal not found.');
+      if (appeal.status !== 'pending') throw new ConflictException('This appeal has already been decided.');
+      await client.query('UPDATE report_appeals SET status=$2,decided_by=$3,decided_at=now(),decision_note=$4 WHERE id=$1', [id, body.outcome, account.identityId, note]);
+      await this.audit(client, account.identityId, appeal.account_id, 'admin.report_appeal_decided', id, { source: appeal.source, reportId: appeal.report_id, outcome: body.outcome, note });
+      await this.notify(client, appeal.account_id, `report-appeal:${id}`, 'report_reviewed',
+        body.outcome === 'changed' ? 'We changed our decision on your report' : 'We looked at your report again', note, null);
+      return { appeal: { id, status: body.outcome } };
+    });
+  }
+
   async resolveReport(account: ActingAccount, idValue: unknown, value: unknown) {
     const id = reviewId(idValue, 'Report');
     return this.db.transaction(async (client) => {

@@ -201,28 +201,69 @@ export class ContentEngagementService {
    * and private messages. Only the member's own reason, details and the review state.
    */
   async myReports(account: ActingAccount) {
-    const rows = await this.db.query<{ id: string; kind: string; target_id: string; post_id: string | null; label: string | null; reason: string; details: string; status: string; resolved_by: string | null; created_at: Date | string; resolved_at: Date | string | null }>(
-      `SELECT * FROM (
-         SELECT r.id,CASE WHEN r.attachment_id IS NULL THEN 'post' ELSE 'service' END AS kind,r.post_id AS target_id,r.post_id,
+    const rows = await this.db.query<ReceiptRow>(
+      `SELECT receipts.*,ap.status AS appeal_status,ap.reason AS appeal_reason,ap.decision_note AS appeal_note,ap.created_at AS appealed_at,ap.decided_at AS appeal_decided_at
+       FROM (
+         SELECT r.id,'content' AS source,CASE WHEN r.attachment_id IS NULL THEN 'post' ELSE 'service' END AS kind,r.post_id AS target_id,r.post_id,
            coalesce(nullif(p.caption,''),'A post') AS label,r.reason,r.details,r.status,NULL::text AS resolved_by,r.created_at,r.resolved_at
          FROM content_reports r JOIN posts p ON p.id=r.post_id WHERE r.account_id=$1
          UNION ALL
-         SELECT r.id,'comment',r.target_id,c.post_id,'A comment by '||a.display_name,r.reason,r.details,r.status,r.resolved_by,r.created_at,r.resolved_at
+         SELECT r.id,'member','comment',r.target_id,c.post_id,'A comment by '||a.display_name,r.reason,r.details,r.status,r.resolved_by,r.created_at,r.resolved_at
          FROM member_reports r JOIN post_comments c ON c.id=r.target_id JOIN accounts a ON a.id=c.account_id WHERE r.account_id=$1 AND r.target_kind='comment'
          UNION ALL
-         SELECT r.id,'profile',r.target_id,NULL::uuid,a.display_name||'’s profile',r.reason,r.details,r.status,r.resolved_by,r.created_at,r.resolved_at
+         SELECT r.id,'member','profile',r.target_id,NULL::uuid,a.display_name||'’s profile',r.reason,r.details,r.status,r.resolved_by,r.created_at,r.resolved_at
          FROM member_reports r JOIN accounts a ON a.id=r.target_id WHERE r.account_id=$1 AND r.target_kind='profile'
          UNION ALL
-         SELECT r.id,'message',m.enquiry_id,NULL::uuid,'A private message',r.reason,r.details,r.status,NULL::text,r.created_at,NULL::timestamptz
+         SELECT r.id,'message','message',m.enquiry_id,NULL::uuid,'A private message',r.reason,r.details,r.status,NULL::text,r.created_at,NULL::timestamptz
          FROM message_reports r JOIN enquiry_messages m ON m.id=r.message_id WHERE r.account_id=$1
-       ) receipts ORDER BY created_at DESC,id LIMIT 200`, [account.accountId]);
+       ) receipts LEFT JOIN report_appeals ap ON ap.source=receipts.source AND ap.report_id=receipts.id AND ap.account_id=$1
+       ORDER BY receipts.created_at DESC,receipts.id LIMIT 200`, [account.accountId]);
+    const now = Date.now();
     return {
-      items: rows.rows.map((row) => ({
-        id: row.id, kind: row.kind, targetId: row.target_id, postId: row.post_id, label: row.label ?? '', reason: row.reason, details: row.details,
-        state: row.resolved_by === 'author_deleted' ? 'closed' : row.status === 'pending' ? 'received' : row.status === 'reviewing' ? 'in_review' : 'reviewed',
-        createdAt: new Date(row.created_at).toISOString(), reviewedAt: row.resolved_at ? new Date(row.resolved_at).toISOString() : null,
-      })),
+      items: rows.rows.map((row) => {
+        const state = receiptState(row);
+        const reviewedAt = row.resolved_at ? new Date(row.resolved_at).toISOString() : null;
+        return {
+          id: row.id, kind: row.kind, targetId: row.target_id, postId: row.post_id, label: row.label ?? '', reason: row.reason, details: row.details,
+          state, createdAt: new Date(row.created_at).toISOString(), reviewedAt,
+          ...(row.appeal_status ? { appeal: { status: row.appeal_status, reason: row.appeal_reason ?? '', note: row.appeal_status === 'pending' ? null : row.appeal_note ?? null,
+            createdAt: new Date(row.appealed_at!).toISOString(), decidedAt: row.appeal_decided_at ? new Date(row.appeal_decided_at).toISOString() : null } } : {}),
+          canAppeal: !row.appeal_status && appealOpen(state, row.resolved_at ?? row.created_at, now),
+        };
+      }),
     };
+  }
+
+  /**
+   * The reporter asks for another review of a reviewed report (v10 Activity > Reports, M-083).
+   * One request per report, within APPEAL_DAYS of the review. A message report has no
+   * review time, so its window is counted from the report.
+   */
+  async appealReport(account: ActingAccount, kindValue: unknown, idValue: unknown, value: unknown) {
+    const kind = typeof kindValue === 'string' ? kindValue : '';
+    const source = REPORT_SOURCES[kind];
+    if (!source) throw new ContentValidationError('Choose a report to appeal.');
+    const id = uuidInput(idValue, 'Report');
+    const reason = textInput(objectInput(value).reason, 'Why it should be reviewed again', APPEAL_MAX_LENGTH);
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ status: string; resolved_by: string | null; resolved_at: Date | string | null; created_at: Date | string }>(
+        source === 'content' ? `SELECT status,NULL::text AS resolved_by,resolved_at,created_at FROM content_reports WHERE id=$1 AND account_id=$2 AND (attachment_id IS NULL)=($3='post') FOR UPDATE`
+          : source === 'member' ? 'SELECT status,resolved_by,resolved_at,created_at FROM member_reports WHERE id=$1 AND account_id=$2 AND target_kind=$3 FOR UPDATE'
+          : 'SELECT status,NULL::text AS resolved_by,NULL::timestamptz AS resolved_at,created_at FROM message_reports WHERE id=$1 AND account_id=$2 AND $3=\'message\' FOR UPDATE',
+        [id, account.accountId, kind]);
+      const report = found.rows[0];
+      if (!report) throw new NotFoundException('Report not found.');
+      const existing = await client.query('SELECT 1 FROM report_appeals WHERE source=$1 AND report_id=$2', [source, id]);
+      if (existing.rows.length) throw new ConflictException('You already asked for another review of this report.');
+      const state = receiptState(report);
+      if (state !== 'reviewed') throw new ConflictException('You can ask for another review once this report has been reviewed.');
+      if (!appealOpen(state, report.resolved_at ?? report.created_at, Date.now())) throw new ConflictException(`Another review can be requested within ${APPEAL_DAYS} days of the decision.`);
+      const appealId = randomUUID();
+      await client.query('INSERT INTO report_appeals(id,source,report_id,account_id,reason) VALUES($1,$2,$3,$4,$5)', [appealId, source, id, account.accountId, reason]);
+      await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), account.identityId, account.accountId, 'report.appealed', appealId, JSON.stringify({ kind, reportId: id })]);
+      return { appeal: { id: appealId, status: 'pending' } };
+    });
   }
 
   async block(account: ActingAccount, targetValue: unknown, remove = false) {
@@ -571,4 +612,25 @@ export class ContentEngagementService {
       createdAt: new Date(row.created_at).toISOString(),
     };
   }
+}
+
+type ReceiptRow = {
+  id: string; source: string; kind: string; target_id: string; post_id: string | null; label: string | null; reason: string; details: string; status: string;
+  resolved_by: string | null; created_at: Date | string; resolved_at: Date | string | null;
+  appeal_status: string | null; appeal_reason: string | null; appeal_note: string | null; appealed_at: Date | string | null; appeal_decided_at: Date | string | null;
+};
+
+/** Report appeals (M-083): one per report, within this many days of the review. */
+export const APPEAL_DAYS = 7;
+export const APPEAL_MAX_LENGTH = 800;
+const REPORT_SOURCES: Record<string, 'content' | 'member' | 'message'> = { post: 'content', service: 'content', comment: 'member', profile: 'member', message: 'message' };
+
+function receiptState(row: { status: string; resolved_by: string | null }) {
+  return row.resolved_by === 'author_deleted' ? 'closed' : row.status === 'pending' ? 'received' : row.status === 'reviewing' ? 'in_review' : 'reviewed';
+}
+
+function appealOpen(state: string, reviewedAt: Date | string | null, now: number) {
+  if (state !== 'reviewed') return false;
+  if (!reviewedAt) return true;
+  return now - new Date(reviewedAt).getTime() <= APPEAL_DAYS * 86_400_000;
 }
