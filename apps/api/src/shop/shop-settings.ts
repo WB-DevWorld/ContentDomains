@@ -20,7 +20,17 @@ export type ShopSettings = {
   externalProducts: ExternalProduct[];
   domains: string[];
   countries: Record<string, string>;
+  /**
+   * M-087: how long a delivery quote can be accepted and paid, in hours (1–720). After it
+   * the member chooses pickup, a new quote, or cancellation with a full refund.
+   */
+  quoteValidityHours: number;
+  /** M-087: a feed product group after every N posts (4–50); 0 turns the group off. */
+  feedGroupEvery: number;
 };
+
+export const DEFAULT_QUOTE_VALIDITY_HOURS = 72;
+export const DEFAULT_FEED_GROUP_EVERY = 12;
 
 export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   officialEnabled: true,
@@ -37,7 +47,16 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   ],
   domains: ['Hair'],
   countries: { GH: 'Ghana', NG: 'Nigeria', US: 'United States' },
+  quoteValidityHours: DEFAULT_QUOTE_VALIDITY_HOURS,
+  feedGroupEvery: DEFAULT_FEED_GROUP_EVERY,
 };
+
+/** Optional whole number in a range; absent means the default (settings saved before M-087). */
+function wholeNumber(value: unknown, label: string, fallback: number, ok: (n: number) => boolean, rule: string): number {
+  if (value === undefined || value === null) return fallback;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || !ok(value)) throw new BadRequestException(`${label} must be ${rule}.`);
+  return value;
+}
 
 function list(value: unknown, label: string, max: number, test: (item: string) => boolean): string[] {
   if (!Array.isArray(value) || value.length > max || value.some((item) => typeof item !== 'string' || !test(item))) throw new BadRequestException(`${label} is not valid.`);
@@ -117,6 +136,8 @@ export function parseShopSettings(value: unknown): ShopSettings {
     externalProducts,
     domains: list(body.domains, 'Domains', 30, (item) => item.trim().length > 0 && item.length <= 60),
     countries,
+    quoteValidityHours: wholeNumber(body.quoteValidityHours, 'Quote validity', DEFAULT_QUOTE_VALIDITY_HOURS, (n) => n >= 1 && n <= 720, 'a whole number of hours from 1 to 720'),
+    feedGroupEvery: wholeNumber(body.feedGroupEvery, 'Feed product group spacing', DEFAULT_FEED_GROUP_EVERY, (n) => n === 0 || (n >= 4 && n <= 50), '0 (off) or a whole number of posts from 4 to 50'),
   };
 }
 

@@ -23,7 +23,8 @@ import "./v10-social.css";
 import { CuratedBadge } from "./Curated";
 import { FeaturedMembers } from "./Featured";
 import { FeedShopRail } from "./ShopRails";
-import { contextStems } from "./shop-helpers";
+import { contextStems, feedGroupAfter, feedGroupEvery } from "./shop-helpers";
+import { useCatalog } from "./Shop";
 import { PostSafety } from "./Safety";
 import { useFocusReturn } from "./focus-return";
 
@@ -181,6 +182,7 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
   request: string; page: FeedPage | null; loading: boolean; error: string; reload: () => void;
   mode: "discover" | "following" | "surprise"; followingCount: number; style: string; reset: () => void;
 }) {
+  const catalog = useCatalog();
   const [extra, setExtra] = useState<Post[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [moreError, setMoreError] = useState("");
@@ -205,9 +207,11 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
     } catch (cause) { if (!controller.signal.aborted) setMoreError(errorText(cause)); }
     finally { if (active.current === controller) { active.current = null; setLoadingMore(false); } }
   }
+  // M-087: the product group's spacing is an admin setting (Admin › Shop); 0 turns it off.
+  const groupEvery = feedGroupEvery(catalog.data?.settings);
   return <>
     {loading && !page ? <Loading text="Opening the feed…" /> : error ? <Problem message={error} retry={reload} /> : <>
-      <div className="sf-posts" id="organic-cards">{posts.map((post, index) => <Fragment key={post.id}><ConnectedPostCard post={post} priority={index === 0} />{(index + 1) % 12 === 0 && <FeedShopRail context={contextStems(posts.slice(index - 11, index + 1))} />}</Fragment>)}</div>
+      <div className="sf-posts" id="organic-cards">{posts.map((post, index) => <Fragment key={post.id}><ConnectedPostCard post={post} priority={index === 0} />{feedGroupAfter(index, groupEvery) && <FeedShopRail context={contextStems(posts.slice(index + 1 - groupEvery, index + 1))} />}</Fragment>)}</div>
       {next && <button type="button" className="sf-more-posts" aria-controls="organic-cards" disabled={loadingMore} onClick={() => void more()}>{loadingMore ? "Opening more posts…" : "Show more posts"}</button>}
       {moreError && <Problem message={moreError} retry={() => void more()} />}
       {posts.length > (page?.items.length ?? 0) && <span className="sf-sr" role="status">Showing {posts.length} posts.</span>}

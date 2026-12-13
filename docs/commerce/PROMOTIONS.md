@@ -84,3 +84,7 @@ Changes need the admin role and a recent password, and are audited with the prev
 ## Not built in v1
 
 Member pause; sponsored slots on the home feed, profile or hashtag feed views (only Explore search and its filters); campaign data in Download my data; automatic WooCommerce refunds; per-viewer locality other than the searched place; Admin › Revenue campaign totals (waiting for PR #98; totals are on Admin › Promotions meanwhile).
+
+## See also
+
+[Commerce audit](COMMERCE-AUDIT.md) · [order lifecycle](ORDER-LIFECYCLE.md) · [research](RESEARCH-2026-12.md) · [headless WordPress security](HEADLESS-WORDPRESS-SECURITY.md) · [peer reuse](PEER-REUSE.md) · [experiments](EXPERIMENTS.md)

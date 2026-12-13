@@ -185,6 +185,25 @@ export function PasswordCheckNotice() {
     {reauthenticating && <p><a className="ct-text-link" href={reauthenticationUrl} target="_blank" rel="noopener noreferrer">Open it in a new tab instead</a></p>}
   </div>;
 }
+/** After a sign-in that could not finish, the server sends the person home as a guest (owner, 13 December 2026). */
+export function SignInExpiredNotice() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("signin") !== "expired") return;
+    setShown(true);
+    url.searchParams.delete("signin");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, []);
+  if (!shown) return null;
+  return <div className="ct-password-check" role="status">
+    <p><strong>That sign-in didn’t finish.</strong> You’re browsing as a guest. Sign in again whenever you’re ready.</p>
+    <div className="ct-actions">
+      <a className="ct-button" href={signInPath("/")}>Sign in</a>
+      <button className="ct-text-button" type="button" onClick={() => setShown(false)}>Dismiss</button>
+    </div>
+  </div>;
+}
 export const useSession = () => useContext(Context);
 
 function GuestPromptLinks() {
