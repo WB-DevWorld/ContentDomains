@@ -839,3 +839,20 @@ moments, menu, phoneCode, hideDays }`, defaults all `true` and 7.
 - `DELETE /api/push/subscriptions` (signed in) with `{ endpoint }`.
 - `GET /api/notification-settings` and `PUT /api/notification-settings` (signed in) → `{ comments, likes, follows, enquiries, updates }`, each true or false; unknown keys are refused (M-063). A switched-off group is left out of `GET /api/notifications` and push. Kinds `comment`, `reply`, `like`, `follow`, `enquiry`, `enquiry_reply`, `post_published`, `article_ready` and `featured` are switchable; every other kind always shows.
 - Push payload, read by `/app-sw.js`: `{ title, body, url, tag, unread }`. `url` is a Matlao path; anything else opens `/activity/`.
+
+## Link previews (M-068)
+
+Anonymous reads for the web server's Open Graph tags. They never read the session
+or a link key and answer only what a signed-out guest may already see.
+
+- `GET /api/share/posts/:id` → `{ post: { id, caption, author: { id, displayName },
+  image: { url, width, height } | null } }` for a published post whose visibility is
+  `public`. Link-only, private, chosen-people, unpublished, hidden, removed and deleted
+  posts are 404; a malformed id is 400.
+- `GET /api/share/accounts/:id` → `{ account: { id, displayName, handle, bio, image } }`
+  for a profile Matlao has not hidden that has at least one published public post. `bio`
+  is the plan-limited public bio. Otherwise 404.
+- `image` is the 720-pixel WebP rendition (`/api/media/:id/content?size=small`) of a
+  public photo at least 300 px wide with an aspect ratio of at most 4:1: the first such
+  photo of the post, or for a profile the portrait, else the newest public post's photo.
+  `null` when there is none; the web page then uses the app icon.

@@ -10,6 +10,8 @@ import { FeaturedController } from './featured.controller.js';
 import { FeaturedService } from './featured.service.js';
 import { InstallController } from './install.controller.js';
 import { InstallService } from './install.service.js';
+import { ShareController } from './share.controller.js';
+import { ShareService } from './share.service.js';
 
-@Module({ imports: [AuthModule], controllers: [ContentController, AccountDataController, FeaturedController, InstallController], providers: [AccountDataService, ContentService, ContentEngagementService, ContentReviewService, FeaturedService, InstallService], exports: [ContentService, ContentEngagementService] })
+@Module({ imports: [AuthModule], controllers: [ContentController, AccountDataController, FeaturedController, InstallController, ShareController], providers: [AccountDataService, ContentService, ContentEngagementService, ContentReviewService, FeaturedService, InstallService, ShareService], exports: [ContentService, ContentEngagementService] })
 export class ContentModule {}
