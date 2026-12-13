@@ -19,7 +19,6 @@ export type TestAccount = {
   subscription?: { plan: Exclude<Plan, 'Free'>; interval: Interval; status: 'active' | 'grace' | 'lapsed'; scheduled?: { plan: Plan; interval: Interval } };
   /** A personal account gets a test identity (never able to sign in) so roles and memberships can be shown. */
   person?: boolean;
-  staff?: ('admin' | 'moderator' | 'account_manager')[];
 };
 
 export const TEST_ISSUER = 'urn:matlao:test-data';
@@ -31,11 +30,11 @@ export const WAITLIST_PREFIX = 'matlao-test-data+';
 const BIO = (text: string) => `${text}\n\nTest account on Matlao staging. Sample data for testing only.`;
 
 export const ACCOUNTS: TestAccount[] = [
-  { key: 'ama', name: 'Ama Owusu', handle: 'ama_owusu_test', person: true, plan: 'Free', place: 'Osu', portrait: 'Natural hair.jpg', staff: ['moderator'],
+  { key: 'ama', name: 'Ama Owusu', handle: 'ama_owusu_test', person: true, plan: 'Free', place: 'Osu', portrait: 'Natural hair.jpg',
     bio: BIO('Saving styles for my next salon visit. Mostly braids and twists.') },
-  { key: 'kofi', name: 'Kofi Mensah', handle: 'kofi_mensah_test', person: true, plan: 'Free', place: 'Madina', portrait: 'Mid-fade 01.jpg', staff: ['moderator'],
+  { key: 'kofi', name: 'Kofi Mensah', handle: 'kofi_mensah_test', person: true, plan: 'Free', place: 'Madina', portrait: 'Mid-fade 01.jpg',
     subscription: { plan: 'Basic', interval: 'monthly', status: 'lapsed' }, bio: BIO('Looking for a good barber close to Madina.') },
-  { key: 'selorm', name: 'Selorm Agbeko', handle: 'selorm_agbeko_test', person: true, plan: 'Free', place: 'Ho', portrait: 'Afro Ghanaian lady.jpg', staff: ['admin', 'moderator', 'account_manager'],
+  { key: 'selorm', name: 'Selorm Agbeko', handle: 'selorm_agbeko_test', person: true, plan: 'Free', place: 'Ho', portrait: 'Afro Ghanaian lady.jpg',
     subscription: { plan: 'Pro', interval: 'quarterly', status: 'lapsed' }, bio: BIO('Community volunteer. Natural hair, simple routines.') },
   { key: 'nana', name: 'Nana Adjei', handle: 'nana_adjei_test', person: true, plan: 'Free', place: 'Tamale', portrait: 'Twisted natural hair.jpg',
     subscription: { plan: 'Plus', interval: 'annual', status: 'lapsed' }, bio: BIO('Shea butter everything. Learning to twist my own hair.') },
@@ -47,9 +46,9 @@ export const ACCOUNTS: TestAccount[] = [
     subscription: { plan: 'Basic', interval: 'annual', status: 'active', scheduled: { plan: 'Basic', interval: 'monthly' } }, bio: BIO('Six-month braiding and barbering courses. Student work posted weekly.') },
   { key: 'quickdeals-shop', name: 'Quick Deals Wigs Outlet', handle: 'quick_deals_outlet_test', org: 'business', category: 'Wig seller', plan: 'Basic', place: 'Kaneshie', portrait: 'Wig 2.jpg',
     subscription: { plan: 'Basic', interval: 'quarterly', status: 'active' }, bio: BIO('Wholesale wigs and bundles. Kaneshie market.') },
-  { key: 'yaw', name: 'Yaw Darko', handle: 'yaw_cuts_test', person: true, plan: 'Plus', place: 'Madina', portrait: 'Fade Hair Cut.jpg', staff: ['account_manager'],
+  { key: 'yaw', name: 'Yaw Darko', handle: 'yaw_cuts_test', person: true, plan: 'Plus', place: 'Madina', portrait: 'Fade Hair Cut.jpg',
     subscription: { plan: 'Plus', interval: 'quarterly', status: 'grace' }, bio: BIO('Barber. Fades, line-ups and beard work. Madina Zongo junction.') },
-  { key: 'akosua', name: 'Akosua Asante', handle: 'akosua_naturals_test', person: true, plan: 'Plus', place: 'East Legon', portrait: 'Adepa hairstyle.jpg', staff: ['admin'],
+  { key: 'akosua', name: 'Akosua Asante', handle: 'akosua_naturals_test', person: true, plan: 'Plus', place: 'East Legon', portrait: 'Adepa hairstyle.jpg',
     subscription: { plan: 'Plus', interval: 'monthly', status: 'active' }, bio: BIO('Natural hair creator. Twists, wash days and protective styles.') },
   { key: 'shea', name: "Tamale Shea Women's Cooperative", handle: 'tamale_shea_coop_test', org: 'cooperative', category: 'Shea butter producer', plan: 'Plus', place: 'Tamale', portrait: 'Shea Butter balls.jpg',
     subscription: { plan: 'Plus', interval: 'quarterly', status: 'active' }, bio: BIO('Forty women making unrefined shea butter for hair and skin.') },

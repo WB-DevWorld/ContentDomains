@@ -50,6 +50,14 @@ before(async () => {
   await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'admin'),($1,'account_manager')", [admin.identityId]);
   // One real place already on staging is reused; the rest are added as test places.
   await sql.query("INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source) VALUES($1,'Osu','Accra','GH','locality',true,'approved','geonames')", [randomUUID()]);
+  // Run as the API does on staging: the matlao_runtime grants from ops/migrate-and-grant.mjs
+  // (no writes to staff_roles or schema_migrations, no updates or deletes of audit_events).
+  const ops = await readFile(new URL('../../../ops/migrate-and-grant.mjs', import.meta.url), 'utf8');
+  const grants = ops.match(/`(REVOKE ALL ON SCHEMA public FROM PUBLIC;[\s\S]*?)`/)?.[1];
+  assert.ok(grants, 'runtime grants found in ops/migrate-and-grant.mjs');
+  await pg.exec('CREATE TABLE IF NOT EXISTS schema_migrations(name text PRIMARY KEY); CREATE ROLE matlao_runtime NOLOGIN');
+  await pg.exec(grants);
+  await pg.exec('SET ROLE matlao_runtime');
 });
 
 test('refuses production, non-admins and origins that are not plainly staging', async () => {
@@ -85,8 +93,6 @@ test('loads every feature sample on staging, then removes every row it made', as
     assert.ok(await n("SELECT count(*)::int AS n FROM accounts WHERE managed_import_key LIKE 'test-data:%' AND plan=$1", [plan]) >= 3, plan);
   for (const role of ['owner', 'editor', 'viewer'])
     assert.ok(await n("SELECT count(*)::int AS n FROM account_memberships m JOIN accounts a ON a.id=m.account_id WHERE a.kind='organization' AND a.managed_import_key LIKE 'test-data:%' AND m.role=$1", [role]) >= 3, role);
-  for (const role of ['admin', 'moderator', 'account_manager'])
-    assert.ok(await n("SELECT count(*)::int AS n FROM staff_roles r JOIN identities i ON i.id=r.identity_id WHERE i.issuer='urn:matlao:test-data' AND r.role=$1", [role]) >= 1, role);
   for (const state of ['active', 'grace', 'lapsed'])
     assert.ok(await n('SELECT count(*)::int AS n FROM account_subscriptions WHERE status=$1', [state]) >= 3, state);
   for (const v of ['public', 'private', 'person', 'link'])
