@@ -913,6 +913,14 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
   cursor: pointer;
 }
 .ct-invite-dismiss:hover { background: var(--color-bg-surface); }
+
+/* Admin › Places possible duplicates (M-102). */
+.ct-duplicate-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.ct-duplicate-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; padding: 12px; border: 1px solid var(--color-border); border-radius: 7px; }
+.ct-duplicate-pair > .ct-text-button { grid-column: 1 / -1; justify-self: start; }
+.ct-duplicate-place { display: grid; gap: 4px; align-content: start; font-size: .85rem; }
+.ct-duplicate-place > span { color: var(--color-text-secondary); font-size: .78rem; }
+.ct-duplicate-place > .ct-button { justify-self: start; margin-top: 4px; }
 /* M-098: saving of a longer interval, and the comparison table on phones. */
 .mb-plan .mb-saving { display: inline-block; align-self: flex-start; margin-top: 4px; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--color-bg-accent-soft); color: var(--color-accent); font-weight: 650; font-size: 0.75rem; }
 .mb-compare-swipe { display: none; }

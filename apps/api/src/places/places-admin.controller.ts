@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { PlacesAdminService } from './places-admin.service.js';
@@ -25,4 +25,13 @@ export class PlacesAdminController {
 
   @Post('admin/places/imports/:id/rollback')
   async rollback(@Req() request: Request, @Param('id') id: string) { return this.places.decide(await this.auth.assertMutation(request), id, 'rollback'); }
+
+  @Get('admin/places/duplicates')
+  async duplicates(@Req() request: Request, @Query('countryCode') countryCode: unknown) { return this.places.duplicates(await this.auth.requireFreshAccount(request), countryCode); }
+
+  @Post('admin/places/:id/merge')
+  async merge(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.places.merge(await this.auth.assertMutation(request), id, body); }
+
+  @Post('admin/places/duplicates/dismiss')
+  async dismiss(@Req() request: Request, @Body() body: unknown) { return this.places.dismissDuplicate(await this.auth.assertMutation(request), body); }
 }
