@@ -143,7 +143,7 @@ export class ContentService {
       // A new link is made when link sharing starts or when the owner asks for a fresh one.
       const token = visibility === 'link' ? (current.link_token && body.newLink !== true ? current.link_token : newLinkToken()) : null;
       await client.query('UPDATE collections SET visibility=$3,shared_with_account_id=NULL,link_token=$4 WHERE id=$1 AND account_id=$2', [id, account.accountId, visibility, token]);
-      await replaceShares(client, 'collection', id, people);
+      await replaceShares(client, 'collection', id, people, account.accountId);
       if (applyTo === 'everything') {
         const posts = await client.query<{ id: string }>("UPDATE posts SET privacy_from='collection' WHERE collection_id=$1 AND account_id=$2 AND status<>'deleted' RETURNING id", [id, account.accountId]);
         await this.followPost(client, account.accountId, posts.rows.map((row) => row.id));
@@ -585,7 +585,7 @@ export class ContentService {
       if (visibility === 'person') await checkSharedPeople(client, account.accountId, people);
       const token = visibility === 'link' ? (current.link_token && body.newLink !== true ? current.link_token : newLinkToken()) : null;
       await client.query("UPDATE posts SET visibility=$3,shared_with_account_id=NULL,link_token=$4,privacy_from='own',updated_at=now() WHERE id=$1 AND account_id=$2", [id, account.accountId, visibility, token]);
-      await replaceShares(client, 'post', id, people);
+      await replaceShares(client, 'post', id, people, account.accountId);
       if (applyTo === 'everything') await this.followPost(client, account.accountId, [id]);
       else if (applyTo === 'each') {
         await client.query(

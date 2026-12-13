@@ -3,16 +3,44 @@
  * (12 December 2026); these defaults follow that suggestion and members can switch each
  * group off. Ghana keeps UTC all year, so Accra hours are UTC hours.
  */
-export type PushGroup = 'comments' | 'likes' | 'follows' | 'enquiries' | 'updates';
+export type PushGroup = 'comments' | 'likes' | 'follows' | 'enquiries' | 'shares' | 'updates';
 export type PushSettings = Record<PushGroup, boolean>;
-export const PUSH_GROUPS: PushGroup[] = ['comments', 'likes', 'follows', 'enquiries', 'updates'];
-export const DEFAULT_PUSH_SETTINGS: PushSettings = { comments: true, likes: true, follows: true, enquiries: true, updates: true };
+export const PUSH_GROUPS: PushGroup[] = ['comments', 'likes', 'follows', 'enquiries', 'shares', 'updates'];
+export const DEFAULT_PUSH_SETTINGS: PushSettings = { comments: true, likes: true, follows: true, enquiries: true, shares: true, updates: true };
 
-export const QUIET_START_HOUR = 22; // 10 PM Accra
-export const QUIET_END_HOUR = 7;    // 7 AM Accra
-export const DIGEST_HOUR = 19;      // 7 PM Accra: one summary of new followers and likes
-export const DAILY_LIMIT = 5;
-export const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/**
+ * Delivery rules for device notifications. Admins change them in Admin > Notifications
+ * (M-086); these are the defaults from M-061. Ghana keeps UTC, so Accra hours are UTC hours.
+ */
+export type PushRules = { on: boolean; quietStart: number; quietEnd: number; digestHour: number; dailyLimit: number; maxAgeHours: number };
+export const DEFAULT_PUSH_RULES: PushRules = { on: true, quietStart: 22, quietEnd: 7, digestHour: 19, dailyLimit: 5, maxAgeHours: 24 };
+
+function whole(value: unknown, name: string, min: number, max: number) {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) throw new Error(`${name} must be a whole number from ${min} to ${max}.`);
+  return value;
+}
+
+/** Validates an admin's rules: every field required, hours 0 to 23. Equal quiet start and end means no quiet hours. */
+export function parsePushRules(value: unknown): PushRules {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Send the notification rules as an object.');
+  const record = value as Record<string, unknown>;
+  for (const key of Object.keys(record)) if (!(key in DEFAULT_PUSH_RULES)) throw new Error(`Unknown notification rule: ${key}.`);
+  if (typeof record.on !== 'boolean') throw new Error('on must be true or false.');
+  return {
+    on: record.on,
+    quietStart: whole(record.quietStart, 'Quiet hours start', 0, 23),
+    quietEnd: whole(record.quietEnd, 'Quiet hours end', 0, 23),
+    digestHour: whole(record.digestHour, 'Summary hour', 0, 23),
+    dailyLimit: whole(record.dailyLimit, 'Daily limit', 1, 50),
+    maxAgeHours: whole(record.maxAgeHours, 'Oldest notice to send', 1, 72),
+  };
+}
+
+/** Stored rules are read defensively: anything malformed falls back to the defaults. */
+export function readPushRules(value: unknown): PushRules {
+  try { return parsePushRules({ ...DEFAULT_PUSH_RULES, ...(value && typeof value === 'object' && !Array.isArray(value) ? value : {}) }); }
+  catch { return { ...DEFAULT_PUSH_RULES }; }
+}
 
 /**
  * Which notification kinds each switch covers (owner, 12 December 2026, 23:32 Accra): members
@@ -24,6 +52,7 @@ export const GROUP_KINDS: Record<PushGroup, string[]> = {
   likes: ['like'],
   follows: ['follow'],
   enquiries: ['enquiry', 'enquiry_reply'],
+  shares: ['share'],
   updates: ['post_published', 'article_ready', 'featured'],
 };
 const DIGEST_GROUPS: PushGroup[] = ['follows', 'likes'];
@@ -64,9 +93,10 @@ export function parsePushSettings(value: unknown): PushSettings {
   return readPushSettings(value);
 }
 
-export function isQuiet(now: Date) {
+export function isQuiet(now: Date, rules: PushRules = DEFAULT_PUSH_RULES) {
   const hour = now.getUTCHours();
-  return hour >= QUIET_START_HOUR || hour < QUIET_END_HOUR;
+  if (rules.quietStart === rules.quietEnd) return false;
+  return rules.quietStart < rules.quietEnd ? hour >= rules.quietStart && hour < rules.quietEnd : hour >= rules.quietStart || hour < rules.quietEnd;
 }
 
 export function startOfAccraDay(now: Date) {
@@ -77,18 +107,18 @@ export type Pending = { id: string; kind: string; title: string; body: string; p
 export type Plan = { skip: string[]; send: Pending[]; digest: Pending[] };
 
 /** Splits one member's pending notifications into what to drop, send now, and summarise as new followers and likes. Anything else waits. */
-export function plan(pending: Pending[], settings: PushSettings, now: Date, sentToday: number): Plan {
+export function plan(pending: Pending[], settings: PushSettings, now: Date, sentToday: number, rules: PushRules = DEFAULT_PUSH_RULES): Plan {
   const out: Plan = { skip: [], send: [], digest: [] };
-  const quiet = isQuiet(now);
+  const quiet = isQuiet(now, rules);
   for (const item of pending) {
-    if (now.getTime() - item.createdAt.getTime() > MAX_AGE_MS || !isShown(item.kind, settings)) { out.skip.push(item.id); continue; }
+    if (!rules.on || now.getTime() - item.createdAt.getTime() > rules.maxAgeHours * 3600e3 || !isShown(item.kind, settings)) { out.skip.push(item.id); continue; }
     const group = groupOf(item.kind);
-    if (group !== 'always' && DIGEST_GROUPS.includes(group)) { if (!quiet && now.getUTCHours() >= DIGEST_HOUR) out.digest.push(item); continue; }
+    if (group !== 'always' && DIGEST_GROUPS.includes(group)) { if (!quiet && now.getUTCHours() >= rules.digestHour) out.digest.push(item); continue; }
     if (quiet) continue;
     out.send.push(item);
   }
   // Over the daily limit, messages are dropped rather than saved up; they stay in Activity.
-  const room = Math.max(0, DAILY_LIMIT - sentToday);
+  const room = Math.max(0, rules.dailyLimit - sentToday);
   if (room === 0) { out.skip.push(...out.send.map(item => item.id), ...out.digest.map(item => item.id)); out.send = []; out.digest = []; }
   else if (out.send.length && out.digest.length && room === 1) { out.skip.push(...out.digest.map(item => item.id)); out.digest = []; }
   return out;

@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { createDecipheriv, createECDH, createHmac, createPublicKey, randomBytes, randomUUID, verify } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { allowedEndpoint, encryptPayload, newIdentityKeys, identityFrom, vapidHeader } from '../dist/push/web-push.js';
-import { plan, messageFor, digestFor, readPushSettings, parsePushSettings, hiddenKinds, groupOf, DEFAULT_PUSH_SETTINGS } from '../dist/push/push-policy.js';
+import { plan, messageFor, digestFor, readPushSettings, parsePushSettings, hiddenKinds, groupOf, isQuiet, parsePushRules, readPushRules, DEFAULT_PUSH_RULES, DEFAULT_PUSH_SETTINGS } from '../dist/push/push-policy.js';
 import { deliverPushes, pushIdentity } from '../dist/push/push-delivery.js';
 import { PushService } from '../dist/push/push.service.js';
 
@@ -117,7 +117,7 @@ test('quiet hours, the daily limit, follower summaries and switched-off groups',
 });
 
 test('safety, moderation, billing and shop notices cannot be switched off', () => {
-  const allOff = { comments: false, likes: false, follows: false, enquiries: false, updates: false };
+  const allOff = { comments: false, likes: false, follows: false, enquiries: false, shares: false, updates: false };
   for (const kind of ['moderation', 'report_outcome', 'offering_review', 'billing', 'shop', 'anything_new']) {
     assert.equal(groupOf(kind), 'always');
     assert.ok(!hiddenKinds(allOff).includes(kind));
@@ -159,4 +159,45 @@ test('the worker sends one message per batch, drops dead devices and never pushe
   assert.equal(sent.length, 3);
   await deliverPushes(sql, { now: at(19, 3), env, send });
   assert.equal(sent.length, 3, 'nothing is sent twice');
+});
+
+test('admins can change quiet hours, the summary time, the daily limit and switch device notices off (M-086)', () => {
+  const settings = DEFAULT_PUSH_SETTINGS;
+  const rules = { ...DEFAULT_PUSH_RULES, quietStart: 1, quietEnd: 6, digestHour: 12, dailyLimit: 2, maxAgeHours: 2 };
+  assert.equal(isQuiet(at(23), rules), false);
+  assert.equal(isQuiet(at(3), rules), true);
+  assert.equal(isQuiet(at(3), { ...rules, quietStart: 4, quietEnd: 4 }), false, 'equal hours mean no quiet time');
+  assert.equal(plan([item('follow', at(11))], settings, at(12, 1), 0, rules).digest.length, 1);
+  assert.deepEqual(plan([item('comment', at(12))], settings, at(12, 1), 2, rules).send.length, 0);
+  assert.equal(plan([item('comment', at(9))], settings, at(12), 0, rules).skip.length, 1, 'older than 2 hours');
+  assert.equal(plan([item('billing', at(12))], settings, at(12, 1), 0, { ...rules, on: false }).skip.length, 1);
+  assert.equal(groupOf('share'), 'shares');
+  assert.throws(() => parsePushRules({ ...DEFAULT_PUSH_RULES, dailyLimit: 0 }), /Daily limit/);
+  assert.throws(() => parsePushRules({ ...DEFAULT_PUSH_RULES, quietStart: 24 }), /Quiet hours start/);
+  assert.throws(() => parsePushRules({ ...DEFAULT_PUSH_RULES, extra: 1 }), /Unknown notification rule/);
+  assert.deepEqual(readPushRules({ dailyLimit: 'lots' }), DEFAULT_PUSH_RULES);
+  assert.deepEqual(readPushRules({ dailyLimit: 8 }), { ...DEFAULT_PUSH_RULES, dailyLimit: 8 });
+});
+
+
+test('only staff read the rules, only admins change them, and off means nothing is sent (M-086)', async () => {
+  const service = new PushService(database as any);
+  const admin = { accountId: member, identityId: randomUUID() };
+  const moderator = { accountId: quietMember, identityId: randomUUID() };
+  for (const [person, role] of [[admin, 'admin'], [moderator, 'moderator']] as const) {
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [person.identityId, 'https://push.example.test', person.identityId, person.accountId, role]);
+    await sql.query('INSERT INTO staff_roles(identity_id,role) VALUES($1,$2)', [person.identityId, role]);
+  }
+  await assert.rejects(service.rules({ accountId: member, identityId: randomUUID() }), /review role/);
+  assert.deepEqual((await service.rules(moderator)).rules, DEFAULT_PUSH_RULES);
+  await assert.rejects(service.updateRules(moderator, DEFAULT_PUSH_RULES), /admin role/);
+  await assert.rejects(service.updateRules(admin, { ...DEFAULT_PUSH_RULES, dailyLimit: 99 }), /Daily limit/);
+  assert.equal((await service.updateRules(admin, { ...DEFAULT_PUSH_RULES, on: false })).rules.on, false);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.notification_rules'")).rows[0].n, 1);
+  await sql.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body,created_at) VALUES($1,$2,'off1','comment','t','b',$3)", [randomUUID(), member, at(12)]);
+  const sent: unknown[] = [];
+  await deliverPushes(sql, { now: at(12, 5), env, send: async () => { sent.push(1); return 'sent' as const; } });
+  assert.equal(sent.length, 0);
+  assert.equal((await sql.query("SELECT push_state FROM notifications WHERE event_key='off1'")).rows[0].push_state, 'skipped');
+  await service.updateRules(admin, DEFAULT_PUSH_RULES);
 });

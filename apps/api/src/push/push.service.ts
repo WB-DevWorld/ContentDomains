@@ -1,12 +1,13 @@
-import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import { pushIdentity } from './push-delivery.js';
-import { parsePushSettings, readPushSettings } from './push-policy.js';
+import { parsePushRules, parsePushSettings, readPushRules, readPushSettings } from './push-policy.js';
 import { allowedEndpoint } from './web-push.js';
 import { enforceWriteLimit, type WriteActor } from '../content/write-limits.js';
 
 type Account = { accountId: string };
+type Staff = { accountId: string; identityId: string };
 
 /** Members turn notifications on per device and choose which groups to receive (M-061). */
 @Injectable()
@@ -52,7 +53,8 @@ export class PushService {
   async settings(account: Account) {
     const row = (await this.db.query<{ value: unknown }>('SELECT value FROM notification_settings WHERE account_id=$1', [account.accountId])).rows[0];
     const devices = Number((await this.db.query<{ n: string }>('SELECT count(*)::text AS n FROM push_subscriptions WHERE account_id=$1', [account.accountId])).rows[0]?.n ?? 0);
-    return { settings: readPushSettings(row?.value), devices };
+    const rules = await this.readRules(this.db);
+    return { settings: readPushSettings(row?.value), devices, rules: { on: rules.on, quietStart: rules.quietStart, quietEnd: rules.quietEnd, digestHour: rules.digestHour, dailyLimit: rules.dailyLimit } };
   }
 
   async updateSettings(account: Account, value: unknown) {
@@ -62,5 +64,35 @@ export class PushService {
       `INSERT INTO notification_settings(account_id,value,updated_at) VALUES($1,$2::jsonb,now())
        ON CONFLICT (account_id) DO UPDATE SET value=excluded.value,updated_at=now()`, [account.accountId, JSON.stringify(settings)]);
     return { settings };
+  }
+
+  /** Admin > Notifications (M-086): staff read the delivery rules; only admins change them. */
+  async rules(account: Staff) {
+    const role = await this.db.query("SELECT role FROM staff_roles WHERE identity_id=$1 AND role IN ('admin','moderator')", [account.identityId]);
+    if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao review role is required.');
+    const devices = Number((await this.db.query<{ n: string }>('SELECT count(*)::text AS n FROM push_subscriptions')).rows[0]?.n ?? 0);
+    const sent = Number((await this.db.query<{ n: string }>("SELECT count(*)::text AS n FROM push_sends WHERE sent_at > now() - interval '7 days'")).rows[0]?.n ?? 0);
+    return { rules: await this.readRules(this.db), devices, sentLast7Days: sent };
+  }
+
+  async updateRules(account: Staff, value: unknown) {
+    let rules;
+    try { rules = parsePushRules(value); } catch (error) { throw new BadRequestException((error as Error).message); }
+    return this.db.transaction(async (client) => {
+      const role = await client.query("SELECT role FROM staff_roles WHERE identity_id=$1 AND role='admin'", [account.identityId]);
+      if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao admin role is required.');
+      const before = await this.readRules(client);
+      await client.query(
+        `INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('notifications',$1::jsonb,$2,now())
+         ON CONFLICT (key) DO UPDATE SET value=excluded.value, updated_by=excluded.updated_by, updated_at=now()`,
+        [JSON.stringify(rules), account.identityId]);
+      await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), account.identityId, account.accountId, 'admin.notification_rules', null, JSON.stringify({ before, after: rules })]);
+      return { rules };
+    });
+  }
+
+  private async readRules(client: Pick<DatabaseService, 'query'>) {
+    return readPushRules((await client.query<{ value: unknown }>("SELECT value FROM commercial_settings WHERE key='notifications'")).rows[0]?.value);
   }
 }

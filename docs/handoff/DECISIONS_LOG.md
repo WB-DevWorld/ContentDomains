@@ -713,3 +713,11 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Services tab:** v10's layout with real offerings. Offerings have no price or duration fields, so the card shows the description and photo instead of v10's From / Approx. time. The area filter uses the offerings' own place and service areas.
 - **Alternatives considered:** a bottom sheet for feed comments (rejected: still a popup); sending feed comment taps straight to the post page (rejected: loses quick replies in the feed).
 
+## M-086 · 13 December 2026 · Admins set the device notification rules; sharing with someone tells them
+
+**Owner instruction, 13 December 2026 (15:08 Accra):** start and merge the follow-ups that do not need the owner. The notifications work (M-061, M-062) listed admin switches for the rules and share-list notices as not built.
+
+- **Admin > Notifications:** admins switch device notifications on or off and set quiet hours, the hour of the followers-and-likes summary, the daily limit (1 to 50) and the oldest notice to send (1 to 72 hours). Defaults stay M-061's. Moderators see the rules and two totals (devices with notifications on, messages sent in 7 days). Changes are audited and need a recent password. Switching off drops waiting messages rather than saving them up; Activity still shows everything.
+- **Shared with you:** a person newly added to a post, collection or library file shared with chosen people is told once per item. A post that is not published yet tells nobody. Members can switch this off ("Posts, collections and files shared with you").
+- **Not built:** mentions, because Matlao has no @mentions yet; a notice when a shared draft is published later.
+- **Agent choices, open to change:** the ranges above; equal quiet start and end means no quiet hours.
