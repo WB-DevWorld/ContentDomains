@@ -3,11 +3,12 @@ import { AuthModule } from '../auth/auth.module.js';
 import { AdminController } from './admin.controller.js';
 import { AdminService } from './admin.service.js';
 import { SeedService } from './seed.service.js';
+import { TestDataService } from './test-data/test-data.service.js';
 import { UsersService } from './users.service.js';
 import { AiKeysService } from './ai-keys.service.js';
 import { ResearchController } from './research.controller.js';
 import { ResearchService } from './research.service.js';
 import { ContentModule } from '../content/content.module.js';
 
-@Module({ imports: [AuthModule, ContentModule], controllers: [AdminController, ResearchController], providers: [AdminService, SeedService, ResearchService, UsersService, AiKeysService], exports: [AdminService] })
+@Module({ imports: [AuthModule, ContentModule], controllers: [AdminController, ResearchController], providers: [AdminService, SeedService, TestDataService, ResearchService, UsersService, AiKeysService], exports: [AdminService] })
 export class AdminModule {}

@@ -39,6 +39,7 @@ These are supporting guides. Maintain one current status in [implementation stat
 - [Plans and billing through WooCommerce](../BILLING-WOOCOMMERCE.md) (M-052), including the shop's variable products and the operator steps for them (M-077).
 - [FLAIROC channel](../commerce/FLAIROC.md) (M-073) and [revenue reporting](../commerce/REVENUE-REPORTING.md) (M-074).
 - [Promote: paid post promotion](../commerce/PROMOTIONS.md): rules, money, lifecycle, settings and operator steps (M-058).
+- [Staging test data](../testing/STAGING-TEST-DATA.md): Admin › Test data loads and removes sample accounts, posts and activity for every feature, with the media source list (M-082).
 - [Terms, privacy notice, community rules and help](../legal/matlao/README.md): drafts awaiting legal review and the owner's details (M-069).
 - [Launch gates](../LAUNCH-STATUS.md), [validation history](../VALIDATION.md), [staging observations](../STAGING-SETUP-RECORD-2026-12-09.md), [staging checklist](../STAGING-NEXT-STEPS.md), [Cursor operational notes](../CURSOR-HANDOFF.md) and [Windows SSH guide](../WINDOWS-SSH.md). Use dated records for their specific environment and revision.
 - [AccessLobby email verification](../ACCESSLOBBY-EMAIL-VERIFICATION.md), [session and upload recovery](../SESSION-UPLOAD-RECOVERY.md), [publication and recovery checks](../POST-REPAIR-ACCEPTANCE-2026-12-10.md) and [social repair](../V10-SOCIAL-REPAIR-2026-12-10.md).

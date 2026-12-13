@@ -133,6 +133,8 @@ Completed means the named check passed in the stated scope. In progress identifi
 
 ## Exact next action
 
+**13 December 2026, 16:10 Accra · staging test data (M-082):** after `feat/staging-test-data` merges and staging releases it, sign in as an admin, open `/admin/test-data/` and press Load test data. Pass: within about 20 minutes it shows Finished, 21 accounts, 45 posts (one hidden, one returned) and no failed media; the feed, Explore, Featured circles, Promote slots and a curated account's pages show the samples. Remove all test data returns every count to zero.
+
 **13 December 2026, 15:40 Accra · Share to Matlao (M-078):** after `feat/share-target` merges and staging releases it, install Matlao on Android Chrome, share a photo from the gallery, choose Matlao: Studio opens with the photo selected in the upload panel.
 
 **13 December 2026, 00:10 Accra · notification choices (M-062):** after `feat/notification-choices` merges and staging releases it, untick Likes at `/activity/#notification-settings`, like that member's post from another account, and confirm nothing new shows in Updates; tick it again and the like appears. Account > Settings (the safety thread, PR 78) should link to that address.
@@ -176,6 +178,10 @@ In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-i
 ## Session handoff · 13 December 2026 · Post page, popups and comments
 
 Branch `feat/v10-post-page-inline` from `main` `e79bffd`. Owner asked (13 Dec 15:13 UTC) for the post page to match v10, every popup refined, and comments not to pop up (M-080). Changed `Post.tsx`, `PostMedia.tsx`, `Feed.tsx`, `Discussion.tsx`, `Safety.tsx`, `Offerings.tsx`, `PostActions.tsx`, `ExploreGrid.tsx` and their CSS (`v10-post-detail.css` gains v10's Services block; adaptations in `connected.css`; `v10-social.css` is again identical to v10). Source tests updated for in-place reports and the inline feed composer. Checks: web 159/159, typecheck. Not verified: staging, real offerings, screen readers. Next action: after merge and release, open a post with two photos, comments and an attached service on staging at 390 and 1440; pass when the carousel, inline report, inline enquiry and feed inline comment all work without a popup.
+
+## Session handoff · 13 December 2026 · Staging test data
+
+Branch `feat/staging-test-data` from `main`. Added Admin › Test data (M-082): `apps/api/src/admin/test-data/` (catalogue and service), routes in `admin.controller.ts`, page `apps/web/src/app/admin/test-data/` with `TestDataAdmin.tsx`, Admin nav link, source list `docs/testing/STAGING-TEST-DATA.md`. Checks: `apps/api/test/test-data.test.ts` (all migrations in PGlite; refuses production and non-admins; loads, checks three or more of every feature, removes and compares every table's row count with the baseline; a missing Commons file fails only its own media), full API and web tests and typechecks. Not verified: downloads from Wikimedia Commons from the staging server, B2 storage and the real worker, the pages on staging. Next action: above.
 
 ## Session handoff · 13 December 2026 · Shop variations
 
