@@ -5,7 +5,7 @@ import { ShopSearchResults } from "./ShopRails";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { MediaItem, Page, Post, PublicPerson } from "./contracts";
-import { feedDomains, topicStyles } from "./domains";
+import { feedDomains, styleClassificationAvailable, topicStyles } from "./domains";
 import { collectionPath, postPath, profilePath, routeReturnTo, safeMediaUrl } from "./mode";
 import { MorePosts, usePostPages } from "./post-pages";
 import { tileImageUrl } from "./media-selection";
@@ -138,10 +138,12 @@ export function ConnectedExplore() {
         Filters{(area || domain !== "hair") && <span>{Number(Boolean(area)) + Number(domain !== "hair")}</span>}
       </button>
     </div>
-    <div className="ct-ex-styles" role="group" aria-label="Filter by style" aria-describedby="explore-style-note">
-      {topicStyles.map(name => <button type="button" key={name} aria-pressed={name === allStyles && !style} disabled={name !== allStyles} title={name === allStyles ? undefined : "Style classification is not available yet"}>{name}</button>)}
-    </div>
-    <p id="explore-style-note">Style classification is not available yet. These choices do not filter posts.</p>
+    {styleClassificationAvailable && <>
+      <div className="ct-ex-styles" role="group" aria-label="Filter by style" aria-describedby="explore-style-note">
+        {topicStyles.map(name => <button type="button" key={name} aria-pressed={name === allStyles && !style} disabled={name !== allStyles} title={name === allStyles ? undefined : "Style classification is not available yet"}>{name}</button>)}
+      </div>
+      <p id="explore-style-note">Style classification is not available yet. These choices do not filter posts.</p>
+    </>}
     {style && result.data?.styleAvailable === false && <p role="status">Posts are not classified by style yet.</p>}
     {filtered && <div className="ct-ex-results">
       <span role="status">{result.loading && !result.data ? "Searching…" : count + (count === 1 ? " post" : " posts")}{domain !== "hair" ? " · " + (domain === "all" ? "All domains" : domainName(domain)) : ""}{q ? " matching “" + q + "”" : ""}{area ? " in " + area : ""}</span>

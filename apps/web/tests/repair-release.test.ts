@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { profileSignInReturn, routeReturnTo, safeReturnTo, signupPath } from "../src/features/connected/mode.ts";
 import { filterDomains, normalizeDomainShortlist } from "../src/features/connected/domain-registry.ts";
 import { nextDomainShortlist } from "../src/features/connected/domain-shortlist.ts";
@@ -71,6 +71,30 @@ test("data saver uses real small renditions and style controls do not claim a ca
   assert.doesNotMatch(frame, /-sm\.webp/, "never derive a private rendition path in the browser");
   assert.match(feed, /Style classification is not available yet/);
   assert.match(feed, /disabled=\{name !== allStyles\}/);
+});
+
+test("style chips and the Style select stay hidden while no style classification exists", () => {
+  const domains = read("../src/features/connected/domains.ts");
+  const feed = read("../src/features/connected/Feed.tsx");
+  const explore = read("../src/features/connected/ExploreGrid.tsx");
+  assert.match(domains, /export const styleClassificationAvailable: boolean = false;/);
+  // Every rendering of the style choices sits behind the switch; the hashtag chips do not.
+  assert.match(feed, /\{styleClassificationAvailable && topicStyles\.map\(/);
+  assert.match(feed, /\{styleClassificationAvailable && <>\s*<label>Style<select/);
+  assert.match(feed, /\{topicTags\.map\(name => <button/);
+  assert.match(explore, /\{styleClassificationAvailable && <>\s*<div className="ct-ex-styles"/);
+  for (const source of [feed, explore]) {
+    const unguarded = source.split("\n").filter(line => /topicStyles\.map/.test(line) && !/styleClassificationAvailable/.test(line));
+    // The only unguarded uses are inside a guarded fragment, which the checks above pin.
+    assert.ok(unguarded.every(line => /<option key=\{name\}>|aria-pressed=\{name === allStyles && !style\}/.test(line)), unguarded.join("\n"));
+  }
+});
+
+test("no page links to /promote/ while Promote opens the unavailable page", () => {
+  const root = new URL("../src/", import.meta.url);
+  const files = (readdirSync(root, { recursive: true }) as string[]).filter(name => /\.(tsx?|css)$/.test(name));
+  assert.ok(files.length > 50);
+  for (const name of files) assert.doesNotMatch(readFileSync(new URL(name, root), "utf8"), /["'`(]\/promote\b/, name);
 });
 
 test("a draft load keeps newer typing and acknowledges only the saved revision", () => {
