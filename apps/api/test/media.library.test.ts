@@ -52,4 +52,10 @@ test('library organisation filters by type, use and file name, in either order, 
   const { encodeCursor } = await import('../dist/content/content.policy.js');
   const after = (await media.list(req(owner), encodeCursor(first.rows[0].created_at, twists), { sort: 'oldest' })).items.map((item: any) => item.id);
   assert.deepEqual(after, [clip, voice]);
+  // M-095: the library meter reads storage used against the plan's allowance.
+  const usage: any = await media.usage(req(owner));
+  assert.equal(usage.plan, 'Pro');
+  assert.equal(usage.usedBytes, 40);
+  assert.ok(usage.allowanceBytes > 0);
+  assert.equal((await media.usage(req(other)) as any).usedBytes, 10);
 });

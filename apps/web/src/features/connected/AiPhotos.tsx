@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
+import { PlanHint } from "./plan-hint";
 
 // Staff make realistic photos with AI for a curated account (M-030). Each photo goes
 // into that account's library once ready; switch in to post it. The prompt is staff-only.
@@ -39,7 +40,7 @@ export function AiPhotos({ accountId }: { accountId: string }) {
       <button className="ct-button" type="button" disabled={busy || prompt.trim().length < 20} onClick={() => void make()}>{busy ? "Sending…" : "Make photo"}</button>
       <button className="ct-text-button" type="button" onClick={list.reload}>Refresh</button>
     </p>
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
     {!!list.data?.items.length && <ul className="ct-health-suggestions">{list.data.items.map(item => <li key={item.id}>
       <strong>{STATUS[item.status] ?? item.status}</strong> · {new Date(item.createdAt).toLocaleString()}{item.estimatedCostUsd !== null ? ` · about $${item.estimatedCostUsd.toFixed(2)}` : ""}
       <br /><small>{item.prompt.length > 160 ? item.prompt.slice(0, 160) + "…" : item.prompt}</small>

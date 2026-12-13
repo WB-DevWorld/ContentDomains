@@ -363,7 +363,8 @@ test("featured members is a Max and Ultra benefit that counts real views and hid
   const admin = readFileSync(new URL("../src/features/connected/FeaturedAdmin.tsx", import.meta.url), "utf8");
   const feed = readFileSync(new URL("../src/features/connected/Feed.tsx", import.meta.url), "utf8");
   const post = readFileSync(new URL("../src/features/connected/Post.tsx", import.meta.url), "utf8");
-  assert.match(rail, /A Max and Ultra benefit · 24-hour rotation/);
+  assert.match(rail, /<h2 id="featured-members-title">Featured members<\/h2>/);
+  assert.doesNotMatch(rail, /A Max and Ultra benefit · 24-hour rotation/, "the owner removed this line (13 Dec)");
   assert.match(rail, /if \(!items\.length\) return null/);
   assert.match(rail, /entry\.intersectionRatio >= 0\.5/);
   assert.match(rail, /viewer === item\.member\.id/);
