@@ -32,7 +32,7 @@ export function ConnectedCommunity() {
   const people = usePages<PublicPerson>("/api/people", viewerScope(session));
   useSocialRefresh(session, people.reload);
   return <div className="ct-page">
-    <header className="ct-heading ct-type-editorial"><div><span className="ct-eyebrow">Community</span><h1>People with published posts</h1><p><Link className="ct-text-link" href="/discover-people/">Find more people →</Link></p></div></header>
+    <header className="ct-heading ct-type-editorial"><div><span className="ct-eyebrow">Community</span><h1>People with published posts</h1><p className="ct-community-links"><Link className="ct-text-link" href="/discover-people/">Find more people →</Link><Link className="ct-text-link" href="/rankings/">Rankings →</Link></p></div></header>
     {people.loading && !people.data ? <Loading text="Opening the community…" /> : people.error ? <Problem message={people.error} retry={people.reload} /> : people.items.length ? <><div className="ct-profile-links">{people.items.map(person => <Link key={person.id} href={profilePath(person.id)}><span className="ct-avatar" aria-hidden="true">{initials(person.displayName)}</span><strong>{person.displayName}</strong><span>{person.publishedCount} published</span></Link>)}</div>
       <MorePosts nextCursor={people.nextCursor} more={people.more} busy={people.loading || people.moreBusy} error={people.moreError} count={people.items.length} label="Show more people" noun={["person", "people"]} /></> : <p>No published accounts yet.</p>}
   </div>;

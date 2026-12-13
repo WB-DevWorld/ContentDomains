@@ -100,9 +100,8 @@ test('accounts younger than 24 hours get the stricter numbers, and staff are exe
   await enforceWriteLimit(sql, fresh, 'comment', now);
   await assert.rejects(enforceWriteLimit(sql, fresh, 'comment', now), RateLimitedException);
   // The same account a day later uses the standard numbers.
-  // Relative to the test's clock, not the real one, so the test passes at any time of day.
+  await sql.query("UPDATE accounts SET created_at=$2::timestamptz-interval '30 hours' WHERE id=$1", [fresh.accountId, '2026-12-13T12:05:00Z']);
   const later = new Date('2026-12-13T12:05:00Z');
-  await sql.query("UPDATE accounts SET created_at=$2::timestamptz - interval '30 hours' WHERE id=$1", [fresh.accountId, later.toISOString()]);
   for (let i = 0; i < 3; i++) await enforceWriteLimit(sql, fresh, 'comment', later);
   await assert.rejects(enforceWriteLimit(sql, fresh, 'comment', later), RateLimitedException);
 

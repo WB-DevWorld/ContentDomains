@@ -101,3 +101,7 @@ Branch `feat/v10-all-pages`. The owner asked for every v10 page on staging and f
 ## 13 December 2026 · Post page, popups and comments (M-080)
 
 Branch `feat/v10-post-page-inline`. Compared the local build with the v10 prototype side by side at 390, 834 and 1440 px (stand-in API, same photos): post page, Services tab, Report or block open, photo viewer, feed filters, people filter, Explore filter. The post page now uses v10's carousel, action row with •••, comment threads, Services block and "Read the full explanation". Reports, enquiries and feed comments open in place. `v10-social.css` is back to an exact copy of the prototype; the v10 Services rules were ported into `v10-post-detail.css` unchanged.
+
+## 13 December 2026 · Explore search bar and Filters button
+
+Branch `feat/explore-search-v10`. Ported v10 `gallery.css` `.mx-header`, `.mx-toolbar`, `.mx-filter`, `.mx-categories` and `.mx-results` (with the 795 px and 610 px container rules) onto Explore's `ct-ex-*` classes in `v10-explore.css`. The search and clear buttons are icons, Filters has v10's icon and plum badge, and the header shows "Domains" on phones. Header links stay on one scrolling row on phones because Explore has a fifth link (Rankings) that v10 lacked. Compared at 320, 390, 834 and 1440 px with the prototype; the filter dialog was rechecked at 390 px.
