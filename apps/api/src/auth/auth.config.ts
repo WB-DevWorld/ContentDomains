@@ -1,4 +1,6 @@
 export interface AuthConfig {
+  inviteOnly: boolean;
+  invitesPerMember: number;
   origin: string;
   issuer: string;
   apiUrl: string;
@@ -69,7 +71,13 @@ export function readAuthConfig(env: NodeJS.ProcessEnv = process.env): AuthConfig
   // Set true only when every request reaches Matlao through Cloudflare, which overwrites this header.
   const trustEdge = env.AUTH_TRUST_CF_CONNECTING_IP ?? 'false';
   if (!['true', 'false'].includes(trustEdge)) throw new AuthConfigurationError('AUTH_TRUST_CF_CONNECTING_IP');
+  // Invite-only opening (M-066): new people need an invite code; existing members never do.
+  const signupMode = env.MATLAO_SIGNUP_MODE ?? 'open';
+  if (!['open', 'invite'].includes(signupMode)) throw new AuthConfigurationError('MATLAO_SIGNUP_MODE');
+  const invitesPerMember = Number(env.MATLAO_INVITES_PER_MEMBER ?? '3');
+  if (!Number.isInteger(invitesPerMember) || invitesPerMember < 0 || invitesPerMember > 20) throw new AuthConfigurationError('MATLAO_INVITES_PER_MEMBER');
   return {
+    inviteOnly: signupMode === 'invite', invitesPerMember,
     origin, issuer, apiUrl, clientId, encryptionKey, sessionSeconds, staffSessionSeconds, reauthSeconds, sessionRenewalEnabled: renewal === 'true',
     trustCloudflareClientIp: trustEdge === 'true',
     clientSecret: env.ACCESSLOBBY_CLIENT_SECRET || undefined,
