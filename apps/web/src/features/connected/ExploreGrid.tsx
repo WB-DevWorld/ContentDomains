@@ -63,14 +63,17 @@ function frameCopy(visual: MediaItem | undefined) {
 function ExploreFrame({ post, first }: { post: Post; first: boolean }) {
   const visual = visualOf(post);
   const readyImage = visual?.kind === "image" && visual.status === "ready" && visual.url ? visual : null;
-  // v10 shows a clip's first frame. Data Saver keeps the quiet "Video" card instead of fetching it.
+  // v10 shows a clip's first frame. The server's still is a small image, so it shows even with Data Saver.
+  const readyVideo = visual?.kind === "video" && visual.status === "ready" ? visual : null;
+  const poster = readyVideo ? safeMediaUrl(readyVideo.posterUrl) : "";
+  // Clips without a still yet fall back to the browser's own first frame. Data Saver keeps the quiet "Video" card instead.
   const lowData = useDataSaver();
-  const videoSource = !readyImage && !lowData && visual?.kind === "video" && visual.status === "ready" ? safeMediaUrl(visual.url) : "";
-  const width = readyImage?.width && readyImage.height ? readyImage.width : 4;
-  const height = readyImage?.width && readyImage.height ? readyImage.height : 5;
+  const videoSource = readyVideo && !poster && !lowData ? safeMediaUrl(readyVideo.url) : "";
+  const width = readyImage?.width && readyImage.height ? readyImage.width : readyVideo?.posterWidth && readyVideo.posterHeight ? readyVideo.posterWidth : 4;
+  const height = readyImage?.width && readyImage.height ? readyImage.height : readyVideo?.posterWidth && readyVideo.posterHeight ? readyVideo.posterHeight : 5;
   const narration = post.narration?.durationSeconds;
   return <span className="ct-ex-frame">
-    {videoSource ? <video className="ct-ex-poster" src={videoSource + "#t=0.1"} muted playsInline preload="metadata" aria-hidden="true" tabIndex={-1} /> : readyImage ? <img src={safeMediaUrl(tileImageUrl(readyImage))} alt="" width={width} height={height} sizes="(max-width: 650px) 46vw, (max-width: 1100px) 30vw, 320px" loading={first ? "eager" : "lazy"} decoding="async" /> : <span className="ct-ex-state">{frameCopy(visual)}</span>}
+    {poster ? <img className="ct-ex-poster" src={poster} alt="" width={width} height={height} loading={first ? "eager" : "lazy"} decoding="async" /> : videoSource ? <video className="ct-ex-poster" src={videoSource + "#t=0.1"} muted playsInline preload="metadata" aria-hidden="true" tabIndex={-1} /> : readyImage ? <img src={safeMediaUrl(tileImageUrl(readyImage))} alt="" width={width} height={height} sizes="(max-width: 650px) 46vw, (max-width: 1100px) 30vw, 320px" loading={first ? "eager" : "lazy"} decoding="async" /> : <span className="ct-ex-state">{frameCopy(visual)}</span>}
     {(visual?.kind === "video" || typeof narration === "number") && <span className="ct-ex-media">
       {/* Each length sits beside its own label: a clip's length never borrows the voice note's. */}
       {visual?.kind === "video" && <span>Video{typeof visual.durationSeconds === "number" ? " " + clock(visual.durationSeconds) : ""}</span>}

@@ -98,8 +98,23 @@ test("profile actions and staff comment moderation live in ••• menus", () 
   assert.ok(read("features/connected/Moderation.tsx").includes('"Moderate this " + kind'));
 });
 
-test("Explore video tiles show the clip's first frame unless Data Saver is on", () => {
+test("Explore video tiles show the server's first-frame still, or the clip's own first frame unless Data Saver is on", () => {
   const explore = read("features/connected/ExploreGrid.tsx");
+  assert.ok(explore.includes('<img className="ct-ex-poster" src={poster}'));
   assert.ok(explore.includes('<video className="ct-ex-poster" src={videoSource + "#t=0.1"} muted playsInline preload="metadata" aria-hidden="true" tabIndex={-1} />'));
-  assert.ok(explore.includes("!lowData && visual?.kind === \"video\""));
+  assert.ok(explore.includes("readyVideo && !poster && !lowData"));
+  assert.ok(read("features/connected/PostMedia.tsx").includes("poster={safeMediaUrl(item.posterUrl) || undefined}"));
+});
+
+test("the phone Featured row stays one scrolling row, after the v10 port in the cascade", () => {
+  const featured = read("features/connected/v10-featured.css");
+  const phone = featured.indexOf("@media (max-width: 640px)");
+  assert.ok(phone > featured.indexOf("flex-wrap: wrap"), "the phone rule must come after the port's wrap rule");
+  assert.ok(featured.slice(phone).includes(".mb-placement .mb-circles { flex-wrap: nowrap; overflow-x: auto;"));
+  assert.ok(!read("features/connected/connected.css").includes(".mb-circles { flex-wrap: nowrap"));
+});
+
+test("on phones the own profile's links and invite box take the full row, so /me/ never scrolls sideways", () => {
+  const profile = read("features/connected/v10-profile.css");
+  assert.ok(profile.includes(".ct-portfolio-head .mn-me-links,\n  .ct-portfolio-head .ct-invite-nudge { grid-column: 1 / -1;"));
 });
