@@ -128,6 +128,8 @@ compose_new up -d --no-deps --remove-orphans api worker </dev/null || rollback "
 for _ in $(seq 1 60); do
   [ "$(docker inspect --format '{{.State.Health.Status}}' "$(compose_new ps -q api)")" = healthy ] && break; sleep 1
 done
+# Never replace the working web while the new api is not answering.
+[ "$(docker inspect --format '{{.State.Health.Status}}' "$(compose_new ps -q api)")" = healthy ] || rollback "api did not become healthy"
 compose_new up -d --no-deps web </dev/null || rollback "compose up (web)"
 for _ in $(seq 1 40); do
   unhealthy="$(for c in api web; do docker inspect --format '{{.State.Health.Status}}' "$(compose_new ps -q "$c")"; done | grep -vc '^healthy$' || true)"
