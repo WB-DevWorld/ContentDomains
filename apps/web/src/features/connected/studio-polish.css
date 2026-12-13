@@ -245,3 +245,11 @@
 @media (prefers-reduced-motion: reduce) {
   .up-drop, .st-tile-text { transition: none; }
 }
+
+/* v10 details (M-105) */
+.st-describe .st-describe-row { grid-template-columns: 64px minmax(0, 1fr); align-items: start; gap: var(--space-3); }
+.st-describe-row img, .st-describe-kind { width: 64px; height: 64px; object-fit: cover; border-radius: var(--radius-sm); background: var(--color-bg-subtle); }
+.st-describe-kind { display: grid; place-items: center; font-size: var(--text-xs); color: var(--color-text-secondary); }
+.st-describe-row > span { display: grid; gap: var(--space-2); }
+.st-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+@media (max-width: 600px) { .st-pair { grid-template-columns: minmax(0, 1fr); gap: 0; } }

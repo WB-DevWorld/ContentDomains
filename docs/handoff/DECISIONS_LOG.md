@@ -957,3 +957,13 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - Admin › Invites lists the waitlist (newest 500) with each invite's status, **Send now** (`POST /api/admin/waitlist/:id/send-now`) and **Make code** (unchanged). Worker writes `platform_settings.mailer` `{ ready }` so the page can warn when mail is not set up.
 - Wording: Join headline "Matlao is invite only for now."; the account invite panel says "Matlao is invite only at the moment…" and uses the admin's monthly number (`invitePanelText`). Admin help text notes invite-only can be switched on and off, for example several times a year. Privacy notice draft adds the waitlist email row (provider to confirm).
 
+## M-105 · 13 December 2026 · v10 Studio details on posts; only the name is bold on feed cards
+
+**Authority:** the owner, 13 December 2026, 23:35 UTC: "on the feed's post card, only the name should be bold, not the title" and "some of the studio text fields and their uses and behaviors in posts on the v10 prototype are not present in staging". The details below are agent choices, open to change.
+
+- Studio gains v10's optional fields: post title (up to 100 characters), style category (v10's eight categories), credit (this account or a named person, public), transcript ("Add or correct the transcript", up to 16,000 characters) and a description for each photo or clip. All are optional. Descriptions were limited to curated accounts before and are now open to every member. The caption moves to the Details step, as in v10. The content domain shows Hair as fixed.
+- On posts: the title becomes the post heading and the tile title. The caption stays as written. "Credit · Name" sits under the caption; the post still says "Posted by" the account. Style and Credit appear in Post details. A description becomes that photo's text alternative.
+- A creator's transcript is shown with a public recording in place of the automatic transcript (M-018 still holds: public audio has a transcript). The article writer still works from the audio.
+- Not built: "Use my location", because the site's Permissions-Policy turns geolocation off. Turning it on is a privacy decision for the owner. v10's separate "transcript edition" is also not built.
+- The feed card's caption link uses normal weight; only the account name is bold.
+

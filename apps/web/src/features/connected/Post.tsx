@@ -38,6 +38,8 @@ function tabForHash(): PostTab {
 /** The first line of the caption is the heading; the rest is shown below it, never twice. */
 function detailHeading(post: Post) {
   const caption = post.caption.trim();
+  // A creator's own title (M-105) heads the post; the whole caption then follows it.
+  if (post.title?.trim()) return { title: post.title.trim(), rest: caption };
   const first = caption.split(/\n/u)[0].trim();
   if (!caption) return { title: postExploreTitle(post), rest: "" };
   if (first.length <= 110) return { title: first, rest: caption.slice(first.length).trim() };
@@ -182,6 +184,7 @@ export default function ConnectedPost() {
             <h1 id="ld-post-title" className="ld-title">{detailHeading(post).title}</h1>
             {detailHeading(post).rest && <p className="ld-caption ct-preserve-text">{detailHeading(post).rest}</p>}
             {Boolean(post.hashtags?.length) && <p className="ld-tags">{post.hashtags!.map(tag => <Link key={tag} href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>)}</p>}
+            {post.stylingCredit && <p className="ld-credit">Credit · <strong>{post.stylingCredit}</strong></p>}
             {post.collection && <div className="ld-post-destinations"><Link href={collectionPath(post.collection.id)} className="ld-collection-link"><Icon name="collection" size={16} />{post.collection.name}</Link></div>}
             {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" {...narrationPlaybackProps} />{post.narration?.transcript && <details><summary>Your source transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}</section>}
             {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}
@@ -194,6 +197,8 @@ export default function ConnectedPost() {
               <dl>
                 {place && <div><dt>Post location</dt><dd>{place}</dd></div>}
                 {post.collection && <div><dt>Collection</dt><dd>{post.collection.name}</dd></div>}
+                {post.styleCategory && <div><dt>Style</dt><dd>{post.styleCategory}</dd></div>}
+                {post.stylingCredit && <div><dt>Credit</dt><dd>{post.stylingCredit}</dd></div>}
                 {post.publishedAt && <div><dt>Published</dt><dd>{publishedOn(post.publishedAt)}</dd></div>}
                 {post.visibility && <div><dt>Who can see it</dt><dd>{VISIBILITY_LABEL[post.visibility]}</dd></div>}
               </dl>
