@@ -1,9 +1,10 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpException, Post, Put, Query, Req, Res, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Logger, Controller, ForbiddenException, Get, HttpException, Post, Put, Query, Req, Res, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthService, InviteNeeded, PasswordCheckNeeded, QuietReturnDeclined } from './auth.service.js';
 
 @Controller('auth')
 export class AuthController {
+  private static readonly log = new Logger('Sign-in');
   constructor(private readonly auth: AuthService) {}
   private privateResponse(res: Response): void {
     res.setHeader('Cache-Control', 'no-store');
@@ -51,6 +52,16 @@ export class AuthController {
       // Only a fixed reason code goes in the URL; nothing from the provider is reflected.
       const reason = signInProblem(error);
       if (!reason) throw error;
+      // A fixed code only: no address, name, state or provider message.
+      AuthController.log.warn('sign-in return failed: ' + reason);
+      if (reason === 'expired') {
+        // Owner, 13 December 2026: no error page for a sign-in that simply could not
+        // finish. Clear the leftovers and land on the home feed as a guest.
+        const abandoned = await this.auth.abandonedSignIn(req);
+        if (abandoned.cookies.length) res.setHeader('Set-Cookie', abandoned.cookies);
+        res.redirect(303, abandoned.location);
+        return;
+      }
       res.redirect(303, '/signin-problem/?reason=' + reason);
       return;
     }
