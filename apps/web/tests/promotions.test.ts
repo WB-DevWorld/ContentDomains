@@ -40,7 +40,7 @@ test("a sponsored post is not repeated in organic results, and only visible fore
 });
 
 test("Promote and Admin › Promotions are wired, and slots carry the Sponsored label", () => {
-  assert.match(read("src/features/connected/AdminNav.tsx"), /\/admin\/promotions\//);
+  assert.match(read("src/features/connected/admin-sections.ts"), /\/admin\/promotions\//);
   assert.match(read("src/app/admin/promotions/page.tsx"), /AdminPromotions/);
   const explore = read("src/features/connected/ExploreGrid.tsx");
   assert.match(explore, /<strong>Sponsored<\/strong>/);

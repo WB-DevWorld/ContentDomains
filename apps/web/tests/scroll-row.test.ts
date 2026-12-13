@@ -17,6 +17,6 @@ test("sideways tab rows show an arrow and fade only at an end with more to show"
 });
 
 test("the admin tabs and ranking tabs use the shared row", () => {
-  assert.match(read("../src/features/connected/AdminNav.tsx"), /<ScrollRow className="ct-admin-links"/);
+  assert.match(read("../src/features/connected/AdminNav.tsx"), /<ScrollRow className="ct-admin-siblings"/);
   assert.match(read("../src/features/connected/PublicRankings.tsx"), /<ScrollRow viewportClassName="rk-tabs" role="tablist"/);
 });

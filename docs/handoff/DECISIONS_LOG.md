@@ -882,3 +882,14 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - `STAFF_SESSION_LIFETIME_SECONDS` may be up to 28800 when `APP_ORIGIN` is a staging origin (`isStagingOrigin()`, the same rule that gates simulated payments, M-056). On matlao.com and every other origin the maximum stays 3600, and a larger value stops the API from starting.
 - The staff password check now also follows the staging value there: staff on staging enter their password at most once per 8 hours. Members are unaffected.
 - Staging sets `STAFF_SESSION_LIFETIME_SECONDS=28800` in its environment file (operator step). Supersedes M-045's one-hour maximum for staging only.
+
+## M-101 · 13 December 2026 · Admin doctrine and job-based admin navigation
+
+**Owner request, 13 December 2026 (22:41 UTC):** "Try to consolidate the admin page where possible without making the ux bad. research effective and best admin ui, ux, principles, mindset, best practises, industry standards, etc. let improve our admin as much as possible and also create an mindset, ethos, doctrine, etc moving forward." Earlier the same evening the owner asked how to use the long sideways admin tab row on desktop (answered by the arrows of PR 145).
+
+- **Doctrine:** [docs/design/07-ADMIN-DOCTRINE.md](../design/07-ADMIN-DOCTRINE.md) sets the mindset, 14 principles, the groups and a checklist for every staff page. AGENTS.md points to it.
+- **Navigation:** the 21-tab sideways row is replaced by six job-based groups (Review and safety, People, Money, Content, App, AI and system) declared once in `apps/web/src/features/connected/admin-sections.ts`. From 1100 px a sticky sidebar shows every group; narrower screens show the current group's pages in one row (ScrollRow, PR 145) and an "All admin pages" panel. Every URL is unchanged; no page was removed or merged.
+- **Overview:** leads with "Needs a decision" counts that link to the queues, then lists every admin page in the same groups (before, it listed 9 of 21). Counts come from new staff-only `GET /api/admin/summary` (counts only, no migration); Editorial review and Moderation links carry the same counts.
+- **Alternatives considered:** keep the single row with arrows only (PR 145; still hides 2/3 of the tools); two rows of tabs (groups, then pages; less scannable than a sidebar and still sideways on phones); merging page bodies now (the AI, install/notification and plan/featured merges are listed as next candidates because their pages are owned by other work).
+- **Agent choices open to change:** group names and membership, the 1100 px breakpoint, the moderation count definition (flagged or pending report; merely hidden items are not counted).
+

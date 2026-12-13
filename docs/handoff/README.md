@@ -44,7 +44,7 @@ These are supporting guides. Maintain one current status in [implementation stat
 - [Terms, privacy notice, community rules and help](../legal/matlao/README.md): drafts awaiting legal review and the owner's details (M-069).
 - [Launch gates](../LAUNCH-STATUS.md), [validation history](../VALIDATION.md), [staging observations](../STAGING-SETUP-RECORD-2026-12-09.md), [staging checklist](../STAGING-NEXT-STEPS.md), [Cursor operational notes](../CURSOR-HANDOFF.md) and [Windows SSH guide](../WINDOWS-SSH.md). Use dated records for their specific environment and revision.
 - [AccessLobby email verification](../ACCESSLOBBY-EMAIL-VERIFICATION.md), [session and upload recovery](../SESSION-UPLOAD-RECOVERY.md), [publication and recovery checks](../POST-REPAIR-ACCEPTANCE-2026-12-10.md) and [social repair](../V10-SOCIAL-REPAIR-2026-12-10.md).
-- [Design documentation](../design/README.md): v10 prototype audit, staging parity, the Matlao design system and tokens, system architecture and the implementation log (M-054).
+- [Design documentation](../design/README.md): v10 prototype audit, staging parity, the Matlao design system and tokens, system architecture and the implementation log (M-054), and the [admin doctrine](../design/07-ADMIN-DOCTRINE.md) for every staff page (M-101).
 - [v10 interaction map](../PROTOTYPE-V10-INTEGRATION.md), [retained v10 reference](../../references/prototypes/v10), [manifest](../../references/prototypes/v10-manifest.json). [v7](../PROTOTYPE-V7-INTEGRATION.md) and [v8](../PROTOTYPE-V8-INTEGRATION.md) explain history.
 
 ## While working

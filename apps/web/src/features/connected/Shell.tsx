@@ -11,7 +11,7 @@ import { PasswordCheckNotice, SignInExpiredNotice, useSession } from "./session"
 import "./v10-shell.css";
 import "./connected.css";
 import "./admin.css";
-import { AdminNav, isAdminPath } from "./AdminNav";
+import { AdminFrame, isAdminPath } from "./AdminNav";
 import { CuratedSessionBanner } from "./Curated";
 import { setDataSaver, useDataSaver } from "./data-saver";
 import { OrganizationSessionBanner } from "./Organizations";
@@ -238,7 +238,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     <CuratedSessionBanner />
     <OrganizationSessionBanner />
     <InstallOffer />
-    <main className="mn-main" id="content" tabIndex={-1}>{isAdminPath(pathname) && <AdminNav />}<PasswordCheckNotice /><SignInExpiredNotice />{children}</main>
+    <main className="mn-main" id="content" tabIndex={-1}><AdminFrame><PasswordCheckNotice /><SignInExpiredNotice />{children}</AdminFrame></main>
     <BottomBar items={mobileItems} isActive={isActive} pathname={pathname} />
   </div>;
 }
