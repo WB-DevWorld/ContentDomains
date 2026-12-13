@@ -146,6 +146,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         {session && <Link href="/account/"><Icon name="filter" size={19} />Account and settings</Link>}
         <Link href="/library/"><Icon name="collection" size={19} />Media library</Link>
         <Link href="/shop/"><Icon name="bag" size={19} />Shop</Link>
+        {session && !session.account.managed && <Link href="/promote/"><Icon name="discover" size={19} />Promote a post</Link>}
         {session && !session.account.managed && <Link href="/plans/"><Icon name="plus" size={19} />{session.account.plan === "Free" ? "Upgrade" : "Manage membership"}</Link>}
         <Link href="/community/"><Icon name="makers" size={19} />Community</Link>
         <Link href="/domains/"><Icon name="grid" size={19} />Fields of inspiration</Link>

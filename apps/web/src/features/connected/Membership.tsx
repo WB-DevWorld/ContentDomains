@@ -6,6 +6,7 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
+import "./v10-promote.css";
 
 // Membership (M-052): the v10 plans page with real terms. Prices, allowances and
 // renewal rules come from the server, where admins set them. Payment happens on
@@ -116,6 +117,7 @@ function MembershipContent() {
 
   return <div className="ct-page mb-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Membership</span><h1>{data.plan === "Free" ? "Upgrade" : "Manage membership"}</h1><p>Find a plan for the way you create. You are on <strong>{data.plan}</strong>.</p></div></header>
+    <nav aria-label="Post tools" className="pr-links"><Link href="/plans/" aria-current="page">Membership</Link><Link href="/promote/">Promotions</Link><Link href="/account/">Account</Link></nav>
     {data.checkout.simulated && <p className="mb-test" role="note">Staging preview: payments here are simulated and recorded on the server. No money moves, and production never offers this.</p>}
     {data.checkout.testPayments && <p className="mb-test" role="note">Test payments: this server uses WooCommerce’s test settings. No real money moves.</p>}
 

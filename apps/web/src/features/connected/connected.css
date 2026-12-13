@@ -680,3 +680,6 @@ body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
 .ms-toast { scroll-margin-bottom: 24px; }
 body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 @media (max-width: 760px) { .ms-toast { scroll-margin-bottom: 96px; } body:has(.mn-install) .ms-toast { scroll-margin-bottom: 200px; } }
+
+/* Promote entry point for the post owner, outside the collapsed Post details (M-058 discoverability). */
+.ld-promote-owner { margin: var(--space-3, 12px) 0; }
