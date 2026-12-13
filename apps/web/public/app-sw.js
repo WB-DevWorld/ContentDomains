@@ -5,12 +5,18 @@
 // member's private pages are never kept on the device and nothing is
 // downloaded ahead of time. Because it serves no pages, a new version can take
 // over at once without interrupting work in Studio.
+// One exception: "Share to Matlao" from another app hands the shared photos or
+// clips to Studio through a short-lived handoff (SHARE below). Studio removes
+// them as soon as it reads them, and anything unread is removed after an hour.
 const VERSION = "1";
 const SHELL = "matlao-shell-v" + VERSION;
 const FILES = "matlao-files-v1";
 const OFFLINE_URL = "/offline.html";
 const SHELL_URLS = [OFFLINE_URL, "/icons/icon-192.png"];
 const FILE_LIMIT = 150;
+const SHARE = "matlao-share-v1";
+const SHARE_MAX_FILES = 10;
+const SHARE_MAX_AGE_MS = 60 * 60 * 1000;
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(SHELL).then(cache => cache.addAll(SHELL_URLS)).then(() => self.skipWaiting()));
@@ -18,7 +24,7 @@ self.addEventListener("install", event => {
 
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
-    const keep = new Set([SHELL, FILES]);
+    const keep = new Set([SHELL, FILES, SHARE]);
     const names = await caches.keys();
     await Promise.all(names.filter(name => name.startsWith("matlao-") && !keep.has(name)).map(name => caches.delete(name)));
     // Navigation preload starts the page request while the worker boots.
@@ -47,8 +53,33 @@ async function appFile(event) {
   return response;
 }
 
+// Share to Matlao (manifest share_target): keep the shared files for Studio, then open Studio.
+async function receiveShare(request) {
+  const cache = await caches.open(SHARE);
+  const now = Date.now();
+  for (const key of await cache.keys()) {
+    const stored = await cache.match(key);
+    if (!stored || now - Number(stored.headers.get("x-shared-at") || 0) > SHARE_MAX_AGE_MS) await cache.delete(key);
+  }
+  let count = 0;
+  try {
+    const form = await request.formData();
+    const files = form.getAll("media").filter(item => typeof item === "object" && item && item.size > 0 && /^(image|video|audio)\//.test(item.type)).slice(0, SHARE_MAX_FILES);
+    for (const [index, file] of files.entries()) {
+      const headers = { "content-type": file.type, "x-shared-name": encodeURIComponent(file.name || "shared"), "x-shared-at": String(now) };
+      await cache.put(new Request(`/__shared/${now}-${index}`), new Response(file, { headers }));
+      count += 1;
+    }
+  } catch { count = 0; }
+  return Response.redirect(new URL(count ? "/studio/?shared=" + now : "/studio/?shared=none", self.location.origin).href, 303);
+}
+
 self.addEventListener("fetch", event => {
   const request = event.request;
+  if (request.method === "POST" && new URL(request.url).pathname === "/share/" && new URL(request.url).origin === self.location.origin) {
+    event.respondWith(receiveShare(request));
+    return;
+  }
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;

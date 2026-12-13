@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef } from "react";
 
-// Product impressions (M-078, building on M-074's commerce events). An official product
+// Product impressions (M-079, building on M-074's commerce events). An official product
 // card counts once it has been at least half visible for one second in a foreground tab,
 // at most once per product per surface per page view. Impressions are gathered and sent
 // together (up to 20 per request) to POST /api/commerce/events, fire and forget: a refusal,

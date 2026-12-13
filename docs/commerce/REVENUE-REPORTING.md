@@ -31,7 +31,7 @@ Admin › Revenue (`/admin/revenue/`, `GET /api/admin/revenue?from=YYYY-MM-DD&to
 | Kind | Recorded by |
 | --- | --- |
 | `flairoc_outbound` | `GET /api/out/flairoc/:id` ([FLAIROC.md](FLAIROC.md)). |
-| `product_impression`, `product_view` | The web, through public `POST /api/commerce/events` `{kind, surface, product}` or, for impressions, a batch `{events:[…]}` of up to 20 (M-078). Views come from product pages; impressions from official product cards on `/shop/`, the feed group, Explore shop results and post suggestions once a card is at least half visible for one second in a foreground tab, once per product and surface per page view. FLAIROC is never reported by the browser (`flairoc:` refs are refused); it is counted by the redirect. |
+| `product_impression`, `product_view` | The web, through public `POST /api/commerce/events` `{kind, surface, product}` or, for impressions, a batch `{events:[…]}` of up to 20 (M-079). Views come from product pages; impressions from official product cards on `/shop/`, the feed group, Explore shop results and post suggestions once a card is at least half visible for one second in a foreground tab, once per product and surface per page view. FLAIROC is never reported by the browser (`flairoc:` refs are refused); it is counted by the redirect. |
 | `bag_add` | The shop, when a product is put in the bag or its quantity changes. |
 | `checkout_start` | The shop, when a checkout is attempted. |
 
@@ -44,5 +44,5 @@ Admin › Revenue (`/admin/revenue/`, `GET /api/admin/revenue?from=YYYY-MM-DD&to
 
 - **Funnel:** product impressions, product views, bag adds, checkout starts, and paid orders (real shop orders with `goods_paid_at` in the period; simulated ones shown beside it). These are event counts, not people, and exclude staff and curated accounts.
 - **FLAIROC:** outbound clicks by product and surface. Clicks, not sales; FLAIROC sales and any commission are not reported to Matlao.
-- **Campaigns:** paid, refunded, net and refunds still owed per currency, simulated and staff rows apart (M-058), and members' campaign money by UTC day: budgets on the day paid, refunds on the day WooCommerce shows them refunded (M-078).
-- **CSV:** "Download CSV" saves the report the page shows (every table, one section each, amounts with two decimals and their currency) for accounting. It is built in the browser; nothing is fetched again (M-078).
+- **Campaigns:** paid, refunded, net and refunds still owed per currency, simulated and staff rows apart (M-058), and members' campaign money by UTC day: budgets on the day paid, refunds on the day WooCommerce shows them refunded (M-079).
+- **CSV:** "Download CSV" saves the report the page shows (every table, one section each, amounts with two decimals and their currency) for accounting. It is built in the browser; nothing is fetched again (M-079).

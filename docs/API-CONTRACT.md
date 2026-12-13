@@ -337,7 +337,7 @@ participants' existing enquiry records.
 GET /me/export returns the member's own data as JSON (M-063): account, collections,
 posts (with private notes), media list, comments, likes, saved, following (names),
 followerCount, blocked, offerings, enquiryMessages, reports, notifications, and
-(M-078) shopOrders (lines, totals, stages, dates, WooCommerce order number; no payment
+(M-079) shopOrders (lines, totals, stages, dates, WooCommerce order number; no payment
 links) and promotionCampaigns the member paid for (post, targeting, budget, status,
 delivery totals, refund outcome). Commerce events are counts only and not exported.
 GET /me/deletion returns {deletion:{requestedAt,dueAt}|null}. POST /me/deletion with
@@ -827,8 +827,8 @@ WooCommerce order webhooks for shop orders arrive at `POST /api/billing/woocomme
 | Route | Who | What |
 | --- | --- | --- |
 | `GET /api/out/flairoc/:id?src=&market=` | Anyone | 302 to the exact stored address of a currently eligible FLAIROC product and records a `flairoc_outbound` event; otherwise 404 plain text. `src`: `shop`, `feed`, `explore`, `post`. |
-| `POST /api/commerce/events` `{kind, surface, product}` or `{events:[…]}` | Anyone | `product_impression` or `product_view` for official products (`flairoc:` refs refused); `{counted}` (a boolean, or how many for a batch of 1 to 20, M-078). Deduplicated per visitor, kind and product for 30 minutes; 300 requests an hour per address, a batch counting once. |
-| `GET /api/admin/revenue?from=&to=` | Admin | Verified revenue per currency and day, simulated, staff and held money apart, funnel counts, FLAIROC clicks, campaigns (`rows`, and `byDay` for members: day, currency, campaignsPaid, refundsMade, paid, refunded, net, M-078) and "Costs not recorded." |
+| `POST /api/commerce/events` `{kind, surface, product}` or `{events:[…]}` | Anyone | `product_impression` or `product_view` for official products (`flairoc:` refs refused); `{counted}` (a boolean, or how many for a batch of 1 to 20, M-079). Deduplicated per visitor, kind and product for 30 minutes; 300 requests an hour per address, a batch counting once. |
+| `GET /api/admin/revenue?from=&to=` | Admin | Verified revenue per currency and day, simulated, staff and held money apart, funnel counts, FLAIROC clicks, campaigns (`rows`, and `byDay` for members: day, currency, campaignsPaid, refundsMade, paid, refunded, net, M-079) and "Costs not recorded." |
 
 `GET /api/shop` returns FLAIROC products from the current source (`settings.externalProducts`, active only): `id`, `category`, `title`, `url`, optional `image` and `updatedAt`. It never carries a FLAIROC price or currency. See [FLAIROC](commerce/FLAIROC.md) and [revenue reporting](commerce/REVENUE-REPORTING.md).
 

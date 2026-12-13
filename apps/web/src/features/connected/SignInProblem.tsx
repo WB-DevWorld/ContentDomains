@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { passwordCheckPath } from "./mode";
 
 // Shown when AccessLobby returns someone to Matlao but the sign-in cannot finish (M-041).
 // The reason is one of three fixed codes; nothing from the provider is shown.
@@ -34,6 +35,8 @@ export default function SignInProblem() {
       <a className="ct-button" href="/api/auth/login?returnTo=%2F">Sign in again</a>
       <Link className="ct-button ct-button-soft" href="/">Browse as a guest</Link>
     </div>
+    {/* For a remembered AccessLobby sign-in that belongs to someone else on this device. */}
+    <p><a className="ct-text-link" href={passwordCheckPath("/")}>Sign in with your password instead</a></p>
     <Link className="ct-text-link" href="/help/">Get help</Link>
   </section>;
 }

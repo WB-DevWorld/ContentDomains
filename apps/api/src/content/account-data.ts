@@ -55,7 +55,7 @@ export class AccountDataService {
       UNION ALL SELECT target_kind,target_id,reason,details,status,created_at FROM member_reports WHERE account_id=$1
       UNION ALL SELECT 'message',message_id,reason,details,status,created_at FROM message_reports WHERE account_id=$1 ORDER BY 6`);
     const notifications = await q(`SELECT kind,title,body,created_at AS "createdAt" FROM notifications WHERE account_id=$1 ORDER BY created_at DESC LIMIT 1000`);
-    // M-078: the member's shop orders and the campaigns they paid for. Payment links, order
+    // M-079: the member's shop orders and the campaigns they paid for. Payment links, order
     // keys and internal WooCommerce addresses are left out; the WooCommerce order number is
     // the one on the member's receipt.
     const shopOrders = await q(`SELECT id,stage,method,country,area,lines,goods_total::float8 AS "goodsTotal",delivery_quote::float8 AS "deliveryQuote",
@@ -138,7 +138,7 @@ export type StoredKey = { Key: string; VersionId?: string };
  * stored files are erased); social links go; the profile becomes "Deleted account".
  * Records other people and staff rely on stay: enquiry messages, reports, moderation,
  * billing, paid shop orders, campaign ledgers and audit history; shop and Promote
- * activity is closed by closeCommerce (M-078). Returns the storage keys to erase after commit.
+ * activity is closed by closeCommerce (M-079). Returns the storage keys to erase after commit.
  */
 export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T>; query: SqlClient['query'] }, limit = 5) {
   const due = (await db.query<{ account_id: string }>(
@@ -185,7 +185,7 @@ const ACCOUNT_GONE = 'The account that paid for this campaign was deleted.';
 const CREATOR_GONE = 'The post was removed because its creator deleted their account.';
 
 /**
- * Shop and Promote records of an account being purged (M-078). The account row stays
+ * Shop and Promote records of an account being purged (M-079). The account row stays
  * (M-064), so nothing here can break a foreign key; the aim is to keep every financial
  * record the business must keep while ending what should not go on:
  * - the bag is emptied; unpaid orders are cancelled (a late payment then goes to staff

@@ -189,7 +189,7 @@ test('events count once per visitor, kind and product in 30 minutes, within an h
   assert.notEqual(daily, events.salt.hash('10.0.0.2', 'UA'));
 });
 
-test('browsers may send impressions in batches of up to 20 for one unit of the budget, never for FLAIROC (M-078)', async () => {
+test('browsers may send impressions in batches of up to 20 for one unit of the budget, never for FLAIROC (M-079)', async () => {
   const events = new CommerceEvents(database as any, { budget: new CountBudget(2) });
   const guest = { accountId: null, visitorHash: 'b'.repeat(32) };
   const imp = (product: string, surface = 'feed') => ({ kind: 'product_impression', surface, product });
@@ -273,7 +273,7 @@ test('the revenue report counts only verified money, keeps currencies apart, sho
   assert.match(test.payments.note!, /test payments, not real money/);
 });
 
-test('campaign money is reported by UTC day for members only: paid on the paid day, refunds on the refund day (M-078)', async () => {
+test('campaign money is reported by UTC day for members only: paid on the paid day, refunds on the refund day (M-079)', async () => {
   const collection = randomUUID(), post = randomUUID(), place = randomUUID();
   await sql.query("INSERT INTO places(id,name,country_code,kind,is_fine,status,source) VALUES($1,'Revenue test area','GH','neighbourhood',true,'approved','test-fixture')", [place]);
   await sql.query('INSERT INTO collections(id,account_id,name) VALUES($1,$2,$3)', [collection, esi.accountId, 'Revenue days']);

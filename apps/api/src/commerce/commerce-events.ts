@@ -16,7 +16,7 @@ export const PUBLIC_KINDS: readonly EventKind[] = ['product_impression', 'produc
 // M-077: woo-<parent>-<variation> for a variation of a variable product (migration 0049).
 export const PRODUCT_REF = /^(woo-[0-9]{1,18}(-[0-9]{1,18})?|sample-[a-z0-9-]{1,40}|flairoc:[a-z0-9-]{1,60})$/;
 export const DEDUP_MINUTES = 30;
-/** A browser batch (M-078): impressions are gathered for a moment and sent together. */
+/** A browser batch (M-079): impressions are gathered for a moment and sent together. */
 export const BATCH_MAX = 20;
 
 export type EventVisitor = { accountId: string | null; visitorHash: string | null };
@@ -82,7 +82,7 @@ export class CommerceEvents {
   }
 
   /**
-   * A browser-reported impression or view, within the per-address hourly budget. M-078:
+   * A browser-reported impression or view, within the per-address hourly budget. M-079:
    * `{events:[...]}` carries up to 20 at once and uses one unit of the budget; it answers
    * how many were counted. Any malformed event refuses the whole batch.
    */

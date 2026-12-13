@@ -127,7 +127,7 @@ test('the purge ends the deleted account\'s Matlao sessions only', async () => {
   assert.equal(await revoked(kept), null);
 });
 
-// M-078: shop orders, the bag and Promote campaigns in the download and in the purge.
+// M-079: shop orders, the bag and Promote campaigns in the download and in the purge.
 test('the download includes shop orders and paid campaigns; the purge keeps money records and stops campaigns', async () => {
   const buyer = actor('Free', 'Shop and promote member'), other = actor('Free', 'Other promoter');
   for (const person of [buyer, other]) {

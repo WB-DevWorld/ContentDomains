@@ -24,7 +24,7 @@ type Report = {
 const STREAM: Record<string, string> = { plans: "Plans", goods: "Shop goods", delivery: "Delivery", refunds: "Refunds" };
 const SURFACES = ["shop", "feed", "explore", "post"];
 const amount = (currency: string, value: number) => `${currency} ${value.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-/** Saves the report the page shows as a CSV file for accounting (M-078); nothing is fetched again. */
+/** Saves the report the page shows as a CSV file for accounting (M-079); nothing is fetched again. */
 function downloadCsv(report: Report) {
   const url = URL.createObjectURL(new Blob(["\ufeff" + revenueCsv(report)], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");

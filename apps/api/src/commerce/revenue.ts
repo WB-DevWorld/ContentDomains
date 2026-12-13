@@ -123,7 +123,7 @@ export class RevenueService {
       paid: round(Number(row.paid) / 100), refunded: round(Number(row.refunded) / 100), refundDue: round(Number(row.due) / 100),
       net: round((Number(row.paid) - Number(row.refunded)) / 100),
     }));
-    // M-078: members' campaign money by UTC day, for accounting: budgets on the day they were
+    // M-079: members' campaign money by UTC day, for accounting: budgets on the day they were
     // paid, refunds on the day they were made. Simulated, staff and curated rows are left out.
     const campaignDays = await client.query<{ day: string; currency: string; paid: string; refunded: string; paid_count: string; refund_count: string }>(
       `WITH money AS (

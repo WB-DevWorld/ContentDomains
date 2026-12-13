@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { IMPRESSION_BATCH, IMPRESSION_MS, IMPRESSION_RATIO, ImpressionQueue, isOfficialProduct } from "../src/features/connected/product-impressions.ts";
 import { csvCell, revenueCsv, revenueCsvName } from "../src/features/connected/revenue-csv.ts";
 
-// M-078: product impressions from official cards, and the revenue CSV.
+// M-079: product impressions from official cards, and the revenue CSV.
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 function harness(page = { key: "/shop/" }) {
