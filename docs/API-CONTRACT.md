@@ -54,7 +54,10 @@ session ran out on time; the page may then open GET /auth/login?quiet=1, which
 asks AccessLobby with prompt=none. If AccessLobby declines, the callback removes
 the ended session cookie and returns to the page (M-051).
 
-Errors are JSON with a message and an error string. Content errors can include
+Errors are JSON with a message and an error string. Every response has an X-Request-Id
+header (an incoming one is kept when it is 8-64 letters, digits or hyphens); a 5xx
+answer is {error:"temporarily_unavailable",message,reference} where reference is that id
+(M-067). Content errors can include
 narration_already_used (POST /posts) and narration_in_use (DELETE /media/:id).
 The browser must preserve those machine codes. The older
 public_narration_reuse_confirmation_required code is retired (M-015). A 401 removes the global authenticated session. Library and Studio
