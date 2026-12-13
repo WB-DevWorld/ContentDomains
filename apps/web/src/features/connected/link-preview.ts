@@ -23,7 +23,7 @@ export const GENERIC_DESCRIPTION = "Discover hair inspiration, share your ideas 
 export const APP_ICON = { path: "/icons/icon-512.png", width: 512, height: 512, type: "image/png" };
 const NO_INDEX = { index: false, follow: false } as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const IMAGE_PATH = /^\/api\/media\/[0-9a-f-]{36}\/content\?size=small$/i;
+const IMAGE_PATH = /^\/api\/media\/[0-9a-f-]{36}\/content\?size=(small|share)$/i;
 const HOST = /^[a-z0-9.-]+(:\d{1,5})?$/i;
 
 export type PreviewImage = { url: string; width: number; height: number };

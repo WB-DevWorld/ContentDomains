@@ -148,3 +148,44 @@ export function requestContext(options: { log?: LogWriter; slowMs?: number; now?
     next();
   };
 }
+
+/** At most this many browser security-policy reports are logged a minute, from all visitors together. */
+export const CSP_REPORTS_PER_MINUTE = 30;
+
+/** Where a blocked item came from, without its path or query: an origin, or a keyword such as inline. */
+export function blockedSource(value: unknown): string {
+  if (typeof value !== 'string' || !value) return 'unknown';
+  if (/^(inline|eval|wasm-eval|data|blob|self|trusted-types-policy|trusted-types-sink)$/i.test(value)) return value.toLowerCase();
+  try { const url = new URL(value); return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : url.protocol.replace(/:$/, ''); } catch { return 'unknown'; }
+}
+
+/**
+ * Receives browser security-policy reports (M-085) and writes one `csp_violation` line per
+ * report: the directive, where the blocked item came from (origin only) and the page path.
+ * No URLs with queries, no samples of code, no addresses. Always answers 204.
+ */
+export function cspReport(options: { log?: LogWriter; now?: () => number } = {}) {
+  const log = options.log ?? (fields => logEvent(fields));
+  const now = options.now ?? (() => Date.now());
+  let windowStart = 0, count = 0;
+  return (req: Request, res: Response) => {
+    const minute = Math.floor(now() / 60_000);
+    if (minute !== windowStart) { windowStart = minute; count = 0; }
+    const body = (req as Request & { body?: unknown }).body;
+    const raw = body && typeof body === 'object' ? body as Record<string, unknown> : {};
+    const report = raw['csp-report'] && typeof raw['csp-report'] === 'object' ? raw['csp-report'] as Record<string, unknown> : null;
+    if (report && count < CSP_REPORTS_PER_MINUTE) {
+      count += 1;
+      let page = 'unknown';
+      try { page = new URL(String(report['document-uri'])).pathname; } catch { /* keep unknown */ }
+      log({
+        level: 'warn', event: 'csp_violation',
+        directive: scrub(report['effective-directive'] ?? report['violated-directive'], 60),
+        blocked: scrub(blockedSource(report['blocked-uri']), 120),
+        page: scrub(page, 120),
+        revision: revision(),
+      });
+    }
+    res.status(204).end();
+  };
+}
