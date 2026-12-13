@@ -124,6 +124,8 @@ before(async () => {
   await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'admin')", [staff.identityId]);
   await sql.query(`INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source) VALUES($1,'Osu','Accra','GH','neighbourhood',true,'approved','test-fixture')`, [osu]);
   await setSettings({ requireMeasuredAudience: false });
+  // M-090: off by default; these creators opt in so others can promote their posts.
+  for (const who of [creator, other]) await sql.query('UPDATE accounts SET allow_promotion=true WHERE id=$1', [who.accountId]);
   crownPost = await publishedPost(creator, 'Braided crown for weddings #braids');
   crownOffering = await ownOffering(creator, crownPost);
 });
@@ -189,6 +191,14 @@ test('simulated payment is refused on the production origin; real checkout waits
   await assert.rejects(prodPromo.simulatePayment(payer, draft.id), /only available on staging/);
   await assert.rejects(wooPromo.checkout(payer, draft.id), /owner’s approval/);
   await promo.cancel(payer, draft.id);
+});
+
+test('letting others promote is off by default (M-090)', async () => {
+  const fresh = randomUUID();
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal','Fresh','Free')", [fresh]);
+  assert.deepEqual((await sql.query('SELECT allow_promotion FROM accounts WHERE id=$1', [fresh])).rows[0], { allow_promotion: false });
+  assert.equal((await promo.mine(payer)).allowOthers, false);
+  assert.equal((await promo.mine(creator)).allowOthers, true);
 });
 
 test('any member can promote (any plan, staff and curated too); viewers of an account cannot; products are never promoted, only public posts', async () => {
@@ -321,7 +331,7 @@ test('opted-out or blocked creators cannot be promoted by others, and their camp
   assert.equal((await search(viewer, 'silkpress')).sponsored.length, 1);
   await promo.setPermission(other, { allowOthers: false });
   assert.equal((await search(viewer, 'silkpress')).sponsored.length, 0);
-  await assert.rejects(promo.create(payer, { postId: post, country: 'GH', budget: '15' }), /turned off promotion/);
+  await assert.rejects(promo.create(payer, { postId: post, country: 'GH', budget: '15' }), /not allowed others to promote/);
   const options: any = await promo.postOptions(payer, post);
   assert.equal(options.allowed, false);
   // The creator can still promote their own post.

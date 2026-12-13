@@ -338,7 +338,7 @@ export class PromotionService {
       // Owner rule (M-017): any member may promote their own or any public post, on any plan. Curated
       // accounts may too; their money is listed apart on Admin › Revenue and never counted (M-074).
       canBuy: owner, buyReason: owner ? null : 'Only people who can post for this account can promote with it.', curated: managed,
-      allowOthers: acc.rows[0]?.allow_promotion !== false,
+      allowOthers: acc.rows[0]?.allow_promotion === true,
       posts: posts.rows.map((row) => ({ id: row.id, title: title(row.caption), place: row.place_name })),
       campaigns: await this.views(rows.rows),
     };
@@ -375,7 +375,7 @@ export class PromotionService {
     if (!post || post.status !== 'published' || post.visibility !== 'public' || post.flagged_at || post.profile_status !== 'visible') return { post: null, reason: 'Only public, published posts can be promoted.' };
     if (post.account_id !== payerId) {
       if (post.blocked) return { post: null, reason: 'This post cannot be promoted from your account.' };
-      if (!post.allow_promotion) return { post, reason: 'The person who shared this post has turned off promotion by others.' };
+      if (!post.allow_promotion) return { post, reason: 'The person who shared this post has not allowed others to promote their posts.' };
     }
     return { post, reason: null as string | null };
   }
