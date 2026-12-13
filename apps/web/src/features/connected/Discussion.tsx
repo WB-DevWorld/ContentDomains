@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import { orderComments, reportReasons, type Comment } from "./comment-model";
@@ -9,8 +10,29 @@ import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { ModerationPanel } from "./Moderation";
+import "./v10-social.css";
+import "./v10-account.css";
 
-export function Discussion({ postId, linkKey }: { postId: string; linkKey?: string }) {
+type CommentNode = { comment: Comment; replies: CommentNode[] };
+
+/** Threads for display: replies sit under the comment they answer (at most three levels). */
+function commentTree(comments: Comment[]): CommentNode[] {
+  const nodes = new Map(comments.map(comment => [comment.id, { comment, replies: [] as CommentNode[] }]));
+  const roots: CommentNode[] = [];
+  for (const node of nodes.values()) {
+    const parent = node.comment.parentId ? nodes.get(node.comment.parentId) : undefined;
+    if (parent && parent !== node) parent.replies.push(node);
+    else roots.push(node);
+  }
+  return roots;
+}
+
+function initialsOf(name: string) {
+  return name.split(/\s+/u).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "—";
+}
+
+/** The post's conversation, laid out like v10's Discussion: threads, inline Reply · Report, composer below. */
+export function Discussion({ postId, linkKey, authorId }: { postId: string; linkKey?: string; authorId?: string }) {
   const { session, status } = useSession();
   const resource = useResource<Page<Comment>>("/api/posts/" + encodeURIComponent(postId) + "/comments?limit=50" + (linkKey ? "&key=" + encodeURIComponent(linkKey) : ""), session?.account.id ?? "guest");
   const [extra, setExtra] = useState<Comment[]>([]);
@@ -56,41 +78,100 @@ export function Discussion({ postId, linkKey }: { postId: string; linkKey?: stri
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  return <section className="ct-discussion" id="comments"><div className="ct-section-heading"><h2>Join the conversation</h2><button type="button" className="ct-text-button" disabled={resource.loading} onClick={resource.reload}>Refresh</button></div>
-    {resource.loading && !resource.data ? <Loading text="Opening comments…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !comments.length ? <p className="ct-muted">Be the first to share a thought.</p> : <div className="ct-comments">{comments.map(comment => <article key={comment.id} className="ct-comment" data-depth={comment.depth}><strong>{comment.author.displayName}</strong>{comment.replyTo && <span className="ct-replying-label">Replying to {comment.replyTo.displayName}</span>}<p className={comment.message ? undefined : "ct-comment-gone"}>{comment.message || (comment.status === "deleted" ? "Deleted by its author." : "This comment has been removed.")}</p>{session && comment.message && <button className="ct-text-button" type="button" onClick={() => { setReplyTo(comment); editor.current?.focus(); }}>Reply</button>}{session && comment.message && comment.author.id !== session.account.id && <ReportMember kind="comment" id={comment.id} label="Report" title={"Report " + comment.author.displayName + "’s comment"} />}{session && comment.message && comment.author.id === session.account.id && <DeleteComment commentId={comment.id} onDeleted={() => { window.dispatchEvent(new CustomEvent("matlao:comment", { detail: { scope: viewerScope(session), postId } })); resource.reload(); }} />}<ModerationPanel kind="comment" id={comment.id} onChanged={resource.reload} /></article>)}</div>}
-    {nextCursor && <button type="button" className="ct-text-button" disabled={loadingMore} onClick={() => void more()}>{loadingMore ? "Opening comments…" : "More comments"}</button>}
-    {issue && <Problem message={issue} />}
-    <p className="ct-field-note" role="status" aria-live="polite">{posted}</p>
-    {session ? <form onSubmit={event => void submit(event)} className="ct-comment-form">{replyTo && <div className="ct-reply-target"><span>Replying to {replyTo.author.displayName}</span><button type="button" className="ct-text-button" onClick={() => setReplyTo(null)}>Cancel reply</button></div>}<label className="ct-field">{replyTo ? "Your reply" : "Your comment"}<textarea ref={editor} rows={3} maxLength={3000} value={body} onChange={event => setBody(event.target.value)} required disabled={busy} /></label><button className="ct-button" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : replyTo ? "Post reply" : "Post comment"}</button></form> : status !== "loading" && <p className="ct-muted"><a className="ct-text-link" href={signInPath(postPath(postId))}>Sign in</a> to join the conversation.</p>}
+  function changed() {
+    if (session) window.dispatchEvent(new CustomEvent("matlao:comment", { detail: { scope: viewerScope(session), postId } }));
+    resource.reload();
+  }
+  function note(comment: Comment) {
+    const gone = !comment.message;
+    const own = Boolean(session && comment.author.id === session.account.id);
+    return <div className={"ma-note" + (comment.parentId ? " ma-note-reply" : "")}>
+      <span className="ma-note-initial" aria-hidden="true">{gone ? "—" : initialsOf(comment.author.displayName)}</span>
+      <div className="ma-note-body">
+        {gone ? <p className="ma-note-removed">{comment.status === "deleted" ? "Deleted by its author." : "Comment removed."}</p> : <>
+          <div className="ma-note-head"><strong>{comment.author.displayName}</strong>{authorId && comment.author.id === authorId && <span>Original poster</span>}</div>
+          <p>{comment.replyTo && <strong>@{comment.replyTo.displayName} </strong>}{comment.message}</p>
+          <div className="ma-note-actions">
+            {session ? <button type="button" onClick={() => { setReplyTo(comment); setPosted(""); editor.current?.focus(); }}>Reply<span className="ma-social-sr"> to {comment.author.displayName}</span></button>
+              : status !== "loading" && <a href={signInPath(postPath(postId) + "#comments")}>Reply<span className="ma-social-sr"> to {comment.author.displayName}</span></a>}
+            {session && comment.author.id !== session.account.id && <ReportMember kind="comment" id={comment.id} label="Report" title={"Report " + comment.author.displayName + "’s comment"} />}
+            {session && comment.author.id === session.account.id && <DeleteComment commentId={comment.id} onDeleted={changed} />}
+          </div>
+        </>}
+        <ModerationPanel kind="comment" id={comment.id} onChanged={resource.reload} />
+      </div>
+    </div>;
+  }
+  function thread(nodes: CommentNode[], nested = false) {
+    return <ul className={nested ? "ma-replies" : "ma-threads"}>{nodes.map(node => <li key={node.comment.id}>{note(node.comment)}{node.replies.length > 0 && thread(node.replies, true)}</li>)}</ul>;
+  }
+  return <section className="ma-discussion" id="comments" aria-label="Comments">
+    {resource.loading && !resource.data ? <Loading text="Opening comments…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !comments.length ? <p className="ma-no-discussion">Start a conversation about this post.</p> : thread(commentTree(comments))}
+    {nextCursor && <button type="button" className="ma-page-more" disabled={loadingMore} onClick={() => void more()}>{loadingMore ? "Opening comments…" : "Show more comments"}</button>}
+    {session ? <form onSubmit={event => void submit(event)} className="ma-comment-compose">
+      {replyTo && <div className="ma-reply-target">Replying to {replyTo.author.displayName}<button type="button" onClick={() => { setReplyTo(null); editor.current?.focus(); }}>Cancel reply</button></div>}
+      <label className="ma-comment-field"><span className="ma-social-sr">{replyTo ? "Write a reply" : "Write a comment"}</span><textarea ref={editor} rows={2} maxLength={3000} value={body} placeholder={replyTo ? "Write a reply…" : "Add a comment…"} onChange={event => { setBody(event.target.value); setPosted(""); }} required disabled={busy} /></label>
+      <div className="ma-compose-foot"><small>Be kind. Comments are public on public posts.</small><button className="ma-post-comment" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : replyTo ? "Post reply" : "Post comment"}</button></div>
+      {issue ? <Problem message={issue} /> : <span className={posted ? "ma-social-feedback" : "ma-social-sr"} role="status" aria-live="polite">{posted}</span>}
+    </form> : status !== "loading" && <a className="ma-follow ct-comment-signin" href={signInPath(postPath(postId) + "#comments")}>{replyTo ? "Sign in to reply" : "Sign in to comment"}</a>}
   </section>;
 }
 
-export function ReportPost({ postId, attachmentId, label = "Report this post" }: { postId: string; attachmentId?: string; label?: string }) {
+/**
+ * v10's inline report (ReportButton): the reasons open in place under the control, never
+ * as a popup. `send` makes the request; the receipt then replaces the control.
+ */
+export function InlineReport({ label, title, intro, ariaLabel, signInHref, maxDetails = 1200, receiptText, send }: {
+  label: string; title: string; intro?: string; ariaLabel?: string; signInHref?: string; maxDetails?: number; receiptText?: string;
+  send: (value: { reason: string; details: string }) => Promise<void>;
+}) {
   const { session, status } = useSession();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const headingId = useId();
+  const fieldsId = useId();
+  const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
-  const [receipt, setReceipt] = useState("");
-  const request = useRef<{ payload: string; id: string } | null>(null);
-  async function send(event: FormEvent) {
+  const [receipt, setReceipt] = useState(false);
+  if (receipt) return <span className="ac-receipt" role="status">{receiptText ?? "Report received"} · <Link href="/activity/?tab=reports">View receipt</Link></span>;
+  if (!session) return status !== "loading" && signInHref ? <div className="ac-report"><a className="ac-sub" href={signInHref}>{label}</a></div> : null;
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!session || !reason || busy) return;
-    const value = { reason, details: details.trim(), ...(attachmentId ? { attachmentId } : {}) };
-    const payload = JSON.stringify(value);
-    if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
+    if (!reason || busy) return;
     setBusy(true); setIssue("");
-    try {
-      const result = await api<{ report: { id: string; status: string } }>("/api/posts/" + encodeURIComponent(postId) + "/reports", { method: "POST", csrfToken: session.csrfToken, body: { ...value, clientRequestId: request.current.id } });
-      setReceipt("Your report was received for review. Reference: " + result.report.id); dialog.current?.close();
-    } catch (error) { setIssue(errorText(error)); }
+    try { await send({ reason, details: details.trim() }); setReceipt(true); setOpen(false); }
+    catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  return <div className="ct-report-area">{session ? <button className="ct-text-button" type="button" onClick={() => dialog.current?.showModal()}>{label}</button> : status !== "loading" && <a className="ct-text-link" href={signInPath(postPath(postId))}>{label}</a>}{receipt && <p className="ct-success-text" role="status">{receipt}</p>}
-    <dialog ref={dialog} className="ct-dialog" aria-labelledby={headingId} onCancel={event => { if (busy) event.preventDefault(); }}><form onSubmit={event => void send(event)}><h2 id={headingId}>{label}</h2><p>{attachmentId ? "Tell us what is wrong with this service on the post. Matlao staff will look at the service, the post and your reasons." : "Tell us what needs a closer look."}</p><label className="ct-field">Reason<select value={reason} onChange={event => setReason(event.target.value)} required disabled={busy}><option value="">Choose a reason</option>{reportReasons.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label><label className="ct-field">More details <span className="ct-optional">Optional</span><textarea rows={4} maxLength={1200} value={details} onChange={event => setDetails(event.target.value)} disabled={busy} /></label>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" disabled={busy || !reason} type="submit">{busy ? "Sending report…" : "Send report"}</button><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button></div></form></dialog>
+  return <div className="ac-report">
+    <button type="button" className="ac-sub" aria-expanded={open} aria-controls={fieldsId} aria-label={ariaLabel ?? title} onClick={() => { setIssue(""); setOpen(value => !value); }}>{label}</button>
+    {open && <form id={fieldsId} className="ac-report-fields" onSubmit={event => void submit(event)} onKeyDown={event => { if (event.key === "Escape" && !busy) setOpen(false); }}>
+      <strong>{title}</strong>
+      {intro && <small>{intro}</small>}
+      <label>Reason<select value={reason} onChange={event => setReason(event.target.value)} required disabled={busy} autoFocus><option value="">Choose a reason</option>{reportReasons.map(([code, text]) => <option key={code} value={code}>{text}</option>)}</select></label>
+      <label>Additional details (optional)<textarea rows={2} maxLength={maxDetails} value={details} onChange={event => setDetails(event.target.value)} disabled={busy} /></label>
+      <div className="ac-chips">
+        <button className="ac-button" type="submit" disabled={busy || !reason}>{busy ? "Sending…" : "Submit report"}</button>
+        <button type="button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+      {issue && <Problem message={issue} />}
+    </form>}
   </div>;
+}
+
+export function ReportPost({ postId, attachmentId, label = "Report this post" }: { postId: string; attachmentId?: string; label?: string }) {
+  const { session } = useSession();
+  const request = useRef<{ payload: string; id: string } | null>(null);
+  return <InlineReport label={attachmentId ? "Report" : label} title={label} signInHref={signInPath(postPath(postId))}
+    intro={attachmentId ? "Tell us what is wrong with this service on the post. Matlao staff will look at the service, the post and your reasons." : "Tell us what needs a closer look."}
+    send={async value => {
+      if (!session) return;
+      const body = { ...value, ...(attachmentId ? { attachmentId } : {}) };
+      const payload = JSON.stringify(body);
+      if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
+      await api("/api/posts/" + encodeURIComponent(postId) + "/reports", { method: "POST", csrfToken: session.csrfToken, body: { ...body, clientRequestId: request.current.id } });
+      request.current = null;
+    }} />;
 }
 
 /**
@@ -98,28 +179,10 @@ export function ReportPost({ postId, attachmentId, label = "Report this post" }:
  * reason in Moderation; the reporter is told when it has been reviewed.
  */
 export function ReportMember({ kind, id, label, title }: { kind: "comment" | "profile"; id: string; label: string; title: string }) {
-  const { session, status } = useSession();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const headingId = useId();
-  const [reason, setReason] = useState("");
-  const [details, setDetails] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [issue, setIssue] = useState("");
-  const [receipt, setReceipt] = useState("");
-  async function send(event: FormEvent) {
-    event.preventDefault();
-    if (!session || !reason || busy) return;
-    setBusy(true); setIssue("");
-    try {
-      await api(reportMemberPath(kind, id), { method: "POST", csrfToken: session.csrfToken, body: { reason, details: details.trim() } });
-      setReceipt("Report received. We will let you know when it has been reviewed."); dialog.current?.close();
-    } catch (error) { setIssue(errorText(error)); }
-    finally { setBusy(false); }
-  }
-  if (receipt) return <p className="ct-success-text" role="status">{receipt}</p>;
-  return <div className="ct-report-area">{session ? <button className="ct-text-button" type="button" aria-label={title} onClick={() => dialog.current?.showModal()}>{label}</button> : status !== "loading" && kind === "profile" && <a className="ct-text-link" href={signInPath(profilePath(id))}>{label}</a>}
-    <dialog ref={dialog} className="ct-dialog" aria-labelledby={headingId} onCancel={event => { if (busy) event.preventDefault(); }}><form onSubmit={event => void send(event)}><h2 id={headingId}>{title}</h2><p>{kind === "comment" ? "Tell us what is wrong with this comment. Matlao staff will read it with the post around it." : "Tell us what is wrong with this profile. Matlao staff will look at the name, photo and bio."}</p><label className="ct-field">Reason<select value={reason} onChange={event => setReason(event.target.value)} required disabled={busy}><option value="">Choose a reason</option>{reportReasons.map(([code, text]) => <option key={code} value={code}>{text}</option>)}</select></label><label className="ct-field">More details <span className="ct-optional">Optional</span><textarea rows={4} maxLength={2000} value={details} onChange={event => setDetails(event.target.value)} disabled={busy} /></label>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" disabled={busy || !reason} type="submit">{busy ? "Sending report…" : "Send report"}</button><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button></div></form></dialog>
-  </div>;
+  const { session } = useSession();
+  return <InlineReport label={label} title={title} maxDetails={2000} signInHref={kind === "profile" ? signInPath(profilePath(id)) : undefined}
+    intro={kind === "comment" ? "Matlao staff will read it with the post around it." : "Matlao staff will look at the name, photo and bio."}
+    send={async value => { if (session) await api(reportMemberPath(kind, id), { method: "POST", csrfToken: session.csrfToken, body: value }); }} />;
 }
 
 export function reportMemberPath(kind: "comment" | "profile", id: string) {
@@ -140,6 +203,6 @@ export function DeleteComment({ commentId, onDeleted }: { commentId: string; onD
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  if (!confirming) return <button className="ct-text-button" type="button" onClick={() => setConfirming(true)}>Delete</button>;
-  return <span className="ct-comment-confirm" role="group" aria-label="Delete your comment"><span>Delete this comment?</span><button className="ct-text-button" type="button" disabled={busy} onClick={() => void remove()}>{busy ? "Deleting…" : "Delete"}</button><button className="ct-text-button" type="button" disabled={busy} onClick={() => setConfirming(false)}>Keep it</button>{issue && <Problem message={issue} />}</span>;
+  if (!confirming) return <button type="button" onClick={() => setConfirming(true)}>Remove<span className="ma-social-sr"> your comment</span></button>;
+  return <span className="ct-comment-confirm" role="group" aria-label="Remove your comment"><span>Remove this comment?</span><button type="button" disabled={busy} onClick={() => void remove()}>{busy ? "Removing…" : "Remove"}</button><button type="button" disabled={busy} onClick={() => setConfirming(false)}>Keep it</button>{issue && <Problem message={issue} />}</span>;
 }

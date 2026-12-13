@@ -10,8 +10,8 @@ import { postPhotoPath, slideGesture, slideIndex, tileImageUrl, visualCountLabel
 import { collectionPath, feedRequest, postPath, profilePath, safeMediaUrl } from "./mode";
 import { NarrationPlayer } from "./NarrationPlayer";
 import { FollowControl, PostActions, signInHere } from "./PostActions";
-import { PostFrame } from "./PostMedia";
-import { useDataSaver } from "./data-saver";
+import { MediaCarousel } from "./PostMedia";
+import { setDataSaver, useDataSaver } from "./data-saver";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { isCurrentSocialScope, socialEventDetail, viewerScope } from "./social-scope";
@@ -52,73 +52,42 @@ export function PublicNarration({ post }: { post: Post }) {
 
 function FeedMedia({ post, index, setIndex, priority }: { post: Post; index: number; setIndex: (value: number) => void; priority: boolean }) {
   const visual = visualMedia(post.media);
-  const item = visual[index] ?? visual[0];
-  const dialog = useRef<HTMLDialogElement>(null);
-  const touch = useRef<{ x: number; y: number } | null>(null);
-  if (!item) return null;
-  const label = visualItemLabel(item.kind, index) + " shared by " + post.author.displayName;
-  const count = visualCountLabel(visual);
-  function move(step: number) { setIndex(slideIndex(index, step, visual.length)); }
-  function onTouchStart(event: TouchEvent) {
-    const point = event.changedTouches[0];
-    touch.current = point ? { x: point.clientX, y: point.clientY } : null;
-  }
-  function onTouchEnd(event: TouchEvent) {
-    const start = touch.current;
-    const point = event.changedTouches[0];
-    touch.current = null;
-    if (!start || !point) return;
-    const step = slideGesture(point.clientX - start.x, point.clientY - start.y);
-    if (step) move(step);
-  }
-  const paging = visual.length > 1 && <div className="sf-paging" role="group" aria-label="Browse photos">
-    <button type="button" aria-label="Previous photo" onClick={() => move(-1)}><Icon name="next" style={{ transform: "scaleX(-1)" }} /></button>
-    <button type="button" aria-label="Next photo" onClick={() => move(1)}><Icon name="next" /></button>
-  </div>;
-  const playableVideo = item.kind === "video" && item.status !== "failed" && Boolean(safeMediaUrl(item.url));
-  if (playableVideo) return <figure className="sf-movie">
-    <PostFrame item={item} label={label} lazy={!priority} />
-    {count && <span className="sf-count">{count}</span>}
-    {paging}
-  </figure>;
-  return <div className={"sf-media" + (visual.length > 1 ? " sf-carousel" : " sf-single")} role="group" aria-roledescription={visual.length > 1 ? "carousel" : undefined} aria-label={visual.length > 1 ? "Post photos" : "Post photo"} onKeyDown={event => { if (event.key === "ArrowRight") move(1); if (event.key === "ArrowLeft") move(-1); }}>
-    <div className="sf-media-panels" data-frame={index} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-      <button type="button" className="sf-photo-main" aria-label={"View " + label} onClick={() => dialog.current?.showModal()}><PostFrame item={item} label={label} lazy={!priority} /></button>
-    </div>
-    {count && <span className="sf-count">{count}</span>}
-    {paging}
-    <dialog ref={dialog} className="ma-dialog" aria-label={label} onClick={event => { if (event.target === dialog.current) dialog.current?.close(); }}>
-      <div className="dialog-pad">
-        <button type="button" className="close-dialog" aria-label="Close photo" onClick={() => dialog.current?.close()}><Icon name="x" /></button>
-        <PostFrame item={item} label={label} />
-        <p>{visualItemLabel(item.kind, index)}</p>
-        <Link href={postPhotoPath(post.id, index)}>Open this post</Link>
-      </div>
-    </dialog>
-  </div>;
+  if (!visual.length) return null;
+  return <MediaCarousel items={visual} index={index} onIndex={setIndex} authorName={post.author.displayName} title={post.caption.split(/\n/u)[0].trim() || "this post"} priority={priority} />;
 }
 
+/**
+ * The latest comment and a reply box, inside the card. The composer opens in place under
+ * the preview (never a popup), and "View all" goes to the full thread on the post page.
+ */
 function FeedConversation({ post }: { post: Post }) {
   const { session } = useSession();
   const authority = useRef(session);
   authority.current = session;
   const scope = viewerScope(session);
-  const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<{ payload: string; id: string } | null>(null);
   const active = useRef<AbortController | null>(null);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const [open, setOpen] = useState(false);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
+  const [posted, setPosted] = useState("");
   const comment = post.latestComment;
-  // The reply target is fixed when the dialog opens, so a feed refresh while typing
+  // The reply target is fixed when the composer opens, so a feed refresh while typing
   // cannot silently move the reply to a different comment.
   const [target, setTarget] = useState<Post["latestComment"] | null>(null);
   useEffect(() => {
     request.current = null;
-    setBody(""); setIssue(""); setBusy(false); setTarget(null);
-    dialog.current?.close();
+    setBody(""); setIssue(""); setBusy(false); setTarget(null); setOpen(false); setPosted("");
     return () => { active.current?.abort(); active.current = null; };
   }, [scope, post.id]);
+  useEffect(() => { if (open) editor.current?.focus({ preventScroll: true }); }, [open, target]);
+  function start(reply: boolean) {
+    if (!session) { signInHere(); return; }
+    if (!open || busy) { setTarget(reply ? comment ?? null : null); setIssue(""); }
+    setPosted(""); setOpen(true);
+  }
   async function send(event: FormEvent) {
     event.preventDefault();
     if (!session) { signInHere(); return; }
@@ -134,8 +103,7 @@ function FeedConversation({ post }: { post: Post }) {
       await api("/api/posts/" + encodeURIComponent(post.id) + "/comments", { method: "POST", csrfToken: session.csrfToken, signal: controller.signal, body: { ...value, clientRequestId: request.current.id } });
       if (!current()) return;
       request.current = null;
-      setBody("");
-      dialog.current?.close();
+      setBody(""); setOpen(false); setPosted(target ? "Your reply is posted." : "Your comment is posted.");
       window.dispatchEvent(new CustomEvent("matlao:comment", { detail: { scope, postId: post.id } }));
     } catch (error) { if (current()) setIssue(errorText(error)); }
     finally {
@@ -143,22 +111,27 @@ function FeedConversation({ post }: { post: Post }) {
       if (active.current === controller) active.current = null;
     }
   }
-  return <div className="ma-preview">
-    {comment && <div className="ma-preview-note"><b className="ac-monogram" aria-hidden="true">{initials(comment.displayName).slice(0, 1)}</b><p><strong>{comment.displayName}</strong> {comment.body}</p></div>}
-    <button className="ma-preview-link" type="button" aria-haspopup="dialog" onClick={() => { if (!session) { signInHere(); return; } if (!dialog.current?.open) { setTarget(comment ?? null); setIssue(""); } dialog.current?.showModal(); }}>
-      {comment ? "Reply…" : "Add a comment…"}
-      <span className="ma-social-sr">{comment ? " to " + comment.displayName : ""} on {post.caption || "this post"}</span>
-    </button>
-    <dialog ref={dialog} className="ma-dialog" aria-labelledby={"join-" + post.id} onClick={event => { if (event.target === dialog.current && !busy) dialog.current?.close(); }} onCancel={event => { if (busy) event.preventDefault(); }}>
-      <form className="dialog-pad" onSubmit={event => void send(event)}>
-        <button type="button" className="close-dialog" aria-label="Close comment" disabled={busy} onClick={() => dialog.current?.close()}><Icon name="x" /></button>
-        <h2 id={"join-" + post.id}>{target ? "Reply to " + target.displayName : "Join the conversation"}</h2>
-        {target && <blockquote className="ma-reply-target" aria-label={"Replying to " + target.displayName}><strong>{target.displayName}</strong> {target.body.length > 160 ? target.body.slice(0, 157) + "…" : target.body}</blockquote>}
-        <label>Comment<textarea value={body} onChange={event => setBody(event.target.value)} rows={4} maxLength={2000} required disabled={busy} /></label>
-        {issue && <p role="alert">{issue}</p>}
-        <button className="solid-control" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : target ? "Reply" : "Post comment"}</button>
-      </form>
-    </dialog>
+  const composerId = "feed-compose-" + post.id;
+  const count = post.commentCount ?? 0;
+  return <div className="ct-feed-conversation">
+    <div className="ma-preview">
+      {comment && <div className="ma-preview-note"><b className="ac-monogram" aria-hidden="true">{initials(comment.displayName).slice(0, 1)}</b><p><strong>{comment.displayName}</strong> {comment.body}</p></div>}
+      {!open && <button className="ma-preview-link" type="button" aria-expanded={false} aria-controls={composerId} onClick={() => start(Boolean(comment))}>
+        {comment ? "Reply…" : "Add a comment…"}
+        <span className="ma-social-sr">{comment ? " to " + comment.displayName : ""} on {post.caption || "this post"}</span>
+      </button>}
+    </div>
+    {count > 1 && !open && <Link className="ct-feed-all-comments" href={postPath(post.id) + "#comments"}>View all {count} comments</Link>}
+    {open && <form id={composerId} className="ma-comment-compose ct-feed-compose" onSubmit={event => void send(event)} onKeyDown={event => { if (event.key === "Escape" && !busy) setOpen(false); }}>
+      {target && <div className="ma-reply-target">Replying to {target.displayName}<button type="button" disabled={busy} onClick={() => { setTarget(null); editor.current?.focus(); }}>Comment instead</button></div>}
+      <label className="ma-comment-field"><span className="ma-social-sr">{target ? "Write a reply to " + target.displayName : "Write a comment"}</span><textarea ref={editor} value={body} onChange={event => setBody(event.target.value)} rows={2} maxLength={2000} placeholder={target ? "Write a reply…" : "Add a comment…"} required disabled={busy} /></label>
+      <div className="ma-compose-foot">
+        <button type="button" className="ct-feed-cancel" disabled={busy} onClick={() => { setOpen(false); setIssue(""); }}>Cancel</button>
+        <button className="ma-post-comment" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : target ? "Post reply" : "Post comment"}</button>
+      </div>
+      {issue && <p className="ma-comment-error" role="alert">{issue}</p>}
+    </form>}
+    <span className={posted ? "ma-social-feedback" : "ma-social-sr"} role="status" aria-live="polite">{posted}{posted && <> <Link href={postPath(post.id) + "#comments"}>See the conversation</Link></>}</span>
   </div>;
 }
 
@@ -385,7 +358,7 @@ function FeedContent() {
             {styleClassificationAvailable && topicStyles.map(name => <button type="button" key={name} aria-pressed={name === allStyles} disabled={name !== allStyles} title={name === allStyles ? undefined : "Style classification is not available yet"}>{name}</button>)}
             {topicTags.map(name => <button type="button" key={name} onClick={() => { setStyle(allStyles); setTag(name); }}>#{name}</button>)}
           </div></nav>
-          <p className="sf-data" role="status">{dataSaver ? "Data saver is on: photos load in a smaller size where one is ready." : "Data saver is off. Turn it on from your account menu to load smaller photos."}</p>
+          <label className="sf-data"><input type="checkbox" checked={dataSaver} onChange={event => setDataSaver(event.target.checked)} /> Data saver · use smaller photos</label>
           {styleClassificationAvailable && <>
             <label>Style<select value={allStyles} disabled aria-describedby="style-unavailable">{topicStyles.map(name => <option key={name}>{name}</option>)}</select></label>
             <p id="style-unavailable">Style classification is not available yet. These choices do not filter posts.</p>

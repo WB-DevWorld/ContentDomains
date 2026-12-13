@@ -10,9 +10,13 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 
 test("the shared feed card restores the in-flow media frame", () => {
   const feed = read("../src/features/connected/Feed.tsx");
+  const carousel = read("../src/features/connected/PostMedia.tsx");
   const css = read("../src/features/connected/v10-post-media.css");
-  assert.match(feed, /className="sf-media-panels" data-frame=\{index\}/);
-  assert.match(feed, /className="sf-photo-main"/);
+  // The feed card and the post page share v10's carousel and full-photo viewer.
+  assert.match(feed, /<MediaCarousel /);
+  assert.match(carousel, /className="sf-media-panels" data-frame=\{index\}/);
+  assert.match(carousel, /className="sf-photo-main"/);
+  assert.match(carousel, /className="sf-lightbox"/);
   assert.match(css, /\.sf-media-panels \{[\s\S]*aspect-ratio: 4\/4\.55/);
   assert.match(css, /\.sf-photo-main \{[\s\S]*position: absolute/);
   assert.doesNotMatch(feed, /min-height:\s*\d+px/);
@@ -64,7 +68,7 @@ test("data saver uses real small renditions and style controls do not claim a ca
   const shell = read("../src/features/connected/Shell.tsx");
   const frame = read("../src/features/connected/PostMedia.tsx");
   // Data Saver now has server-provided 720-pixel renditions; it only promises them where one is ready.
-  assert.match(feed, /smaller size where one is ready/);
+  assert.match(feed, /setDataSaver\(event\.target\.checked\)/);
   assert.match(shell, /role="switch" aria-checked=\{dataSaver\}/);
   assert.match(shell, /smaller size where one is ready/);
   assert.match(frame, /saver && small \? small : source/);

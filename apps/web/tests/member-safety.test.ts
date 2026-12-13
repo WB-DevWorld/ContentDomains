@@ -10,8 +10,11 @@ test("feed cards and the post page offer Report or block, never on the viewer's 
   assert.match(safety, /"\/api\/posts\/" \+ encodeURIComponent\(postId\) \+ "\/reports"/);
   assert.match(safety, /"\/api\/accounts\/" \+ encodeURIComponent\(accountId\) \+ "\/block", \{ method: blocked \? "POST" : "DELETE"/);
   assert.match(read("features/connected/Feed.tsx"), /more=\{<PostSafety compact/);
-  assert.match(read("features/connected/Post.tsx"), /<PostSafety postId=\{post\.id\}/);
-  assert.match(read("features/connected/PostActions.tsx"), /\{more\}\n    <\/div>/);
+  assert.match(read("features/connected/Post.tsx"), /more=\{!owner && <PostSafety compact postId=\{post\.id\}/);
+  // v10: the ••• control follows the action row and its report opens in place, not in a dialog.
+  assert.match(read("features/connected/PostActions.tsx"), /<\/div>\n    \{more\}/);
+  assert.match(safety, /aria-expanded=\{open\}/);
+  assert.doesNotMatch(safety.slice(safety.indexOf("export function PostSafety"), safety.indexOf("export function BlockAccount")), /<dialog/);
 });
 
 test("blocked accounts, report receipts and comment deletion use the member's own endpoints", () => {

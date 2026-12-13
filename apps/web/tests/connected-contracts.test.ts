@@ -132,7 +132,9 @@ test("pending files and pending posts are never presented as ready or published"
   assert.match(post, /id="ld-pane-services"[^]*<PostOfferings/);
   assert.match(post, /<RelatedPosts postId=/);
   assert.match(post, /This post is unavailable/);
-  assert.match(feed, /Join the conversation/);
+  // Feed comments open in place in the card, never in a popup (13 Dec 2026).
+  assert.match(feed, /className="ma-comment-compose ct-feed-compose"/);
+  assert.doesNotMatch(feed, /aria-labelledby=\{"join-"/);
   const actions = readFileSync(new URL("../src/features/connected/PostActions.tsx", import.meta.url), "utf8");
   const discussion = readFileSync(new URL("../src/features/connected/Discussion.tsx", import.meta.url), "utf8");
   assert.match(actions, /unconfirmedSocialWrite/);

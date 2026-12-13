@@ -618,3 +618,17 @@ body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
   align-self: stretch;
   min-height: 24px;
 }
+
+/* Feed comments open in the card, under the latest comment, instead of a popup (13 Dec 2026). */
+.ct-feed-conversation { display: grid; gap: 2px; min-width: 0; }
+.ct-feed-all-comments { justify-self: start; min-height: 32px; display: inline-flex; align-items: center; font-size: 0.86rem; font-weight: 600; color: var(--color-text-muted, #686b70); }
+.ct-feed-all-comments:hover { color: var(--plum); text-decoration: underline; text-underline-offset: 3px; }
+.ct-feed-compose { margin-top: 6px; padding-top: 10px; }
+.ct-feed-compose .ma-compose-foot { justify-content: flex-end; }
+.ct-feed-cancel { min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--color-text-muted, #686b70); font: inherit; font-size: 0.86rem; font-weight: 650; cursor: pointer; }
+.ct-feed-cancel:hover { color: var(--plum); }
+.ct-feed-conversation .ma-social-feedback a { color: var(--plum); font-weight: 650; }
+.ct-feed-compose .ma-reply-target { color: var(--plum); }
+.ct-feed-compose .ma-reply-target button { color: var(--plum); font-weight: 650; }
+/* A guest's ••• is a sign-in link; it sits where the member's button does. */
+.ma-social-block > .ac-report.ac-compact > a.ac-sub { display: inline-flex; align-items: center; justify-content: center; }

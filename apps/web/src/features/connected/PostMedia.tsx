@@ -1,10 +1,11 @@
 "use client";
-import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState, type TouchEvent } from "react";
+import Icon from "@/components/Icon";
 import type { MediaItem } from "./contracts";
-import { mediaWaitCopy, postPhotoPath, selectedVisualIndex, visualItemLabel, visualMedia } from "./media-selection";
+import { mediaWaitCopy, postPhotoPath, slideGesture, slideIndex, visualItemLabel, visualMedia } from "./media-selection";
 import { safeMediaUrl } from "./mode";
 import { useDataSaver } from "./data-saver";
+import "./v10-post-media.css";
 
 /**
  * One photo or video. Photos with a small rendition use responsive sources: phones
@@ -25,20 +26,91 @@ export function PostFrame({ item, label, preview = false, lazy = false, sizes = 
     sizes={!saver && small ? sizes : undefined} {...dimensions} alt={alt} loading={preview || lazy ? "lazy" : "eager"} decoding="async" />;
 }
 
-export function PostMedia({ postId, items, authorName, caption, query }: {
-  postId: string; items: readonly MediaItem[]; authorName: string; caption?: string; query: string;
+/**
+ * v10's photo carousel (feed/PostMedia.tsx): the photo fills the frame, "1 / 3" sits top right,
+ * round arrows browse, swipes work on touch, and a tap opens the full-photo viewer.
+ */
+export function MediaCarousel({ items, index, onIndex, authorName, title, priority = false }: {
+  items: readonly MediaItem[]; index: number; onIndex: (next: number) => void; authorName: string; title: string; priority?: boolean;
 }) {
   const saver = useDataSaver();
-  // Data Saver shows the small photo; like X's "Load high quality", one photo can be opened in full.
   const [full, setFull] = useState("");
+  const [open, setOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const skipClick = useRef(false);
+  useEffect(() => {
+    if (open && !dialog.current?.open) dialog.current?.showModal();
+    if (!open && dialog.current?.open) dialog.current.close();
+  }, [open]);
+  const item = items[index] ?? items[0];
+  if (!item) return null;
+  const label = visualItemLabel(item.kind, index) + " shared by " + authorName + (title ? ". " + title : "");
+  function move(step: number) { onIndex(slideIndex(index, step, items.length)); }
+  const swipes = {
+    onTouchStart(event: TouchEvent) {
+      const point = event.touches.length === 1 ? event.touches[0] : undefined;
+      skipClick.current = false;
+      touch.current = point ? { x: point.clientX, y: point.clientY } : null;
+    },
+    onTouchEnd(event: TouchEvent) {
+      const start = touch.current;
+      const point = event.changedTouches[0];
+      touch.current = null;
+      if (!start || !point || items.length < 2) return;
+      const step = slideGesture(point.clientX - start.x, point.clientY - start.y);
+      if (step) { skipClick.current = true; move(step); }
+    },
+    onTouchCancel() { touch.current = null; },
+  };
+  const count = items.length > 1 && <span className="sf-count" aria-live="polite" aria-atomic="true"><span className="sf-sr">{item.kind === "video" ? "Item " : "Photo "}</span>{index + 1}<span aria-hidden="true"> / </span><span className="sf-sr"> of </span>{items.length}</span>;
+  const paging = items.length > 1 && <div className="sf-paging" role="group" aria-label="Browse photos">
+    <button type="button" aria-label="Previous photo" onClick={() => move(-1)}><Icon name="next" size={21} style={{ transform: "rotate(180deg)" }} /></button>
+    <button type="button" aria-label="Next photo" onClick={() => move(1)}><Icon name="next" size={21} /></button>
+  </div>;
+  const frame = <PostFrame item={item} label={label} lazy={!priority} fullQuality={full === item.id} />;
+  const aiFramed = item.madeWithAi ? <div className="ct-ai-frame">{frame}<small className="ct-ai-note" title="This photo was made with AI">Made with AI</small></div> : frame;
+  const fullQuality = saver && item.kind === "image" && item.smallUrl && full !== item.id && <button type="button" className="ct-full-quality" onClick={() => setFull(item.id)}>Load full quality</button>;
+  const playableVideo = item.kind === "video" && item.status !== "failed" && Boolean(safeMediaUrl(item.url));
+  if (playableVideo) return <figure className="sf-movie" {...swipes}>{aiFramed}{count}{paging}</figure>;
+  const source = safeMediaUrl(full === item.id || !saver ? item.url : item.smallUrl ?? item.url);
+  return <div className={"sf-media " + (items.length > 1 ? "sf-carousel" : "sf-single")} role="group" aria-roledescription={items.length > 1 ? "carousel" : undefined} aria-label={items.length > 1 ? "Post photos" : "Post photo"}
+    onKeyDown={event => { if (!open && items.length > 1 && (event.key === "ArrowRight" || event.key === "ArrowLeft")) { event.preventDefault(); move(event.key === "ArrowRight" ? 1 : -1); } }}>
+    <div className="sf-media-panels" data-frame={index} {...swipes}>
+      <button type="button" className="sf-photo-main" aria-label={"View full photo of " + title} onClick={event => { if (skipClick.current && event.detail !== 0) { skipClick.current = false; return; } setOpen(true); }}>{aiFramed}</button>
+    </div>
+    {count}
+    {paging}
+    {fullQuality}
+    <dialog ref={dialog} className="sf-lightbox" aria-label={"Photos from " + authorName} onClose={() => setOpen(false)}
+      onKeyDown={event => { if (event.key === "ArrowRight") move(1); if (event.key === "ArrowLeft") move(-1); }}
+      onClick={event => { if (event.target === dialog.current) setOpen(false); }}>
+      {open && <>
+        <div className="sf-lightbox-head">
+          <span aria-live="polite"><strong>{authorName}</strong>{title ? " · " + title : ""}{items.length > 1 ? " · " + (index + 1) + "/" + items.length : ""}</span>
+          <button type="button" aria-label="Close photo viewer" onClick={() => setOpen(false)}><Icon name="x" /></button>
+        </div>
+        {source ? <img className="sf-full-photo" {...swipes} src={source} alt={item.madeWithAi ? label + " (made with AI)" : label} /> : <div className="ct-media-wait">{mediaWaitCopy(item.status)}</div>}
+        {items.length > 1 && <div className="sf-lightbox-buttons"><button type="button" onClick={() => move(-1)}>Previous</button><button type="button" onClick={() => move(1)}>Next</button></div>}
+      </>}
+    </dialog>
+  </div>;
+}
+
+/** The post page's photos. The chosen photo stays in the address (?photo=2) so a shared link opens it. */
+export function PostMedia({ postId, items, authorName, caption, index, onIndex }: {
+  postId: string; items: readonly MediaItem[]; authorName: string; caption?: string; index: number; onIndex: (next: number) => void;
+}) {
   const visual = visualMedia(items);
   if (!visual.length) return null;
-  const selected = selectedVisualIndex(query, visual.length);
-  const item = visual[selected] ?? visual[0]!;
-  const label = visualItemLabel(item.kind, selected) + " shared by " + authorName + (caption ? ". " + caption : "");
+  function choose(next: number) {
+    onIndex(next);
+    const url = new URL(postPhotoPath(postId, next), location.origin);
+    const key = new URLSearchParams(location.search).get("key");
+    if (key) url.searchParams.set("key", key);
+    history.replaceState(history.state, "", url.pathname + url.search + location.hash);
+  }
   return <div className="ct-detail-media">
-    {item.madeWithAi ? <div className="ct-ai-frame"><PostFrame item={item} label={label} fullQuality={full === item.id} /><small className="ct-ai-note" title="This photo was made with AI">Made with AI</small></div> : <PostFrame item={item} label={label} fullQuality={full === item.id} />}
-    {saver && item.kind === "image" && item.smallUrl && full !== item.id && <button type="button" className="ct-full-quality" onClick={() => setFull(item.id)}>Load full quality</button>}
-    {visual.length > 1 && <nav className="ct-photo-controls" aria-label="Photos and videos in this post">{visual.map((entry, index) => <Link key={entry.id} href={postPhotoPath(postId, index)} aria-current={index === selected ? "true" : undefined}>{visualItemLabel(entry.kind, index)}</Link>)}</nav>}
+    <MediaCarousel items={visual} index={Math.min(index, visual.length - 1)} onIndex={choose} authorName={authorName} title={(caption ?? "").split(/\n/u)[0].trim()} priority />
   </div>;
 }

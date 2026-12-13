@@ -15,8 +15,11 @@ test("a refresh keeps loaded pages and on-screen content, and Try again never su
 });
 
 test("report dialogs are named, blocking from a report asks first, and saving privacy waits for its impact (M-076)", () => {
-  assert.equal((source("Discussion.tsx").match(/aria-labelledby=\{headingId\}/g) ?? []).length, 2);
-  assert.match(source("Offerings.tsx"), /aria-labelledby=\{headingId\}/);
+  // Reports and enquiries open in place like v10, not as popups (13 Dec 2026).
+  assert.doesNotMatch(source("Discussion.tsx"), /<dialog/);
+  assert.doesNotMatch(source("Offerings.tsx"), /<dialog/);
+  assert.match(source("Discussion.tsx"), /aria-expanded=\{open\} aria-controls=\{fieldsId\}/);
+  assert.match(source("Offerings.tsx"), />Enquire<\/button>/);
   assert.match(source("Safety.tsx"), /"Yes, block " \+ author\.displayName/);
   assert.match(source("CollectionPrivacy.tsx"), /if \(impactPath && !impact\.data\)/);
 });

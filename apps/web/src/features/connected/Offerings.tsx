@@ -1,17 +1,18 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import Icon from "@/components/Icon";
 import { api, errorText } from "./api";
 import { ModerationPanel } from "./Moderation";
 import { ReportPost } from "./Discussion";
 import type { Attachment, MediaItem, Offering, Page, Place, Post, Thread } from "./contracts";
-import { postPath, safeMediaUrl, signInPath } from "./mode";
+import { postPath, profilePath, safeMediaUrl, signInPath } from "./mode";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
 import { PlacePicker } from "./Studio";
 import { ArchiveControl, OfferingReviews } from "./Reviews";
+import "./v10-account.css";
 
 export default function ConnectedOfferings() { return <AccountRequired><OwnOfferings /></AccountRequired>; }
 
@@ -77,13 +78,92 @@ function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offer
   </fieldset></form>;
 }
 
-export function PostOfferings({ post, linkKey }: { post: Post; linkKey?: string }) {
+function areaKey(place: Place) { return place.id || place.name; }
+
+/**
+ * The post page's Services tab, after v10 (look/Services.tsx): a service-area filter, the
+ * creator's own offering pinned first, then other providers who attached a similar service.
+ */
+export function PostOfferings({ post, linkKey, onCount }: { post: Post; linkKey?: string; onCount?: (count: number) => void }) {
   const { session } = useSession();
+  const selectId = useId();
+  const [areaId, setAreaId] = useState("");
   const attachments = useResource<Page<Attachment>>("/api/posts/" + encodeURIComponent(post.id) + "/attachments" + (linkKey ? "?key=" + encodeURIComponent(linkKey) : ""), session?.account.id ?? "guest");
   const owner = session?.account.id === post.accountId;
-  return <section className="ct-post-offerings" id="services">{owner && <OwnAttachment postId={post.id} current={attachments.data?.items.find(item => item.kind === "own")} onChanged={attachments.reload} />}
-    {attachments.error ? <Problem message={attachments.error} retry={attachments.reload} /> : Boolean(attachments.data?.items.length) && <><h2>Products & services</h2><div className="ct-attached-offerings">{attachments.data!.items.map(attachment => <div key={attachment.id} className={attachment.pinned ? "ct-pinned-offering" : ""}>{attachment.kind === "third_party_service" && <p className="ct-field-note">A service offered by another account. The post remains credited to {post.author.displayName}.</p>}<OfferingCard offering={attachment.offering} postId={post.id} />{attachment.kind === "third_party_service" && <ReportPost postId={post.id} attachmentId={attachment.id} label="Report this service" />}</div>)}</div></>}
+  const items = attachments.data?.items ?? [];
+  useEffect(() => { if (attachments.data) onCount?.(attachments.data.items.length); }, [attachments.data, onCount]);
+  const own = items.find(item => item.kind === "own");
+  const others = items.filter(item => item.kind !== "own");
+  const areas = new Map<string, Place>();
+  for (const item of items) for (const place of [item.offering.place, ...item.offering.serviceAreas]) if (place) areas.set(areaKey(place), place);
+  const desired = areaId ? areas.get(areaId) : undefined;
+  const covers = (offering: Offering) => !desired || [offering.place, ...offering.serviceAreas].some(place => place && areaKey(place) === areaKey(desired));
+  const matches = others.filter(item => covers(item.offering));
+  const outside = own && desired && own.offering.kind === "service" && !covers(own.offering);
+  return <section className="ld-services ct-post-offerings" aria-label="Products and services">
+    {owner && <OwnAttachment postId={post.id} current={own} onChanged={attachments.reload} />}
+    {attachments.loading && !attachments.data ? <Loading text="Opening services…" /> : attachments.error ? <Problem message={attachments.error} retry={attachments.reload} /> : <>
+      {areas.size > 1 && <div className="ld-filterhead">
+        <label htmlFor={selectId}>Desired service area</label>
+        <div className="ld-area-select">
+          <select id={selectId} value={desired ? areaId : ""} onChange={event => setAreaId(event.target.value)}>
+            <option value="">All service areas</option>
+            {[...areas.entries()].sort((x, y) => x[1].name.localeCompare(y[1].name)).map(([key, place]) => <option key={key} value={key}>{place.name}</option>)}
+          </select>
+          <Icon name="down" size={18} />
+        </div>
+      </div>}
+      {own && <>
+        <a className="ld-pinned-credit" href="#original-service">
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7"><path d="m14 3 7 7-3 1-4 4-.5 4L5 10.5l4-.5 4-4 1-3ZM9 15l-6 6" /></svg>
+          <span>Pinned · Posted by {post.author.displayName}
+            <small>{own.offering.name} · {[own.offering.place, ...own.offering.serviceAreas].filter(Boolean).map(place => place.name).filter((name, index, all) => all.indexOf(name) === index).join(", ")}</small>
+            {outside && <small>Outside your selected area · {desired!.name}</small>}
+          </span>
+        </a>
+        <div id="original-service"><PostOfferCard offering={own.offering} postId={post.id} original /></div>
+      </>}
+      {matches.length > 0 ? <div className="ld-alternative-offers">
+        <h3>{desired ? "Other providers in " + desired.name : "Other providers"}</h3>
+        <p className="ld-alternative-intro">These providers offer a similar service. Ask to see their own work. The post stays credited to {post.author.displayName}.</p>
+        <ul className="ld-offerlist">{matches.map(item => <li key={item.id}><PostOfferCard offering={item.offering} postId={post.id} attachmentId={item.id} /></li>)}</ul>
+      </div> : <div className="ld-empty" role="status">
+        {desired ? <>No other providers on this post list {desired.name} as a service area. <button className="ld-link-button" type="button" onClick={() => setAreaId("")}>Show all service areas</button></>
+          : own ? "No other providers have attached a service to this post yet." : "No products or services are attached to this post yet. Nothing here is required to enjoy the post."}
+      </div>}
+    </>}
   </section>;
+}
+
+/** One offering on a post, in v10's provider card: who and where, what, Enquire and Report. */
+function PostOfferCard({ offering, postId, attachmentId, original }: { offering: Offering; postId: string; attachmentId?: string; original?: boolean }) {
+  const image = offering.media.find(item => item.kind === "image");
+  const source = safeMediaUrl(image?.smallUrl ?? image?.url);
+  const where = [offering.place?.name, ...offering.serviceAreas.map(place => place.name)].filter((name, index, all) => name && all.indexOf(name) === index).join(", ");
+  return <article className={"ld-offer" + (original ? " ld-original" : "")} aria-label={(offering.kind === "service" ? "Service" : "Product") + " from " + offering.owner.displayName}>
+    <Link href={profilePath(offering.owner.id)} className="ld-makerlink">
+      <span className="ld-offer-avatar" aria-hidden="true">{initialsOf(offering.owner.displayName)}</span>
+      <span><strong>{offering.owner.displayName}</strong><span className="ld-offerloc"><Icon name="pin" size={13} />{where || offering.place.name}</span></span>
+    </Link>
+    <div className="ld-offer-main">
+      <div>
+        <span className="ld-offer-kind">{offering.kind === "service" ? "Service" : "Product"}</span>
+        <h3>{offering.name}</h3>
+        {offering.description && <p className="ld-offer-text ct-preserve-text">{offering.description}</p>}
+      </div>
+      {source && <img src={source} alt="" loading="lazy" decoding="async" />}
+    </div>
+    <div className="ld-offer-actions">
+      <EnquiryButton offering={offering} postId={postId} />
+      {attachmentId && <ReportPost postId={postId} attachmentId={attachmentId} label={"Report " + offering.name} />}
+    </div>
+    <OfferingReviews offeringId={offering.id} sellerId={offering.accountId} />
+    <ModerationPanel kind="offering" id={offering.id} />
+  </article>;
+}
+
+function initialsOf(name: string) {
+  return name.split(/\s+/u).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase();
 }
 
 function OwnAttachment({ postId, current, onChanged }: { postId: string; current?: Attachment; onChanged(): void }) {
@@ -117,14 +197,15 @@ function OfferingCard({ offering, postId }: { offering: Offering; postId?: strin
   return <article className="ct-offering-card">{source && <img src={source} alt={offering.name} loading="lazy" />}<div className="ct-offering-copy"><span className="ct-eyebrow">{offering.kind === "service" ? "Service available" : "Product"}</span><h3>{offering.name}</h3><p className="ct-offering-provider">Offered by {offering.owner.displayName} · {offering.place.name}</p><p className="ct-preserve-text">{offering.description}</p>{offering.kind === "service" && offering.serviceAreas.length > 0 && <p className="ct-field-note">Available in {offering.serviceAreas.map(place => place.name).join(", ")}</p>}{postId && <EnquiryButton offering={offering} postId={postId} />}<OfferingReviews offeringId={offering.id} sellerId={offering.accountId} /><ModerationPanel kind="offering" id={offering.id} /></div></article>;
 }
 
+/** v10's inline enquiry (EnquiryButton): "Enquire" opens a short message form in place, never a popup. */
 function EnquiryButton({ offering, postId }: { offering: Offering; postId: string }) {
   const { session } = useSession();
-  const router = useRouter();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const headingId = useId();
+  const fieldId = useId();
+  const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
+  const [sent, setSent] = useState("");
   const request = useRef<{ payload: string; id: string } | null>(null);
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -135,12 +216,25 @@ function EnquiryButton({ offering, postId }: { offering: Offering; postId: strin
     setBusy(true); setIssue("");
     try {
       const result = await api<{ enquiry: Thread }>("/api/enquiries", { method: "POST", csrfToken: session.csrfToken, body: { ...value, clientRequestId: request.current.id } });
-      dialog.current?.close(); router.push("/activity/?thread=" + encodeURIComponent(result.enquiry.id));
-    } catch (error) { setIssue(errorText(error)); setBusy(false); }
+      setSent(result.enquiry.id); setOpen(false); setMessage(""); request.current = null;
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
   }
   if (session?.account.id === offering.accountId) return <span className="ct-field-note">Your offering</span>;
-  if (!session) return <a className="ct-button ct-button-soft" href={signInPath(postPath(postId))}>Sign in to send an enquiry</a>;
+  if (!session) return <a className="ac-button" href={signInPath(postPath(postId) + "#services")}>Sign in to enquire</a>;
   if (session.account.managed) return <span className="ct-field-note">Curated accounts don’t send enquiries.</span>;
   if (!session.capabilities.enquiries) return <span className="ct-field-note">Enquiries are temporarily unavailable.</span>;
-  return <><button className="ct-button ct-button-soft" type="button" onClick={() => dialog.current?.showModal()}>Send enquiry</button><dialog ref={dialog} className="ct-dialog" aria-labelledby={headingId} onCancel={event => { if (busy) event.preventDefault(); }}><form onSubmit={event => void send(event)}><h2 id={headingId}>Ask about {offering.name}</h2><p>Your enquiry goes to {offering.owner.displayName}. You can return to Activity for their reply.</p><label className="ct-field">Your message<textarea rows={5} value={message} onChange={event => setMessage(event.target.value)} maxLength={5000} required disabled={busy} /></label>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" disabled={busy || !message.trim()} type="submit">{busy ? "Sending enquiry…" : "Send enquiry"}</button><button className="ct-button ct-button-soft" disabled={busy} type="button" onClick={() => dialog.current?.close()}>Cancel</button></div></form></dialog></>;
+  if (sent) return <p className="ac-inquire-sent" role="status">Enquiry sent to {offering.owner.displayName}. <Link className="ac-text" href={"/activity/?thread=" + encodeURIComponent(sent)}>Open enquiry</Link></p>;
+  return <div className="ac-inquire">
+    {open ? <form onSubmit={event => void send(event)} onKeyDown={event => { if (event.key === "Escape" && !busy) setOpen(false); }}>
+      <label htmlFor={fieldId}>Message to {offering.owner.displayName}</label>
+      <textarea id={fieldId} autoFocus required rows={3} maxLength={5000} value={message} onChange={event => setMessage(event.target.value)} disabled={busy} placeholder={"Ask about " + offering.name} />
+      <small>Your enquiry goes to {offering.owner.displayName}. Their reply arrives in Activity.</small>
+      <div className="ac-chips">
+        <button className="ac-button" type="submit" disabled={busy || !message.trim()}>{busy ? "Sending…" : "Send enquiry"}</button>
+        <button type="button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+      {issue && <Problem message={issue} />}
+    </form> : <button type="button" className="ac-button" onClick={() => { setIssue(""); setOpen(true); }}>Enquire</button>}
+  </div>;
 }

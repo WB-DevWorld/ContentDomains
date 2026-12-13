@@ -1,6 +1,7 @@
 "use client";
 import { FeaturePost } from "./Featured";
 import Link from "next/link";
+import Icon from "@/components/Icon";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { RichView } from "@/features/studio/RichText";
@@ -49,6 +50,7 @@ function publishedOn(value?: string) {
 /** Comments and Services side by side with the post on wide screens, after v10. */
 function PostPanel({ post, linkKey }: { post: Post; linkKey?: string }) {
   const [tab, setTab] = useState<PostTab>("comments");
+  const [serviceCount, setServiceCount] = useState<number | null>(null);
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     function read() {
@@ -74,13 +76,12 @@ function PostPanel({ post, linkKey }: { post: Post; linkKey?: string }) {
   return <section className="ld-panel" aria-label="Post conversation and services" ref={panel}>
     <div className="ld-tabs" role="tablist" aria-label="Post activity">
       {(["comments", "services"] as const).map(name => <button key={name} id={"ld-tab-" + name} type="button" role="tab" aria-selected={tab === name} aria-controls={"ld-pane-" + name} tabIndex={tab === name ? 0 : -1} onClick={() => select(name)} onKeyDown={keys}>
-        {name === "comments" ? "Comments" : "Services"}{name === "comments" && <span aria-label={(post.commentCount ?? 0) + " comments"}>{post.commentCount ?? 0}</span>}
+        {name === "comments" ? "Comments" : "Services"}{name === "services" && serviceCount !== null && <span aria-label={serviceCount + " attached"}>{serviceCount}</span>}
       </button>)}
     </div>
-    <div className="ld-pane" id="ld-pane-comments" role="tabpanel" tabIndex={0} aria-labelledby="ld-tab-comments" hidden={tab !== "comments"}><Discussion postId={post.id} linkKey={linkKey} /></div>
+    <div className="ld-pane" id="ld-pane-comments" role="tabpanel" tabIndex={0} aria-labelledby="ld-tab-comments" hidden={tab !== "comments"}><Discussion postId={post.id} linkKey={linkKey} authorId={post.author.id} /></div>
     <div className="ld-pane" id="ld-pane-services" role="tabpanel" tabIndex={0} aria-labelledby="ld-tab-services" hidden={tab !== "services"}>
-      <PostOfferings post={post} linkKey={linkKey} />
-      <p className="ld-services-note">Products and services appear here when the creator or a local provider adds one. Nothing here is required to enjoy the post.</p>
+      <PostOfferings post={post} linkKey={linkKey} onCount={setServiceCount} />
     </div>
   </section>;
 }
@@ -102,7 +103,7 @@ function RelatedPosts({ postId }: { postId: string }) {
       <div className="ld-related-grid">
         {group.items.map(item => <Link key={item.id} href={postPath(item.id)}>
           {relatedCover(item)}
-          <strong>{postExploreTitle(item)}</strong>
+          <strong>{detailHeading(item).title}</strong>
           <small>{item.author.displayName}{item.place ? " · " + item.place.name : ""}</small>
         </Link>)}
       </div>
@@ -121,6 +122,10 @@ export default function ConnectedPost() {
   const post = result.data?.post;
   const owner = Boolean(post && session?.account.id === post.accountId);
   const [copied, setCopied] = useState("");
+  const visualCount = post ? visualMedia(post.media).length : 0;
+  const [photo, setPhoto] = useState(0);
+  // The address chooses the first photo shown; browsing then keeps it in step (see PostMedia).
+  useEffect(() => { setPhoto(selectedVisualIndex(query, visualCount)); }, [id, visualCount]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     function changed(event: Event) {
       const detail = socialEventDetail(event, session);
@@ -140,7 +145,7 @@ export default function ConnectedPost() {
   }, [post?.status, result.reload]);
   async function copy() {
     if (!post || post.status !== "published") return;
-    const selected = selectedVisualIndex(query, visualMedia(post.media).length);
+    const selected = photo;
     const path = postPhotoPath(post.id, selected) + (key ? "&key=" + encodeURIComponent(key) : "");
     try { await navigator.clipboard.writeText(new URL(path, location.origin).href); setCopied("Link copied."); }
     catch { setCopied("Copy the address from your browser to share this post."); }
@@ -164,19 +169,19 @@ export default function ConnectedPost() {
             </Link>
             {post.status === "published" && !owner && <FollowControl accountId={post.author.id} name={post.author.displayName} following={Boolean(post.authorFollowed)} />}
           </header>
-          <PostMedia postId={post.id} items={post.media} authorName={post.author.displayName} caption={post.caption} query={query} />
+          <PostMedia postId={post.id} items={post.media} authorName={post.author.displayName} caption={post.caption} index={photo} onIndex={setPhoto} />
           <PublicNarration post={post} />
           <div className="ld-post-body">
-            {post.status === "published" && <PostActions post={post} photoIndex={selectedVisualIndex(query, visualMedia(post.media).length)} linkKey={key ?? undefined} />}
+            {post.status === "published" && <PostActions post={post} photoIndex={photo} linkKey={key ?? undefined} more={!owner && <PostSafety compact postId={post.id} author={post.author} title={detailHeading(post).title} />} />}
             <h1 id="ld-post-title" className="ld-title">{detailHeading(post).title}</h1>
             {detailHeading(post).rest && <p className="ld-caption ct-preserve-text">{detailHeading(post).rest}</p>}
             {Boolean(post.hashtags?.length) && <p className="ld-tags">{post.hashtags!.map(tag => <Link key={tag} href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>)}</p>}
-            <div className="ld-post-destinations">{post.collection && <Link href={collectionPath(post.collection.id)} className="ld-collection-link">{post.collection.name}</Link>}</div>
+            {post.collection && <div className="ld-post-destinations"><Link href={collectionPath(post.collection.id)} className="ld-collection-link"><Icon name="collection" size={16} />{post.collection.name}</Link></div>}
             {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" {...narrationPlaybackProps} />{post.narration?.transcript && <details><summary>Your source transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}</section>}
             {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}
             {owner && post.status === "published" && <FeaturePost postId={post.id} />}
             {post.article && <PostArticle post={post} owner={owner} onSaved={result.reload} />}
-            {!post.article && post.articlePending && <section className="ct-article"><h2>About this post</h2><p className="ct-muted">{owner ? "Your article is on its way, from the AI writer or the Matlao team. We’ll let you know when it’s ready to check." : "The article for this post is on its way."}</p></section>}
+            {!post.article && post.articlePending && <details className="ld-post-notes ct-article"><summary>Read the full explanation</summary><p className="ct-muted">{owner ? "Your article is on its way, from the AI writer or the Matlao team. We’ll let you know when it’s ready to check." : "The article for this post is on its way."}</p></details>}
             <details className="ld-post-notes">
               <summary>Post details</summary>
               <dl>
@@ -189,7 +194,7 @@ export default function ConnectedPost() {
               {post.status === "published" && !post.visibility && <Link className="ct-text-button" href={"/promote/?post=" + encodeURIComponent(post.id)}>Promote this post</Link>}
               {copied && <p className="ct-success-text" role="status">{copied}</p>}
               {owner && post.status === "published" && <PostPrivacy postId={post.id} current={post.privacy ?? { visibility: "public" }} onChanged={result.reload} />}
-              {owner ? <DeletePost postId={post.id} /> : <PostSafety postId={post.id} author={post.author} title={post.caption || "this post"} />}
+              {owner && <DeletePost postId={post.id} />}
             </details>
             <ModerationPanel kind="post" id={post.id} />
             {!owner && <StaffArticlePanel postId={post.id} onChanged={result.reload} />}
@@ -275,7 +280,8 @@ function PostArticle({ post, owner, onSaved }: { post: Post; owner: boolean; onS
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  return <section className="ct-article"><h2>About this post</h2>{label && <span className="ct-article-label">{label}</span>}
+  // v10: the article sits behind "Read the full explanation", above Post details.
+  return <details className="ld-post-notes ct-article" open={editing || undefined}><summary>Read the full explanation</summary>{label && <p><small className="ct-article-label">{label}</small></p>}
     {!editing ? <>
       <RichView value={post.article ?? ""} />
       {editable && <div className="ct-actions"><button className="ct-text-button" type="button" onClick={() => { setText(post.article ?? ""); setEditing(true); }}>Edit article</button>{!post.articleApprovedAt && <button className="ct-text-button" type="button" disabled={busy} onClick={() => void approve()}>Approve article</button>}</div>}
@@ -289,5 +295,5 @@ function PostArticle({ post, owner, onSaved }: { post: Post; owner: boolean; onS
       {issue && <p className="ct-error-text" role="alert">{issue}</p>}
       <div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || words < 300}>{busy ? "Saving…" : "Save article"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => { setEditing(false); setIssue(""); }}>Cancel</button></div>
     </form>}
-  </section>;
+  </details>;
 }
