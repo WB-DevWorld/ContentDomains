@@ -5,7 +5,9 @@ import type { SqlClient } from '../database.js';
 // and the FLAIROC links, under the 'shop' key of commercial_settings. Products, prices
 // and stock come from WooCommerce, which remains the catalogue and order authority.
 
-export type ExternalProduct = { id: string; category: string; title: string; url: string };
+// M-073: image, active and updatedAt are optional, so settings saved before them still parse.
+// FLAIROC never has a price or currency here: the parser keeps only these fields.
+export type ExternalProduct = { id: string; category: string; title: string; url: string; image?: string; active?: boolean; updatedAt?: string };
 export type ShopSettings = {
   officialEnabled: boolean;
   officialCountries: string[];
@@ -46,6 +48,19 @@ function text(value: unknown, label: string, max: number): string {
   return value.trim();
 }
 const country = (item: string) => /^[A-Z]{2}$/.test(item);
+/** An https address without credentials, at most 500 characters; null otherwise. */
+export function httpsUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 500) return null;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : null;
+  } catch { return null; }
+}
+/** The FLAIROC rule (M-057): https on flairoc.com or one of its subdomains. */
+export function flairocUrl(value: unknown): string | null {
+  const url = httpsUrl(value);
+  return url && /(^|\.)flairoc\.com$/i.test(new URL(url).hostname) ? url : null;
+}
 
 export function parseShopSettings(value: unknown): ShopSettings {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BadRequestException('Shop settings must be an object.');
@@ -66,8 +81,30 @@ export function parseShopSettings(value: unknown): ShopSettings {
     let parsed: URL;
     try { parsed = new URL(url); } catch { throw new BadRequestException(`FLAIROC link ${index + 1} is not a web address.`); }
     if (parsed.protocol !== 'https:' || !/(^|\.)flairoc\.com$/i.test(parsed.hostname)) throw new BadRequestException(`FLAIROC link ${index + 1} must be an https address on flairoc.com.`);
-    return { id: typeof row.id === 'string' && /^[a-z0-9-]{1,60}$/.test(row.id) ? row.id : `item-${index + 1}`, category: text(row.category, `FLAIROC category ${index + 1}`, 60), title: text(row.title, `FLAIROC title ${index + 1}`, 200), url: parsed.toString() };
+    const product: ExternalProduct = { id: typeof row.id === 'string' && /^[a-z0-9-]{1,60}$/.test(row.id) ? row.id : `item-${index + 1}`, category: text(row.category, `FLAIROC category ${index + 1}`, 60), title: text(row.title, `FLAIROC title ${index + 1}`, 200), url: parsed.toString() };
+    if (row.image !== undefined && row.image !== null && row.image !== '') {
+      const image = httpsUrl(row.image);
+      if (!image) throw new BadRequestException(`FLAIROC image ${index + 1} must be an https address.`);
+      product.image = image;
+    }
+    if (row.active !== undefined) {
+      if (typeof row.active !== 'boolean') throw new BadRequestException(`Say whether FLAIROC link ${index + 1} is active.`);
+      product.active = row.active;
+    }
+    if (row.updatedAt !== undefined && row.updatedAt !== null) {
+      if (typeof row.updatedAt !== 'string' || !Number.isFinite(Date.parse(row.updatedAt))) throw new BadRequestException(`FLAIROC link ${index + 1} has an unreadable update time.`);
+      product.updatedAt = new Date(row.updatedAt).toISOString();
+    }
+    return product;
   }) : (() => { throw new BadRequestException('FLAIROC links must be a list of up to 100.'); })();
+  // Ids name a product in outbound links and reports, so each must be unique. A repeated
+  // id (never produced by Admin > Shop) gets its position appended rather than failing the
+  // stored settings, which would otherwise fall back to the defaults.
+  const seen = new Set<string>();
+  for (const [index, product] of externalProducts.entries()) {
+    if (seen.has(product.id)) product.id = `${product.id.slice(0, 50)}-${index + 1}`;
+    seen.add(product.id);
+  }
   return {
     officialEnabled: body.officialEnabled as boolean,
     officialCountries: list(body.officialCountries, 'Shop countries', 60, known),

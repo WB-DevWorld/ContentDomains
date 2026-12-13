@@ -65,6 +65,11 @@ export function externalFor(catalog: Catalog | null | undefined, market: string,
   return s.externalProducts.filter(p => s.externalCategories.includes(p.category));
 }
 
+/** M-073: FLAIROC links go through Matlao's counted redirect to the exact stored address. */
+export function flairocHref(id: string, src: "shop" | "feed" | "explore" | "post", market: string) {
+  return `/api/out/flairoc/${encodeURIComponent(id)}?src=${src}&market=${encodeURIComponent(market)}`;
+}
+
 function OrderReceipt({ order, act, busy }: { order: Order; act(order: Order, action: string): void; busy: boolean }) {
   const stage = order.stage;
   const [confirmDecline, setConfirmDecline] = useState(false);
@@ -266,7 +271,7 @@ export default function Shop() {
     {filtered && marketOpen && !products.length && filters.source !== "flairoc" && <p className="ms-preview" role="status">No Matlao products match. <button type="button" className="ms-linkish" onClick={() => { setTyped(""); setFilters(DEFAULT_FILTERS); }}>Clear filters</button></p>}
     {hasExternal && <section className="ms-external">
       <div className="ms-heading"><h2>From FLAIROC</h2><small>External shop · {settings?.externalCategories.join(", ")}</small></div>
-      {external.map(p => <a key={p.id} href={p.url} target="_blank" rel="noopener noreferrer">
+      {external.map(p => <a key={p.id} href={flairocHref(p.id, "shop", market)} target="_blank" rel="noopener noreferrer">
         <span><small>FLAIROC International</small><strong>{p.title}</strong></span>
         <span>View on FLAIROC ↗<span className="ms-sr"> (opens in a new tab)</span></span>
       </a>)}
