@@ -1,0 +1,193 @@
+import type { Metadata } from "next";
+
+/**
+ * Link previews for shared posts and profiles (M-068). WhatsApp, and most other apps, read
+ * og:title, og:description, og:url and og:image from the page's HTML before anyone opens it.
+ *
+ * The web server asks the API's anonymous share reads (`/api/share/...`) with no cookies, so a
+ * preview never shows more than a signed-out guest sees. Link-only, private, chosen-people,
+ * hidden, removed, deleted or failing lookups all get the generic Matlao preview with the app
+ * icon. A link key is never sent to the API and never put in og:url.
+ *
+ * Search engines stay off (launch checklist 4.8): every preview keeps robots noindex.
+ */
+
+export const PREVIEW_TIMEOUT_MS = 1500;
+export const DESCRIPTION_LENGTH = 80;
+/** The post page's own heading rule (Post.tsx detailHeading): a long first line is cut at 100. */
+const HEADING_LIMIT = 110;
+const HEADING_CUT = 100;
+const SITE = "Matlao";
+export const GENERIC_DESCRIPTION = "Discover hair inspiration, share your ideas and tell the story behind the look.";
+/** The app icon: a 512 px PNG, which every preview reader accepts. */
+export const APP_ICON = { path: "/icons/icon-512.png", width: 512, height: 512, type: "image/png" };
+const NO_INDEX = { index: false, follow: false } as const;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const IMAGE_PATH = /^\/api\/media\/[0-9a-f-]{36}\/content\?size=small$/i;
+const HOST = /^[a-z0-9.-]+(:\d{1,5})?$/i;
+
+export type PreviewImage = { url: string; width: number; height: number };
+export type SharePost = { id: string; caption: string; author: { id: string; displayName: string }; image: PreviewImage | null };
+export type ShareAccount = { id: string; displayName: string; handle: string | null; bio: string; image: PreviewImage | null };
+type HeaderReader = { get(name: string): string | null };
+type Fetcher = (input: string, init: RequestInit) => Promise<Response>;
+export type PreviewDeps = { apiOrigin?: string; fetcher?: Fetcher; timeoutMs?: number };
+
+/** Plain text on one line: no control characters, single spaces. */
+export function plainText(value: string) {
+  return value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/gu, " ").replace(/\s+/gu, " ").trim();
+}
+
+/** At most `limit` characters, cut at a word where possible, with an ellipsis when cut. */
+export function truncateText(value: string, limit = DESCRIPTION_LENGTH) {
+  const text = plainText(value);
+  const characters = Array.from(text);
+  if (characters.length <= limit) return text;
+  const cut = characters.slice(0, limit - 1).join("");
+  const atWord = cut.replace(/\s+\S*$/u, "");
+  return (atWord.length >= limit / 2 ? atWord : cut).replace(/[\s.,;:!?-]+$/u, "") + "\u2026";
+}
+
+/** The heading and the rest of a caption, as the post page shows them. */
+export function captionParts(caption: string) {
+  const text = caption.trim();
+  const [firstLine = "", ...rest] = text.split(/\n/u);
+  const first = plainText(firstLine);
+  const heading = Array.from(first).length <= HEADING_LIMIT ? first : truncateText(first, HEADING_CUT);
+  return { heading, rest: plainText(rest.join(" ")) };
+}
+
+/**
+ * The public address of this site: APP_ORIGIN when the web server has it, otherwise the
+ * request's own host. Null when neither is usable, and then no absolute address is written.
+ */
+export function previewOrigin(env: Record<string, string | undefined>, headers: HeaderReader): string | null {
+  if (env.APP_ORIGIN) {
+    try {
+      const url = new URL(env.APP_ORIGIN);
+      if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password) return url.origin;
+    } catch { /* fall through to the request host */ }
+  }
+  const host = (headers.get("x-forwarded-host") ?? headers.get("host") ?? "").split(",")[0]?.trim() ?? "";
+  if (!host || !HOST.test(host)) return null;
+  const forwarded = (headers.get("x-forwarded-proto") ?? "").split(",")[0]?.trim().toLowerCase();
+  const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host);
+  const protocol = forwarded === "http" || forwarded === "https" ? forwarded : local ? "http" : "https";
+  return `${protocol}://${host.toLowerCase()}`;
+}
+
+function absolute(origin: string | null, path: string) {
+  return origin ? origin + path : undefined;
+}
+
+/** Generic Matlao preview: used for anything that is not public, and whenever a lookup fails. */
+export function genericMetadata(origin: string | null, pageTitle: string): Metadata {
+  const icon = absolute(origin, APP_ICON.path);
+  const url = absolute(origin, "/");
+  return {
+    title: pageTitle,
+    description: GENERIC_DESCRIPTION,
+    robots: NO_INDEX,
+    openGraph: {
+      type: "website", siteName: SITE, title: SITE, description: GENERIC_DESCRIPTION,
+      ...(url ? { url } : {}),
+      ...(icon ? { images: [{ url: icon, width: APP_ICON.width, height: APP_ICON.height, type: APP_ICON.type, alt: SITE }] } : {}),
+    },
+    twitter: { card: "summary", title: SITE, description: GENERIC_DESCRIPTION, ...(icon ? { images: [icon] } : {}) },
+  };
+}
+
+function specificMetadata(origin: string | null, input: { pageTitle: string; title: string; description: string; path: string; image: PreviewImage | null; alt: string; type: "article" | "profile" }): Metadata {
+  const url = absolute(origin, input.path);
+  const picture = input.image && origin
+    ? { url: origin + input.image.url, width: input.image.width, height: input.image.height, alt: input.alt }
+    : origin ? { url: origin + APP_ICON.path, width: APP_ICON.width, height: APP_ICON.height, type: APP_ICON.type, alt: SITE } : null;
+  return {
+    title: input.pageTitle,
+    description: input.description,
+    robots: NO_INDEX,
+    openGraph: {
+      type: input.type, siteName: SITE, title: input.title, description: input.description,
+      ...(url ? { url } : {}),
+      ...(picture ? { images: [picture] } : {}),
+    },
+    twitter: {
+      card: input.image && origin ? "summary_large_image" : "summary",
+      title: input.title, description: input.description,
+      ...(picture ? { images: [picture.url] } : {}),
+    },
+  };
+}
+
+export function postMetadata(post: SharePost | null, origin: string | null): Metadata {
+  if (!post) return genericMetadata(origin, "Community post");
+  const name = plainText(post.author.displayName) || SITE;
+  const { heading, rest } = captionParts(post.caption);
+  const title = heading || `${name} on ${SITE}`;
+  const description = truncateText(rest || `A post by ${name} on ${SITE}.`);
+  return specificMetadata(origin, { pageTitle: title, title, description, path: "/post/?id=" + encodeURIComponent(post.id), image: post.image, alt: title, type: "article" });
+}
+
+export function profileMetadata(account: ShareAccount | null, origin: string | null): Metadata {
+  if (!account) return genericMetadata(origin, "Profile");
+  const name = plainText(account.displayName) || SITE;
+  const title = `${name} on ${SITE}`;
+  const description = truncateText(account.bio || `See ${name}'s posts on ${SITE}.`);
+  return specificMetadata(origin, { pageTitle: name, title, description, path: "/profile/?id=" + encodeURIComponent(account.id), image: account.image, alt: name, type: "profile" });
+}
+
+function image(value: unknown): PreviewImage | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  const width = Number(record.width), height = Number(record.height);
+  if (typeof record.url !== "string" || !IMAGE_PATH.test(record.url) || !Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) return null;
+  return { url: record.url, width, height };
+}
+
+function apiBase(value: string | undefined) {
+  try {
+    const url = new URL(value ?? "http://matlao-api:3001");
+    return url.protocol === "http:" || url.protocol === "https:" ? url.origin : null;
+  } catch { return null; }
+}
+
+/** One anonymous share read: no cookies, a short timeout, and null on any failure. */
+async function readShare(path: string, deps: PreviewDeps): Promise<Record<string, unknown> | null> {
+  const base = apiBase(deps.apiOrigin);
+  if (!base) return null;
+  try {
+    const response = await (deps.fetcher ?? fetch)(base + path, {
+      cache: "no-store", credentials: "omit", redirect: "error",
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(deps.timeoutMs ?? PREVIEW_TIMEOUT_MS),
+    });
+    if (!response.ok) return null;
+    const body: unknown = await response.json();
+    return body && typeof body === "object" ? body as Record<string, unknown> : null;
+  } catch { return null; }
+}
+
+export async function fetchSharePost(id: unknown, deps: PreviewDeps = {}): Promise<SharePost | null> {
+  if (typeof id !== "string" || !UUID.test(id)) return null;
+  const record = (await readShare("/api/share/posts/" + id.toLowerCase(), deps))?.post as Record<string, unknown> | undefined;
+  const author = record?.author as Record<string, unknown> | undefined;
+  if (!record || record.id !== id.toLowerCase() || typeof record.caption !== "string" || typeof author?.displayName !== "string" || typeof author.id !== "string") return null;
+  return { id: record.id, caption: record.caption, author: { id: author.id, displayName: author.displayName }, image: image(record.image) };
+}
+
+export async function fetchShareAccount(id: unknown, deps: PreviewDeps = {}): Promise<ShareAccount | null> {
+  if (typeof id !== "string" || !UUID.test(id)) return null;
+  const record = (await readShare("/api/share/accounts/" + id.toLowerCase(), deps))?.account as Record<string, unknown> | undefined;
+  if (!record || record.id !== id.toLowerCase() || typeof record.displayName !== "string") return null;
+  return {
+    id: record.id, displayName: record.displayName,
+    handle: typeof record.handle === "string" ? record.handle : null,
+    bio: typeof record.bio === "string" ? record.bio : "",
+    image: image(record.image),
+  };
+}
+
+/** The first value of a search parameter. */
+export function firstParam(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}

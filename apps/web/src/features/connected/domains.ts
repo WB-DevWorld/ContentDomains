@@ -22,5 +22,11 @@ export const feedDomains = [
   { id: "technology", name: "Technology & AV setups" },
 ] as const;
 
+/**
+ * No post carries a style classification yet, so the style chips and the Style select are
+ * hidden rather than shown disabled (launch fix, 13 December 2026). Turn this on when posts
+ * are classified and the chips filter for real; the hashtag chips are unaffected.
+ */
+export const styleClassificationAvailable: boolean = false;
 export const topicStyles = ["All styles", "Braids", "Cuts", "Natural", "Twists"] as const;
 export const topicTags = ["updo", "curls", "knotless"] as const;

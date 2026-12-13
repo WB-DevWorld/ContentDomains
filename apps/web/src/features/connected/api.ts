@@ -4,17 +4,27 @@ export class ApiError extends Error {
   status: number;
   code?: string;
   details?: unknown;
+  /** The server's id for a failed request (M-067), shown so a member can quote it to support. */
+  reference?: string;
   constructor(message: string, status: number, code?: string, details?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.details = details;
+    this.reference = errorReference(status, details);
   }
 }
 
 /** Shown when Matlao refuses a write because the account is doing it a lot (M-065). */
 export const RATE_LIMITED_TEXT = "You’re doing that a lot. Please try again in a few minutes.";
+
+/** The `reference` of a 5xx answer, only when it is the safe shape the API issues. */
+export function errorReference(status: number, body: unknown): string | undefined {
+  if (status < 500 || !body || typeof body !== "object") return undefined;
+  const value = (body as { reference?: unknown }).reference;
+  return typeof value === "string" && /^[A-Za-z0-9-]{8,64}$/.test(value) ? value : undefined;
+}
 
 type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; csrfToken?: string; signal?: AbortSignal; timeoutMs?: number };
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
@@ -80,5 +90,12 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
 }
 
 export function errorText(error: unknown) {
+  if (error instanceof ApiError && error.reference) return `${error.message} Reference: ${error.reference}`;
   return error instanceof Error ? error.message : "Something went wrong. Please try again.";
+}
+
+/** Separates the "Reference: <id>" that errorText adds, so it can be shown on its own line. */
+export function splitReference(message: string): { text: string; reference?: string } {
+  const match = /^(.*?)\s*Reference: ([A-Za-z0-9-]{8,64})$/s.exec(message);
+  return match ? { text: match[1], reference: match[2] } : { text: message };
 }

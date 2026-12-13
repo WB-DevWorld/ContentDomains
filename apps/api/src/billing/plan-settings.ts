@@ -7,6 +7,14 @@ import type { SqlClient } from '../database.js';
 // 'billing' keys of commercial_settings, which admins edit in Admin > Plans.
 // Featured-member numbers live under the 'featured' key, owned by that feature.
 
+// Plan ids are fixed internal ids, not admin data. Admin > Plans changes only each plan's
+// prices, summary and allowances: parsePlanSettings requires exactly these six keys and
+// keeps no others, and the database pins the same ids (CHECK on accounts.plan in 0001,
+// on subscriptions and invoices in 0035). The id is also the name members see. So the
+// SQL capability lists that name plans (who may show services and their media, attach
+// services to others' posts, and keep private narration or listing video: media.ts,
+// content.service.ts, content.engagement.ts, content.policy.ts) safely hard-code them.
+// Renaming or removing a plan needs a migration and an update of those lists together.
 export const PLANS = ['Free', 'Basic', 'Plus', 'Pro', 'Max', 'Ultra'] as const;
 export type Plan = (typeof PLANS)[number];
 export const PAID_PLANS = PLANS.filter((plan) => plan !== 'Free') as Exclude<Plan, 'Free'>[];

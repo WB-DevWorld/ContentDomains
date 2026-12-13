@@ -54,7 +54,10 @@ session ran out on time; the page may then open GET /auth/login?quiet=1, which
 asks AccessLobby with prompt=none. If AccessLobby declines, the callback removes
 the ended session cookie and returns to the page (M-051).
 
-Errors are JSON with a message and an error string. Content errors can include
+Errors are JSON with a message and an error string. Every response has an X-Request-Id
+header (an incoming one is kept when it is 8-64 letters, digits or hyphens); a 5xx
+answer is {error:"temporarily_unavailable",message,reference} where reference is that id
+(M-067). Content errors can include
 narration_already_used (POST /posts) and narration_in_use (DELETE /media/:id).
 The browser must preserve those machine codes. The older
 public_narration_reuse_confirmation_required code is retired (M-015). A 401 removes the global authenticated session. Library and Studio
@@ -862,6 +865,22 @@ account in fixed UTC windows in `write_limit_counts`; the worker prunes passed w
   accounts }] }`.
 - PUT /admin/limits/settings (admin, recent password, CSRF): the settings object. Audited
   as `admin.limits_settings` with before and after.
+## Link previews (M-068)
+
+Anonymous reads for the web server's Open Graph tags. They never read the session
+or a link key and answer only what a signed-out guest may already see.
+
+- `GET /api/share/posts/:id` → `{ post: { id, caption, author: { id, displayName },
+  image: { url, width, height } | null } }` for a published post whose visibility is
+  `public`. Link-only, private, chosen-people, unpublished, hidden, removed and deleted
+  posts are 404; a malformed id is 400.
+- `GET /api/share/accounts/:id` → `{ account: { id, displayName, handle, bio, image } }`
+  for a profile Matlao has not hidden that has at least one published public post. `bio`
+  is the plan-limited public bio. Otherwise 404.
+- `image` is the 720-pixel WebP rendition (`/api/media/:id/content?size=small`) of a
+  public photo at least 300 px wide with an aspect ratio of at most 4:1: the first such
+  photo of the post, or for a profile the portrait, else the newest public post's photo.
+  `null` when there is none; the web page then uses the app icon.
 ## Invite codes and waitlist (M-066)
 
 Only while `MATLAO_SIGNUP_MODE=invite`. Existing members sign in as before.

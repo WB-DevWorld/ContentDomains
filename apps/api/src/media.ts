@@ -14,6 +14,7 @@ import { checkSharedPeople, linkKey, newLinkToken, parseSharedIds, parseVisibili
 // M-037: a post's own privacy decides who may load its media.
 const POST_SEEN=postSeenSql('$2::uuid','$4::text');
 /** Whether a viewer ($2, optional) may see the asset ($1) through a public use; $3 is its owner, $4 a post link key. */
+// The plan lists below are fixed plan ids that admins cannot rename or remove; see PLANS in billing/plan-settings.ts.
 const PUBLIC_REF_SQL=`SELECT EXISTS (
     SELECT 1 FROM account_blocks b
     WHERE $2::uuid IS NOT NULL

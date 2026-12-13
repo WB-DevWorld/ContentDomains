@@ -24,6 +24,7 @@ import { aiEnvironment, settingsKey } from './ai-secrets.js';
 import {dailyPriceCheck} from './enrichment/price-update.js';
 import {purgeDueAccounts} from './content/account-data.js';
 import {nextUtcDay,pruneWriteLimits,reserveAiArticle} from './content/write-limits.js';
+import {Alerts,type LogWriter,logEvent,revision,scrub} from './observability.js';
 
 const exec=promisify(execFile);
 @Module({imports:[DatabaseModule]})class WorkerModule{}
@@ -417,7 +418,12 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
 /** Minutes to wait before trying a paused job again: 5, 10, 20, then every 30. */
 export function limitBackoffMinutes(pauses:number){return Math.min(30,5*2**Math.max(0,pauses));}
 
-export async function failJob(db:WorkerDatabase,job:Job,error:unknown):Promise<void> {
+/** Optional alerts for permanent failures and crashes (M-067); off unless MATLAO_ALERT_WEBHOOK_URL is set. */
+let workerAlerts:Alerts|undefined;
+function defaultAlerts(){return workerAlerts??=new Alerts();}
+export type JobObserver={log?:LogWriter;alerts?:Alerts};
+
+export async function failJob(db:WorkerDatabase,job:Job,error:unknown,observe:JobObserver={}):Promise<void> {
  if(error instanceof LostJobLease)return;
  if(error instanceof DailyAiCapReached){
   // Not a failure: no attempt is used and the post stays "writing" until tomorrow (UTC).
@@ -450,6 +456,15 @@ export async function failJob(db:WorkerDatabase,job:Job,error:unknown):Promise<v
   error instanceof Error && error.name==='AbortError'?'storage_timeout':'processing_error';
  const detail=blocked||waiting||permanent?(error as Error).message:'Processing failed. An operator can inspect the job reference.';
  const message=`${category}: ${detail} Job ${job.id}.`;
+ // M-067: one JSON line for each failure, block or permanent failure; a dependency wait is routine.
+ if(!waiting){
+  const log=observe.log??(fields=>logEvent(fields));
+  const errorName=error instanceof Error?error.name:typeof error;
+  log({level:failed?'error':'warn',event:failed?'job_failed_permanently':blocked?'job_blocked':'job_failed',jobId:job.id,kind:job.kind,attempts:job.attempts,
+   category,error:scrub(errorName,60),message:scrub(error instanceof Error?error.message:'',200),revision:revision()});
+  if(failed)void (observe.alerts??defaultAlerts()).send(`worker:failed:${job.kind}:${category}`,
+   `Matlao worker: a ${job.kind} job failed permanently after ${job.attempts} attempt${job.attempts===1?'':'s'} (${category}). Job ${job.id}, revision ${revision()}.`);
+ }
  try {
   await withJobLease(db,job,async client=>{
    await client.query("UPDATE jobs SET status=$2,last_error=$3,locked_until=NULL,available_at=now()+interval '15 seconds',attempts=CASE WHEN $4 THEN greatest(attempts-1,0) ELSE attempts END,updated_at=now() WHERE id=$1",[job.id,waiting?'pending':blocked?'blocked':failed?'failed':'pending',message,waiting]);
@@ -543,5 +558,11 @@ async function runWorker() {
  }
  }}finally{process.off('SIGTERM',stop);process.off('SIGINT',stop);await app.close();}
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await runWorker();
+/** Logs and alerts when the worker loop itself stops on an error, then lets it exit (Compose restarts it). */
+export async function reportWorkerCrash(error:unknown,observe:JobObserver={}){
+ const errorName=error instanceof Error?error.name:typeof error;
+ (observe.log??(fields=>logEvent(fields)))({level:'fatal',event:'worker_crashed',error:scrub(errorName,60),message:scrub(error instanceof Error?error.message:'',200),revision:revision()});
+ await (observe.alerts??defaultAlerts()).send('worker:crashed',`Matlao worker stopped on an unexpected error (${scrub(errorName,60)}), revision ${revision()}. Compose restarts it; check the worker logs.`);
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await runWorker().catch(async error=>{await reportWorkerCrash(error);throw error;});
 
