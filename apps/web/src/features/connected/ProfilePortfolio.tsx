@@ -194,6 +194,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
   }
   if (result.error) return <Problem message={result.error} retry={result.reload} />;
   if (!profile) return null;
+  if (profile.deactivated) return <DeactivatedProfile notice={profile.deactivated} />;
   const collections = [...profile.collections, ...more];
   return <div className="ct-portfolio">
     <Link className="ct-portfolio-back" href={owner ? "/explore/" : "/"}><span aria-hidden="true">‹</span> {owner ? "Explore" : "Back to feed"}</Link>
@@ -335,3 +336,19 @@ function ProfileMenu({ id, name, onBlocked }: { id: string; name: string; onBloc
   </div>;
 }
 
+/**
+ * M-100: what everyone else sees for a deactivated account. A self-deactivation reads as the
+ * owner's choice; a moderation deactivation names the rules and the possible review.
+ */
+function DeactivatedProfile({ notice }: { notice: NonNullable<PublicProfile["deactivated"]> }) {
+  const moderation = notice.by === "moderation";
+  return <div className="ct-page"><section className={"dz-deactivated" + (moderation ? " dz-deactivated-moderation" : "")} role="status" aria-labelledby="dz-deactivated-title">
+    <span className="dz-deactivated-mark" aria-hidden="true">{moderation ? "!" : "–"}</span>
+    <h1 id="dz-deactivated-title">{moderation ? "Account deactivated by Matlao" : "Account deactivated"}</h1>
+    <p>{notice.message}</p>
+    {moderation
+      ? <p className="ct-muted">Its posts and profile are hidden while it is under review. See the <Link href="/rules/">community rules</Link>.</p>
+      : <p className="ct-muted">Its owner chose to hide it. They can bring it back at any time.</p>}
+    <Link className="ct-button ct-button-soft" href="/explore/">Explore Matlao</Link>
+  </section></div>;
+}

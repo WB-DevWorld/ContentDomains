@@ -9,7 +9,8 @@ import { BillingModule } from './billing/billing.module.js';
 import { ShopModule } from './shop/shop.module.js';
 import { CommerceModule } from './commerce/commerce.module.js';
 import { PromotionModule } from './promotions/promotion.module.js';
+import { WalletModule } from './wallet/wallet.module.js';
 import { PushModule } from './push/push.module.js';
 import { AccountLinksModule } from './account-links.js';
-@Module({imports:[DatabaseModule,HealthModule,AuthModule,ContentModule,MediaModule,AdminModule,BillingModule,ShopModule,CommerceModule,PromotionModule,PushModule,AccountLinksModule]})
+@Module({imports:[DatabaseModule,HealthModule,AuthModule,ContentModule,MediaModule,AdminModule,BillingModule,ShopModule,CommerceModule,PromotionModule,WalletModule,PushModule,AccountLinksModule]})
 export class AppModule {}

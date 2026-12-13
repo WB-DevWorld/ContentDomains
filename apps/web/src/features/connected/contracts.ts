@@ -119,6 +119,8 @@ export type FeedPage = Page<Post> & {
 export type ProfileBioPart = { text: string; href?: string };
 export type ProfileCover = { url: string; width?: number; height?: number };
 export type PublicProfile = {
+  /** M-100: set when the account is deactivated; nothing else about it is shown. */
+  deactivated?: { by: "owner" | "moderation"; at: string; message: string };
   account: { id: string; displayName: string; kind: string; handle: string | null; location: string; portraitUrl?: string; curated?: boolean; organizationType?: { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string } };
   bio: ProfileBioPart[];
   followerCount: number;

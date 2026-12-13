@@ -957,6 +957,16 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - Admin › Invites lists the waitlist (newest 500) with each invite's status, **Send now** (`POST /api/admin/waitlist/:id/send-now`) and **Make code** (unchanged). Worker writes `platform_settings.mailer` `{ ready }` so the page can warn when mail is not set up.
 - Wording: Join headline "Matlao is invite only for now."; the account invite panel says "Matlao is invite only at the moment…" and uses the admin's monthly number (`invitePanelText`). Admin help text notes invite-only can be switched on and off, for example several times a year. Privacy notice draft adds the waitlist email row (provider to confirm).
 
+## M-100 · 13 December 2026 · Matlao wallet: closed credit for plans and Promote
+
+**Owner, 13 December 2026 (22:31 UTC):** "build the wallet now and activate it fully even before launch", after asking for a wallet that pays for plans and promotions with no withdrawal and no refund, and whether the shop should accept it.
+
+- Built and on by default (`commercial_settings` key `wallet`, migration `0059_wallet.sql`): top-ups through WooCommerce (simulated on staging), spending on plans and Promote, history, Admin › Wallet with corrections and settings. See docs/commerce/WALLET.md.
+- No withdrawal, no transfer to members, no refund. Members accept this before each top-up. The **shop does not accept the wallet** (agent choice from the owner's own question: it closes the "pay from wallet, return for a cash refund" route).
+- Supersedes M-099's remaining cash refund: a campaign staff decline is credited to the payer's wallet. Budget a payer can no longer use (post removed, creator left or stopped allowing promotion) is credited at settlement. An account holding a wallet balance can't be deleted (owner, 13 December 2026, 22:59 UTC: "an account with balance can not be deleted but can be deactivated from public. user can still login and can contact support. and the balance can be used to promote others posts."): it can be deactivated instead (`POST /api/me/deactivation`; profile hidden, public posts made private, reversible with `DELETE /api/me/deactivation`). The member can still sign in, contact support and spend the balance promoting other members' posts. If money reaches the wallet after a deletion request, the purge deactivates the account instead and tells the member.
+- Limits (agent defaults, admin-editable): top-up GHS 5 to 2,000, balance up to GHS 5,000, quick amounts 20/50/100/200.
+- Real top-ups in production follow the plan payment switches; production payments stay off until launch. Bank of Ghana e-money licensing and consumer-law review are still open (docs/commerce/WALLET.md).
+
 ## M-105 · 13 December 2026 · v10 Studio details on posts; only the name is bold on feed cards
 
 **Authority:** the owner, 13 December 2026, 23:35 UTC: "on the feed's post card, only the name should be bold, not the title" and "some of the studio text fields and their uses and behaviors in posts on the v10 prototype are not present in staging". The details below are agent choices, open to change.

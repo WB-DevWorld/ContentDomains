@@ -208,6 +208,21 @@ export class WooClient {
     });
   }
 
+  /** A wallet top-up (M-100): one fee line, `_matlao_wallet_topup` meta. */
+  createWalletOrder(input: { topUpId: string; accountId: string; environment: string; amount: string; currency: string; email: string | null; name: string }): Promise<WooOrder> {
+    const [first, ...rest] = input.name.trim().split(/\s+/);
+    return this.call<WooOrder>('POST', '/orders', {
+      status: 'pending', set_paid: false, created_via: 'matlao', currency: input.currency,
+      billing: { first_name: first ?? '', last_name: rest.join(' '), email: input.email ?? '' },
+      fee_lines: [{ name: 'Matlao wallet top-up (credit for plans and promotions, not withdrawable)', total: input.amount, tax_status: 'none' }],
+      meta_data: [
+        { key: '_matlao_wallet_topup', value: input.topUpId },
+        { key: '_matlao_account', value: input.accountId },
+        { key: '_matlao_environment', value: input.environment },
+      ],
+    });
+  }
+
   getOrder(id: number): Promise<WooOrder> { return this.call<WooOrder>('GET', `/orders/${id}`); }
 
   cancelOrder(id: number): Promise<WooOrder> { return this.call<WooOrder>('PUT', `/orders/${id}`, { status: 'cancelled' }); }

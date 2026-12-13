@@ -1,3 +1,4 @@
+import { deactivatedAmong, deactivationNotice } from './deactivation.js';
 import { organizationTypeView } from '../auth/organization-types.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
 import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/enrichment.js';
@@ -435,6 +436,7 @@ export class ContentService {
           throw new ContentValidationError(`Your plan allows ${videoLimit} post video uses per month. Processing submissions reserve a use until they succeed or fail.`);
         }
       }
+      await refuseWhileDeactivated(client, account.accountId, 'Reactivate your account in Account and settings before posting.');
       const id = randomUUID();
       await client.query(
         `INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,domain_id,place_id,
@@ -689,6 +691,7 @@ export class ContentService {
     const ids = parseSharedIds(body);
     return this.db.transaction(async (client) => {
       await requirePlanFor(client, account.accountId, visibility);
+      if (visibility !== 'private') await refuseWhileDeactivated(client, account.accountId, 'Your account is deactivated, so your posts stay private. Reactivate it in Account and settings first.');
       const current = (await client.query<{ link_token: string | null }>("SELECT link_token FROM posts WHERE id=$1 AND account_id=$2 AND status<>'deleted' FOR UPDATE", [id, account.accountId])).rows[0];
       if (!current) throw new NotFoundException('Post not found.');
       const people = visibility === 'person' ? ids ?? await this.currentShares(client, 'post_shares', 'post_id', id) : [];
@@ -802,7 +805,8 @@ export class ContentService {
     ) : { rows: [] as { followee_account_id: string }[] };
     const likeCount = new Map(likeCounts.rows.map((row) => [row.post_id, Number(row.count)]));
     const commentCount = new Map(commentCounts.rows.map((row) => [row.post_id, Number(row.count)]));
-    const latestComment = new Map(latestComments.rows.map((row) => [row.post_id, row]));
+    const goneCommenters = await deactivatedAmong(client, latestComments.rows.map((row) => row.account_id));
+    const latestComment = new Map(latestComments.rows.filter((row) => !goneCommenters.has(row.account_id)).map((row) => [row.post_id, row]));
     const liked = new Set(likedRows.rows.map((row) => row.post_id));
     const saved = new Set(savedRows.rows.map((row) => row.post_id));
     const followed = new Set(followedRows.rows.map((row) => row.followee_account_id));
@@ -1323,6 +1327,11 @@ export class ContentService {
     if (!account) throw new NotFoundException('Account not found.');
     if (viewerAccountId && viewerAccountId !== id && await this.isBlocked(this.db, viewerAccountId, id)) {
       throw new NotFoundException('Account not found.');
+    }
+    // M-100: a deactivated account shows only that it is deactivated, and by whom. Its owner sees it all.
+    if (viewerAccountId !== id) {
+      const notice = await deactivationNotice(this.db, id);
+      if (notice) return { account: { id, displayName: 'Deactivated account', kind: account.kind }, deactivated: notice, posts: [], collections: [], items: [] };
     }
     const published = await this.db.query<{ count: string }>(
       "SELECT count(*)::text AS count FROM posts WHERE account_id=$1 AND status='published' AND visibility='public'", [id],
@@ -2029,4 +2038,12 @@ function pinInput(value: unknown) {
     throw new ContentValidationError('The map pin could not be read. Place it again or leave it out.');
   }
   return { latitude: Math.round(latitude * 1000) / 1000, longitude: Math.round(longitude * 1000) / 1000 };
+}
+
+/** M-100: a deactivated account stays out of public view until its owner reactivates it. */
+async function refuseWhileDeactivated(client: Pick<SqlClient, 'query'>, accountId: string, message: string) {
+  const column = await client.query<{ ok: boolean }>("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='accounts' AND column_name='deactivated_at') AS ok");
+  if (!column.rows[0]?.ok) return;
+  const found = await client.query<{ deactivated_at: Date | null }>('SELECT deactivated_at FROM accounts WHERE id=$1', [accountId]);
+  if (found.rows[0]?.deactivated_at) throw new ForbiddenException(message);
 }

@@ -4,6 +4,8 @@ import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { record, reviewId, reviewText } from './admin.policy.js';
+import { hidePublic, restoreAccount } from '../content/account-data.js';
+import { deactivationReady } from '../content/deactivation.js';
 
 // Admin user management (M-040). Admins see every account with its sign-ins, plan
 // and staff roles, and can change an account's plan. Staff roles stay read-only to
@@ -40,7 +42,11 @@ export class UsersService {
                      WHERE m.account_id=a.id AND (i.display_name ILIKE $2 OR i.email ILIKE $2))
          ORDER BY a.created_at DESC, a.id LIMIT $3 OFFSET $4`,
         [q, like, PAGE + 1, offset]);
+      const ready = await deactivationReady(client);
+      const states = ready && rows.rows.length ? new Map((await client.query<{ id: string; deactivated_by: string | null; deactivation_reason: string | null }>(
+        'SELECT id,deactivated_by,deactivation_reason FROM accounts WHERE id = ANY($1::uuid[]) AND deactivated_at IS NOT NULL', [rows.rows.map(r => r.id)])).rows.map(r => [r.id, r])) : new Map();
       const items = rows.rows.slice(0, PAGE).map(row => ({
+        deactivated: states.has(row.id) ? { by: states.get(row.id)!.deactivated_by, reason: states.get(row.id)!.deactivation_reason } : null,
         id: row.id, kind: row.kind, displayName: row.display_name, handle: row.handle, plan: row.plan, curated: row.managed,
         createdAt: new Date(row.created_at).toISOString(), posts: Number(row.posts),
         people: (typeof row.people === 'string' ? JSON.parse(row.people) : row.people) as unknown[],
@@ -69,6 +75,47 @@ export class UsersService {
       return { account: { id, plan }, changed: from !== plan };
     });
   }
+
+  /**
+   * Moderation deactivation (M-100, owner 13 December 2026): staff hide an account that broke
+   * the community rules. The public sees that Matlao deactivated it and that it may be restored
+   * after review. Only staff restore it, with a reason; an owner's own deactivation is theirs.
+   */
+  async setDeactivation(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = reviewId(idValue, 'Account');
+    const body = record(value);
+    if (typeof body.deactivate !== 'boolean') throw new BadRequestException('Say whether to deactivate or restore the account.');
+    const reason = reviewText(body.reason, 'Reason', 500);
+    return this.db.transaction(async (client) => {
+      const role = await client.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role IN ('admin','moderator')", [account.identityId]);
+      if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao moderation role is required.');
+      const found = (await client.query<{ deactivated_at: Date | null; deactivated_by: string | null; profile_status: string }>('SELECT deactivated_at,deactivated_by,profile_status FROM accounts WHERE id=$1 FOR UPDATE', [id])).rows[0];
+      if (!found) throw new NotFoundException('Account not found.');
+      if (body.deactivate) {
+        if (found.deactivated_by === 'moderation') return { account: { id, deactivated: 'moderation' }, changed: false };
+        await client.query(`UPDATE accounts SET deactivated_profile_status=CASE WHEN deactivated_at IS NULL THEN profile_status ELSE deactivated_profile_status END,
+            deactivated_at=now(),deactivated_by='moderation',deactivation_reason=$2,profile_status='hidden' WHERE id=$1`, [id, reason]);
+        const hidden = await hidePublic(client, id);
+        await audit(client, account, id, 'admin.account_deactivated', { reason, postsHidden: hidden, wasOwnerDeactivated: found.deactivated_by === 'owner' });
+        await notify(client, id, `account-moderation-deactivated:${id}:${Date.now()}`, 'Matlao deactivated your account',
+          `Reason: ${reason}. Your account is hidden from everyone for breaking the community rules. You can still sign in and contact support to ask for a review.`);
+        return { account: { id, deactivated: 'moderation' }, changed: true };
+      }
+      if (found.deactivated_by !== 'moderation') throw new BadRequestException('Only an account Matlao deactivated can be restored here. Owners reactivate their own.');
+      const shown = await restoreAccount(client, id);
+      await audit(client, account, id, 'admin.account_restored', { reason, postsShown: shown });
+      await notify(client, id, `account-restored:${id}:${Date.now()}`, 'Your account is restored', `Matlao reviewed your account and restored it. Reason: ${reason}.`);
+      return { account: { id, deactivated: null }, changed: true };
+    });
+  }
+}
+
+async function audit(client: SqlClient, account: ActingAccount, id: string, action: string, metadata: unknown) {
+  await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+    [randomUUID(), account.identityId, id, action, id, JSON.stringify(metadata)]);
+}
+async function notify(client: SqlClient, accountId: string, key: string, title: string, body: string) {
+  await client.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,$3,'account',$4,$5) ON CONFLICT (event_key) DO NOTHING", [randomUUID(), accountId, key, title, body]);
 }
 
 async function requireAdmin(client: SqlClient, account: ActingAccount) {
