@@ -42,7 +42,6 @@ export function PostSafety({ postId, author, title, compact, onBlocked }: { post
     if (status === "loading") return null;
     return <div className={compact ? "ac-report ac-compact" : "ac-report"}><a className="ac-sub" href={signInPath(postPath(postId))} aria-label={"Sign in to report or block " + title}>{label}</a></div>;
   }
-  if (receipt) return <span className="ac-receipt" role="status">Report received · <Link href="/activity/?tab=reports">View receipt</Link></span>;
   async function report(event: FormEvent) {
     event.preventDefault();
     if (!session || !reason || busy) return;
@@ -69,14 +68,17 @@ export function PostSafety({ postId, author, title, compact, onBlocked }: { post
   }
   return <div className={compact ? "ac-report ac-compact ct-safety" : "ac-report ct-safety"}>
     <button type="button" className="ac-sub" aria-expanded={open} aria-controls={fieldsId} aria-label={"Report or block " + title} onClick={() => { setIssue(""); setConfirmBlock(false); setOpen(value => !value); }}>{label}</button>
+    {receipt && !open && <span className="ac-receipt" role="status">Report received · <Link href="/activity/?tab=reports">View receipt</Link></span>}
     {note && !open && <p className="ct-safety-receipt" role="status">{note}</p>}
     {open && <form id={fieldsId} className="ac-report-fields" onSubmit={event => void report(event)} onKeyDown={event => { if (event.key === "Escape" && !busy) setOpen(false); }}>
+      {receipt ? <strong>You reported this post · <Link href="/activity/?tab=reports">View receipt</Link></strong> : <>
       <strong>Report {title.length > 80 ? title.slice(0, 77) + "…" : title}</strong>
       <label>Reason<select value={reason} onChange={event => setReason(event.target.value)} required disabled={busy} autoFocus><option value="">Choose a reason</option>{reportReasons.map(([code, text]) => <option key={code} value={code}>{text}</option>)}</select></label>
       <label>Additional details (optional)<textarea rows={2} maxLength={1200} value={details} onChange={event => setDetails(event.target.value)} disabled={busy} /></label>
+      </>}
       {confirmBlock && !blocked && <small className="ct-confirm-line" role="status">Block {author.displayName}? You will not see each other’s posts or comments, they cannot follow you or send you enquiries, and any follows between you end.</small>}
       <div className="ac-chips">
-        <button className="ac-button" type="submit" disabled={busy || !reason}>{busy ? "Sending…" : "Submit report"}</button>
+        {!receipt && <button className="ac-button" type="submit" disabled={busy || !reason}>{busy ? "Sending…" : "Submit report"}</button>}
         <button type="button" disabled={busy} onClick={() => { if (blocked || confirmBlock) void toggleBlock(); else setConfirmBlock(true); }}>{blocked ? "Unblock account" : confirmBlock ? "Yes, block " + author.displayName : "Block account"}</button>
         <button type="button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
       </div>

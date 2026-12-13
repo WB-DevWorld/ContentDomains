@@ -62,3 +62,16 @@ test("header shows Feed, Explore, Rankings and Saved; profile and Community link
   assert.ok(read("features/connected/ProfilePortfolio.tsx").includes('<Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>'));
   assert.ok(read("features/connected/Destinations.tsx").includes('href="/rankings/">Rankings →</Link>'));
 });
+
+test("staging click-through fixes: blocked profile, ••• after report, photo counter, badge wrap", () => {
+  const profile = read("features/connected/ProfilePortfolio.tsx");
+  assert.ok(profile.includes("if (blockedNow) return <BlockedProfile"));
+  assert.ok(profile.includes('"Unblock " + name'));
+  const safety = read("features/connected/Safety.tsx");
+  assert.ok(!safety.includes('if (receipt) return <span className="ac-receipt"'));
+  assert.ok(safety.includes("You reported this post"));
+  const media = read("features/connected/PostMedia.tsx");
+  assert.ok(media.includes('<span aria-hidden="true">{index + 1} / {items.length}</span>'));
+  assert.ok(media.includes('" of " + items.length'));
+  assert.ok(read("features/connected/connected.css").includes(".ct-portfolio-top .ct-curated-badge { white-space: normal; max-width: 100%; border-radius: 10px; }"));
+});
