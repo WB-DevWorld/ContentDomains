@@ -52,3 +52,13 @@ test("post page title is smaller with more letter spacing, as the owner asked", 
   const css = read("features/connected/connected.css");
   assert.ok(css.includes(".ld-post .ld-title { font-size: clamp(1.12rem, 1.6vw, 1.3rem); font-weight: 720; letter-spacing: -0.01em;"));
 });
+
+test("header shows Feed, Explore, Rankings and Saved; profile and Community link to Rankings", () => {
+  const shell = read("features/connected/Shell.tsx");
+  const extras = shell.slice(shell.indexOf("const extraDestinations"));
+  assert.ok(extras.indexOf('href: "/rankings/"') < extras.indexOf('href: "/saved/"'));
+  assert.ok(extras.indexOf('href: "/saved/"') < extras.indexOf('href: "/community/"'));
+  assert.ok(shell.includes("const desktopItems = [destinations[0], destinations[1], extraDestinations[0], extraDestinations[1]];"));
+  assert.ok(read("features/connected/ProfilePortfolio.tsx").includes('<Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>'));
+  assert.ok(read("features/connected/Destinations.tsx").includes('href="/rankings/">Rankings →</Link>'));
+});

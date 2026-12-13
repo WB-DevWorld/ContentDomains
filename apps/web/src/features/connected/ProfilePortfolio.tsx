@@ -231,6 +231,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
           <Link href="/activity/"><Icon name="activity" size={19} /> Activity and enquiries</Link>
           <Link href="/library/"><Icon name="collection" size={19} /> Your library</Link>
           <Link href="/saved/"><Icon name="saved" size={19} /> Saved posts</Link>
+          <Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>
         </nav>}
         {own && editing && profile.editable && <ProfileEditor profile={profile} onSaved={() => { setEditing(false); result.reload(); }} />}
       </div>

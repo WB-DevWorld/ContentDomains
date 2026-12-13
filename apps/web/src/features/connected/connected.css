@@ -657,3 +657,4 @@ body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
 
 /* Post page title: the owner asked (13 Dec) for a smaller title with a little more space between letters than v10's. */
 .ld-post .ld-title { font-size: clamp(1.12rem, 1.6vw, 1.3rem); font-weight: 720; letter-spacing: -0.01em; line-height: 1.25; }
+.ct-community-links { display: flex; flex-wrap: wrap; gap: 4px 20px; }
