@@ -33,3 +33,17 @@ test("offering price and time read like v10's Services card, and profiles show a
   assert.match(offerings, /<dt>From<\/dt>/);
   assert.match(offerings, /<dt>Approx\. time<\/dt>/);
 });
+
+test("Explore search bar, Filters button and header links follow v10", () => {
+  const explore = read("features/connected/ExploreGrid.tsx");
+  const css = read("features/connected/v10-explore.css");
+  assert.ok(explore.includes('aria-label="Search posts"><Icon name="search" size={20} /></button>'));
+  assert.ok(explore.includes('aria-label="Clear search"'));
+  assert.ok(explore.includes('<Icon name="x" size={18} />'));
+  assert.ok(explore.includes('<Icon name="filter" size={18} /> Filters'));
+  assert.ok(explore.includes('<span className="ct-ex-short-domain">Domains</span>'));
+  assert.match(css, /\.ct-ex-toolbar form button \{[^}]*width: 42px;[^}]*border-radius: 50%;/);
+  assert.match(css, /\.ct-ex-toolbar \.ct-ex-filter span \{[^}]*background: #634959;/);
+  const narrow = css.slice(css.indexOf("@container ct-explore (max-width: 610px)"));
+  assert.ok(narrow.includes(".ct-ex-short-domain { display: inline; }"));
+});
