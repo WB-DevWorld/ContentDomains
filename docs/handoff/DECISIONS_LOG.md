@@ -610,6 +610,19 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Compatibility:** no migration. A `limits` setting saved before this falls back to these defaults for the new kinds.
 - **Not covered here:** billing checkout (billing thread).
 
+## M-071 · 13 December 2026 · API reliability: bounded ranked feed, worker lease renewal, retried storage deletes
+
+**Requested by the owner, 13 December 2026:** a production-readiness audit of every layer, fixing what needs no owner input.
+
+- **Ranked feed:** ranks the newest 1,500 public posts (by publication time, served by `posts_public_published` from M-070) instead of every public post on every request. Older posts stay reachable through profiles, collections, places and search. Places and tags for the feed filters are shared by everyone and computed at most once a minute per API process.
+- **Worker leases:** a running job renews its 6-minute lease every minute until it settles. Before, AI article writing could outlast the lease and run (and be paid for) twice.
+- **Storage deletes:** a delete that fails is recorded in `storage_deletions` and retried by the worker (1 minute, doubling, at most a day), so deleted private files do not stay in the bucket.
+- **Push delivery:** oldest waiting account first; a claim left by a stopped worker is released after 10 minutes.
+- **Jobs table:** completed jobs older than 30 days are pruned hourly, except media processing history, which upload recovery reads.
+- **Moderation:** a service attachment staff removed cannot be re-attached by its provider; the provider's own removal can still be undone by them.
+- **Database pool:** 20 connections per process by default (`DATABASE_POOL_MAX`, 2–50) and `idle_in_transaction_session_timeout` 60 s.
+- **Agent choices, open to change:** the 1,500 candidate window and the one-minute facet cache.
+
 ## M-076 · 13 December 2026 · Studio media limit and type aliases; lists and comments keep their state
 
 **Requested by the owner, 13 December 2026:** test every flow in a real browser and fix what does not need the owner.

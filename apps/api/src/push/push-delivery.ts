@@ -50,7 +50,11 @@ export async function deliverPushes(db: Db, options: { now?: Date; env?: NodeJS.
     AND NOT EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.account_id=n.account_id)`);
   const identity = await pushIdentity(db, options.env);
   if (!identity) return { accounts: 0 };
-  const accounts = (await db.query<{ account_id: string }>('SELECT DISTINCT account_id FROM notifications WHERE push_state IS NULL LIMIT 200')).rows;
+  // A claim left behind by a worker that stopped mid-send goes back in the queue (M-071).
+  await db.query("UPDATE notifications SET push_state=NULL,pushed_at=NULL WHERE push_state='held' AND pushed_at < now() - interval '10 minutes'");
+  // Oldest waiting first, so accounts with held-back items (quiet hours, digests) never starve the rest.
+  const accounts = (await db.query<{ account_id: string }>(
+    'SELECT account_id FROM notifications WHERE push_state IS NULL GROUP BY account_id ORDER BY min(created_at) LIMIT 200')).rows;
   for (const { account_id: accountId } of accounts) {
     const pending = (await db.query<{ id: string; kind: string; title: string; body: string; post_id: string | null; created_at: Date | string }>(
       'SELECT id,kind,title,body,post_id,created_at FROM notifications WHERE account_id=$1 AND push_state IS NULL ORDER BY created_at LIMIT 100', [accountId])).rows
@@ -63,7 +67,7 @@ export async function deliverPushes(db: Db, options: { now?: Date; env?: NodeJS.
     for (const [items, state, message] of [[decided.send, 'sent', decided.send.length ? messageFor(decided.send) : null], [decided.digest, 'digest', decided.digest.length ? digestFor(decided.digest) : null]] as const) {
       if (!message) continue;
       // Claim first, so a second worker never sends the same message.
-      const claimed = await db.query("UPDATE notifications SET push_state='held' WHERE id=ANY($1::uuid[]) AND push_state IS NULL RETURNING id", [items.map(item => item.id)]);
+      const claimed = await db.query("UPDATE notifications SET push_state='held',pushed_at=now() WHERE id=ANY($1::uuid[]) AND push_state IS NULL RETURNING id", [items.map(item => item.id)]);
       if (!claimed.rows.length) continue;
       const delivered = await deliver(db, identity, accountId, { ...message, unread }, send);
       await db.query('UPDATE notifications SET push_state=$2,pushed_at=now() WHERE id=ANY($1::uuid[])', [claimed.rows.map((row: { id: string }) => row.id), delivered ? state : 'skipped']);

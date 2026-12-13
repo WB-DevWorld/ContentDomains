@@ -24,6 +24,7 @@ import {IMAGE_PRICES} from './enrichment/images.js';
 import { aiEnvironment, settingsKey } from './ai-secrets.js';
 import {dailyPriceCheck} from './enrichment/price-update.js';
 import {purgeDueAccounts} from './content/account-data.js';
+import {deleteStoredObjects,retryStorageDeletions} from './storage-deletions.js';
 import {nextUtcDay,pruneWriteLimits,reserveAiArticle} from './content/write-limits.js';
 import {Alerts,type LogWriter,logEvent,revision,scrub} from './observability.js';
 
@@ -507,7 +508,7 @@ export async function resumeBlockedJobs(db:WorkerDatabase){
 async function runWorker() {
  const app=await NestFactory.createApplicationContext(WorkerModule,{logger:['error','warn']});
  const db=app.get(DatabaseService);
-  let stopping=false,nextSweep=0,nextBilling=0,nextPush=0;
+  let stopping=false,nextSweep=0,nextBilling=0,nextPush=0,nextJobPrune=0;
   const billing=new BillingService(db);
   const shop=new ShopService(db,billing);
  await reportArticleServices(db).catch(()=>process.stderr.write('Article service status could not be recorded.\n'));
@@ -526,11 +527,16 @@ async function runWorker() {
   // Accounts whose 30 days to change their mind have passed (M-063). Files go after commit.
   // Per-account write limit counts whose window has passed (M-065).
   await pruneWriteLimits(db).catch(()=>process.stderr.write('Write limit counts could not be pruned.\n'));
-  await purgeDueAccounts(db).then(async done=>{if(!storageConfigured())return;const s3=storageClient();for(const {keys} of done)await Promise.all(keys.map(k=>s3.send(new DeleteObjectCommand({Bucket:process.env.B2_BUCKET,...k}),{abortSignal:AbortSignal.timeout(5000)}).catch(()=>{})));}).catch(()=>process.stderr.write('Account deletions could not be completed.\n'));
+  await purgeDueAccounts(db).then(async done=>{if(!storageConfigured())return;const s3=storageClient();for(const {keys} of done)await deleteStoredObjects(db,s3,keys);}).catch(()=>process.stderr.write('Account deletions could not be completed.\n'));
+  // Stored files whose delete failed earlier (M-071).
+  if(storageConfigured())await retryStorageDeletions(db,storageClient()).catch(()=>process.stderr.write('Stored file deletes could not be retried.\n'));
   // Daily published-price check, only when an admin turned it on (M-032).
   await dailyPriceCheck(db).catch(()=>process.stderr.write('Daily price check failed.\n'));
   // Renewal reminders, grace, move to Free and waiting WooCommerce orders (M-052).
   if(Date.now()>=nextBilling){await billing.runCycle().catch(()=>process.stderr.write('Billing cycle failed.\n'));await shop.poll().catch(()=>process.stderr.write('Shop payment check failed.\n'));nextBilling=Date.now()+300000;}
+  // Finished jobs older than 30 days, hourly and in small batches. Media processing history
+  // stays: upload recovery reads it (M-071).
+  if(Date.now()>=nextJobPrune){await db.query("DELETE FROM jobs WHERE id IN (SELECT id FROM jobs WHERE status='completed' AND kind<>'process-media' AND updated_at<now()-interval '30 days' LIMIT 5000)").catch(()=>process.stderr.write('Old jobs could not be pruned.\n'));nextJobPrune=Date.now()+3600000;}
   nextSweep=Date.now()+60000;
  }
  // Notifications on phones and computers (M-061): every 15 seconds.
@@ -544,6 +550,9 @@ async function runWorker() {
  RETURNING *`,[lease]).catch(()=>({rows:[] as Job[],rowCount:0}));
  const job=claimed.rows[0];
  if(!job){await new Promise(resolve=>setTimeout(resolve,poll));continue;}
+ // Keep the lease while a long job runs (AI writing can take several minutes), so it is
+ // never reclaimed and paid for twice (M-071). Stops as soon as the job settles.
+ const heartbeat=setInterval(()=>{db.query("UPDATE jobs SET locked_until=now()+interval '6 minutes' WHERE id=$1 AND lease_token=$2 AND status='running'",[job.id,job.lease_token]).catch(()=>{});},60000);
  try {
   if(job.attempts>3)throw new PermanentProcessingFailure('Processing stopped after repeated interrupted attempts. Please contact support with the job reference.');
   if(job.kind==='process-media')await processMedia(db,job);
@@ -557,7 +566,7 @@ async function runWorker() {
   await withJobLease(db,job,client=>client.query("UPDATE jobs SET status='completed',locked_until=NULL,last_error=NULL,updated_at=now() WHERE id=$1",[job.id]));
  }catch(error){
   await failJob(db,job,error).catch(()=>process.stderr.write('Job outcome could not be persisted; its lease will expire.\n'));
- }
+ }finally{clearInterval(heartbeat);}
  }}finally{process.off('SIGTERM',stop);process.off('SIGINT',stop);await app.close();}
 }
 /** Logs and alerts when the worker loop itself stops on an error, then lets it exit (Compose restarts it). */

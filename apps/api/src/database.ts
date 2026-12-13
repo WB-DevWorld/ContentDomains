@@ -11,7 +11,7 @@ export class DatabaseService implements OnModuleDestroy, SqlClient {
   readonly orm: ReturnType<typeof drizzle>;
   constructor() {
     if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
-    this.pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 10, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, statement_timeout: 15000 });
+    this.pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: Math.min(50, Math.max(2, Number.parseInt(process.env.DATABASE_POOL_MAX ?? '', 10) || 20)), connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, statement_timeout: 15000, idle_in_transaction_session_timeout: 60000 });
     this.pool.on('error', () => process.stderr.write('Database connection error\n'));
     this.orm = drizzle(this.pool);
   }

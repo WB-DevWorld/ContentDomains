@@ -455,8 +455,11 @@ export class ContentEngagementService {
          VALUES($1,$2,$3,$4,$5,$6,$7)
          ON CONFLICT(post_id,provider_account_id) DO UPDATE SET offering_id=excluded.offering_id,status=excluded.status,
            relevance_note=excluded.relevance_note,reviewed_by=NULL,reviewed_at=NULL,updated_at=now()
+         -- A service staff removed stays removed: the provider cannot simply attach it again (M-071).
+         WHERE NOT (post_attachments.status='inactive' AND post_attachments.reviewed_by IS NOT NULL)
          RETURNING id,status,kind`, [id, postId, offeringId, account.accountId, own ? 'own' : 'third_party_service', status, relevanceNote],
       );
+      if (!result.rows[0]) throw new ForbiddenException('Matlao removed your service from this post, so it cannot be attached here again.');
       return { attachment: { ...result.rows[0], postId, offeringId } };
     });
   }
