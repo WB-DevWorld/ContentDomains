@@ -25,16 +25,23 @@ export function canReadAsset(ownerId:string,actorAccountId:string|undefined,publ
 export function checkStoredLength(expected:number,actual:number|undefined):void {
  if(!Number.isSafeInteger(actual)||actual!==expected)throw new Error('Uploaded file size did not match. Upload again.');
 }
-export function inspectProbe(kind:MediaKind,probe:any):{durationSeconds:number|null;width:number|null;height:number|null} {
+/**
+ * Checks what ffprobe read from a file. A recording made in the browser (MediaRecorder WebM)
+ * has no duration in its header, so with deferDuration a missing duration is allowed here and
+ * the caller measures the rendered copy instead, then checks it again without deferDuration.
+ * A duration that is present is always checked.
+ */
+export function inspectProbe(kind:MediaKind,probe:any,options:{deferDuration?:boolean}={}):{durationSeconds:number|null;width:number|null;height:number|null} {
  const streams=Array.isArray(probe?.streams)?probe.streams:[];
  const video=streams.find((s:any)=>s.codec_type==='video' && !s.disposition?.attached_pic);
  const audio=streams.find((s:any)=>s.codec_type==='audio');
  const duration=Number(probe?.format?.duration ?? audio?.duration ?? video?.duration);
  if(kind==='audio'&&!audio)throw new Error('The recording has no decodable audio.');
  if((kind==='image'||kind==='video')&&!video)throw new Error('The visual media could not be decoded.');
- if(kind!=='image'&&(!Number.isFinite(duration)||duration<=0||duration>(kind==='audio'?300:60)))throw new Error('Media duration is outside the accepted limit.');
+ const unknown=!Number.isFinite(duration);
+ if(kind!=='image'&&!(unknown&&options.deferDuration)&&(unknown||duration<=0||duration>(kind==='audio'?300:60)))throw new Error(unknown?'The length of this recording could not be read. Record or export it again.':'Media duration is outside the accepted limit.');
  const width=video?Number(video.width):null,height=video?Number(video.height):null;
  if(video&&(!width||!height||width*height>40_000_000||width>12000||height>12000))throw new Error('The image dimensions are outside the accepted limit.');
- return {durationSeconds:kind==='image'?null:duration,width,height};
+ return {durationSeconds:kind==='image'||unknown?null:duration,width,height};
 }
 
