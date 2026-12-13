@@ -40,3 +40,7 @@ FLAIROC is an external shop. Matlao lists some of its products as a commercial c
    `id` is 1–60 lowercase letters, digits or hyphens (a number is accepted). Items with a missing field, an address off flairoc.com or a non-https image are skipped. Repeated ids keep the first.
 4. Behaviour: read at most every 15 minutes, 5-second timeout, 512 KB limit, redirects refused. A failed read keeps the last good copy and retries after a minute; requests are answered from the last good copy while a refresh runs in the background. Admin › Revenue shows the source, the last good read and the last problem.
 5. Categories still have to be listed under FLAIROC categories in Admin › Shop.
+
+## See also
+
+[Commerce audit](COMMERCE-AUDIT.md) · [order lifecycle](ORDER-LIFECYCLE.md) · [research](RESEARCH-2026-12.md) · [headless WordPress security](HEADLESS-WORDPRESS-SECURITY.md) · [peer reuse](PEER-REUSE.md) · [experiments](EXPERIMENTS.md)

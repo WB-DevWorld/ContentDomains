@@ -23,14 +23,16 @@ export type Product = {
 };
 export type External = { id: string; category: string; title: string; url: string };
 export type Catalog = {
-  settings: { officialEnabled: boolean; officialCountries: string[]; deliveryCountries: string[]; pickupEnabled: boolean; pickupDesk: string; externalEnabled: boolean; externalCountries: string[]; externalCategories: string[]; externalProducts: External[]; domains: string[]; countries: Record<string, string> };
+  settings: { officialEnabled: boolean; officialCountries: string[]; deliveryCountries: string[]; pickupEnabled: boolean; pickupDesk: string; externalEnabled: boolean; externalCountries: string[]; externalCategories: string[]; externalProducts: External[]; domains: string[]; countries: Record<string, string>;
+    /** M-087: delivery quote validity in hours, and the feed group's spacing in posts (0 = off). */
+    quoteValidityHours?: number; feedGroupEvery?: number };
   products: Product[]; source: "woocommerce" | "sample" | "none"; reason: string | null; payments: { simulated: boolean; mode: string };
   /** M-075: every category on offer, unfiltered, so the chips stay put while filtering. */
   categories?: string[];
 };
 type Line = { productId: string; title: string; quantity: number; unitPrice: number; available: boolean; stock: number; pickup: boolean; options?: string; pageId?: string | null };
-type Stage = "awaiting-payment" | "awaiting-quote" | "quote-ready" | "delivery-due" | "ready-to-dispatch" | "dispatched" | "pickup" | "collected" | "refund-pending" | "refunded" | "cancelled" | "needs-review";
-type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; country: string; area: string; lines: { title: string; quantity: number; unitPrice: number; options?: string }[]; goods: number; currency: string; simulated: boolean; goodsPaymentUrl: string | null; quote: number | null; deliveryPaymentUrl: string | null; deliveryPaidAt: string | null; refund: number | null; note: string | null; createdAt: string };
+type Stage = "awaiting-payment" | "awaiting-quote" | "quote-ready" | "delivery-due" | "quote-expired" | "ready-to-dispatch" | "dispatched" | "pickup" | "collected" | "refund-pending" | "refunded" | "cancelled" | "needs-review";
+type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; country: string; area: string; lines: { title: string; quantity: number; unitPrice: number; options?: string }[]; goods: number; currency: string; simulated: boolean; goodsPaymentUrl: string | null; quote: number | null; quoteExpiresAt?: string | null; deliveryPaymentUrl: string | null; deliveryPaidAt: string | null; refund: number | null; note: string | null; createdAt: string };
 export type Bag = { lines: Line[]; total: number; orders: Order[] };
 
 const stages: Record<Stage, string> = {
@@ -38,6 +40,7 @@ const stages: Record<Stage, string> = {
   "awaiting-quote": "Waiting for delivery quote",
   "quote-ready": "Delivery quote ready",
   "delivery-due": "Delivery payment due",
+  "quote-expired": "Delivery quote expired",
   "ready-to-dispatch": "Ready for dispatch",
   dispatched: "Dispatched",
   pickup: "Paid · ready for pickup",
@@ -90,18 +93,20 @@ function OrderReceipt({ order, act, busy }: { order: Order; act(order: Order, ac
     </dl>
     {stage === "awaiting-payment" && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl} target="_blank" rel="noopener">Pay {money(order.goods)} on checkout</a>}
     {stage === "awaiting-quote" && <>{order.simulated ? <><p>Goods payment recorded. Simulate the shop issuing a quote to continue.</p><button disabled={busy} onClick={() => act(order, "issue-quote")}>Simulate delivery quote</button></> : <p>Goods paid. The shop will send your delivery quote.</p>}</>}
+    {(stage === "quote-ready" || stage === "delivery-due") && order.quoteExpiresAt && <p className="ms-fine">This quote is valid until {new Date(order.quoteExpiresAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short" })}.</p>}
+    {stage === "quote-expired" && <><p>The delivery quote expired before it was paid. Ask for a new quote, switch to pickup, or cancel for a full refund of your goods.</p><button disabled={busy} className="ms-primary" onClick={() => act(order, "request-quote")}>Ask for a new quote</button></>}
     {stage === "quote-ready" && <><p>The quote covers delivery to {order.area}. Accept to review the separate payment.</p><button disabled={busy} className="ms-primary" onClick={() => act(order, "accept-quote")}>Accept quote</button></>}
     {stage === "delivery-due" && (order.simulated
       ? <button disabled={busy} className="ms-primary" onClick={() => act(order, "pay-delivery")}>Simulate delivery payment · {money(order.quote ?? 0)}</button>
       : order.deliveryPaymentUrl && <a className="ms-primary ms-pay" href={order.deliveryPaymentUrl} target="_blank" rel="noopener">Pay delivery · {money(order.quote ?? 0)}</a>)}
-    {(stage === "quote-ready" || stage === "delivery-due") && (confirmDecline
+    {(stage === "quote-ready" || stage === "delivery-due" || stage === "quote-expired") && (confirmDecline
       ? <div role="group" aria-label="Confirm cancelling the order">
           <p>Cancel this order and refund {money(order.goods)} for the goods? This can’t be undone.</p>
           <button disabled={busy} onClick={() => { setConfirmDecline(false); act(order, "decline-quote"); }}>Yes, cancel and refund</button>
           <button disabled={busy} onClick={() => setConfirmDecline(false)}>Keep my order</button>
         </div>
       : <button disabled={busy} onClick={() => setConfirmDecline(true)}>Decline, cancel and refund goods</button>)}
-    {["awaiting-quote", "quote-ready", "delivery-due"].includes(stage) && <button disabled={busy} onClick={() => act(order, "switch-pickup")}>Switch to pickup</button>}
+    {["awaiting-quote", "quote-ready", "delivery-due", "quote-expired"].includes(stage) && <button disabled={busy} onClick={() => act(order, "switch-pickup")}>Switch to pickup</button>}
     {stage === "refund-pending" && order.simulated && <button disabled={busy} onClick={() => act(order, "confirm-refund")}>Simulate refund confirmation</button>}
     {stage === "refund-pending" && !order.simulated && <p>The shop refunds the full amount to how you paid. You’ll get a notification when it’s done.</p>}
     {stage === "needs-review" && <p>{order.note ?? "The shop is checking this payment."}</p>}

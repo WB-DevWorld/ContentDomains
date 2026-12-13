@@ -26,6 +26,7 @@ const yaw = actor('Yaw Darko');
 const SECRET = 'shop-webhook-secret';
 
 const orders = new Map<number, any>();
+let failNotes = false;
 let nextOrder = 500;
 const wooProducts = [
   { id: 11, name: 'Satin bonnet', status: 'publish', type: 'simple', price: '45.00', purchasable: true, stock_status: 'instock', manage_stock: true, stock_quantity: 3, short_description: '<p>Soft &amp; wide.</p>', images: [{ src: 'https://shop.example.test/bonnet.webp' }], categories: [{ id: 1, name: 'Accessories', slug: 'accessories' }], tags: [] },
@@ -42,10 +43,23 @@ const fetcher = async (url: string, init: any) => {
     orders.set(order.id, order);
     return Response.json(order, { status: 201 });
   }
+  const noteMatch = /^\/orders\/(\d+)\/notes$/.exec(path);
+  if (noteMatch && init.method === 'POST' && orders.has(Number(noteMatch[1]))) {
+    const order = orders.get(Number(noteMatch[1]));
+    if (failNotes) return new Response('down', { status: 503 });
+    order.notes = [...(order.notes ?? []), JSON.parse(init.body)];
+    return Response.json({ id: order.notes.length }, { status: 201 });
+  }
   const match = /^\/orders\/(\d+)$/.exec(path);
   if (match && orders.has(Number(match[1]))) {
     const order = orders.get(Number(match[1]));
-    if (init.method === 'PUT') Object.assign(order, JSON.parse(init.body));
+    if (init.method === 'PUT') {
+      // Like WooCommerce, meta_data entries update by key and keep the others.
+      const { meta_data: meta, ...rest } = JSON.parse(init.body);
+      Object.assign(order, rest);
+      for (const entry of meta ?? []) order.meta_data = [...(order.meta_data ?? []).filter((m: any) => m.key !== entry.key), entry];
+      order.puts = (order.puts ?? 0) + 1;
+    }
     return Response.json(order);
   }
   return new Response('missing', { status: 404 });
@@ -61,7 +75,7 @@ async function deliver(orderId: number) {
 }
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0036_shop.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0036_shop.sql', '0054_shop_quote_expiry.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   // Checkout write limits (M-065) are tested in write-limits.test.ts.
@@ -182,4 +196,189 @@ test('a delivery paid after the member switched to pickup goes to staff review, 
   const after: any = await shop.order(yaw, order.id);
   assert.equal(after.stage, 'needs-review');
   assert.match(after.note, /Refund the delivery payment/);
+});
+
+// ---------- M-087: dispatch hold in WooCommerce and delivery quote validity ----------
+
+const meta = (order: any, key: string) => order.meta_data?.find((m: any) => m.key === key)?.value;
+const notes = (order: any) => (order.notes ?? []).map((n: any) => n.note).join('\n');
+async function paidDeliveryOrder(account: any, area = 'Osu') {
+  await shop.setQuantity(account, 'woo-11', { quantity: 1 });
+  const order: any = await shop.checkout(account, { method: 'delivery', market: 'GH', country: 'GH', area, accept: true });
+  orders.get(order.wooOrderId).status = 'processing';
+  await deliver(order.wooOrderId);
+  return order;
+}
+
+test('a paid delivery order is held in WooCommerce until delivery is paid, then released; pickup orders say ready for pickup', async () => {
+  await shop.setQuantity(esi, 'woo-11', { quantity: 1 });
+  const order: any = await shop.checkout(esi, { method: 'delivery', market: 'GH', country: 'GH', area: 'Osu', accept: true });
+  const goods = orders.get(order.wooOrderId);
+  assert.equal(meta(goods, '_matlao_dispatch_hold'), 'yes', 'marked at creation');
+  assert.match(notes(goods), /do not ship until Matlao marks the separate delivery payment/);
+  goods.status = 'processing';
+  await deliver(order.wooOrderId);
+  assert.equal(goods.status, 'on-hold', 'paid goods are put on hold while delivery is unpaid');
+  assert.match(notes(goods), /Do not ship: delivery not yet paid \(Matlao\)/);
+  // The status change comes back as a webhook; it neither unpays nor moves the order.
+  await deliver(order.wooOrderId);
+  assert.equal(((await shop.order(esi, order.id)) as any).stage, 'awaiting-quote');
+  const puts = goods.puts;
+  await shop.act(admin, order.id, { action: 'issue-quote', amount: 20 }, true);
+  assert.equal(goods.puts, puts, 'already on hold: no second status write');
+  await shop.act(esi, order.id, { action: 'accept-quote' });
+  const deliveryId = Math.max(...orders.keys());
+  orders.get(deliveryId).status = 'processing';
+  await deliver(deliveryId);
+  assert.equal(((await shop.order(esi, order.id)) as any).stage, 'ready-to-dispatch');
+  assert.equal(goods.status, 'processing');
+  assert.equal(meta(goods, '_matlao_dispatch_hold'), 'no');
+  assert.match(notes(goods), /Ready to dispatch: delivery paid/);
+  assert.equal(meta(goods, '_matlao_shop_order'), order.id, 'other meta kept');
+
+  await shop.setQuantity(esi, 'woo-11', { quantity: 1 });
+  const pickup: any = await shop.checkout(esi, { method: 'pickup', market: 'GH', accept: true });
+  const pickupGoods = orders.get(pickup.wooOrderId);
+  assert.equal(meta(pickupGoods, '_matlao_dispatch_hold'), undefined);
+  pickupGoods.status = 'processing';
+  await deliver(pickup.wooOrderId);
+  assert.equal(pickupGoods.status, 'processing');
+  assert.match(notes(pickupGoods), /Ready for pickup at Osu pickup desk/);
+});
+
+test('declining keeps the goods on hold with a refund note; a failed or late refund never re-enables dispatch', async () => {
+  const order = await paidDeliveryOrder(esi);
+  await shop.act(admin, order.id, { action: 'issue-quote', amount: 20 }, true);
+  const declined: any = await shop.act(esi, order.id, { action: 'decline-quote' });
+  assert.equal(declined.stage, 'refund-pending');
+  const goods = orders.get(order.wooOrderId);
+  assert.equal(goods.status, 'on-hold');
+  assert.match(notes(goods), /member cancelled this order \(Matlao\)\. Refund GHS 45\.00/);
+  for (const action of ['accept-quote', 'switch-pickup']) await assert.rejects(shop.act(esi, order.id, { action }), /another stage|unavailable/);
+  await assert.rejects(shop.act(admin, order.id, { action: 'dispatch' }, true), /Dispatch waits/);
+  // A WooCommerce refund that has not happened yet (still on hold) changes nothing.
+  await deliver(order.wooOrderId);
+  assert.equal(((await shop.order(esi, order.id)) as any).stage, 'refund-pending');
+  goods.status = 'refunded';
+  await deliver(order.wooOrderId);
+  await deliver(order.wooOrderId);
+  assert.equal(((await shop.order(esi, order.id)) as any).stage, 'refunded');
+  await assert.rejects(shop.act(admin, order.id, { action: 'dispatch' }, true), /Dispatch waits/);
+});
+
+test('a paid goods order cancelled in WooCommerce goes to staff review and is never dispatched', async () => {
+  const order = await paidDeliveryOrder(esi);
+  orders.get(order.wooOrderId).status = 'cancelled';
+  await deliver(order.wooOrderId);
+  const after: any = await shop.order(esi, order.id);
+  assert.equal(after.stage, 'needs-review');
+  assert.match(after.note, /became cancelled after payment/);
+  assert.match(notes(orders.get(order.wooOrderId)), /status is cancelled; Matlao did not change it/);
+  await assert.rejects(shop.act(admin, order.id, { action: 'issue-quote', amount: 10 }, true), /another stage/);
+});
+
+test('a hold that could not be written is retried by the worker', async () => {
+  failNotes = true;
+  const order = await paidDeliveryOrder(yaw);
+  failNotes = false;
+  assert.equal(((await shop.order(yaw, order.id)) as any).stage, 'awaiting-quote', 'Matlao moves on even when WooCommerce notes fail');
+  assert.doesNotMatch(notes(orders.get(order.wooOrderId)), /delivery not yet paid/);
+  const result = await shop.tick();
+  assert.ok(result.synced >= 1);
+  assert.match(notes(orders.get(order.wooOrderId)), /Do not ship: delivery not yet paid/);
+  const again = await shop.tick();
+  assert.equal(again.synced, 0, 'written once');
+});
+
+const expire = (id: string) => sql.query("UPDATE shop_orders SET quote_expires_at=now() - interval '1 minute' WHERE id=$1", [id]);
+
+test('a delivery quote is valid for the admin-set hours; once expired the member asks again, picks up or cancels', async () => {
+  await shop.updateSettings(admin, { ...DEFAULT_SHOP_SETTINGS, quoteValidityHours: 48 });
+  const order = await paidDeliveryOrder(yaw);
+  const quoted: any = await shop.act(admin, order.id, { action: 'issue-quote', amount: 22 }, true);
+  const hours = (Date.parse(quoted.quoteExpiresAt) - Date.now()) / 3_600_000;
+  assert.ok(hours > 47.9 && hours <= 48, `quote valid for 48 hours, got ${hours}`);
+  await expire(order.id);
+  await assert.rejects(shop.act(yaw, order.id, { action: 'accept-quote' }), /quote has expired/);
+  assert.equal((await shop.tick()).expired, 1);
+  assert.equal(((await shop.order(yaw, order.id)) as any).stage, 'quote-expired');
+  const told = await sql.query("SELECT title FROM notifications WHERE account_id=$1 AND event_key LIKE 'shop:quote-expired:%'", [yaw.accountId]);
+  assert.equal(told.rows.length, 1);
+  await assert.rejects(shop.act(admin, order.id, { action: 'dispatch' }, true), /Dispatch waits/);
+  assert.equal(orders.get(order.wooOrderId).status, 'on-hold', 'goods stay held while expired');
+  // Ask for a new quote; staff quote again; this time accept, but let the payment window pass.
+  assert.equal(((await shop.act(yaw, order.id, { action: 'request-quote' })) as any).stage, 'awaiting-quote');
+  await shop.act(admin, order.id, { action: 'issue-quote', amount: 25 }, true);
+  await shop.act(yaw, order.id, { action: 'accept-quote' });
+  const deliveryId = Math.max(...orders.keys());
+  await expire(order.id);
+  await shop.tick();
+  assert.equal(orders.get(deliveryId).status, 'cancelled', 'the unpaid delivery order is closed');
+  assert.equal(((await shop.order(yaw, order.id)) as any).stage, 'quote-expired');
+  // A late payment of the cancelled delivery order never resurrects it: staff review, no dispatch.
+  orders.get(deliveryId).status = 'processing';
+  await deliver(deliveryId);
+  const late: any = await shop.order(yaw, order.id);
+  assert.equal(late.stage, 'needs-review');
+  assert.match(late.note, /Refund the delivery payment/);
+  await assert.rejects(shop.act(admin, order.id, { action: 'dispatch' }, true), /Dispatch waits/);
+  await shop.updateSettings(admin, DEFAULT_SHOP_SETTINGS);
+});
+
+test('a delivery paid before the worker notices the expiry is honoured; a manual MoMo transfer on hold is left for staff', async () => {
+  const order = await paidDeliveryOrder(yaw);
+  await shop.act(admin, order.id, { action: 'issue-quote', amount: 15 }, true);
+  await shop.act(yaw, order.id, { action: 'accept-quote' });
+  const deliveryId = Math.max(...orders.keys());
+  orders.get(deliveryId).status = 'on-hold';
+  await expire(order.id);
+  await shop.tick();
+  assert.equal(((await shop.order(yaw, order.id)) as any).stage, 'delivery-due', 'MoMo being checked: not expired');
+  orders.get(deliveryId).status = 'processing';
+  await shop.tick();
+  assert.equal(((await shop.order(yaw, order.id)) as any).stage, 'ready-to-dispatch');
+});
+
+test('expired simulated quotes: pickup or cancel with a full refund; pickup is refused for no-pickup items', async () => {
+  await sim.setQuantity(esi, 'sample-comb', { quantity: 1 });
+  let order: any = await sim.checkout(esi, { method: 'delivery', market: 'GH', country: 'GH', area: 'Tema', accept: true });
+  order = await sim.act(esi, order.id, { action: 'issue-quote' });
+  assert.ok(order.quoteExpiresAt);
+  await expire(order.id);
+  await sim.tick();
+  order = await sim.act(esi, order.id, { action: 'switch-pickup' });
+  assert.equal(order.stage, 'pickup');
+  assert.equal(order.quoteExpiresAt, null);
+
+  await sim.setQuantity(esi, 'sample-wrap', { quantity: 1 });
+  let second: any = await sim.checkout(esi, { method: 'delivery', market: 'GH', country: 'GH', area: 'Tema', accept: true });
+  second = await sim.act(esi, second.id, { action: 'issue-quote' });
+  await sim.act(esi, second.id, { action: 'accept-quote' });
+  await expire(second.id);
+  await sim.tick();
+  second = await sim.act(esi, second.id, { action: 'decline-quote' });
+  assert.equal(second.stage, 'refund-pending');
+  assert.equal(second.refund, 58);
+
+  // The steamer carries the no-pickup tag: an order with it cannot switch to pickup.
+  await shop.setQuantity(esi, 'woo-13', { quantity: 1 });
+  const steamer: any = await shop.checkout(esi, { method: 'delivery', market: 'GH', country: 'GH', area: 'Osu', accept: true });
+  orders.get(steamer.wooOrderId).status = 'processing';
+  await deliver(steamer.wooOrderId);
+  await assert.rejects(shop.act(esi, steamer.id, { action: 'switch-pickup' }), /Pickup is unavailable for Steamer/);
+});
+
+test('quote validity and the feed group spacing are admin settings with limits; older saves keep them', async () => {
+  for (const bad of [{ quoteValidityHours: 0 }, { quoteValidityHours: 721 }, { quoteValidityHours: 1.5 }, { feedGroupEvery: 3 }, { feedGroupEvery: 51 }, { feedGroupEvery: '12' }]) {
+    await assert.rejects(shop.updateSettings(admin, { ...DEFAULT_SHOP_SETTINGS, ...bad }), /must be/);
+  }
+  await shop.updateSettings(admin, { ...DEFAULT_SHOP_SETTINGS, quoteValidityHours: 24, feedGroupEvery: 0 });
+  // A save from an older admin page (without the new fields) keeps the stored values.
+  const { quoteValidityHours: _q, feedGroupEvery: _f, ...older } = DEFAULT_SHOP_SETTINGS;
+  await shop.updateSettings(admin, older);
+  const catalog: any = await shop.catalog();
+  assert.equal(catalog.settings.quoteValidityHours, 24);
+  assert.equal(catalog.settings.feedGroupEvery, 0);
+  await shop.updateSettings(admin, DEFAULT_SHOP_SETTINGS);
+  assert.equal(((await shop.catalog()) as any).settings.feedGroupEvery, 12);
 });
