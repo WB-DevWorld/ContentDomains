@@ -47,3 +47,8 @@ test("Explore search bar, Filters button and header links follow v10", () => {
   const narrow = css.slice(css.indexOf("@container ct-explore (max-width: 610px)"));
   assert.ok(narrow.includes(".ct-ex-short-domain { display: inline; }"));
 });
+
+test("post page title is smaller with more letter spacing, as the owner asked", () => {
+  const css = read("features/connected/connected.css");
+  assert.ok(css.includes(".ld-post .ld-title { font-size: clamp(1.12rem, 1.6vw, 1.3rem); font-weight: 720; letter-spacing: -0.01em;"));
+});
