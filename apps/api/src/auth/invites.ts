@@ -5,6 +5,7 @@ import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import { AuthService } from './auth.service.js';
 import { ReferralsService } from './referrals.js';
+import { isInvitePeriod, type InvitePeriod } from './invite-period.js';
 import { readWaitlistSettings, scheduleWaiting, validWaitlistSettings, waitlistDueSql, type WaitlistSettings } from './waitlist.js';
 
 /** Invite codes and the waitlist for an invite-only opening (M-066). */
@@ -43,39 +44,44 @@ export class InvitesService {
   constructor(private readonly db: DatabaseService) {}
 
   /**
-   * A member's own codes, topped up to the allowance for the current month (owner, 13 December
-   * 2026: 3 a month, M-090; was 3 for life under M-066). Months are UTC calendar months, which
-   * are Accra's. Unused codes from earlier months stay valid; the list shows every unused code
-   * plus this month's used and withdrawn ones.
+   * A member's own codes (M-066, M-090, M-105). Each period (day, week or month, set by an admin)
+   * a member gets up to the allowance in new codes, but never holds more unused codes than the
+   * allowance: unused codes stay valid and count towards it, so they do not pile up. The list
+   * shows every unused code plus the period's used and withdrawn ones. Periods are UTC.
    */
-  async mine(identityId: string, settings: { inviteOnly: boolean; invitesPerMember: number }) {
-    if (!settings.inviteOnly) return { inviteOnly: false, codes: [], perMonth: settings.invitesPerMember, nextInvitesAt: null };
+  async mine(identityId: string, settings: { inviteOnly: boolean; invitesPerMember: number; period?: InvitePeriod }) {
+    const period = settings.period ?? 'month';
+    if (!settings.inviteOnly) return { inviteOnly: false, codes: [], perMonth: settings.invitesPerMember, period, nextInvitesAt: null };
     return this.db.transaction(async (client) => {
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,1))', ['invites\n' + identityId]);
-      const have = (await client.query<{ count: number }>(
-        "SELECT count(*)::int AS count FROM invite_codes WHERE inviter_identity_id=$1 AND created_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'", [identityId])).rows[0]!.count;
-      for (let i = have; i < settings.invitesPerMember; i++) await insertCode(client, identityId);
+      const start = "date_trunc($2, now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'";
+      const counts = (await client.query<{ made: number; unused: number }>(
+        `SELECT count(*) FILTER (WHERE created_at >= ${start})::int AS made,
+                count(*) FILTER (WHERE used_at IS NULL AND revoked_at IS NULL)::int AS unused
+           FROM invite_codes WHERE inviter_identity_id=$1`, [identityId, period])).rows[0]!;
+      const add = Math.max(0, Math.min(settings.invitesPerMember - counts.made, settings.invitesPerMember - counts.unused));
+      for (let i = 0; i < add; i++) await insertCode(client, identityId);
       const codes = (await client.query<{ code: string; used_at: Date | null; revoked_at: Date | null }>(
         `SELECT code,used_at,revoked_at FROM invite_codes WHERE inviter_identity_id=$1
-           AND ((used_at IS NULL AND revoked_at IS NULL) OR created_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
-         ORDER BY created_at,code`, [identityId])).rows;
-      const next = (await client.query<{ at: Date }>("SELECT (date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month') AT TIME ZONE 'UTC' AS at")).rows[0]!.at;
+           AND ((used_at IS NULL AND revoked_at IS NULL) OR created_at >= ${start})
+         ORDER BY created_at,code`, [identityId, period])).rows;
+      const next = (await client.query<{ at: Date }>(`SELECT (date_trunc($1, now() AT TIME ZONE 'UTC') + ('1 ' || $1)::interval) AT TIME ZONE 'UTC' AS at`, [period])).rows[0]!.at;
       return {
-        inviteOnly: true, perMonth: settings.invitesPerMember, nextInvitesAt: new Date(next).toISOString(),
+        inviteOnly: true, perMonth: settings.invitesPerMember, period, nextInvitesAt: new Date(next).toISOString(),
         codes: codes.map((c) => ({ code: c.code, status: c.revoked_at ? 'revoked' : c.used_at ? 'used' : 'available' })),
       };
     });
   }
 
   /** Admin › Invites settings (M-090): what is in force and where each value comes from. */
-  async settings(identityId: string, current: { inviteOnly: boolean; invitesPerMember: number; fromAdmin: { inviteOnly: boolean; perMonth: boolean } }) {
+  async settings(identityId: string, current: { inviteOnly: boolean; invitesPerMember: number; period?: InvitePeriod; fromAdmin: { inviteOnly: boolean; perMonth: boolean } }) {
     return this.db.transaction(async (client) => {
       await requireAdmin(client, identityId);
       const row = (await client.query<{ updated_at: Date }>("SELECT updated_at FROM commercial_settings WHERE key='invites'")).rows[0];
       const waitlist = await readWaitlistSettings(client);
       const mailer = (await client.query<{ value: { ready?: boolean; reportedAt?: string } }>("SELECT value FROM platform_settings WHERE key='mailer'")).rows[0]?.value ?? null;
       return {
-        inviteOnly: current.inviteOnly, perMonth: current.invitesPerMember, fromAdmin: current.fromAdmin, updatedAt: row?.updated_at ?? null,
+        inviteOnly: current.inviteOnly, perMonth: current.invitesPerMember, period: current.period ?? 'month', fromAdmin: current.fromAdmin, updatedAt: row?.updated_at ?? null,
         waitlist, mailReady: mailer?.ready === true, mailCheckedAt: mailer?.reportedAt ?? null,
       };
     });
@@ -86,8 +92,9 @@ export class InvitesService {
     const body = value && typeof value === 'object' ? value as Record<string, unknown> : {};
     if (typeof body.inviteOnly !== 'boolean') throw new BadRequestException('Choose whether new people need an invite.');
     const perMonth = body.perMonth;
-    if (typeof perMonth !== 'number' || !Number.isInteger(perMonth) || perMonth < 0 || perMonth > 50) throw new BadRequestException('Invites a month must be a whole number from 0 to 50.');
-    const next = { inviteOnly: body.inviteOnly, perMonth };
+    if (typeof perMonth !== 'number' || !Number.isInteger(perMonth) || perMonth < 0 || perMonth > 50) throw new BadRequestException('Invites per member must be a whole number from 0 to 50.');
+    if (body.period !== undefined && !isInvitePeriod(body.period)) throw new BadRequestException('Choose day, week, month or year.');
+    const next = { inviteOnly: body.inviteOnly, perMonth, period: (body.period ?? 'month') as InvitePeriod };
     const waitlist: WaitlistSettings | null = body.waitlist === undefined ? null : validWaitlistSettings(body.waitlist);
     return this.db.transaction(async (client) => {
       await requireAdmin(client, account.identityId);
