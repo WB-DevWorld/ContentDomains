@@ -34,5 +34,6 @@ export default function SignInProblem() {
       <a className="ct-button" href="/api/auth/login?returnTo=%2F">Sign in again</a>
       <Link className="ct-button ct-button-soft" href="/">Browse as a guest</Link>
     </div>
+    <Link className="ct-text-link" href="/help/">Get help</Link>
   </section>;
 }

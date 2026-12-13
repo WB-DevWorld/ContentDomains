@@ -495,4 +495,45 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .ct-deletion-pending p { margin: 6px 0 12px; font-size: .86rem; line-height: 1.6; }
 .ct-button-danger { background: #9b1c3a; border-color: #9b1c3a; color: white; }
 @media (max-width: 600px) { .ct-data-row { flex-direction: column; align-items: flex-start; } }
+
+/* Help, rules, terms and privacy (M-069). Reading pages use the reading width and semantic tokens. */
+.ct-problem-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
+.ct-problem-actions .ct-text-link { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.ct-legal { max-width: var(--reading-max); color: var(--color-text-primary); }
+.ct-legal-heading h1 { font: var(--type-title-editorial); letter-spacing: var(--tracking-title-display); margin: var(--space-3) 0 var(--space-6); }
+.ct-legal-draft { display: grid; gap: var(--space-1); padding: var(--space-4) var(--space-5); border: 1px solid var(--warning-line); border-radius: var(--radius-md); background: var(--warning-surface); color: var(--color-warning); margin-bottom: var(--space-8); }
+.ct-legal-draft p { margin: 0; line-height: 1.6; font-size: var(--text-md); }
+.ct-legal-draft small { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.ct-legal-contents { padding: var(--space-4) var(--space-5); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-surface); margin-bottom: var(--space-8); }
+.ct-legal-contents strong { font-size: var(--text-sm); text-transform: uppercase; letter-spacing: .1em; color: var(--color-text-secondary); }
+.ct-legal-contents ol { margin: var(--space-2) 0 0; padding-left: var(--space-6); columns: 2 240px; column-gap: var(--space-8); }
+.ct-legal-contents li { padding: var(--space-1) 0; break-inside: avoid; }
+.ct-legal-contents a, .ct-legal-body a, .ct-legal-consent a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; }
+.ct-legal-body { line-height: 1.7; font-size: var(--text-base); }
+.ct-legal-body h2 { font-size: var(--text-xl); font-weight: var(--weight-bold); line-height: 1.2; margin: var(--space-10) 0 var(--space-3); scroll-margin-top: 90px; }
+.ct-legal-body h3 { font-size: var(--text-lg); font-weight: var(--weight-semibold); margin: var(--space-6) 0 var(--space-2); scroll-margin-top: 90px; }
+.ct-legal-body p, .ct-legal-body ul, .ct-legal-body ol { margin: 0 0 var(--space-4); }
+.ct-legal-body li { margin-bottom: var(--space-1-5); }
+.ct-legal-body code { font-size: .9em; background: var(--color-bg-subtle); border-radius: var(--radius-sm); padding: 1px 5px; overflow-wrap: anywhere; }
+.ct-legal-placeholder { background: var(--warning-surface); color: var(--color-warning); border-radius: var(--radius-sm); padding: 0 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.ct-legal-quote { border-left: 3px solid var(--color-border); padding-left: var(--space-4); color: var(--color-text-secondary); }
+.ct-legal-table { overflow-x: auto; margin: 0 0 var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg-surface); }
+.ct-legal-table table { width: 100%; border-collapse: collapse; font-size: var(--text-md); }
+.ct-legal-table :is(th, td) { text-align: left; vertical-align: top; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.ct-legal-table tr:last-child :is(th, td) { border-bottom: none; }
+.ct-legal-table tbody th { font-weight: var(--weight-semibold); width: 38%; }
+.ct-legal-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin-top: var(--space-10); padding-top: var(--space-5); border-top: 1px solid var(--color-border); font-size: var(--text-sm); }
+.ct-legal-links a { display: inline-flex; align-items: center; min-height: var(--target-min); color: var(--color-text-secondary); font-weight: var(--weight-medium); }
+.ct-legal-links a:hover, .ct-legal-links a[aria-current="page"] { color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; }
+.ct-legal-consent { color: var(--color-text-secondary); font-size: var(--text-sm); line-height: 1.6; margin: var(--space-2) 0 var(--space-4); }
+.ct-empty .ct-legal-consent, .ct-account-welcome .ct-legal-consent { margin-inline: auto; }
+/* Account menu: the consent line and a compact row of policy links. The v10 menu makes every
+   link a full-width row, so these links are reset to read inline. */
+.mn-context-panel .ct-legal-consent { padding: 0 13px 8px 46px; margin: -4px 0 0; font-size: .78rem; }
+.mn-context-panel .ct-legal-consent a { display: inline; width: auto; min-height: 0; padding: 0; border-radius: 0; font: inherit; }
+.mn-context-panel .ct-legal-consent a:hover { background: none; }
+.mn-menu-policies { display: flex; flex-wrap: wrap; gap: 0 2px; padding: 0 0 4px 3px; }
+.mn-context-panel .mn-menu-policies a { width: auto; padding: 6px 10px; font-size: .8rem; color: var(--color-text-secondary); }
+/* The longer menu must stay usable on short phone screens. */
+.mn-context-panel { max-height: calc(100dvh - var(--mast-height, 64px) - 16px); overflow-y: auto; }
 .ct-account-more { display: flex; flex-wrap: wrap; gap: 6px 20px; }

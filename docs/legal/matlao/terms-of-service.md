@@ -1,0 +1,93 @@
+# Matlao terms of service
+
+> **Draft, not yet in force. A lawyer must review it before it is published.**
+> Written on 13 December 2026 from what the Matlao app does in its code. Every item marked **[OWNER TO CONFIRM]** must be completed first.
+
+| | |
+| --- | --- |
+| Service | Matlao |
+| Provider ("we", "us") | DesignJenius **[OWNER TO CONFIRM: the legal entity for Matlao]** |
+| Address | Festac Town, Lagos, Nigeria **[OWNER TO CONFIRM for Matlao]** |
+| Contact | **[OWNER TO CONFIRM: Matlao contact email]** |
+| Governing law and courts | **[OWNER TO CONFIRM: governing law and courts; Matlao launches in Ghana]** |
+| Version | Draft 0.1 |
+| Date of this draft | 13 December 2026 |
+| In force from | **[OWNER TO CONFIRM: effective date]** |
+
+## 1. About these terms
+
+These terms apply when you use Matlao, on the website or in the installed app. By creating an account or using Matlao you agree to them. Please also read our [privacy notice](privacy-notice.md) and our [community rules](community-rules.md). The community rules are part of these terms.
+
+## 2. What Matlao is
+
+Matlao is a social app for discovering visual ideas. Hair is the first topic. Members post photos and clips, explain them in their own voice, and find local products and services. Matlao is still growing. Some features may change or be off for a while.
+
+## 3. Your account
+
+- You must be **18 or older**.
+- You sign in with AccessLobby. AccessLobby has its own terms. Keep your password safe.
+- Give true information about yourself. Do not pretend to be someone else.
+- You are responsible for what happens in your account, unless it is our fault.
+- If you act for an organisation, you must have its permission.
+- Tell us at once if you think someone else used your account.
+
+## 4. Your content
+
+- You keep ownership of what you post: photos, video, narration, captions, comments and more.
+- You give us permission to store, copy, resize, transcribe and show your content, to write an article from it, and to show it in the feed, Explore, search and Featured spaces, as your privacy choices allow. This permission is worldwide and free. It ends when you delete the content or your account, except for copies others rely on as described in the privacy notice.
+- Only post what you have the right to share. Before a post goes out, you confirm you have permission for the media and the recording, including from the people who appear in them.
+- We may refuse, hide or remove content that breaks these terms or the community rules.
+
+## 5. Narration, transcripts and AI articles
+
+- Each post has a spoken explanation. Matlao uses AI to transcribe it and may use AI to write an article from it. See the privacy notice for the services we use.
+- An AI article carries a label. You can edit and approve it. Check it before you rely on it.
+- AI can make mistakes. Do not treat an AI article as professional advice.
+- Photos made with AI carry a "Made with AI" note. If you think a label is missing or wrong, you can appeal (see the [community rules](community-rules.md)).
+
+## 6. Products, services, enquiries and reviews
+
+- You may list your own products and services. Describe them honestly and include fair prices.
+- Enquiries and deals are between you and the other member. Matlao is not a party to them, unless you buy from the Matlao shop. **[OWNER TO CONFIRM]**
+- Reviews must be honest and based on a real dealing.
+
+## 7. Plans and payments
+
+- Matlao has a Free plan. Paid plans are off until the owner switches them on.
+- When billing is on, prices, allowances and renewal terms are shown on the Membership page before you pay. Payments go through WooCommerce, including manual mobile money (MoMo).
+- A paid plan starts only once the payment is confirmed. We remind you before renewal. If a renewal is not paid, you have a grace period, then the account moves to Free.
+- Refunds: **[OWNER TO CONFIRM: refund policy for plans and shop orders]**.
+- Asking to delete your account does not cancel a paid period by itself, and nothing is refunded automatically.
+
+## 8. Safety and moderation
+
+We review reports and may hide or remove content, return a post to draft, or limit or suspend an account. See the [community rules](community-rules.md) for what is not allowed, how reports work and how to appeal.
+
+## 9. Ending your account
+
+- You can delete your account at any time in **Account and settings**, under **Your data**. You then have 30 days to change your mind. After that your Matlao content is removed.
+- Deleting your Matlao account does not delete your AccessLobby account.
+- We may suspend or close an account that seriously or repeatedly breaks these terms, or when the law requires it. Where we can, we will tell you why and how to appeal.
+
+## 10. Our service
+
+- We may change, add or remove features.
+- We try to keep Matlao running but cannot promise it will always be available.
+- The Matlao name, logo and design belong to us or our licensors.
+- Do not copy, scrape, overload or attack Matlao, or try to get around its limits or privacy settings.
+
+## 11. Responsibility
+
+**[OWNER TO CONFIRM with legal review: wording must follow the governing law and consumer protection rules.]** In draft: Matlao is provided "as is". As far as the law allows, we are not responsible for indirect losses, or for what members post, sell or say. Nothing in these terms removes rights you have by law as a consumer.
+
+## 12. Changes to these terms
+
+We will tell you in the app before important changes take effect. If you keep using Matlao after that, the new terms apply.
+
+## 13. Law and disputes
+
+These terms are governed by **[OWNER TO CONFIRM: governing law]**. Disputes go to **[OWNER TO CONFIRM: courts or dispute process]**. This does not remove any right you have to bring a claim where you live.
+
+## 14. Contact
+
+**[OWNER TO CONFIRM: Matlao contact email]**. See [how to get help](help.md).
