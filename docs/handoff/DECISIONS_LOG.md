@@ -831,13 +831,6 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Alternatives considered:** a fixed five-item bar with More (rejected: Shop and Rankings, now primary, would sit behind More); a scrolling bar alone (rejected: no reliable way to everything else).
 - **Feed into the post page (owner, 19:12 UTC):** a tap on the card's own space (header, caption area, gaps) or on the caption opens the post page at the photo shown. Photos stay viewable in the card: a photo tap opens the in-card viewer, as before. Links, buttons, media, the comment box and ••• keep their own actions; selecting text does not navigate; Ctrl/⌘-click is left alone. The comment icon already opened the post's comments. Only a true tap opens the post: a press that moved more than 10 px (a scroll, swipe or drag) never does; no touch-action limits or tap delay were added. Desktop shows a soft hover on the card. Keyboard users reach the post through the caption and the date link. No new button.
 
-## M-097 · 13 December 2026 · Staff sessions up to 8 hours on staging only
-
-**Chosen by the owner, 13 December 2026 (19:24 UTC), on a decision card:** "Staging only: 8 hours". Several testers were signed out of the owner's admin account every hour by the one-hour staff limit (M-045).
-
-- `STAFF_SESSION_LIFETIME_SECONDS` may be up to 28800 when `APP_ORIGIN` is a staging origin (`isStagingOrigin()`, the same rule that gates simulated payments, M-056). On matlao.com and every other origin the maximum stays 3600, and a larger value stops the API from starting.
-- The staff password check now also follows the staging value there: staff on staging enter their password at most once per 8 hours. Members are unaffected.
-- Staging sets `STAFF_SESSION_LIFETIME_SECONDS=28800` in its environment file (operator step). Supersedes M-045's one-hour maximum for staging only.
 ## M-083 · 13 December 2026 · Members ask once for another review of a reviewed report
 
 **Authority:** v10 prototype Activity > Reports ("Request another review", `references/prototypes/v10/src/app/activity/page.tsx`), parity item 58 in docs/design/06, and the owner's 13 December instruction to finish the follow-ups that don't need them. The 7-day limit comes from the draft community rules (section 5, Appeals).
@@ -881,3 +874,11 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Invites per member: 3 a month** (supersedes M-066's 3 for life). `MATLAO_INVITES_PER_MEMBER` is now a monthly allowance; months are UTC calendar months (Accra time). New codes are made when the member looks; unused codes from earlier months stay valid. The panel says when the next invites arrive.
 - **Agreed with the recommendations:** no reward for inviting during the pilot; no creator or affiliate commission on shop sales until the shop takes real payments; ask FLAIROC for an affiliate agreement with sales reporting before any commission is counted (Matlao keeps counting clicks only); invite and source tracking stays on as built.
 - The owner also approved merging PR 131.
+
+## M-097 · 13 December 2026 · Staff sessions up to 8 hours on staging only
+
+**Chosen by the owner, 13 December 2026 (19:24 UTC), on a decision card:** "Staging only: 8 hours". Several testers were signed out of the owner's admin account every hour by the one-hour staff limit (M-045).
+
+- `STAFF_SESSION_LIFETIME_SECONDS` may be up to 28800 when `APP_ORIGIN` is a staging origin (`isStagingOrigin()`, the same rule that gates simulated payments, M-056). On matlao.com and every other origin the maximum stays 3600, and a larger value stops the API from starting.
+- The staff password check now also follows the staging value there: staff on staging enter their password at most once per 8 hours. Members are unaffected.
+- Staging sets `STAFF_SESSION_LIFETIME_SECONDS=28800` in its environment file (operator step). Supersedes M-045's one-hour maximum for staging only.
