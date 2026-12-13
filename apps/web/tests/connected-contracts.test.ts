@@ -404,6 +404,8 @@ test("members report someone else's comment or profile and staff can close it (l
   assert.match(discussion, /comment\.author\.id !== session\.account\.id && <ReportMember kind="comment"/);
   assert.match(discussion, /"\/api\/comments\/"/);
   assert.match(discussion, /"\/api\/accounts\/"/);
-  assert.match(profile, /\{!own && <ReportMember kind="profile"/);
+  // Staging audit, 13 Dec: profile Report, Block and Moderate sit in v10's ••• menu.
+  assert.match(profile, /\{!own && <ProfileMenu id=\{profile\.account\.id\}/);
+  assert.match(profile, /<ReportMember startOpen kind="profile"/);
   assert.match(queue, /\/api\/admin\/moderation\/\$\{kind\}\//);
 });

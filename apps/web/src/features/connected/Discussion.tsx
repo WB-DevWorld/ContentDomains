@@ -97,9 +97,10 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
               : status !== "loading" && <a href={signInPath(postPath(postId) + "#comments")}>Reply<span className="ma-social-sr"> to {comment.author.displayName}</span></a>}
             {session && comment.author.id !== session.account.id && <ReportMember kind="comment" id={comment.id} label="Report" title={"Report " + comment.author.displayName + "’s comment"} />}
             {session && comment.author.id === session.account.id && <DeleteComment commentId={comment.id} onDeleted={changed} />}
+            <ModerationPanel compact kind="comment" id={comment.id} onChanged={resource.reload} />
           </div>
         </>}
-        <ModerationPanel kind="comment" id={comment.id} onChanged={resource.reload} />
+        {gone && <ModerationPanel compact kind="comment" id={comment.id} onChanged={resource.reload} />}
       </div>
     </div>;
   }
@@ -122,13 +123,13 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
  * v10's inline report (ReportButton): the reasons open in place under the control, never
  * as a popup. `send` makes the request; the receipt then replaces the control.
  */
-export function InlineReport({ label, title, intro, ariaLabel, signInHref, maxDetails = 1200, receiptText, send }: {
-  label: string; title: string; intro?: string; ariaLabel?: string; signInHref?: string; maxDetails?: number; receiptText?: string;
+export function InlineReport({ label, title, intro, ariaLabel, signInHref, maxDetails = 1200, receiptText, send, startOpen = false }: {
+  label: string; title: string; intro?: string; ariaLabel?: string; signInHref?: string; maxDetails?: number; receiptText?: string; startOpen?: boolean;
   send: (value: { reason: string; details: string }) => Promise<void>;
 }) {
   const { session, status } = useSession();
   const fieldsId = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const { trigger, close } = useFocusReturn(setOpen);
   const [reason, setReason] = useState("");
   const [details, setDetails] = useState("");
@@ -180,9 +181,9 @@ export function ReportPost({ postId, attachmentId, label = "Report this post" }:
  * Report someone else's comment or profile (launch checklist 2.3). Staff see the
  * reason in Moderation; the reporter is told when it has been reviewed.
  */
-export function ReportMember({ kind, id, label, title }: { kind: "comment" | "profile"; id: string; label: string; title: string }) {
+export function ReportMember({ kind, id, label, title, startOpen }: { kind: "comment" | "profile"; id: string; label: string; title: string; startOpen?: boolean }) {
   const { session } = useSession();
-  return <InlineReport label={label} title={title} maxDetails={2000} signInHref={kind === "profile" ? signInPath(profilePath(id)) : undefined}
+  return <InlineReport startOpen={startOpen} label={label} title={title} maxDetails={2000} signInHref={kind === "profile" ? signInPath(profilePath(id)) : undefined}
     intro={kind === "comment" ? "Matlao staff will read it with the post around it." : "Matlao staff will look at the name, photo and bio."}
     send={async value => { if (session) await api(reportMemberPath(kind, id), { method: "POST", csrfToken: session.csrfToken, body: value }); }} />;
 }
