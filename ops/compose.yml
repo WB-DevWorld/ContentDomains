@@ -104,6 +104,9 @@ services:
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
+      # Check every second while starting, so a release waits seconds, not 15 s (Docker 25+).
+      start_period: 60s
+      start_interval: 1s
       timeout: 6s
       retries: 10
     deploy:
@@ -163,6 +166,9 @@ services:
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
+      # Check every second while starting, so a release waits seconds, not 15 s (Docker 25+).
+      start_period: 60s
+      start_interval: 1s
       timeout: 6s
       retries: 10
 networks:

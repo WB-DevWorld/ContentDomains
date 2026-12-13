@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import Icon from "@/components/Icon";
 import { SignupConsent } from "./legal-links";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -78,9 +79,9 @@ function SavedList({ session }: { session: Session }) {
   return <>
     <div className="ct-ex-toolbar ct-saved-toolbar">
       <form role="search" aria-label="Search your saved posts" onSubmit={event => { event.preventDefault(); apply(draft); }}>
-        <button type="submit" aria-label="Search saved posts">Search</button>
+        <button type="submit" aria-label="Search saved posts"><Icon name="search" size={20} /></button>
         <input type="search" aria-label="Search saved posts" placeholder="Caption, name, place or #tag" value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setDraft(""); apply(""); } }} />
-        {(q || draft) && <button type="button" aria-label="Clear saved search" onClick={() => { setDraft(""); apply(""); }}>Clear</button>}
+        {(q || draft) && <button type="button" aria-label="Clear saved search" onClick={() => { setDraft(""); apply(""); }}><Icon name="x" size={18} /></button>}
       </form>
       <span role="status">{total === undefined ? "" : total + (total === 1 ? " saved post" : " saved posts") + (q ? " match" : "")}</span>
     </div>
@@ -99,7 +100,7 @@ export function ConnectedSaved() {
   return <div className="ct-page ct-explore ct-saved">
     <header className="ct-saved-header">
       <h1>Saved</h1>
-      <Link href="/explore/" className="ct-saved-explore">Explore</Link>
+      <Link href="/explore/" className="ct-saved-explore"><Icon name="discover" size={18} />Explore posts</Link>
     </header>
     <p className="ct-saved-private">Private to {session ? session.account.displayName : "your account"}. Only you can see what you save.</p>
     {status === "loading" ? <Loading text="Opening your account…" />

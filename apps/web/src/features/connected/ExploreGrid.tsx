@@ -184,7 +184,7 @@ export function ConnectedExplore() {
         <Link href="/collections/" aria-label="Browse collections">Collections</Link>
         <Link href="/community/">Community</Link>
         <Link href="/domains/" aria-label="Fields of inspiration"><span className="ct-ex-full-domain">Fields of inspiration</span><span className="ct-ex-short-domain">Domains</span></Link>
-        <Link href="/rankings/">Rankings</Link>
+        <Link className="ct-ex-rankings" href="/rankings/">Rankings</Link>
       </nav>
     </header>
     <div className="ct-ex-toolbar">
