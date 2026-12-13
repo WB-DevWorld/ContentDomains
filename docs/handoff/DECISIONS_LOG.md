@@ -938,6 +938,15 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - Admin › Invites now opens with **Who can join**: By invitation or Open to everyone, and invites per member each month (0–50). Saved in `commercial_settings` key `invites` `{ inviteOnly, perMonth }`; no migration. Saving needs an admin and a recent password check, and is audited (`admin.invite_settings`). The new setting applies at the next sign-up; existing members are never affected.
 - `MATLAO_SIGNUP_MODE` and `MATLAO_INVITES_PER_MEMBER` are now only the defaults used until an admin saves (`AuthService.currentSignupSettings`). Member links and source tracking work in both modes.
 
+## M-102 · 13 December 2026 · Staff merge duplicate places in Admin › Places (builds on M-088 and M-092)
+
+**Owner request, 13 December 2026 (22:47 UTC):** "yes build", answering the offer to add a way for staff to merge two approved places. Staging showed two "Osu" places in Ghana: the catalogue's Osu (Accra, Greater Accra) and an earlier staff-approved Osu with the parent "Accra, Greater Accra" and no map position.
+
+- **Possible duplicates:** Admin › Places lists approved fine places in one country with the same main name that are within about 10 km of each other or, when one has no map position, share the first part of their parent name. Pairs involving a place people added come first. `GET /admin/places/duplicates?countryCode=`.
+- **Keep this one:** `POST /admin/places/:id/merge {intoPlaceId}` moves posts, drafts, products and services, service areas, promotions and import mappings to the kept place, points child places at it, adds the old name as another name for it, and marks the other place merged. Same country only; a town cannot merge into a whole city or region. Admin role, audited (`places.merge`). The M-088 review merge uses the same code (`apps/api/src/places/place-merge.ts`).
+- **These are different places:** `POST /admin/places/duplicates/dismiss` remembers the pair (migration `0060_place_duplicates.sql`, table `place_duplicate_dismissals`), audited (`places.not_duplicate`).
+- **Agent choices, open to change:** no automatic merging; staff decide each pair. A merge is not undone from the page; the merged row keeps `replaced_by_id`, so it can be restored by hand.
+
 ## M-104 · 13 December 2026 · Waitlist invites by email at a random time, and "invite only" wording
 
 **Owner, 13 December 2026 (23:08 UTC):** change "Matlao is opening by invitation" to "Matlao is invite only for now"; after the waitlist line add "Can be as early as a few days or some hours from now"; "for those who provide their emails for waitlist, randomly send email within 2 - 72 hours. admin page should have switch and settings for this." **23:14 UTC:** the invite panel should say "invite only at this moment", the monthly number is an admin setting, and admins may turn invite-only on several times a year as a marketing and scarcity feature.

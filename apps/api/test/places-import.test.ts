@@ -160,3 +160,38 @@ test('a missing place can carry an approximate pin, rounded to about 100 m', asy
   assert.deepEqual(row.rows[0], { pin_latitude: 5.557, pin_longitude: -0.181 });
   await assert.rejects(content.requestPlace(member, { name: 'Bad pin lane', parentName: 'Osu', countryCode: 'GH', pin: { latitude: 99, longitude: 0 } }), /pin could not be read/);
 });
+
+test('staff merge an approved duplicate place; its source mapping and name move to the kept place (M-102)', async () => {
+  const kept = randomUUID(); const extra = randomUUID(); const elsewhere = randomUUID(); const far = randomUUID();
+  await sql.query(`INSERT INTO places(id,name,parent_name,region_name,country_code,kind,is_fine,status,source,latitude,longitude) VALUES
+    ($1,'Dupliko','Accra','Greater Accra','GH','neighbourhood',true,'approved','matlao-catalogue',5.61,-0.19),
+    ($2,'Dupliko','Accra, Greater Accra',NULL,'GH','neighbourhood',true,'approved','staff_review',NULL,NULL),
+    ($3,'Dupliko','Kumasi','Ashanti','GH','neighbourhood',true,'approved','geonames',6.69,-1.62),
+    ($4,'Dupliko','Tamale','Northern','GH','neighbourhood',true,'approved','geonames',9.4,-0.84)`, [kept, extra, elsewhere, far]);
+  await sql.query("INSERT INTO place_sources(source,source_id,place_id) VALUES('geonames','dupliko-test',$1)", [extra]);
+  const listed = (await places.duplicates(admin, 'GH')).pairs.filter((pair) => pair.places[0].name === 'Dupliko');
+  // Accra twins pair up (same parent, one without a position); Kumasi and Tamale are far apart and listed with neither.
+  assert.equal(listed.length, 1);
+  assert.deepEqual(new Set(listed[0].places.map((place) => place.id)), new Set([kept, extra]));
+  await assert.rejects(places.duplicates(member, 'GH'), /admin role/);
+  await assert.rejects(places.merge(admin, extra, { intoPlaceId: extra }), /two different places/);
+  const result = await places.merge(admin, extra, { intoPlaceId: kept });
+  assert.equal(result.into, kept);
+  const after = (await sql.query('SELECT status,replaced_by_id FROM places WHERE id=$1', [extra])).rows[0];
+  assert.deepEqual(after, { status: 'merged', replaced_by_id: kept });
+  assert.equal((await sql.query('SELECT place_id FROM place_sources WHERE source_id=$1', ['dupliko-test'])).rows[0].place_id, kept);
+  await assert.rejects(places.merge(admin, extra, { intoPlaceId: kept }), /already merged/);
+  const search = await content.searchPlaces({ q: 'dupliko accra', countryCode: 'GH' } as any);
+  assert.deepEqual(search.items.map((place: any) => place.id), [kept]);
+  assert.equal((await places.duplicates(admin, 'GH')).pairs.filter((pair) => pair.places[0].name === 'Dupliko').length, 0);
+});
+
+test('staff can say two same-named places are different, and they stop being listed (M-102)', async () => {
+  const a = randomUUID(); const b = randomUUID();
+  await sql.query(`INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source,latitude,longitude) VALUES
+    ($1,'Twinsville','Ho','GH','village',true,'approved','geonames',6.6,0.47),($2,'Twinsville','Ho','GH','village',true,'approved','geonames',6.62,0.48)`, [a, b]);
+  const pairs = async () => (await places.duplicates(admin, 'GH')).pairs.filter((pair) => pair.places[0].name === 'Twinsville');
+  assert.equal((await pairs()).length, 1);
+  await places.dismissDuplicate(admin, { placeId: b, otherPlaceId: a });
+  assert.equal((await pairs()).length, 0);
+});
