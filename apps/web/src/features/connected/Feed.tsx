@@ -5,7 +5,7 @@ import Icon from "@/components/Icon";
 import { api, errorText } from "./api";
 import { dedupeById } from "./feed-page";
 import type { FeedPage, Place, Post, PublicPerson } from "./contracts";
-import { feedDomains, topicStyles, topicTags } from "./domains";
+import { feedDomains, styleClassificationAvailable, topicStyles, topicTags } from "./domains";
 import { postPhotoPath, slideGesture, slideIndex, tileImageUrl, visualCountLabel, visualItemLabel, visualMedia } from "./media-selection";
 import { collectionPath, feedRequest, postPath, profilePath, safeMediaUrl } from "./mode";
 import { NarrationPlayer } from "./NarrationPlayer";
@@ -238,7 +238,7 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
       {!loading && !posts.length && <div className="sf-empty">
         <Icon name={mode === "following" ? "makers" : "filter"} size={27} />
         <h2>{mode === "following" && !followingCount ? "Whose posts do you want to see?" : "No posts in this view yet"}</h2>
-        <p>{mode === "following" && !followingCount ? "Follow someone to see their posts here." : "Try another style or return to the full feed."}</p>
+        <p>{mode === "following" && !followingCount ? "Follow someone to see their posts here." : (styleClassificationAvailable ? "Try another style or return to the full feed." : "Try another filter or return to the full feed.")}</p>
         {style !== allStyles && <p role="status">Posts are not classified by style yet.</p>}
         <button type="button" onClick={reset}>Browse all posts</button>
       </div>}
@@ -381,12 +381,14 @@ function FeedContent() {
           <label>Domain <select value={domain} onChange={event => setDomain(event.target.value)}>{[...feedDomains.map(item => item.name), "All domains"].map(name => <option key={name}>{name}</option>)}</select></label>
           <label>Person or account<select value={authorId} onChange={event => setAuthorId(event.target.value)}><option value="">Everyone</option>{people.map(person => <option key={person.id} value={person.id}>{person.displayName}</option>)}</select></label>
           <nav className="sf-topic-rail" aria-label="Quick topic filters"><div id="quick-chips">
-            {topicStyles.map(name => <button type="button" key={name} aria-pressed={name === allStyles} disabled={name !== allStyles} title={name === allStyles ? undefined : "Style classification is not available yet"}>{name}</button>)}
+            {styleClassificationAvailable && topicStyles.map(name => <button type="button" key={name} aria-pressed={name === allStyles} disabled={name !== allStyles} title={name === allStyles ? undefined : "Style classification is not available yet"}>{name}</button>)}
             {topicTags.map(name => <button type="button" key={name} onClick={() => { setStyle(allStyles); setTag(name); }}>#{name}</button>)}
           </div></nav>
           <p className="sf-data" role="status">{dataSaver ? "Data saver is on: photos load in a smaller size where one is ready." : "Data saver is off. Turn it on from your account menu to load smaller photos."}</p>
-          <label>Style<select value={allStyles} disabled aria-describedby="style-unavailable">{topicStyles.map(name => <option key={name}>{name}</option>)}</select></label>
-          <p id="style-unavailable">Style classification is not available yet. These choices do not filter posts.</p>
+          {styleClassificationAvailable && <>
+            <label>Style<select value={allStyles} disabled aria-describedby="style-unavailable">{topicStyles.map(name => <option key={name}>{name}</option>)}</select></label>
+            <p id="style-unavailable">Style classification is not available yet. These choices do not filter posts.</p>
+          </>}
           <label>Post location<select value={placeId} onChange={event => setPlaceId(event.target.value)}><option value="">All locations</option>{knownPlaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           <label>Hashtag<select value={tag} onChange={event => setTag(event.target.value)}><option value="">All hashtags</option>{tags.map(name => <option value={name} key={name}>#{name}</option>)}</select></label>
           <div className="sf-filter-actions">

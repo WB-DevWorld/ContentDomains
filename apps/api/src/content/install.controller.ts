@@ -3,6 +3,13 @@ import type { Request } from 'express';
 import { createHash } from 'node:crypto';
 import { AuthService } from '../auth/auth.service.js';
 import { InstallService } from './install.service.js';
+import { clientAddress, trustCloudflareClientIp } from './client-address.js';
+
+/** Hash of the visitor's address for the hourly budget, using the sign-in budget's trust rule. */
+export function installSourceKey(request: Pick<Request, 'headers' | 'socket'>, env: NodeJS.ProcessEnv = process.env): string {
+  const address = clientAddress(request as any, trustCloudflareClientIp(env));
+  return createHash('sha256').update(address).digest('hex').slice(0, 16);
+}
 
 @Controller()
 export class InstallController {
@@ -15,9 +22,7 @@ export class InstallController {
   /** Public and anonymous: one install step. Only a hash of the address is held, in memory, for the budget. */
   @Post('install/events')
   async count(@Req() request: Request, @Body() body: unknown) {
-    const forwarded = String(request.headers['x-forwarded-for'] ?? '').split(',')[0]?.trim();
-    const source = createHash('sha256').update(forwarded || request.socket?.remoteAddress || 'unknown').digest('hex').slice(0, 16);
-    return this.install.count(body, source);
+    return this.install.count(body, installSourceKey(request));
   }
 
   @Get('admin/install')
