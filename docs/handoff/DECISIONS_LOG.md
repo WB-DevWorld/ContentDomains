@@ -930,3 +930,10 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - When no public post names a style, a post of the same style family may lend its photo, marked "Similar look" on the card and in the image description (families in `ranking-images.ts`: braids, cornrows, locs, twists, fade, wig, weave, afro, cut, waves, knots, threading). One shared ordinary word ("Ghana") never counts, and #afrocomb is not an afro.
 - Exact matches choose photos first; similar looks take what is left, and no photo repeats within a list. The post count still counts only posts that name the style. The API marks such pictures `image.match = "similar"`.
 - With the staging test data this covers about 7 of 10 places per list (was 2 to 5). #1's photo now loads with high priority over a coloured card background.
+
+### Addendum to M-090 (13 December 2026, 22:37 UTC): invite settings on an admin page
+
+**Owner, 13 December 2026:** "make the invite setting a admin page." The owner also noted that seeded content and accounts already answer the empty-app concern.
+
+- Admin › Invites now opens with **Who can join**: By invitation or Open to everyone, and invites per member each month (0–50). Saved in `commercial_settings` key `invites` `{ inviteOnly, perMonth }`; no migration. Saving needs an admin and a recent password check, and is audited (`admin.invite_settings`). The new setting applies at the next sign-up; existing members are never affected.
+- `MATLAO_SIGNUP_MODE` and `MATLAO_INVITES_PER_MEMBER` are now only the defaults used until an admin saves (`AuthService.currentSignupSettings`). Member links and source tracking work in both modes.

@@ -922,3 +922,11 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
   .mb-compare tbody th[scope="row"] { min-width: 112px; max-width: 132px; font-size: 0.8rem; line-height: 1.3; padding-left: 4px; }
   .mb-compare table { min-width: 560px; font-size: 0.85rem; }
 }
+
+/* Admin › Invites: who can join (M-090). */
+.ct-invite-settings { display: grid; gap: var(--space-4); max-width: 640px; }
+.ct-invite-settings fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: var(--space-3); }
+.ct-invite-settings legend { font-weight: 650; font-size: .85rem; margin-bottom: var(--space-2); }
+.ct-invite-settings .ct-check { margin: 0; }
+.ct-invite-settings .ct-check strong { font-weight: 650; }
+.ct-invite-settings input[type="number"] { max-width: 120px; }

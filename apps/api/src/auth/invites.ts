@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, Injectable, Param, Post, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, Injectable, Param, Post, Put, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { randomInt, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
@@ -66,6 +66,35 @@ export class InvitesService {
     });
   }
 
+  /** Admin › Invites settings (M-090): what is in force and where each value comes from. */
+  async settings(identityId: string, current: { inviteOnly: boolean; invitesPerMember: number; fromAdmin: { inviteOnly: boolean; perMonth: boolean } }) {
+    return this.db.transaction(async (client) => {
+      await requireAdmin(client, identityId);
+      const row = (await client.query<{ updated_at: Date }>("SELECT updated_at FROM commercial_settings WHERE key='invites'")).rows[0];
+      return { inviteOnly: current.inviteOnly, perMonth: current.invitesPerMember, fromAdmin: current.fromAdmin, updatedAt: row?.updated_at ?? null };
+    });
+  }
+
+  /** Saves the sign-up switch and monthly allowance. Takes effect at once; existing members are never affected. */
+  async saveSettings(account: { identityId: string; accountId: string }, value: unknown) {
+    const body = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    if (typeof body.inviteOnly !== 'boolean') throw new BadRequestException('Choose whether new people need an invite.');
+    const perMonth = body.perMonth;
+    if (typeof perMonth !== 'number' || !Number.isInteger(perMonth) || perMonth < 0 || perMonth > 50) throw new BadRequestException('Invites a month must be a whole number from 0 to 50.');
+    const next = { inviteOnly: body.inviteOnly, perMonth };
+    return this.db.transaction(async (client) => {
+      await requireAdmin(client, account.identityId);
+      const before = (await client.query<{ value: unknown }>("SELECT value FROM commercial_settings WHERE key='invites' FOR UPDATE")).rows[0]?.value ?? null;
+      await client.query(
+        `INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('invites',$1::jsonb,$2,now())
+         ON CONFLICT (key) DO UPDATE SET value=excluded.value, updated_by=excluded.updated_by, updated_at=now()`,
+        [JSON.stringify(next), account.identityId]);
+      await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), account.identityId, account.accountId, 'admin.invite_settings', null, JSON.stringify({ before, after: next })]);
+      return next;
+    });
+  }
+
   /** Public. Always the same answer, so it never reveals who is already listed. */
   async joinWaitlist(value: unknown) {
     const email = waitlistEmail((value as { email?: unknown } | null)?.email);
@@ -116,7 +145,7 @@ export class InvitesController {
   async mine(@Req() request: Request) {
     const account = await this.auth.requireAccount(request);
     const [invites, referralKey, brought] = await Promise.all([
-      this.invites.mine(account.identityId, this.auth.signupSettings()),
+      this.auth.currentSignupSettings().then((settings) => this.invites.mine(account.identityId, settings)),
       this.referrals.key(account.accountId),
       this.referrals.brought(account.accountId),
     ]);
@@ -124,7 +153,19 @@ export class InvitesController {
   }
 
   @Get('signup-mode')
-  mode() { return { inviteOnly: this.auth.signupSettings().inviteOnly }; }
+  async mode() { return { inviteOnly: (await this.auth.currentSignupSettings()).inviteOnly }; }
+
+  @Get('admin/invite-settings')
+  async adminSettings(@Req() request: Request) {
+    const account = await this.auth.requireAccount(request);
+    return this.invites.settings(account.identityId, await this.auth.currentSignupSettings());
+  }
+
+  /** Changing who can sign up needs a recent password check, like Admin › Limits. */
+  @Put('admin/invite-settings')
+  async saveSettings(@Req() request: Request, @Body() body: unknown) {
+    return this.invites.saveSettings(await this.auth.assertRecentPassword(request), body);
+  }
 
   @Post('waitlist')
   @HttpCode(202)
