@@ -742,3 +742,15 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 /* Products and services on a member's profile reads as a pill, as in v10. */
 .ct-portfolio-place .ct-products-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 999px; background: #f4eff2; color: var(--plum); font-weight: 650; text-decoration: none; }
 .ct-portfolio-place .ct-products-pill:hover { background: #ebe1e7; }
+
+/* ••• menus (staging audit, 13 Dec): profile actions and staff moderation on comments open in place. */
+.ct-more-button { min-width: 40px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--muted, #626669); font: 700 1rem/1 var(--sans); letter-spacing: 0.08em; cursor: pointer; }
+.ct-more-button:hover, .ct-more-button[aria-expanded="true"] { background: #f4eff2; color: var(--plum); }
+.ct-profile-menu { position: relative; display: grid; justify-items: start; gap: 8px; margin: 4px 0 6px; }
+.ct-profile-menu-list { position: absolute; z-index: 6; top: 40px; left: 0; display: grid; width: max-content; min-width: 200px; max-width: min(280px, 80vw); padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 12px 30px rgba(32, 35, 34, 0.12); }
+.ct-profile-menu-list button { min-height: 42px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; text-align: left; font: 620 0.92rem/1.2 var(--sans); color: inherit; cursor: pointer; }
+.ct-profile-menu-list button:hover { background: #f4eff2; color: var(--plum); }
+.ma-note-actions { flex-wrap: wrap; }
+.ma-note-actions .ct-moderation-compact { display: contents; }
+.ma-note-actions .ct-moderation-compact .ct-moderation-body { flex-basis: 100%; }
+.ct-moderation-compact .ct-more-button { min-height: 28px; font-size: 0.9rem; }

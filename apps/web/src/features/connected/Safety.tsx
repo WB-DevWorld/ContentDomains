@@ -92,9 +92,9 @@ export function PostSafety({ postId, author, title, compact, onBlocked }: { post
 }
 
 /** Block or unblock someone from their profile. */
-export function BlockAccount({ accountId, name, onChanged }: { accountId: string; name: string; onChanged?: (blocked: boolean) => void }) {
+export function BlockAccount({ accountId, name, onChanged, startOpen = false }: { accountId: string; name: string; onChanged?: (blocked: boolean) => void; startOpen?: boolean }) {
   const { session } = useSession();
-  const [stage, setStage] = useState<"idle" | "confirm" | "done">("idle");
+  const [stage, setStage] = useState<"idle" | "confirm" | "done">(startOpen ? "confirm" : "idle");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   if (!session || session.account.id === accountId) return null;
