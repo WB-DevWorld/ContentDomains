@@ -118,10 +118,10 @@ function AiSettingsContent() {
         <p className="ct-field-note">Last checked {new Date(view.priceCheck.checkedAt).toLocaleString()}{view.priceCheck.automatic ? " (daily check)" : ""}.{view.priceCheck.sources.filter(source => !source.ok).map(source => ` ${source.provider === "openai" ? "OpenAI" : "Anthropic"}’s page could not be read: ${source.error ?? "unknown error"}`).join("")}</p>
         {!!view.priceCheck.held?.length && <p className="ct-error-text">Some prices changed a lot and were not applied automatically. Review them below.</p>}
         {!changed.length ? <p className="ct-muted">All found prices match.</p> : <>
-          <table className="ct-settings-prices"><thead><tr><th scope="col">Model</th><th scope="col">Matlao uses</th><th scope="col">Published</th><th scope="col"></th></tr></thead><tbody>
+          <div className="ct-table-scroll"><table className="ct-settings-prices"><thead><tr><th scope="col">Model</th><th scope="col">Matlao uses</th><th scope="col">Published</th><th scope="col"></th></tr></thead><tbody>
             {changed.map(item => <tr key={item.key}><th scope="row">{item.label}<small> {item.provider === "openai" ? "OpenAI" : "Anthropic"}</small></th><td>{prices(item.current)}</td><td>{prices(item.published)}</td>
               <td><button className="ct-button ct-button-soft" type="button" disabled={!!busy} onClick={() => void apply([item.key])}>Use this</button></td></tr>)}
-          </tbody></table>
+          </tbody></table></div>
           <p><button className="ct-button" type="button" disabled={!!busy} onClick={() => void apply(changed.map(item => item.key))}>{busy === "apply" ? "Updating…" : `Use all ${changed.length} published price${changed.length === 1 ? "" : "s"}`}</button></p>
         </>}
         {!!missing.length && <p className="ct-field-note">Not found on the pages, so kept as they are: {missing.map(item => item.label).join(", ")}. You can still edit them by hand.</p>}

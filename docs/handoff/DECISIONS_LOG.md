@@ -589,3 +589,15 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **AI cap:** automatic AI articles are capped per account and UTC day (default 5, admin-editable, empty for no cap). Over the cap the post still goes live (M-023) and shows the usual "writing" state; the write-article job waits until the next UTC day without using an attempt. One reservation per job, so a retry after a provider error does not use another. Staff-requested articles, curated accounts and accounts with a staff identity are exempt.
 - **Agent defaults, open to change** (established / new account): posts 20 a day / 5; comments 10 a minute and 200 a day / 5 and 50; reports 20 a day / 10; new enquiries 20 a day / 5; enquiry messages 10 a minute and 200 a day / 5 and 50; follows 60 an hour and 300 a day / 30 and 100; uploads 60 an hour and 300 a day / 30 and 100; new offerings 20 a day / 3; likes and saves 120 a minute and 2,000 a day / 60 and 500.
 - **Not changed:** the monthly AI budget stays null (no limit). The owner should set it in Admin > AI and costs before launch.
+
+## M-070 · 13 December 2026 · Screen-size polish: the install bar no longer moves the page, 24 px targets, 12 px text floor, query indexes
+
+**Requested by the owner, 13 December 2026:** test Matlao on every screen size and perfect the UX, frontend, backend, database, caching, performance and PWA, merging what does not need the owner.
+
+- **Install bar placement (agent choice, agreed with the install thread):** the bar (M-053) appeared above the page after the page had drawn, pushing everything down by about 155 px on a phone, a layout shift of 0.16 on every page (Google's good limit is 0.1). It is now fixed: on phones just above the bottom navigation (one line of text, the actions below it), on wider screens bottom-centre; pages reserve room under their last item while it shows. Wording, the 7-day hide and the never-stop rule are unchanged.
+- **Targets and text:** standalone text links and text buttons are at least 24 px tall (WCAG 2.2 2.5.8, design system section 5); links inside sentences keep their line. No text below `--text-xs` (0.75 rem, M-043), including v10's 0.735 rem phone navigation labels.
+- **Phones with a notch:** `viewport-fit=cover`, with safe-area padding on the body sides and the bottom navigation.
+- **Caching:** the body font is preloaded; fonts and icons are cached for a week and refreshed in the background; the app worker turns on navigation preload. Media caching (M-059) is unchanged.
+- **Database:** migration `0045_query_indexes.sql` adds partial indexes for public posts by publication time (overall and per account) and `post_media(asset_id)`.
+- **Alternatives considered:** keeping the bar in the page but reserving its space from the first paint (would cost every visitor 155 px even when the bar is hidden or Matlao installed); a bottom sheet that covers content (rejected: covers the post buttons).
+

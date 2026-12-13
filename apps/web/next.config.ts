@@ -41,6 +41,8 @@ const config: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }, { key: "X-Frame-Options", value: "SAMEORIGIN" }, { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy }, { key: "Permissions-Policy", value: "camera=(), geolocation=(), microphone=(self)" }] },
+      // Fonts and icons rarely change and their names are stable: keep them a week, refresh quietly.
+      ...["/fonts/:path*", "/icons/:path*"].map(source => ({ source, headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }] })),
       // The app worker must be re-checked on every visit so a fix reaches installed apps quickly (M-053).
       { source: "/app-sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }, { key: "Service-Worker-Allowed", value: "/" }] },
       ...["/api/:path*", "/auth-complete/:path*", "/account/:path*", "/studio/:path*", "/library/:path*", "/activity/:path*", "/me/:path*", "/review-queue/:path*", "/admin/:path*", "/moderation/:path*", "/curated-accounts/:path*", "/makers/:path*", "/discover-people/:path*", "/listings/:path*", "/settings/:path*", "/offerings/:path*", "/saved/:path*", "/explore/:path*", "/profile/:path*", "/collection/:path*", "/collections/:path*", "/community/:path*", "/domains/:path*", "/shop/:path*"].map(source => ({ source, headers: [{ key: "Cache-Control", value: "private, no-store" }] })),
