@@ -6,7 +6,7 @@ Code: [service](../../apps/api/src/promotions/promotion.service.ts), [money and 
 
 ## Rules
 
-- **What can be promoted.** A post only, never a product or service. The payer's own post, or anyone's public, published, unflagged post whose creator's profile is visible, unless the creator turned off **Let others promote my posts** (Promote page, default on) or either of them has blocked the other. Turning the setting off, a block, moderation or the post leaving public view also stops running campaigns from showing.
+- **What can be promoted.** A post only, never a product or service. The payer's own post, or anyone's public, published, unflagged post whose creator's profile is visible, only when the creator turned on **Let others promote my posts** (Promote page, off by default, M-091), and not when either of them has blocked the other. Turning the setting off, a block, moderation or the post leaving public view also stops running campaigns from showing.
 - **Who buys.** The account owner (membership role `owner`) of a personal or organisation account. Curated (managed) accounts never buy.
 - **Placement.** Up to `maxSponsoredSlots` (3) slots at the top of Explore results, only when the viewer searched or filtered (text including `#hashtags`, a place or a non-default domain). A campaign shows only when its post matches that same search for that viewer (same text, place, domain and block rules as organic results), so buying never makes a post relevant to every query. One slot per post. The organic copy of a sponsored post is removed from the page. When the payer is not the creator the slot says "Promoted by <payer>"; the creator stays credited.
 - **Targeting.** A country is required; a town or area is optional. The viewer's country comes from Cloudflare's `CF-IPCountry` (only when `AUTH_TRUST_CF_CONNECTING_IP=true`), else from the place being searched, else the admin's `fallbackCountry` (GH by default; empty shows no slot). An area campaign shows when the viewer explores that place by name.
@@ -84,3 +84,7 @@ Changes need the admin role and a recent password, and are audited with the prev
 ## Not built in v1
 
 Member pause; sponsored slots on the home feed, profile or hashtag feed views (only Explore search and its filters); campaign data in Download my data; automatic WooCommerce refunds; per-viewer locality other than the searched place; Admin › Revenue campaign totals (waiting for PR #98; totals are on Admin › Promotions meanwhile).
+
+## See also
+
+[Commerce audit](COMMERCE-AUDIT.md) · [order lifecycle](ORDER-LIFECYCLE.md) · [research](RESEARCH-2026-12.md) · [headless WordPress security](HEADLESS-WORDPRESS-SECURITY.md) · [peer reuse](PEER-REUSE.md) · [experiments](EXPERIMENTS.md)

@@ -40,7 +40,7 @@ const reviewBody = (extra: Record<string, unknown> = {}) => ({
 });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0038_member_reports.sql', '0040_member_safety.sql', '0041_push_notifications.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0052_report_appeals.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0009_post_drafts.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0038_member_reports.sql', '0040_member_safety.sql', '0041_push_notifications.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0052_report_appeals.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   // Write limits (M-065) have their own tests; these fixtures write far more than one member would.
@@ -199,13 +199,30 @@ test('reviewed fine-place requests become searchable; a known broad city cannot 
   const approved = await admin.approvePlace(moderator, requested.request.id, body);
   assert.equal(approved.request.status, 'approved');
   assert.equal((await content.searchPlaces({ q: 'A requested test locality' })).items[0]?.id, approved.place.id);
-  const duplicate = await content.requestPlace(author, { name: 'A requested test locality', parentName: 'Test parent', countryCode: 'GH' });
-  await assert.rejects(admin.approvePlace(moderator, duplicate.request.id, body), /already exists/);
-  const merged = await admin.approvePlace(moderator, duplicate.request.id, { ...body, existingPlaceId: approved.place.id });
+  // The provisional place is approved in place (M-088).
+  assert.equal(approved.place.id, requested.place!.id);
+  // Asking again for a known name offers it first; the member can still insist.
+  assert.equal((await content.requestPlace(author, { name: 'A requested test locality', parentName: 'Test parent', countryCode: 'GH' })).matches[0].id, approved.place.id);
+  const duplicate = await content.requestPlace(author, { name: 'A requested test locality', parentName: 'Test parent', countryCode: 'GH', confirmNew: true });
+  await assert.rejects(admin.approvePlace(moderator, duplicate.request!.id, body), /already exists/);
+  // A post on the provisional place moves with a merge.
+  const { post } = await submittedPost({ placeId: duplicate.place!.id });
+  const merged = await admin.approvePlace(moderator, duplicate.request!.id, { ...body, existingPlaceId: approved.place.id });
   assert.equal(merged.request.status, 'merged');
   assert.equal(merged.place.id, approved.place.id);
-  const broad = await content.requestPlace(reader, { name: 'Review test city', parentName: 'Test region', countryCode: 'GH' });
-  await assert.rejects(admin.approvePlace(moderator, broad.request.id, body), /existing broad place/);
+  assert.equal((await sql.query('SELECT place_id FROM posts WHERE id=$1', [post.id])).rows[0].place_id, approved.place.id);
+  assert.equal((await sql.query('SELECT status FROM places WHERE id=$1', [duplicate.place!.id])).rows[0].status, 'merged');
+  await assert.rejects(content.requestPlace(reader, { name: 'Review test city', parentName: 'Test region', countryCode: 'GH' }), /whole city or region/);
+});
+
+test('a rejected place request retires its provisional place; posts on it can still be published (M-088)', async () => {
+  const requested = await content.requestPlace(author, { name: 'Somewhere made up', parentName: 'Test parent', countryCode: 'GH' });
+  const { post } = await submittedPost({ placeId: requested.place!.id });
+  await admin.publishReviewedPost(moderator, post.id, reviewBody());
+  await assert.rejects(admin.rejectPlace(reader, requested.request!.id, { note: 'Not a real place.' }), /operator-assigned/);
+  await admin.rejectPlace(moderator, requested.request!.id, { note: 'Not a real place.' });
+  assert.equal((await sql.query('SELECT status FROM places WHERE id=$1', [requested.place!.id])).rows[0].status, 'retired');
+  await assert.rejects(submittedPost({ placeId: requested.place!.id }), /Can’t find your place/);
 });
 
 test('likes notify once, and switched-off kinds leave Activity while moderation notices stay (M-062)', async () => {

@@ -1,13 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
-import { money, productPrice, useMarket, type Bag, type Product } from "./Shop";
+import { money, productPrice, useMarket, type Bag, type Product, revealToast } from "./Shop";
 import { addable, choiceReason, chosenVariation, initialChoice, optionState, productPath, sendProductView, type Choice } from "./shop-helpers";
 import "./v10-shop.css";
 
@@ -37,6 +37,8 @@ export default function ShopProduct() {
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
+  const toastRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (status) revealToast(toastRef.current); }, [status]);
   // M-077: the options chosen on a variable product, and a variation photo shown until a thumbnail is picked.
   const [choice, setChoice] = useState<Choice>({});
   const [variationPhoto, setVariationPhoto] = useState<string | null>(null);
@@ -159,7 +161,7 @@ export default function ShopProduct() {
               {!session && <p className="ms-fine"><Link href="/account/">Sign in</Link> to use your bag and buy.</p>}
             </>}
         <button type="button" className="ms-share" onClick={() => void share()}>Share</button>
-        <div role="status" aria-live="polite" className={status ? "ms-toast" : ""}>{status}{status === "Sign in to use your bag." && <> <Link href="/account/">Sign in</Link></>}</div>
+        <div ref={toastRef} role="status" aria-live="polite" className={status ? "ms-toast" : ""}>{status}{status === "Sign in to use your bag." && <> <Link href="/account/">Sign in</Link></>}</div>
         <section className="ms-receive" aria-label="Pickup and delivery">
           <h2>Getting your order</h2>
           {pickup ? <p><strong>Pickup</strong> at the {settings.pickupDesk}, once the goods are paid.</p> : <p><strong>Pickup</strong> is not offered for this item.</p>}

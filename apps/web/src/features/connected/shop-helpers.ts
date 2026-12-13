@@ -72,6 +72,18 @@ export function relevance(item: RailItem, context: string[]) {
   return context.filter(word => words.includes(word)).length;
 }
 
+/** M-087: the default spacing of the feed's product group, in posts. */
+export const DEFAULT_FEED_GROUP_EVERY = 12;
+/** The admin's spacing from Admin › Shop (0 turns the group off); the default until the catalogue loads. */
+export function feedGroupEvery(settings: { feedGroupEvery?: number } | null | undefined): number {
+  const every = settings?.feedGroupEvery;
+  return typeof every === "number" && Number.isSafeInteger(every) && (every === 0 || (every >= 4 && every <= 50)) ? every : DEFAULT_FEED_GROUP_EVERY;
+}
+/** True after the post at this index when a group belongs there. */
+export function feedGroupAfter(index: number, every: number): boolean {
+  return every > 0 && (index + 1) % every === 0;
+}
+
 export const GROUP_MIN = 5;
 export const GROUP_MAX = 10;
 

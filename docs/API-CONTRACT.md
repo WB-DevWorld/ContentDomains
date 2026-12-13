@@ -830,9 +830,11 @@ Payments run through headless WooCommerce; see [BILLING-WOOCOMMERCE.md](BILLING-
 | `GET /api/shop/bag` | Signed in | Bag lines with current price and availability, total, and the last 30 orders. M-077: each line also has `options` ("Length: 20 in · Colour: 1B", empty for simple products) and `pageId`. |
 | `PUT /api/shop/bag/:productId` `{quantity}` | Signed in, CSRF | Sets a quantity (0 removes); checks stock and that the shop is open. M-077: a variation id (`woo-<parent>-<variation>`) is checked against that variation's own price and stock; a variable product's own id answers 400 "Choose the options for this product first." |
 | `POST /api/shop/checkout` `{method, market, country, area, accept, bagSnapshot}` | Signed in, CSRF | Rechecks the bag and makes the order: a WooCommerce goods order with `goodsPaymentUrl`, or on simulated staging an order already paid. M-077: a variation line is sent to WooCommerce with `product_id`, `variation_id` and `quantity`, and stored with its `options`. |
-| `POST /api/shop/orders/:id/steps` `{action}` | Order owner, CSRF | `accept-quote` (makes the WooCommerce delivery order), `decline-quote`, `switch-pickup`; on simulated orders also `issue-quote`, `pay-delivery`, `confirm-refund`. |
+| `POST /api/shop/orders/:id/steps` `{action}` | Order owner, CSRF | `accept-quote` (makes the WooCommerce delivery order; 409 once the quote has expired), `decline-quote`, `switch-pickup` (409 when an item carries `no-pickup`), and after expiry `request-quote` (M-087); on simulated orders also `issue-quote`, `pay-delivery`, `confirm-refund`. Orders carry `quoteExpiresAt` and may be in stage `quote-expired` (M-087). |
 | `GET /api/admin/shop` · `PUT /api/admin/shop/settings` | Admin (settings: recent password) | Settings, catalogue source and orders; saves settings, audited `admin.shop_changed`. |
-| `POST /api/admin/shop/orders/:id/steps` `{action, amount?}` | Admin, CSRF | `issue-quote` with an amount, `dispatch`, `collected`, and `confirm-refund` for simulated orders. |
+| `POST /api/admin/shop/orders/:id/steps` `{action, amount?}` | Admin, CSRF | `issue-quote` with an amount (also from `quote-expired`; valid for `quoteValidityHours`), `dispatch`, `collected`, and `confirm-refund` for simulated orders. |
+
+M-087: shop settings also carry `quoteValidityHours` (1–720, default 72) and `feedGroupEvery` (0 = off, or 4–50; default 12). A settings save without them keeps the stored values. See [order lifecycle](commerce/ORDER-LIFECYCLE.md).
 
 WooCommerce order webhooks for shop orders arrive at `POST /api/billing/woocommerce/webhook` (M-052).
 

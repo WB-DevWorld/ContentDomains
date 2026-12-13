@@ -20,8 +20,9 @@ import { OrganizationTypeBadge } from "./Organizations";
 import { ModerationPanel } from "./Moderation";
 import { ReportMember } from "./Discussion";
 import { ProfileOfferings } from "./Offerings";
-import { BlockAccount } from "./Safety";
+import { BlockAccount, setBlocked } from "./Safety";
 import { SellerReviews } from "./Reviews";
+import { PlanHint } from "./plan-hint";
 
 function useSocialRefresh(reload: () => void) {
   const { session } = useSession();
@@ -142,7 +143,7 @@ function ProfileEditor({ profile, onSaved }: { profile: PublicProfile; onSaved: 
         {photos.map((photo) => <button type="button" key={photo.id} aria-pressed={portraitAssetId === photo.id} onClick={() => setPortrait(photo.id)}><img src={photo.url} alt={photo.fileName || "Library photo"} /></button>)}
       </div> : <p>Your library has no ready photo yet. <Link href="/library/">Open your media library</Link></p>}
     </fieldset>
-    {issue && <p role="alert">{issue}</p>}
+    {issue && <p role="alert">{issue}<PlanHint message={issue} /></p>}
     <div className="ct-profile-actions">
       <button className="ct-button" type="submit" disabled={busy || (canWriteBio && count > limit)}>{busy ? "Saving…" : canWriteBio ? "Save profile" : "Save handle and portrait"}</button>
       {!canWriteBio && editable.bio ? <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => void save({ bio: "" })}>Remove saved bio</button> : null}
@@ -154,6 +155,8 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
   const { session } = useSession();
   const lowData = useDataSaver();
   const [editing, setEditing] = useState(false);
+  // After Block the API stops serving this profile, so the page shows a blocked state at once.
+  const [blockedNow, setBlockedNow] = useState<{ id: string; name: string } | null>(null);
   const [more, setMore] = useState<PublicProfile["collections"]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [moreBusy, setMoreBusy] = useState(false);
@@ -183,6 +186,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
       setMoreError(errorText(error));
     } finally { setMoreBusy(false); }
   }
+  if (blockedNow) return <BlockedProfile id={blockedNow.id} name={blockedNow.name} onUnblocked={() => { setBlockedNow(null); result.reload(); }} />;
   if (result.loading && !profile) return <Loading text="Opening the profile…" />;
   if (result.error && unavailable(result.error)) {
     return <section className="ct-portfolio"><h1>This profile is unavailable.</h1><Link className="ct-portfolio-back" href="/">Return to feed</Link></section>;
@@ -205,7 +209,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
           {own ? <button type="button" className="ct-button" onClick={() => setEditing((open) => !open)} aria-expanded={editing}>{editing ? "Close editor" : "Edit profile"}</button> : <FollowControl accountId={profile.account.id} name={profile.account.displayName} following={profile.followedByViewer} />}
         </div>
         {!own && <ReportMember kind="profile" id={profile.account.id} label="Report this profile" title={"Report " + profile.account.displayName + "’s profile"} />}
-        {!own && <BlockAccount accountId={profile.account.id} name={profile.account.displayName} />}
+        {!own && <BlockAccount accountId={profile.account.id} name={profile.account.displayName} onChanged={blocked => { if (blocked) setBlockedNow({ id: profile.account.id, name: profile.account.displayName }); }} />}
         {!own && <ModerationPanel kind="profile" id={profile.account.id} />}
         <p className="ct-portfolio-counts">
           <span><strong>{profile.followerCount}</strong> {profile.followerCount === 1 ? "follower" : "followers"}</span>
@@ -231,6 +235,9 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
           <Link href="/activity/"><Icon name="activity" size={19} /> Activity and enquiries</Link>
           <Link href="/library/"><Icon name="collection" size={19} /> Your library</Link>
           <Link href="/saved/"><Icon name="saved" size={19} /> Saved posts</Link>
+          {session && !session.account.managed && <Link href="/plans/"><Icon name="user" size={19} /> {session.account.plan === "Free" ? "Upgrade" : "Manage membership"}</Link>}
+          {session && <Link href="/promote/"><Icon name="discover" size={19} /> Promote a post</Link>}
+          <Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>
         </nav>}
         {own && editing && profile.editable && <ProfileEditor profile={profile} onSaved={() => { setEditing(false); result.reload(); }} />}
       </div>
@@ -282,4 +289,25 @@ export function ConnectedOwnerPortfolio() {
   if (status === "error") return <div className="ct-page"><Problem message={error} retry={refresh} /></div>;
   if (!session) return <div className="ct-page"><OwnerWelcome /></div>;
   return <div className="ct-page"><PortfolioView accountId={session.account.id} owner /></div>;
+}
+
+/** Shown right after Block: no Follow, posts, collections or offerings, and an Unblock that undoes it in place. */
+function BlockedProfile({ id, name, onUnblocked }: { id: string; name: string; onUnblocked: () => void }) {
+  const { session } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  async function unblock() {
+    if (!session || busy) return;
+    setBusy(true); setIssue("");
+    try { await setBlocked(id, false, session.csrfToken); onUnblocked(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  return <section className="ct-portfolio ct-portfolio-blocked" aria-labelledby="ct-blocked-title">
+    <Link className="ct-portfolio-back" href="/"><span aria-hidden="true">‹</span> Back to feed</Link>
+    <h1 id="ct-blocked-title">You blocked {name}</h1>
+    <p role="status">You will not see each other’s posts or comments, they cannot follow you or send you enquiries, and any follows between you have ended.</p>
+    {issue && <Problem message={issue} />}
+    <div className="ct-actions"><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void unblock()}>{busy ? "Unblocking…" : "Unblock " + name}</button><Link className="ct-text-link" href="/account/#blocked">Blocked accounts</Link></div>
+  </section>;
 }

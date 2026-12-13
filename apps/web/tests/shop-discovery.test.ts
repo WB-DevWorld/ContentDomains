@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_FILTERS, addable, contextStems, feedShopGroup, filtersFromSearch, postShopSuggestions, productPath, sendProductView, shopQuery, stems } from "../src/features/connected/shop-helpers.ts";
+import { DEFAULT_FEED_GROUP_EVERY, DEFAULT_FILTERS, addable, feedGroupAfter, feedGroupEvery, contextStems, feedShopGroup, filtersFromSearch, postShopSuggestions, productPath, sendProductView, shopQuery, stems } from "../src/features/connected/shop-helpers.ts";
 
 // M-075: product pages, shop discovery, the feed product group and post suggestions.
 const product = (id: string, title: string, category: string, stock = 5) => ({ id, title, description: "", category, price: 10, stock, categories: [category] });
@@ -54,4 +54,16 @@ test("the bag never takes more than stock or 99, and a product view never throws
   sendProductView("woo-3", (() => { throw new Error("offline"); }) as unknown as typeof fetch);
   sendProductView("woo-3", (() => Promise.reject(new Error("offline"))) as unknown as typeof fetch);
   await new Promise(resolve => setTimeout(resolve, 10));
+});
+
+test("M-087: the feed group's spacing follows the admin setting, defaults to 12 and 0 turns it off", () => {
+  assert.equal(feedGroupEvery(null), DEFAULT_FEED_GROUP_EVERY);
+  assert.equal(feedGroupEvery({}), 12);
+  assert.equal(feedGroupEvery({ feedGroupEvery: 8 }), 8);
+  assert.equal(feedGroupEvery({ feedGroupEvery: 0 }), 0);
+  for (const bad of [3, 51, 7.5, -1]) assert.equal(feedGroupEvery({ feedGroupEvery: bad }), 12);
+  const after = (every: number) => Array.from({ length: 30 }, (_, index) => index).filter(index => feedGroupAfter(index, every));
+  assert.deepEqual(after(12), [11, 23]);
+  assert.deepEqual(after(8), [7, 15, 23]);
+  assert.deepEqual(after(0), []);
 });

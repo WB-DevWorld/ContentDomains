@@ -162,7 +162,7 @@ export class WooClient {
    * A goods order. WooCommerce prices the lines itself, so totals come from WooCommerce.
    * A line for a variation (M-077) also carries variation_id; other lines are unchanged.
    */
-  createGoodsOrder(input: { shopOrderId: string; accountId: string; environment: string; lines: { productId: number; quantity: number; variationId?: number }[]; email: string | null; name: string; note: string }): Promise<WooOrder> {
+  createGoodsOrder(input: { shopOrderId: string; accountId: string; environment: string; lines: { productId: number; quantity: number; variationId?: number }[]; email: string | null; name: string; note: string; dispatchHold?: boolean }): Promise<WooOrder> {
     const [first, ...rest] = input.name.trim().split(/\s+/);
     return this.call<WooOrder>('POST', '/orders', {
       status: 'pending', set_paid: false, created_via: 'matlao', customer_note: input.note,
@@ -172,6 +172,8 @@ export class WooClient {
         { key: '_matlao_shop_order', value: input.shopOrderId },
         { key: '_matlao_account', value: input.accountId },
         { key: '_matlao_environment', value: input.environment },
+        // M-087: a delivery order must not ship until Matlao has read the delivery payment back.
+        ...(input.dispatchHold ? [{ key: '_matlao_dispatch_hold', value: 'yes' }] : []),
       ],
     });
   }
@@ -209,6 +211,21 @@ export class WooClient {
   getOrder(id: number): Promise<WooOrder> { return this.call<WooOrder>('GET', `/orders/${id}`); }
 
   cancelOrder(id: number): Promise<WooOrder> { return this.call<WooOrder>('PUT', `/orders/${id}`, { status: 'cancelled' }); }
+
+  /**
+   * M-087: change an order's status or meta. Used only for the shop's dispatch hold
+   * (on-hold while delivery is unpaid, processing once it is), never to mark money paid.
+   */
+  updateOrder(id: number, patch: { status?: 'on-hold' | 'processing'; meta_data?: { key: string; value: string }[] }): Promise<WooOrder> {
+    if (!Number.isSafeInteger(id) || id <= 0) return Promise.reject(new WooUnavailable('Invalid order.'));
+    return this.call<WooOrder>('PUT', `/orders/${id}`, patch);
+  }
+
+  /** M-087: a private order note for shop staff in WooCommerce admin (never sent to the customer). */
+  async addOrderNote(id: number, note: string): Promise<void> {
+    if (!Number.isSafeInteger(id) || id <= 0) throw new WooUnavailable('Invalid order.');
+    await this.call<unknown>('POST', `/orders/${id}/notes`, { note: note.slice(0, 1000), customer_note: false });
+  }
 
   /** The customer payment page. Older WooCommerce versions omit payment_url, so build it from the key. */
   paymentUrl(order: WooOrder): string | null {

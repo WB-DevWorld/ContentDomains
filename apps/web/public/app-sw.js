@@ -8,7 +8,7 @@
 // One exception: "Share to Matlao" from another app hands the shared photos or
 // clips to Studio through a short-lived handoff (SHARE below). Studio removes
 // them as soon as it reads them, and anything unread is removed after an hour.
-const VERSION = "1";
+const VERSION = "2";
 const SHELL = "matlao-shell-v" + VERSION;
 const FILES = "matlao-files-v1";
 const OFFLINE_URL = "/offline.html";
@@ -27,8 +27,12 @@ self.addEventListener("activate", event => {
     const keep = new Set([SHELL, FILES, SHARE]);
     const names = await caches.keys();
     await Promise.all(names.filter(name => name.startsWith("matlao-") && !keep.has(name)).map(name => caches.delete(name)));
-    // Navigation preload starts the page request while the worker boots.
-    if (self.registration.navigationPreload) await self.registration.navigationPreload.enable().catch(() => {});
+    // Navigation preload stays off (13 December 2026). With it on, a visit to an
+    // /api/ address (sign-in start and return) was sent twice: the worker leaves
+    // those to the browser, which ignored the preloaded answer and asked again.
+    // The first copy used up the one-time sign-in and the second showed "This
+    // sign-in expired". disable() also turns it off where version 1 turned it on.
+    if (self.registration.navigationPreload) await self.registration.navigationPreload.disable().catch(() => {});
     await self.clients.claim();
   })());
 });
@@ -86,7 +90,7 @@ self.addEventListener("fetch", event => {
   if (request.mode === "navigate") {
     // Pages always come from the network. Only a failed connection shows the offline page.
     event.respondWith((async () => {
-      try { return (await event.preloadResponse) || await fetch(request); }
+      try { return await fetch(request); }
       catch { return (await caches.match(OFFLINE_URL, { cacheName: SHELL })) ?? Response.error(); }
     })());
     return;

@@ -42,6 +42,12 @@ If we hid or removed something of yours, limited your account, or labelled a pho
 
 Matlao uses AccessLobby to sign you in. If you forgot your password, use the password reset link on the AccessLobby sign-in page. Your name, email and password are managed in AccessLobby.
 
+## Places
+
+When you post, choose the town, neighbourhood or area the post belongs to. Search ignores capital letters and accents, and knows other names, such as Labadi for La. If your place is missing, choose **Can’t find your place?** and add it with a nearby city, district or region. You can post with it straight away while our team checks it. A country, region or large city on its own is not specific enough.
+
+Some place names come from [GeoNames](https://www.geonames.org/), used under the [Creative Commons Attribution 4.0 licence](https://creativecommons.org/licenses/by/4.0/).
+
 ## Our policies
 
 - [Community rules](community-rules.md)

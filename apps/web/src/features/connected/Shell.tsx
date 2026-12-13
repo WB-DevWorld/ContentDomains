@@ -7,7 +7,7 @@ import { errorText, splitReference } from "./api";
 import { signOut, type SignOutScope } from "./signout";
 import { safeReturnTo, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
-import { PasswordCheckNotice, useSession } from "./session";
+import { PasswordCheckNotice, SignInExpiredNotice, useSession } from "./session";
 import "./v10-shell.css";
 import "./connected.css";
 import "./admin.css";
@@ -17,6 +17,7 @@ import { setDataSaver, useDataSaver } from "./data-saver";
 import { OrganizationSessionBanner } from "./Organizations";
 import InstallOffer, { InstallMenuItem } from "./InstallOffer";
 import { SignupConsent } from "./legal-links";
+import { isPlanLimit } from "./plan-hint";
 
 const destinations = [
   { href: "/", label: "Feed", icon: "home" },
@@ -27,6 +28,7 @@ const destinations = [
 ] as const;
 
 const extraDestinations = [
+  { href: "/rankings/", label: "Rankings", icon: "rankings" },
   { href: "/saved/", label: "Saved", icon: "saved" },
   { href: "/community/", label: "Community", icon: "makers" },
   { href: "/shop/", label: "Shop", icon: "bag" },
@@ -62,6 +64,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { session, status, reauthenticating, reauthenticate, refresh } = useSession();
   const recovering = status === "expired" || status === "error" || reauthenticating;
+  // Owner, 13 Dec: Rankings takes Saved's place in the header and Saved takes Community's.
   const desktopItems = [destinations[0], destinations[1], extraDestinations[0], extraDestinations[1]];
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const dataSaver = useDataSaver();
@@ -144,6 +147,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         {session && <Link href="/account/"><Icon name="filter" size={19} />Account and settings</Link>}
         <Link href="/library/"><Icon name="collection" size={19} />Media library</Link>
         <Link href="/shop/"><Icon name="bag" size={19} />Shop</Link>
+        {session && <Link href="/promote/"><Icon name="discover" size={19} />Promote a post</Link>}
         {session && !session.account.managed && <Link href="/plans/"><Icon name="plus" size={19} />{session.account.plan === "Free" ? "Upgrade" : "Manage membership"}</Link>}
         <Link href="/community/"><Icon name="makers" size={19} />Community</Link>
         <Link href="/domains/"><Icon name="grid" size={19} />Fields of inspiration</Link>
@@ -184,7 +188,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     <CuratedSessionBanner />
     <OrganizationSessionBanner />
     <InstallOffer />
-    <main className="mn-main" id="content" tabIndex={-1}>{isAdminPath(pathname) && <AdminNav />}<PasswordCheckNotice />{children}</main>
+    <main className="mn-main" id="content" tabIndex={-1}>{isAdminPath(pathname) && <AdminNav />}<PasswordCheckNotice /><SignInExpiredNotice />{children}</main>
     <nav className="mn-mobile-nav" aria-label="Mobile navigation">{destinations.map(item => <NavItem key={item.href} item={item} active={isActive(item)} />)}</nav>
   </div>;
 }
@@ -195,6 +199,6 @@ export function Loading({ text = "Loading…" }: { text?: string }) { return <p 
 export function Problem({ message, retry }: { message: string; retry?: () => void }) {
   // errorText adds "Reference: <id>" for server errors (M-067); show it on its own line to copy for support.
   const { text, reference } = splitReference(message);
-  return <div className="ct-problem" role="alert"><p>{text}</p>{reference && <p className="ct-problem-reference">Reference: <code>{reference}</code></p>}<div className="ct-problem-actions">{retry && <button type="button" className="ct-button ct-button-soft" onClick={retry}>Try again</button>}<Link className="ct-text-link" href="/help/">Get help</Link></div></div>;
+  return <div className="ct-problem" role="alert"><p>{text}</p>{reference && <p className="ct-problem-reference">Reference: <code>{reference}</code></p>}<div className="ct-problem-actions">{isPlanLimit(text) && <Link className="ct-button" href="/plans/">See plans</Link>}{retry && <button type="button" className="ct-button ct-button-soft" onClick={retry}>Try again</button>}<Link className="ct-text-link" href="/help/">Get help</Link></div></div>;
 }
 export function Empty({ title, children }: { title: string; children: ReactNode }) { return <div className="ct-empty ct-empty-card"><BrandMark /><h2>{title}</h2>{children}</div>; }

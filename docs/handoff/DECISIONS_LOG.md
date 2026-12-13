@@ -763,6 +763,56 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - Admin › Test data also loads five hairstyle ranking lists (topic `Hairstyles (test data)`, method `external`; published, withdrawn and draft) and three keyword batches (search trends and DataForSEO shapes). Every position and number is invented and each list names its source as "Matlao test data (not real research)", so nothing passes as real research (M-034).
 - They are created by test staff identities and removed with the rest. A ranking computed from Matlao activity is still not built (planned from 2027), so the sample likes and follows do not produce a ranking.
 
+## M-087 · 13 December 2026 · Delivery quotes expire; WooCommerce shows the dispatch hold; commerce audit
+
+**Requested by the owner through the coordinator, 13 December 2026:** a commerce audit, research and order-lifecycle check (brief §15), with a quote validity and a WooCommerce-side dispatch hold if missing. Agent choices below, open to change.
+
+- **Quote validity:** an admin setting `quoteValidityHours` in the `shop` settings (1–720, default 72). The quote must be accepted and paid within it. After it the order moves to the new stage `quote-expired` (migration `0054_shop_quote_expiry.sql`, additive): the member asks for a new quote, switches to pickup or cancels for a full refund; staff can re-quote. A delivery payment already made when the worker notices the expiry is honoured (the member paid the quoted amount); a delivery order On hold (manual MoMo being checked) is left for staff; an unpaid one is cancelled. Default 72 hours keeps a quoted order inside Act 772 s.48's 14-day execution period if staff quote promptly.
+- **WooCommerce dispatch hold:** Matlao's stage stays the only dispatch gate. Because a paid goods order is Processing in WooCommerce, Matlao also marks delivery goods orders `_matlao_dispatch_hold=yes`, adds private notes, sets them On hold with "Do not ship: delivery not yet paid (Matlao)" after goods payment, and back to Processing with "Ready to dispatch" after delivery payment. Pickup orders get "Ready for pickup". Only Processing or On hold orders are moved. Writes are best effort and retried by the worker (`woo_synced_stage`). Alternatives rejected: a custom WooCommerce status (needs a WordPress plugin Matlao cannot install) and leaving WooCommerce unmarked (staff could ship unpaid delivery).
+- **Also:** a paid goods order cancelled in WooCommerce goes to `needs-review` instead of continuing to dispatch; switching to pickup refuses `no-pickup` items; a delivery order created while the member declined is cancelled at once.
+- **Feed group spacing:** `feedGroupEvery` in the `shop` settings (0 = off, 4–50, default 12, the previous constant), for before/after experiments (EXPERIMENTS.md). No per-person A/B split. A settings save without the new fields keeps the stored values.
+- **Not decided here (owner and advisers):** the delivery-price disclosure under Act 772 s.47(1)(h), VAT at the 2026 rates (VAT 15%, NHIL 2.5%, GETFund 2.5%, COVID levy abolished) and services registration, Data Protection Commission registration, any creator or FLAIROC commission. See [research](../commerce/RESEARCH-2026-12.md) and [commerce audit](../commerce/COMMERCE-AUDIT.md).
+
+
+## M-088 · 13 December 2026 · A real place catalogue, forgiving search, and provisional places so posting is never blocked
+
+**Requested by the owner, 13 December 2026 (18:32 UTC):** "finalize the locations". Studio said "No approved places matched that search" and, after a place request, still refused to continue ("Choose a collection and a place…"). Built from the owner-approved design of 8 December (§7, "participation-friendly approach"; approved with all AI suggestions on 12 December).
+
+- **Catalogue (migration `0055_places_catalogue.sql`):** about 1,740 approved places, source `matlao-catalogue`. Ghana: the 16 regions, Accra, Kumasi, Tema, Sekondi-Takoradi and Tamale as broad places, and 511 towns and neighbourhoods (Accra, Tema, Kumasi, Takoradi, Tamale, Cape Coast, Ho, Koforidua and Sunyani areas, every regional capital and many district towns). Nigeria: 1,027 (Lagos, Abuja, Port Harcourt and Ibadan areas plus GeoNames towns). United States: 104 neighbourhoods in New York, Atlanta, Houston, Washington, Chicago and Los Angeles. Sources: a Matlao-reviewed list (`apps/api/data/places/curated.json`) and GeoNames settlements (CC BY 4.0, credited on the Help page). Neighbourhoods point at their city (`parent_id`), towns at their region. Later changes go through `apps/api/scripts/build-places-seed.mjs` into a new migration.
+- **Search:** case, accents (including ɛ, ɔ, ŋ, ẹ, ọ, ṣ), punctuation and spacing are ignored; aliases count (Labadi → La, Kumase → Kumasi); every typed word must start a word of the place, its parent or region ("osu accra"); exact, then starts-with matches come first. A near miss (one edit up to 5 letters, two above) comes back as "Did you mean", never chosen silently. A typed broad place ("Accra") is not selectable; the picker says to choose an area within it and lists them. Keys are made by a trigger into `places.name_keys` and `places.search_words`, and by `placeKey()` in the API, because the runtime database role may not execute Matlao functions.
+- **Provisional places:** "Can’t find your place?" opens by itself when nothing matches. Adding a place refuses a broad name, offers places we already have under that name ("No, mine is a different place" continues), then creates a pending place (`source='member_request'`, `place_requests.provisional_place_id`) that is selected at once. Only that member's own posts and drafts may use it, and editorial review accepts it. Products, services, service attachments and promotions still need approved places (design §7 and §8: unresolved geography never qualifies attachments or paid targeting).
+- **Staff review:** approve keeps the same place id, so posts keep it; "Same as a place we have" moves posts, drafts and offerings to the existing place and marks the provisional one merged; "Turn down" (new `POST /admin/place-requests/:id/reject`, reason required) retires it so nobody can choose it again, and posts already on it keep the typed name. The queue shows how many posts use each request.
+- **Staging sample data (M-082):** test places that duplicate a catalogue place are merged into it by the migration, and the next load reuses catalogue places.
+- **Agent choices, open to change:** US GeoNames towns (17,000 rows) were left out; Ghana is the launch market and missing places can be added. A turned-down place stays on posts already using it, and the member is not yet told; a notification and a "change place" action on published posts are follow-ups. Provisional places appear in Explore's place filter when used by a public post.
+
+## M-089 · 13 December 2026 · Anyone can promote, from any public post (amends M-058)
+
+**Authority:** the owner, 13 December 2026: "anyone should be able to promote", restating M-017's "own or any post".
+
+- Every member can promote on any plan: their own public posts or anyone else's. That includes staff and curated (managed) accounts. Curated accounts were refused before; their campaign money stays apart on Admin › Revenue and is never counted (M-074). Within an account, owners and editors can promote with it; viewers cannot spend its money.
+- A visible "Promote this post" button shows on every public, published post, for everyone. The v10 link inside Post details stays. "Promote a post" is also in the account menu, Account and settings and the membership page links.
+- Unchanged: only public, published, unflagged posts, never products or services (M-017). A creator can still turn off "Let others promote my posts" (an agent choice under M-058, default on). Blocks still apply. That opt-out goes to the owner as a question.
+
+## M-091 · 13 December 2026 · "Let others promote my posts" is off by default
+
+**Authority:** the owner, 13 December 2026, asked whether the creator's switch should stay: "Keep it but it should be off by default". Supersedes M-058's agent choice (default on).
+
+- `accounts.allow_promotion` now defaults to false (migration `0057_promotion_opt_in.sql`), and every existing account was set to false. No one had chosen it before launch; only staging data exists.
+- Others can promote a creator's public posts only after the creator turns the switch on, on the Promote page. Creators can always promote their own posts.
+- The post page asks `GET /api/promotions/posts/:id` before it shows "Promote this post" on someone else's post. The button appears only when that answer allows it, and signed-out visitors do not see it.
+
+## M-095 · 13 December 2026 · More plan and shop surfaces, no new prices
+
+**Authority:** the owner's 13 December audit brief, section 4: "too few product and monetization surfaces", without clutter. Agent choices, open to change. Prices, quotas and terms are unchanged (M-050, M-052).
+
+- **Plans page:** a "Compare plans" table puts every plan side by side, with the price for the chosen interval, every allowance from Admin › Plans, and what each plan unlocks. The unlocks (`features` on `GET /api/billing/plans` and `/me`) are read from the rules that enforce them: collection and post privacy levels, private narration, 30-second narration, service attachments and their control, and Featured members (from the `featured` settings). The page cannot promise more than the server allows.
+- **Plan-limit errors:** when the server refuses an action because of the plan ("… or above is required", "choose a larger plan in Membership", "allowance is full", "part of the Max and Ultra plans"), the message carries a quiet "See plans" link. Error boxes (`Problem`) show it as a button.
+- **Library:** a storage meter (`GET /api/media/usage`, the same sum and allowance the upload check uses). It reads "Get more space" from 80% used, otherwise "Compare storage on each plan". It is hidden for Ultra and curated accounts.
+- **Own profile:** "Upgrade" or "Manage membership" and "Promote a post" join the profile's account links, as in v10's own-profile menu.
+- **Saved:** the feed's shop group (5 to 10 items or none, M-075) follows the saved posts, matched to their hashtags. It is not shown while searching.
+- **Plan set by staff:** when an account's plan was set by Matlao (no paid period) and the member pays for a lower plan, the page says it replaces the current plan straight away. Found on staging: the admin account on Ultra was offered "Pay GHS 40" for Basic with no warning.
+- **Featured members:** the line "A Max and Ultra benefit · 24-hour rotation" is removed under the label (owner, 13 December).
+
 ## M-083 · 13 December 2026 · Members ask once for another review of a reviewed report
 
 **Authority:** v10 prototype Activity > Reports ("Request another review", `references/prototypes/v10/src/app/activity/page.tsx`), parity item 58 in docs/design/06, and the owner's 13 December instruction to finish the follow-ups that don't need them. The 7-day limit comes from the draft community rules (section 5, Appeals).

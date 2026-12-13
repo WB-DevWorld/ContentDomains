@@ -39,7 +39,7 @@ Staging uses `https://staging-headless.matlao.com`; production uses `https://hea
 
 ## The official shop (M-057)
 
-The same connection serves the shop: published simple products and variable products (M-077, below) appear on `/shop/`, each checkout makes a WooCommerce goods order with line items, and an accepted delivery quote makes a separate delivery order. The same `order.updated` webhook moves shop orders. Refund declined-delivery orders in WooCommerce; the refund arrives by webhook. Tag a product `no-pickup` to require delivery.
+The same connection serves the shop: published simple products and variable products (M-077, below) appear on `/shop/`, each checkout makes a WooCommerce goods order with line items, and an accepted delivery quote makes a separate delivery order. The same `order.updated` webhook moves shop orders. Refund declined-delivery orders in WooCommerce; the refund arrives by webhook. Tag a product `no-pickup` to require delivery. M-087: a delivery quote is valid for `quoteValidityHours` (Admin › Shop, default 72), and Matlao puts a paid delivery goods order **On hold** in WooCommerce ("Do not ship: delivery not yet paid") until the delivery payment is read back; the WooCommerce REST user therefore also writes order notes. See [order lifecycle](commerce/ORDER-LIFECYCLE.md) and [headless WordPress security](commerce/HEADLESS-WORDPRESS-SECURITY.md).
 
 ### Variable products (M-077)
 

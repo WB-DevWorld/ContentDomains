@@ -10,8 +10,8 @@ import { requireDifferentServiceAreas } from './content.attachment-policy.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
 import { enforceWriteLimit } from './write-limits.js';
 
-const CONTROL_PLANS = new Set(['Pro', 'Max', 'Ultra']);
-const ATTACHMENT_PLANS = new Set(['Plus', 'Pro', 'Max', 'Ultra']);
+export const CONTROL_PLANS = new Set(['Pro', 'Max', 'Ultra']);
+export const ATTACHMENT_PLANS = new Set(['Plus', 'Pro', 'Max', 'Ultra']);
 const REPORT_REASONS = new Set(['spam', 'scam', 'harassment', 'hate', 'sexual_content', 'child_safety', 'violence', 'impersonation', 'privacy', 'copyright', 'misleading_content', 'other']);
 
 interface CommentRow {
