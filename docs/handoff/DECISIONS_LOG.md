@@ -904,3 +904,14 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
   - The audience message no longer suggests "Try the whole country" when the whole country is already chosen.
   - Explore's screen-reader count includes sponsored posts.
   - A 502, 503 or 504 without a JSON body, as during a release's short API restart, reads "Matlao is updating. Please try again in a moment."
+
+## M-099 · 13 December 2026 · Promote: no refund after delivery; extend to use the rest of the budget
+
+**Owner, 13 December 2026 (22:21 UTC):** "Refuse campaigns where too few people search … Remove the refund rule. rather ask them to extend the time to consume the budget."
+
+- Supersedes M-058's settlement rule (full refund below the guarantee, otherwise the unspent budget). Settlement now records what was delivered and charged and refunds nothing. Unspent budget stays on the campaign; the payer is notified and can extend it for another delivery period at the same budget, before or after settlement, until the budget is used (`extensionsAllowed`, now default 52, admin-set 0–104).
+- The figure on the Promote page is now "expected impressions, at least" rather than a money-back guarantee. The audience check (`requireMeasuredAudience`) stays on by default: campaigns where too few people searched are refused before payment.
+- Still refunded in full: a campaign staff decline before it runs (nothing was delivered), and payment errors (wrong amount, paid after cancelling). A campaign staff suspend settles with what it delivered and cannot be extended. If a promoted post disappears because its creator deleted their account, the payer is told staff will contact them about the unspent budget (agent choice; a wallet credit would fit here if the owner approves a wallet).
+- No real campaign has been paid (production checkout is off; staging is simulated), so no campaign was sold on the old terms. Lawyer review of "no refund" under Ghana's consumer and electronic transactions law is still pending, with the other legal drafts (M-069).
+- Not decided: a Matlao wallet (non-withdrawable credit for plans and Promote). Recommendation given to the owner; nothing built.
+
