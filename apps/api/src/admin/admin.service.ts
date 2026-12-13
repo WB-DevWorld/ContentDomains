@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
+import { placeKey } from '../content/place-key.js';
 import type { SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { minimumNarrationSeconds, mayKeepNarrationPrivate } from '../content/content.policy.js';
@@ -59,8 +60,10 @@ export class AdminService {
          LEFT JOIN accounts provider ON provider.id=pa.provider_account_id LEFT JOIN content_offerings o ON o.id=pa.offering_id
          WHERE r.status IN ('pending','reviewing') ORDER BY r.created_at,r.id LIMIT 50`,
       );
-      const requests = await client.query<{ id: string; name: string; parent_name: string; country_code: string; status: string; created_at: Date }>(
-        "SELECT id,name,parent_name,country_code,status,created_at FROM place_requests WHERE status='pending' ORDER BY created_at,id LIMIT 50",
+      const requests = await client.query<{ id: string; name: string; parent_name: string; country_code: string; status: string; created_at: Date; posts: number }>(
+        `SELECT r.id,r.name,r.parent_name,r.country_code,r.status,r.created_at,r.provisional_place_id,
+          (SELECT count(*)::int FROM posts p WHERE p.place_id=r.provisional_place_id) AS posts
+         FROM place_requests r WHERE r.status='pending' ORDER BY r.created_at,r.id LIMIT 50`,
       );
       // Requests made before M-037, when another account's service waited for staff.
       const services = await client.query<{ id: string; post_id: string; caption: string; creator: string; provider: string; provider_plan: string; offering_name: string; offering_description: string; relevance_note: string; created_at: Date | string }>(
@@ -76,7 +79,7 @@ export class AdminService {
         reports: reports.rows.map((report) => ({ id: report.id, postId: report.post_id, postTitle: (report.caption || 'Untitled post').slice(0, 140), reason: report.reason, details: report.details, status: report.status, createdAt: new Date(report.created_at).toISOString(),
           ...(report.attachment_id ? { attachment: { id: report.attachment_id, status: report.attachment_status, provider: report.provider,
             service: { name: report.offering_name, description: (report.offering_description ?? '').slice(0, 600) }, relevanceNote: report.relevance_note } } : {}) })),
-        placeRequests: requests.rows.map((request) => ({ id: request.id, name: request.name, parentName: request.parent_name, countryCode: request.country_code.trim(), status: request.status, createdAt: new Date(request.created_at).toISOString() })),
+        placeRequests: requests.rows.map((request) => ({ id: request.id, name: request.name, parentName: request.parent_name, countryCode: request.country_code.trim(), status: request.status, createdAt: new Date(request.created_at).toISOString(), posts: Number(request.posts ?? 0) })),
         articlesNeeded: articles.rows.map((row) => ({ id: row.id, title: (row.caption || 'Untitled post').slice(0, 140), owner: row.owner, updatedAt: new Date(row.updated_at).toISOString() })),
         serviceAttachments: services.rows.map((row) => ({ id: row.id, postId: row.post_id, postTitle: (row.caption || 'Untitled post').slice(0, 140), creator: row.creator,
           provider: row.provider, providerPlan: row.provider_plan, service: { name: row.offering_name, description: row.offering_description.slice(0, 600) },
@@ -184,7 +187,11 @@ export class AdminService {
       if (!post.rights_confirmed_at || !post.rights_confirmed_by) throw new ConflictException('The publisher must confirm media and recording permissions before this post can be published.');
       const collection = await client.query('SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL FOR SHARE', [post.collection_id, post.account_id]);
       if (!collection.rows.length) throw new ConflictException('The selected collection is no longer owned by the publisher.');
-      const locality = await client.query("SELECT id FROM places WHERE id=$1 AND status='approved' AND is_fine=true FOR SHARE", [post.place_id]);
+      // A provisional place from the publisher's own pending request may be used (M-088).
+      const locality = await client.query(
+        `SELECT l.id FROM places l WHERE l.id=$1 AND l.is_fine AND (l.status='approved' OR (l.status='pending'
+           AND EXISTS (SELECT 1 FROM place_requests r WHERE r.provisional_place_id=l.id AND r.account_id=$2 AND r.status='pending'))) FOR SHARE OF l`,
+        [post.place_id, post.account_id]);
       if (!locality.rows.length) throw new ConflictException('Choose an approved fine locality before publication.');
       const assets = await client.query<ReviewAsset>(
         `SELECT m.* FROM media_assets m WHERE m.id=$1 OR m.id IN(SELECT asset_id FROM post_media WHERE post_id=$2) FOR SHARE`, [post.narration_asset_id, post.id],
@@ -685,10 +692,11 @@ export class AdminService {
         try { if (new URL(sourceUrl).protocol !== 'https:') throw new Error(); }
         catch { throw new BadRequestException('A source URL must be an HTTPS URL.'); }
       }
-      const found = await client.query<{ name: string; parent_name: string; country_code: string; status: string; resolved_place_id: string | null }>('SELECT * FROM place_requests WHERE id=$1 FOR UPDATE', [id]);
+      const found = await client.query<{ name: string; parent_name: string; country_code: string; status: string; resolved_place_id: string | null; provisional_place_id: string | null }>('SELECT * FROM place_requests WHERE id=$1 FOR UPDATE', [id]);
       const request = found.rows[0];
       if (!request) throw new NotFoundException('Place request not found.');
       if (request.status !== 'pending') throw new ConflictException('This place request has already been reviewed.');
+      const provisional = request.provisional_place_id;
       let placeId: string;
       let requestStatus: 'approved' | 'merged' = 'approved';
       if (body.existingPlaceId) {
@@ -696,6 +704,8 @@ export class AdminService {
         const place = await client.query("SELECT id FROM places WHERE id=$1 AND status='approved' AND is_fine AND country_code=$2 FOR SHARE", [placeId, request.country_code]);
         if (!place.rows.length) throw new BadRequestException('Choose an approved fine locality in the requested country.');
         requestStatus = 'merged';
+        // Everything on the provisional place moves to the existing one (M-088).
+        if (provisional) await movePlace(client, provisional, placeId);
       } else {
         if (typeof body.kind !== 'string' || !FINE_KINDS.has(body.kind)) throw new BadRequestException('Choose town, village, hamlet, suburb, neighbourhood or locality.');
         const name = reviewText(body.name ?? request.name, 'Locality name', 160);
@@ -703,19 +713,28 @@ export class AdminService {
         const regionName = reviewText(body.regionName, 'Region', 160, false);
         const broad = await client.query(
           `SELECT id FROM places WHERE country_code=$1 AND is_fine=false AND status='approved'
-           AND (lower(name)=lower($2) OR EXISTS(SELECT 1 FROM unnest(aliases) AS alias WHERE lower(alias)=lower($2))) LIMIT 1`, [request.country_code, name],
+           AND name_keys LIKE '%|' || $2 || '|%' LIMIT 1`, [request.country_code, placeKey(name)],
         );
         if (broad.rows.length) throw new BadRequestException('This name identifies an existing broad place. Review a finer area instead.');
         const duplicate = await client.query(
-          "SELECT id FROM places WHERE country_code=$1 AND lower(name)=lower($2) AND lower(coalesce(parent_name,''))=lower($3) AND status='approved' AND is_fine LIMIT 1",
-          [request.country_code, name, parentName],
+          "SELECT id FROM places WHERE country_code=$1 AND split_part(name_keys,'|',2)=$2 AND lower(coalesce(parent_name,''))=lower($3) AND status='approved' AND is_fine AND id<>coalesce($4::uuid,'00000000-0000-0000-0000-000000000000') LIMIT 1",
+          [request.country_code, placeKey(name), parentName, provisional],
         );
         if (duplicate.rows.length) throw new ConflictException('A matching locality already exists. Review it and use existingPlaceId to merge this request.');
-        placeId = randomUUID();
-        await client.query(
-          `INSERT INTO places(id,name,parent_name,region_name,country_code,kind,is_fine,status,source,source_id)
-           VALUES($1,$2,$3,$4,$5,$6,true,'approved','staff_review',$7)`, [placeId, name, parentName, regionName || null, request.country_code, body.kind, id],
-        );
+        if (provisional) {
+          // Approve the provisional place itself, so posts already using it keep their place.
+          placeId = provisional;
+          await client.query(
+            `UPDATE places SET name=$2,parent_name=$3,region_name=$4,kind=$5,status='approved',source='staff_review',updated_at=now() WHERE id=$1`,
+            [placeId, name, parentName, regionName || null, body.kind],
+          );
+        } else {
+          placeId = randomUUID();
+          await client.query(
+            `INSERT INTO places(id,name,parent_name,region_name,country_code,kind,is_fine,status,source,source_id)
+             VALUES($1,$2,$3,$4,$5,$6,true,'approved','staff_review',$7)`, [placeId, name, parentName, regionName || null, request.country_code, body.kind, id],
+          );
+        }
       }
       await client.query('UPDATE place_requests SET status=$2,resolved_place_id=$3 WHERE id=$1', [id, requestStatus, placeId]);
       await client.query('INSERT INTO place_reviews(id,request_id,place_id,reviewer_identity_id,evidence_note,source_url) VALUES($1,$2,$3,$4,$5,$6)', [randomUUID(), id, placeId, account.identityId, evidence, sourceUrl]);
@@ -723,6 +742,28 @@ export class AdminService {
       const place = await client.query<{ id: string; name: string; parent_name: string; country_code: string }>('SELECT id,name,parent_name,country_code FROM places WHERE id=$1', [placeId]);
       const row = place.rows[0]!;
       return { place: { id: row.id, name: row.name, parentName: row.parent_name, countryCode: row.country_code.trim() }, request: { id, status: requestStatus } };
+    });
+  }
+
+  /**
+   * Turn down a place request (M-088): the provisional place is retired, so nobody can choose it
+   * again. Posts already using it keep the name the member typed; the note says why.
+   */
+  async rejectPlace(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = reviewId(idValue, 'Place request');
+    return this.db.transaction(async (client) => {
+      await this.requireStaff(client, account);
+      const body = record(value);
+      const note = reviewText(body.note, 'Reason', 500);
+      if (note.length < 5) throw new BadRequestException('Say briefly why this place was not added.');
+      const found = await client.query<{ status: string; provisional_place_id: string | null }>('SELECT status,provisional_place_id FROM place_requests WHERE id=$1 FOR UPDATE', [id]);
+      const request = found.rows[0];
+      if (!request) throw new NotFoundException('Place request not found.');
+      if (request.status !== 'pending') throw new ConflictException('This place request has already been reviewed.');
+      await client.query("UPDATE place_requests SET status='rejected',review_note=$2 WHERE id=$1", [id, note]);
+      if (request.provisional_place_id) await client.query("UPDATE places SET status='retired',updated_at=now() WHERE id=$1 AND status='pending'", [request.provisional_place_id]);
+      await this.audit(client, account.identityId, account.accountId, 'admin.place_rejected', request.provisional_place_id, { requestId: id });
+      return { request: { id, status: 'rejected' } };
     });
   }
 
@@ -950,3 +991,13 @@ const TARGETS: Record<ModerationTarget, { table: string; owner: string; status: 
   review: { table: 'offering_reviews', owner: 'reviewer_account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'NULL::uuid', touch: false, label: 'Review', noun: 'review' },
   message: { table: 'enquiry_messages', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'NULL::uuid', touch: false, label: 'Message', noun: 'message' },
 };
+
+/** Moves every reference from one place to another and marks the first as merged into it (M-088). */
+async function movePlace(client: SqlClient, from: string, to: string) {
+  await client.query('UPDATE posts SET place_id=$2 WHERE place_id=$1', [from, to]);
+  await client.query('UPDATE post_drafts SET place_id=$2 WHERE place_id=$1', [from, to]);
+  await client.query('UPDATE content_offerings SET place_id=$2 WHERE place_id=$1', [from, to]);
+  await client.query('DELETE FROM offering_areas a WHERE a.place_id=$1 AND EXISTS (SELECT 1 FROM offering_areas b WHERE b.offering_id=a.offering_id AND b.place_id=$2)', [from, to]);
+  await client.query('UPDATE offering_areas SET place_id=$2 WHERE place_id=$1', [from, to]);
+  await client.query("UPDATE places SET status='merged',replaced_by_id=$2,updated_at=now() WHERE id=$1", [from, to]);
+}

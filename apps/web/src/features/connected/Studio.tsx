@@ -6,7 +6,7 @@ import RichText from "@/features/studio/RichText";
 import { NarrationRecorder } from "./NarrationRecorder";
 import { api, ApiError, errorText } from "./api";
 import { draftAbsenceChoice, draftLoadChoice, draftSaveAcknowledged } from "./draft-state";
-import type { Collection, MediaItem, Page, Place, Post } from "./contracts";
+import type { Collection, MediaItem, Page, Place, PlaceSearch, Post } from "./contracts";
 import { UploadPanel, mediaStatus } from "./Library";
 import { isUsableUpload, postPath } from "./mode";
 import { sharedParam, takeSharedFiles } from "./shared-files";
@@ -378,7 +378,7 @@ function StudioContent() {
         <label className="ct-field">Collection<select required value={collectionId} onChange={event => setCollectionId(event.target.value)}><option value="">Choose a collection</option>{options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         {collections.error && <Problem message={collections.error} retry={collections.reload} />}
         <details className="ct-context"><summary>Create a collection</summary><div className="ct-inline-form"><label className="ct-field">Collection name<input value={collectionName} onChange={event => setCollectionName(event.target.value)} maxLength={80} /></label><button className="ct-button ct-button-soft" type="button" disabled={collectionBusy || !collectionName.trim()} onClick={() => void addCollection()}>{collectionBusy ? "Creating…" : "Add collection"}</button></div>{collectionError && <p className="ct-error-text" role="alert">{collectionError}</p>}</details>
-        <PlacePicker value={place} onChange={setPlace} />
+        <PlacePicker value={place} onChange={setPlace} allowProvisional />
         <label className="ct-check"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} required /><span>I have permission to share this media and recording, including permission from people who appear in them.</span></label>
       </section>
       <section className="ct-form-section ct-submit-section" hidden={step !== 3}><div className="ct-step-heading"><span>04</span><div><h2 id="studio-step-3" tabIndex={-1}>Review your post</h2><p>Check everything before it goes live. You can go back to any step.</p></div></div>
@@ -398,13 +398,23 @@ function StudioContent() {
   </div>;
 }
 
-export function PlacePicker({ value, onChange }: { value: Place | null; onChange(value: Place | null): void }) {
+const launchCountries = ["GH", "NG", "US"];
+
+/**
+ * Town, neighbourhood or area (M-088). Search ignores case, accents and spacing and knows
+ * aliases. When a place is missing, Studio adds it as a provisional place the member can post
+ * with straight away; staff confirm it later. Products and services (allowProvisional false)
+ * still need an approved place.
+ */
+export function PlacePicker({ value, onChange, allowProvisional = false }: { value: Place | null; onChange(value: Place | null): void; allowProvisional?: boolean }) {
   const { session, status } = useSession();
   const [country, setCountry] = useState("GH");
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
+  const [adding, setAdding] = useState(false);
   const [requestedName, setRequestedName] = useState("");
   const [parentName, setParentName] = useState("");
+  const [matches, setMatches] = useState<Place[]>([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [issue, setIssue] = useState("");
@@ -416,23 +426,54 @@ export function PlacePicker({ value, onChange }: { value: Place | null; onChange
     setQuery(value.name);
   }, [value]);
   useEffect(() => { const timer = setTimeout(() => setSearch(query.trim()), 250); return () => clearTimeout(timer); }, [query]);
-  const places = useResource<Page<Place>>(search.length >= 2 && !value ? "/api/places?q=" + encodeURIComponent(search) + "&countryCode=" + country : null);
-  async function requestPlace() {
+  const places = useResource<PlaceSearch>(search.length >= 2 && !value ? "/api/places?q=" + encodeURIComponent(search) + "&countryCode=" + country : null);
+  const items = places.data?.items ?? [];
+  const broad = places.data?.broad ?? [];
+  const suggestions = places.data?.suggestions ?? [];
+  const nothing = search.length >= 2 && !places.loading && !places.error && !items.length;
+  const countryName = regionNames.of(country) || country;
+  function choose(place: Place) { onChange(place); setQuery(place.name); setAdding(false); setMatches([]); setIssue(""); }
+  function openAdd() { setAdding(true); setRequestedName(current => current || query.trim()); setMatches([]); setNote(""); setIssue(""); }
+  async function requestPlace(confirmNew = false) {
     if (status !== "authenticated" || busy || !requestedName.trim() || !parentName.trim()) return;
     const attempt = new AbortController(); operation.current = attempt;
     const epoch = sessionWorkEpoch();
     setBusy(true); setIssue(""); setNote("");
     try {
-      await api("/api/place-requests", { method: "POST", csrfToken: session!.csrfToken, signal: attempt.signal, body: { name: requestedName.trim(), parentName: parentName.trim(), countryCode: country } });
+      const result = await api<{ place: Place | null; matches: Place[] }>("/api/place-requests", { method: "POST", csrfToken: session!.csrfToken, signal: attempt.signal, body: { name: requestedName.trim(), parentName: parentName.trim(), countryCode: country, ...(confirmNew ? { confirmNew: true } : {}) } });
       if (attempt.signal.aborted || epoch !== sessionWorkEpoch()) return;
-      setNote("Your place was sent for review. It can be selected here once approved. Your post has not been published.");
+      if (result.matches.length) { setMatches(result.matches); return; }
+      setMatches([]);
+      if (allowProvisional && result.place) {
+        onChange(result.place); setQuery(result.place.name); setAdding(false);
+        setNote("Added. You can post with this place now; our team will confirm it.");
+      } else setNote("Sent for review. You can choose it here once it is approved.");
     } catch (error) { if (!attempt.signal.aborted && epoch === sessionWorkEpoch()) setIssue(errorText(error)); }
     finally { if (operation.current === attempt) { setBusy(false); operation.current = null; } }
   }
-  return <div className="ct-place-picker"><label className="ct-field">Country<select value={country} onChange={event => { setCountry(event.target.value); onChange(null); setNote(""); }}>{countries.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
-    <label className="ct-field">Town, neighbourhood or area<input type="search" value={query} placeholder="Search for a specific place" onChange={event => { setQuery(event.target.value); setRequestedName(event.target.value); onChange(null); }} /></label>
-    {value ? <div className="ct-selected-place"><strong>{value.name}</strong><span>{[value.parentName, regionNames.of(value.countryCode)].filter(Boolean).join(" · ")}</span><button type="button" className="ct-text-button" onClick={() => onChange(null)}>Change</button></div> : places.loading ? <Loading text="Finding places…" /> : places.error ? <Problem message={places.error} retry={places.reload} /> : places.data?.items.length ? <ul className="ct-place-results" aria-label="Matching places">{places.data.items.map(place => <li key={place.id}><button type="button" onClick={() => { onChange(place); setQuery(place.name); }}><strong>{place.name}</strong><span>{[place.parentName, place.regionName].filter(Boolean).join(" · ")}</span></button></li>)}</ul> : search.length >= 2 && <p className="ct-muted">No approved places matched that search.</p>}
-    <details className="ct-context"><summary>Can’t find your place?</summary><p>Ask us to add a town, neighbourhood or area. A country, region or large city alone is not specific enough.</p><label className="ct-field">Place name<input value={requestedName} maxLength={100} onChange={event => setRequestedName(event.target.value)} /></label><label className="ct-field">Nearby city, district or region<input value={parentName} maxLength={100} onChange={event => setParentName(event.target.value)} /></label><button type="button" className="ct-button ct-button-soft" disabled={busy || !requestedName.trim() || !parentName.trim()} onClick={() => void requestPlace()}>{busy ? "Sending request…" : "Request place addition"}</button>{note && <p className="ct-info" role="status">{note}</p>}{issue && <p className="ct-error-text" role="alert">{issue}</p>}</details>
+  const results = places.loading ? <Loading text="Finding places…" />
+    : places.error ? <Problem message={places.error} retry={places.reload} />
+    : <>
+      {broad.length > 0 && <p className="ct-field-note">{broad[0].name} is a whole {broad[0].parentName ? "city" : "region or country"}. {items.length ? "Choose an area within it:" : "Type the neighbourhood or area within it."}</p>}
+      {items.length > 0 && <ul className="ct-place-results" aria-label="Matching places">{items.map(place => <li key={place.id}><button type="button" onClick={() => choose(place)}><strong>{place.name}</strong><span>{[place.parentName, place.regionName !== place.parentName ? place.regionName : null].filter(Boolean).join(" · ")}</span></button></li>)}</ul>}
+      {nothing && suggestions.length > 0 && <div className="ct-place-suggest"><p className="ct-field-note">No exact match. Did you mean:</p><ul className="ct-place-results" aria-label="Similar places">{suggestions.map(place => <li key={place.id}><button type="button" onClick={() => choose(place)}><strong>{place.name}</strong><span>{[place.parentName, place.regionName !== place.parentName ? place.regionName : null].filter(Boolean).join(" · ")}</span></button></li>)}</ul></div>}
+      {nothing && !suggestions.length && !broad.length && <p className="ct-muted">We don’t have “{search}” in {countryName} yet. Check the spelling, or add it below.</p>}
+    </>;
+  return <div className="ct-place-picker"><label className="ct-field">Country<select value={country} onChange={event => { setCountry(event.target.value); onChange(null); setNote(""); setMatches([]); }}><optgroup label="Launch countries">{launchCountries.map(code => <option key={code} value={code}>{regionNames.of(code) || code}</option>)}</optgroup><optgroup label="All countries">{countries.filter(item => !launchCountries.includes(item.code)).map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</optgroup></select></label>
+    <label className="ct-field">Town, neighbourhood or area<input type="search" value={query} placeholder="For example Osu, East Legon or Adum" autoComplete="off" onChange={event => { setQuery(event.target.value); setRequestedName(event.target.value); onChange(null); setNote(""); }} /></label>
+    {value ? <div className="ct-selected-place"><strong>{value.name}</strong><span>{[value.parentName, regionNames.of(value.countryCode)].filter(Boolean).join(" · ")}</span>{value.provisional && <span className="ct-place-pending">New place · waiting for our team to confirm. Your post can go out now.</span>}<button type="button" className="ct-text-button" onClick={() => { onChange(null); setNote(""); }}>Change</button></div> : search.length >= 2 && results}
+    {note && <p className="ct-info" role="status">{note}</p>}
+    {!value && (adding || nothing
+      ? <section className="ct-place-add" aria-label="Add your place">
+        <h3 className="ct-small-heading">Can’t find your place?</h3>
+        <p className="ct-field-note">{allowProvisional ? "Add the town, neighbourhood or area. You can post with it straight away while our team confirms it." : "Ask us to add the town, neighbourhood or area. You can choose it once it is approved."} A country, region or large city on its own is not specific enough.</p>
+        <label className="ct-field">Place name<input value={requestedName} maxLength={100} onChange={event => { setRequestedName(event.target.value); setMatches([]); }} /></label>
+        <label className="ct-field">Nearby city, district or region<input value={parentName} maxLength={100} placeholder={country === "GH" ? "For example Accra or Kumasi" : ""} onChange={event => { setParentName(event.target.value); setMatches([]); }} /></label>
+        {matches.length > 0 && <div className="ct-place-suggest"><p className="ct-field-note">We already have {matches.length === 1 ? "this place" : "these places"}. Is yours one of them?</p><ul className="ct-place-results" aria-label="Places we already have">{matches.map(place => <li key={place.id}><button type="button" onClick={() => choose(place)}><strong>{place.name}</strong><span>{[place.parentName, place.regionName !== place.parentName ? place.regionName : null].filter(Boolean).join(" · ")}</span></button></li>)}</ul><button type="button" className="ct-text-button" disabled={busy} onClick={() => void requestPlace(true)}>No, mine is a different place</button></div>}
+        {!matches.length && <button type="button" className="ct-button ct-button-soft" disabled={busy || status !== "authenticated" || !requestedName.trim() || !parentName.trim()} onClick={() => void requestPlace()}>{busy ? "Adding…" : allowProvisional ? "Add this place" : "Request place addition"}</button>}
+        {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+      </section>
+      : <button type="button" className="ct-text-button ct-place-add-open" onClick={openAdd}>Can’t find your place?</button>)}
   </div>;
 }
 

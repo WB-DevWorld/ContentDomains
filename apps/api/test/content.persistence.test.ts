@@ -36,7 +36,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   // Write limits (M-065) have their own tests; these fixtures write far more than one member would.
@@ -86,14 +86,50 @@ async function offering(account = creator, kind = 'product', extra: Record<strin
   })).offering;
 }
 
-test('actual migrations leave the approved place catalogue empty; requests never approve themselves', async () => {
-  assert.equal(initialPlaces, 0);
+test('the catalogue covers launch countries and search ignores case, accents, spacing and aliases (M-088)', async () => {
+  assert.ok(initialPlaces >= 30);
+  const names = async (q: string, countryCode = 'GH') => (await content.searchPlaces({ q, countryCode })).items.map((p: { name: string }) => p.name);
+  assert.equal((await names('osu'))[0], 'Osu');
+  assert.equal((await names('ƆSU'))[0], 'Osu');
+  assert.equal((await names('eastlegon'))[0], 'East Legon');
+  assert.equal((await names('east leg'))[0], 'East Legon');
+  assert.equal((await names('Labadi'))[0], 'La');
+  assert.equal((await names('kejetia'))[0], 'Kejetia');
+  assert.ok((await names('osu accra')).includes('Osu'));
+  assert.ok((await names('Yaba', 'NG')).includes('Yaba'));
+  assert.ok((await names('bed stuy', 'US')).includes('Bedford-Stuyvesant'));
+  // A big city narrows the search but is never offered as a post's place.
+  const accra = await content.searchPlaces({ q: 'Accra', countryCode: 'GH' });
+  assert.equal(accra.items.some((p: { name: string }) => p.name === 'Accra'), false);
+  assert.equal(accra.broad[0].name, 'Accra');
+  assert.ok(accra.items.length >= 20);
+  // A near miss is offered as a suggestion, never silently chosen.
+  const typo = await content.searchPlaces({ q: 'Dzorwlu', countryCode: 'GH' });
+  assert.equal(typo.items.length, 0);
+  assert.equal(typo.suggestions[0].name, 'Dzorwulu');
+  assert.equal((await content.searchPlaces({ q: 'jhjhhhjh', countryCode: 'GH' })).items.length, 0);
+});
+
+test('a missing place becomes a provisional place its requester can post with at once (M-088)', async () => {
+  await assert.rejects(content.requestPlace(viewer, { name: 'Accra', parentName: 'Greater Accra', countryCode: 'GH' }), /whole city or region/);
+  const known = await content.requestPlace(viewer, { name: 'osu', parentName: 'Accra', countryCode: 'GH' });
+  assert.equal(known.request, null);
+  assert.equal(known.matches[0].name, 'Osu');
   const request = await content.requestPlace(viewer, { name: 'Requested area', parentName: 'Requested parent', countryCode: 'GH' });
-  assert.equal(request.request.status, 'pending');
+  assert.equal(request.request!.status, 'pending');
+  assert.equal(request.place!.provisional, true);
   assert.equal((await content.searchPlaces({ q: 'Requested area' })).items.length, 0);
   const duplicate = await content.requestPlace(viewer, { name: 'Requested area', parentName: 'Requested parent', countryCode: 'GH' });
-  assert.equal(duplicate.request.id, request.request.id);
-  assert.equal((await content.searchPlaces({ q: 'Test broad city' })).items.length, 0);
+  assert.equal(duplicate.request!.id, request.request!.id);
+  assert.equal(duplicate.place!.id, request.place!.id);
+  // Only the requester may use it, and only for posts and drafts.
+  const posted = await content.createPost(viewer, await postInput(viewer, { placeId: request.place!.id }));
+  assert.equal(posted.post.place.id, request.place!.id);
+  await assert.rejects(content.createPost(creator, await postInput(creator, { placeId: request.place!.id })), /Can’t find your place/);
+  const draft = await content.saveDraft(viewer, { expectedGeneration: null, expectedVersion: 0, privateContext: '', mediaIds: [], narrationVisibility: 'public', caption: 'Draft with a new place', placeId: request.place!.id });
+  assert.equal((await content.readDraft(viewer)).draft?.place?.provisional, true);
+  await content.discardDraft(viewer, { expectedGeneration: draft.draft.generation, expectedVersion: draft.draft.version });
+  await assert.rejects(offering(viewer, 'product', { placeId: request.place!.id, serviceAreaIds: [request.place!.id] }), /approved/);
 });
 
 test('submission is durable and idempotent with one publication job, never immediate fake publication', async () => {
@@ -139,7 +175,7 @@ test('public narration receives its faithful transcript without publishing owner
 
 test('ownership, real current plan and fine locality are checked before a post or job is committed', async () => {
   const input = await postInput();
-  await assert.rejects(content.createPost(creator, { ...input, placeId: broadPlace }), /approved town/);
+  await assert.rejects(content.createPost(creator, { ...input, placeId: broadPlace }), /Can’t find your place/);
   await assert.rejects(content.createPost(viewer, { ...input, accountId: creator.accountId, plan: 'Ultra' }), /collection owned/);
   const foreignMedia = await media(viewer);
   await assert.rejects(content.createPost(creator, { ...input, mediaIds: [foreignMedia] }), /owned by your current account/);

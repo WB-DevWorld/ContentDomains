@@ -5,6 +5,7 @@ import { ConflictException, Injectable, NotFoundException, ForbiddenException } 
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
+import { placeKey } from './place-key.js';
 import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed-rank.js';
 import {
   biographyParts, ContentValidationError, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
@@ -238,20 +239,52 @@ export class ContentService {
     });
   }
 
+  /**
+   * Place search (M-088). Case, accents, punctuation and spacing are ignored ("ɔsu", "OSU",
+   * "eastlegon"), aliases count ("Labadi" finds La), every typed word must start a word of the
+   * place, its parent or region ("osu accra"), and a near miss ("Dzorwlu") is offered as a
+   * suggestion when nothing matches. Broad places (regions, big cities) never complete a post:
+   * they come back separately so the picker can say "choose an area within Accra".
+   */
   async searchPlaces(query: Record<string, unknown>) {
     const q = textInput(query.q, 'Search', 120, false);
     const country = query.countryCode ? countryCodeInput(query.countryCode) : null;
-    // Escape wildcard input: a literal % must not turn into an unbounded wildcard.
-    const escaped = q.replace(/[\\%_]/g, '\\$&');
-    const rows = await this.db.query<PlaceRow>(
-      `SELECT id,name,parent_name,region_name,country_code FROM places
-       WHERE status='approved' AND is_fine=true
-         AND ($2::text IS NULL OR country_code=$2)
-         AND (name ILIKE $1 OR EXISTS(SELECT 1 FROM unnest(aliases) AS alias WHERE alias ILIKE $1))
-       ORDER BY CASE WHEN lower(name)=lower($3) THEN 0 ELSE 1 END,lower(name),id LIMIT 30`,
-      [`%${escaped}%`, country, q],
+    // The key holds only a-z, 0-9 and single spaces, so it carries no LIKE wildcards.
+    const key = placeKey(q);
+    const like = key;
+    const words = like.split(' ').filter(Boolean);
+    const compact = like.replace(/ /g, '');
+    const rows = await this.db.query<PlaceRow & { is_fine: boolean; name_keys: string }>(
+      `SELECT id,name,parent_name,region_name,country_code,is_fine,name_keys FROM places
+       WHERE status='approved' AND ($2::text IS NULL OR country_code=$2)
+         AND ($1='' OR NOT EXISTS (SELECT 1 FROM unnest($3::text[]) AS w WHERE search_words NOT LIKE '% ' || w || '%')
+              OR replace(search_words,' ','') LIKE '%' || $4 || '%')
+       ORDER BY CASE WHEN name_keys LIKE '%|' || $1 || '|%' THEN 0
+                     WHEN name_keys LIKE '%|' || $1 || '%' THEN 1
+                     WHEN replace(name_keys,' ','') LIKE '%' || $4 || '%' THEN 2 ELSE 3 END,
+                lower(name), id
+       LIMIT 60`,
+      [like, country, words, compact],
     );
-    return { items: rows.rows.map(placeDto) };
+    const items = rows.rows.filter((row) => row.is_fine).slice(0, 30).map(placeDto);
+    // A broad place counts only when its own name was typed, not when it is just the parent.
+    const broad = key.length < 2 ? [] : rows.rows.filter((row) => !row.is_fine && row.name_keys.includes('|' + key)).slice(0, 3).map(placeDto);
+    let suggestions: ReturnType<typeof placeDto>[] = [];
+    if (!items.length && key.length >= 4) {
+      const candidates = await this.db.query<PlaceRow & { name_keys: string }>(
+        `SELECT id,name,parent_name,region_name,country_code,name_keys FROM places
+         WHERE status='approved' AND is_fine AND ($2::text IS NULL OR country_code=$2)
+           AND name_keys LIKE '%|' || left($1,1) || '%'
+         LIMIT 5000`, [key, country],
+      );
+      const limit = key.length <= 5 ? 1 : 2;
+      suggestions = candidates.rows
+        .map((row) => ({ row, distance: Math.min(...row.name_keys.split('|').filter(Boolean).map((name) => editDistance(key, name))) }))
+        .filter((item) => item.distance <= limit)
+        .sort((a, b) => a.distance - b.distance || a.row.name.localeCompare(b.row.name))
+        .slice(0, 5).map((item) => placeDto(item.row));
+    }
+    return { items, broad, suggestions };
   }
 
   async requestPlace(account: ActingAccount, value: unknown) {
@@ -260,19 +293,58 @@ export class ContentService {
     const parentName = textInput(body.parentName, 'Parent town, city or district', 160);
     const countryCode = countryCodeInput(body.countryCode);
     return this.db.transaction(async (client) => {
-      // Each request lands in the staff queue, so one account cannot flood it.
-      await enforceWriteLimit(client, account, 'place_request');
-      const inserted = await client.query<{ id: string; status: string }>(
-        `INSERT INTO place_requests(id,account_id,name,parent_name,country_code)
-         VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id,status`,
-        [randomUUID(), account.accountId, name, parentName, countryCode],
+      const key = placeKey(name);
+      if (key.length < 2) throw new ContentValidationError('Type the name of the town, neighbourhood or area.');
+      // A country, region or big city on its own is not specific enough (M-088, design 8 Dec §7).
+      const broad = await client.query<{ name: string }>(
+        `SELECT name FROM places WHERE country_code=$1 AND status='approved' AND NOT is_fine AND name_keys LIKE '%|' || $2 || '|%' LIMIT 1`, [countryCode, key],
       );
-      const request = inserted.rows[0] ?? (await client.query<{ id: string; status: string }>(
-        `SELECT id,status FROM place_requests WHERE account_id=$1 AND lower(name)=lower($2)
+      if (broad.rows[0]) throw new ContentValidationError(`${broad.rows[0].name} is a whole city or region. Type the neighbourhood, town or area within it.`);
+      // Offer places we already have under that name before adding a new one.
+      if (body.confirmNew !== true) {
+        const matches = await client.query<PlaceRow>(
+          `SELECT id,name,parent_name,region_name,country_code FROM places
+           WHERE country_code=$1 AND status='approved' AND is_fine AND name_keys LIKE '%|' || $2 || '|%' ORDER BY lower(name),id LIMIT 5`, [countryCode, key],
+        );
+        if (matches.rows.length) return { request: null, place: null, matches: matches.rows.map(placeDto) };
+      }
+      const previous = await client.query<{ id: string; status: string; provisional_place_id: string | null }>(
+        `SELECT id,status,provisional_place_id FROM place_requests WHERE account_id=$1 AND lower(name)=lower($2)
          AND lower(parent_name)=lower($3) AND country_code=$4 AND status='pending'`,
         [account.accountId, name, parentName, countryCode],
-      )).rows[0];
-      return { request: { ...request, name, parentName, countryCode } };
+      );
+      let request = previous.rows[0];
+      if (!request) {
+        // Each request lands in the staff queue, so one account cannot flood it.
+        await enforceWriteLimit(client, account, 'place_request');
+        const id = randomUUID();
+        const placeId = randomUUID();
+        await client.query(
+          `INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source,source_id)
+           VALUES($1,$2,$3,$4,'locality',true,'pending','member_request',$5)`, [placeId, name, parentName, countryCode, id],
+        );
+        const inserted = await client.query<{ id: string; status: string; provisional_place_id: string }>(
+          `INSERT INTO place_requests(id,account_id,name,parent_name,country_code,provisional_place_id)
+           VALUES($1,$2,$3,$4,$5,$6) RETURNING id,status,provisional_place_id`,
+          [id, account.accountId, name, parentName, countryCode, placeId],
+        );
+        request = inserted.rows[0]!;
+      } else if (!request.provisional_place_id) {
+        // A request from before M-088 gets its provisional place now.
+        const placeId = randomUUID();
+        await client.query(
+          `INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source,source_id)
+           VALUES($1,$2,$3,$4,'locality',true,'pending','member_request',$5)`, [placeId, name, parentName, countryCode, request.id],
+        );
+        await client.query('UPDATE place_requests SET provisional_place_id=$2 WHERE id=$1', [request.id, placeId]);
+        request = { ...request, provisional_place_id: placeId };
+      }
+      const place = await client.query<PlaceRow>('SELECT id,name,parent_name,region_name,country_code FROM places WHERE id=$1', [request.provisional_place_id]);
+      return {
+        request: { id: request.id, status: request.status, name, parentName, countryCode },
+        place: { ...placeDto(place.rows[0]!), provisional: true },
+        matches: [],
+      };
     });
   }
 
@@ -298,7 +370,7 @@ export class ContentService {
         'SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL FOR SHARE', [input.collectionId, account.accountId],
       );
       if (!collection.rows[0]) throw new ContentValidationError('Choose a collection owned by your current account.');
-      await this.requireApprovedPlaces(client, [input.placeId]);
+      await this.requireUsablePostPlace(client, account.accountId, input.placeId);
       const assets = await this.ownedAssets(client, account.accountId, input.narrationId ? [...input.mediaIds, input.narrationId] : input.mediaIds);
       validatePostAssets(input, plan, assets);
       // A narration belongs to one post only. It is never reused, public or private,
@@ -766,6 +838,22 @@ export class ContentService {
     );
     if (result.rows.length !== ids.length) throw new ContentValidationError('Choose media owned by your current account.');
     return result.rows;
+  }
+
+  /**
+   * A post or draft may use an approved fine place, or a provisional place from this account's
+   * own pending request (M-088), so a missing place never blocks posting. Products, services,
+   * attachments and promotions still need approved places.
+   */
+  private async requireUsablePostPlace(client: SqlClient, accountId: string, id: string) {
+    const found = await client.query<{ id: string }>(
+      `SELECT l.id FROM places l WHERE l.id=$1 AND l.is_fine AND (l.status='approved' OR (l.status='pending' AND l.source='member_request'
+         AND EXISTS (SELECT 1 FROM place_requests r WHERE r.provisional_place_id=l.id AND r.account_id=$2 AND r.status='pending'))) FOR SHARE OF l`,
+      [id, accountId],
+    );
+    if (!found.rows.length) {
+      throw new ContentValidationError('Choose a town, village, suburb or local area from the list, or add yours under “Can’t find your place?”. A country, region or large city on its own is not specific enough.');
+    }
   }
 
   private async requireApprovedPlaces(client: SqlClient, ids: string[]) {
@@ -1681,7 +1769,7 @@ export class ContentService {
         const collection = await client.query('SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL', [input.collectionId, account.accountId]);
         if (!collection.rows[0]) throw new ContentValidationError('Choose a collection owned by your current account.');
       }
-      if (input.placeId) await this.requireApprovedPlaces(client, [input.placeId]);
+      if (input.placeId) await this.requireUsablePostPlace(client, account.accountId, input.placeId);
       const current = await client.query<DraftRow>(draftSelectSql + ' FOR UPDATE', [account.accountId]);
       if (!current.rows[0]) {
         if (input.expectedGeneration !== null || input.expectedVersion !== 0) throw new DraftConflictError(null);
@@ -1737,9 +1825,10 @@ export class ContentService {
       ? await client.query<{ id: string }>('SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL', [row.collection_id, accountId])
       : { rows: [] as { id: string }[] };
     const place = row.place_id
-      ? await client.query<{ id: string; name: string; parent_name: string | null; country_code: string }>(
-        "SELECT id,name,parent_name,country_code FROM places WHERE id=$1 AND status='approved' AND is_fine=true", [row.place_id])
-      : { rows: [] as { id: string; name: string; parent_name: string | null; country_code: string }[] };
+      ? await client.query<{ id: string; name: string; parent_name: string | null; country_code: string; status: string }>(
+        `SELECT l.id,l.name,l.parent_name,l.country_code,l.status FROM places l WHERE l.id=$1 AND l.is_fine AND (l.status='approved' OR (l.status='pending'
+          AND EXISTS (SELECT 1 FROM place_requests r WHERE r.provisional_place_id=l.id AND r.account_id=$2 AND r.status='pending')))`, [row.place_id, accountId])
+      : { rows: [] as { id: string; name: string; parent_name: string | null; country_code: string; status: string }[] };
     const located = place.rows[0];
     return {
       generation: row.generation,
@@ -1750,7 +1839,7 @@ export class ContentService {
       narrationId: row.narration_asset_id && owned.has(row.narration_asset_id) ? row.narration_asset_id : null,
       narrationVisibility: row.narration_visibility,
       collectionId: collection.rows[0]?.id ?? null,
-      place: located ? { id: located.id, name: located.name, parentName: located.parent_name, countryCode: located.country_code } : null,
+      place: located ? { id: located.id, name: located.name, parentName: located.parent_name, countryCode: located.country_code.trim(), ...(located.status === 'pending' ? { provisional: true } : {}) } : null,
       updatedAt: dateString(row.updated_at),
     };
   }
@@ -1808,4 +1897,19 @@ function applyChoice(value: unknown): 'everything' | 'each' | null {
   if (value === undefined || value === null) return null;
   if (value === 'everything' || value === 'each') return value;
   throw new ContentValidationError('Choose whether everything inside follows this setting or keeps its own.');
+}
+
+/** Optimal string alignment distance: swaps of two neighbouring letters count as one edit. */
+export function editDistance(a: string, b: string) {
+  if (Math.abs(a.length - b.length) > 2) return 99;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i]![j] = Math.min(d[i]![j]!, d[i - 2]![j - 2]! + 1);
+    }
+  }
+  return d[a.length]![b.length]!;
 }
