@@ -167,11 +167,10 @@ test('reservation keeps the hard cap: an impression is refused when available is
   assert.equal(balance(1500, 2_500_000, 0, 0, 2_500_000, 6).available, 12_500_000);
 });
 
-test('settlement: full refund below the guarantee, otherwise the unspent budget', () => {
-  assert.deepEqual(settle(1500, 5_000_000, 100, 166), { refundMinor: 1500, chargedMinor: 0, reason: 'under_guarantee' });
-  assert.deepEqual(settle(1500, 5_000_000, 200, 166), { refundMinor: 1000, chargedMinor: 500, reason: 'unspent' });
-  assert.deepEqual(settle(1500, 15_000_000, 200, 166), { refundMinor: 0, chargedMinor: 1500, reason: 'fully_spent' });
-  assert.equal(settle(1500, 5_009_999, 200, 166).refundMinor, 1000 - 0, 'a part pesewa is not charged');
+test('settlement never refunds; what is unspent stays for an extension (M-099)', () => {
+  assert.deepEqual(settle(1500, 5_000_000), { refundMinor: 0, chargedMinor: 500, unspentMinor: 1000, reason: 'unspent' });
+  assert.deepEqual(settle(1500, 15_000_000), { refundMinor: 0, chargedMinor: 1500, unspentMinor: 0, reason: 'fully_spent' });
+  assert.equal(settle(1500, 5_009_999).unspentMinor, 1000, 'a part pesewa is not charged');
 });
 
 test('signed tokens: forgery and tampering are rejected', () => {
@@ -281,7 +280,8 @@ test('a full simulated campaign: review, relevant sponsored slot with organic de
   await content.createEnquiry(viewer2, { clientRequestId: randomUUID(), offeringId: otherOffering, message: 'Hello there' });
   assert.equal((await promo.ledger(staff, campaign.id) as any).entries.filter((e: any) => e.kind === 'enquiry').length, 1);
 
-  // Settlement after the window: 2 impressions < 166 guaranteed, so the full payment comes back.
+  // Settlement after the window: 2 impressions < 166 expected. Nothing is refunded (M-099);
+  // the payer is asked to extend, and can, even after settlement, until the budget is used.
   clock += 7 * DAY;
   await promo.tick();
   assert.equal((await promo.campaign(payer, campaign.id) as any).status, 'ended');
@@ -290,7 +290,15 @@ test('a full simulated campaign: review, relevant sponsored slot with organic de
   await promo.tick();
   const settled: any = await promo.campaign(payer, campaign.id);
   assert.equal(settled.status, 'settled');
-  assert.deepEqual([settled.settlement.refundMinor, settled.settlement.refundReason, settled.settlement.refundStatus], [1500, 'under_guarantee', 'simulated']);
+  assert.deepEqual([settled.settlement.refundMinor, settled.settlement.refundReason, settled.settlement.refundStatus], [0, 'unspent', 'none']);
+  assert.equal(settled.canExtend, true);
+  assert.ok(settled.unspentMinor > 0);
+  const note = await sql.query<{ title: string; body: string }>("SELECT title,body FROM notifications WHERE account_id=$1 AND event_key LIKE $2", [payer.accountId, `promotion:settled:${campaign.id}%`]);
+  assert.equal(note.rows[0]?.title, 'Extend your campaign');
+  assert.match(note.rows[0]?.body ?? '', /still unspent/);
+  const extended: any = await promo.extend(payer, campaign.id);
+  assert.deepEqual([extended.status, extended.extensionsUsed, extended.settlement], ['active', 1, null]);
+  assert.equal((await search(viewer3, 'braids')).sponsored.length, 1, 'an extended campaign serves again');
 });
 
 test('the hard cap refuses impressions it cannot fund, and a met guarantee refunds only what is unspent', async () => {
@@ -307,7 +315,10 @@ test('the hard cap refuses impressions it cannot fund, and a met guarantee refun
   clock += 7 * DAY + 25 * HOUR;
   await promo.tick();
   const settled: any = await promo.campaign(payer, campaign.id);
-  assert.deepEqual([settled.settlement.deliveredImpressions, settled.settlement.refundMinor, settled.settlement.refundReason], [1, 1250, 'unspent']);
+  assert.deepEqual([settled.settlement.deliveredImpressions, settled.settlement.refundMinor, settled.settlement.refundReason], [1, 0, 'unspent']);
+  assert.equal(settled.unspentMinor, 1250);
+  assert.equal(settled.canExtend, false, 'GHS 12.50 cannot fund one more 2.50 x 6 impression');
+  await assert.rejects(promo.extend(payer, campaign.id), /whole budget has been used/);
   await setSettings({ baseImpressionMicros: 15000 });
 });
 
@@ -345,7 +356,9 @@ test('opted-out or blocked creators cannot be promoted by others, and their camp
   await promo.staffAct(staff, campaign.id, { action: 'suspend', reason: 'Checking traffic' });
   assert.equal((await search(viewer, 'silkpress')).sponsored.length, 0);
   const settled: any = await promo.staffAct(staff, campaign.id, { action: 'settle' });
-  assert.equal(settled.settlement.refundReason, 'under_guarantee');
+  assert.equal(settled.settlement.refundReason, 'suspended');
+  assert.equal(settled.canExtend, false);
+  await assert.rejects(promo.extend(payer, campaign.id), /delivery has ended/);
 });
 
 test('staff decline refunds in full; a WooCommerce payment is read back and checked before review', async () => {

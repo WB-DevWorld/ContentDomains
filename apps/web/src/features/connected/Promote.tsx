@@ -23,7 +23,7 @@ type Campaign = {
   id: string; status: string; statusLabel: string; simulated: boolean; post: { id: string; title: string; creator: { id: string; displayName: string } };
   country: string; place: { id: string; name: string } | null; beneficiary: { displayName: string; offeringName: string } | null;
   currency: string; budgetMinor: number; baseImpressionMicros: number; maxMultiple: number; guaranteedImpressions: number; audienceMeasured: boolean;
-  deliveryDays: number; paymentUrl: string | null; startsAt: string | null; endsAt: string | null; settlesAt: string | null; canExtend: boolean;
+  deliveryDays: number; paymentUrl: string | null; startsAt: string | null; endsAt: string | null; settlesAt: string | null; canExtend: boolean; unspentMinor: number;
   decisionReason: string | null; note: string | null; createdAt: string;
   delivery: { impressions: number; clicks: number; enquiries: number; spentMicros: number; reservedMicros: number; availableMicros: number };
   settlement: null | { refundMinor: number | null; refundReason: string | null; refundStatus: string; deliveredImpressions: number | null };
@@ -156,9 +156,9 @@ function PromoteContent() {
           <small className="ap-hint">Only the creator or a provider whose offering is attached to this post. Enquiries to them count as outcomes.</small>
         </label>
         {guarantee !== null && <div className="mb-model pr-guarantee">
-          <strong>At least {guarantee.toLocaleString("en-GB")} impressions in {terms.deliveryDays} days, or your full payment back</strong>
-          <p>This assumes every impression reaches its highest outcome ({maxMult}b). If fewer are delivered, the whole payment is refunded. If more, you get back whatever is unspent, within {terms.settleWithinHours} hours after the last {terms.attributionHours}-hour window closes. Instead of a refund you may extend once for another {terms.deliveryDays} days.</p>
-          {!terms.requireMeasuredAudience && <p><strong>Best effort:</strong> Matlao is not yet checking audience size before accepting campaigns, so delivery depends on how many people search. The full refund still applies if the guarantee is missed.</p>}
+          <strong>About {guarantee.toLocaleString("en-GB")} impressions or more in {terms.deliveryDays} days</strong>
+          <p>This counts every impression at its highest outcome ({maxMult}b), so most campaigns reach more. Your whole budget is used for your post: if {terms.deliveryDays} days end with some of it left, we ask you to extend the campaign for another {terms.deliveryDays} days, as often as it takes. Payments are not refunded, except when staff decline a campaign before it runs.</p>
+          {!terms.requireMeasuredAudience && <p><strong>Best effort:</strong> Matlao is not yet checking audience size before accepting campaigns, so how fast the budget is used depends on how many people search.</p>}
         </div>}
         <button type="submit" className="ct-button" disabled={busy || !options.data?.allowed || minor === null}>{busy && !quote ? "Checking…" : "Review campaign"}</button>
       </form>}
@@ -168,14 +168,14 @@ function PromoteContent() {
           <div><dt>Post</dt><dd>{options.data?.post?.title}</dd></div>
           <div><dt>Audience</dt><dd>{places.find(p => p.id === placeId)?.name ?? terms.countries[country]}</dd></div>
           <div><dt>Budget</dt><dd>{minor !== null && formatMinor(terms.currency, minor)}</dd></div>
-          <div><dt>Guaranteed impressions</dt><dd>{quote.guaranteedImpressions.toLocaleString("en-GB")}</dd></div>
+          <div><dt>Expected impressions, at least</dt><dd>{quote.guaranteedImpressions.toLocaleString("en-GB")}</dd></div>
           <div><dt>Enquiries count for</dt><dd>{options.data?.beneficiaries.find(b => b.offeringId === chosenBeneficiary)?.displayName ?? "No one"}</dd></div>
           {quote.audience.measured && <div><dt>People who explored here, last 7 days</dt><dd>{quote.audience.viewers.toLocaleString("en-GB")}</dd></div>}
         </dl>
         {quote.audience.problem ? <p className="ct-error-text" role="alert">{quote.audience.problem}</p>
           : quote.checkout.reason ? <p className="ct-muted">{quote.checkout.reason}</p>
           : <><button type="button" className="ct-button" disabled={busy} onClick={() => void pay()}>{busy ? "Working…" : `Pay ${minor !== null ? formatMinor(terms.currency, minor) : ""}${quote.checkout.simulated ? " (simulated)" : ""}`}</button>
-            <small className="mb-fine">Staff review every campaign after payment. Delivery starts when it is approved; a declined campaign is refunded in full.</small></>}
+            <small className="mb-fine">Staff review every campaign after payment. Delivery starts when it is approved; a campaign staff decline is refunded in full. Once it runs, payments are not refunded.</small></>}
       </div>}
       {issue && <p className="ct-error-text" role="alert">{issue}</p>}
       {notice && <p className="mb-notice" role="status">{notice}</p>}
@@ -198,7 +198,7 @@ function CampaignCard({ campaign: c, busy, step }: { campaign: Campaign; busy: b
   const d = c.delivery;
   return <article className="pr-campaign">
     <div className="pr-campaign-head"><strong><Link href={postPath(c.post.id)}>{c.post.title}</Link></strong><span className="ct-admin-badge">{c.statusLabel}{c.simulated ? " · simulated" : ""}</span></div>
-    <p className="ct-muted">{formatMinor(c.currency, c.budgetMinor)} · {c.place ? c.place.name : c.country} · at least {c.guaranteedImpressions.toLocaleString("en-GB")} impressions{c.beneficiary ? ` · enquiries for ${c.beneficiary.displayName}` : ""}</p>
+    <p className="ct-muted">{formatMinor(c.currency, c.budgetMinor)} · {c.place ? c.place.name : c.country} · about {c.guaranteedImpressions.toLocaleString("en-GB")}+ impressions{c.beneficiary ? ` · enquiries for ${c.beneficiary.displayName}` : ""}</p>
     <p>{STATUS_HELP[c.status] ?? ""}{c.endsAt && ["active", "ended"].includes(c.status) ? ` Delivery ${c.status === "active" ? "ends" : "ended"} ${date(c.endsAt)}.` : ""}{c.decisionReason ? ` Reason: ${c.decisionReason}` : ""}</p>
     {["active", "ended", "settled", "suspended"].includes(c.status) && <dl className="pr-stats">
       <div><dt>Impressions</dt><dd>{d.impressions.toLocaleString("en-GB")}</dd></div>
@@ -208,13 +208,26 @@ function CampaignCard({ campaign: c, busy, step }: { campaign: Campaign; busy: b
       <div><dt>Reserved</dt><dd>{formatMicros(c.currency, d.reservedMicros)}</dd></div>
       <div><dt>Available</dt><dd>{formatMicros(c.currency, d.availableMicros)}</dd></div>
     </dl>}
-    {c.settlement && <p className="mb-notice">{c.settlement.refundMinor === null ? "Any amount you paid is being refunded." : c.settlement.refundMinor === 0 ? "The whole budget was used. No refund is due." : `${c.settlement.refundReason === "under_guarantee" ? "Guarantee missed: full refund" : c.settlement.refundReason === "declined" ? "Declined: full refund" : "Unspent budget refunded"} of ${formatMinor(c.currency, c.settlement.refundMinor)}. ${c.settlement.refundStatus === "simulated" ? "Simulated, no money moved." : c.settlement.refundStatus === "refunded" ? "Refund sent." : "Staff are sending the refund."}`}</p>}
+    {c.settlement && <p className="mb-notice">{settlementText(c)}</p>}
     <div className="mb-actions">
       {c.status === "draft" && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "checkout", "Ready to pay.")}>Continue to payment</button>}
       {c.status === "awaiting_payment" && c.simulated && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "simulate", "Simulated payment recorded. No money moved. Staff will review the campaign.")}>Simulate payment of {formatMinor(c.currency, c.budgetMinor)}</button>}
       {c.status === "awaiting_payment" && c.paymentUrl && <a className="ct-button" href={c.paymentUrl} target="_blank" rel="noopener">Open checkout</a>}
       {["draft", "awaiting_payment"].includes(c.status) && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void step(c, "cancel", "Campaign cancelled. Nothing was charged.")}>Cancel</button>}
-      {c.canExtend && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void step(c, "extend", `Extended for ${c.deliveryDays} days at the same budget.`)}>Extend {c.deliveryDays} days instead of a refund</button>}
+      {c.canExtend && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void step(c, "extend", `Extended for ${c.deliveryDays} days at the same budget.`)}>Extend {c.deliveryDays} days to use the {formatMinor(c.currency, c.unspentMinor)} left</button>}
     </div>
   </article>;
+}
+
+/** Settlement line (M-099): no refund after delivery; a staff decline is the only refund. */
+function settlementText(c: Campaign): string {
+  const s = c.settlement!;
+  if (s.refundReason === "declined") {
+    const money = s.refundMinor === null ? "Any amount you paid" : `Your payment of ${formatMinor(c.currency, s.refundMinor)}`;
+    return `Declined: ${money} is refunded. ${s.refundStatus === "simulated" ? "Simulated, no money moved." : s.refundStatus === "refunded" ? "Refund sent." : "Staff are sending the refund."}`;
+  }
+  const delivered = `${(s.deliveredImpressions ?? 0).toLocaleString("en-GB")} impressions delivered.`;
+  if (s.refundReason === "suspended") return `${delivered} Staff stopped this campaign.`;
+  if (c.canExtend) return `${delivered} ${formatMinor(c.currency, c.unspentMinor)} of your budget is left. Extend the campaign to use it.`;
+  return `${delivered} The whole budget was used.`;
 }

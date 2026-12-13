@@ -39,7 +39,9 @@ function count(event: InstallEvent, place: InstallPlace) {
       if (read(key)) return;
       write(key, "1");
     }
-    void fetch("/api/install/events", { method: "POST", keepalive: true, credentials: "omit", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event, route: currentRoute(), place }) }).catch(() => {});
+    // same-origin, not omit: staging sits behind Cloudflare Access, which needs its own cookie.
+    // The api never reads the session on these two public, anonymous routes.
+    void fetch("/api/install/events", { method: "POST", keepalive: true, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event, route: currentRoute(), place }) }).catch(() => {});
   } catch { /* counting never gets in the way */ }
 }
 
@@ -61,7 +63,7 @@ if (typeof window !== "undefined") listen();
 function loadSettings() {
   if (settingsRequested) return;
   settingsRequested = true;
-  void fetch("/api/install/settings", { credentials: "omit" }).then(response => (response.ok ? response.json() : null)).then(value => { settings = readSettings(value); notify(); }).catch(() => {});
+  void fetch("/api/install/settings", { credentials: "same-origin" }).then(response => (response.ok ? response.json() : null)).then(value => { settings = readSettings(value); notify(); }).catch(() => {});
 }
 
 function subscribe(update: () => void) {

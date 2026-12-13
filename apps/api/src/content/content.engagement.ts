@@ -321,7 +321,7 @@ export class ContentEngagementService {
   async setFollow(account: ActingAccount, targetValue: unknown, follow: boolean) {
     const target = uuidInput(targetValue, 'Account');
     if (target === account.accountId) throw new ContentValidationError('This is your account.');
-    return this.db.transaction(async (client) => {
+    const result = await this.db.transaction(async (client) => {
       const locked = await client.query<{ id: string; plan: string }>(
         'SELECT id, plan FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
         [[account.accountId, target].sort()],
@@ -349,9 +349,7 @@ export class ContentEngagementService {
           const grace = await client.query(
             'SELECT 1 FROM account_follow_grace WHERE account_id=$1 AND until_at > now()', [target],
           );
-          if (outgoing < INCOMING_FOLLOW_MINIMUM && !grace.rows.length) {
-            throw new ContentValidationError(INCOMING_FOLLOW_MESSAGE, 'incoming_follow_limited');
-          }
+          if (outgoing < INCOMING_FOLLOW_MINIMUM && !grace.rows.length) return { limited: true as const };
         }
         await client.query(
           'INSERT INTO account_follows(follower_account_id, followee_account_id) VALUES($1,$2)',
@@ -367,6 +365,14 @@ export class ContentEngagementService {
       }
       return { following: true, followerCount: await this.followerCount(client, target) };
     });
+    if ('limited' in result) {
+      // M-098: tell the Free account, at most once a day, that someone wanted to follow it and how to accept followers.
+      // Written after the refused transaction so the refusal itself changes nothing else.
+      await this.db.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'follow','Someone wants to follow you',$4,NULL) ON CONFLICT(event_key) DO NOTHING`,
+        [randomUUID(), target, `follow-limited:${target}:${new Date().toISOString().slice(0, 10)}`, `Free accounts receive new followers after following ${INCOMING_FOLLOW_MINIMUM} accounts. Follow more people you like, or choose a plan in Membership to receive followers now.`]).catch(() => undefined);
+      throw new ContentValidationError(INCOMING_FOLLOW_MESSAGE, 'incoming_follow_limited');
+    }
+    return result;
   }
 
   /** Replies and comments for Activity and push (M-061): the post's owner, and the person replied to. Never yourself. */

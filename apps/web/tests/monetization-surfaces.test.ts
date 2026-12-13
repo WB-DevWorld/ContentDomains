@@ -28,3 +28,11 @@ test("library shows storage against the plan, own profile links membership and P
   assert.match(profile, /href="\/promote\/"/);
   assert.match(read("Saved.tsx"), /<FeedShopRail context=/);
 });
+
+test("plans show the saving of a longer interval, and the API gap reads as an update (M-098)", async () => {
+  const page = read("Membership.tsx");
+  assert.match(page, /export function intervalSaving/);
+  assert.match(page, /Save \{intervalSaving\(item\.prices, interval\)\}%/);
+  assert.match(read("api.ts"), /\[502, 503, 504\]\.includes\(response\.status\)\) throw new ApiError\("Matlao is updating\. Please try again in a moment\."/);
+  assert.match(read("ExploreGrid.tsx"), /count=\{count \+ sponsored\.length\}/);
+});
