@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Component, type ReactNode } from "react";
 import { externalFor, flairocHref, permitted, productPrice, useCatalog, useMarket } from "./Shop";
 import { feedShopGroup, postShopSuggestions, productPath } from "./shop-helpers";
+import { useProductImpressions } from "./product-impressions";
 import "./v10-shop.css";
 
 /** A shop problem must never take the feed or a post down with it: render nothing instead. */
@@ -20,13 +21,14 @@ class ShopQuiet extends Component<{ children: ReactNode }, { failed: boolean }> 
 function FeedGroup({ domain, context }: { domain: string; context: string[] }) {
   const market = useMarket();
   const catalog = useCatalog();
+  const impression = useProductImpressions("feed");
   const items = feedShopGroup(permitted(catalog.data, market, domain), externalFor(catalog.data, market, domain), context);
   if (!items.length) return null;
   return <aside className="ms-feed-module" aria-label="From the Matlao shop">
     <div><h2>From the Matlao shop</h2><Link href="/shop/">See more</Link></div>
     <div className="ms-rail">
       {items.map(item => item.kind === "matlao"
-        ? <Link key={item.product.id} href={productPath(item.product.id)}>
+        ? <Link key={item.product.id} href={productPath(item.product.id)} ref={impression(item.product.id)}>
             {item.product.image ? <img alt={item.product.title} src={item.product.image} loading="lazy" width={128} height={128} /> : <span className="ms-noimage" aria-hidden="true" />}
             <strong>{item.product.title}</strong><small>{productPrice(item.product)}</small>
           </Link>
@@ -50,13 +52,14 @@ export function FeedShopRail({ domain = "Hair", context = [] }: { domain?: strin
 function PostShop({ post }: { post: { hashtags?: string[]; caption?: string } }) {
   const market = useMarket();
   const catalog = useCatalog();
+  const impression = useProductImpressions("post");
   const items = postShopSuggestions(permitted(catalog.data, market), post);
   if (!items.length) return null;
   return <aside className="ms-feed-module ms-post-shop" aria-label="From the Matlao shop">
     <div><h2>From the Matlao shop</h2><Link href="/shop/">Visit the shop</Link></div>
     <p className="ms-fine">Suggested by Matlao for this topic. Not chosen or endorsed by the creator.</p>
     <div className="ms-rail">
-      {items.map(p => <Link key={p.id} href={productPath(p.id)}>
+      {items.map(p => <Link key={p.id} href={productPath(p.id)} ref={impression(p.id)}>
         {p.image ? <img alt={p.title} src={p.image} loading="lazy" width={128} height={128} /> : <span className="ms-noimage" aria-hidden="true" />}
         <strong>{p.title}</strong><small>{productPrice(p)}</small>
       </Link>)}
@@ -70,6 +73,7 @@ export function PostShopSuggestions({ post }: { post: { hashtags?: string[]; cap
 export function ShopSearchResults({ query }: { query: string }) {
   const market = useMarket();
   const catalog = useCatalog();
+  const impression = useProductImpressions("explore");
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   if (!words.length) return null;
   const match = (s: string) => words.every(w => s.toLowerCase().includes(w));
@@ -79,7 +83,7 @@ export function ShopSearchResults({ query }: { query: string }) {
   return <section className="ms-search">
     <h2>Shop results</h2>
     <div className="ms-rail">
-      {items.map(p => <Link key={p.id} href={productPath(p.id)}>
+      {items.map(p => <Link key={p.id} href={productPath(p.id)} ref={impression(p.id)}>
         {p.image ? <img src={p.image} width={125} height={125} alt={p.title} /> : <span className="ms-noimage" aria-hidden="true" />}
         <small>Matlao{p.sample ? " · Sample" : ""}</small><strong>{p.title}</strong><small>{productPrice(p)}</small>
       </Link>)}

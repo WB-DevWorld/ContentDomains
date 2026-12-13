@@ -6,6 +6,7 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
+import { useProductImpressions } from "./product-impressions";
 import { DEFAULT_FILTERS, SHOP_SORTS, filtersFromSearch, productPath, shopQuery, type ShopFilters, type ShopOption, type ShopVariation } from "./shop-helpers";
 import "./v10-shop.css";
 
@@ -118,6 +119,7 @@ export default function Shop() {
   const market = useMarket();
   // M-075: search, category, sort, stock and source are filtered by the API; the address keeps them.
   const [filters, setFilters] = useState<ShopFilters>(DEFAULT_FILTERS);
+  const impression = useProductImpressions("shop");
   const [typed, setTyped] = useState("");
   const catalog = useResource<Catalog>("/api/shop" + shopQuery(filters), "shop");
   // Keep showing the last shelf while a new filter loads, instead of flashing "Opening".
@@ -253,7 +255,7 @@ export default function Shop() {
       <div className="ms-products">
         {products.map(p => {
           const inBag = lines.find(l => l.productId === p.id)?.quantity ?? 0;
-          return <article id={"item-" + p.id} key={p.id}>
+          return <article id={"item-" + p.id} key={p.id} ref={impression(p.id)}>
             <Link href={productPath(p.id)} className="ms-card-link">
               {p.image ? <img src={p.image} alt={p.title} width={400} height={400} loading="lazy" /> : <div className="ms-noimage" aria-hidden="true" />}
             </Link>

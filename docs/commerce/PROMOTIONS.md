@@ -49,6 +49,10 @@ An enquiry after a charged click adds only 2b, never 6b on top of 4b. **Spend = 
 - **Staging:** with `MATLAO_BILLING_MODE=simulate` and no WooCommerce (refused on matlao.com), a labelled simulated payment is recorded on the server; refunds of simulated campaigns are recorded as "simulated, no money moved".
 - **Refunds** are obligations for staff: Admin › Promotions lists them; staff refund the WooCommerce order by hand; Matlao marks the refund done when the order reads back `refunded` (or its refunds cover the amount). No money moves automatically.
 
+## Account deletion (M-079)
+
+When the 30 days of a deleted account pass (M-063), the purge stops every campaign the account paid for and every campaign promoting its posts (which are removed): drafts and unpaid campaigns are cancelled, campaigns in review are declined with the full payment owed back, and running campaigns end at once and settle automatically when the attribution window closes, under the normal refund rules (below the guarantee, the full payment). Each step is audited as `promotion.stopped_account_deleted`; another payer is notified. Ledger, impression and settlement rows stay; impressions lose the link to the deleted account as viewer. "Let others promote my posts" is switched off. Campaigns waiting for staff (`needs_review`) are left to staff.
+
 ## Settings (`commercial_settings` key `promotion`, Admin › Promotions)
 
 | Setting | Default | Status |
