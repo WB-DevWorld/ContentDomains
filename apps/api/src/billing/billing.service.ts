@@ -7,6 +7,7 @@ import {
   ALLOWANCES, INTERVALS, PLANS, isInterval, isPlan, loadSettings, parseBillingSettings, parsePlanSettings,
   type BillingSettings, type Interval, type LoadedSettings, type Plan,
 } from './plan-settings.js';
+import { planFeatures } from './plan-features.js';
 import { DAY, changeOutcome, effectivePlan, paidThrough, type Quote, type Term } from './terms.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, WooUnavailable, billingMode, metaValue, verifyWebhook, wooConfig, type Fetcher, type WooOrder } from './woocommerce.js';
 
@@ -77,7 +78,13 @@ export class BillingService {
 
   async catalog() {
     const settings = await loadSettings(this.db);
-    return this.catalogView(settings);
+    return { ...this.catalogView(settings), features: await this.features() };
+  }
+
+  /** What each plan unlocks beyond its numbers, from the rules that enforce it (M-095). */
+  private async features() {
+    const featured = (await this.db.query<{ value: unknown }>("SELECT value FROM commercial_settings WHERE key='featured'").catch(() => ({ rows: [] as { value: unknown }[] }))).rows[0]?.value;
+    return planFeatures(featured);
   }
 
   private catalogView(settings: LoadedSettings) {
@@ -106,6 +113,7 @@ export class BillingService {
     const term = row.plan ? termOf(row) : null;
     return {
       ...this.catalogView(settings),
+      features: await this.features(),
       plan: row.account_plan,
       canManage: owner && !row.managed,
       manageReason: row.managed ? 'Curated accounts do not buy plans; an account manager sets them.' : owner ? null : 'Only the account owner can change its plan.',

@@ -15,6 +15,8 @@ import { fileKind, matchesUploadFile, resumeUpload, uploadFile, type UploadReser
 import { shrinkPhoto } from "./photo-shrink";
 import { useDataSaver } from "./data-saver";
 import { sessionWorkEpoch } from "./session-recovery";
+import { PlanHint } from "./plan-hint";
+import { useResource } from "./resource";
 
 export default function ConnectedLibrary() { return <AccountRequired preserveOnExpiry><LibraryContent /></AccountRequired>; }
 const KINDS = [["all", "All files"], ["image", "Photos"], ["video", "Clips"], ["audio", "Voice notes"]] as const;
@@ -43,6 +45,7 @@ function LibraryContent() {
   }, [pending, library.reload, status]);
   function clear() { setKind("all"); setUse("all"); setSort("newest"); setDraft(""); setQ(""); }
   return <div className="ct-page"><header className="ct-heading"><div><span className="ct-eyebrow">Your creative collection</span><h1>A home for your media.</h1><p>Keep photos, videos and narration together, ready for your next post.</p></div><Link className="ct-button ct-button-soft" href="/studio/">Create a post</Link></header>
+    <StorageMeter revision={library.items.length} />
     <UploadPanel onUploaded={library.reload} onPending={library.reload} />
     <div className="ct-section-heading"><h2>Your files</h2><button className="ct-text-button" disabled={library.loading} onClick={library.reload}>Refresh</button></div>
     <div className="ct-library-tools">
@@ -114,7 +117,7 @@ export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,a
     {file && !busy && <p className="ct-field-note">Selected: {file.name || "your file"}{queue.length ? ` · ${queue.length} more shared ${queue.length === 1 ? "file" : "files"} next` : ""}</p>}
     {!enabled && <p className="ct-info">{status === "authenticated" ? "Uploads are temporarily unavailable. You can keep this file selected and try again later." : "Sign in to resume your selected file."}</p>}
     {busy && <div className="ct-upload-progress"><progress max={100} value={percent} aria-label="Upload progress" /><span role="status">{stage}</span></div>}
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}{note && <p className="ct-success-text" role="status">{note}</p>}</div><div className="ct-upload-actions">{busy ? <button className="ct-button ct-button-soft" type="button" onClick={() => controller.current?.abort()}>Pause upload</button> : <button className="ct-button" type="button" disabled={!enabled || !file || !fileKind(file) || !file.size} onClick={() => void upload()}>{reservation.current ? "Resume upload" : "Upload file"}</button>}</div></section>;
+    {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}{note && <p className="ct-success-text" role="status">{note}</p>}</div><div className="ct-upload-actions">{busy ? <button className="ct-button ct-button-soft" type="button" onClick={() => controller.current?.abort()}>Pause upload</button> : <button className="ct-button" type="button" disabled={!enabled || !file || !fileKind(file) || !file.size} onClick={() => void upload()}>{reservation.current ? "Resume upload" : "Upload file"}</button>}</div></section>;
 }
 
 function UploadRecovery({ item, onRecovered }: { item: MediaItem; onRecovered(item: MediaItem): void }) {
@@ -161,7 +164,7 @@ function UploadRecovery({ item, onRecovered }: { item: MediaItem; onRecovered(it
   return <div className="ct-upload-recovery">
     {needsFile && <><p>Choose the original {item.fileName || "file"} to finish this saved upload.</p><input type="file" accept={item.kind + "/*"} aria-label={"Original file for " + (item.fileName || "this upload")} disabled={busy || !enabled} onChange={event => { void chooseOriginal(event.target.files?.[0] ?? null); }} /></>}
     {busy && <div className="ct-upload-progress"><progress max={100} value={percent} aria-label="Upload recovery progress" /><span role="status">{needsFile ? percent === 100 ? "Confirming your file…" : "Resuming your upload…" : "Checking your saved file…"}</span></div>}
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
     {busy ? <button className="ct-button ct-button-soft" onClick={() => controller.current?.abort()}>Pause upload</button> : <button className="ct-button ct-button-soft" disabled={!enabled || (needsFile && !matching)} onClick={() => void recover()}>{needsFile ? "Resume with this file" : "Resume upload"}</button>}
   </div>;
 }
@@ -195,7 +198,26 @@ function MediaRemoval({ item, onDeleted }: { item: MediaItem; onDeleted(): void 
   }
   return <div className="ct-media-removal">
     {!confirming ? <button className="ct-text-button" type="button" onClick={() => setConfirming(true)}>Delete {noun}</button> : <div role="alert"><p>Delete this {noun}? It is removed from your library and storage and cannot be restored. If it is in your unfinished post, it is taken out of it.</p><div className="ct-actions"><button className="ct-button" type="button" disabled={busy} onClick={() => void remove()}>{busy ? "Deleting…" : "Delete"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => setConfirming(false)}>Keep</button></div></div>}
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
   </div>;
 }
 export function mediaStatus(status: string) { return ({ pending: "Upload not confirmed", uploaded: "Received", processing: "Processing", ready: "Ready", failed: "Needs attention" })[status] ?? "Checking"; }
+
+
+type Usage = { plan: string; managed: boolean; usedBytes: number; allowanceBytes: number | null };
+const formatBytes = (bytes: number) => bytes >= 1024 ** 3 ? (bytes / 1024 ** 3).toLocaleString(undefined, { maximumFractionDigits: 1 }) + " GB" : Math.max(0, Math.round(bytes / 1024 ** 2)).toLocaleString() + " MB";
+
+/** Storage used against the plan's allowance (M-095). Near the limit it offers more space. */
+function StorageMeter({ revision }: { revision: number }) {
+  const { session } = useSession();
+  const usage = useResource<Usage>("/api/media/usage", (session?.account.id ?? "") + ":" + revision);
+  const data = usage.data;
+  if (!data || !data.allowanceBytes) return null;
+  const share = Math.min(1, data.usedBytes / data.allowanceBytes);
+  const near = share >= 0.8;
+  return <section className={"ct-storage" + (near ? " ct-storage-near" : "")} aria-label="Storage">
+    <div className="ct-storage-row"><strong>{formatBytes(data.usedBytes)} of {formatBytes(data.allowanceBytes)} used</strong><span>{data.plan}</span></div>
+    <div className="ct-storage-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)} aria-label="Storage used"><i style={{ width: (share * 100).toFixed(1) + "%" }} /></div>
+    {!data.managed && data.plan !== "Ultra" && <p>{near ? "You are close to your storage allowance. " : ""}<Link className="ct-text-link" href="/plans/">{near ? "Get more space" : "Compare storage on each plan"}</Link></p>}
+  </section>;
+}

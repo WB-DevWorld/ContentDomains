@@ -27,6 +27,7 @@ import { initials, Loading, Problem } from "./Shell";
 import { CuratedBadge } from "./Curated";
 import { PostShopSuggestions } from "./ShopRails";
 import "./v10-post-detail.css";
+import { PlanHint } from "./plan-hint";
 
 type PostTab = "comments" | "services";
 
@@ -233,7 +234,7 @@ function DeletePost({ postId }: { postId: string }) {
   }
   return <section className="ct-delete-post" aria-label="Delete this post">
     {!confirming ? <button className="ct-text-button" type="button" onClick={() => setConfirming(true)}>Delete post</button> : <div className="ct-info" role="alert"><strong>Delete this post?</strong><p>It leaves Matlao straight away and cannot be restored. Its narration stays in your Library, where you can delete it. A narration is never reused on another post.</p><div className="ct-actions"><button className="ct-button" type="button" disabled={busy} onClick={() => void remove()}>{busy ? "Deleting…" : "Delete post"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => setConfirming(false)}>Keep post</button></div></div>}
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
   </section>;
 }
 
@@ -293,12 +294,12 @@ function PostArticle({ post, owner, onSaved }: { post: Post; owner: boolean; onS
       {editable && <div className="ct-actions"><button className="ct-text-button" type="button" onClick={() => { setText(post.article ?? ""); setEditing(true); }}>Edit article</button>{!post.articleApprovedAt && <button className="ct-text-button" type="button" disabled={busy} onClick={() => void approve()}>Approve article</button>}</div>}
       {owner && post.articleApprovedAt && <p className="ct-field-note">You approved this article. The AI writer can no longer change it.</p>}
       {editable && !post.articleApprovedAt && <p className="ct-field-note">Until you approve or edit it, the AI writer may improve this article and its search keywords.</p>}
-      {!editing && issue && <p className="ct-error-text" role="alert">{issue}</p>}
+      {!editing && issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
     </> : <form className="ct-article-editor" onSubmit={event => { event.preventDefault(); void save(); }}>
       <label htmlFor="article-text" className="ct-field-note">Plain text, at least 300 words, from what you said and know. Do not add facts you are unsure of.</label>
       <textarea id="article-text" value={text} onChange={event => setText(event.target.value)} maxLength={50000} />
       <p className="ct-field-note" role="status">{words} {words === 1 ? "word" : "words"}{words < 300 ? ", " + (300 - words) + " more needed" : ""}</p>
-      {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+      {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
       <div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || words < 300}>{busy ? "Saving…" : "Save article"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => { setEditing(false); setIssue(""); }}>Cancel</button></div>
     </form>}
   </details>;

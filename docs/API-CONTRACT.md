@@ -681,7 +681,11 @@ nothing is estimated.
 - POST /admin/rankings/:id/withdraw {version, reason} (admin).
 - GET /rankings?country=&year=&audience= and GET /rankings/:id serve
   published lists only, with sources, method and each entry's evidence. They
-  never show who prepared the list.
+  never show who prepared the list. M-096: list summaries add `domainId`,
+  `topic` and `leaders` (first three style names), and `audience` may be
+  `everyone`; each entry of GET /rankings/:id adds `postCount` (public posts
+  naming the style) and, when one matches, `image {url, smallUrl?, width?,
+  height?, postId}` borrowed from the best such post.
 
 Imports, removals and every ranking change are audited. The web page is
 /admin/research/.

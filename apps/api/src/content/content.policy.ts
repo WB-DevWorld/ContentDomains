@@ -103,7 +103,7 @@ export interface AssetEvidence {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PRIVATE_PLANS = new Set(['Pro', 'Max', 'Ultra']);
+export const PRIVATE_PLANS = new Set(['Pro', 'Max', 'Ultra']);
 const SERVICE_PLANS = new Set(['Basic', 'Plus', 'Pro', 'Max', 'Ultra']);
 
 export function objectInput(value: unknown): Record<string, unknown> {

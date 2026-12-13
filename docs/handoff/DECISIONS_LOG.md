@@ -801,6 +801,27 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - Others can promote a creator's public posts only after the creator turns the switch on, on the Promote page. Creators can always promote their own posts.
 - The post page asks `GET /api/promotions/posts/:id` before it shows "Promote this post" on someone else's post. The button appears only when that answer allows it, and signed-out visitors do not see it.
 
+## M-095 · 13 December 2026 · More plan and shop surfaces, no new prices
+
+**Authority:** the owner's 13 December audit brief, section 4: "too few product and monetization surfaces", without clutter. Agent choices, open to change. Prices, quotas and terms are unchanged (M-050, M-052).
+
+- **Plans page:** a "Compare plans" table puts every plan side by side, with the price for the chosen interval, every allowance from Admin › Plans, and what each plan unlocks. The unlocks (`features` on `GET /api/billing/plans` and `/me`) are read from the rules that enforce them: collection and post privacy levels, private narration, 30-second narration, service attachments and their control, and Featured members (from the `featured` settings). The page cannot promise more than the server allows.
+- **Plan-limit errors:** when the server refuses an action because of the plan ("… or above is required", "choose a larger plan in Membership", "allowance is full", "part of the Max and Ultra plans"), the message carries a quiet "See plans" link. Error boxes (`Problem`) show it as a button.
+- **Library:** a storage meter (`GET /api/media/usage`, the same sum and allowance the upload check uses). It reads "Get more space" from 80% used, otherwise "Compare storage on each plan". It is hidden for Ultra and curated accounts.
+- **Own profile:** "Upgrade" or "Manage membership" and "Promote a post" join the profile's account links, as in v10's own-profile menu.
+- **Saved:** the feed's shop group (5 to 10 items or none, M-075) follows the saved posts, matched to their hashtags. It is not shown while searching.
+- **Plan set by staff:** when an account's plan was set by Matlao (no paid period) and the member pays for a lower plan, the page says it replaces the current plan straight away. Found on staging: the admin account on Ultra was offered "Pay GHS 40" for Basic with no warning.
+- **Featured members:** the line "A Max and Ultra benefit · 24-hour rotation" is removed under the label (owner, 13 December).
+
+## M-096 · 13 December 2026 · Rankings redesign: a ranked list on arrival, tabs per ranking, pictures for every place
+
+**Requested by the owner, 13 December 2026 (19:02 UTC):** the Rankings page "is not exciting, engaging, or visually captivating enough"; visitors must see ranked items at once rather than a list of categories, switch groups with tabs or dropdowns, and see images, clear positions and metadata. "Do not simply add filters to the existing design."
+
+- **Page:** `/rankings/` opens on the newest published ranking. Each published ranking is a tab (country code, audience, country, and the year when years differ); Country and Year dropdowns narrow the tabs when there is more than one choice. The selected ranking is in the address (`?list=<id>`; the old `?id=` links still open it). Places 1 to 3 are photo cards with gold, silver and bronze markers (#1 large); places 4 and below are rows with a large number, a thumbnail, the evidence and a post count. "How this ranking was made" (method and sources) and "More rankings" (other lists with their top three) follow. Every place links to Explore search for that style. Test-data lists carry a "Test data" badge.
+- **Pictures (agent choice, open to change):** a ranking entry has no photo, and none is invented. The API borrows the first image of a public, published post in the list's domain whose caption or hashtags clearly name the style (`apps/api/src/admin/ranking-images.ts`: whole name in the caption, the name as one hashtag, or every meaningful word present; bracketed alternatives count). The most liked match wins and a photo is used once per list. Without a match the place shows a lettered tile. The method box says pictures come from Matlao posts and are not the source's data. Positions and evidence are unchanged.
+- **API:** `GET /rankings` adds `domainId`, `topic` and `leaders` (top three names) and accepts `audience=everyone`; `GET /rankings/:id` adds `postCount` and, when matched, `image {url, smallUrl?, width?, height?, postId}` per entry. No migration (0062 was offered and not used).
+- **Follow-ups not built:** staff choosing a photo for an entry (would need a column on `ranking_entries` and a picker in Admin › Research); movement since last year (needs two published years of the same list).
+
 ## M-090 · 13 December 2026 · Invites made prominent; member invite links and where each new member came from
 
 **Owner request, 13 December 2026 (18:53 UTC):** the "Invite friends" section on the account page "is not obvious enough and is not noticed... solve that", and "have you addressed everything" the project files say about affiliate and referral marketing. The marketing thread had an open recommendation to track invite codes and sources (recommended yes); this builds it ahead of the owner's answer, as the owner asked for everything that does not need them.
