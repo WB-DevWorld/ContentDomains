@@ -124,6 +124,31 @@ export class PlacesAdminService {
     });
   }
 
+  /**
+   * One click for the copies an import made of places on our own list (M-102 follow-up): each
+   * GeoNames or CountryStateCity copy listed as a possible duplicate of a place Matlao reviewed is
+   * merged into that place. Pairs of two imported places, or two of our own, are left for staff.
+   */
+  async mergeImportedCopies(account: ActingAccount, value: unknown) {
+    const body = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    const countryCode = typeof body.countryCode === 'string' && /^[A-Za-z]{2}$/.test(body.countryCode) ? body.countryCode.toUpperCase() : null;
+    if (!countryCode) throw new BadRequestException('Choose a country.');
+    return this.db.transaction(async (client) => {
+      await requireAdmin(client, account);
+      const pairs = await findDuplicatePlaces(client, countryCode, 5000, true);
+      const done = new Set<string>();
+      let merged = 0; let posts = 0;
+      for (const { places: [a, b] } of pairs) {
+        const [copy, kept] = IMPORTED_SOURCES.includes(a.source ?? '') ? [a, b] : [b, a];
+        if (done.has(copy.id) || done.has(kept.id)) continue;
+        await mergePlaceInto(client, copy.id, kept.id);
+        done.add(copy.id); merged++; posts += copy.posts;
+      }
+      await audit(client, account, 'places.merge_imported_copies', null, { countryCode, merged, posts });
+      return { countryCode, merged, posts };
+    });
+  }
+
   /** Staff say two places are different, so they stop being listed as duplicates (M-102). */
   async dismissDuplicate(account: ActingAccount, value: unknown) {
     const body = value && typeof value === 'object' ? value as Record<string, unknown> : {};
@@ -151,7 +176,7 @@ const IMPORTED_SOURCES = ['geonames', 'countrystatecity'];
  * first part of their parent name ("Accra" and "Accra, Greater Accra"). Pairs that involve a place
  * people added or use come first. Pairs staff marked as different places are left out.
  */
-export async function findDuplicatePlaces(client: SqlClient, countryCode: string, limit = 40) {
+export async function findDuplicatePlaces(client: SqlClient, countryCode: string, limit = 40, importedCopiesOnly = false) {
   const rows = await client.query<DuplicateRow>(
     `WITH candidates AS (
        SELECT id,name,parent_name,region_name,source,latitude,longitude,split_part(name_keys,'|',2) AS key,
@@ -166,8 +191,9 @@ export async function findDuplicatePlaces(client: SqlClient, countryCode: string
        AND (CASE WHEN a.latitude IS NULL OR b.latitude IS NULL THEN a.parent_key=b.parent_key
             ELSE abs(a.latitude-b.latitude)<0.09 AND abs(a.longitude-b.longitude)<0.09/greatest(cos(radians(a.latitude)),0.2) END)
        AND NOT EXISTS (SELECT 1 FROM place_duplicate_dismissals d WHERE d.place_a=a.id AND d.place_b=b.id)
+       AND (NOT $4::boolean OR (coalesce(a.source,'') = ANY($2::text[])) <> (coalesce(b.source,'') = ANY($2::text[])))
      ORDER BY (coalesce(a.source,'') = ANY($2::text[]) AND coalesce(b.source,'') = ANY($2::text[])),a.name,a.id,b.id
-     LIMIT $3`, [countryCode, IMPORTED_SOURCES, limit]);
+     LIMIT $3`, [countryCode, IMPORTED_SOURCES, limit, importedCopiesOnly]);
   const side = (row: DuplicateRow, p: 'a' | 'b') => ({
     id: row[`${p}_id`], name: row[`${p}_name`], parentName: row[`${p}_parent`], regionName: row[`${p}_region`], source: row[`${p}_source`],
     latitude: row[`${p}_lat`], longitude: row[`${p}_lon`], posts: Number(row[`${p}_posts`] ?? 0),

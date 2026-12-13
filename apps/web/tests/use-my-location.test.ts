@@ -35,3 +35,9 @@ test("Admin › Places lists possible duplicates and lets staff keep one (M-102)
   assert.match(page, /`\/api\/admin\/places\/\$\{other\.id\}\/merge`, \{ intoPlaceId: place\.id \}/);
   assert.match(page, /These are different places/);
 });
+
+test("Admin › Places can merge every imported copy of our own places in one click (M-102)", () => {
+  const page = read("src/features/connected/PlacesAdmin.tsx");
+  assert.match(page, /"\/api\/admin\/places\/duplicates\/merge-imported", \{ countryCode: country \}/);
+  assert.match(page, /Merge every imported copy of our own places/);
+});

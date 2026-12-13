@@ -195,3 +195,36 @@ test('staff can say two same-named places are different, and they stop being lis
   await places.dismissDuplicate(admin, { placeId: b, otherPlaceId: a });
   assert.equal((await pairs()).length, 0);
 });
+
+test('an import does not copy our own places when a source lists them twice; nearby twins become one place (M-102)', async () => {
+  await sql.query(`INSERT INTO places(id,name,parent_name,region_name,country_code,kind,is_fine,status,source) VALUES
+    ($1,'Copyville','Greater Accra','Greater Accra','GH','town',true,'approved','matlao-catalogue')`, [randomUUID()]);
+  setFiles([...baseRows,
+    geo(9200001, 'Copyville', '', 5.70, -0.30, 'PPL', 2000), geo(9200002, 'Copyville', '', 5.72, -0.30, 'PPLX', 0),
+    geo(9200003, 'Newtwin', '', 5.90, -0.50, 'PPL', 900), geo(9200004, 'Newtwin', '', 5.91, -0.50, 'PPLX', 0)]);
+  const runId = await places.requestImport(admin).then((r: any) => r.run.id);
+  await stagePlacesImport(database as any, fetcher as any, runId);
+  await places.decide(admin, runId, 'activate');
+  const count = async (name: string) => (await sql.query(
+    `SELECT p.source,(SELECT count(*)::int FROM place_sources s WHERE s.place_id=p.id AND s.source='geonames') AS mapped
+     FROM places p WHERE p.name=$1 AND p.status='approved' AND p.country_code='GH'`, [name])).rows;
+  assert.deepEqual(await count('Copyville'), [{ source: 'matlao-catalogue', mapped: 2 }]);
+  assert.deepEqual(await count('Newtwin'), [{ source: 'geonames', mapped: 2 }]);
+});
+
+test('one click merges the copies an earlier import made of our own places (M-102)', async () => {
+  const ours = randomUUID(); const copy = randomUUID(); const twinA = randomUUID(); const twinB = randomUUID();
+  await sql.query(`INSERT INTO places(id,name,parent_name,region_name,country_code,kind,is_fine,status,source,latitude,longitude) VALUES
+    ($1,'Copyola','Kumasi','Ashanti','GH','neighbourhood',true,'approved','matlao-catalogue',6.70,-1.60),
+    ($2,'Copyola','Kumasi','Ashanti','GH','neighbourhood',true,'approved','geonames',6.71,-1.60),
+    ($3,'Twinola','Ho','Volta','GH','village',true,'approved','geonames',6.60,0.47),
+    ($4,'Twinola','Ho','Volta','GH','village',true,'approved','geonames',6.61,0.47)`, [ours, copy, twinA, twinB]);
+  await sql.query("INSERT INTO place_sources(source,source_id,place_id) VALUES('geonames','copyola-test',$1)", [copy]);
+  await assert.rejects(places.mergeImportedCopies(member, { countryCode: 'GH' }), /admin role/);
+  const result = await places.mergeImportedCopies(admin, { countryCode: 'GH' });
+  assert.ok(result.merged >= 1);
+  assert.deepEqual((await sql.query('SELECT status,replaced_by_id FROM places WHERE id=$1', [copy])).rows[0], { status: 'merged', replaced_by_id: ours });
+  assert.equal((await sql.query("SELECT place_id FROM place_sources WHERE source_id='copyola-test'")).rows[0].place_id, ours);
+  // Two imported places are left for staff to judge.
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM places WHERE name='Twinola' AND status='approved'")).rows[0].n, 2);
+});
