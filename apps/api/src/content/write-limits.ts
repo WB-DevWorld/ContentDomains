@@ -9,7 +9,8 @@ import { DatabaseService, type SqlClient } from '../database.js';
 // key 'limits'). Members never see the numbers: over a limit they get HTTP 429 with the
 // fixed code 'rate_limited' and one calm message.
 
-export const WRITE_ACTIONS = ['post', 'comment', 'report', 'enquiry', 'reply', 'follow', 'upload', 'offering', 'reaction'] as const;
+export const WRITE_ACTIONS = ['post', 'comment', 'report', 'enquiry', 'reply', 'follow', 'upload', 'offering', 'reaction',
+  'place_request', 'collection', 'draft', 'review', 'push_device'] as const;
 export type WriteAction = typeof WRITE_ACTIONS[number];
 export const WRITE_PERIODS = ['minute', 'hour', 'day'] as const;
 export type WritePeriod = typeof WRITE_PERIODS[number];
@@ -28,17 +29,23 @@ export const RATE_LIMITED_MESSAGE = 'You’re doing that a lot. Please try again
 const MAX_LIMIT = 100_000;
 
 const w = (minute: number | null, hour: number | null, day: number | null): WindowLimits => ({ minute, hour, day });
-/** Agent defaults (M-065), open to change by an admin. Must match migration 0043. */
+/**
+ * Agent defaults (M-065), open to change by an admin. The first nine match migration 0043;
+ * place_request, collection, draft, review and push_device came later (M-072) and fall back
+ * to these numbers until an admin saves the limits page.
+ */
 export const DEFAULT_WRITE_LIMITS: WriteLimitSettings = {
   newAccountHours: 24,
   aiArticlesPerDay: 5,
   standard: {
     post: w(null, null, 20), comment: w(10, null, 200), report: w(null, null, 20), enquiry: w(null, null, 20),
     reply: w(10, null, 200), follow: w(null, 60, 300), upload: w(null, 60, 300), offering: w(null, null, 20), reaction: w(120, null, 2000),
+    place_request: w(null, null, 10), collection: w(null, null, 50), draft: w(60, null, 3000), review: w(null, null, 20), push_device: w(null, 10, 20),
   },
   newAccount: {
     post: w(null, null, 5), comment: w(5, null, 50), report: w(null, null, 10), enquiry: w(null, null, 5),
     reply: w(5, null, 50), follow: w(null, 30, 100), upload: w(null, 30, 100), offering: w(null, null, 3), reaction: w(60, null, 500),
+    place_request: w(null, null, 3), collection: w(null, null, 10), draft: w(60, null, 1500), review: w(null, null, 5), push_device: w(null, 5, 10),
   },
 };
 

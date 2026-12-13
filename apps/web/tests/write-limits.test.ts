@@ -20,7 +20,7 @@ test("a write limit shows one calm message and keeps the rate_limited code (M-06
 });
 
 test("Admin > Limits lists every limited action, reads empty as no limit and is in the admin bar", () => {
-  assert.deepEqual(LIMIT_ACTIONS.map(([key]) => key), ["post", "comment", "report", "enquiry", "reply", "follow", "upload", "offering", "reaction"]);
+  assert.deepEqual(LIMIT_ACTIONS.map(([key]) => key), ["post", "comment", "report", "enquiry", "reply", "follow", "upload", "offering", "reaction", "place_request", "collection", "draft", "review", "push_device"]);
   assert.equal(parseLimitInput(""), null);
   assert.equal(parseLimitInput(" 12 "), 12);
   assert.match(read("src/features/connected/AdminNav.tsx"), /\/admin\/limits\//);

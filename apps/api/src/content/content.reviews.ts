@@ -5,6 +5,7 @@ import type { SqlClient } from '../database.js';
 import type { ActingAccount } from './content.service.js';
 import { ContentValidationError, objectInput, textInput, uuidInput } from './content.policy.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
+import { enforceWriteLimit } from './write-limits.js';
 
 // Reviews of products and services (M-025). A review needs a real dealing with the
 // seller: an enquiry now, a shop purchase once checkout exists. Reviews are tied to
@@ -52,6 +53,7 @@ export class ContentReviewService {
       const enquiry = (await client.query<{ id: string }>(
         'SELECT id FROM enquiries WHERE offering_id=$1 AND sender_account_id=$2 ORDER BY created_at LIMIT 1', [offeringId, account.accountId])).rows[0];
       if (!enquiry) throw new ForbiddenException('Only people who enquired about this product or service, or bought it in the shop, can review it.');
+      await enforceWriteLimit(client, account, 'review');
       const existing = (await client.query<{ id: string; status: string }>(
         'SELECT id,status FROM offering_reviews WHERE offering_id=$1 AND reviewer_account_id=$2 FOR UPDATE', [offeringId, account.accountId])).rows[0];
       if (existing && existing.status !== 'visible') throw new ConflictException('Matlao moderated your review, so it can no longer be changed.');
@@ -76,6 +78,7 @@ export class ContentReviewService {
       const review = (await client.query<{ seller_account_id: string; status: string }>('SELECT seller_account_id,status FROM offering_reviews WHERE id=$1 FOR UPDATE', [id])).rows[0];
       if (!review || review.status !== 'visible') throw new NotFoundException('Review not found.');
       if (review.seller_account_id !== account.accountId) throw new ForbiddenException('Only the seller can reply to this review.');
+      await enforceWriteLimit(client, account, 'review');
       await client.query('UPDATE offering_reviews SET seller_reply=$2,seller_replied_at=now(),version=version+1 WHERE id=$1', [id, text]);
       return { review: this.dto((await client.query<ReviewRow>(`${REVIEW_SELECT} WHERE r.id=$1`, [id])).rows[0]) };
     });

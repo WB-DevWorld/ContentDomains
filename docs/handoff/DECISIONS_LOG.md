@@ -601,3 +601,11 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Database:** migration `0045_query_indexes.sql` adds partial indexes for public posts by publication time (overall and per account) and `post_media(asset_id)`.
 - **Alternatives considered:** keeping the bar in the page but reserving its space from the first paint (would cost every visitor 155 px even when the bar is hidden or Matlao installed); a bottom sheet that covers content (rejected: covers the post buttons).
 
+
+## M-072 · 13 December 2026 · Write limits also cover area requests, collections, draft saves, reviews and notification devices
+
+- **Context:** a production-readiness audit found writes that M-065 left open: one account could flood the staff queue with area requests, or create collections, Studio draft saves, reviews, review replies and push devices without limit.
+- **Decision:** add five kinds to the M-065 limits, same windows, staff exemption and 429 `rate_limited` response: `place_request`, `collection`, `draft`, `review` (writing or changing a review and the seller's reply) and `push_device`.
+- **Agent defaults, open to change** (established / new account): area requests 10 a day / 3; new collections 50 a day / 10; draft saves 60 a minute and 3,000 a day / 60 and 1,500 (Studio saves 0.4 s after typing stops); reviews 20 a day / 5; notification devices 10 an hour and 20 a day / 5 and 10.
+- **Compatibility:** no migration. A `limits` setting saved before this falls back to these defaults for the new kinds.
+- **Not covered here:** billing checkout (billing thread).
