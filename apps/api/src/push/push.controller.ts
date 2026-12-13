@@ -19,6 +19,12 @@ export class PushController {
   @Get('notification-settings')
   async settings(@Req() request: Request) { return this.push.settings(await this.auth.requireAccount(request)); }
 
+  @Get('admin/notifications')
+  async rules(@Req() request: Request) { return this.push.rules(await this.auth.requireFreshAccount(request)); }
+
+  @Put('admin/notifications')
+  async updateRules(@Req() request: Request, @Body() body: unknown) { return this.push.updateRules(await this.auth.assertRecentPassword(request), body); }
+
   @Put('notification-settings')
   async updateSettings(@Req() request: Request, @Body() body: unknown) { return this.push.updateSettings(await this.auth.assertMutation(request), body); }
 }

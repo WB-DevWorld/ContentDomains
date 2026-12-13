@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import { reportReasons } from "./comment-model";
 import { postPath, profilePath, signInPath } from "./mode";
@@ -9,6 +9,7 @@ import { useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
 import { AppealForm, AppealOutcome, type ReceiptAppeal } from "./ReportAppeals";
 import "./v10-account.css";
+import { useFocusReturn } from "./focus-return";
 
 /** Fired after a block or unblock so open feeds and lists can drop or restore that person. */
 export const BLOCK_EVENT = "matlao:block";
@@ -37,13 +38,16 @@ export function PostSafety({ postId, author, title, compact, onBlocked }: { post
   const [note, setNote] = useState("");
   const [confirmBlock, setConfirmBlock] = useState(false);
   const request = useRef<{ payload: string; id: string } | null>(null);
+  const { trigger, close } = useFocusReturn(setOpen);
+  const receiptLine = useRef<HTMLSpanElement>(null);
+  useEffect(() => { if (receipt) receiptLine.current?.focus(); }, [receipt]);
   if (session?.account.id === author.id) return null;
   const label = compact ? "•••" : "Report or block";
   if (!session) {
     if (status === "loading") return null;
     return <div className={compact ? "ac-report ac-compact" : "ac-report"}><a className="ac-sub" href={signInPath(postPath(postId))} aria-label={"Sign in to report or block " + title}>{label}</a></div>;
   }
-  if (receipt) return <span className="ac-receipt" role="status">Report received · <Link href="/activity/?tab=reports">View receipt</Link></span>;
+  if (receipt) return <span className="ac-receipt" role="status" ref={receiptLine} tabIndex={-1}>Report received · <Link href="/activity/?tab=reports">View receipt</Link></span>;
   async function report(event: FormEvent) {
     event.preventDefault();
     if (!session || !reason || busy) return;
@@ -64,14 +68,14 @@ export function PostSafety({ postId, author, title, compact, onBlocked }: { post
       await setBlocked(author.id, !blocked, session.csrfToken);
       setNote(blocked ? author.displayName + " is unblocked." : "You blocked " + author.displayName + ". You will not see each other’s posts or comments, and any follows between you have ended.");
       setBlockedState(!blocked); setConfirmBlock(false);
-      if (!blocked) { setOpen(false); onBlocked?.(); }
+      if (!blocked) { close(); onBlocked?.(); }
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
   return <div className={compact ? "ac-report ac-compact ct-safety" : "ac-report ct-safety"}>
-    <button type="button" className="ac-sub" aria-expanded={open} aria-controls={fieldsId} aria-label={"Report or block " + title} onClick={() => { setIssue(""); setConfirmBlock(false); setOpen(value => !value); }}>{label}</button>
+    <button ref={trigger} type="button" className="ac-sub" aria-expanded={open} aria-controls={fieldsId} aria-label={"Report or block " + title} onClick={() => { setIssue(""); setConfirmBlock(false); setOpen(value => !value); }}>{label}</button>
     {note && !open && <p className="ct-safety-receipt" role="status">{note}</p>}
-    {open && <form id={fieldsId} className="ac-report-fields" onSubmit={event => void report(event)} onKeyDown={event => { if (event.key === "Escape" && !busy) setOpen(false); }}>
+    {open && <form id={fieldsId} className="ac-report-fields" onSubmit={event => void report(event)} onKeyDown={event => { if (event.key === "Escape" && !busy) close(); }}>
       <strong>Report {title.length > 80 ? title.slice(0, 77) + "…" : title}</strong>
       <label>Reason<select value={reason} onChange={event => setReason(event.target.value)} required disabled={busy} autoFocus><option value="">Choose a reason</option>{reportReasons.map(([code, text]) => <option key={code} value={code}>{text}</option>)}</select></label>
       <label>Additional details (optional)<textarea rows={2} maxLength={1200} value={details} onChange={event => setDetails(event.target.value)} disabled={busy} /></label>
@@ -79,7 +83,7 @@ export function PostSafety({ postId, author, title, compact, onBlocked }: { post
       <div className="ac-chips">
         <button className="ac-button" type="submit" disabled={busy || !reason}>{busy ? "Sending…" : "Submit report"}</button>
         <button type="button" disabled={busy} onClick={() => { if (blocked || confirmBlock) void toggleBlock(); else setConfirmBlock(true); }}>{blocked ? "Unblock account" : confirmBlock ? "Yes, block " + author.displayName : "Block account"}</button>
-        <button type="button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+        <button type="button" disabled={busy} onClick={close}>Cancel</button>
       </div>
       {issue ? <Problem message={issue} /> : <small role="status">{note}</small>}
     </form>}

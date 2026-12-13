@@ -6,6 +6,7 @@ import { ModerationPanel } from "./Moderation";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { Problem } from "./Shell";
+import { useFocusReturn } from "./focus-return";
 
 // Reviews of products and services (M-025). Only people who enquired (or, once the
 // shop has checkout, bought) may review. Each review says how the reviewer dealt with
@@ -85,10 +86,11 @@ function ReviewForm({ offeringId, existing, onSaved }: { offeringId: string; exi
 function ReplyForm({ review, onSaved }: { review: Review; onSaved: () => void }) {
   const { session } = useSession();
   const [open, setOpen] = useState(false);
+  const { trigger, close } = useFocusReturn(setOpen);
   const [body, setBody] = useState(review.sellerReply?.body ?? "");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
-  if (!open) return <button type="button" className="ct-text-button" onClick={() => setOpen(true)}>{review.sellerReply ? "Edit your reply" : "Reply publicly"}</button>;
+  if (!open) return <button ref={trigger} type="button" className="ct-text-button" onClick={() => setOpen(true)}>{review.sellerReply ? "Edit your reply" : "Reply publicly"}</button>;
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!session || busy || !body.trim()) return;
@@ -101,7 +103,7 @@ function ReplyForm({ review, onSaved }: { review: Review; onSaved: () => void })
     <label className="ct-field">Your public reply<textarea rows={2} maxLength={2000} value={body} onChange={event => setBody(event.target.value)} required disabled={busy} /></label>
     <p className="ct-field-note">You can reply once. You cannot remove a review; if it breaks the rules, report it to Matlao.</p>
     {issue && <Problem message={issue} />}
-    <div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || !body.trim()}>{busy ? "Saving…" : "Post reply"}</button><button className="ct-button ct-button-soft" type="button" onClick={() => setOpen(false)} disabled={busy}>Cancel</button></div>
+    <div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || !body.trim()}>{busy ? "Saving…" : "Post reply"}</button><button className="ct-button ct-button-soft" type="button" onClick={close} disabled={busy}>Cancel</button></div>
   </form>;
 }
 

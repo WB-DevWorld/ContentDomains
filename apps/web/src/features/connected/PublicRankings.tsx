@@ -7,9 +7,9 @@ import { Loading, Problem } from "./Shell";
 
 // Published hairstyle rankings (M-034, M-037). Every place shows the evidence the
 // ranking's sources gave for it; nothing here is computed or estimated by Matlao.
-type Summary = { id: string; audience: "female" | "male"; countryCode: string; year: number; method: string; publishedAt: string | null; entries: number };
+type Summary = { id: string; audience: "female" | "male" | "everyone"; countryCode: string; year: number; method: string; publishedAt: string | null; entries: number };
 type Detail = Summary & { methodology: string; sources: { name: string; url?: string; retrievedOn: string; note?: string }[]; entries: { position: number; styleName: string; evidence: string }[] };
-const AUDIENCE = { female: "Women’s hairstyles", male: "Men’s hairstyles" };
+const AUDIENCE = { female: "Women’s hairstyles", male: "Men’s hairstyles", everyone: "Hairstyles for everyone" };
 const countryName = (code: string) => { try { return new Intl.DisplayNames(undefined, { type: "region" }).of(code) ?? code; } catch { return code; } };
 const title = (list: Summary) => `${AUDIENCE[list.audience]} in ${countryName(list.countryCode)}, ${list.year}`;
 

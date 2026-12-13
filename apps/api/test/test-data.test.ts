@@ -50,6 +50,14 @@ before(async () => {
   await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'admin'),($1,'account_manager')", [admin.identityId]);
   // One real place already on staging is reused; the rest are added as test places.
   await sql.query("INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source) VALUES($1,'Osu','Accra','GH','locality',true,'approved','geonames')", [randomUUID()]);
+  // Run as the API does on staging: the matlao_runtime grants from ops/migrate-and-grant.mjs
+  // (no writes to staff_roles or schema_migrations, no updates or deletes of audit_events).
+  const ops = await readFile(new URL('../../../ops/migrate-and-grant.mjs', import.meta.url), 'utf8');
+  const grants = ops.match(/`(REVOKE ALL ON SCHEMA public FROM PUBLIC;[\s\S]*?)`/)?.[1];
+  assert.ok(grants, 'runtime grants found in ops/migrate-and-grant.mjs');
+  await pg.exec('CREATE TABLE IF NOT EXISTS schema_migrations(name text PRIMARY KEY); CREATE ROLE matlao_runtime NOLOGIN');
+  await pg.exec(grants);
+  await pg.exec('SET ROLE matlao_runtime');
 });
 
 test('refuses production, non-admins and origins that are not plainly staging', async () => {
@@ -85,8 +93,6 @@ test('loads every feature sample on staging, then removes every row it made', as
     assert.ok(await n("SELECT count(*)::int AS n FROM accounts WHERE managed_import_key LIKE 'test-data:%' AND plan=$1", [plan]) >= 3, plan);
   for (const role of ['owner', 'editor', 'viewer'])
     assert.ok(await n("SELECT count(*)::int AS n FROM account_memberships m JOIN accounts a ON a.id=m.account_id WHERE a.kind='organization' AND a.managed_import_key LIKE 'test-data:%' AND m.role=$1", [role]) >= 3, role);
-  for (const role of ['admin', 'moderator', 'account_manager'])
-    assert.ok(await n("SELECT count(*)::int AS n FROM staff_roles r JOIN identities i ON i.id=r.identity_id WHERE i.issuer='urn:matlao:test-data' AND r.role=$1", [role]) >= 1, role);
   for (const state of ['active', 'grace', 'lapsed'])
     assert.ok(await n('SELECT count(*)::int AS n FROM account_subscriptions WHERE status=$1', [state]) >= 3, state);
   for (const v of ['public', 'private', 'person', 'link'])
@@ -94,9 +100,11 @@ test('loads every feature sample on staging, then removes every row it made', as
   for (const [table, min] of [['post_comments', 3], ['post_likes', 3], ['post_saves', 3], ['account_follows', 3], ['account_blocks', 3], ['content_reports', 3], ['member_reports', 3], ['message_reports', 3],
     ['enquiries', 3], ['enquiry_messages', 3], ['offering_reviews', 3], ['content_offerings', 3], ['post_attachments', 3], ['featured_members', 3], ['promotion_campaigns', 3],
     ['shop_orders', 3], ['shop_bag_items', 3], ['billing_invoices', 3], ['post_drafts', 3], ['place_requests', 3], ['invite_codes', 3], ['waitlist_entries', 3], ['account_deletions', 3],
-    ['notifications', 3], ['media_shares', 3], ['post_shares', 1], ['collection_shares', 3], ['commerce_events', 3], ['moderation_actions', 3]] as const)
+    ['notifications', 3], ['media_shares', 3], ['post_shares', 1], ['collection_shares', 3], ['commerce_events', 3], ['moderation_actions', 3], ['ranking_lists', 5], ['ranking_entries', 30], ['keyword_batches', 3], ['keyword_records', 12]] as const)
     assert.ok(await n(`SELECT count(*)::int AS n FROM ${table}`) >= min, table);
   assert.equal(await n("SELECT count(*)::int AS n FROM post_comments WHERE depth=3"), 4);
+  assert.ok(await n("SELECT count(*)::int AS n FROM ranking_lists WHERE status='published'") >= 3);
+  assert.equal(await n("SELECT count(*)::int AS n FROM ranking_lists WHERE status IN ('draft','withdrawn')"), 2);
   assert.equal(await n("SELECT count(*)::int AS n FROM posts WHERE status='hidden'"), 1);
   assert.equal(await n("SELECT count(*)::int AS n FROM posts WHERE status='returned'"), 1);
   assert.ok(await n("SELECT count(*)::int AS n FROM media_assets WHERE source='licensed' AND source_licence LIKE '%commons.wikimedia.org%'") > 100);

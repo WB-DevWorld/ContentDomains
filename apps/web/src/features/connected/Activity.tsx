@@ -9,6 +9,7 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
 import Notifications from "./Notifications";
+import { useFocusReturn } from "./focus-return";
 
 export default function ConnectedActivity() { return <AccountRequired><ActivityContent /></AccountRequired>; }
 function ActivityContent() {
@@ -70,12 +71,13 @@ const MESSAGE_REASONS = [
 function ReportMessage({ enquiryId, messageId, reported, onDone }: { enquiryId: string; messageId: string; reported: boolean; onDone: () => void }) {
   const { session } = useSession();
   const [open, setOpen] = useState(false);
+  const { trigger, close } = useFocusReturn(setOpen);
   const [reason, setReason] = useState("");
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   if (reported) return <small className="ct-field-note">You reported this message. Matlao staff will review it.</small>;
-  if (!open) return <button className="ct-text-button" type="button" onClick={() => setOpen(true)}>Report message</button>;
+  if (!open) return <button ref={trigger} className="ct-text-button" type="button" onClick={() => setOpen(true)}>Report message</button>;
   async function send(event: FormEvent) {
     event.preventDefault();
     if (!session || busy || !reason) return;
@@ -91,7 +93,7 @@ function ReportMessage({ enquiryId, messageId, reported, onDone }: { enquiryId: 
     <label className="ct-field">Reason<select value={reason} onChange={event => setReason(event.target.value)} required disabled={busy}><option value="">Choose a reason</option>{MESSAGE_REASONS.map(item => <option key={item.code} value={item.code}>{item.label}</option>)}</select></label>
     <label className="ct-field">Details {reason === "other" ? "(required)" : "(optional)"}<textarea rows={2} value={details} onChange={event => setDetails(event.target.value)} maxLength={2000} required={reason === "other"} disabled={busy} /></label>
     {issue && <Problem message={issue} />}
-    <div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || !reason}>{busy ? "Reporting…" : "Report"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button></div>
+    <div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || !reason}>{busy ? "Reporting…" : "Report"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={close}>Cancel</button></div>
   </form>;
 }
 

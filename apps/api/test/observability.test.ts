@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { BadRequestException, Controller, Get, Module, ServiceUnavailableException } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { SafeErrorFilter } from '../dist/errors.js';
-import { Alerts, alertWebhookUrl, requestContext, requestIdFrom, scrub } from '../dist/observability.js';
+import { Alerts, CSP_REPORTS_PER_MINUTE, alertWebhookUrl, blockedSource, cspReport, requestContext, requestIdFrom, scrub } from '../dist/observability.js';
 import { failJob, reportWorkerCrash } from '../dist/worker.js';
 
 type Sent = { url: string; init: RequestInit };
@@ -191,4 +191,27 @@ test('worker: failures and permanent failures are logged as JSON; only permanent
   assert.equal(logs[2].event, 'worker_crashed');
   assert.equal(logs[2].error, 'TypeError');
   assert.equal(hook.sent.length, 2);
+});
+
+test('security-policy reports are logged by directive, origin and page only, and capped each minute', () => {
+  const lines: any[] = [];
+  let clock = 0;
+  const handle = cspReport({ log: fields => lines.push(fields), now: () => clock });
+  const res = () => { const r: any = { code: 0, status(code: number) { r.code = code; return r; }, end() { return r; } }; return r; };
+  const report = { 'csp-report': { 'document-uri': 'https://staging.matlao.com/shop/?q=braids&key=secret', 'effective-directive': 'img-src', 'blocked-uri': 'https://i0.wp.com/headless.example/wp-content/a.jpg?token=abc', 'script-sample': 'alert(1)' } };
+  const first = res();
+  handle({ body: report } as any, first);
+  assert.equal(first.code, 204);
+  assert.deepEqual({ ...lines[0], time: undefined, revision: undefined }, { time: undefined, level: 'warn', event: 'csp_violation', directive: 'img-src', blocked: 'https://i0.wp.com', page: '/shop/', revision: undefined });
+  assert.ok(!JSON.stringify(lines).includes('secret') && !JSON.stringify(lines).includes('alert(1)'));
+  for (let i = 0; i < CSP_REPORTS_PER_MINUTE + 5; i++) handle({ body: report } as any, res());
+  assert.equal(lines.length, CSP_REPORTS_PER_MINUTE);
+  clock += 60_000;
+  handle({ body: report } as any, res());
+  assert.equal(lines.length, CSP_REPORTS_PER_MINUTE + 1);
+  handle({ body: 'not a report' } as any, res());
+  assert.equal(lines.length, CSP_REPORTS_PER_MINUTE + 1);
+  assert.equal(blockedSource('inline'), 'inline');
+  assert.equal(blockedSource('data:image/png;base64,AAAA'), 'data');
+  assert.equal(blockedSource(42), 'unknown');
 });

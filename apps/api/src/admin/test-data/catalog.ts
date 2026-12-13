@@ -19,7 +19,6 @@ export type TestAccount = {
   subscription?: { plan: Exclude<Plan, 'Free'>; interval: Interval; status: 'active' | 'grace' | 'lapsed'; scheduled?: { plan: Plan; interval: Interval } };
   /** A personal account gets a test identity (never able to sign in) so roles and memberships can be shown. */
   person?: boolean;
-  staff?: ('admin' | 'moderator' | 'account_manager')[];
 };
 
 export const TEST_ISSUER = 'urn:matlao:test-data';
@@ -31,11 +30,11 @@ export const WAITLIST_PREFIX = 'matlao-test-data+';
 const BIO = (text: string) => `${text}\n\nTest account on Matlao staging. Sample data for testing only.`;
 
 export const ACCOUNTS: TestAccount[] = [
-  { key: 'ama', name: 'Ama Owusu', handle: 'ama_owusu_test', person: true, plan: 'Free', place: 'Osu', portrait: 'Natural hair.jpg', staff: ['moderator'],
+  { key: 'ama', name: 'Ama Owusu', handle: 'ama_owusu_test', person: true, plan: 'Free', place: 'Osu', portrait: 'Natural hair.jpg',
     bio: BIO('Saving styles for my next salon visit. Mostly braids and twists.') },
-  { key: 'kofi', name: 'Kofi Mensah', handle: 'kofi_mensah_test', person: true, plan: 'Free', place: 'Madina', portrait: 'Mid-fade 01.jpg', staff: ['moderator'],
+  { key: 'kofi', name: 'Kofi Mensah', handle: 'kofi_mensah_test', person: true, plan: 'Free', place: 'Madina', portrait: 'Mid-fade 01.jpg',
     subscription: { plan: 'Basic', interval: 'monthly', status: 'lapsed' }, bio: BIO('Looking for a good barber close to Madina.') },
-  { key: 'selorm', name: 'Selorm Agbeko', handle: 'selorm_agbeko_test', person: true, plan: 'Free', place: 'Ho', portrait: 'Afro Ghanaian lady.jpg', staff: ['admin', 'moderator', 'account_manager'],
+  { key: 'selorm', name: 'Selorm Agbeko', handle: 'selorm_agbeko_test', person: true, plan: 'Free', place: 'Ho', portrait: 'Afro Ghanaian lady.jpg',
     subscription: { plan: 'Pro', interval: 'quarterly', status: 'lapsed' }, bio: BIO('Community volunteer. Natural hair, simple routines.') },
   { key: 'nana', name: 'Nana Adjei', handle: 'nana_adjei_test', person: true, plan: 'Free', place: 'Tamale', portrait: 'Twisted natural hair.jpg',
     subscription: { plan: 'Plus', interval: 'annual', status: 'lapsed' }, bio: BIO('Shea butter everything. Learning to twist my own hair.') },
@@ -47,9 +46,9 @@ export const ACCOUNTS: TestAccount[] = [
     subscription: { plan: 'Basic', interval: 'annual', status: 'active', scheduled: { plan: 'Basic', interval: 'monthly' } }, bio: BIO('Six-month braiding and barbering courses. Student work posted weekly.') },
   { key: 'quickdeals-shop', name: 'Quick Deals Wigs Outlet', handle: 'quick_deals_outlet_test', org: 'business', category: 'Wig seller', plan: 'Basic', place: 'Kaneshie', portrait: 'Wig 2.jpg',
     subscription: { plan: 'Basic', interval: 'quarterly', status: 'active' }, bio: BIO('Wholesale wigs and bundles. Kaneshie market.') },
-  { key: 'yaw', name: 'Yaw Darko', handle: 'yaw_cuts_test', person: true, plan: 'Plus', place: 'Madina', portrait: 'Fade Hair Cut.jpg', staff: ['account_manager'],
+  { key: 'yaw', name: 'Yaw Darko', handle: 'yaw_cuts_test', person: true, plan: 'Plus', place: 'Madina', portrait: 'Fade Hair Cut.jpg',
     subscription: { plan: 'Plus', interval: 'quarterly', status: 'grace' }, bio: BIO('Barber. Fades, line-ups and beard work. Madina Zongo junction.') },
-  { key: 'akosua', name: 'Akosua Asante', handle: 'akosua_naturals_test', person: true, plan: 'Plus', place: 'East Legon', portrait: 'Adepa hairstyle.jpg', staff: ['admin'],
+  { key: 'akosua', name: 'Akosua Asante', handle: 'akosua_naturals_test', person: true, plan: 'Plus', place: 'East Legon', portrait: 'Adepa hairstyle.jpg',
     subscription: { plan: 'Plus', interval: 'monthly', status: 'active' }, bio: BIO('Natural hair creator. Twists, wash days and protective styles.') },
   { key: 'shea', name: "Tamale Shea Women's Cooperative", handle: 'tamale_shea_coop_test', org: 'cooperative', category: 'Shea butter producer', plan: 'Plus', place: 'Tamale', portrait: 'Shea Butter balls.jpg',
     subscription: { plan: 'Plus', interval: 'quarterly', status: 'active' }, bio: BIO('Forty women making unrefined shea butter for hair and skin.') },
@@ -419,4 +418,36 @@ export const NOTIFICATIONS: { to: string; kind: string; title: string; body: str
   { to: '$caller', kind: 'follow', title: 'New follower', body: 'Esi Boateng (test account) followed you.' },
   { to: '$caller', kind: 'share', title: 'Shared with you', body: "Tamale Shea Women's Cooperative (test account) shared a post with you.", post: 'p15' },
   { to: '$caller', kind: 'share', title: 'Shared with you', body: 'Esi Boateng (test account) shared a photo with you.' },
+];
+
+/**
+ * Rankings and keyword research samples. Every number and position here is invented
+ * for staging tests and says so on the list itself; none of it is real research.
+ * Lists use the topic below, so they can never clash with a real hairstyles list.
+ */
+export const RANKING_TOPIC = 'Hairstyles (test data)';
+export const RANKING_SOURCE = { name: 'Matlao test data (not real research)', retrievedOn: '2026-12-13', note: 'Invented for staging tests. Removed with Admin > Test data.' };
+export const RANKING_METHOD = 'Test data: positions were made up to show how a published list looks. They are not drawn from searches, surveys or Matlao activity.';
+export const RANKINGS: { by: string; audience: 'female' | 'male' | 'everyone'; country: string; year: number; status: 'draft' | 'published' | 'withdrawn'; styles: string[]; reason?: string }[] = [
+  { by: 'selorm', audience: 'female', country: 'GH', year: 2026, status: 'published',
+    styles: ['Knotless braids', 'Ghana weaving (all-back)', 'Frontal wig', 'Cornrows with beads', 'Faux locs', 'Silk press', 'Twist-out', 'Bantu knots', 'Short natural afro', 'Sew-in weave'] },
+  { by: 'selorm', audience: 'male', country: 'GH', year: 2026, status: 'published',
+    styles: ['Low taper fade', 'Burst fade', '360 waves', 'Mid fade with design', 'Short twists', 'Dreadlocks', 'Buzz cut', 'High top', 'Beard line-up', 'Curly top fade'] },
+  { by: 'akosua', audience: 'everyone', country: 'NG', year: 2026, status: 'published',
+    styles: ['Shuku', 'Knotless braids', 'Low cut', 'Bone straight wig', 'Didi (cornrows)', 'Locs', 'Threading (African threading)', 'Taper fade'] },
+  { by: 'akosua', audience: 'female', country: 'GH', year: 2025, status: 'withdrawn', reason: 'Test data: replaced by the 2026 sample list.',
+    styles: ['Box braids', 'Frontal wig', 'Ghana weaving (all-back)', 'Passion twists', 'Pixie cut'] },
+  { by: 'selorm', audience: 'female', country: 'KE', year: 2026, status: 'draft',
+    styles: ['Knotless braids', 'Sisterlocks', 'Crochet braids', 'Bob wig', 'Fulani braids', 'Twist-out'] },
+];
+
+/** Keyword research batches as staff import them, one per source shape. */
+export const KEYWORD_BATCHES: { by: string; source: 'search_trends' | 'dataforseo'; country: string; locality?: string; rows: [string, number | null, number | null, number | null, number | null][] }[] = [
+  // [keyword, monthly volume, trend index 0-100, competition 0-1, cost per click USD]
+  { by: 'akosua', source: 'search_trends', country: 'GH',
+    rows: [['knotless braids', null, 100, null, null], ['ghana weaving styles', null, 78, null, null], ['frontal wig installation', null, 64, null, null], ['low taper fade', null, 52, null, null], ['faux locs', null, 41, null, null], ['twist out natural hair', null, 33, null, null]] },
+  { by: 'akosua', source: 'dataforseo', country: 'GH',
+    rows: [['braids styles 2026', 8100, null, 0.42, 0.18], ['barbershop near me', 5400, null, 0.67, 0.35], ['wig price in ghana', 2900, null, 0.81, 0.22], ['hair salon accra', 1900, null, 0.55, 0.29], ['how to grow natural hair', 1300, null, 0.12, 0.05]] },
+  { by: 'selorm', source: 'search_trends', country: 'NG', locality: 'Lagos',
+    rows: [['shuku hairstyle', null, 100, null, null], ['bone straight wig', null, 87, null, null], ['low cut styles', null, 59, null, null], ['african threading', null, 38, null, null]] },
 ];

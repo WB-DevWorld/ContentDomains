@@ -158,9 +158,9 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       await client.query("UPDATE post_attachments SET status='inactive',updated_at=now() WHERE provider_account_id=$1", [id]);
       await client.query('UPDATE collections SET deleted_at=coalesce(deleted_at,now()),link_token=NULL WHERE account_id=$1', [id]);
       await client.query('DELETE FROM post_drafts WHERE account_id=$1', [id]);
-      const assets = (await client.query<{ object_key: string | null; original_version_id: string | null; upload_key: string | null; derivative_key: string | null; small_key: string | null }>(
+      const assets = (await client.query<{ object_key: string | null; original_version_id: string | null; upload_key: string | null; derivative_key: string | null; small_key: string | null; share_key: string | null }>(
         `UPDATE media_assets SET status='deleted',deleted_at=now(),link_token=NULL,updated_at=now() WHERE account_id=$1 AND status<>'deleted'
-         RETURNING object_key,original_version_id,upload_key,derivative_key,small_key`, [id])).rows;
+         RETURNING object_key,original_version_id,upload_key,derivative_key,small_key,share_key`, [id])).rows;
       for (const table of ['post_likes', 'post_saves', 'notifications', 'push_subscriptions', 'notification_settings']) await client.query(`DELETE FROM ${table} WHERE account_id=$1`, [id]);
       await client.query('DELETE FROM account_follows WHERE follower_account_id=$1 OR followee_account_id=$1', [id]);
       await client.query('DELETE FROM account_follow_grace WHERE account_id=$1', [id]);
@@ -175,7 +175,7 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
         [randomUUID(), id, 'account.deleted_after_grace', id, JSON.stringify({ files: assets.length, ...commerce })]);
       return assets.flatMap((a) => [
         ...(a.object_key ? [{ Key: a.object_key, ...(a.original_version_id ? { VersionId: a.original_version_id } : {}) }] : []),
-        ...[a.upload_key, a.derivative_key, a.small_key].filter((k): k is string => Boolean(k)).map((Key) => ({ Key })),
+        ...[a.upload_key, a.derivative_key, a.small_key, a.share_key].filter((k): k is string => Boolean(k)).map((Key) => ({ Key })),
       ]);
     });
     if (keys) done.push({ accountId: id, keys });

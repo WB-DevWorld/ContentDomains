@@ -28,7 +28,7 @@ const placeId = randomUUID();
 const PRIVATE = 'PRIVATE CONTEXT SENTINEL';
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0034_featured_members.sql', '0035_plans_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0034_featured_members.sql', '0035_plans_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0053_share_renditions.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
@@ -69,6 +69,10 @@ test('a public published post gives its caption, author and a small public image
   assert.equal(post.caption, 'Knotless braids for the weekend\nTook four hours.');
   assert.deepEqual(post.author, { id: author.accountId, displayName: author.displayName });
   assert.deepEqual(post.image, { url: `/api/media/${image}/content?size=small`, width: 720, height: 540 });
+  // M-085: once the worker has made the JPEG copy, previews use it.
+  await sql.query("UPDATE media_assets SET share_key='rendered/x/og.jpg' WHERE id=$1", [image]);
+  assert.deepEqual((await share.post(id)).post.image, { url: `/api/media/${image}/content?size=share`, width: 720, height: 540 });
+  await sql.query('UPDATE media_assets SET share_key=NULL WHERE id=$1', [image]);
   const text = JSON.stringify(post);
   assert.ok(!text.includes(PRIVATE));
   assert.ok(!text.includes('key='));

@@ -3,7 +3,7 @@
  */
 import { seal, unseal } from '../auth/auth.crypto.js';
 import { settingsKey } from '../ai-secrets.js';
-import { digestFor, hiddenKinds, messageFor, plan, readPushSettings, startOfAccraDay, type Pending, type PushMessage } from './push-policy.js';
+import { digestFor, hiddenKinds, messageFor, plan, readPushRules, readPushSettings, startOfAccraDay, type Pending, type PushMessage } from './push-policy.js';
 import { identityFrom, newIdentityKeys, sendPush, type PushIdentity, type PushResult } from './web-push.js';
 
 type Db = { query<T = any>(sql: string, params?: unknown[]): Promise<{ rows: T[]; rowCount?: number | null }> };
@@ -48,6 +48,12 @@ export async function deliverPushes(db: Db, options: { now?: Date; env?: NodeJS.
   // Members with no device never get a backlog when they turn notifications on later.
   await db.query(`UPDATE notifications n SET push_state='skipped',pushed_at=now() WHERE n.push_state IS NULL
     AND NOT EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.account_id=n.account_id)`);
+  const rules = readPushRules((await db.query<{ value: unknown }>("SELECT value FROM commercial_settings WHERE key='notifications'")).rows[0]?.value);
+  // Admin switched device notifications off (M-086): nothing waits to be sent later.
+  if (!rules.on) {
+    await db.query("UPDATE notifications SET push_state='skipped',pushed_at=now() WHERE push_state IS NULL");
+    return { accounts: 0 };
+  }
   const identity = await pushIdentity(db, options.env);
   if (!identity) return { accounts: 0 };
   // A claim left behind by a worker that stopped mid-send goes back in the queue (M-071).
@@ -61,7 +67,7 @@ export async function deliverPushes(db: Db, options: { now?: Date; env?: NodeJS.
       .map((row): Pending => ({ id: row.id, kind: row.kind, title: row.title, body: row.body, postId: row.post_id, createdAt: new Date(row.created_at) }));
     const settings = readPushSettings((await db.query<{ value: unknown }>('SELECT value FROM notification_settings WHERE account_id=$1', [accountId])).rows[0]?.value);
     const sentToday = Number((await db.query<{ n: string }>('SELECT count(*)::text AS n FROM push_sends WHERE account_id=$1 AND sent_at>=$2', [accountId, startOfAccraDay(now)])).rows[0]?.n ?? 0);
-    const decided = plan(pending, settings, now, sentToday);
+    const decided = plan(pending, settings, now, sentToday, rules);
     if (decided.skip.length) await db.query("UPDATE notifications SET push_state='skipped',pushed_at=now() WHERE id=ANY($1::uuid[]) AND push_state IS NULL", [decided.skip]);
     const unread = Number((await db.query<{ n: string }>('SELECT count(*)::text AS n FROM notifications WHERE account_id=$1 AND read_at IS NULL AND NOT (kind = ANY($2::text[]))', [accountId, hiddenKinds(settings)])).rows[0]?.n ?? 0);
     for (const [items, state, message] of [[decided.send, 'sent', decided.send.length ? messageFor(decided.send) : null], [decided.digest, 'digest', decided.digest.length ? digestFor(decided.digest) : null]] as const) {

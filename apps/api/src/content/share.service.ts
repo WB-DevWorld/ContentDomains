@@ -28,11 +28,12 @@ const IMAGE_FILTER = `m.kind='image' AND m.status='ready' AND m.small_key IS NOT
   AND m.small_width <= ${SHARE_IMAGE_MAX_RATIO} * m.small_height AND m.small_height <= ${SHARE_IMAGE_MAX_RATIO} * m.small_width
   AND ${assetSeenSql('NULL::uuid')}`;
 
-type ImageRow = { id: string; small_width: number | string; small_height: number | string };
+type ImageRow = { id: string; small_width: number | string; small_height: number | string; has_share?: boolean };
 
 function image(row?: ImageRow): ShareImage | null {
   if (!row) return null;
-  return { url: `/api/media/${row.id}/content?size=small`, width: Number(row.small_width), height: Number(row.small_height) };
+  // The JPEG copy (M-085) when the worker has made it: every app that unfurls links shows JPEG.
+  return { url: `/api/media/${row.id}/content?size=${row.has_share ? 'share' : 'small'}`, width: Number(row.small_width), height: Number(row.small_height) };
 }
 
 @Injectable()
@@ -67,13 +68,13 @@ export class ShareService {
     let picture: ShareImage | null = null;
     if (account.portrait_asset_id) {
       picture = image((await this.db.query<ImageRow>(
-        `SELECT m.id, m.small_width, m.small_height FROM media_assets m WHERE m.id=$1 AND m.account_id=$2 AND ${IMAGE_FILTER}`,
+        `SELECT m.id, m.small_width, m.small_height, m.share_key IS NOT NULL AS has_share FROM media_assets m WHERE m.id=$1 AND m.account_id=$2 AND ${IMAGE_FILTER}`,
         [account.portrait_asset_id, account.id],
       )).rows[0]);
     }
     if (!picture) {
       picture = image((await this.db.query<ImageRow>(
-        `SELECT m.id, m.small_width, m.small_height FROM posts p
+        `SELECT m.id, m.small_width, m.small_height, m.share_key IS NOT NULL AS has_share FROM posts p
          JOIN post_media pm ON pm.post_id=p.id JOIN media_assets m ON m.id=pm.asset_id
          WHERE p.account_id=$1 AND p.status='published' AND p.visibility='public' AND ${IMAGE_FILTER}
          ORDER BY p.published_at DESC NULLS LAST, p.created_at DESC, p.id DESC, pm.position LIMIT 1`, [account.id],
@@ -88,7 +89,7 @@ export class ShareService {
 
   private async postImage(client: Pick<SqlClient, 'query'>, postId: string) {
     return image((await client.query<ImageRow>(
-      `SELECT m.id, m.small_width, m.small_height FROM post_media pm JOIN media_assets m ON m.id=pm.asset_id
+      `SELECT m.id, m.small_width, m.small_height, m.share_key IS NOT NULL AS has_share FROM post_media pm JOIN media_assets m ON m.id=pm.asset_id
        WHERE pm.post_id=$1 AND ${IMAGE_FILTER} ORDER BY pm.position LIMIT 1`, [postId],
     )).rows[0]);
   }

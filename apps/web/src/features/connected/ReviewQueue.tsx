@@ -77,18 +77,26 @@ function ReviewContent() {
   const queue = useReviewResource<ReviewQueueData>("/api/admin/review");
   const detail = useReviewResource<{ post: ReviewPost }>(selected ? "/api/admin/posts/" + encodeURIComponent(selected) : null);
   const [receipt, setReceipt] = useState("");
+  const receiptLine = useRef<HTMLParagraphElement>(null);
+  const reloadQueue = queue.reload;
+  // A decided item leaves the list, taking focus with it: say what happened and move focus to that line (M-084).
+  const decided = useCallback((message: string) => {
+    setReceipt(message);
+    reloadQueue();
+    requestAnimationFrame(() => receiptLine.current?.focus());
+  }, [reloadQueue]);
   if (!enabled) return <div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div>;
   return <div className="ct-page ct-review-page"><header className="ct-heading"><div><span className="ct-eyebrow">Editorial review</span><h1>Human review and publication.</h1><p>Check the recording, permissions and supporting context before making a post public.</p></div><button className="ct-button ct-button-soft" onClick={queue.reload} disabled={queue.loading}>Refresh queue</button></header>
-    {receipt && <p className="ct-success-text" role="status">{receipt}</p>}
+    {receipt && <p className="ct-success-text" role="status" ref={receiptLine} tabIndex={-1}>{receipt}</p>}
     {queue.error && <Problem message={queue.error} retry={queue.reload} />}
     <p className="ct-field-note">Unsent review text stays in this tab during sign-in recovery. Reloading, closing this tab or choosing another post discards unsent changes.</p>
     <div className="ct-review-layout"><section className="ct-review-list"><h2>Posts to review</h2>{queue.loading && <Loading text="Checking the current review queue…" />}<Activity mode={queue.ready ? "visible" : "hidden"}>{!queue.data?.posts.length ? <p className="ct-muted">No posts are waiting in this queue.</p> : queue.data.posts.map(post => <Link key={post.id} href={"/review-queue/?post=" + encodeURIComponent(post.id)} className={"ct-thread-row" + (selected === post.id ? " selected" : "")}><strong>{post.author.displayName}</strong><span>{post.caption || "Post awaiting review"}</span><small>{post.place?.name} · {post.status.replaceAll("_", " ")}</small></Link>)}</Activity></section>
       <section className="ct-review-detail">{!selected && <Empty title="Make the details count."><p>Choose a post to review its source recording and prepare the article.</p></Empty>}{detail.loading && <Loading text="Checking current private review material…" />}{detail.error && <Problem message={detail.error} retry={detail.reload} />}<Activity mode={detail.ready ? "visible" : "hidden"}>{detail.data && <ReviewEditor key={detail.data.post.id} post={detail.data.post} ready={detail.ready} recheck={() => { queue.reload(); detail.reload(); }} onChanged={message => { setReceipt(message); queue.reload(); detail.reload(); }} />}</Activity></section>
     </div>
-    <Activity mode={queue.ready ? "visible" : "hidden"}>{Boolean(queue.data?.reports.length) && <section className="ct-form-section"><h2>Reports awaiting attention</h2>{queue.data!.reports.map(report => <ReportDecision key={report.id} report={report} ready={queue.ready} onChanged={queue.reload} />)}</section>}
+    <Activity mode={queue.ready ? "visible" : "hidden"}>{Boolean(queue.data?.reports.length) && <section className="ct-form-section"><h2>Reports awaiting attention</h2>{queue.data!.reports.map(report => <ReportDecision key={report.id} report={report} ready={queue.ready} onChanged={() => decided("The report is closed and your note is recorded.")} />)}</section>}
     {Boolean(queue.data?.articlesNeeded?.length) && <section className="ct-form-section"><h2>Live posts that need an article</h2><p className="ct-field-note">The AI writer could not ground these articles. Open each post and write it in the staff article panel.</p><ul>{queue.data!.articlesNeeded!.map(item => <li key={item.id}><Link className="ct-text-link" href={postPath(item.id)}>{item.title}</Link> <span className="ct-field-note">by {item.owner}</span></li>)}</ul></section>}
-    {Boolean(queue.data?.serviceAttachments?.length) && <section className="ct-form-section"><h2>Services added to other people’s posts</h2><p className="ct-field-note">Requests from before services went live without approval. Approve only when the service and its examples really relate to the post.</p>{queue.data!.serviceAttachments!.map(item => <ServiceDecision key={item.id} item={item} ready={queue.ready} onChanged={queue.reload} />)}</section>}
-    {Boolean(queue.data?.placeRequests.length) && <section className="ct-form-section"><h2>Place requests awaiting attention</h2>{queue.data!.placeRequests.map(place => <PlaceDecision key={place.id} place={place} ready={queue.ready} onChanged={queue.reload} />)}</section>}</Activity>
+    {Boolean(queue.data?.serviceAttachments?.length) && <section className="ct-form-section"><h2>Services added to other people’s posts</h2><p className="ct-field-note">Requests from before services went live without approval. Approve only when the service and its examples really relate to the post.</p>{queue.data!.serviceAttachments!.map(item => <ServiceDecision key={item.id} item={item} ready={queue.ready} onChanged={() => decided("Your decision on the service is recorded.")} />)}</section>}
+    {Boolean(queue.data?.placeRequests.length) && <section className="ct-form-section"><h2>Place requests awaiting attention</h2>{queue.data!.placeRequests.map(place => <PlaceDecision key={place.id} place={place} ready={queue.ready} onChanged={() => decided("Your decision on the place is recorded.")} />)}</section>}</Activity>
   </div>;
 }
 
