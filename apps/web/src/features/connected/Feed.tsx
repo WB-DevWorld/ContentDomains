@@ -25,6 +25,7 @@ import { FeaturedMembers } from "./Featured";
 import { FeedShopRail } from "./ShopRails";
 import { contextStems } from "./shop-helpers";
 import { PostSafety } from "./Safety";
+import { useFocusReturn } from "./focus-return";
 
 const allStyles = "All styles";
 
@@ -69,6 +70,7 @@ function FeedConversation({ post }: { post: Post }) {
   const active = useRef<AbortController | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   const [open, setOpen] = useState(false);
+  const { trigger, close } = useFocusReturn(setOpen);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
@@ -116,17 +118,17 @@ function FeedConversation({ post }: { post: Post }) {
   return <div className="ct-feed-conversation">
     <div className="ma-preview">
       {comment && <div className="ma-preview-note"><b className="ac-monogram" aria-hidden="true">{initials(comment.displayName).slice(0, 1)}</b><p><strong>{comment.displayName}</strong> {comment.body}</p></div>}
-      {!open && <button className="ma-preview-link" type="button" aria-expanded={false} aria-controls={composerId} onClick={() => start(Boolean(comment))}>
+      {!open && <button ref={trigger} className="ma-preview-link" type="button" aria-expanded={false} aria-controls={composerId} onClick={() => start(Boolean(comment))}>
         {comment ? "Reply…" : "Add a comment…"}
         <span className="ma-social-sr">{comment ? " to " + comment.displayName : ""} on {post.caption || "this post"}</span>
       </button>}
     </div>
     {count > 1 && !open && <Link className="ct-feed-all-comments" href={postPath(post.id) + "#comments"}>View all {count} comments</Link>}
-    {open && <form id={composerId} className="ma-comment-compose ct-feed-compose" onSubmit={event => void send(event)} onKeyDown={event => { if (event.key === "Escape" && !busy) setOpen(false); }}>
+    {open && <form id={composerId} className="ma-comment-compose ct-feed-compose" onSubmit={event => void send(event)} onKeyDown={event => { if (event.key === "Escape" && !busy) close(); }}>
       {target && <div className="ma-reply-target">Replying to {target.displayName}<button type="button" disabled={busy} onClick={() => { setTarget(null); editor.current?.focus(); }}>Comment instead</button></div>}
       <label className="ma-comment-field"><span className="ma-social-sr">{target ? "Write a reply to " + target.displayName : "Write a comment"}</span><textarea ref={editor} value={body} onChange={event => setBody(event.target.value)} rows={2} maxLength={2000} placeholder={target ? "Write a reply…" : "Add a comment…"} required disabled={busy} /></label>
       <div className="ma-compose-foot">
-        <button type="button" className="ct-feed-cancel" disabled={busy} onClick={() => { setOpen(false); setIssue(""); }}>Cancel</button>
+        <button type="button" className="ct-feed-cancel" disabled={busy} onClick={() => { close(); setIssue(""); }}>Cancel</button>
         <button className="ma-post-comment" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : target ? "Post reply" : "Post comment"}</button>
       </div>
       {issue && <p className="ma-comment-error" role="alert">{issue}</p>}

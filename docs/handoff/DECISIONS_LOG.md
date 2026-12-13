@@ -741,6 +741,14 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Not built:** mentions, because Matlao has no @mentions yet; a notice when a shared draft is published later.
 - **Agent choices, open to change:** the ranges above; equal quiet start and end means no quiet hours.
 
+## M-084 · 13 December 2026 · Closing an in-place panel returns focus to its button; review decisions are announced
+
+**Requested by the owner, 13 December 2026:** start and merge the follow-ups that do not need the owner.
+
+- **Focus return (agent choice):** report, enquiry, comment and reply panels open in place under a button and are removed when closed. Without help, focus fell to the top of the page, so keyboard and screen reader users lost their place. `useFocusReturn` closes the panel and focuses the button that opened it. A sent report focuses its receipt instead. Native `<dialog>` elements keep the browser's own focus return.
+- **Review decisions:** a resolved report, service or place request leaves the list. The page now says what was recorded and moves focus to that message.
+- **Alternative considered:** turning every panel into a modal dialog. Rejected: v10 opens these in place, and a modal would cover the post being reported.
+
 ## M-085 · 13 December 2026 · Enforce the browser security policy, and give link previews a JPEG picture
 
 - **Context:** the pre-launch review left two follow-ups: the Content-Security-Policy was report-only with nowhere to send reports, and link previews used the 720-pixel WebP, which not every app that unfurls links shows. The owner asked for every follow-up that does not need them to be done and merged.
