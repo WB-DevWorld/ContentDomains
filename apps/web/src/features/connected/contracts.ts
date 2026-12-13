@@ -148,6 +148,8 @@ export type Offering = {
   id: string; accountId: string; kind: "product" | "service"; name: string; description: string;
   status: string; version: number; owner: { id: string; displayName: string }; place: Place;
   serviceAreas: Place[]; media: MediaItem[]; action: "enquiry";
+  /** M-081: optional "From" price in minor units (pesewas for GHS) and approximate time. */
+  price?: { minor: number; currency: string } | null; durationMinutes?: number | null;
 };
 export type Attachment = { id: string; postId: string; kind: "own" | "third_party_service"; pinned: boolean; offering: Offering };
 export type ReviewPost = Post & { version: number };

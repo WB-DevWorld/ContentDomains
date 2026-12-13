@@ -361,6 +361,11 @@ GET /offerings (own) or ?accountId=...; POST /offerings creates a member listing
 with clientRequestId,kind,name,description,placeId,serviceAreaIds,imageIds,videoId.
 At least one owned ready image is required. Services require Basic+ and listing
 video requires Pro+. The current plan is also checked when projecting listings.
+Optional terms (M-081, migration 0050): priceMinor (integer minor units, 0 to
+100,000,000), priceCurrency (default GHS) and, for services only, durationMinutes
+(5 to 2880). POST and PATCH accept them; a PATCH without them clears them. Offerings
+return price {minor,currency} or null and durationMinutes or null. GET
+/offerings?accountId= lists another member's active offerings for their profile.
 
 GET /posts/:id/attachments returns active permitted attachments. POST
 /posts/:id/attachment with offeringId attaches an owned offering; an owned post

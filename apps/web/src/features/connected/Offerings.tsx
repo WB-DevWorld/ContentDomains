@@ -13,6 +13,7 @@ import { Empty, Loading, Problem } from "./Shell";
 import { PlacePicker } from "./Studio";
 import { ArchiveControl, OfferingReviews } from "./Reviews";
 import "./v10-account.css";
+import "./v10-post-detail.css";
 
 export default function ConnectedOfferings() { return <AccountRequired><OwnOfferings /></AccountRequired>; }
 
@@ -33,6 +34,47 @@ function OwnOfferings() {
   </div>;
 }
 
+/** Turns the form's price and time into the API's fields (M-081), or explains what is wrong. */
+export function offeringTerms(price: string, hours: string, minutes: string): { priceMinor: number | null; priceCurrency?: string; durationMinutes: number | null } | string {
+  const cleanPrice = price.replace(/[,\s]/gu, "").replace(/^GH[S₵¢]?/iu, "");
+  let priceMinor: number | null = null;
+  if (cleanPrice) {
+    if (!/^\d{1,7}(\.\d{1,2})?$/u.test(cleanPrice)) return "Enter the price as a number, like 320 or 45.50.";
+    priceMinor = Math.round(Number(cleanPrice) * 100);
+    if (priceMinor > 100_000_000) return "Enter a price up to GHS 1,000,000.";
+  }
+  let durationMinutes: number | null = null;
+  if (hours.trim() || minutes.trim()) {
+    if (!/^\d{0,2}$/u.test(hours.trim()) || !/^\d{0,3}$/u.test(minutes.trim())) return "Enter the time in whole hours and minutes.";
+    durationMinutes = Number(hours.trim() || 0) * 60 + Number(minutes.trim() || 0);
+    if (durationMinutes < 5 || durationMinutes > 2880) return "Enter an approximate time from 5 minutes to 48 hours.";
+  }
+  return { priceMinor, ...(priceMinor === null ? {} : { priceCurrency: "GHS" }), durationMinutes };
+}
+
+/** "GH₵320" for a minor-unit amount, like v10's Services card. */
+export function offeringPrice(price: { minor: number; currency: string }) {
+  const whole = price.minor % 100 === 0;
+  try { return new Intl.NumberFormat("en-GH", { style: "currency", currency: price.currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 }).format(price.minor / 100); }
+  catch { return price.currency + " " + (price.minor / 100).toFixed(2).replace(/\.00$/u, ""); }
+}
+
+/** "4 hr", "3 hr 30 min" or "45 min", like v10. */
+export function offeringDuration(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [hours > 0 && hours + " hr", rest > 0 && rest + " min"].filter(Boolean).join(" ");
+}
+
+/** v10's From / Approx. time facts; "Ask the provider" where the provider gave none. */
+export function OfferingFacts({ offering }: { offering: Offering }) {
+  if (!offering.price && !offering.durationMinutes) return null;
+  return <dl className="ld-facts">
+    <div><dt>From</dt><dd>{offering.price ? offeringPrice(offering.price) : "Ask the provider"}</dd></div>
+    {offering.kind === "service" && <div><dt>Approx. time</dt><dd>{offering.durationMinutes ? offeringDuration(offering.durationMinutes) : "Ask the provider"}</dd></div>}
+  </dl>;
+}
+
 /** Adds an offering, or edits one (`existing`): kind and place stay as created. */
 function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offering): void; existing?: Offering; onCancel?(): void }) {
   const { session } = useSession();
@@ -40,6 +82,9 @@ function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offer
   const [kind, setKind] = useState<"product" | "service">(existing?.kind ?? "product");
   const [name, setName] = useState(existing?.name ?? "");
   const [description, setDescription] = useState(existing?.description ?? "");
+  const [price, setPrice] = useState(existing?.price ? String(existing.price.minor / 100) : "");
+  const [hours, setHours] = useState(existing?.durationMinutes ? String(Math.floor(existing.durationMinutes / 60)) : "");
+  const [minutes, setMinutes] = useState(existing?.durationMinutes ? String(existing.durationMinutes % 60) : "");
   const [place, setPlace] = useState<Place | null>(existing?.place ?? null);
   const [images, setImages] = useState<string[]>(existing?.media.filter(item => item.kind === "image").map(item => item.id) ?? []);
   const [videoId, setVideoId] = useState(existing?.media.find(item => item.kind === "video")?.id ?? "");
@@ -53,13 +98,15 @@ function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offer
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy || !name.trim() || !description.trim() || !place || !images.length || !permission) return;
-    const value = { kind, name: name.trim(), description: description.trim(), placeId: place.id, imageIds: images, ...(kind === "service" ? { serviceAreaIds: [place.id] } : {}), ...(videoAllowed && videoId ? { videoId } : {}) };
+    const terms = offeringTerms(price, kind === "service" ? hours : "", kind === "service" ? minutes : "");
+    if (typeof terms === "string") { setIssue(terms); return; }
+    const value = { kind, name: name.trim(), description: description.trim(), placeId: place.id, imageIds: images, ...terms, ...(kind === "service" ? { serviceAreaIds: [place.id] } : {}), ...(videoAllowed && videoId ? { videoId } : {}) };
     const payload = JSON.stringify(value);
     if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
     setBusy(true); setIssue("");
     try {
       if (existing) {
-        const edited = await api<{ offering: Offering }>("/api/offerings/" + encodeURIComponent(existing.id), { method: "PATCH", csrfToken: session!.csrfToken, body: { version: existing.version, name: value.name, description: value.description, imageIds: value.imageIds, ...(videoAllowed && videoId ? { videoId } : {}) } });
+        const edited = await api<{ offering: Offering }>("/api/offerings/" + encodeURIComponent(existing.id), { method: "PATCH", csrfToken: session!.csrfToken, body: { version: existing.version, name: value.name, description: value.description, imageIds: value.imageIds, ...terms, ...(videoAllowed && videoId ? { videoId } : {}) } });
         onSaved(edited.offering); return;
       }
       const result = await api<{ offering: Offering }>("/api/offerings", { method: "POST", csrfToken: session!.csrfToken, body: { ...value, clientRequestId: request.current.id } });
@@ -70,6 +117,11 @@ function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offer
   return <form className="ct-form-section ct-offering-form" onSubmit={event => void save(event)}><fieldset className="ct-form-fields" disabled={busy}>
     {existing ? <p className="ct-field-note">{existing.kind === "service" ? "Service" : "Product"} in {existing.place.name}. To change the type or place, archive this one and add a new one.</p> : <label className="ct-field">What are you adding?<select value={kind} onChange={event => setKind(event.target.value as "product" | "service")}><option value="product">Product</option><option value="service" disabled={!servicesAllowed}>Service{!servicesAllowed ? " · Basic and above" : ""}</option></select></label>}
     <label className="ct-field">Name<input value={name} maxLength={160} onChange={event => setName(event.target.value)} required /></label><label className="ct-field">Description<textarea rows={5} value={description} maxLength={12000} onChange={event => setDescription(event.target.value)} required /></label>
+    <div className="ct-offering-terms">
+      <label className="ct-field">From price, GHS <span className="ct-optional">Optional</span><input inputMode="decimal" value={price} onChange={event => setPrice(event.target.value)} placeholder="e.g. 320" /></label>
+      {(existing?.kind ?? kind) === "service" && <fieldset className="ct-offering-duration"><legend>Approximate time <span className="ct-optional">Optional</span></legend><label>Hours<input inputMode="numeric" value={hours} onChange={event => setHours(event.target.value)} placeholder="0" /></label><label>Minutes<input inputMode="numeric" value={minutes} onChange={event => setMinutes(event.target.value)} placeholder="0" /></label></fieldset>}
+    </div>
+    <p className="ct-field-note">Shown on posts as “From GHS …” and “Approx. time”. Leave them empty and people will see “Ask the provider”.</p>
     <h2 className="ct-small-heading">Choose at least one photo</h2><p className="ct-field-note">Use up to eight ready photos from <Link className="ct-text-link" href="/library/">your library</Link>. Photos added here become visible with the offering.</p>
     {library.loading && !library.data ? <Loading text="Opening your photos…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : <div className="ct-asset-choices">{ready.filter(item => item.kind === "image").map(item => <label className={"ct-asset-choice" + (images.includes(item.id) ? " selected" : "")} key={item.id}><input type="checkbox" checked={images.includes(item.id)} disabled={!images.includes(item.id) && images.length >= 8} onChange={event => setImages(previous => event.target.checked ? [...previous, item.id] : previous.filter(id => id !== item.id))} /><span>{item.fileName || "Photo"}</span></label>)}</div>}
     {videoAllowed && <label className="ct-field">Video <span className="ct-optional">Optional</span><select value={videoId} onChange={event => setVideoId(event.target.value)}><option value="">No video</option>{ready.filter(item => item.kind === "video").map(item => <option key={item.id} value={item.id}>{item.fileName || "Video"}</option>)}</select></label>}
@@ -136,26 +188,27 @@ export function PostOfferings({ post, linkKey, onCount }: { post: Post; linkKey?
 }
 
 /** One offering on a post, in v10's provider card: who and where, what, Enquire and Report. */
-function PostOfferCard({ offering, postId, attachmentId, original }: { offering: Offering; postId: string; attachmentId?: string; original?: boolean }) {
+export function PostOfferCard({ offering, postId, attachmentId, original, returnTo, hideOwner }: { offering: Offering; postId?: string; attachmentId?: string; original?: boolean; returnTo?: string; hideOwner?: boolean }) {
   const image = offering.media.find(item => item.kind === "image");
   const source = safeMediaUrl(image?.smallUrl ?? image?.url);
   const where = [offering.place?.name, ...offering.serviceAreas.map(place => place.name)].filter((name, index, all) => name && all.indexOf(name) === index).join(", ");
   return <article className={"ld-offer" + (original ? " ld-original" : "")} aria-label={(offering.kind === "service" ? "Service" : "Product") + " from " + offering.owner.displayName}>
-    <Link href={profilePath(offering.owner.id)} className="ld-makerlink">
+    {!hideOwner && <Link href={profilePath(offering.owner.id)} className="ld-makerlink">
       <span className="ld-offer-avatar" aria-hidden="true">{initialsOf(offering.owner.displayName)}</span>
       <span><strong>{offering.owner.displayName}</strong><span className="ld-offerloc"><Icon name="pin" size={13} />{where || offering.place.name}</span></span>
-    </Link>
+    </Link>}
     <div className="ld-offer-main">
       <div>
         <span className="ld-offer-kind">{offering.kind === "service" ? "Service" : "Product"}</span>
         <h3>{offering.name}</h3>
+        <OfferingFacts offering={offering} />
         {offering.description && <p className="ld-offer-text ct-preserve-text">{offering.description}</p>}
       </div>
       {source && <img src={source} alt="" loading="lazy" decoding="async" />}
     </div>
     <div className="ld-offer-actions">
-      <EnquiryButton offering={offering} postId={postId} />
-      {attachmentId && <ReportPost postId={postId} attachmentId={attachmentId} label={"Report " + offering.name} />}
+      <EnquiryButton offering={offering} postId={postId} returnTo={returnTo} />
+      {attachmentId && postId && <ReportPost postId={postId} attachmentId={attachmentId} label={"Report " + offering.name} />}
     </div>
     <OfferingReviews offeringId={offering.id} sellerId={offering.accountId} />
     <ModerationPanel kind="offering" id={offering.id} />
@@ -194,11 +247,11 @@ function OwnAttachment({ postId, current, onChanged }: { postId: string; current
 function OfferingCard({ offering, postId }: { offering: Offering; postId?: string }) {
   const image = offering.media.find(item => item.kind === "image");
   const source = safeMediaUrl(image?.url);
-  return <article className="ct-offering-card">{source && <img src={source} alt={offering.name} loading="lazy" />}<div className="ct-offering-copy"><span className="ct-eyebrow">{offering.kind === "service" ? "Service available" : "Product"}</span><h3>{offering.name}</h3><p className="ct-offering-provider">Offered by {offering.owner.displayName} · {offering.place.name}</p><p className="ct-preserve-text">{offering.description}</p>{offering.kind === "service" && offering.serviceAreas.length > 0 && <p className="ct-field-note">Available in {offering.serviceAreas.map(place => place.name).join(", ")}</p>}{postId && <EnquiryButton offering={offering} postId={postId} />}<OfferingReviews offeringId={offering.id} sellerId={offering.accountId} /><ModerationPanel kind="offering" id={offering.id} /></div></article>;
+  return <article className="ct-offering-card">{source && <img src={source} alt={offering.name} loading="lazy" />}<div className="ct-offering-copy"><span className="ct-eyebrow">{offering.kind === "service" ? "Service available" : "Product"}</span><h3>{offering.name}</h3><OfferingFacts offering={offering} /><p className="ct-offering-provider">Offered by {offering.owner.displayName} · {offering.place.name}</p><p className="ct-preserve-text">{offering.description}</p>{offering.kind === "service" && offering.serviceAreas.length > 0 && <p className="ct-field-note">Available in {offering.serviceAreas.map(place => place.name).join(", ")}</p>}{postId && <EnquiryButton offering={offering} postId={postId} />}<OfferingReviews offeringId={offering.id} sellerId={offering.accountId} /><ModerationPanel kind="offering" id={offering.id} /></div></article>;
 }
 
 /** v10's inline enquiry (EnquiryButton): "Enquire" opens a short message form in place, never a popup. */
-function EnquiryButton({ offering, postId }: { offering: Offering; postId: string }) {
+export function EnquiryButton({ offering, postId, returnTo }: { offering: Offering; postId?: string; returnTo?: string }) {
   const { session } = useSession();
   const fieldId = useId();
   const [open, setOpen] = useState(false);
@@ -210,7 +263,7 @@ function EnquiryButton({ offering, postId }: { offering: Offering; postId: strin
   async function send(event: FormEvent) {
     event.preventDefault();
     if (!session || !message.trim() || busy) return;
-    const value = { offeringId: offering.id, postId, message: message.trim() };
+    const value = { offeringId: offering.id, ...(postId ? { postId } : {}), message: message.trim() };
     const payload = JSON.stringify(value);
     if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
     setBusy(true); setIssue("");
@@ -221,7 +274,7 @@ function EnquiryButton({ offering, postId }: { offering: Offering; postId: strin
     finally { setBusy(false); }
   }
   if (session?.account.id === offering.accountId) return <span className="ct-field-note">Your offering</span>;
-  if (!session) return <a className="ac-button" href={signInPath(postPath(postId) + "#services")}>Sign in to enquire</a>;
+  if (!session) return <a className="ac-button" href={signInPath(returnTo ?? (postId ? postPath(postId) + "#services" : "/"))}>Sign in to enquire</a>;
   if (session.account.managed) return <span className="ct-field-note">Curated accounts don’t send enquiries.</span>;
   if (!session.capabilities.enquiries) return <span className="ct-field-note">Enquiries are temporarily unavailable.</span>;
   if (sent) return <p className="ac-inquire-sent" role="status">Enquiry sent to {offering.owner.displayName}. <Link className="ac-text" href={"/activity/?thread=" + encodeURIComponent(sent)}>Open enquiry</Link></p>;
@@ -237,4 +290,22 @@ function EnquiryButton({ offering, postId }: { offering: Offering; postId: strin
       {issue && <Problem message={issue} />}
     </form> : <button type="button" className="ac-button" onClick={() => { setIssue(""); setOpen(true); }}>Enquire</button>}
   </div>;
+}
+
+/**
+ * A member's products and services on their profile (v10 "Products and services"). Anyone can
+ * see another member's active offerings and enquire; the owner sees theirs with a link to manage them.
+ */
+export function ProfileOfferings({ accountId, name, own }: { accountId: string; name: string; own: boolean }) {
+  const { session } = useSession();
+  const list = useResource<Page<Offering>>("/api/offerings?accountId=" + encodeURIComponent(accountId), session?.account.id ?? "guest");
+  const items = (list.data?.items ?? []).filter(item => item.status === "active");
+  if (!own && list.data && !items.length) return null;
+  return <section className="ld-services ct-profile-offerings" id="products" aria-labelledby="profile-offerings-heading">
+    <div className="ct-section-heading"><h2 id="profile-offerings-heading">{own ? "Your products and services" : "Products and services"}</h2>{own && <Link className="ct-text-link" href="/listings/">Manage</Link>}</div>
+    {list.loading && !list.data ? <Loading text="Opening products and services…" /> : list.error ? <Problem message={list.error} retry={list.reload} />
+      : !items.length ? <p className="ct-muted">Add a product or service, then attach it to a post. <Link className="ct-text-link" href="/listings/">Add one</Link></p>
+      : <ul className="ld-offerlist ct-profile-offerlist">{items.map(item => <li key={item.id}><PostOfferCard offering={item} hideOwner returnTo={"/profile/?id=" + encodeURIComponent(accountId) + "#products"} /></li>)}</ul>}
+    {!own && items.length > 0 && <p className="ld-alternative-intro">Enquiries go to {name}. Their reply arrives in Activity.</p>}
+  </section>;
 }
