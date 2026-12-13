@@ -13,6 +13,7 @@ import { initials, Loading, Problem } from "./Shell";
 import { useResource } from "./resource";
 import type { Page, Post } from "./contracts";
 import { LegalLinks, SignupConsent } from "./legal-links";
+import { InvitePanel } from "./InviteFriends";
 
 function ProfileWelcome() {
   const search = useSearchParams();
@@ -36,13 +37,13 @@ export default function ConnectedAccount() {
     {issue && <Problem message={issue} />}
     {status === "loading" ? <Loading text="Opening your account…" /> : status === "error" ? <Problem message={error} retry={refresh} /> : !session ? <Suspense fallback={<Loading text="Opening your account…" />}><ProfileWelcome /></Suspense> : <section>
       <header className="ct-profile-heading"><span className="ct-avatar ct-avatar-large">{initials(session.account.displayName)}</span><div><span className="ct-eyebrow">Your account</span><h1>{session.account.displayName}</h1><p>{session.account.kind.toLowerCase() === "organization" ? `Organisation account${session.account.organizationType ? " · " + [session.account.organizationType.label, session.account.organizationType.businessCategory].filter(Boolean).join(" · ") + " (self-described)" : ""}` : "Personal account"} · {session.account.plan}</p></div></header>
+      <InvitePanel />
       <div className="ct-profile-links"><Link href="/studio/"><strong>Create a post</strong><span>Share a look and the story behind it.</span></Link><Link href="/library/"><strong>Your media library</strong><span>Photos, clips and narration you can reuse.</span></Link><Link href="/activity/"><strong>Your activity</strong><span>Read and respond to enquiries.</span></Link></div>
       <p className="ct-account-more"><Link className="ct-text-link" href="/discover-people/">Find accounts to follow</Link>{!session.account.managed && <Link className="ct-text-link" href="/offerings/">Your products & services</Link>}</p>
       <OrganizationsPanel />
       <section className="ct-own-posts"><div className="ct-section-heading"><h2>Your posts</h2><button className="ct-text-button" onClick={posts.reload} disabled={posts.loading}>Refresh</button></div>{posts.loading && !posts.data ? <Loading text="Opening your posts…" /> : posts.error ? <Problem message={posts.error} retry={posts.reload} /> : !posts.data?.items.length ? <p className="ct-muted">Your submitted and published posts will appear here.</p> : <div className="ct-profile-links">{posts.data.items.map(post => <Link key={post.id} href={postPath(post.id)}><strong>{post.caption || post.collection?.name || "Your post"}</strong><span>{post.place?.name} · {post.status === "published" ? "Published" : post.status === "needs_review" ? "Waiting for review" : post.status === "failed" ? "Needs attention" : post.status === "removed" ? "Removed" : post.status === "hidden" ? "Hidden by Matlao" : post.status === "returned" ? "Back in draft" : "Processing"}</span></Link>)}</div>}</section>
       <AccountSettings managed={session.account.managed === true} plan={session.account.plan} />
       <BlockedAccounts />
-      {!session.account.managed && <InviteFriends scope={session.account.id} />}
       {!session.account.managed && session.account.kind.toLowerCase() === "personal" && <YourData />}
       {(session.capabilities.editorialReview || session.capabilities.platformSettings || (session.capabilities.accountManagement && !session.account.managed)) && <p><Link className="ct-text-link" href="/admin/">Admin: settings, review, moderation and curated accounts</Link></p>}
       <div className="ct-sign-out">
@@ -129,7 +130,7 @@ function YourData() {
   }
   return <section className="ct-your-data" id="your-data" aria-labelledby="your-data-heading">
     <div className="ct-section-heading"><h2 id="your-data-heading">Your data</h2></div>
-    <div className="ct-data-row"><div><strong>Download my data</strong><small>Your profile, collections, posts with their private notes, comments, likes, saves, follows, blocks, products and services, enquiry messages, reports, notifications, shop orders and the Promote campaigns you paid for, as one JSON file. Photos, videos and recordings are listed; open them in your library to save copies.</small></div><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void download()}>{busy === "export" ? "Preparing…" : "Download"}</button></div>
+    <div className="ct-data-row"><div><strong>Download my data</strong><small>Your profile, collections, posts with their private notes, comments, likes, saves, follows, blocks, products and services, enquiry messages, reports, notifications, shop orders, the Promote campaigns you paid for, how you joined and how many people joined from your invites, as one JSON file. Photos, videos and recordings are listed; open them in your library to save copies.</small></div><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void download()}>{busy === "export" ? "Preparing…" : "Download"}</button></div>
     {status.loading && !status.data ? <Loading text="Checking your account…" /> : status.error ? <Problem message={status.error} retry={status.reload} /> : deletion
       ? <div className="ct-deletion-pending" role="status"><strong>Your account will be deleted on {longDate(deletion.dueAt)}.</strong><p>Until then everything stays as it is and you can change your mind. After that, your posts, photos, videos, recordings, comments, collections, follows and profile are removed, and your name shows as “Deleted account” on enquiries you took part in. Your Matlao sessions end. Your AccessLobby account and other apps are not affected, and signing in again starts a new Matlao profile.</p><button className="ct-button" type="button" disabled={Boolean(busy)} onClick={() => void cancel()}>{busy === "cancel" ? "Cancelling…" : "Keep my account"}</button></div>
       : <div className="ct-data-row ct-data-danger"><div><strong>Delete my account</strong><small>You get 30 days to change your mind. Then your Matlao posts, media and profile are removed and cannot be restored. Your AccessLobby account and other apps are not affected.</small></div>{!confirming && <button className="ct-button ct-button-soft" type="button" onClick={() => setConfirming(true)}>Delete account</button>}</div>}
@@ -141,22 +142,5 @@ function YourData() {
     </form>}
     {issue && <Problem message={issue} />}
     {note && <p className="ct-success-text" role="status">{note}</p>}
-  </section>;
-}
-
-type Invites = { inviteOnly: boolean; codes: { code: string; status: "available" | "used" | "revoked" }[] };
-
-/** While Matlao is invite-only, each member can bring a few people in (M-066). */
-function InviteFriends({ scope }: { scope: string }) {
-  const invites = useResource<Invites>("/api/invites", scope);
-  const [copied, setCopied] = useState("");
-  if (!invites.data?.inviteOnly) return null;
-  const link = (code: string) => location.origin + "/join/?code=" + code;
-  return <section className="ct-invites" aria-labelledby="invites-heading">
-    <div className="ct-section-heading"><h2 id="invites-heading">Invite friends</h2></div>
-    <p className="ct-muted">Matlao is opening by invitation. Each code lets one new person join.</p>
-    <ul className="ct-profile-links">{invites.data.codes.map(item => <li key={item.code}><strong>{item.code}</strong> <span>{item.status === "available" ? "Not used yet" : item.status === "used" ? "Used" : "Withdrawn"}</span>
-      {item.status === "available" && <button type="button" className="ct-text-button" onClick={() => { const done = navigator.clipboard?.writeText(link(item.code)); if (!done) { setCopied("!" + item.code); return; } done.then(() => setCopied(item.code), () => setCopied("!" + item.code)); }}>{copied === item.code ? "Link copied" : "Copy invite link"}</button>}
-      {copied === "!" + item.code && <p className="ct-field-note" role="status">Copying is blocked here. Select the link to copy it: <code>{link(item.code)}</code></p>}</li>)}</ul>
   </section>;
 }

@@ -73,6 +73,11 @@ export class AccountDataService {
         c.refund_minor::float8 AS "refundMinor",c.refund_reason AS "refundReason",c.refund_status AS "refundStatus",c.refunded_at AS "refundedAt"
       FROM promotion_campaigns c LEFT JOIN places pl ON pl.id=c.place_id LEFT JOIN content_offerings o ON o.id=c.beneficiary_offering_id
       WHERE c.payer_account_id=$1 ORDER BY c.created_at`);
+    // M-090: how this account joined, and how many people joined from its invites.
+    const [signupSource] = await q(`SELECT s.via,r.display_name AS "invitedBy",s.utm_source AS "source",s.utm_medium AS "medium",s.utm_campaign AS "campaign",
+        s.landing_path AS "landingPath",s.created_at AS "createdAt" FROM signup_sources s LEFT JOIN accounts r ON r.id=s.referrer_account_id WHERE s.account_id=$1`);
+    // Only a count of the people this account brought in: who they are is their own data.
+    const [invited] = await q<{ count: number }>(`SELECT count(*)::int AS count FROM signup_sources WHERE referrer_account_id=$1`);
     return {
       format: 'matlao-export-1',
       exportedAt: new Date().toISOString(),
@@ -83,6 +88,7 @@ export class AccountDataService {
       followerCount: Number(followers?.count ?? 0),
       blocked, offerings, enquiryMessages: messages, reports, notifications,
       shopOrders, promotionCampaigns: campaigns,
+      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0),
     };
   }
 
@@ -164,6 +170,9 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       await client.query('DELETE FROM account_follow_grace WHERE account_id=$1', [id]);
       // Commerce events (M-074) stay as anonymous counts: only the link to the account is cleared.
       await client.query('UPDATE commerce_events SET account_id=NULL WHERE account_id=$1', [id]);
+      // M-090: the personal link stops working; sign-up source rows stay as counts for the "Deleted account".
+      await client.query('DELETE FROM referral_keys WHERE account_id=$1', [id]);
+      await client.query('UPDATE signup_sources SET landing_path=NULL WHERE account_id=$1', [id]);
       const commerce = await closeCommerce(client, id);
       await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
       // End every Matlao session on the account; AccessLobby and other apps are not affected.

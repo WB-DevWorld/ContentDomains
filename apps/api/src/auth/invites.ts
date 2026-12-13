@@ -4,6 +4,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import { AuthService } from './auth.service.js';
+import { ReferralsService } from './referrals.js';
 
 /** Invite codes and the waitlist for an invite-only opening (M-066). */
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -92,12 +93,22 @@ export class InvitesService {
 
 @Controller()
 export class InvitesController {
-  constructor(private readonly invites: InvitesService, private readonly auth: AuthService) {}
+  constructor(private readonly invites: InvitesService, private readonly auth: AuthService, private readonly referrals: ReferralsService) {}
 
+  /**
+   * The member's invites (M-066) plus their personal link key and how many people they have
+   * brought in (M-090). While invite-only, the codes are what lets someone join; the key only
+   * tags shared links so a new member's source is known.
+   */
   @Get('invites')
   async mine(@Req() request: Request) {
     const account = await this.auth.requireAccount(request);
-    return this.invites.mine(account.identityId, this.auth.signupSettings());
+    const [invites, referralKey, brought] = await Promise.all([
+      this.invites.mine(account.identityId, this.auth.signupSettings()),
+      this.referrals.key(account.accountId),
+      this.referrals.brought(account.accountId),
+    ]);
+    return { ...invites, referralKey, brought };
   }
 
   @Get('signup-mode')

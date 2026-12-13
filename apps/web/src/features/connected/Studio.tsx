@@ -340,6 +340,8 @@ function StudioContent() {
         catch { /* The post exists. A newer draft in another tab stays in place. */ }
       }
       window.dispatchEvent(new Event("matlao:posted"));
+      // M-090: the post page offers to send the new post, with an invite, to friends.
+      try { sessionStorage.setItem("matlao.just-posted", result.post.id); } catch { /* Private mode: no card. */ }
       router.push(postPath(result.post.id));
     } catch (error) {
       if (operation.signal.aborted || epoch !== sessionWorkEpoch()) setIssue("Your submission was paused. After signing in, submit again to check the same post.");

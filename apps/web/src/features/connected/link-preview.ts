@@ -97,7 +97,7 @@ export function genericMetadata(origin: string | null, pageTitle: string): Metad
   };
 }
 
-function specificMetadata(origin: string | null, input: { pageTitle: string; title: string; description: string; path: string; image: PreviewImage | null; alt: string; type: "article" | "profile" }): Metadata {
+function specificMetadata(origin: string | null, input: { pageTitle: string; title: string; description: string; path: string; image: PreviewImage | null; alt: string; type: "article" | "profile" | "website" }): Metadata {
   const url = absolute(origin, input.path);
   const picture = input.image && origin
     ? { url: origin + input.image.url, width: input.image.width, height: input.image.height, alt: input.alt }
@@ -186,6 +186,38 @@ export async function fetchShareAccount(id: unknown, deps: PreviewDeps = {}): Pr
     bio: typeof record.bio === "string" ? record.bio : "",
     image: image(record.image),
   };
+}
+
+const INVITE_TOKEN = /^[A-HJ-NP-Z2-9]{8}(?:[A-HJ-NP-Z2-9]{2})?$/;
+export const INVITE_DESCRIPTION = "Share the looks you love and the story behind them. Use this link to join.";
+
+/** An invite code (10 characters) or a member link key (8), normalised, or null. */
+export function inviteToken(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const token = value.toUpperCase().replace(/[\s-]/g, "");
+  return INVITE_TOKEN.test(token) ? token : null;
+}
+
+/** The name behind an invite link (M-090), from the API's anonymous read; null on any failure. */
+export async function fetchInviter(token: unknown, deps: PreviewDeps = {}): Promise<string | null> {
+  const value = inviteToken(token);
+  if (!value) return null;
+  const name = (await readShare("/api/invites/from/" + value, deps))?.inviterName;
+  return typeof name === "string" && plainText(name) ? truncateText(name, 60) : null;
+}
+
+/**
+ * The /join/ link preview (M-090): "Ama invited you to Matlao" when the link names a member,
+ * otherwise a plain invitation. The app icon is the picture; robots stay noindex.
+ */
+export function inviteMetadata(inviterName: string | null, origin: string | null, query: { code?: string | null; ref?: string | null }): Metadata {
+  const title = inviterName ? `${plainText(inviterName)} invited you to ${SITE}` : `You're invited to ${SITE}`;
+  const params = new URLSearchParams();
+  const code = inviteToken(query.code ?? null), ref = inviteToken(query.ref ?? null);
+  if (code && code.length === 10) params.set("code", code);
+  if (ref && ref.length === 8) params.set("ref", ref);
+  const path = "/join/" + (params.size ? "?" + params.toString() : "");
+  return specificMetadata(origin, { pageTitle: "Join Matlao", title, description: INVITE_DESCRIPTION, path, image: null, alt: SITE, type: "website" });
 }
 
 /** The first value of a search parameter. */

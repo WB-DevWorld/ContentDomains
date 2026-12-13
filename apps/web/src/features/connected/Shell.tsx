@@ -17,6 +17,8 @@ import { setDataSaver, useDataSaver } from "./data-saver";
 import { OrganizationSessionBanner } from "./Organizations";
 import InstallOffer, { InstallMenuItem } from "./InstallOffer";
 import { SignupConsent } from "./legal-links";
+import { InviteHeaderButton, InviteMenuItem } from "./InviteFriends";
+import { rememberSource } from "./referral";
 
 const destinations = [
   { href: "/", label: "Feed", icon: "home" },
@@ -110,6 +112,8 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("popstate", sync);
   }, [pathname]);
   useEffect(() => { if (mobileSearch) search.current?.focus(); }, [mobileSearch]);
+  // M-090: remember which member link, invite or campaign brought a visitor, for when they join.
+  useEffect(() => { rememberSource(); }, [pathname]);
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (event.key === "Escape" && mobileSearch) { setMobileSearch(false); searchToggle.current?.focus(); return; }
@@ -144,6 +148,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         {session ? null : status !== "loading" && <Suspense fallback={<GuestLinks here={pathname} />}><GuestRouteLinks pathname={pathname} /></Suspense>}
         <Link href="/me/"><Icon name="user" size={19} />Profile</Link>
         {session && <Link href="/account/"><Icon name="filter" size={19} />Account and settings</Link>}
+        {session && <InviteMenuItem />}
         <Link href="/library/"><Icon name="collection" size={19} />Media library</Link>
         <Link href="/shop/"><Icon name="bag" size={19} />Shop</Link>
         {session && !session.account.managed && <Link href="/promote/"><Icon name="discover" size={19} />Promote a post</Link>}
@@ -180,6 +185,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         <button className="mn-mobile-search" aria-expanded={mobileSearch} aria-controls="mn-site-search" aria-label={mobileSearch ? "Close search" : "Search"} ref={searchToggle} type="button" onClick={() => setMobileSearch(!mobileSearch)}><Icon name={mobileSearch ? "x" : "search"} size={23} /></button>
         <Link href="/saved/" className="mn-tool mn-saved" aria-label="Saved posts" title="Saved posts"><Icon name="saved" size={21} /></Link>
         <Link className="mn-tool mn-bell" href="/activity/" title="Activity" aria-label="Activity" aria-current={isActive(destinations[3]) ? "page" : undefined}><Icon name="activity" size={22} /></Link>
+        {session && <InviteHeaderButton />}
         <Link className="mn-post-link" href="/studio/" aria-label="Create a post" aria-current={pathname.startsWith("/studio") ? "page" : undefined}><Icon name="plus" size={20} /><span>Create</span></Link>
         {account}
       </div>
