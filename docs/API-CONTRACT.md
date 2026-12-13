@@ -594,6 +594,13 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   carry smallUrl, smallWidth and smallHeight when the small rendition exists.
   GET /media/:id/content?size=small serves it under the same authorization as
   the normal rendition, falling back to the normal one. Album covers use it.
+- Video posters. Each ready clip also gets a still of its frame at 0.1 s (the
+  first frame for shorter clips), a WebP at most 720 pixels wide, kept in the
+  same small slot as a photo's small rendition. Post media of kind video carry
+  posterUrl, posterWidth and posterHeight when it exists (never smallUrl), and
+  GET /media/:id/content?size=poster serves it under the same authorization as
+  the clip. Older clips are backfilled by the small-rendition sweep. Explore
+  tiles and the post player's poster use it.
   The worker backfills older photos, 50 per minute. Migration
   0024_small_renditions.sql.
 - Organisation accounts (M-028), off unless the server sets
@@ -925,6 +932,7 @@ Only while `MATLAO_SIGNUP_MODE=invite`. Existing members sign in as before.
 - `GET /api/signup-mode` (public) → `{ inviteOnly }`.
 - `GET /api/invites` (member) → `{ inviteOnly, codes: [{ code, status: "available" | "used" | "revoked" }], perMonth, nextInvitesAt, referralKey, brought }`. Codes are made up to `MATLAO_INVITES_PER_MEMBER` for the current UTC month when the member looks (M-090: per month, was for life); unused codes from earlier months stay valid; open mode returns no codes. `referralKey` is the member's `?ref=` key (null for curated accounts), `brought` the number of people who joined from them.
 - `GET /api/invites/from/:token` (public) → `{ inviterName }` for an unused member invite code or a member key, otherwise null (M-090).
+- `GET /api/admin/invite-settings` (admin) → `{ inviteOnly, perMonth, fromAdmin: { inviteOnly, perMonth }, updatedAt }`; `PUT /api/admin/invite-settings` `{ inviteOnly: boolean, perMonth: 0–50 }` (admin, recent password check, audited). Overrides `MATLAO_SIGNUP_MODE` / `MATLAO_INVITES_PER_MEMBER` (M-090).
 - `GET /api/admin/referrals?days=7|30|90|365` (admin) → sign-ups by source, inviters, campaigns and the latest sign-ups (M-090).
 - `POST /api/waitlist` (public) `{ email }` → 202 `{ listed: true }`, the same answer whether or not the email was already listed; 400 for a malformed email; 429 when more than 500 people joined in the last hour, or when the caller has used up the sign-in budget it shares with `/api/auth/login` and `/api/auth/signup`.
 - `GET /api/admin/waitlist` (admin role) lists entries with any code made for them; `POST /api/admin/waitlist/:id/invite` (admin, CSRF) makes one code for an entry, or returns the one already made. Matlao does not email it; the admin sends it.

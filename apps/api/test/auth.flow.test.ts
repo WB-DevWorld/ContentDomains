@@ -533,7 +533,24 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.deepEqual({ codes: me.codes, codesUsed: me.codesUsed, brought: me.brought, viaLink: me.viaLink }, { codes: 6, codesUsed: 1, brought: 2, viaLink: 1 });
     assert.ok(report.campaigns.some((c: any) => c.source === 'facebook' && c.campaign === 'launch week' && c.joined === 1));
     assert.ok(report.recent.some((r: any) => r.via === 'member_link' && r.source === 'instagram'));
+
+    // M-090 (owner, 13 Dec): an admin page sets invite-only and the monthly allowance, overriding the server defaults.
+    assert.deepEqual((await invites.settings(memberCtx.identityId, await open.currentSignupSettings())).fromAdmin, { inviteOnly: false, perMonth: false });
+    await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: 'yes', perMonth: 3 }), status(400));
+    await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 51 }), status(400));
+    assert.deepEqual(await invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 7 }), { inviteOnly: true, perMonth: 7 });
+    const adminSet = await open.currentSignupSettings();
+    assert.deepEqual({ inviteOnly: adminSet.inviteOnly, perMonth: adminSet.invitesPerMember }, { inviteOnly: true, perMonth: 7 }, 'the admin setting wins over MATLAO_SIGNUP_MODE=open');
+    assert.equal((await invites.mine(memberCtx.identityId, adminSet)).codes.filter((c: any) => c.status === 'available').length, 9, 'topped up to 7 made this month');
+    subject = 'person-j';
+    personId = '3a4b5c6d-7e8f-4a9b-8c1d-2e3f4a5b6c70';
+    await assert.rejects(join(undefined, undefined, open), (e: Error) => e.constructor.name === 'InviteNeeded', 'invite-only from the admin page applies at sign-up');
+    await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3 });
+    await join(undefined, undefined, open);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.invite_settings'")).rows[0]!.n, 2);
+    await db.query("DELETE FROM commercial_settings WHERE key='invites'");
     await db.query("DELETE FROM staff_roles WHERE identity_id=$1 AND role='admin'", [memberCtx.identityId]);
+    await assert.rejects(invites.settings(memberCtx.identityId, await open.currentSignupSettings()), status(403));
   });
   await t.test('session length: members up to 30 days, staff and password checks at most one hour', () => {
     const base = { ...process.env };

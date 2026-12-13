@@ -54,6 +54,8 @@ export type MediaItem = {
   madeWithAi?: boolean;
   /** The 720-pixel Data Saver rendition and its real size, when it exists. */
   smallUrl?: string; smallWidth?: number; smallHeight?: number;
+  /** Video only: a still of the clip's first frame (720 pixels wide at most), when the worker made one. */
+  posterUrl?: string; posterWidth?: number; posterHeight?: number;
 };
 export type Post = {
   id: string;
