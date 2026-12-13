@@ -822,6 +822,15 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **API:** `GET /rankings` adds `domainId`, `topic` and `leaders` (top three names) and accepts `audience=everyone`; `GET /rankings/:id` adds `postCount` and, when matched, `image {url, smallUrl?, width?, height?, postId}` per entry. No migration (0062 was offered and not used).
 - **Follow-ups not built:** staff choosing a photo for an entry (would need a column on `ranking_entries` and a picker in Admin › Research); movement since last year (needs two published years of the same list).
 
+## M-093 · 13 December 2026 · Header Feed · Explore · Shop · Rankings; phone bar scrolls under a fixed More; feed photos open the post
+
+**Authority:** the owner in the project thread, 13 December 2026 19:02 UTC (audit brief, sections 7 and 8) and 19:05 UTC (how to open a post from the feed).
+
+- **Header:** exactly Feed, Explore, Shop, Rankings, in that order. This replaces the 15:57 request (Rankings and Saved). Saved stays reachable from the account menu, the member's own profile links and the bookmark in the phone masthead. Community stays in Explore's links and the account menu.
+- **Phone bottom bar (agent choice, open to change):** a hybrid. Feed, Explore, Create, Shop and Rankings fit a 390 px screen; Activity, Saved and Profile scroll in from the right under a More button that stays fixed with a higher z-index. More opens Community, Collections, People, Fields of inspiration, Media library, Your products and services, Account and settings, and Help in place above the bar. It closes on a tap outside, Escape or navigation. The current destination scrolls into view.
+- **Alternatives considered:** a fixed five-item bar with More (rejected: Shop and Rankings, now primary, would sit behind More); a scrolling bar alone (rejected: no reliable way to everything else).
+- **Feed into the post page (owner, 19:12 UTC):** a tap on the card's own space (header, caption area, gaps) or on the caption opens the post page at the photo shown. Photos stay viewable in the card: a photo tap opens the in-card viewer, as before. Links, buttons, media, the comment box and ••• keep their own actions; selecting text does not navigate; Ctrl/⌘-click is left alone. The comment icon already opened the post's comments. Only a true tap opens the post: a press that moved more than 10 px (a scroll, swipe or drag) never does; no touch-action limits or tap delay were added. Desktop shows a soft hover on the card. Keyboard users reach the post through the caption and the date link. No new button.
+
 ## M-090 · 13 December 2026 · Invites made prominent; member invite links and where each new member came from
 
 **Owner request, 13 December 2026 (18:53 UTC):** the "Invite friends" section on the account page "is not obvious enough and is not noticed... solve that", and "have you addressed everything" the project files say about affiliate and referral marketing. The marketing thread had an open recommendation to track invite codes and sources (recommended yes); this builds it ahead of the owner's answer, as the owner asked for everything that does not need them.

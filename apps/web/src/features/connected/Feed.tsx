@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type FormEvent, type TouchEvent } from "react";
 import Icon from "@/components/Icon";
 import { api, errorText } from "./api";
@@ -139,7 +140,18 @@ function FeedConversation({ post }: { post: Post }) {
   </div>;
 }
 
+/** Owner, 13 Dec 19:12: photos stay viewable in the card; a tap on the card's own space opens the post page. */
+const cardControls = "a, button, input, textarea, select, label, summary, details, dialog, video, audio, form, [role='button'], [role='switch'], .sf-media, .sf-movie, .sf-listen .mv-player, .ac-report, .ct-feed-conversation";
+export function openFromCard(target: EventTarget | null, card: Element) {
+  if (!(target instanceof Element) || !card.contains(target)) return false;
+  if (target.closest(cardControls)) return false;
+  return !(window.getSelection()?.toString());
+}
+
 export function ConnectedPostCard({ post, priority = false }: { post: Post; priority?: boolean }) {
+  const router = useRouter();
+  // Only a true tap opens the post: a press that moved (a scroll, swipe or drag) never does.
+  const press = useRef<{ x: number; y: number } | null>(null);
   const [photo, setPhoto] = useState(0);
   const [blocked, setBlockedCard] = useState(false);
   const visual = visualMedia(post.media);
@@ -149,7 +161,13 @@ export function ConnectedPostCard({ post, priority = false }: { post: Post; prio
   const tag = captionTags(post.caption)[0];
   const offering = post.ownOfferingKind === "service" ? "1 service" : post.ownOfferingKind === "product" ? "1 product" : "";
   if (blocked) return <p className="ct-safety-gone" role="status">You blocked {post.author.displayName}. Their posts and comments are hidden. <a className="ct-text-link" href="/account/#blocked">Manage blocked accounts</a></p>;
-  return <article className="sf-post sf-feature" aria-label={(post.caption || "Post") + " posted by " + post.author.displayName}>
+  return <article className="sf-post sf-feature ct-card-open" aria-label={(post.caption || "Post") + " posted by " + post.author.displayName} onPointerDown={event => { press.current = event.isPrimary ? { x: event.clientX, y: event.clientY } : null; }}
+    onPointerCancel={() => { press.current = null; }}
+    onClick={event => {
+      const start = press.current; press.current = null;
+      if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) return;
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      if (openFromCard(event.target, event.currentTarget)) router.push(postPhotoPath(post.id, photo)); }}>
     <header className="sf-post-head">
       <Link href={profilePath(post.author.id)} aria-label={"Open " + post.author.displayName + "’s profile"}><span className="sf-avatar">{initials(post.author.displayName)}</span></Link>
       <div className="sf-post-by">
@@ -168,7 +186,7 @@ export function ConnectedPostCard({ post, priority = false }: { post: Post; prio
     </div>
     <div className="sf-post-copy">
       <PostActions post={post} photoIndex={photo} more={<PostSafety compact postId={post.id} author={post.author} title={post.caption || "this post"} onBlocked={() => setBlockedCard(true)} />} />
-      {post.caption && <p className="sf-caption"><Link href={profilePath(post.author.id)}>{post.author.displayName}</Link> {post.caption}</p>}
+      {post.caption && <p className="sf-caption"><Link href={profilePath(post.author.id)}>{post.author.displayName}</Link> <Link className="ct-caption-open" href={postPhotoPath(post.id, photo)}>{post.caption}</Link></p>}
       <div className="sf-post-links">
         {post.collection && <Link className="sf-collection" href={collectionPath(post.collection.id)}><Icon name="collection" size={15} />{post.collection.name}</Link>}
         {tag && <Link className="sf-hashtag" href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>}
