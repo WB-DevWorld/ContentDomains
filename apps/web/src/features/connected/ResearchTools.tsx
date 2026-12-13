@@ -114,11 +114,11 @@ function KeywordSection() {
         <button className="ct-button ct-button-soft" type="submit">Filter</button>
       </form>
       {page.error ? <Problem message={page.error} retry={page.reload} /> : !page.data ? <Loading text="Opening keywords…" /> : !page.items.length ? <p className="ct-muted">No imported keywords{query ? " match" : " yet"}.</p> : <>
-        <table className="ct-settings-prices"><thead><tr><th scope="col">Keyword</th><th scope="col">Where</th><th scope="col">Volume</th><th scope="col">Interest</th><th scope="col">Competition</th><th scope="col">CPC</th><th scope="col">Source</th></tr></thead><tbody>
+        <div className="ct-table-scroll"><table className="ct-settings-prices"><thead><tr><th scope="col">Keyword</th><th scope="col">Where</th><th scope="col">Volume</th><th scope="col">Interest</th><th scope="col">Competition</th><th scope="col">CPC</th><th scope="col">Source</th></tr></thead><tbody>
           {page.items.map(item => <tr key={item.id}><th scope="row">{item.keyword}</th><td>{item.locality ? `${item.locality}, ` : ""}{item.countryCode} · {item.language}</td>
             <td>{shown(item.monthlySearchVolume, value => value.toLocaleString())}</td><td>{shown(item.trendIndex)}</td><td>{shown(item.competition)}</td><td>{shown(item.cpcUsd, value => "$" + value.toFixed(2))}</td>
             <td><small>{SOURCE_LABEL[item.source]}, read {item.observedOn}{item.periodStart || item.periodEnd ? `, for ${item.periodStart ?? "…"} to ${item.periodEnd ?? "…"}` : ""}. {item.sourceDetail}</small></td></tr>)}
-        </tbody></table>
+        </tbody></table></div>
         <MorePosts nextCursor={page.nextCursor} more={page.more} busy={page.moreBusy} error={page.moreError} count={page.items.length} label="Show more keywords" noun={["keyword", "keywords"]} />
       </>}
       {!!page.data?.batches?.length && <>
@@ -131,9 +131,9 @@ function KeywordSection() {
     <section className="ct-form-section"><h2>Keywords from the AI writer</h2>
       <p className="ct-field-note">Keywords the writer drew from published posts{applied.country ? ` in ${applied.country}` : ""}. They have no search volume because nothing measured one.</p>
       {writer.error ? <Problem message={writer.error} retry={writer.reload} /> : !writer.data ? <Loading text="Opening writer keywords…" /> : !writer.data.items.length ? <p className="ct-muted">No writer keywords yet.</p> :
-        <table className="ct-settings-prices"><thead><tr><th scope="col">Keyword</th><th scope="col">Country</th><th scope="col">Posts</th></tr></thead><tbody>
+        <div className="ct-table-scroll"><table className="ct-settings-prices"><thead><tr><th scope="col">Keyword</th><th scope="col">Country</th><th scope="col">Posts</th></tr></thead><tbody>
           {writer.data.items.map(item => <tr key={item.countryCode + item.keyword}><th scope="row">{item.keyword}</th><td>{item.countryCode}</td><td>{item.posts}</td></tr>)}
-        </tbody></table>}
+        </tbody></table></div>}
     </section>
   </>;
 }
@@ -158,10 +158,10 @@ function RankingSection() {
     <p className="ct-field-note">Top hairstyles per country and year, from search trends, surveys and similar sources. Every place needs evidence from a named source; a list can be shorter than 100 when the sources rank fewer. An admin publishes.</p>
     {lists.error ? <Problem message={lists.error} retry={lists.reload} /> : !lists.data ? <Loading text="Opening rankings…" /> : <>
       {!lists.data.items.length ? <p className="ct-muted">No rankings yet.</p> :
-        <table className="ct-settings-prices"><thead><tr><th scope="col">Ranking</th><th scope="col">Entries</th><th scope="col">Status</th><th scope="col"></th></tr></thead><tbody>
+        <div className="ct-table-scroll"><table className="ct-settings-prices"><thead><tr><th scope="col">Ranking</th><th scope="col">Entries</th><th scope="col">Status</th><th scope="col"></th></tr></thead><tbody>
           {lists.data.items.map(list => <tr key={list.id}><th scope="row">{AUDIENCE_LABEL[list.audience]} · {list.countryCode} · {list.year}</th><td>{list.entries}</td><td>{STATUS_LABEL[list.status]}</td>
             <td><button className="ct-button ct-button-soft" type="button" onClick={() => setOpenId(list.id)}>Open</button></td></tr>)}
-        </tbody></table>}
+        </tbody></table></div>}
       <form className="ct-inline-fields" onSubmit={event => { event.preventDefault(); void createList(); }}>
         <label>Audience <select value={create.audience} onChange={event => setCreate({ ...create, audience: event.target.value })}><option value="female">Female</option><option value="male">Male</option></select></label>
         <label>Country code <input value={create.countryCode} maxLength={2} onChange={event => setCreate({ ...create, countryCode: event.target.value.toUpperCase() })} /></label>

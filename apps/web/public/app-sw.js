@@ -21,6 +21,8 @@ self.addEventListener("activate", event => {
     const keep = new Set([SHELL, FILES]);
     const names = await caches.keys();
     await Promise.all(names.filter(name => name.startsWith("matlao-") && !keep.has(name)).map(name => caches.delete(name)));
+    // Navigation preload starts the page request while the worker boots.
+    if (self.registration.navigationPreload) await self.registration.navigationPreload.enable().catch(() => {});
     await self.clients.claim();
   })());
 });
@@ -52,7 +54,10 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
   if (request.mode === "navigate") {
     // Pages always come from the network. Only a failed connection shows the offline page.
-    event.respondWith(fetch(request).catch(async () => (await caches.match(OFFLINE_URL, { cacheName: SHELL })) ?? Response.error()));
+    event.respondWith((async () => {
+      try { return (await event.preloadResponse) || await fetch(request); }
+      catch { return (await caches.match(OFFLINE_URL, { cacheName: SHELL })) ?? Response.error(); }
+    })());
     return;
   }
   if (isAppFile(url)) event.respondWith(appFile(event));
