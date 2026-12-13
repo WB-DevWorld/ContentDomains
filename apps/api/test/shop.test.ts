@@ -80,7 +80,7 @@ test('staging shows v10 sample products and simulates payment; production does n
   assert.equal(live.payments.simulated, false);
   const catalog: any = await sim.catalog();
   assert.equal(catalog.source, 'sample');
-  assert.equal(catalog.products.length, 6);
+  assert.equal(catalog.products.length, 7, "v10's six samples and the M-077 sample variable product");
   assert.equal(catalog.settings.externalProducts.length, 2);
   await sim.setQuantity(esi, 'sample-comb', { quantity: 2 });
   await assert.rejects(sim.setQuantity(esi, 'sample-pick', { quantity: 6 }), /Only 5 left/);

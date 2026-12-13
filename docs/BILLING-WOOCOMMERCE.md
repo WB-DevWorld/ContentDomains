@@ -39,7 +39,19 @@ Staging uses `https://staging-headless.matlao.com`; production uses `https://hea
 
 ## The official shop (M-057)
 
-The same connection serves the shop: published simple products appear on `/shop/`, each checkout makes a WooCommerce goods order with line items, and an accepted delivery quote makes a separate delivery order. The same `order.updated` webhook moves shop orders. Refund declined-delivery orders in WooCommerce; the refund arrives by webhook. Tag a product `no-pickup` to require delivery.
+The same connection serves the shop: published simple products and variable products (M-077, below) appear on `/shop/`, each checkout makes a WooCommerce goods order with line items, and an accepted delivery quote makes a separate delivery order. The same `order.updated` webhook moves shop orders. Refund declined-delivery orders in WooCommerce; the refund arrives by webhook. Tag a product `no-pickup` to require delivery.
+
+### Variable products (M-077)
+
+Hair sold in lengths, colours, textures, densities or cap sizes is a WooCommerce **variable product**. Matlao shows it as one product with option pickers and sells one variation at a time.
+
+- **What Matlao reads.** For each published variable product (up to 40 per refresh), `GET /wp-json/wc/v3/products/:id/variations?per_page=100`, at most three pages (300 variations). A variation is offered only when it is published (WooCommerce's *Enabled*), purchasable, has a price above zero and names an option for every attribute used for variations. Out-of-stock variations are listed so the page can say so, but cannot be added.
+- **Prices and stock.** The card and the shop's price sort use the lowest price of a variation in stock (of any variation when all are sold out), labelled "From GHS x". The product's stock is the sum over its variations; variations whose stock is managed on the parent share the parent's count once. Each variation keeps its own price, stock, SKU and image.
+- **Bag and checkout.** A variation's id is `woo-<parent>-<variation>` (migration `0049_shop_variations.sql` widens the bag and commerce-event checks). The bag line shows the chosen options. Adding, changing a quantity and checkout check that exact variation; one that disappears, sells out or changes price refuses checkout with a message, as for simple products. The goods order line carries `product_id`, `variation_id` and `quantity`, and WooCommerce prices it; a different WooCommerce total is shown before payment. Pickup follows the parent's `no-pickup` tag.
+- **Failures.** If the variations of one product cannot be read, only that product is left out of the catalogue until the next refresh (one minute); the rest of the shop is unaffected. A variable product is never offered from its parent's own price.
+- **Staging.** In simulate mode the sample shelf includes "Sample braiding hair pack" (two lengths, two colours, one combination out of stock), labelled as a sample like the others.
+
+**Operator steps in WooCommerce.** On the product choose *Variable product*. Under *Attributes* add each option (for example Length, Colour, Texture, Density, Cap size), list its values and tick **Used for variations** (and *Visible on the product page*). Under *Variations* create one variation per combination you sell and give each its own **regular price**, **stock** (or *Manage stock* on the parent to share one count), SKU and, if you like, image; leave unsold combinations out rather than at price 0. Set every attribute on each variation: an "Any Colour" variation is not offered on Matlao, because Matlao would have to send the chosen value with the order. Untick *Enabled* to hide a variation. Changes show on Matlao within a minute.
 
 ## Not built yet
 

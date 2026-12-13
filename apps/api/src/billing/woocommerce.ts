@@ -141,13 +141,33 @@ export class WooClient {
     return this.call<WooProduct[]>('GET', '/products?status=publish&per_page=100&orderby=menu_order&order=asc');
   }
 
-  /** A goods order. WooCommerce prices the lines itself, so totals come from WooCommerce. */
-  createGoodsOrder(input: { shopOrderId: string; accountId: string; environment: string; lines: { productId: number; quantity: number }[]; email: string | null; name: string; note: string }): Promise<WooOrder> {
+  /**
+   * The variations of one variable product (M-077), 100 a page. Reads at most
+   * VARIATION_PAGES pages so one product with thousands of variations cannot stall the
+   * catalogue; a failed page throws, and the caller skips only that product.
+   */
+  async listVariations(productId: number): Promise<WooVariation[]> {
+    if (!Number.isSafeInteger(productId) || productId <= 0) throw new WooUnavailable('Invalid product.');
+    const all: WooVariation[] = [];
+    for (let page = 1; page <= VARIATION_PAGES; page += 1) {
+      const batch = await this.call<WooVariation[]>('GET', `/products/${productId}/variations?per_page=100${page > 1 ? `&page=${page}` : ''}`);
+      if (!Array.isArray(batch)) throw new WooUnavailable('WooCommerce sent an unexpected variations answer.');
+      all.push(...batch);
+      if (batch.length < 100) break;
+    }
+    return all;
+  }
+
+  /**
+   * A goods order. WooCommerce prices the lines itself, so totals come from WooCommerce.
+   * A line for a variation (M-077) also carries variation_id; other lines are unchanged.
+   */
+  createGoodsOrder(input: { shopOrderId: string; accountId: string; environment: string; lines: { productId: number; quantity: number; variationId?: number }[]; email: string | null; name: string; note: string }): Promise<WooOrder> {
     const [first, ...rest] = input.name.trim().split(/\s+/);
     return this.call<WooOrder>('POST', '/orders', {
       status: 'pending', set_paid: false, created_via: 'matlao', customer_note: input.note,
       billing: { first_name: first ?? '', last_name: rest.join(' '), email: input.email ?? '' },
-      line_items: input.lines.map((line) => ({ product_id: line.productId, quantity: line.quantity })),
+      line_items: input.lines.map((line) => (line.variationId ? { product_id: line.productId, variation_id: line.variationId, quantity: line.quantity } : { product_id: line.productId, quantity: line.quantity })),
       meta_data: [
         { key: '_matlao_shop_order', value: input.shopOrderId },
         { key: '_matlao_account', value: input.accountId },
@@ -201,6 +221,15 @@ export class WooClient {
 }
 
 export class WooUnavailable extends Error {}
+
+/** At most this many pages of 100 variations are read for one product (M-077). */
+export const VARIATION_PAGES = 3;
+
+/** A variation of a variable product, as GET /products/:id/variations returns it. */
+export type WooVariation = {
+  id: number; status?: string; price?: string; purchasable?: boolean; stock_status?: string; stock_quantity?: number | null; manage_stock?: boolean | 'parent';
+  sku?: string; image?: { src?: string; alt?: string } | null; attributes?: { id?: number; name?: string; option?: string }[];
+};
 
 export type WooProduct = {
   id: number; name: string; status: string; type: string; short_description?: string; description?: string;

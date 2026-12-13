@@ -377,3 +377,113 @@
     background: var(--plum);
   }
 }
+
+/* M-077: option pickers for variable products. Each option is a native radio inside a
+   label, so keyboard, screen readers and forms behave as usual; targets are 44 px. */
+.ms-options {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 var(--space-2);
+}
+.ms-option-group {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.ms-option-group legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-primary);
+}
+.ms-option-group legend span {
+  font-weight: var(--weight-regular);
+  color: var(--color-text-secondary);
+}
+.ms-option-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.ms-option {
+  position: relative;
+  display: inline-flex;
+}
+.ms-option input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.ms-option > span {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+  min-width: var(--target-min);
+  justify-content: center;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border-field);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.ms-option > span small {
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  margin-left: var(--space-1);
+}
+.ms-option input:checked + span {
+  border-color: var(--color-accent);
+  background: var(--color-bg-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+  font-weight: var(--weight-semibold);
+}
+.ms-option input:focus-visible + span {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.ms-option[data-state="out"] > span {
+  border-style: dashed;
+}
+.ms-option input:disabled {
+  cursor: not-allowed;
+}
+.ms-option input:disabled + span {
+  color: var(--color-text-secondary);
+  background: var(--color-bg-subtle);
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+.ms-options > .ms-linkish {
+  justify-self: start;
+  min-height: var(--target-min);
+  font-size: var(--text-sm);
+}
+.ms-stock-choose:not(.ms-stock-out) {
+  color: var(--color-text-secondary);
+}
+.ms-shop .ms-choose {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-accent);
+  color: var(--color-accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ms-line-options {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}

@@ -121,3 +121,60 @@ export function sendProductView(productId: string, fetcher: typeof fetch = fetch
     }).catch(() => undefined);
   } catch { /* measurement never breaks the page */ }
 }
+
+// ---------- Variable products (M-077) ----------
+
+/** One purchasable variation, as GET /api/shop sends it: id woo-<parent>-<variation>. */
+export type ShopVariation = { id: string; attributes: Record<string, string>; price: number; stock: number; image: string | null; sku: string | null };
+export type ShopOption = { name: string; options: string[] };
+/** The member's choices so far: attribute name → option. */
+export type Choice = Record<string, string>;
+export type OptionState = "available" | "out" | "none";
+
+const fits = (variation: ShopVariation, choice: Choice) => Object.entries(choice).every(([name, value]) => variation.attributes[name] === value);
+
+/**
+ * Whether picking `value` for `name`, with the other choices kept, leads anywhere:
+ * "available" when some variation in stock fits, "out" when only sold-out ones fit,
+ * "none" when no variation is sold in that combination (the option is then disabled).
+ */
+export function optionState(variations: ShopVariation[], choice: Choice, name: string, value: string): OptionState {
+  const next = { ...choice, [name]: value };
+  const matching = variations.filter(v => fits(v, next));
+  if (matching.some(v => v.stock > 0)) return "available";
+  return matching.length ? "out" : "none";
+}
+
+/** The exact variation once every attribute is chosen; null before that or for no match. */
+export function chosenVariation(attributes: ShopOption[], variations: ShopVariation[], choice: Choice): ShopVariation | null {
+  if (!attributes.length || attributes.some(a => !choice[a.name])) return null;
+  return variations.find(v => attributes.every(a => v.attributes[a.name] === choice[a.name])) ?? null;
+}
+
+/** Joins names as "Length", "Length and Colour", "Length, Colour and Texture". */
+function joinNames(names: string[]) { return names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1]; }
+
+/** Why Add to bag is not possible yet, in plain words; null when the choice can be bought. */
+export function choiceReason(attributes: ShopOption[], variations: ShopVariation[], choice: Choice): string | null {
+  const missing = attributes.filter(a => !choice[a.name]).map(a => a.name.toLowerCase());
+  if (missing.length) return `Choose a ${joinNames(missing)} to add this to your bag.`;
+  const variation = chosenVariation(attributes, variations, choice);
+  if (!variation) return "This combination isn’t sold. Choose another option.";
+  if (variation.stock <= 0) return "This combination is out of stock. Choose another option.";
+  return null;
+}
+
+/** "Length: 20 in · Colour: 1B", in the product's attribute order. */
+export function variationLabel(attributes: ShopOption[], variation: ShopVariation) {
+  return attributes.map(a => `${a.name}: ${variation.attributes[a.name]}`).join(" · ");
+}
+
+/**
+ * The choices a page opens with: the variation named in the address (a bag line or a
+ * shared link), otherwise any attribute with a single option, which needs no decision.
+ */
+export function initialChoice(attributes: ShopOption[], variations: ShopVariation[], selected: string | null | undefined): Choice {
+  const named = selected ? variations.find(v => v.id === selected) : undefined;
+  if (named) return Object.fromEntries(attributes.map(a => [a.name, named.attributes[a.name]]));
+  return Object.fromEntries(attributes.filter(a => a.options.length === 1).map(a => [a.name, a.options[0]]));
+}
