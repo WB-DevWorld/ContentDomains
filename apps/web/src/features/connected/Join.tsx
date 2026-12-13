@@ -2,10 +2,15 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { useResource } from "./resource";
 import { inviteCodeText, signInPath, signupPath } from "./mode";
 import { SignupConsent } from "./legal-links";
 
-/** Joining while Matlao is invite-only (M-066): use a code, or join the waitlist. */
+/**
+ * Joining by invitation (M-066). With an invite link it names who invited you (M-090). When
+ * sign-up is open, a member's link goes straight to Create an account; the link itself is
+ * remembered for the new account by the shell (referral.ts).
+ */
 export default function JoinMatlao() {
   const search = useSearchParams();
   const [code, setCode] = useState(search.get("code") ?? "");
@@ -14,6 +19,11 @@ export default function JoinMatlao() {
   const [note, setNote] = useState("");
   const [issue, setIssue] = useState("");
   const valid = inviteCodeText(code);
+  const token = inviteCodeText(search.get("code") ?? "") ?? (/^[A-HJ-NP-Z2-9]{8}$/i.test(search.get("ref") ?? "") ? search.get("ref")!.toUpperCase() : null);
+  const inviter = useResource<{ inviterName: string | null }>(token ? "/api/invites/from/" + token : null);
+  const mode = useResource<{ inviteOnly: boolean }>("/api/signup-mode");
+  const name = inviter.data?.inviterName;
+  const open = mode.data?.inviteOnly === false;
   async function listMe() {
     if (busy) return;
     setBusy(true); setIssue(""); setNote("");
@@ -27,21 +37,24 @@ export default function JoinMatlao() {
     finally { setBusy(false); }
   }
   return <section className="ct-join ct-session-recovery" aria-labelledby="join-heading">
-    <span className="ct-eyebrow">Join Matlao</span>
-    <h1 id="join-heading">Matlao is opening by invitation.</h1>
+    <span className="ct-eyebrow">{name ? "You're invited" : "Join Matlao"}</span>
+    <h1 id="join-heading">{name ? `${name} invited you to Matlao.` : open ? "Join Matlao." : "Matlao is opening by invitation."}</h1>
+    <p>Share the looks you love, keep your ideas together and follow the people behind them.</p>
     {search.has("needed") && <p role="status">To create a Matlao profile you need an invite code from a member. Your AccessLobby account is fine and nothing was changed.</p>}
-    <form className="ct-confirm" onSubmit={event => { event.preventDefault(); if (valid) location.assign(signupPath("/", valid)); }}>
-      <label className="ct-field">Invite code<input value={code} onChange={event => setCode(event.target.value)} autoComplete="off" spellCheck={false} placeholder="10 letters and numbers" /></label>
-      <div className="ct-actions"><button className="ct-button" type="submit" disabled={!valid}>Join with this code</button></div>
-      <SignupConsent />
-    </form>
-    <form className="ct-confirm" onSubmit={event => { event.preventDefault(); void listMe(); }}>
+    {open
+      ? <div className="ct-actions"><a className="ct-button" href={signupPath("/")}>Create an account</a></div>
+      : <form className="ct-confirm" onSubmit={event => { event.preventDefault(); if (valid) location.assign(signupPath("/", valid)); }}>
+        <label className="ct-field">Invite code<input value={code} onChange={event => setCode(event.target.value)} autoComplete="off" spellCheck={false} placeholder="10 letters and numbers" /></label>
+        <div className="ct-actions"><button className="ct-button" type="submit" disabled={!valid}>Join with this code</button></div>
+      </form>}
+    <SignupConsent />
+    {!open && <form className="ct-confirm" onSubmit={event => { event.preventDefault(); void listMe(); }}>
       <p>No code yet? Leave your email and we'll send one when there's a place.</p>
       <label className="ct-field">Email<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required /></label>
       <div className="ct-actions"><button className="ct-button ct-button-soft" type="submit" disabled={busy || !email}>{busy ? "Adding…" : "Join the waitlist"}</button></div>
       {note && <p role="status">{note}</p>}
       {issue && <p role="alert">{issue}</p>}
-    </form>
+    </form>}
     <p>Already a member? <a className="ct-text-link" href={signInPath("/")}>Sign in</a> · <Link className="ct-text-link" href="/">Keep exploring</Link></p>
   </section>;
 }

@@ -87,6 +87,13 @@ export class ContentController {
   @Get('places')
   places(@Query() query: Record<string, unknown>) { return this.content.searchPlaces(query); }
 
+  // POST so the device's coordinates never appear in an address or access log (M-092).
+  @Post('places/nearby')
+  async nearbyPlaces(@Req() request: Request, @Body() body: unknown) {
+    await this.auth.assertMutation(request);
+    return this.content.nearbyPlaces(body);
+  }
+
   @Post('place-requests')
   async requestPlace(@Req() request: Request, @Body() body: unknown) {
     return this.content.requestPlace(await this.auth.assertMutation(request), body);
@@ -326,6 +333,11 @@ export class ContentController {
   @Get('me/blocks')
   async blocks(@Req() request: Request) {
     return this.engagement.blocks(await this.auth.requireAccount(request));
+  }
+
+  @Post('me/reports/:kind/:id/appeal')
+  async appealReport(@Req() request: Request, @Param('kind') kind: string, @Param('id') id: string, @Body() body: unknown) {
+    return this.engagement.appealReport(await this.auth.assertMutation(request), kind, id, body);
   }
 
   @Get('me/reports')

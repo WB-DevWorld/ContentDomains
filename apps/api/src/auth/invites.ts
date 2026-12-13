@@ -4,6 +4,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import { AuthService } from './auth.service.js';
+import { ReferralsService } from './referrals.js';
 
 /** Invite codes and the waitlist for an invite-only opening (M-066). */
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -40,16 +41,28 @@ async function insertCode(client: SqlClient, inviter: string): Promise<{ id: str
 export class InvitesService {
   constructor(private readonly db: DatabaseService) {}
 
-  /** A member's own codes, topped up to the allowance the first time they look. */
+  /**
+   * A member's own codes, topped up to the allowance for the current month (owner, 13 December
+   * 2026: 3 a month, M-090; was 3 for life under M-066). Months are UTC calendar months, which
+   * are Accra's. Unused codes from earlier months stay valid; the list shows every unused code
+   * plus this month's used and withdrawn ones.
+   */
   async mine(identityId: string, settings: { inviteOnly: boolean; invitesPerMember: number }) {
-    if (!settings.inviteOnly) return { inviteOnly: false, codes: [] };
+    if (!settings.inviteOnly) return { inviteOnly: false, codes: [], perMonth: settings.invitesPerMember, nextInvitesAt: null };
     return this.db.transaction(async (client) => {
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,1))', ['invites\n' + identityId]);
-      const have = (await client.query<{ count: number }>('SELECT count(*)::int AS count FROM invite_codes WHERE inviter_identity_id=$1', [identityId])).rows[0]!.count;
+      const have = (await client.query<{ count: number }>(
+        "SELECT count(*)::int AS count FROM invite_codes WHERE inviter_identity_id=$1 AND created_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'", [identityId])).rows[0]!.count;
       for (let i = have; i < settings.invitesPerMember; i++) await insertCode(client, identityId);
       const codes = (await client.query<{ code: string; used_at: Date | null; revoked_at: Date | null }>(
-        'SELECT code,used_at,revoked_at FROM invite_codes WHERE inviter_identity_id=$1 ORDER BY created_at,code', [identityId])).rows;
-      return { inviteOnly: true, codes: codes.map((c) => ({ code: c.code, status: c.revoked_at ? 'revoked' : c.used_at ? 'used' : 'available' })) };
+        `SELECT code,used_at,revoked_at FROM invite_codes WHERE inviter_identity_id=$1
+           AND ((used_at IS NULL AND revoked_at IS NULL) OR created_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
+         ORDER BY created_at,code`, [identityId])).rows;
+      const next = (await client.query<{ at: Date }>("SELECT (date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month') AT TIME ZONE 'UTC' AS at")).rows[0]!.at;
+      return {
+        inviteOnly: true, perMonth: settings.invitesPerMember, nextInvitesAt: new Date(next).toISOString(),
+        codes: codes.map((c) => ({ code: c.code, status: c.revoked_at ? 'revoked' : c.used_at ? 'used' : 'available' })),
+      };
     });
   }
 
@@ -92,12 +105,22 @@ export class InvitesService {
 
 @Controller()
 export class InvitesController {
-  constructor(private readonly invites: InvitesService, private readonly auth: AuthService) {}
+  constructor(private readonly invites: InvitesService, private readonly auth: AuthService, private readonly referrals: ReferralsService) {}
 
+  /**
+   * The member's invites (M-066) plus their personal link key and how many people they have
+   * brought in (M-090). While invite-only, the codes are what lets someone join; the key only
+   * tags shared links so a new member's source is known.
+   */
   @Get('invites')
   async mine(@Req() request: Request) {
     const account = await this.auth.requireAccount(request);
-    return this.invites.mine(account.identityId, this.auth.signupSettings());
+    const [invites, referralKey, brought] = await Promise.all([
+      this.invites.mine(account.identityId, this.auth.signupSettings()),
+      this.referrals.key(account.accountId),
+      this.referrals.brought(account.accountId),
+    ]);
+    return { ...invites, referralKey, brought };
   }
 
   @Get('signup-mode')

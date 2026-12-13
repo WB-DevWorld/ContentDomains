@@ -6,6 +6,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import { placeKey } from './place-key.js';
+import { distanceMeters } from '../places/places-import.js';
 import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed-rank.js';
 import {
   biographyParts, ContentValidationError, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
@@ -287,11 +288,41 @@ export class ContentService {
     return { items, broad, suggestions };
   }
 
+  /**
+   * "Use my location" (M-092): the nearest approved places to a point the member's device gave,
+   * from Matlao's own catalogue. The point is used for this lookup only: never stored or logged.
+   */
+  async nearbyPlaces(value: unknown) {
+    const body = objectInput(value);
+    const latitude = Number(body.latitude);
+    const longitude = Number(body.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+      throw new ContentValidationError('Your location could not be read. Choose the place from the list instead.');
+    }
+    for (const span of [0.05, 0.2, 0.6]) {
+      const rows = await this.db.query<PlaceRow & { latitude: number; longitude: number }>(
+        `SELECT id,name,parent_name,region_name,country_code,latitude,longitude FROM places
+         WHERE status='approved' AND is_fine AND latitude IS NOT NULL
+           AND latitude BETWEEN $1::float8-$3::float8 AND $1::float8+$3::float8
+           AND longitude BETWEEN $2::float8-$3::float8/greatest(cos(radians($1::float8)),0.2) AND $2::float8+$3::float8/greatest(cos(radians($1::float8)),0.2)
+         LIMIT 2000`, [latitude, longitude, span],
+      );
+      if (!rows.rows.length) continue;
+      const items = rows.rows
+        .map((row) => ({ ...placeDto(row), latitude: row.latitude, longitude: row.longitude, distanceMeters: Math.round(distanceMeters(latitude, longitude, row.latitude, row.longitude)) }))
+        .sort((a, b) => a.distanceMeters - b.distanceMeters)
+        .slice(0, 6);
+      return { items, countryCode: items[0]!.countryCode };
+    }
+    return { items: [], countryCode: null };
+  }
+
   async requestPlace(account: ActingAccount, value: unknown) {
     const body = objectInput(value);
     const name = textInput(body.name, 'Area name', 160);
     const parentName = textInput(body.parentName, 'Parent town, city or district', 160);
     const countryCode = countryCodeInput(body.countryCode);
+    const pin = pinInput(body.pin);
     return this.db.transaction(async (client) => {
       const key = placeKey(name);
       if (key.length < 2) throw new ContentValidationError('Type the name of the town, neighbourhood or area.');
@@ -320,13 +351,13 @@ export class ContentService {
         const id = randomUUID();
         const placeId = randomUUID();
         await client.query(
-          `INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source,source_id)
-           VALUES($1,$2,$3,$4,'locality',true,'pending','member_request',$5)`, [placeId, name, parentName, countryCode, id],
+          `INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source,source_id,latitude,longitude)
+           VALUES($1,$2,$3,$4,'locality',true,'pending','member_request',$5,$6,$7)`, [placeId, name, parentName, countryCode, id, pin?.latitude ?? null, pin?.longitude ?? null],
         );
         const inserted = await client.query<{ id: string; status: string; provisional_place_id: string }>(
-          `INSERT INTO place_requests(id,account_id,name,parent_name,country_code,provisional_place_id)
-           VALUES($1,$2,$3,$4,$5,$6) RETURNING id,status,provisional_place_id`,
-          [id, account.accountId, name, parentName, countryCode, placeId],
+          `INSERT INTO place_requests(id,account_id,name,parent_name,country_code,provisional_place_id,pin_latitude,pin_longitude)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,status,provisional_place_id`,
+          [id, account.accountId, name, parentName, countryCode, placeId, pin?.latitude ?? null, pin?.longitude ?? null],
         );
         request = inserted.rows[0]!;
       } else if (!request.provisional_place_id) {
@@ -1912,4 +1943,16 @@ export function editDistance(a: string, b: string) {
     }
   }
   return d[a.length]![b.length]!;
+}
+
+/** An optional approximate pin for a missing place, rounded to about 100 m (M-092). */
+function pinInput(value: unknown) {
+  if (value === undefined || value === null) return null;
+  const pin = objectInput(value);
+  const latitude = Number(pin.latitude);
+  const longitude = Number(pin.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+    throw new ContentValidationError('The map pin could not be read. Place it again or leave it out.');
+  }
+  return { latitude: Math.round(latitude * 1000) / 1000, longitude: Math.round(longitude * 1000) / 1000 };
 }

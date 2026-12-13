@@ -350,8 +350,17 @@ signed-in member blocked, newest first, so they can unblock them.
 GET /me/reports returns the member's own report receipts:
 {items:[{id,kind:"post"|"service"|"comment"|"profile"|"message",targetId,postId,
 label,reason,details,state:"received"|"in_review"|"reviewed"|"closed",createdAt,
-reviewedAt}]}. Only the reporter's own words and the review state; never staff
-notes or other reporters.
+reviewedAt,canAppeal,appeal?:{status:"pending"|"kept"|"changed",reason,note,
+createdAt,decidedAt}}]}. Only the reporter's own words and the review state; never staff
+notes or other reporters. appeal.note is the staff note written for the member.
+POST /me/reports/:kind/:id/appeal with {reason} (1-800 characters) asks once for
+another review of a reviewed report, within 7 days of the review (M-083,
+migration 0052). 404 for another member's report or the wrong kind; 409 before
+review, after 7 days or on a second request. Staff: GET /admin/report-appeals
+lists pending requests with the original report; POST
+/admin/report-appeals/:id/decide with {outcome:"kept"|"changed",note} records the
+outcome, notifies the member and is audited. Staff change the item itself with the
+usual moderation actions.
 DELETE /comments/:id lets the author delete their own comment (404 for anyone
 else; 409 once Matlao removed it; repeating is harmless). The comment keeps its
 place with status "deleted" and message null, so replies stay; its open
@@ -913,6 +922,8 @@ Only while `MATLAO_SIGNUP_MODE=invite`. Existing members sign in as before.
 
 - `GET /api/auth/signup?invite=CODE` and `GET /api/auth/login?invite=CODE` carry a code into the sign-in. A new person whose code is missing, unknown, used or withdrawn is sent to `/join/?needed=1`; no identity or account is created. The code is spent in the same transaction that creates the account.
 - `GET /api/signup-mode` (public) → `{ inviteOnly }`.
-- `GET /api/invites` (member) → `{ inviteOnly, codes: [{ code, status: "available" | "used" | "revoked" }] }`. Codes are made up to `MATLAO_INVITES_PER_MEMBER` the first time a member looks; open mode returns no codes.
+- `GET /api/invites` (member) → `{ inviteOnly, codes: [{ code, status: "available" | "used" | "revoked" }], perMonth, nextInvitesAt, referralKey, brought }`. Codes are made up to `MATLAO_INVITES_PER_MEMBER` for the current UTC month when the member looks (M-090: per month, was for life); unused codes from earlier months stay valid; open mode returns no codes. `referralKey` is the member's `?ref=` key (null for curated accounts), `brought` the number of people who joined from them.
+- `GET /api/invites/from/:token` (public) → `{ inviterName }` for an unused member invite code or a member key, otherwise null (M-090).
+- `GET /api/admin/referrals?days=7|30|90|365` (admin) → sign-ups by source, inviters, campaigns and the latest sign-ups (M-090).
 - `POST /api/waitlist` (public) `{ email }` → 202 `{ listed: true }`, the same answer whether or not the email was already listed; 400 for a malformed email; 429 when more than 500 people joined in the last hour, or when the caller has used up the sign-in budget it shares with `/api/auth/login` and `/api/auth/signup`.
 - `GET /api/admin/waitlist` (admin role) lists entries with any code made for them; `POST /api/admin/waitlist/:id/invite` (admin, CSRF) makes one code for an entry, or returns the one already made. Matlao does not email it; the admin sends it.

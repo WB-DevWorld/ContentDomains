@@ -1,0 +1,88 @@
+"use client";
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import "./v10-featured.css";
+import { api, errorText } from "./api";
+import { useResource } from "./resource";
+import { AccountRequired, useSession } from "./session";
+import { Loading, Problem } from "./Shell";
+
+// Admin > Places (M-092): the weekly import from GeoNames and CountryStateCity. Each import
+// waits here until an admin activates or discards it; the last activated one can be rolled back.
+type Run = { id: string; status: string; countries: string[]; counts: { add?: number; update?: number; retire?: number; candidates?: number }; error: string | null; createdAt: string; finishedAt: string | null; decidedAt: string | null; canRollBack: boolean };
+type Page = {
+  settings: { countries: string[]; broadPopulation: number; weekly: boolean };
+  catalogue: { countryCode: string; places: number; withCoordinates: number }[];
+  runs: Run[];
+  sample: { action: string; name: string; parentName: string | null; country: string | null; fields: string[] }[];
+};
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+const STATUS: Record<string, string> = { running: "Downloading and comparing", ready: "Waiting for your decision", active: "Activated", discarded: "Discarded", rolled_back: "Rolled back", failed: "Failed" };
+const ACTION: Record<string, string> = { add: "New", update: "Changed", retire: "Removed by the source" };
+const when = (value: string | null) => value ? new Date(value).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "—";
+
+export default function PlacesAdmin() {
+  return <AccountRequired><Places /></AccountRequired>;
+}
+
+function Places() {
+  const { session } = useSession();
+  const allowed = session?.capabilities.platformSettings === true;
+  const page = useResource<Page>(allowed ? "/api/admin/places" : null, session?.user.id ?? "public");
+  if (!allowed) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
+  return <div className="ct-page">
+    <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Places</h1><p>Matlao keeps its own list of towns, villages and neighbourhoods. Each week the server downloads GeoNames and CountryStateCity, compares them with the list and waits here for you. Nothing changes until you activate an import. Places your team corrected are never changed by an import.</p></div></header>
+    {page.loading && !page.data ? <Loading text="Opening places…" /> : page.error ? <Problem message={page.error} retry={page.reload} /> : page.data && <PlacesBody data={page.data} reload={page.reload} />}
+  </div>;
+}
+
+function PlacesBody({ data, reload }: { data: Page; reload: () => void }) {
+  const { session } = useSession();
+  const [countries, setCountries] = useState(data.settings.countries.join(", "));
+  const [broad, setBroad] = useState(String(data.settings.broadPopulation));
+  const [weekly, setWeekly] = useState(data.settings.weekly);
+  const [busy, setBusy] = useState("");
+  const [issue, setIssue] = useState("");
+  const [done, setDone] = useState("");
+  async function run(label: string, path: string, method: "POST" | "PUT", body: unknown, message: string) {
+    if (!session || busy) return;
+    setBusy(label); setIssue(""); setDone("");
+    try { await api(path, { method, csrfToken: session.csrfToken, body }); setDone(message); reload(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(""); }
+  }
+  function save(event: FormEvent) {
+    event.preventDefault();
+    void run("save", "/api/admin/places/settings", "PUT", { countries: countries.split(/[\s,]+/).filter(Boolean), broadPopulation: Number(broad), weekly }, "Saved. The next import uses these settings.");
+  }
+  const waiting = data.runs.find(item => item.status === "ready" || item.status === "running");
+  return <>
+    <section className="ct-form-section"><h2>The list today</h2>
+      {data.catalogue.length ? <div className="ct-admin-table-wrap"><table className="ct-admin-table"><thead><tr><th scope="col">Country</th><th scope="col">Places to choose from</th><th scope="col">With a map position</th></tr></thead>
+        <tbody>{data.catalogue.map(row => <tr key={row.countryCode}><td>{regionNames.of(row.countryCode) ?? row.countryCode}</td><td>{row.places.toLocaleString()}</td><td>{row.withCoordinates.toLocaleString()}</td></tr>)}</tbody></table></div> : <p className="ct-muted">No places yet.</p>}
+    </section>
+    <section className="ct-form-section"><h2>Imports</h2>
+      <div className="ct-actions"><button type="button" className="ct-button" disabled={Boolean(busy) || Boolean(waiting)} onClick={() => void run("check", "/api/admin/places/imports", "POST", {}, "Import started. It takes a few minutes; reload to see it.")}>{busy === "check" ? "Starting…" : "Check for updates now"}</button></div>
+      {data.runs.length ? <div className="ct-admin-table-wrap"><table className="ct-admin-table"><thead><tr><th scope="col">Started</th><th scope="col">Countries</th><th scope="col">State</th><th scope="col">New</th><th scope="col">Changed</th><th scope="col">Removed</th><th scope="col">Decision</th></tr></thead>
+        <tbody>{data.runs.map(item => <tr key={item.id}>
+          <td>{when(item.createdAt)}</td><td>{item.countries.join(", ")}</td><td>{STATUS[item.status] ?? item.status}{item.error ? <><br /><small className="ct-error-text">{item.error}</small></> : null}</td>
+          <td>{item.counts.add?.toLocaleString() ?? "—"}</td><td>{item.counts.update?.toLocaleString() ?? "—"}</td><td>{item.counts.retire?.toLocaleString() ?? "—"}</td>
+          <td>{item.status === "ready" ? <div className="ct-actions">
+            <button type="button" className="ct-button ct-button-soft" disabled={Boolean(busy)} onClick={() => void run("activate", `/api/admin/places/imports/${item.id}/activate`, "POST", {}, "Activated. Members can choose the new places now.")}>{busy === "activate" ? "Activating…" : "Activate"}</button>
+            <button type="button" className="ct-text-button" disabled={Boolean(busy)} onClick={() => void run("discard", `/api/admin/places/imports/${item.id}/discard`, "POST", {}, "Discarded. Nothing changed.")}>Discard</button></div>
+            : item.canRollBack ? <button type="button" className="ct-text-button" disabled={Boolean(busy)} onClick={() => void run("rollback", `/api/admin/places/imports/${item.id}/rollback`, "POST", {}, "Rolled back. Places it added are hidden again and its changes are undone.")}>{busy === "rollback" ? "Rolling back…" : "Roll back"}</button>
+            : when(item.decidedAt)}</td>
+        </tr>)}</tbody></table></div> : <p className="ct-muted">No imports yet. The first one starts within the hour when weekly updates are on.</p>}
+      {data.sample.length > 0 && <details className="ct-context"><summary>Examples from the import waiting for you</summary><ul>{data.sample.map((row, index) => <li key={index}><strong>{ACTION[row.action] ?? row.action}:</strong> {row.name}{row.parentName ? `, ${row.parentName}` : ""}{row.action === "update" && row.fields.length ? ` (${row.fields.join(", ")})` : ""}</li>)}</ul></details>}
+    </section>
+    <form className="ct-form-section" onSubmit={save}><h2>Settings</h2>
+      <label className="ct-field">Countries to import<input value={countries} onChange={event => setCountries(event.target.value)} placeholder="GH, NG" /><small className="ct-field-note">Two-letter codes, separated by commas. A large country such as US adds hundreds of thousands of places and takes longer.</small></label>
+      <label className="ct-field">A place this big or bigger counts as a city to search within<input type="number" min={100000} max={50000000} step={100000} value={broad} onChange={event => setBroad(event.target.value)} /><small className="ct-field-note">People. Such a city narrows a search but cannot be chosen for a post.</small></label>
+      <label className="ct-check"><input type="checkbox" checked={weekly} onChange={event => setWeekly(event.target.checked)} /><span>Check for updates every week</span></label>
+      <button type="submit" className="ct-button ct-button-soft" disabled={Boolean(busy)}>{busy === "save" ? "Saving…" : "Save settings"}</button>
+    </form>
+    {done && <p className="ct-info" role="status">{done}</p>}
+    {issue && <Problem message={issue} />}
+    <p className="ct-field-note">Place data: <a className="ct-text-link" href="https://www.geonames.org/" rel="noreferrer">GeoNames</a> (CC BY 4.0) and <a className="ct-text-link" href="https://github.com/dr5hn/countries-states-cities-database" rel="noreferrer">Countries States Cities Database</a> (ODbL 1.0).</p>
+  </>;
+}

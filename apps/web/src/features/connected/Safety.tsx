@@ -7,6 +7,7 @@ import { postPath, profilePath, signInPath } from "./mode";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
+import { AppealForm, AppealOutcome, type ReceiptAppeal } from "./ReportAppeals";
 import "./v10-account.css";
 import { useFocusReturn } from "./focus-return";
 
@@ -139,7 +140,7 @@ export function BlockedAccounts() {
   </section>;
 }
 
-export type ReportReceipt = { id: string; kind: "post" | "service" | "comment" | "profile" | "message"; targetId: string; postId: string | null; label: string; reason: string; details: string; state: "received" | "in_review" | "reviewed" | "closed"; createdAt: string; reviewedAt: string | null };
+export type ReportReceipt = { id: string; kind: "post" | "service" | "comment" | "profile" | "message"; targetId: string; postId: string | null; label: string; reason: string; details: string; state: "received" | "in_review" | "reviewed" | "closed"; createdAt: string; reviewedAt: string | null; appeal?: ReceiptAppeal; canAppeal?: boolean };
 
 const KIND_LABEL: Record<ReportReceipt["kind"], string> = { post: "Post", service: "Service on a post", comment: "Comment", profile: "Profile", message: "Private message" };
 const STATE_LABEL: Record<ReportReceipt["state"], string> = { received: "Received", in_review: "In review", reviewed: "Reviewed", closed: "Closed" };
@@ -173,6 +174,7 @@ export function ReportReceipts() {
         <p>{reasons.get(receipt.reason) ?? receipt.reason} · {new Date(receipt.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</p>
         {receipt.details && <p className="ct-preserve-text">{receipt.details}</p>}
         <p className="ct-field-note">{receiptNote(receipt)}</p>
+        {receipt.appeal ? <AppealOutcome appeal={receipt.appeal} /> : receipt.canAppeal && <AppealForm kind={receipt.kind} id={receipt.id} onDone={list.reload} />}
       </article>;
     })}
   </section>;

@@ -7,6 +7,7 @@ import { api, errorText } from "./api";
 import { postPhotoPath } from "./media-selection";
 import { postPath, signInPath } from "./mode";
 import { useSession } from "./session";
+import { referralKeyFor, withReferral } from "./referral";
 import { socialReadDecision, uncertainSocialWrite, unconfirmedSocialWrite } from "./social-recovery";
 import { socialEventDetail, SocialAttempts, viewerScope, type SocialAttempt } from "./social-scope";
 
@@ -207,7 +208,8 @@ export function PostActions({ post, photoIndex = 0, linkKey, more }: { post: Pos
   }
   async function share() {
     // A link-only post keeps its key so the person receiving it can open it (M-037).
-    const url = new URL(postPhotoPath(post.id, photoIndex) + (linkKey ? "&key=" + encodeURIComponent(linkKey) : ""), location.origin).href;
+    // M-090: a signed-in member's link carries their ref key, so a friend who joins from it counts as theirs.
+    const url = withReferral(new URL(postPhotoPath(post.id, photoIndex) + (linkKey ? "&key=" + encodeURIComponent(linkKey) : ""), location.origin).href, referralKeyFor(session?.account.id));
     setStatus(""); setManualUrl("");
     if (navigator.share) {
       try { await navigator.share({ title, url }); return; }
