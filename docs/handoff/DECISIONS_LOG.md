@@ -922,6 +922,15 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - A member whose plan staff set (no paid term) is no longer quoted a payment for a lower plan: that charged them to lose features. Quote and choose now answer "Your Ultra plan was set by Matlao staff … ask Matlao staff; there is no charge." Higher plans are bought normally and Free still works. Replaces M-095's staff-set-plan warning on the Plans page.
 - `MATLAO_BILLING_MODE=simulate` no longer skips the Admin › Plans checkout switch: with the switch off, staging shows "Plan purchases are paused by an admin." Staging testers turn the switch on to test simulated payments.
 
+
+### Amendment to M-096 · 13 December 2026 · "Similar look" photos
+
+**Reason:** the staging retest (19:53 UTC) found only 2 of 10 places in the Ghana women's test list with a photo; the owner asked for images on ranked items. Agent choice, open to change.
+
+- When no public post names a style, a post of the same style family may lend its photo, marked "Similar look" on the card and in the image description (families in `ranking-images.ts`: braids, cornrows, locs, twists, fade, wig, weave, afro, cut, waves, knots, threading). One shared ordinary word ("Ghana") never counts, and #afrocomb is not an afro.
+- Exact matches choose photos first; similar looks take what is left, and no photo repeats within a list. The post count still counts only posts that name the style. The API marks such pictures `image.match = "similar"`.
+- With the staging test data this covers about 7 of 10 places per list (was 2 to 5). #1's photo now loads with high priority over a coloured card background.
+
 ### Addendum to M-090 (13 December 2026, 22:37 UTC): invite settings on an admin page
 
 **Owner, 13 December 2026:** "make the invite setting a admin page." The owner also noted that seeded content and accounts already answer the empty-app concern.

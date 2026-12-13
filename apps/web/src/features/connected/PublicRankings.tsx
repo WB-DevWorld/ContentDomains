@@ -13,7 +13,7 @@ import "./rankings.css";
 // borrowed from public posts that name the style (apps/api/src/admin/ranking-images.ts).
 type Audience = "female" | "male" | "everyone";
 type Summary = { id: string; domainId: string; topic: string; audience: Audience; countryCode: string; year: number; method: string; publishedAt: string | null; entries: number; leaders?: string[] };
-type Picture = { url: string; smallUrl?: string; width?: number; height?: number; postId: string };
+type Picture = { url: string; smallUrl?: string; width?: number; height?: number; postId: string; match?: "similar" };
 type Entry = { position: number; styleName: string; evidence: string; postCount?: number; image?: Picture };
 type Detail = Summary & { methodology: string; sources: { name: string; url?: string; retrievedOn: string; note?: string }[]; entries: Entry[] };
 
@@ -138,7 +138,7 @@ function RankingDetail({ summary }: { summary: Summary }) {
       {rest.map(entry => <li key={entry.position}>
         <Link href={exploreHref(entry.styleName)} className="rk-row">
           <span className="rk-pos" aria-label={`Number ${entry.position}`}>{entry.position}</span>
-          <span className="rk-row-thumb"><Thumb entry={entry} size="small" /></span>
+          <span className="rk-row-thumb"><Thumb entry={entry} size="small" compact /></span>
           <span className="rk-row-body"><strong>{entry.styleName}</strong><small>{entry.evidence}</small></span>
           <span className="rk-row-side"><PostCount entry={entry} /><span className="rk-chevron" aria-hidden="true">›</span></span>
         </Link>
@@ -149,15 +149,20 @@ function RankingDetail({ summary }: { summary: Summary }) {
       <p>{list.methodology}</p>
       <h3>Sources</h3>
       <ul>{list.sources.map(source => <li key={source.name + source.retrievedOn}>{source.url ? <a className="ct-text-link" href={source.url} rel="noopener noreferrer nofollow" target="_blank">{source.name}</a> : source.name}, read {source.retrievedOn}{source.note ? `. ${source.note}` : ""}</li>)}</ul>
-      <p className="rk-fine">Pictures come from public Matlao posts that name the style. They show the style, not the source’s data.</p>
+      <p className="rk-fine">Pictures come from public Matlao posts that name the style. Where no post names it yet, a closely related style is shown and marked “Similar look”. Pictures illustrate the style; they are not the source’s data.</p>
     </details>
   </>;
 }
 
-function Thumb({ entry, size }: { entry: Entry; size: "small" | "full" }) {
+function Thumb({ entry, size, compact = false }: { entry: Entry; size: "small" | "full"; compact?: boolean }) {
   if (!entry.image) return <span className={"rk-tile rk-tone-" + (entry.position % 5)} aria-hidden="true"><span>{initials(entry.styleName)}</span></span>;
   const src = size === "small" ? entry.image.smallUrl ?? entry.image.url : entry.image.url;
-  return <img className="rk-img" src={src} alt={`${entry.styleName}, from a Matlao post`} loading={entry.position <= 3 ? "eager" : "lazy"} decoding="async" />;
+  const similar = entry.image.match === "similar";
+  return <>
+    <img className="rk-img" src={src} alt={similar ? `A look similar to ${entry.styleName}, from a Matlao post` : `${entry.styleName}, from a Matlao post`}
+      loading={entry.position <= 3 ? "eager" : "lazy"} fetchPriority={entry.position === 1 ? "high" : undefined} decoding={entry.position === 1 ? "sync" : "async"} />
+    {similar && <span className="rk-similar" aria-hidden="true">{compact ? "Similar" : "Similar look"}</span>}
+  </>;
 }
 
 function PostCount({ entry }: { entry: Entry }) {

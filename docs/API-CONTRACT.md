@@ -694,7 +694,8 @@ nothing is estimated.
   `topic` and `leaders` (first three style names), and `audience` may be
   `everyone`; each entry of GET /rankings/:id adds `postCount` (public posts
   naming the style) and, when one matches, `image {url, smallUrl?, width?,
-  height?, postId}` borrowed from the best such post.
+  height?, postId, match?}` borrowed from the best such post; `match: "similar"`
+  marks a photo of a closely related style used when no post names the style.
 
 Imports, removals and every ranking change are audited. The web page is
 /admin/research/.

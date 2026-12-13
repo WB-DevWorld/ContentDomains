@@ -194,3 +194,13 @@
   .rk-top-2 .rk-top-body strong, .rk-top-3 .rk-top-body strong { font-size: 1.15rem; }
 }
 @media (max-width: 640px) { .rk-meta > span:nth-child(3) { display: none; } }
+
+/* "Similar look": the photo is a closely related style (M-096 follow-up). */
+.rk-similar {
+  position: absolute; top: var(--space-3); right: var(--space-3); padding: 3px 9px; border-radius: var(--radius-pill);
+  font-size: var(--text-xs); font-weight: var(--weight-semibold); color: #fff; background: #1a1016a6; backdrop-filter: blur(6px);
+}
+.rk-row-thumb { position: relative; }
+.rk-row-thumb .rk-similar { top: auto; right: 0; left: 0; bottom: 0; border-radius: 0; padding: 1px 0; text-align: center; }
+/* The #1 photo: show the card colour at once, then the photo, so it never pops in on white. */
+.rk-top-1 { background: radial-gradient(120% 90% at 30% 20%, #6b3f55, #24161f); }
