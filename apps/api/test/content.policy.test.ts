@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ContentValidationError, encodeCursor, encodeRankCursor, fingerprint, parseCursor, parseOfferingInput,
+  ContentValidationError, encodeCursor, parseOfferingTerms, encodeRankCursor, fingerprint, parseCursor, parseOfferingInput,
   naturalBackdate, parseDraftInput, parsePostInput, parseRankCursor, validateOfferingAssets, validatePostAssets,
 } from '../src/content/content.policy.ts';
 
@@ -112,4 +112,14 @@ test('a managed account can save a draft with as many items as it can post (M-07
   const ids = Array.from({ length: 6 }, (_, index) => `00000000-0000-4000-8000-00000000000${index}`);
   assert.throws(() => parseDraftInput({ expectedVersion: 0, mediaIds: ids }), /Post media must contain 0–4 items/);
   assert.equal(parseDraftInput({ expectedVersion: 0, mediaIds: ids }, { managed: true }).mediaIds.length, 6);
+});
+
+test('offering price and duration are optional, whole minor units, and duration is for services only (M-081)', () => {
+  assert.deepEqual(parseOfferingTerms({}, 'service'), { priceMinor: null, priceCurrency: null, durationMinutes: null });
+  assert.deepEqual(parseOfferingTerms({ priceMinor: 32000, durationMinutes: 240 }, 'service'), { priceMinor: 32000, priceCurrency: 'GHS', durationMinutes: 240 });
+  assert.deepEqual(parseOfferingTerms({ priceMinor: 4550, priceCurrency: 'ghs' }, 'product'), { priceMinor: 4550, priceCurrency: 'GHS', durationMinutes: null });
+  assert.throws(() => parseOfferingTerms({ priceMinor: 12.5 }, 'product'), ContentValidationError);
+  assert.throws(() => parseOfferingTerms({ priceMinor: -1 }, 'product'), ContentValidationError);
+  assert.throws(() => parseOfferingTerms({ durationMinutes: 60 }, 'product'), ContentValidationError);
+  assert.throws(() => parseOfferingTerms({ durationMinutes: 3 }, 'service'), ContentValidationError);
 });

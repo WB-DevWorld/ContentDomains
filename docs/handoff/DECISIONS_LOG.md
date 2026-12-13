@@ -713,3 +713,12 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Services tab:** v10's layout with real offerings. Offerings have no price or duration fields, so the card shows the description and photo instead of v10's From / Approx. time. The area filter uses the offerings' own place and service areas.
 - **Alternatives considered:** a bottom sheet for feed comments (rejected: still a popup); sending feed comment taps straight to the post page (rejected: loses quick replies in the feed).
 
+## M-081 · 13 December 2026 · Products and services on profiles; optional offering price and time
+
+**Authority:** the owner in the project, 13 December 2026 15:29 UTC: "I should be able to access these (Find accounts to follow, Your products & services) from my profile and users should be able to see other users' Your products & services when they visit their profile." The coordinator asked for v10's price and duration fields at the same time.
+
+- **Own profile:** v10's account links under the profile header: Find accounts to follow, Your products and services, Activity and enquiries, Your library, Saved posts.
+- **Every profile** lists the member's active offerings (the same rules as `GET /offerings?accountId=`: services only for Basic and above) with an in-place Enquire. An enquiry from a profile carries no post. Other people's profiles link to the list from the place line, as v10 does with "Products and services". The section is hidden on someone else's profile when they have none.
+- **Price and time (migration 0050):** optional. Price is whole minor units with a currency (GHS by default); time is for services only, 5 minutes to 48 hours. Cards show v10's "From" and "Approx. time" only when one is given; an offering without either shows its description as before. Enquiries keep their own snapshot of the terms, as before.
+- **Alternatives considered:** a separate `/listings/?profile=` page like v10 (rejected: one more tap for visitors; the anchor link gives the same entry point); a required price (rejected: many stylists quote per head and would be blocked).
+
