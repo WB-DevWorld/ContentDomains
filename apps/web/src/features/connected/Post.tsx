@@ -23,6 +23,7 @@ import { useSession } from "./session";
 import { socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
 import { CuratedBadge } from "./Curated";
+import { PostShopSuggestions } from "./ShopRails";
 import "./v10-post-detail.css";
 
 type PostTab = "comments" | "services";
@@ -195,6 +196,8 @@ export default function ConnectedPost() {
         </article>
         {post.status === "published" && <PostPanel post={post} linkKey={key ?? undefined} />}
       </div>
+      {/* M-075: after comments and services, a platform suggestion only when products fit this post. */}
+      {post.status === "published" && <PostShopSuggestions post={post} />}
       {post.status === "published" && <RelatedPosts postId={post.id} />}
     </> : null}
   </div>;

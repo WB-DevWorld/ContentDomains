@@ -808,7 +808,8 @@ Payments run through headless WooCommerce; see [BILLING-WOOCOMMERCE.md](BILLING-
 
 | Method and path | Who | Result |
 | --- | --- | --- |
-| `GET /api/shop` | Anyone | Market settings (countries, delivery, pickup, FLAIROC links, domains), products in stock (`id` is `woo-<n>` or, on simulated staging, `sample-<name>`), `source` (`woocommerce`, `sample`, `none`), `reason`, `payments.simulated`. |
+| `GET /api/shop` | Anyone | Market settings (countries, delivery, pickup, FLAIROC links, domains), products in stock (`id` is `woo-<n>` or, on simulated staging, `sample-<name>`), `source` (`woocommerce`, `sample`, `none`), `reason`, `payments.simulated`. M-075: optional `q`, `category`, `sort` (`featured`, `newest`, `price-asc`, `price-desc`; official products only), `stock=any` (include sold out) and `source` (`matlao`, `flairoc`); adds `categories` and `query`. No parameters gives the earlier answer. |
+| `GET /api/shop/products/:id` | Anyone | M-075: one official product with `images`, `details` (plain text), `sku`, `attributes`, `categories`, `stock` (0 when sold out), up to six in-stock `related` products from the same category, and the pickup and delivery settings. 404 when not offered or the shop is closed; 503 when WooCommerce cannot be reached. |
 | `GET /api/shop/bag` | Signed in | Bag lines with current price and availability, total, and the last 30 orders. |
 | `PUT /api/shop/bag/:productId` `{quantity}` | Signed in, CSRF | Sets a quantity (0 removes); checks stock and that the shop is open. |
 | `POST /api/shop/checkout` `{method, market, country, area, accept, bagSnapshot}` | Signed in, CSRF | Rechecks the bag and makes the order: a WooCommerce goods order with `goodsPaymentUrl`, or on simulated staging an order already paid. |

@@ -23,6 +23,7 @@ import "./v10-social.css";
 import { CuratedBadge } from "./Curated";
 import { FeaturedMembers } from "./Featured";
 import { FeedShopRail } from "./ShopRails";
+import { contextStems } from "./shop-helpers";
 import { PostSafety } from "./Safety";
 
 const allStyles = "All styles";
@@ -231,7 +232,7 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
   }
   return <>
     {loading && !page ? <Loading text="Opening the feed…" /> : error ? <Problem message={error} retry={reload} /> : <>
-      <div className="sf-posts" id="organic-cards">{posts.map((post, index) => <Fragment key={post.id}><ConnectedPostCard post={post} priority={index === 0} />{(index + 1) % 12 === 0 && <FeedShopRail />}</Fragment>)}</div>
+      <div className="sf-posts" id="organic-cards">{posts.map((post, index) => <Fragment key={post.id}><ConnectedPostCard post={post} priority={index === 0} />{(index + 1) % 12 === 0 && <FeedShopRail context={contextStems(posts.slice(index - 11, index + 1))} />}</Fragment>)}</div>
       {next && <button type="button" className="sf-more-posts" aria-controls="organic-cards" disabled={loadingMore} onClick={() => void more()}>{loadingMore ? "Opening more posts…" : "Show more posts"}</button>}
       {moreError && <Problem message={moreError} retry={() => void more()} />}
       {posts.length > (page?.items.length ?? 0) && <span className="sf-sr" role="status">Showing {posts.length} posts.</span>}

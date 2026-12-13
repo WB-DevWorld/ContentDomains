@@ -1,27 +1,34 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
+import { DEFAULT_FILTERS, SHOP_SORTS, filtersFromSearch, productPath, shopQuery, type ShopFilters } from "./shop-helpers";
 import "./v10-shop.css";
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
 // stock come from WooCommerce through the API; the bag and orders live on the server.
 // On staging (M-056) the API serves v10's sample shelf and simulated payment steps,
 // labelled as such; production only ever opens real WooCommerce checkout pages.
-export type Product = { id: string; title: string; description: string; category: string; price: number; currency: string; stock: number; image: string | null; pickup: boolean; sample: boolean };
-type External = { id: string; category: string; title: string; url: string };
+export type Product = {
+  id: string; title: string; description: string; category: string; price: number; currency: string; stock: number; image: string | null; pickup: boolean; sample: boolean;
+  /** M-075 detail fields; optional so an older API answer still renders. */
+  images?: { src: string; alt: string }[]; details?: string; sku?: string | null; attributes?: { name: string; options: string[] }[]; categories?: string[]; createdAt?: string | null;
+};
+export type External = { id: string; category: string; title: string; url: string };
 export type Catalog = {
   settings: { officialEnabled: boolean; officialCountries: string[]; deliveryCountries: string[]; pickupEnabled: boolean; pickupDesk: string; externalEnabled: boolean; externalCountries: string[]; externalCategories: string[]; externalProducts: External[]; domains: string[]; countries: Record<string, string> };
   products: Product[]; source: "woocommerce" | "sample" | "none"; reason: string | null; payments: { simulated: boolean; mode: string };
+  /** M-075: every category on offer, unfiltered, so the chips stay put while filtering. */
+  categories?: string[];
 };
 type Line = { productId: string; title: string; quantity: number; unitPrice: number; available: boolean; stock: number; pickup: boolean };
 type Stage = "awaiting-payment" | "awaiting-quote" | "quote-ready" | "delivery-due" | "ready-to-dispatch" | "dispatched" | "pickup" | "collected" | "refund-pending" | "refunded" | "cancelled" | "needs-review";
 type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; country: string; area: string; lines: { title: string; quantity: number; unitPrice: number }[]; goods: number; currency: string; simulated: boolean; goodsPaymentUrl: string | null; quote: number | null; deliveryPaymentUrl: string | null; deliveryPaidAt: string | null; refund: number | null; note: string | null; createdAt: string };
-type Bag = { lines: Line[]; total: number; orders: Order[] };
+export type Bag = { lines: Line[]; total: number; orders: Order[] };
 
 const stages: Record<Stage, string> = {
   "awaiting-payment": "Waiting for payment",
@@ -100,10 +107,15 @@ function OrderReceipt({ order, act, busy }: { order: Order; act(order: Order, ac
 export default function Shop() {
   const { session } = useSession();
   const market = useMarket();
-  const catalog = useCatalog();
+  // M-075: search, category, sort, stock and source are filtered by the API; the address keeps them.
+  const [filters, setFilters] = useState<ShopFilters>(DEFAULT_FILTERS);
+  const [typed, setTyped] = useState("");
+  const catalog = useResource<Catalog>("/api/shop" + shopQuery(filters), "shop");
+  // Keep showing the last shelf while a new filter loads, instead of flashing "Opening".
+  const shown = useRef<Catalog | null>(null);
+  if (catalog.data) shown.current = catalog.data;
   const bagResource = useResource<Bag>(session ? "/api/shop/bag" : null, viewerScope(session));
   const [bag, setBag] = useState<Bag | null>(null);
-  const [category, setCategory] = useState("All");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [method, setMethod] = useState<"delivery" | "pickup">("delivery");
@@ -120,20 +132,35 @@ export default function Shop() {
     return () => window.clearInterval(timer);
   }, [waitingOrder, reloadBag]);
   useEffect(() => {
-    const value = new URLSearchParams(location.search).get("category");
-    if (value) setCategory(value);
+    const initial = filtersFromSearch(location.search);
+    setFilters(initial); setTyped(initial.q);
   }, []);
-  const data = catalog.data;
+  // Search waits for a pause in typing.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setFilters(current => current.q === typed ? current : { ...current, q: typed }), 300);
+    return () => window.clearTimeout(timer);
+  }, [typed]);
+  useEffect(() => {
+    const query = shopQuery(filters);
+    if (location.search !== query) history.replaceState(history.state, "", location.pathname + query + location.hash);
+  }, [filters]);
+  const change = (next: Partial<ShopFilters>) => setFilters(current => ({ ...current, ...next }));
+  const category = filters.category;
+  const setCategory = (value: string) => change({ category: value });
+  const data = catalog.data ?? shown.current;
   const settings = data?.settings;
   const products = permitted(data, market);
   const external = externalFor(data, market);
-  const categories = Array.from(new Set(products.map(p => p.category)));
-  const hasStore = products.length > 0 || Boolean(settings?.officialEnabled && settings.officialCountries.includes(market) && data?.reason);
+  const categories = data?.categories ?? Array.from(new Set(products.map(p => p.category)));
+  const marketOpen = Boolean(settings?.officialEnabled && settings.officialCountries.includes(market) && settings.domains.includes("Hair"));
+  const filtered = Boolean(shopQuery({ ...filters, sort: "featured" }));
+  const hasStore = products.length > 0 || Boolean(marketOpen && data?.reason);
   const hasExternal = external.length > 0;
   const lines = bag?.lines ?? [];
   const qty = lines.reduce((sum, l) => sum + l.quantity, 0);
   const total = bag?.total ?? 0;
-  const unavailableLines = lines.some(l => !l.available || !products.some(p => p.id === l.productId));
+  // Filters narrow the shelf, so the bag is checked against its own answer and the market.
+  const unavailableLines = lines.some(l => !l.available) || (lines.length > 0 && !marketOpen);
   const countries = settings?.countries ?? { GH: "Ghana" };
   const simulated = data?.payments.simulated === true;
 
@@ -170,7 +197,7 @@ export default function Shop() {
     }, action === "accept-quote" && !order.simulated ? "Quote accepted. Choose Pay delivery on your order." : "");
   }
 
-  if (catalog.error) return <div className="ms-shop"><Problem message={catalog.error} retry={catalog.reload} /></div>;
+  if (catalog.error && !data) return <div className="ms-shop"><Problem message={catalog.error} retry={catalog.reload} /></div>;
   if (!data) return <div className="ms-shop"><Loading text="Opening the shop…" /></div>;
   const bagProblem = session && bagResource.error ? <Problem message={bagResource.error} retry={bagResource.reload} /> : null;
   const bagLoading = session && !bagResource.error && !bag;
@@ -187,39 +214,65 @@ export default function Shop() {
     </header>
     {simulated && <p className="ms-preview">Staging preview: products are v10 samples and payments are simulated on the server. No money moves.</p>}
     {data?.reason && <p className="ms-preview">{data.reason}</p>}
-    {(products.length > 0 || hasExternal) && <nav className="ms-tabs" aria-label="Shop categories">
-      {["All", ...categories, ...(hasExternal ? ["FLAIROC"] : [])].map(c => <button type="button" aria-pressed={category === c} key={c} onClick={() => setCategory(c)}>{c}</button>)}
+    {(marketOpen || hasExternal || filtered) && <nav className="ms-tabs" aria-label="Shop categories">
+      {["All", ...categories].map(c => <button type="button" aria-pressed={category === c} key={c} onClick={() => setCategory(c)}>{c}</button>)}
       {qty > 0 && <a href="#ms-bag">Bag ({qty})</a>}
     </nav>}
-    {products.length > 0 && category !== "FLAIROC" && <section>
+    {(marketOpen || hasExternal || filtered) && <form className="ms-discover" role="search" aria-label="Search the shop" onSubmit={event => { event.preventDefault(); change({ q: typed }); }}>
+      <label className="ms-discover-search">Search the shop
+        <input type="search" value={typed} maxLength={80} placeholder="Comb, satin, wig…" onChange={event => setTyped(event.target.value)} />
+      </label>
+      <label>Sort
+        <select value={filters.sort} onChange={event => change({ sort: event.target.value as ShopFilters["sort"] })}>
+          {SHOP_SORTS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+        </select>
+      </label>
+      <label>Shop
+        <select value={filters.source} onChange={event => change({ source: event.target.value as ShopFilters["source"] })}>
+          <option value="all">Matlao and FLAIROC</option>
+          <option value="matlao">Matlao only</option>
+          <option value="flairoc">FLAIROC only</option>
+        </select>
+      </label>
+      <label className="ms-consent"><input type="checkbox" checked={filters.inStock} onChange={event => change({ inStock: event.target.checked })} /> In stock only</label>
+      {filters.sort.startsWith("price") && hasExternal && <small className="ms-discover-note">Price order applies to Matlao products. FLAIROC prices are on FLAIROC.</small>}
+      {catalog.loading && <small className="ms-discover-note" role="status">Updating…</small>}
+      {catalog.error && <small className="ms-discover-note" role="alert">{catalog.error}</small>}
+    </form>}
+    {products.length > 0 && <section>
       <div className="ms-heading"><h2>Matlao essentials</h2><small>Official shop · {countries[market] ?? market}</small></div>
       <div className="ms-products">
-        {products.filter(p => category === "All" || category === p.category).map(p => {
+        {products.map(p => {
           const inBag = lines.find(l => l.productId === p.id)?.quantity ?? 0;
           return <article id={"item-" + p.id} key={p.id}>
-            {p.image ? <img src={p.image} alt={p.title} width={400} height={400} loading="lazy" /> : <div className="ms-noimage" aria-hidden="true" />}
+            <Link href={productPath(p.id)} className="ms-card-link">
+              {p.image ? <img src={p.image} alt={p.title} width={400} height={400} loading="lazy" /> : <div className="ms-noimage" aria-hidden="true" />}
+            </Link>
             <div>
               <small>{p.category}</small>
-              <h3>{p.title}</h3>
+              <h3><Link href={productPath(p.id)} className="ms-card-link">{p.title}</Link></h3>
               <p>{p.description}</p>
               <div className="ms-buy">
                 <strong>{money(p.price)}</strong>
-                <button disabled={busy || inBag >= p.stock} aria-label={"Add " + p.title + " to bag"} onClick={() => { if (!needSignIn()) void setQuantity(p.id, inBag + 1, "Added " + p.title + " to your bag."); }}>Add <span aria-hidden="true">+</span></button>
+                {p.stock > 0
+                  ? <button disabled={busy || inBag >= p.stock} aria-label={"Add " + p.title + " to bag"} onClick={() => { if (!needSignIn()) void setQuantity(p.id, inBag + 1, "Added " + p.title + " to your bag."); }}>Add <span aria-hidden="true">+</span></button>
+                  : <span className="ms-soldout">Out of stock</span>}
               </div>
             </div>
           </article>;
         })}
       </div>
     </section>}
-    {hasExternal && (category === "All" || category === "FLAIROC") && <section className="ms-external">
+    {filtered && marketOpen && !products.length && filters.source !== "flairoc" && <p className="ms-preview" role="status">No Matlao products match. <button type="button" className="ms-linkish" onClick={() => { setTyped(""); setFilters(DEFAULT_FILTERS); }}>Clear filters</button></p>}
+    {hasExternal && <section className="ms-external">
       <div className="ms-heading"><h2>From FLAIROC</h2><small>External shop · {settings?.externalCategories.join(", ")}</small></div>
       {external.map(p => <a key={p.id} href={p.url} target="_blank" rel="noopener noreferrer">
         <span><small>FLAIROC International</small><strong>{p.title}</strong></span>
         <span>View on FLAIROC ↗<span className="ms-sr"> (opens in a new tab)</span></span>
       </a>)}
     </section>}
-    {data && !hasStore && !hasExternal && <p className="ms-preview">The shop hasn’t opened in {countries[market] ?? market}. You can still review previous orders below.</p>}
-    {products.length > 0 && <section id="ms-bag" className="ms-bag">
+    {data && !hasStore && !hasExternal && !filtered && <p className="ms-preview">The shop hasn’t opened in {countries[market] ?? market}. You can still review previous orders below.</p>}
+    {(marketOpen || lines.length > 0) && <section id="ms-bag" className="ms-bag">
       <div className="ms-heading"><h2>Your bag</h2><small>{qty} {qty === 1 ? "item" : "items"}</small></div>
       {!session ? <p><Link href="/account/">Sign in</Link> to use your bag.</p> : bagProblem ?? (bagLoading ? <Loading text="Opening your bag…" /> : !lines.length ? <p>Your bag is empty.</p> : <>
         <ul>{lines.map(l => <li key={l.productId}>

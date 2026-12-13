@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { ShopService } from './shop.service.js';
@@ -9,8 +9,12 @@ import { ShopService } from './shop.service.js';
 export class ShopController {
   constructor(private readonly shop: ShopService, private readonly auth: AuthService) {}
 
+  /** M-075: optional q, category, sort, stock and source; none gives the plain catalogue. */
   @Get('shop')
-  catalog() { return this.shop.catalog(); }
+  catalog(@Query() query: Record<string, unknown>) { return this.shop.discover(query ?? {}); }
+
+  @Get('shop/products/:id')
+  product(@Param('id') id: string) { return this.shop.product(id); }
 
   @Get('shop/bag')
   async bag(@Req() request: Request) { return this.shop.bag(await this.auth.requireAccount(request)); }

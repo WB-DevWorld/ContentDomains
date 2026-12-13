@@ -549,3 +549,54 @@ details > summary { min-height: 24px; }
 /* viewport-fit=cover: keep content and the fixed bottom navigation clear of a landscape notch. */
 body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
 @media (max-width: 760px) { .mn-mobile-nav { padding-inline: calc(3px + env(safe-area-inset-left)) calc(3px + env(safe-area-inset-right)); } }
+
+/* M-075: shop discovery, product pages, the feed group's FLAIROC tiles and the post page suggestion. */
+.ms-discover { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+.ms-discover-search { flex: 1 1 240px; }
+.ms-shop .ms-discover input[type="search"] { width: 100%; min-height: 42px; padding: 0.6rem 0.8rem; border: 1px solid var(--color-border-field); border-radius: 0.65rem; background: var(--color-bg-surface); color: var(--color-text-primary); font: inherit; }
+.ms-shop .ms-discover .ms-consent { margin: 0; min-height: 42px; }
+.ms-discover-note { flex-basis: 100%; font-size: var(--text-xs); color: var(--color-text-secondary); }
+.ms-shop .ms-linkish { border: 0; background: none; padding: 0 var(--space-1); min-height: 24px; color: var(--color-accent); text-decoration: underline; font-weight: var(--weight-semibold); }
+.ms-card-link { color: inherit; text-decoration: none; display: block; }
+.ms-card-link:hover h3, h3 .ms-card-link:hover { text-decoration: underline; }
+.ms-soldout { font-size: var(--text-sm); color: var(--color-text-secondary); font-weight: var(--weight-semibold); }
+.ms-back { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 24px; margin-bottom: var(--space-4); color: var(--color-text-secondary); text-decoration: none; font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.ms-back:hover { color: var(--color-accent); }
+.ms-product { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(var(--space-5), 4vw, var(--space-12)); align-items: start; }
+.ms-gallery { position: sticky; top: 5rem; }
+.ms-gallery > img, .ms-gallery-empty { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-lg); display: block; background: var(--color-bg-accent-soft); }
+.ms-thumbs { display: flex; gap: var(--space-2); margin-top: var(--space-3); overflow-x: auto; }
+.ms-shop .ms-thumbs button { padding: 0; border-radius: var(--radius-md); overflow: hidden; width: 64px; height: 64px; min-height: 64px; flex: none; border: 2px solid transparent; }
+.ms-shop .ms-thumbs button[aria-pressed="true"] { border-color: var(--color-accent); }
+.ms-thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ms-product-info > small { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.065em; color: var(--color-text-secondary); }
+.ms-product-info h1 { font-size: clamp(2rem, 4.5vw, 3rem); line-height: 1.05; margin: var(--space-2) 0; }
+.ms-product-info h2 { font-size: var(--text-xl); margin: var(--space-5) 0 var(--space-2); }
+.ms-product-price { font-size: var(--text-lg); margin: 0 0 var(--space-3); }
+.ms-stock { font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--color-success); }
+.ms-stock-out { color: var(--color-danger); }
+.ms-buy-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-3) 0; }
+.ms-buy-row > button { min-height: 44px; padding-inline: var(--space-5); }
+.ms-fine { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.ms-shop .ms-share { min-height: 36px; margin: var(--space-1) 0 var(--space-2); }
+.ms-receive { background: var(--color-bg-subtle); border-radius: var(--radius-lg); padding: var(--space-1) var(--space-4) var(--space-3); margin-top: var(--space-4); }
+.ms-receive p { font-size: var(--text-md); }
+.ms-details p { margin: 0 0 var(--space-2); }
+.ms-specs { display: grid; gap: var(--space-2); margin: var(--space-5) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--color-border); }
+.ms-specs > div { display: grid; grid-template-columns: 8.5rem 1fr; gap: var(--space-3); font-size: var(--text-md); }
+.ms-specs dt { color: var(--color-text-secondary); }
+.ms-specs dd { margin: 0; }
+.ms-related { margin-top: var(--space-10); }
+.ms-related h3 { font-size: 1rem; margin: var(--space-1) 0; }
+.ms-related .ms-card-link > div { padding: var(--space-2) 0; }
+.ms-related small { display: block; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.065em; }
+.ms-flairoc-tile { display: flex; align-items: center; justify-content: center; border-radius: 0.75rem; font-size: var(--text-xs); font-weight: var(--weight-bold); letter-spacing: 0.12em; color: var(--color-accent); border: 1px solid var(--color-border); background: var(--color-bg-surface); }
+.ms-rail-external small { color: var(--color-accent); }
+.ms-post-shop { margin: var(--space-8) 0 var(--space-4); }
+.ms-post-shop .ms-fine { margin: var(--space-1) 0 var(--space-3); }
+@media (max-width: 760px) {
+  .ms-product { grid-template-columns: 1fr; }
+  .ms-gallery { position: static; }
+  .ms-buy-row > button { flex: 1 1 8rem; }
+  .ms-specs > div { grid-template-columns: 6.5rem 1fr; }
+}
