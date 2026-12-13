@@ -122,7 +122,7 @@ function PromoteContent() {
 
     <section className="mb-card" aria-labelledby="pr-new">
       <h2 id="pr-new">New campaign</h2>
-      {!data.canBuy ? <p className="ct-muted">{data.buyReason}</p> : <form onSubmit={event => { event.preventDefault(); void review(); }}>
+      {!data.canBuy ? <p className="ct-muted">{data.buyReason}</p> : !postId ? <div className="pr-empty"><p>You don’t have a public post to promote yet. Publish one, or open anyone’s public post and choose “Promote this post”. Others’ posts can be promoted only when their creator allows it.</p><div className="mb-actions"><Link className="ct-button" href="/studio/">Create a post</Link><Link className="ct-button ct-button-soft" href="/explore/">Explore posts</Link></div></div> : <form onSubmit={event => { event.preventDefault(); void review(); }}>
         <label className="ct-field">Post
           <select value={postId} onChange={event => setPostId(event.target.value)}>
             {!ownPost && postId && <option value={postId}>{options.data?.post ? `${options.data.post.title} · ${options.data.post.creator.displayName}` : "Selected post"}</option>}

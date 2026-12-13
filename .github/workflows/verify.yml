@@ -8,7 +8,11 @@ permissions:
   contents: read
 concurrency:
   group: verify-${{ github.ref }}
-  cancel-in-progress: true
+  # Never cancel a run on main: staging releases only a commit whose run finished
+  # green, so cancelling on every merge left nothing to release (13 Dec 2026). On
+  # main a run in progress always finishes and only the newest waiting run is kept.
+  # Branches still cancel superseded runs.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   verify:
     runs-on: ubuntu-24.04
