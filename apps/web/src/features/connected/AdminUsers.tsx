@@ -9,7 +9,7 @@ import { Loading, Problem } from "./Shell";
 // Admin user management (M-040): every account, its sign-ins, plan and staff roles.
 // Admins change plans here; staff roles are granted only by the protected operator command.
 type Person = { id: string; displayName: string; email: string | null; role: string; staffRoles: string[] };
-type Item = { id: string; kind: string; displayName: string; handle: string | null; plan: string; curated: boolean; createdAt: string; posts: number; people: Person[] };
+type Item = { id: string; kind: string; displayName: string; handle: string | null; plan: string; curated: boolean; createdAt: string; posts: number; people: Person[]; deactivated?: { by: string | null; reason: string | null } | null };
 type Page = { items: Item[]; total: number; nextOffset: number | null; plans: string[] };
 const ROLE_LABEL: Record<string, string> = { admin: "Admin", moderator: "Moderator", account_manager: "Account manager" };
 
@@ -83,8 +83,36 @@ function UserRow({ item, plans, onChanged }: { item: Item; plans: string[]; onCh
       {dirty && <small>{planNote(item.plan, plan)}</small>}
       {done && <small role="status">{done}</small>}
       {issue && <small role="alert">{issue}</small>}
+      <Deactivation item={item} onChanged={onChanged} />
     </td>
   </tr>;
+}
+
+/** M-100: staff deactivate an account that broke the community rules, or restore it after review. */
+function Deactivation({ item, onChanged }: { item: Item; onChanged(): void }) {
+  const { session } = useSession();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const byStaff = item.deactivated?.by === "moderation";
+  async function act(deactivate: boolean) {
+    if (!session || busy || !reason.trim()) return;
+    setBusy(true); setIssue("");
+    try { await api(`/api/admin/users/${encodeURIComponent(item.id)}/deactivation`, { method: "PUT", csrfToken: session.csrfToken, body: { deactivate, reason: reason.trim() } }); setOpen(false); setReason(""); onChanged(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  return <div className="ct-admin-deactivation">
+    {item.deactivated && <small>{byStaff ? `Deactivated by Matlao${item.deactivated.reason ? `: ${item.deactivated.reason}` : ""}` : "Deactivated by its owner"}</small>}
+    {!open ? <button className="ct-button ct-button-soft" type="button" onClick={() => setOpen(true)}>{byStaff ? "Restore after review" : "Deactivate for breaking rules"}</button>
+      : <form onSubmit={event => { event.preventDefault(); void act(!byStaff); }}>
+        <input aria-label="Reason the member will see" value={reason} onChange={event => setReason(event.target.value)} maxLength={500} required placeholder="Reason the member will see" />
+        <button className="ct-button" type="submit" disabled={busy || !reason.trim()}>{busy ? "Saving…" : byStaff ? "Restore" : "Deactivate"}</button>
+        <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => { setOpen(false); setReason(""); }}>Cancel</button>
+      </form>}
+    {issue && <small role="alert">{issue}</small>}
+  </div>;
 }
 
 function planNote(from: string, to: string) {

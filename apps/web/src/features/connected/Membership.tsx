@@ -55,6 +55,8 @@ function MembershipContent() {
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
   const data = view.data;
+  // M-100: the Matlao wallet can pay for a plan, with no payment service needed.
+  const wallet = useResource<{ currency: string; balanceMinor: number; payPlans: boolean; canSpend: boolean }>(session ? "/api/wallet" : null, viewerScope(session));
   const waiting = data?.invoices.find(invoice => invoice.status === "awaiting_payment") ?? null;
 
   useEffect(() => { if (data?.term) setInterval(data.term.interval); }, [data?.term]);
@@ -100,6 +102,15 @@ function MembershipContent() {
         setNotice("Your checkout is ready. Choose Open checkout below. This page updates once the payment is confirmed. Mobile money sent by hand is confirmed by staff, which can take a few hours.");
       } else setNotice(result.message ?? "Saved.");
       view.reload();
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  async function payFromWallet() {
+    if (!session || busy || !plan) return;
+    setBusy(true); setIssue(""); setNotice("");
+    try {
+      const result = await api<{ message?: string }>("/api/billing/choose", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval, payWith: "wallet" } });
+      setNotice(result.message ?? `${plan} is active.`); view.reload(); wallet.reload(); refresh();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -164,6 +175,10 @@ function MembershipContent() {
       <details><summary>View {plan} allowances</summary>
         <dl className="mb-rows">{data.allowances.map(row => <div key={row.key}><dt>{row.label}</dt><dd>{(entry.allowances[row.key] ?? 0).toLocaleString()}</dd></div>)}</dl>
       </details>
+      {data.canManage && quote?.action === "pay" && wallet.data?.payPlans && <div className="mb-wallet-pay">
+        <button type="button" className="ct-button" onClick={() => void payFromWallet()} disabled={busy || wallet.data.balanceMinor < Math.round(quote.amount * 100)}>Pay {money(data.currency, quote.amount)} from wallet</button>
+        <small className="mb-fine">Wallet balance {money(wallet.data.currency, wallet.data.balanceMinor / 100)}{wallet.data.balanceMinor < Math.round(quote.amount * 100) ? <> · <Link href="/wallet/">Top up your wallet</Link></> : " · the plan starts at once"}</small>
+      </div>}
       {!data.canManage ? <p className="ct-muted">{data.manageReason}</p>
         : quote?.action === "pay" && !data.checkout.available ? <p className="ct-muted">{data.checkout.reason}</p>
         : action ? <>

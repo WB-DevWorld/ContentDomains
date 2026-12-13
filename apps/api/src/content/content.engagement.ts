@@ -1,3 +1,4 @@
+import { deactivatedAmong } from './deactivation.js';
 import { postSeenSql } from './privacy.js';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -50,8 +51,12 @@ export class ContentEngagementService {
     )).rows.map((row) => row.account_id)) : new Set<string>();
     const selected = rows.rows.slice(0, limit);
     const last = selected.at(-1);
+    // M-100: a deactivated account's comments keep their place in the thread, without name or text.
+    const gone = await deactivatedAmong(this.db, selected.map((row) => row.account_id));
     return {
-      items: selected.map((row) => this.commentDto(row, hiddenAuthors)),
+      items: selected.map((row) => gone.has(row.account_id)
+        ? { ...this.commentDto(row, hiddenAuthors), status: 'deactivated', message: null, author: { id: null, displayName: 'Deactivated account' } }
+        : this.commentDto(row, hiddenAuthors)),
       nextCursor: rows.rows.length > limit && last ? encodeCursor(last.created_at, last.id) : null,
     };
   }

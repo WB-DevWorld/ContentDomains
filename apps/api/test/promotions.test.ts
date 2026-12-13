@@ -361,13 +361,17 @@ test('opted-out or blocked creators cannot be promoted by others, and their camp
   await assert.rejects(promo.extend(payer, campaign.id), /delivery has ended/);
 });
 
-test('staff decline refunds in full; a WooCommerce payment is read back and checked before review', async () => {
+test('staff decline credits the wallet in full (M-100); a WooCommerce payment is read back and checked before review', async () => {
   const declined: any = await promo.create(payer, { postId: crownPost, country: 'GH', budget: '20' });
   await promo.checkout(payer, declined.id);
   await promo.simulatePayment(payer, declined.id);
   await assert.rejects(promo.staffAct(staff, declined.id, { action: 'decline' }), /reason/);
   const after: any = await promo.staffAct(staff, declined.id, { action: 'decline', reason: 'Image is unclear' });
-  assert.deepEqual([after.status, after.settlement.refundMinor, after.settlement.refundStatus], ['declined', 2000, 'simulated']);
+  assert.deepEqual([after.status, after.settlement.refundMinor, after.settlement.refundStatus], ['declined', 2000, 'credited']);
+  const credit = await sql.query<{ amount_minor: string; simulated: boolean }>("SELECT amount_minor::text,simulated FROM wallet_entries WHERE account_id=$1 AND kind='campaign_credit' AND reference_id=$2", [payer.accountId, declined.id]);
+  assert.deepEqual([Number(credit.rows[0].amount_minor), credit.rows[0].simulated], [2000, true]);
+  await promo.staffAct(staff, declined.id, { action: 'decline', reason: 'Again' }).catch(() => undefined);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM wallet_entries WHERE reference_id=$1", [declined.id])).rows[0].n, 1, 'credited once');
 
   await setSettings({ basePriceApproved: true });
   const wrong: any = await wooPromo.create(payer, { postId: crownPost, country: 'GH', budget: '15' });
@@ -396,15 +400,12 @@ test('staff decline refunds in full; a WooCommerce payment is read back and chec
   assert.equal((await wooPromo.campaign(payer, good.id) as any).status, 'in_review');
   await assert.rejects(wooPromo.simulatePayment(payer, good.id), /only available on staging/);
 
-  // Declining a real payment records a refund obligation, closed only when WooCommerce reads back refunded.
+  // Declining a real payment credits the payer's wallet; no WooCommerce refund is owed (M-100).
   const refund: any = await wooPromo.staffAct(staff, good.id, { action: 'decline', reason: 'Not suitable' });
-  assert.equal(refund.settlement.refundStatus, 'due');
-  await assert.rejects(wooPromo.staffAct(viewer, good.id, { action: 'check-refund' }), /admin role/);
-  await wooPromo.staffAct(staff, good.id, { action: 'check-refund' });
-  assert.equal((await wooPromo.campaign(payer, good.id) as any).settlement.refundStatus, 'due');
-  Object.assign(goodOrder, { status: 'refunded' });
-  await deliver(goodOrder.id);
-  assert.equal((await wooPromo.campaign(payer, good.id) as any).settlement.refundStatus, 'refunded');
+  assert.equal(refund.settlement.refundStatus, 'credited');
+  await assert.rejects(wooPromo.staffAct(staff, good.id, { action: 'check-refund' }), /No WooCommerce refund/);
+  const realCredit = await sql.query<{ simulated: boolean }>("SELECT simulated FROM wallet_entries WHERE reference_id=$1 AND kind='campaign_credit'", [good.id]);
+  assert.equal(realCredit.rows[0].simulated, false);
   const admin: any = await wooPromo.adminView(staff);
   const real = admin.revenue.find((r: any) => !r.simulated && r.currency === 'GHS');
   assert.deepEqual([real.paidMinor, real.refundedMinor, real.netMinor], [1500, 1500, 0]);
@@ -420,4 +421,19 @@ test('settings: admin only, validated, audited', async () => {
   assert.equal(saved.settings.basePriceApproved, false);
   const audit = await sql.query("SELECT 1 FROM audit_events WHERE action='admin.promotion_settings_changed'");
   assert.equal(audit.rows.length, 1);
+});
+
+test('a campaign can be paid from the wallet (M-100); a short balance is refused and nothing moves', async () => {
+  const draft: any = await promo.create(payer, { postId: crownPost, country: 'GH', budget: '15' });
+  const before = (await sql.query<{ n: string }>('SELECT coalesce(sum(amount_minor),0)::text AS n FROM wallet_entries WHERE account_id=$1', [payer.accountId])).rows[0].n;
+  await sql.query("DELETE FROM wallet_entries WHERE account_id=$1", [payer.accountId]);
+  await assert.rejects(promo.payFromWallet(payer, draft.id), /Your wallet has GHS 0.00/);
+  assert.equal((await promo.campaign(payer, draft.id) as any).status, 'draft');
+  await sql.query("INSERT INTO wallet_entries(id,account_id,kind,amount_minor,currency,reference_type,reference_id,simulated) VALUES($1,$2,'top_up',2000,'GHS','wallet_topup',$3,true)", [randomUUID(), payer.accountId, randomUUID()]);
+  await assert.rejects(promo.payFromWallet(viewer, draft.id), /not found/);
+  const paid: any = await promo.payFromWallet(payer, draft.id);
+  assert.deepEqual([paid.status, paid.paidFromWallet, paid.simulated], ['in_review', true, true]);
+  assert.equal((await sql.query<{ n: string }>('SELECT sum(amount_minor)::text AS n FROM wallet_entries WHERE account_id=$1', [payer.accountId])).rows[0].n, '500');
+  await assert.rejects(promo.payFromWallet(payer, draft.id), /already moved on/);
+  assert.ok(Number(before) >= 0);
 });
