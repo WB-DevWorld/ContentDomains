@@ -48,7 +48,7 @@ const guestAuth = { requireAccount: async () => { throw Object.assign(new Error(
 const request = (address = '10.0.0.7', agent = 'Test browser') => ({ headers: { 'user-agent': agent }, socket: { remoteAddress: address } }) as any;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0036_shop.sql', '0037_promotions.sql', '0043_write_limits.sql', '0047_commerce_events.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0036_shop.sql', '0037_promotions.sql', '0043_write_limits.sql', '0047_commerce_events.sql', '0049_shop_variations.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const [index, account] of [admin, esi, kofi, curated].entries()) {
@@ -189,6 +189,21 @@ test('events count once per visitor, kind and product in 30 minutes, within an h
   assert.notEqual(daily, events.salt.hash('10.0.0.2', 'UA'));
 });
 
+test('browsers may send impressions in batches of up to 20 for one unit of the budget, never for FLAIROC (M-078)', async () => {
+  const events = new CommerceEvents(database as any, { budget: new CountBudget(2) });
+  const guest = { accountId: null, visitorHash: 'b'.repeat(32) };
+  const imp = (product: string, surface = 'feed') => ({ kind: 'product_impression', surface, product });
+  assert.deepEqual(await events.recordPublic({ events: [imp('woo-501'), imp('woo-502', 'shop'), imp('woo-501', 'post'), imp('woo-503-7', 'explore')] }, guest, 'batch'), { counted: 3 });
+  assert.deepEqual(await events.recordPublic({ events: [imp('woo-504')] }, guest, 'batch'), { counted: 1 });
+  assert.deepEqual(await events.recordPublic({ events: [imp('woo-505')] }, guest, 'batch'), { counted: 0 }, 'over budget');
+  await assert.rejects(events.recordPublic({ events: [] }, guest, 'other'), /1 to 20/);
+  await assert.rejects(events.recordPublic({ events: Array.from({ length: 21 }, (_, i) => imp('woo-6' + i)) }, guest, 'other'), /1 to 20/);
+  await assert.rejects(events.recordPublic({ events: [imp('woo-506'), imp('flairoc:curl-20')] }, guest, 'other'), /Unknown product/);
+  await assert.rejects(events.recordPublic(imp('flairoc:curl-20'), guest, 'other'), /Unknown product/);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM commerce_events WHERE product_ref='woo-506'")).rows[0].n, 0, 'a refused batch records nothing');
+  assert.deepEqual((await sql.query("SELECT surface FROM commerce_events WHERE product_ref='woo-503-7'")).rows, [{ surface: 'explore' }]);
+});
+
 test('bag additions and checkout starts are recorded by the shop on the server', async () => {
   const events = new CommerceEvents(database as any);
   const shop = new ShopService(database as any, null, { env: simEnv, events });
@@ -256,4 +271,32 @@ test('the revenue report counts only verified money, keeps currencies apart, sho
   assert.throws(() => parseRange('2026-02-30', undefined), /date like/);
   const test = await new RevenueService(database as any, flairoc, { MATLAO_BILLING_MODE: 'test' }).report(admin, '2026-12-01', today);
   assert.match(test.payments.note!, /test payments, not real money/);
+});
+
+test('campaign money is reported by UTC day for members only: paid on the paid day, refunds on the refund day (M-078)', async () => {
+  const collection = randomUUID(), post = randomUUID(), place = randomUUID();
+  await sql.query("INSERT INTO places(id,name,country_code,kind,is_fine,status,source) VALUES($1,'Revenue test area','GH','neighbourhood',true,'approved','test-fixture')", [place]);
+  await sql.query('INSERT INTO collections(id,account_id,name) VALUES($1,$2,$3)', [collection, esi.accountId, 'Revenue days']);
+  await sql.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,place_id,caption,status,published_at)
+    VALUES($1,$2,$3,'f',$4,$5,'Promoted','published',now())`, [post, esi.accountId, randomUUID(), collection, place]);
+  const campaign = async (payer: any, fields: Record<string, unknown>) => {
+    const values: Record<string, unknown> = {
+      id: randomUUID(), payer_account_id: payer.accountId, payer_identity_id: payer.identityId, post_id: post, creator_account_id: esi.accountId, country: 'GH', currency: 'GHS',
+      budget_minor: 2000, base_micros: 15000, click_multiplier: 4, enquiry_multiplier: 6, guaranteed_impressions: 30, delivery_days: 7, attribution_hours: 24, status: 'settled', simulated: false, ...fields,
+    };
+    const keys = Object.keys(values);
+    await sql.query(`INSERT INTO promotion_campaigns(${keys.join(',')}) VALUES(${keys.map((_, i) => '$' + (i + 1)).join(',')})`, keys.map((k) => values[k]));
+  };
+  await campaign(esi, { paid_at: '2026-12-05T10:00:00Z', refund_minor: 500, refund_status: 'refunded', refunded_at: '2026-12-08T10:00:00Z' });
+  await campaign(kofi, { paid_at: '2026-12-05T20:00:00Z', budget_minor: 1500, refund_minor: 1500, refund_status: 'due' });
+  await campaign(kofi, { paid_at: '2026-12-06T09:00:00Z', simulated: true, refund_minor: 100, refund_status: 'simulated', refunded_at: '2026-12-06T09:00:00Z' });
+  await campaign(admin, { paid_at: '2026-12-06T09:00:00Z', budget_minor: 9900 });
+  const revenue = new RevenueService(database as any, new FlairocCatalog({ env: {} }), { MATLAO_BILLING_MODE: 'live' });
+  const report: any = await revenue.report(admin, '2026-12-01', '2026-12-31');
+  assert.deepEqual(report.campaigns.byDay, [
+    { day: '2026-12-05', currency: 'GHS', campaignsPaid: 2, refundsMade: 0, paid: 35, refunded: 0, net: 35 },
+    { day: '2026-12-08', currency: 'GHS', campaignsPaid: 0, refundsMade: 1, paid: 0, refunded: 5, net: -5 },
+  ]);
+  const members = report.campaigns.rows.find((r: any) => r.bucket === 'counted');
+  assert.deepEqual([members.paid, members.refunded, members.refundDue, members.net], [35, 5, 15, 30], 'the summary agrees with the days');
 });

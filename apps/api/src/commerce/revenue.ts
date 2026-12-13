@@ -123,6 +123,23 @@ export class RevenueService {
       paid: round(Number(row.paid) / 100), refunded: round(Number(row.refunded) / 100), refundDue: round(Number(row.due) / 100),
       net: round((Number(row.paid) - Number(row.refunded)) / 100),
     }));
+    // M-078: members' campaign money by UTC day, for accounting: budgets on the day they were
+    // paid, refunds on the day they were made. Simulated, staff and curated rows are left out.
+    const campaignDays = await client.query<{ day: string; currency: string; paid: string; refunded: string; paid_count: string; refund_count: string }>(
+      `WITH money AS (
+         SELECT c.paid_at AS at, c.currency::text AS currency, c.budget_minor AS paid, 0::bigint AS refunded, 1 AS paid_count, 0 AS refund_count, c.payer_account_id
+           FROM promotion_campaigns c WHERE NOT c.simulated AND c.paid_at >= $1 AND c.paid_at < $2
+         UNION ALL
+         SELECT c.refunded_at, c.currency::text, 0::bigint, c.refund_minor, 0, 1, c.payer_account_id
+           FROM promotion_campaigns c WHERE NOT c.simulated AND c.refund_status='refunded' AND c.refund_minor > 0 AND c.refunded_at >= $1 AND c.refunded_at < $2
+       )
+       SELECT to_char(m.at AT TIME ZONE 'UTC','YYYY-MM-DD') AS day, m.currency, sum(m.paid)::text AS paid, sum(m.refunded)::text AS refunded,
+              sum(m.paid_count)::text AS paid_count, sum(m.refund_count)::text AS refund_count
+         FROM money m WHERE NOT ${EXCLUDED('m.payer_account_id')} GROUP BY 1,2 ORDER BY 1,2`, params);
+    const campaignByDay = campaignDays.rows.map((row) => ({
+      day: row.day, currency: row.currency, campaignsPaid: Number(row.paid_count), refundsMade: Number(row.refund_count),
+      paid: round(Number(row.paid) / 100), refunded: round(Number(row.refunded) / 100), net: round((Number(row.paid) - Number(row.refunded)) / 100),
+    }));
     const kindTotal = (kind: string) => events.rows.filter((row) => row.kind === kind).reduce((sum, row) => sum + Number(row.count), 0);
 
     const { settings } = await loadShopSettings(client);
@@ -164,7 +181,7 @@ export class RevenueService {
         paidOrders: Number(paidOrders.rows.find((row) => !row.simulated)?.count ?? 0),
         simulatedPaidOrders: Number(paidOrders.rows.find((row) => row.simulated)?.count ?? 0),
       },
-      campaigns: { note: CAMPAIGNS_NOTE, rows: campaigns },
+      campaigns: { note: CAMPAIGNS_NOTE, rows: campaigns, byDay: campaignByDay },
       costs: COSTS_NOTE,
       notes: [
         'Plan revenue is billing invoices Matlao read back from WooCommerce as paid, on the day they were paid.',
