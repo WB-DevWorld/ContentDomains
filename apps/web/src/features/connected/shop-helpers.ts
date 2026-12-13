@@ -1,0 +1,123 @@
+// Pure shop helpers (M-075): product links, discovery query strings, the feed product
+// group and the post page's platform suggestions. No React here, so tests import it directly.
+
+export type ShopProduct = { id: string; title: string; description: string; category: string; price: number; stock: number; categories?: string[] };
+export type ShopLink = { id: string; category: string; title: string; url: string };
+export type RailItem<P extends ShopProduct = ShopProduct, L extends ShopLink = ShopLink> = { kind: "matlao"; product: P } | { kind: "flairoc"; link: L };
+
+export const SHOP_SORTS = [
+  { value: "featured", label: "Featured" },
+  { value: "newest", label: "Newest" },
+  { value: "price-asc", label: "Price: low to high" },
+  { value: "price-desc", label: "Price: high to low" },
+] as const;
+export type ShopSort = typeof SHOP_SORTS[number]["value"];
+export type ShopFilters = { q: string; category: string; sort: ShopSort; inStock: boolean; source: "all" | "matlao" | "flairoc" };
+export const DEFAULT_FILTERS: ShopFilters = { q: "", category: "All", sort: "featured", inStock: true, source: "all" };
+
+/** The product page, a query-string route like /post/?id= so the static build needs no product list. */
+export function productPath(id: string) { return "/shop/product/?id=" + encodeURIComponent(id); }
+
+/** Only the parameters that differ from the default, so the default request stays GET /api/shop. */
+export function shopQuery(filters: ShopFilters): string {
+  const params = new URLSearchParams();
+  const q = filters.q.replace(/\s+/g, " ").trim().slice(0, 80);
+  if (q) params.set("q", q);
+  if (filters.category && filters.category !== "All") params.set("category", filters.category);
+  if (filters.sort !== "featured") params.set("sort", filters.sort);
+  if (!filters.inStock) params.set("stock", "any");
+  if (filters.source !== "all") params.set("source", filters.source);
+  const text = params.toString();
+  return text ? "?" + text : "";
+}
+
+/** Reads filters from a page address, ignoring anything unknown. */
+export function filtersFromSearch(search: string): ShopFilters {
+  const params = new URLSearchParams(search);
+  const sort = params.get("sort");
+  const source = params.get("source");
+  return {
+    q: (params.get("q") ?? "").slice(0, 80),
+    category: params.get("category") || "All",
+    sort: SHOP_SORTS.some(s => s.value === sort) ? sort as ShopSort : "featured",
+    inStock: params.get("stock") !== "any",
+    source: source === "matlao" || source === "flairoc" ? source : "all",
+  };
+}
+
+// Words too general to show that a product suits a post: every Hair post is about hair.
+const GENERIC = new Set(["hair", "hairs", "style", "styles", "styling", "look", "looks", "with", "from", "this", "that", "your", "have", "for", "and", "the", "new", "day", "today", "matlao", "shop"]);
+
+/** Lower-case word stems: "Wigs" and "wig" match, "brushes" and "brush" match. */
+export function stems(text: string): string[] {
+  return Array.from(new Set(text.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").split(/[^a-z0-9]+/)
+    .filter(word => word.length >= 3 && !GENERIC.has(word))
+    .map(word => /(sh|ch|x|ss)es$/.test(word) ? word.slice(0, -2) : word.length > 3 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word)
+    .filter(word => !GENERIC.has(word))));
+}
+
+/** Words from posts that say what they are about: hashtags first, then the caption. */
+export function contextStems(posts: { hashtags?: string[]; caption?: string }[], captions = false): string[] {
+  return stems(posts.flatMap(post => [...(post.hashtags ?? []), ...(captions ? [post.caption ?? ""] : [])]).join(" "));
+}
+
+function productWords(item: RailItem) {
+  return item.kind === "matlao"
+    ? stems([item.product.title, item.product.category, ...(item.product.categories ?? [])].join(" "))
+    : stems([item.link.title, item.link.category].join(" "));
+}
+export function relevance(item: RailItem, context: string[]) {
+  if (!context.length) return 0;
+  const words = productWords(item);
+  return context.filter(word => words.includes(word)).length;
+}
+
+export const GROUP_MIN = 5;
+export const GROUP_MAX = 10;
+
+/**
+ * The feed's product group: 5 to 10 eligible items, or nothing. Official products in
+ * stock and FLAIROC links (labelled, no price) both count. Items that share a word with
+ * the surrounding posts' hashtags come first; otherwise the shop's own order stands.
+ */
+export function feedShopGroup<P extends ShopProduct, L extends ShopLink>(products: P[], links: L[], context: string[] = []): RailItem<P, L>[] {
+  const eligible: RailItem<P, L>[] = [
+    ...products.filter(p => p.stock > 0).map(product => ({ kind: "matlao" as const, product })),
+    ...links.map(link => ({ kind: "flairoc" as const, link })),
+  ];
+  if (eligible.length < GROUP_MIN) return [];
+  const scored = eligible.map((item, index) => ({ item, index, score: relevance(item, context) }));
+  scored.sort((a, b) => b.score - a.score || a.index - b.index);
+  return scored.slice(0, GROUP_MAX).map(entry => entry.item);
+}
+
+/**
+ * Up to four official products that share a word with the post's hashtags or caption.
+ * Empty when nothing matches: the post page never fills the space with unrelated items.
+ */
+export function postShopSuggestions<P extends ShopProduct>(products: P[], post: { hashtags?: string[]; caption?: string }, max = 4): P[] {
+  const context = contextStems([post], true);
+  if (!context.length) return [];
+  return products.filter(p => p.stock > 0)
+    .map((product, index) => ({ product, index, score: relevance({ kind: "matlao" as const, product }, context) }))
+    .filter(entry => entry.score > 0)
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .slice(0, max).map(entry => entry.product);
+}
+
+/** How many more of a product fit in the bag, given stock and the 99 per line limit. */
+export function addable(stock: number, inBag: number) { return Math.max(0, Math.min(stock, 99) - inBag); }
+
+/**
+ * Tells the API a product page was viewed (PR 97's POST /api/commerce/events, M-074).
+ * Fire and forget: a missing endpoint, a refusal or no network changes nothing on the page.
+ */
+export function sendProductView(productId: string, fetcher: typeof fetch = fetch) {
+  try {
+    void fetcher("/api/commerce/events", {
+      method: "POST", credentials: "same-origin", keepalive: true,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "product_view", surface: "shop", product: productId }),
+    }).catch(() => undefined);
+  } catch { /* measurement never breaks the page */ }
+}

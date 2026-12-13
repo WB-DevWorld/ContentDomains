@@ -55,7 +55,17 @@ function AdminShopContent() {
   function save() {
     const d = draft!;
     const countries = Object.fromEntries(String(d.countries).split("\n").map(line => line.split("=")).filter(parts => parts.length === 2).map(([code, name]) => [code.trim().toUpperCase(), name.trim()]));
-    const externalProducts = links.split("\n").map(line => line.split("|").map(part => part.trim())).filter(parts => parts.length === 3).map(([category, title, url], index) => ({ id: `link-${index + 1}`, category, title, url }));
+    // M-073: a link keeps its id (and image, active flag) while its address stays the same,
+    // so outbound clicks stay attached to the right product in Admin > Revenue.
+    const previous = view!.settings.externalProducts;
+    const used = new Set<string>();
+    const externalProducts = links.split("\n").map(line => line.split("|").map(part => part.trim())).filter(parts => parts.length === 3).map(([category, title, url], index) => {
+      const old = previous.find(p => p.url === url && !used.has(p.id));
+      let id = old?.id ?? `link-${index + 1}`;
+      for (let n = index + 1; used.has(id) || (!old && previous.some(p => p.id === id)); n++) id = `link-${n + 1}`;
+      used.add(id);
+      return { ...(old ?? {}), id, category, title, url };
+    });
     void run("/api/admin/shop/settings", "PUT", {
       officialEnabled: d.officialEnabled, officialCountries: parse(String(d.officialCountries)).map(c => c.toUpperCase()), deliveryCountries: parse(String(d.deliveryCountries)).map(c => c.toUpperCase()),
       pickupEnabled: d.pickupEnabled, pickupDesk: d.pickupDesk, externalEnabled: d.externalEnabled, externalCountries: parse(String(d.externalCountries)).map(c => c.toUpperCase()),

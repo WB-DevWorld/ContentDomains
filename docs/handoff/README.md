@@ -37,6 +37,7 @@ These are supporting guides. Maintain one current status in [implementation stat
 
 - [Workspace setup](../../README.md), [architecture](../ARCHITECTURE.md), [API contract](../API-CONTRACT.md), [web](../../apps/web/README.md) and the [v10 prototype](../PROTOTYPE-V10-INTEGRATION.md).
 - [Plans and billing through WooCommerce](../BILLING-WOOCOMMERCE.md) (M-052).
+- [FLAIROC channel](../commerce/FLAIROC.md) (M-073) and [revenue reporting](../commerce/REVENUE-REPORTING.md) (M-074).
 - [Promote: paid post promotion](../commerce/PROMOTIONS.md): rules, money, lifecycle, settings and operator steps (M-058).
 - [Terms, privacy notice, community rules and help](../legal/matlao/README.md): drafts awaiting legal review and the owner's details (M-069).
 - [Launch gates](../LAUNCH-STATUS.md), [validation history](../VALIDATION.md), [staging observations](../STAGING-SETUP-RECORD-2026-12-09.md), [staging checklist](../STAGING-NEXT-STEPS.md), [Cursor operational notes](../CURSOR-HANDOFF.md) and [Windows SSH guide](../WINDOWS-SSH.md). Use dated records for their specific environment and revision.
