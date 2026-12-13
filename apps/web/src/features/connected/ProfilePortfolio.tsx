@@ -210,6 +210,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
           <span><strong>{profile.collectionCount}</strong> {profile.collectionCount === 1 ? "collection" : "collections"}</span>
           <span><strong>{profile.postCount}</strong> {profile.postCount === 1 ? "post" : "posts"}</span>
         </p>
+        {own && <p><Link className="ct-text-link" href="/discover-people/">Find accounts to follow</Link></p>}
         {(profile.bio.length > 0 || own) && <div className="ct-portfolio-bio">
           {profile.bio.map((part, index) => {
             const href = safeHref(part.href);

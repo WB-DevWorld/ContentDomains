@@ -856,3 +856,12 @@ or a link key and answer only what a signed-out guest may already see.
   public photo at least 300 px wide with an aspect ratio of at most 4:1: the first such
   photo of the post, or for a profile the portrait, else the newest public post's photo.
   `null` when there is none; the web page then uses the app icon.
+## Invite codes and waitlist (M-066)
+
+Only while `MATLAO_SIGNUP_MODE=invite`. Existing members sign in as before.
+
+- `GET /api/auth/signup?invite=CODE` and `GET /api/auth/login?invite=CODE` carry a code into the sign-in. A new person whose code is missing, unknown, used or withdrawn is sent to `/join/?needed=1`; no identity or account is created. The code is spent in the same transaction that creates the account.
+- `GET /api/signup-mode` (public) → `{ inviteOnly }`.
+- `GET /api/invites` (member) → `{ inviteOnly, codes: [{ code, status: "available" | "used" | "revoked" }] }`. Codes are made up to `MATLAO_INVITES_PER_MEMBER` the first time a member looks; open mode returns no codes.
+- `POST /api/waitlist` (public) `{ email }` → 202 `{ listed: true }`, the same answer whether or not the email was already listed; 400 for a malformed email; 429 when more than 500 people joined in the last hour.
+- `GET /api/admin/waitlist` (admin role) lists entries with any code made for them; `POST /api/admin/waitlist/:id/invite` (admin, CSRF) makes one code for an entry, or returns the one already made. Matlao does not email it; the admin sends it.

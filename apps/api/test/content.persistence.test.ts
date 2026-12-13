@@ -297,6 +297,27 @@ test('an enquiry crosses accounts, preserves offering terms and rejects unrelate
   assert.equal(notices.find((row: any) => row.kind === 'enquiry').account_id, provider.accountId);
 });
 
+test('the owner edits an offering; enquiries keep their snapshot and either side can close one', async () => {
+  const offer = await offering(provider, 'service', { name: 'First name' });
+  const { enquiry } = await content.createEnquiry(viewer, { clientRequestId: randomUUID(), offeringId: offer.id, message: 'Is this available?' });
+  const photo = await media(provider);
+  const edit = { version: offer.version, name: 'Better name', description: 'Clearer details.', imageIds: [photo] };
+  await assert.rejects(content.updateOffering(viewer, offer.id, edit), /not found/);
+  const { offering: edited } = await content.updateOffering(provider, offer.id, edit);
+  assert.equal(edited.name, 'Better name');
+  assert.equal(edited.version, offer.version + 1);
+  assert.equal(edited.kind, 'service');
+  assert.equal(edited.place.id, offer.place.id);
+  assert.deepEqual(edited.media.map((item: any) => item.id), [photo]);
+  await assert.rejects(content.updateOffering(provider, offer.id, edit), /changed somewhere else/);
+  await assert.rejects(content.updateOffering(provider, offer.id, { ...edit, version: edited.version, imageIds: [await media(viewer)] }), /owned by your current account/);
+  assert.equal((await content.getEnquiry(viewer, enquiry.id)).enquiry.offering.name, 'First name');
+  await assert.rejects(content.closeEnquiry(outsider, enquiry.id), /not found/);
+  assert.equal((await content.closeEnquiry(viewer, enquiry.id)).enquiry.status, 'closed');
+  assert.equal((await content.closeEnquiry(provider, enquiry.id)).enquiry.status, 'closed');
+  await assert.rejects(content.replyToEnquiry(provider, enquiry.id, { clientRequestId: randomUUID(), message: 'Late reply' }), /does not accept/);
+});
+
 test('three-level comments flatten deeper replies while retaining the actual addressee', async () => {
   const { post } = await publishedPost();
   const add = (parentId?: string) => engagement.createComment(viewer, post.id, { clientRequestId: randomUUID(), message: 'A comment', parentId });
