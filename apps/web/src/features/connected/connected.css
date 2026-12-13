@@ -660,15 +660,6 @@ body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
 .ct-offering-duration input { width: 76px; min-height: 44px; padding: 0 10px; border: 1px solid var(--color-border-field, #958490); border-radius: 10px; font: inherit; }
 @media (max-width: 640px) { .ct-me-links { grid-template-columns: minmax(0, 1fr); } }
 
-<<<<<<< HEAD
-/* Staging click-through 13 Dec: the feed shop rail scrolled the page sideways because its
-   screen-reader-only spans (.ms-sr, position:absolute) escaped the rail's clip. */
-.ms-rail { position: relative; }
-/* The bag confirmation is scrolled clear of the fixed install bar and bottom navigation. */
-.ms-toast { scroll-margin-bottom: 24px; }
-body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
-@media (max-width: 760px) { .ms-toast { scroll-margin-bottom: 96px; } body:has(.mn-install) .ms-toast { scroll-margin-bottom: 200px; } }
-=======
 /* Explore: style chips are hidden until classification exists, so the results line keeps the space v10's chip row gave it. */
 .ct-explore .ct-ex-toolbar + .ct-ex-results { margin-top: 11px; }
 @container ct-explore (max-width: 610px) { .ct-explore .ct-ex-toolbar + .ct-ex-results { margin-top: 5px; } }
@@ -681,4 +672,11 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 .ct-portfolio-top .ct-curated-badge { white-space: normal; max-width: 100%; border-radius: 10px; }
 .ct-portfolio-blocked h1 { margin: 18px 0 8px; font-size: 1.4rem; }
 .ct-portfolio-blocked .ct-actions { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; margin-top: 14px; }
->>>>>>> 8780e2ce6f8d577a7ee3d650a5e221cb8c0cb810
+
+/* Staging click-through 13 Dec: the feed shop rail scrolled the page sideways because its
+   screen-reader-only spans (.ms-sr, position:absolute) escaped the rail's clip. */
+.ms-rail { position: relative; }
+/* The bag confirmation is scrolled clear of the fixed install bar and bottom navigation. */
+.ms-toast { scroll-margin-bottom: 24px; }
+body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
+@media (max-width: 760px) { .ms-toast { scroll-margin-bottom: 96px; } body:has(.mn-install) .ms-toast { scroll-margin-bottom: 200px; } }
