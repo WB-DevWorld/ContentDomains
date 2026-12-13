@@ -20,6 +20,7 @@ function OwnOfferings() {
   const resource = useResource<Page<Offering>>("/api/offerings", session!.account.id);
   const [adding, setAdding] = useState(false);
   const [receipt, setReceipt] = useState("");
+  const [editing, setEditing] = useState("");
   if (session!.account.managed) return <div className="ct-page ct-narrow"><div className="ct-empty"><h1>Curated accounts don’t sell products or services.</h1><p>They can post, comment, react and follow.</p></div></div>;
   return <div className="ct-page ct-narrow"><header className="ct-heading ct-type-listing"><div><span className="ct-eyebrow">On your account</span><h1>What would you like to offer?</h1><p>Keep your products and services here, then attach one to a post after it’s published.</p></div></header>
     {receipt && <p className="ct-success-text" role="status">{receipt}</p>}
@@ -27,20 +28,21 @@ function OwnOfferings() {
     {session!.capabilities.publishing && <button className="ct-button" type="button" onClick={() => setAdding(value => !value)}>{adding ? "Close form" : "Add a product or service"}</button>}
     {adding && <OfferingForm onSaved={offering => { setReceipt(offering.name + " was added to your account."); setAdding(false); resource.reload(); }} />}
     <div className="ct-section-heading"><h2>Your offerings</h2><button className="ct-text-button" onClick={resource.reload} disabled={resource.loading}>Refresh</button></div>
-    {resource.loading && !resource.data ? <Loading text="Opening your offerings…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !resource.data?.items.length ? <Empty title="Something worth sharing."><p>Add an illustrated product or a service available through your account.</p></Empty> : <div className="ct-offering-list">{resource.data.items.map(offering => <div key={offering.id}><OfferingCard offering={offering} /><ArchiveControl offering={offering} onChanged={resource.reload} /></div>)}</div>}
+    {resource.loading && !resource.data ? <Loading text="Opening your offerings…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !resource.data?.items.length ? <Empty title="Something worth sharing."><p>Add an illustrated product or a service available through your account.</p></Empty> : <div className="ct-offering-list">{resource.data.items.map(offering => <div key={offering.id}><OfferingCard offering={offering} />{editing === offering.id ? <OfferingForm existing={offering} onCancel={() => setEditing("")} onSaved={saved => { setReceipt(saved.name + " was updated."); setEditing(""); resource.reload(); }} /> : <>{offering.status !== "removed" && session!.capabilities.publishing && <p className="ct-field-note"><button type="button" className="ct-text-button" onClick={() => { setEditing(offering.id); setReceipt(""); }}>Edit details and photos</button></p>}<ArchiveControl offering={offering} onChanged={resource.reload} /></>}</div>)}</div>}
   </div>;
 }
 
-function OfferingForm({ onSaved }: { onSaved(offering: Offering): void }) {
+/** Adds an offering, or edits one (`existing`): kind and place stay as created. */
+function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offering): void; existing?: Offering; onCancel?(): void }) {
   const { session } = useSession();
   const library = useResource<Page<MediaItem>>("/api/media", session!.account.id);
-  const [kind, setKind] = useState<"product" | "service">("product");
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [place, setPlace] = useState<Place | null>(null);
-  const [images, setImages] = useState<string[]>([]);
-  const [videoId, setVideoId] = useState("");
-  const [permission, setPermission] = useState(false);
+  const [kind, setKind] = useState<"product" | "service">(existing?.kind ?? "product");
+  const [name, setName] = useState(existing?.name ?? "");
+  const [description, setDescription] = useState(existing?.description ?? "");
+  const [place, setPlace] = useState<Place | null>(existing?.place ?? null);
+  const [images, setImages] = useState<string[]>(existing?.media.filter(item => item.kind === "image").map(item => item.id) ?? []);
+  const [videoId, setVideoId] = useState(existing?.media.find(item => item.kind === "video")?.id ?? "");
+  const [permission, setPermission] = useState(Boolean(existing));
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const request = useRef<{ payload: string; id: string } | null>(null);
@@ -55,19 +57,23 @@ function OfferingForm({ onSaved }: { onSaved(offering: Offering): void }) {
     if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
     setBusy(true); setIssue("");
     try {
+      if (existing) {
+        const edited = await api<{ offering: Offering }>("/api/offerings/" + encodeURIComponent(existing.id), { method: "PATCH", csrfToken: session!.csrfToken, body: { version: existing.version, name: value.name, description: value.description, imageIds: value.imageIds, ...(videoAllowed && videoId ? { videoId } : {}) } });
+        onSaved(edited.offering); return;
+      }
       const result = await api<{ offering: Offering }>("/api/offerings", { method: "POST", csrfToken: session!.csrfToken, body: { ...value, clientRequestId: request.current.id } });
       onSaved(result.offering);
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
   return <form className="ct-form-section ct-offering-form" onSubmit={event => void save(event)}><fieldset className="ct-form-fields" disabled={busy}>
-    <label className="ct-field">What are you adding?<select value={kind} onChange={event => setKind(event.target.value as "product" | "service")}><option value="product">Product</option><option value="service" disabled={!servicesAllowed}>Service{!servicesAllowed ? " · Basic and above" : ""}</option></select></label>
+    {existing ? <p className="ct-field-note">{existing.kind === "service" ? "Service" : "Product"} in {existing.place.name}. To change the type or place, archive this one and add a new one.</p> : <label className="ct-field">What are you adding?<select value={kind} onChange={event => setKind(event.target.value as "product" | "service")}><option value="product">Product</option><option value="service" disabled={!servicesAllowed}>Service{!servicesAllowed ? " · Basic and above" : ""}</option></select></label>}
     <label className="ct-field">Name<input value={name} maxLength={160} onChange={event => setName(event.target.value)} required /></label><label className="ct-field">Description<textarea rows={5} value={description} maxLength={12000} onChange={event => setDescription(event.target.value)} required /></label>
     <h2 className="ct-small-heading">Choose at least one photo</h2><p className="ct-field-note">Use up to eight ready photos from <Link className="ct-text-link" href="/library/">your library</Link>. Photos added here become visible with the offering.</p>
     {library.loading && !library.data ? <Loading text="Opening your photos…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : <div className="ct-asset-choices">{ready.filter(item => item.kind === "image").map(item => <label className={"ct-asset-choice" + (images.includes(item.id) ? " selected" : "")} key={item.id}><input type="checkbox" checked={images.includes(item.id)} disabled={!images.includes(item.id) && images.length >= 8} onChange={event => setImages(previous => event.target.checked ? [...previous, item.id] : previous.filter(id => id !== item.id))} /><span>{item.fileName || "Photo"}</span></label>)}</div>}
     {videoAllowed && <label className="ct-field">Video <span className="ct-optional">Optional</span><select value={videoId} onChange={event => setVideoId(event.target.value)}><option value="">No video</option>{ready.filter(item => item.kind === "video").map(item => <option key={item.id} value={item.id}>{item.fileName || "Video"}</option>)}</select></label>}
-    <h2 className="ct-small-heading">{kind === "service" ? "Where this service is available" : "Where this product is offered"}</h2><PlacePicker value={place} onChange={setPlace} />
-    <label className="ct-check"><input type="checkbox" checked={permission} onChange={event => setPermission(event.target.checked)} required /><span>I have permission to publish these photos and any selected video with this offering.</span></label>{issue && <Problem message={issue} />}<button className="ct-button" type="submit" disabled={busy || !name.trim() || !description.trim() || !place || !images.length || !permission}>{busy ? "Adding your offering…" : "Add to my account"}</button>
+    {!existing && <><h2 className="ct-small-heading">{kind === "service" ? "Where this service is available" : "Where this product is offered"}</h2><PlacePicker value={place} onChange={setPlace} /></>}
+    <label className="ct-check"><input type="checkbox" checked={permission} onChange={event => setPermission(event.target.checked)} required /><span>I have permission to publish these photos and any selected video with this offering.</span></label>{issue && <Problem message={issue} />}<button className="ct-button" type="submit" disabled={busy || !name.trim() || !description.trim() || !place || !images.length || !permission}>{existing ? (busy ? "Saving changes…" : "Save changes") : busy ? "Adding your offering…" : "Add to my account"}</button>{onCancel && <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={onCancel}>Cancel</button>}
   </fieldset></form>;
 }
 
