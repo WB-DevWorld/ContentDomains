@@ -126,6 +126,9 @@ test('admins edit prices and rules within safe limits', async () => {
   await assert.rejects(billing.updatePlans(ama, draft), /admin role/);
   await billing.updatePlans(admin, draft);
   assert.equal(((await billing.catalog()) as any).plans.find((p: any) => p.plan === 'Max').prices.monthly, 320);
+  // M-095: what each plan unlocks comes from the enforcing rules and settings.
+  const features = Object.fromEntries(((await billing.catalog()) as any).features.map((f: any) => [f.key, f.from]));
+  assert.deepEqual(features, { privatePosts: 'Basic', chosenPeople: 'Plus', privateLink: 'Pro', privateNarration: 'Pro', shortNarration: 'Ultra', attachOthers: 'Plus', controlAttachments: 'Pro', featured: 'Max' });
   draft.plans.Max.prices.monthly = 300;
   await billing.updatePlans(admin, draft);
   const audit = await sql.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.plans_changed'");

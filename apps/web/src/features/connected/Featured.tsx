@@ -8,6 +8,7 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 import { initials } from "./Shell";
 import "./v10-featured.css";
+import { PlanHint } from "./plan-hint";
 
 // Featured members (M-050): a Max and Ultra benefit. A new published post activates a
 // 24-hour place in a fair rotation; staff can also feature members. Numbers come from
@@ -46,7 +47,6 @@ export function FeaturedMembers({ country, area }: { country?: string; area?: st
   }
   return <aside className="mb-placement" aria-labelledby="featured-members-title">
     <h2 id="featured-members-title">Featured members</h2>
-    <small>A Max and Ultra benefit · 24-hour rotation</small>
     <div className="mb-circles">
       {items.map(item => <FeaturedCircle key={item.id} item={item} selected={opened === item.id} onClick={() => choose(item)} />)}
     </div>
@@ -139,6 +139,6 @@ export function FeaturePost({ postId }: { postId: string }) {
       {s.remainingToday <= 0 && <p className="ct-muted">You’ve used today’s activations. Try again tomorrow.</p>}
     </>}
     {done && <p role="status">{done}</p>}
-    {issue && <p role="alert">{issue}</p>}
+    {issue && <p role="alert">{issue}<PlanHint message={issue} /></p>}
   </section>;
 }

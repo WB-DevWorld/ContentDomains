@@ -692,3 +692,22 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 
 /* Promote entry point for the post owner, outside the collapsed Post details (M-058 discoverability). */
 .ld-promote-owner { margin: var(--space-3, 12px) 0; }
+
+/* Plans page: compare every plan side by side (M-095). */
+.mb-compare table { width: 100%; border-collapse: collapse; font-size: 0.9rem; min-width: 640px; }
+.mb-compare th, .mb-compare td { padding: 8px 10px; border-bottom: 1px solid var(--color-border); text-align: center; vertical-align: middle; }
+.mb-compare tbody th { text-align: left; font-weight: 500; color: var(--color-text-primary); }
+.mb-compare thead th { font-weight: 650; }
+.mb-compare thead small { display: block; font-weight: 500; color: var(--color-text-secondary); font-size: 0.75rem; }
+.mb-compare .mb-compare-plan { font: inherit; font-weight: 650; color: var(--color-accent); background: none; border: 0; padding: 4px 6px; min-height: 24px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.mb-compare .mb-compare-selected { background: var(--color-bg-accent-soft); }
+.mb-compare tbody th[scope="row"] { position: sticky; left: 0; background: var(--color-bg-surface); }
+.ct-plan-hint { white-space: nowrap; }
+/* Library storage meter (M-095). */
+.ct-storage { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 12px 14px; margin: 0 0 16px; background: var(--color-bg-surface); }
+.ct-storage-row { display: flex; justify-content: space-between; gap: 12px; font-size: 0.9rem; }
+.ct-storage-row span { color: var(--color-text-secondary); }
+.ct-storage-bar { height: 6px; border-radius: var(--radius-pill); background: var(--color-bg-subtle); margin: 8px 0 4px; overflow: hidden; }
+.ct-storage-bar i { display: block; height: 100%; background: var(--color-accent); border-radius: inherit; }
+.ct-storage-near .ct-storage-bar i { background: var(--color-warning); }
+.ct-storage p { margin: 6px 0 0; font-size: 0.875rem; }
