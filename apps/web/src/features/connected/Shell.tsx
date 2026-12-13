@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import Icon, { BrandMark, type IconName } from "@/components/Icon";
-import { errorText } from "./api";
+import { errorText, splitReference } from "./api";
 import { signOut, type SignOutScope } from "./signout";
 import { safeReturnTo, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
@@ -187,5 +187,9 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
 
 export function initials(name: string) { return name.trim().split(/\s+/).slice(0, 2).map(part => part[0] ?? "").join("").toUpperCase() || "M"; }
 export function Loading({ text = "Loading…" }: { text?: string }) { return <p className="ct-loading" role="status"><span className="ct-loader" aria-hidden="true" />{text}</p>; }
-export function Problem({ message, retry }: { message: string; retry?: () => void }) { return <div className="ct-problem" role="alert"><p>{message}</p>{retry && <button className="ct-button ct-button-soft" onClick={retry}>Try again</button>}</div>; }
+export function Problem({ message, retry }: { message: string; retry?: () => void }) {
+  // errorText adds "Reference: <id>" for server errors (M-067); show it on its own line to copy for support.
+  const { text, reference } = splitReference(message);
+  return <div className="ct-problem" role="alert"><p>{text}</p>{reference && <p className="ct-problem-reference">Reference: <code>{reference}</code></p>}{retry && <button className="ct-button ct-button-soft" onClick={retry}>Try again</button>}</div>;
+}
 export function Empty({ title, children }: { title: string; children: ReactNode }) { return <div className="ct-empty ct-empty-card"><BrandMark /><h2>{title}</h2>{children}</div>; }
