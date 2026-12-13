@@ -875,6 +875,14 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Agreed with the recommendations:** no reward for inviting during the pilot; no creator or affiliate commission on shop sales until the shop takes real payments; ask FLAIROC for an affiliate agreement with sales reporting before any commission is counted (Matlao keeps counting clicks only); invite and source tracking stays on as built.
 - The owner also approved merging PR 131.
 
+## M-097 · 13 December 2026 · Staff sessions up to 8 hours on staging only
+
+**Chosen by the owner, 13 December 2026 (19:24 UTC), on a decision card:** "Staging only: 8 hours". Several testers were signed out of the owner's admin account every hour by the one-hour staff limit (M-045).
+
+- `STAFF_SESSION_LIFETIME_SECONDS` may be up to 28800 when `APP_ORIGIN` is a staging origin (`isStagingOrigin()`, the same rule that gates simulated payments, M-056). On matlao.com and every other origin the maximum stays 3600, and a larger value stops the API from starting.
+- The staff password check now also follows the staging value there: staff on staging enter their password at most once per 8 hours. Members are unaffected.
+- Staging sets `STAFF_SESSION_LIFETIME_SECONDS=28800` in its environment file (operator step). Supersedes M-045's one-hour maximum for staging only.
+
 ## M-094 · 13 December 2026 · Photo-led Community pages and a refined Studio
 
 **Authority:** the owner's 13 December staging audit brief, sections 5 and 9. Layout and wording are agent choices, open to change.
