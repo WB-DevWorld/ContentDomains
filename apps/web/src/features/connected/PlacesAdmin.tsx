@@ -61,6 +61,7 @@ function PlacesBody({ data, reload }: { data: Page; reload: () => void }) {
       {data.catalogue.length ? <div className="ct-admin-table-wrap"><table className="ct-admin-table"><thead><tr><th scope="col">Country</th><th scope="col">Places to choose from</th><th scope="col">With a map position</th></tr></thead>
         <tbody>{data.catalogue.map(row => <tr key={row.countryCode}><td>{regionNames.of(row.countryCode) ?? row.countryCode}</td><td>{row.places.toLocaleString()}</td><td>{row.withCoordinates.toLocaleString()}</td></tr>)}</tbody></table></div> : <p className="ct-muted">No places yet.</p>}
     </section>
+    <Duplicates countries={data.catalogue.map(row => row.countryCode)} />
     <section className="ct-form-section"><h2>Imports</h2>
       <div className="ct-actions"><button type="button" className="ct-button" disabled={Boolean(busy) || Boolean(waiting)} onClick={() => void run("check", "/api/admin/places/imports", "POST", {}, "Import started. It takes a few minutes; reload to see it.")}>{busy === "check" ? "Starting…" : "Check for updates now"}</button></div>
       {data.runs.length ? <div className="ct-admin-table-wrap"><table className="ct-admin-table"><thead><tr><th scope="col">Started</th><th scope="col">Countries</th><th scope="col">State</th><th scope="col">New</th><th scope="col">Changed</th><th scope="col">Removed</th><th scope="col">Decision</th></tr></thead>
@@ -85,4 +86,51 @@ function PlacesBody({ data, reload }: { data: Page; reload: () => void }) {
     {issue && <Problem message={issue} />}
     <p className="ct-field-note">Place data: <a className="ct-text-link" href="https://www.geonames.org/" rel="noreferrer">GeoNames</a> (CC BY 4.0) and <a className="ct-text-link" href="https://github.com/dr5hn/countries-states-cities-database" rel="noreferrer">Countries States Cities Database</a> (ODbL 1.0).</p>
   </>;
+}
+
+type DuplicatePlace = { id: string; name: string; parentName: string | null; regionName: string | null; source: string | null; latitude: number | null; longitude: number | null; posts: number };
+const SOURCE: Record<string, string> = { "matlao-catalogue": "Matlao list", staff_review: "Added by staff", member_request: "Added by a member", "matlao-test-data": "Test data", geonames: "GeoNames", countrystatecity: "CountryStateCity" };
+
+/**
+ * Possible duplicates (M-102): same name, close together or under the same town. Staff keep one;
+ * posts, drafts, products, promotions and import links move to it, and the other name still finds it.
+ */
+function Duplicates({ countries }: { countries: string[] }) {
+  const { session } = useSession();
+  const [country, setCountry] = useState(countries[0] ?? "GH");
+  const list = useResource<{ countryCode: string; pairs: { places: DuplicatePlace[] }[] }>(`/api/admin/places/duplicates?countryCode=${country}`, session?.user.id ?? "public");
+  const [busy, setBusy] = useState("");
+  const [issue, setIssue] = useState("");
+  const [done, setDone] = useState("");
+  async function act(key: string, path: string, body: unknown, message: string) {
+    if (!session || busy) return;
+    setBusy(key); setIssue(""); setDone("");
+    try { await api(path, { method: "POST", csrfToken: session.csrfToken, body }); setDone(message); list.reload(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(""); }
+  }
+  const pairs = list.data?.pairs ?? [];
+  return <section className="ct-form-section" aria-label="Possible duplicate places"><h2>Possible duplicates</h2>
+    <p className="ct-field-note">Places with the same name that are close together or under the same town. Keep one: its posts, drafts, products and promotions move to it, and the other name still finds it in search.</p>
+    {countries.length > 1 && <label className="ct-field">Country<select value={country} onChange={event => { setCountry(event.target.value); setDone(""); setIssue(""); }}>{countries.map(code => <option key={code} value={code}>{regionNames.of(code) ?? code}</option>)}</select></label>}
+    {list.loading && !list.data ? <Loading text="Looking for duplicates…" /> : list.error ? <Problem message={list.error} retry={list.reload} />
+      : pairs.length ? <ul className="ct-duplicate-list">{pairs.map(pair => {
+        const [a, b] = pair.places;
+        const key = `${a.id}:${b.id}`;
+        return <li key={key} className="ct-duplicate-pair">
+          {[a, b].map((place, index) => {
+            const other = index === 0 ? b : a;
+            return <div key={place.id} className="ct-duplicate-place">
+              <strong>{place.name}</strong>
+              <span>{[place.parentName, place.regionName && place.regionName !== place.parentName ? place.regionName : null].filter(Boolean).join(" · ") || "No town recorded"}</span>
+              <span>{SOURCE[place.source ?? ""] ?? place.source ?? "Unknown source"} · {place.posts === 1 ? "1 post" : `${place.posts} posts`}{place.latitude !== null && place.longitude !== null ? <> · <a className="ct-text-link" href={`https://www.openstreetmap.org/?mlat=${place.latitude}&mlon=${place.longitude}#map=15/${place.latitude}/${place.longitude}`} target="_blank" rel="noreferrer">map</a></> : " · no map position"}</span>
+              <button type="button" className="ct-button ct-button-soft" disabled={Boolean(busy)} onClick={() => void act(key, `/api/admin/places/${other.id}/merge`, { intoPlaceId: place.id }, `Merged. ${other.posts ? `${other.posts === 1 ? "1 post" : `${other.posts} posts`} now use` : "Members now choose"} ${place.name}${place.parentName ? `, ${place.parentName}` : ""}.`)}>{busy === key ? "Merging…" : "Keep this one"}</button>
+            </div>;
+          })}
+          <button type="button" className="ct-text-button" disabled={Boolean(busy)} onClick={() => void act(key, "/api/admin/places/duplicates/dismiss", { placeId: a.id, otherPlaceId: b.id }, "Noted. These stay as two places.")}>These are different places</button>
+        </li>;
+      })}</ul> : <p className="ct-muted">No possible duplicates in {regionNames.of(country) ?? country}.</p>}
+    {done && <p className="ct-info" role="status">{done}</p>}
+    {issue && <Problem message={issue} />}
+  </section>;
 }

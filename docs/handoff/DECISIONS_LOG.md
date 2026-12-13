@@ -938,6 +938,15 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - Admin › Invites now opens with **Who can join**: By invitation or Open to everyone, and invites per member each month (0–50). Saved in `commercial_settings` key `invites` `{ inviteOnly, perMonth }`; no migration. Saving needs an admin and a recent password check, and is audited (`admin.invite_settings`). The new setting applies at the next sign-up; existing members are never affected.
 - `MATLAO_SIGNUP_MODE` and `MATLAO_INVITES_PER_MEMBER` are now only the defaults used until an admin saves (`AuthService.currentSignupSettings`). Member links and source tracking work in both modes.
 
+## M-102 · 13 December 2026 · Staff merge duplicate places in Admin › Places (builds on M-088 and M-092)
+
+**Owner request, 13 December 2026 (22:47 UTC):** "yes build", answering the offer to add a way for staff to merge two approved places. Staging showed two "Osu" places in Ghana: the catalogue's Osu (Accra, Greater Accra) and an earlier staff-approved Osu with the parent "Accra, Greater Accra" and no map position.
+
+- **Possible duplicates:** Admin › Places lists approved fine places in one country with the same main name that are within about 10 km of each other or, when one has no map position, share the first part of their parent name. Pairs involving a place people added come first. `GET /admin/places/duplicates?countryCode=`.
+- **Keep this one:** `POST /admin/places/:id/merge {intoPlaceId}` moves posts, drafts, products and services, service areas, promotions and import mappings to the kept place, points child places at it, adds the old name as another name for it, and marks the other place merged. Same country only; a town cannot merge into a whole city or region. Admin role, audited (`places.merge`). The M-088 review merge uses the same code (`apps/api/src/places/place-merge.ts`).
+- **These are different places:** `POST /admin/places/duplicates/dismiss` remembers the pair (migration `0060_place_duplicates.sql`, table `place_duplicate_dismissals`), audited (`places.not_duplicate`).
+- **Agent choices, open to change:** no automatic merging; staff decide each pair. A merge is not undone from the page; the merged row keeps `replaced_by_id`, so it can be restored by hand.
+
 ## M-100 · 13 December 2026 · Matlao wallet: closed credit for plans and Promote
 
 **Owner, 13 December 2026 (22:31 UTC):** "build the wallet now and activate it fully even before launch", after asking for a wallet that pays for plans and promotions with no withdrawal and no refund, and whether the shop should accept it.
