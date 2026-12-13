@@ -6,7 +6,7 @@ import { deliverPushes } from './push/push-delivery.js';
 import {NestFactory} from '@nestjs/core';
 import {Module} from '@nestjs/common';
 import {randomUUID} from 'node:crypto';
-import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile,readFile,rm,stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -100,9 +100,12 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   const rendition=await readFile(output),key='rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'.'+extension;
   await s3.send(new PutObjectCommand({Bucket:process.env.B2_BUCKET,Key:key,Body:rendition,ContentType:contentType,CacheControl:'private, no-store'}),{abortSignal:AbortSignal.timeout(45000)});
   // Photos also get a small rendition for Data Saver and feed tiles.
-  const small=asset.kind==='image'?await renderSmall(dir,output,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-sm.webp',s3):null;
+  // Clips get a still of their first frame in the same small slot, for Explore tiles and video posters.
+  // A failure here never stops the clip being ready.
+  const small=asset.kind==='image'?await renderSmall(dir,output,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-sm.webp',s3)
+   :asset.kind==='video'?await renderPoster(dir,output,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-poster.webp',s3).catch(()=>null):null;
   // And a JPEG copy of the small one for link previews (M-085). A failure here never stops the photo being ready.
-  const share=small?await renderShare(dir,join(dir,'small.webp'),'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-og.jpg',s3).catch(()=>null):null;
+  const share=small&&asset.kind==='image'?await renderShare(dir,join(dir,'small.webp'),'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-og.jpg',s3).catch(()=>null):null;
   // Voice notes get a measured waveform. A failure here never stops the file being ready.
   const waveform=asset.kind==='audio'?await measureWaveform(dir,output).catch(()=>null):null;
   try {
@@ -212,6 +215,23 @@ async function renderSmall(dir:string,input:string,key:string,s3:ReturnType<type
  return {key,width:Number(stream.width)||null,height:Number(stream.height)||null};
 }
 
+/** ffmpeg arguments for a clip's poster: one frame a tenth of a second in (the very first is often black), as a small WebP. */
+export function posterArgs(input:string,output:string,seek=true){
+ return ['-nostdin','-v','error','-protocol_whitelist','file,pipe',...(seek?['-ss','0.1']:[]),'-i',input,'-map_metadata','-1','-threads','2','-frames:v','1','-vf',`scale='min(${SMALL_WIDTH},iw)':-2`,'-c:v','libwebp','-quality','72','-y',output];
+}
+/** A clip's poster, stored like a photo's small rendition (small_key, served as ?size=poster). */
+async function renderPoster(dir:string,input:string,key:string,s3:ReturnType<typeof storageClient>){
+ const output=join(dir,'small.webp');
+ await exec('ffmpeg',posterArgs(input,output),{timeout:60000,maxBuffer:128*1024});
+ // A clip shorter than the seek gives no frame: take the first one instead.
+ const made=await stat(output).then(info=>info.size>0).catch(()=>false);
+ if(!made)await exec('ffmpeg',posterArgs(input,output,false),{timeout:60000,maxBuffer:128*1024});
+ const probe=await exec('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=width,height','-of','json',output],{timeout:15000,maxBuffer:1024*1024});
+ const stream=(JSON.parse(probe.stdout).streams??[])[0]??{};
+ await s3.send(new PutObjectCommand({Bucket:process.env.B2_BUCKET,Key:key,Body:await readFile(output),ContentType:'image/webp',CacheControl:'private, no-store'}),{abortSignal:AbortSignal.timeout(45000)});
+ return {key,width:Number(stream.width)||null,height:Number(stream.height)||null};
+}
+
 /** ffmpeg arguments for the link-preview JPEG (M-085), from the small WebP rendition at the same size. */
 export function shareRenditionArgs(input:string,output:string){
  return ['-nostdin','-v','error','-protocol_whitelist','file,pipe','-i',input,'-map_metadata','-1','-threads','2','-frames:v','1','-pix_fmt','yuvj420p','-c:v','mjpeg','-q:v','4','-y',output];
@@ -248,26 +268,27 @@ export async function queueShareRenditions(db:WorkerDatabase){
  return queued.rowCount??0;
 }
 
-/** Photos processed before small renditions existed get one from their 1600-pixel rendition. */
+/** Photos processed before small renditions existed get one from their 1600-pixel rendition, and clips a poster from their rendered MP4. */
 export async function makeSmallRendition(db:WorkerDatabase,job:Job){
  const asset=(await db.query<Asset&{small_key:string|null}>('SELECT * FROM media_assets WHERE id=$1',[job.payload.assetId])).rows[0];
- if(!asset||asset.kind!=='image'||asset.status!=='ready'||asset.small_key||!asset.derivative_key)return;
+ if(!asset||(asset.kind!=='image'&&asset.kind!=='video')||asset.status!=='ready'||asset.small_key||!asset.derivative_key)return;
  if(!storageConfigured())throw new NeedsConfiguration('Media storage configuration is required.');
  const s3=storageClient();
  const dir=await mkdtemp(join(tmpdir(),'matlao-small-'));
  try{
   const result=await s3.send(new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:asset.derivative_key}),{abortSignal:AbortSignal.timeout(45000)});
   const bytes=await result.Body?.transformToByteArray();if(!bytes)throw new Error('Rendition unavailable.');
-  const input=join(dir,'input.webp');await writeFile(input,bytes);
-  const small=await renderSmall(dir,input,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-sm.webp',s3);
+  const input=join(dir,asset.kind==='video'?'input.mp4':'input.webp');await writeFile(input,bytes);
+  const small=asset.kind==='video'?await renderPoster(dir,input,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-poster.webp',s3)
+   :await renderSmall(dir,input,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-sm.webp',s3);
   await withJobLease(db,job,client=>client.query('UPDATE media_assets SET small_key=$2,small_width=$3,small_height=$4,updated_at=now() WHERE id=$1 AND small_key IS NULL',[asset.id,small.key,small.width,small.height]));
  }finally{await rm(dir,{recursive:true,force:true});}
 }
 
-/** Queue small renditions for up to 50 older photos per sweep. */
+/** Queue small renditions (photos) and posters (clips) for up to 50 older files per sweep. */
 export async function queueSmallRenditions(db:WorkerDatabase){
  const queued=await db.query(`INSERT INTO jobs(kind,payload) SELECT 'small-rendition',jsonb_build_object('assetId',m.id::text) FROM media_assets m
-  WHERE m.kind='image' AND m.status='ready' AND m.small_key IS NULL
+  WHERE m.kind IN('image','video') AND m.status='ready' AND m.small_key IS NULL
    AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.kind='small-rendition' AND j.payload->>'assetId'=m.id::text)
   ORDER BY m.created_at LIMIT 50`);
  return queued.rowCount??0;

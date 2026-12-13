@@ -594,6 +594,13 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   carry smallUrl, smallWidth and smallHeight when the small rendition exists.
   GET /media/:id/content?size=small serves it under the same authorization as
   the normal rendition, falling back to the normal one. Album covers use it.
+- Video posters. Each ready clip also gets a still of its frame at 0.1 s (the
+  first frame for shorter clips), a WebP at most 720 pixels wide, kept in the
+  same small slot as a photo's small rendition. Post media of kind video carry
+  posterUrl, posterWidth and posterHeight when it exists (never smallUrl), and
+  GET /media/:id/content?size=poster serves it under the same authorization as
+  the clip. Older clips are backfilled by the small-rendition sweep. Explore
+  tiles and the post player's poster use it.
   The worker backfills older photos, 50 per minute. Migration
   0024_small_renditions.sql.
 - Organisation accounts (M-028), off unless the server sets

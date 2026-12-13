@@ -448,6 +448,38 @@ test('media custody, private source authorization, retained quotas and worker fe
     } finally { mock.mock.restore(); }
   });
 
+  await t.test('clips get a first-frame poster for Explore tiles, and older clips are backfilled', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'matlao-test-'));
+    const mp4 = join(dir, 'clip.mp4');
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=1080x1920:d=2:r=10', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-y', mp4]);
+    const source = await readFile(mp4);
+    const owner = await account(), clip = await asset(owner, { kind: 'video', status: 'uploaded', bytes: source.byteLength });
+    await db.query('UPDATE media_assets SET derivative_key=NULL WHERE id=$1', [clip]);
+    const put = new Map<string, Buffer>();
+    const mock = t.mock.method(S3Client.prototype, 'send', async (command: any) => {
+      const name = command.constructor.name, input = command.input;
+      if (name === 'GetObjectCommand') { const bytes = input.Key.startsWith('originals/') ? source : put.get(input.Key)!; return { Body: { transformToByteArray: async () => new Uint8Array(bytes) } }; }
+      if (name === 'PutObjectCommand') { put.set(input.Key, Buffer.from(input.Body)); return {}; }
+      return {};
+    });
+    try {
+      await processMedia(database as any, await job('process-media', { assetId: clip }));
+      const ready: any = (await db.query('SELECT status,small_key,small_width,small_height,share_key FROM media_assets WHERE id=$1', [clip])).rows[0];
+      assert.equal(ready.status, 'ready');
+      assert.match(ready.small_key, /-poster\.webp$/);
+      assert.deepEqual([ready.small_width, ready.small_height], [SMALL_WIDTH, 1280]);
+      assert.equal(ready.share_key, null, 'clips get no link-preview JPEG');
+      assert.equal(put.get(ready.small_key)!.subarray(8, 12).toString(), 'WEBP');
+      // An older clip without a poster is queued once and backfilled from its rendered MP4.
+      await db.query('UPDATE media_assets SET small_key=NULL,small_width=NULL,small_height=NULL WHERE id=$1', [clip]);
+      assert.ok(await queueSmallRenditions(database as any) >= 1);
+      await queueSmallRenditions(database as any);
+      assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='small-rendition' AND payload->>'assetId'=$1", [clip])).rows[0].n, 1);
+      await makeSmallRendition(database as any, await job('small-rendition', { assetId: clip }));
+      assert.match((await db.query('SELECT small_key FROM media_assets WHERE id=$1', [clip])).rows[0].small_key, /-poster\.webp$/);
+    } finally { mock.mock.restore(); }
+  });
+
   await t.test('workers fetch the accepted immutable version while legacy null versions remain readable', async () => {
     for (const version of ['accepted-version', null]) {
       const owner = await account(), upload = await asset(owner, { status: 'uploaded' }), running = await job('process-media', { assetId: upload });

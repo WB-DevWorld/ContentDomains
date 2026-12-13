@@ -856,7 +856,9 @@ export class ContentService {
       ...(Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0 ? { width, height } : {}),
       ...(asset.status === 'ready' ? { url: `/api/media/${asset.id}/content${scope}` } : {}),
       // Data Saver and feed tiles: the 720-pixel rendition, with its real size.
-      ...(asset.status === 'ready' && asset.small_key ? { smallUrl: `/api/media/${asset.id}/content${scope ? scope + '&' : '?'}size=small`, ...(asset.small_width && asset.small_height ? { smallWidth: Number(asset.small_width), smallHeight: Number(asset.small_height) } : {}) } : {}),
+      // A clip's first-frame still for Explore tiles and the player's poster.
+      ...(asset.status === 'ready' && asset.small_key && asset.kind === 'video' ? { posterUrl: `/api/media/${asset.id}/content${scope ? scope + '&' : '?'}size=poster`, ...(asset.small_width && asset.small_height ? { posterWidth: Number(asset.small_width), posterHeight: Number(asset.small_height) } : {}) } : {}),
+      ...(asset.status === 'ready' && asset.small_key && asset.kind !== 'video' ? { smallUrl: `/api/media/${asset.id}/content${scope ? scope + '&' : '?'}size=small`, ...(asset.small_width && asset.small_height ? { smallWidth: Number(asset.small_width), smallHeight: Number(asset.small_height) } : {}) } : {}),
       // A small "Made with AI" note on AI-made photos (M-030). The prompt is never projected.
       ...(asset.source === 'ai_generated' || asset.source === 'ai_external' ? { madeWithAi: true } : {}),
     };
