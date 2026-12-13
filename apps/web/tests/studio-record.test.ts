@@ -8,7 +8,10 @@ test("in-app narration records a type the media service accepts and uploads it t
   for (const type of ["audio/webm", "audio/mp4", "audio/ogg"]) assert.ok(source.includes('"' + type), type);
   assert.match(source, /RECORDING_LIMIT_SECONDS = 300/);
   // The plan minimum is checked on the device; the server measures again.
-  assert.match(source, /take\.seconds < minimum/);
+  assert.ok(source.includes("const length = take ? take.seconds ?? take.recorded : null;"));
+  assert.match(source, /length < minimum/);
+  // A take that is only a file header is refused on the device.
+  assert.match(source, /blob.size < MIN_RECORDING_BYTES \|\| recorded < 1/);
   assert.match(source, /disabled=\{short \|\| !enabled\}/);
   assert.match(source, /uploadFile\(new File\(\[take\.blob\], name, \{ type \}\)/);
   // The microphone is released when recording stops or the page closes.

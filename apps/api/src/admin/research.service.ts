@@ -5,6 +5,8 @@ import type { SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { MAX_LIST_OFFSET, encodeOffsetCursor, parseOffsetCursor } from '../content/content.policy.js';
 import { record } from './admin.policy.js';
+import { assetSeenSql } from '../content/privacy.js';
+import { pickRankingImages } from './ranking-images.js';
 
 /**
  * Keyword research records and hairstyle rankings (M-022, M-034). Nothing here
@@ -95,8 +97,8 @@ export function parseRankingEntries(value: unknown) {
   });
 }
 
-type ListRow = { id: string; audience: string; country_code: string; year: number; method: string; status: string; sources: RankingSource[]; methodology: string;
-  withdrawn_reason: string | null; version: number; updated_at: Date | string; published_at: Date | string | null; entries?: number };
+type ListRow = { id: string; domain_id?: string; topic?: string; audience: string; country_code: string; year: number; method: string; status: string; sources: RankingSource[]; methodology: string;
+  withdrawn_reason: string | null; version: number; updated_at: Date | string; published_at: Date | string | null; entries?: number; leaders?: string[] };
 const iso = (value: Date | string | null) => value === null ? null : new Date(value).toISOString();
 
 @Injectable()
@@ -309,10 +311,11 @@ export class ResearchService {
     const year = query.year === undefined || query.year === '' ? null : Number(query.year);
     if (year !== null && (!Number.isInteger(year) || year < 2020 || year > 2100)) throw new BadRequestException('Choose a year from 2020.');
     const audience = query.audience === undefined || query.audience === '' ? null : query.audience;
-    if (audience !== null && !AUDIENCES.includes(audience as typeof AUDIENCES[number])) throw new BadRequestException('Choose female or male.');
-    const rows = await this.db.query<ListRow>(`SELECT l.*,(SELECT count(*)::int FROM ranking_entries e WHERE e.list_id=l.id) AS entries FROM ranking_lists l
+    if (audience !== null && !['female', 'male', 'everyone'].includes(audience as string)) throw new BadRequestException('Choose female, male or everyone.');
+    const rows = await this.db.query<ListRow>(`SELECT l.*,(SELECT count(*)::int FROM ranking_entries e WHERE e.list_id=l.id) AS entries,
+        ARRAY(SELECT e.style_name FROM ranking_entries e WHERE e.list_id=l.id ORDER BY e.position LIMIT 3) AS leaders FROM ranking_lists l
       WHERE l.status='published' AND ($1::text IS NULL OR l.country_code=$1) AND ($2::int IS NULL OR l.year=$2) AND ($3::text IS NULL OR l.audience=$3)
-      ORDER BY l.country_code,l.year DESC,l.audience,l.method LIMIT 200`, [countryCode, year, audience]);
+      ORDER BY l.year DESC,l.country_code,l.topic,l.audience,l.method LIMIT 200`, [countryCode, year, audience]);
     return { items: rows.rows.map((row) => this.publicView(row)) };
   }
 
@@ -321,12 +324,48 @@ export class ResearchService {
     const rows = await this.db.query<ListRow>(`SELECT * FROM ranking_lists WHERE id=$1 AND status='published'`, [id]);
     if (!rows.rows.length) throw new NotFoundException('That ranking was not found.');
     const entries = await this.db.query<{ position: number; style_name: string; evidence: string }>('SELECT position,style_name,evidence FROM ranking_entries WHERE list_id=$1 ORDER BY position', [id]);
+    const pictures = await this.entryPictures(rows.rows[0].domain_id ?? 'hair', entries.rows.map((entry) => entry.style_name));
     return { list: { ...this.publicView(rows.rows[0]), methodology: rows.rows[0].methodology, sources: rows.rows[0].sources,
-      entries: entries.rows.map((entry) => ({ position: Number(entry.position), styleName: entry.style_name, evidence: entry.evidence })) } };
+      entries: entries.rows.map((entry, index) => ({ position: Number(entry.position), styleName: entry.style_name, evidence: entry.evidence,
+        postCount: pictures[index].postCount, ...(pictures[index].image ? { image: pictures[index].image } : {}) })) } };
+  }
+
+  /**
+   * A picture and a post count for each entry, borrowed from public published posts in
+   * the list's domain that name the style (M-096, rules in ranking-images.ts). Only
+   * public images of public posts are considered, the same rule album covers use.
+   */
+  private async entryPictures(domainId: string, styleNames: string[]) {
+    if (!styleNames.length) return [];
+    const posts = await this.db.query<{ id: string; caption: string; hashtags: string[] | null; published_at: Date | string | null; likes: number;
+      asset_id: string | null; width: number | null; height: number | null; has_small: boolean | null; small_width: number | null; small_height: number | null }>(
+      `SELECT p.id, p.caption, p.hashtags, p.published_at,
+              (SELECT count(*)::int FROM post_likes pl WHERE pl.post_id=p.id) AS likes,
+              cover.asset_id, cover.width, cover.height, cover.has_small, cover.small_width, cover.small_height
+       FROM posts p
+       LEFT JOIN LATERAL (
+         SELECT m.id AS asset_id, m.width, m.height, m.small_key IS NOT NULL AS has_small, m.small_width, m.small_height
+         FROM post_media pm JOIN media_assets m ON m.id=pm.asset_id AND m.kind='image' AND m.status='ready' AND ${assetSeenSql('NULL::uuid')}
+         WHERE pm.post_id=p.id ORDER BY pm.position LIMIT 1) cover ON true
+       WHERE p.status='published' AND p.visibility='public' AND p.domain_id=$1
+       ORDER BY p.published_at DESC NULLS LAST, p.id DESC
+       LIMIT 500`, [domainId]);
+    return pickRankingImages(styleNames, posts.rows.map((row) => {
+      const width = Number(row.width), height = Number(row.height);
+      const base = row.asset_id ? `/api/media/${row.asset_id}/content?postId=${encodeURIComponent(row.id)}` : '';
+      return { postId: row.id, caption: row.caption ?? '', hashtags: row.hashtags ?? [], likes: Number(row.likes ?? 0),
+        publishedAt: row.published_at ? new Date(row.published_at).getTime() : 0,
+        image: row.asset_id ? {
+          url: base,
+          ...(row.has_small ? { smallUrl: base + '&size=small' } : {}),
+          ...(Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0 ? { width, height } : {}),
+        } : null };
+    }));
   }
 
   private publicView(row: ListRow) {
-    return { id: row.id, audience: row.audience, countryCode: row.country_code, year: Number(row.year), method: row.method, publishedAt: iso(row.published_at), entries: Number(row.entries ?? 0) };
+    return { id: row.id, domainId: row.domain_id ?? 'hair', topic: row.topic ?? 'hairstyles', audience: row.audience, countryCode: row.country_code, year: Number(row.year), method: row.method, publishedAt: iso(row.published_at), entries: Number(row.entries ?? 0),
+      ...(row.leaders ? { leaders: row.leaders } : {}) };
   }
 
   private listView(row: ListRow) {
