@@ -61,6 +61,12 @@ export async function expirePendingUploads(db:SqlClient):Promise<number> {
  return result.rowCount??result.rows.length;
 }
 
+/** ffprobe's streams and format for one local file. */
+export async function probeFile(path:string) {
+ const probe=await exec('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-show_streams','-show_format','-of','json',path],{timeout:15000,maxBuffer:1024*1024});
+ return JSON.parse(probe.stdout);
+}
+
 export async function processMedia(db:WorkerDatabase,job:Job) {
  const assetId=job.payload.assetId;
  const r=await db.query<Asset>('SELECT * FROM media_assets WHERE id=$1',[assetId]);const asset=r.rows[0];
@@ -77,8 +83,7 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   const bytes=await result.Body?.transformToByteArray();if(!bytes)throw new Error('Media object unavailable.');
   checkStoredLength(Number(asset.byte_length),bytes.byteLength);
   const input=join(dir,'input');await writeFile(input,bytes);
-  const probe=await exec('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-show_streams','-show_format','-of','json',input],{timeout:15000,maxBuffer:1024*1024});
-  const info=inspectProbe(asset.kind,JSON.parse(probe.stdout));
+  const info=inspectProbe(asset.kind,await probeFile(input),{deferDuration:true});
   const extension=asset.kind==='image'?'webp':asset.kind==='video'?'mp4':'mp3';
   const contentType=asset.kind==='image'?'image/webp':asset.kind==='video'?'video/mp4':'audio/mpeg';
   const output=join(dir,'rendered.'+extension);
@@ -88,6 +93,8 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   else args.push('-vn','-c:a','libmp3lame','-b:a','96k');
   args.push('-y',output);
   await exec('ffmpeg',args,{timeout:150000,maxBuffer:128*1024});
+  // In-app recordings (MediaRecorder WebM) carry no duration; measure the rendered copy and check the limits on it.
+  if(asset.kind!=='image'&&info.durationSeconds===null)info.durationSeconds=inspectProbe(asset.kind,await probeFile(output)).durationSeconds;
   // Each lease gets an immutable rendition key. An old worker cannot overwrite
   // the object chosen by a replacement worker while its database result is fenced.
   const rendition=await readFile(output),key='rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'.'+extension;
