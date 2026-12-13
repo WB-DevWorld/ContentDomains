@@ -191,6 +191,10 @@ Branch `feat/profile-offerings` from `main` after PR 106. Owner (13 Dec 15:29 UT
 
 Branch `feat/v10-post-page-inline` from `main` `e79bffd`. Owner asked (13 Dec 15:13 UTC) for the post page to match v10, every popup refined, and comments not to pop up (M-080). Changed `Post.tsx`, `PostMedia.tsx`, `Feed.tsx`, `Discussion.tsx`, `Safety.tsx`, `Offerings.tsx`, `PostActions.tsx`, `ExploreGrid.tsx` and their CSS (`v10-post-detail.css` gains v10's Services block; adaptations in `connected.css`; `v10-social.css` is again identical to v10). Source tests updated for in-place reports and the inline feed composer. Checks: web 159/159, typecheck. Not verified: staging, real offerings, screen readers. Next action: after merge and release, open a post with two photos, comments and an attached service on staging at 390 and 1440; pass when the carousel, inline report, inline enquiry and feed inline comment all work without a popup.
 
+## Session handoff · 13 December 2026 · Rankings label for everyone
+
+Branch `fix/rankings-everyone-label`. The staging click-through (17:50 UTC) showed the test Nigeria list as "undefined in Nigeria, 2026": the database allows the audience `everyone` (migration 0031) but `PublicRankings.tsx` and `ResearchTools.tsx` only labelled female and male. Both now label it "Hairstyles for everyone". Web typecheck passed. Not verified: staging. Next action: after deploy, open `/rankings/` on staging.
+
 ## Session handoff · 13 December 2026 · Staging test data: runtime grants fix
 
 Branch `fix/test-data-runtime-grants`. On staging, Load test data failed (17:02 UTC, 500, `permission denied for table staff_roles`): the API login `matlao_runtime` cannot write staff grants by design (`ops/migrate-and-grant.mjs`). The loader no longer gives test identities staff roles or deletes staff grants. `test-data.test.ts` now applies the same runtime grants from `ops/migrate-and-grant.mjs` and runs as `matlao_runtime`; it failed with the staging error before the fix and passes 3/3 after. Not verified: staging. Next action: after merge and deploy, press Load test data on staging.
