@@ -11,6 +11,12 @@ import type { Catalog, Product } from "./Shop";
 // Admin > Shop (M-057): where the official shop sells, delivery and pickup, FLAIROC
 // links, and the orders that need a staff step (delivery quotes, dispatch, pickup).
 // Products, prices and stock are managed in WooCommerce. Refunds are made there too.
+// M-077: variable products are counted with how many variations can be bought; a variable
+// product with no readable variations is not listed (see docs/BILLING-WOOCOMMERCE.md).
+const variableCount = (products: Product[]) => {
+  const variable = products.filter(p => p.variable);
+  return variable.length ? ` (${variable.length} with options, ${variable.reduce((sum, p) => sum + (p.variations?.length ?? 0), 0)} variations)` : "";
+};
 type Settings = Catalog["settings"];
 type Order = { id: string; accountId: string; displayName: string; stage: string; method: string; area: string; lines: { title: string; quantity: number }[]; goods: number; quote: number | null; simulated: boolean; wooOrderId: number | null; note: string | null; createdAt: string };
 type View = { settings: Settings; updated: { by: string | null; at: string } | null; products: Product[]; source: string; reason: string | null; payments: { mode: string; simulated: boolean; woocommerce: string | null }; orders: Order[] };
@@ -86,7 +92,7 @@ function AdminShopContent() {
 
     <section className="ap-section"><h2>Catalogue</h2>
       <dl className="ap-facts">
-        <div><dt>Products</dt><dd>{view.source === "sample" ? `${view.products.length} v10 samples (staging)` : view.source === "woocommerce" ? `${view.products.length} from WooCommerce` : "None"}</dd></div>
+        <div><dt>Products</dt><dd>{view.source === "sample" ? `${view.products.length} v10 samples (staging)` : view.source === "woocommerce" ? `${view.products.length} from WooCommerce${variableCount(view.products)}` : "None"}</dd></div>
         <div><dt>Payments</dt><dd>{view.payments.simulated ? "Simulated (staging only)" : view.payments.mode === "off" ? "Off" : view.payments.mode}</dd></div>
         <div><dt>WooCommerce</dt><dd>{view.payments.woocommerce ?? "Not connected"}</dd></div>
       </dl>

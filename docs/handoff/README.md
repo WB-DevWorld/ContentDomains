@@ -36,7 +36,7 @@ These are supporting guides. Maintain one current status in [implementation stat
 ## Documentation index
 
 - [Workspace setup](../../README.md), [architecture](../ARCHITECTURE.md), [API contract](../API-CONTRACT.md), [web](../../apps/web/README.md) and the [v10 prototype](../PROTOTYPE-V10-INTEGRATION.md).
-- [Plans and billing through WooCommerce](../BILLING-WOOCOMMERCE.md) (M-052).
+- [Plans and billing through WooCommerce](../BILLING-WOOCOMMERCE.md) (M-052), including the shop's variable products and the operator steps for them (M-077).
 - [FLAIROC channel](../commerce/FLAIROC.md) (M-073) and [revenue reporting](../commerce/REVENUE-REPORTING.md) (M-074).
 - [Promote: paid post promotion](../commerce/PROMOTIONS.md): rules, money, lifecycle, settings and operator steps (M-058).
 - [Terms, privacy notice, community rules and help](../legal/matlao/README.md): drafts awaiting legal review and the owner's details (M-069).

@@ -4,7 +4,7 @@ import { DatabaseService, type SqlClient } from '../database.js';
 import { enforceWriteLimit } from '../content/write-limits.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { BillingService } from '../billing/billing.service.js';
-import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooConfig, type Fetcher, type WooOrder, type WooProduct } from '../billing/woocommerce.js';
+import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooConfig, type Fetcher, type WooOrder, type WooProduct, type WooVariation } from '../billing/woocommerce.js';
 import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-settings.js';
 import { FlairocCatalog, stampProducts } from '../commerce/flairoc.js';
 import type { CommerceEvents } from '../commerce/commerce-events.js';
@@ -18,6 +18,11 @@ import type { CommerceEvents } from '../commerce/commerce-events.js';
 export type ProductImage = { src: string; alt: string };
 export type ProductAttribute = { name: string; options: string[] };
 /**
+ * One purchasable variation of a variable product (M-077). Its id is woo-<parent>-<variation>
+ * (sample-… on staging); attributes maps each "Used for variations" attribute to its option.
+ */
+export type ProductVariation = { id: string; attributes: Record<string, string>; price: number; stock: number; image: string | null; sku: string | null };
+/**
  * An official product. description stays the short card text; M-075 adds the detail page
  * fields, all read from WooCommerce as plain text. Nothing here is invented: a field
  * WooCommerce leaves empty stays empty (sku null, attributes []).
@@ -25,10 +30,16 @@ export type ProductAttribute = { name: string; options: string[] };
 export type Product = {
   id: string; title: string; description: string; category: string; price: number; currency: string; stock: number; image: string | null; pickup: boolean; sample: boolean;
   images: ProductImage[]; details: string; sku: string | null; attributes: ProductAttribute[]; categories: string[]; createdAt: string | null;
+  /**
+   * M-077: a variable product. price is then the lowest price a member can buy now ("From"),
+   * stock the sum over its variations, variationAttributes the option lists to choose from
+   * and variations every published, purchasable variation with a positive price.
+   */
+  variable?: boolean; variationAttributes?: ProductAttribute[]; variations?: ProductVariation[];
 };
 /** Fields of a WooCommerce product the shop reads beyond billing's WooProduct type. */
 type WooShopProduct = WooProduct & { sku?: string; date_created_gmt?: string; attributes?: { name?: string; options?: unknown[]; visible?: boolean; variation?: boolean }[] };
-type Line = { productId: string; title: string; quantity: number; unitPrice: number };
+type Line = { productId: string; title: string; quantity: number; unitPrice: number; options?: string };
 type OrderRow = {
   id: string; account_id: string; stage: Stage; method: 'pickup' | 'delivery'; country: string; area: string; lines: unknown;
   goods_total: string | number; currency: string; simulated: boolean; goods_woo_order_id: string | number | null; goods_payment_url: string | null;
@@ -37,6 +48,26 @@ type OrderRow = {
 };
 export type Stage = 'awaiting-payment' | 'awaiting-quote' | 'quote-ready' | 'delivery-due' | 'ready-to-dispatch' | 'dispatched' | 'pickup' | 'collected' | 'refund-pending' | 'refunded' | 'cancelled' | 'needs-review';
 
+/**
+ * M-077: one labelled sample variable product, so options, the bag and simulated checkout
+ * can be tried on staging without WooCommerce. Like the other samples it is never real.
+ */
+const SAMPLE_VARIABLE: Product = {
+  id: 'sample-braid-pack', title: 'Sample braiding hair pack', description: 'A staging sample with two lengths and two colours. Not a real product.', category: 'Braiding hair',
+  price: 65, currency: 'GHS', stock: 21, image: '/media/braids-sm.webp', pickup: true, sample: true,
+  images: [{ src: '/media/braids-sm.webp', alt: 'Braids, sample photo' }, { src: '/media/social/braid-process-1.webp', alt: 'Braiding in progress, sample photo' }],
+  details: 'A staging sample that shows how options work. Choose a length and a colour; one combination is out of stock. No money moves.',
+  sku: null, attributes: [{ name: 'Length', options: ['20 in', '26 in'] }, { name: 'Colour', options: ['1B', '27'] }], categories: ['Braiding hair'], createdAt: null,
+  variable: true,
+  variationAttributes: [{ name: 'Length', options: ['20 in', '26 in'] }, { name: 'Colour', options: ['1B', '27'] }],
+  variations: [
+    { id: 'sample-braid-pack-20-1b', attributes: { Length: '20 in', Colour: '1B' }, price: 65, stock: 9, image: '/media/braids-sm.webp', sku: null },
+    { id: 'sample-braid-pack-20-27', attributes: { Length: '20 in', Colour: '27' }, price: 70, stock: 4, image: '/media/social/braid-process-1.webp', sku: null },
+    { id: 'sample-braid-pack-26-1b', attributes: { Length: '26 in', Colour: '1B' }, price: 80, stock: 8, image: '/media/braids-sm.webp', sku: null },
+    { id: 'sample-braid-pack-26-27', attributes: { Length: '26 in', Colour: '27' }, price: 85, stock: 0, image: '/media/social/braid-process-1.webp', sku: null },
+  ],
+};
+
 /** The v10 prototype's sample shelf, offered only in simulate mode on staging. */
 export const SAMPLE_PRODUCTS: Product[] = [
   { id: 'sample-comb', title: 'Amber detangling comb', description: 'Wide rounded teeth and a compact handle.', category: 'Styling tools', price: 38, currency: 'GHS', stock: 8, image: '/media/shop/comb.webp', pickup: true, sample: true, images: [{ src: '/media/shop/comb.webp', alt: 'Amber detangling comb' }], details: 'Wide rounded teeth and a compact handle.', sku: null, attributes: [], categories: ['Styling tools'], createdAt: null },
@@ -44,6 +75,7 @@ export const SAMPLE_PRODUCTS: Product[] = [
   { id: 'sample-clips', title: 'Studio sectioning clips', description: 'A set of three long clips in terracotta.', category: 'Styling tools', price: 36, currency: 'GHS', stock: 10, image: '/media/shop/clips.webp', pickup: true, sample: true, images: [{ src: '/media/shop/clips.webp', alt: 'Studio sectioning clips' }], details: 'A set of three long clips in terracotta.', sku: null, attributes: [], categories: ['Styling tools'], createdAt: null },
   { id: 'sample-pick', title: 'Wood-handled hair pick', description: 'Metal tines and a smooth wooden grip.', category: 'Styling tools', price: 45, currency: 'GHS', stock: 5, image: '/media/shop/pick.webp', pickup: true, sample: true, images: [{ src: '/media/shop/pick.webp', alt: 'Wood-handled hair pick' }], details: 'Metal tines and a smooth wooden grip.', sku: null, attributes: [], categories: ['Styling tools'], createdAt: null },
   { id: 'sample-wrap', title: 'Cinnamon satin wrap', description: 'A soft square wrap with a stitched edge.', category: 'Accessories', price: 58, currency: 'GHS', stock: 7, image: '/media/shop/wrap.webp', pickup: true, sample: true, images: [{ src: '/media/shop/wrap.webp', alt: 'Cinnamon satin wrap' }], details: 'A soft square wrap with a stitched edge.', sku: null, attributes: [], categories: ['Accessories'], createdAt: null },
+  SAMPLE_VARIABLE,
   { id: 'sample-brush', title: 'Detailing edge brush', description: 'Fine bristles and a tapered sectioning tip.', category: 'Styling tools', price: 24, currency: 'GHS', stock: 6, image: '/media/shop/brush.webp', pickup: true, sample: true, images: [{ src: '/media/shop/brush.webp', alt: 'Detailing edge brush' }], details: 'Fine bristles and a tapered sectioning tip.', sku: null, attributes: [], categories: ['Styling tools'], createdAt: null },
 ];
 
@@ -63,12 +95,79 @@ const shortText = (value: unknown, max: number) => (typeof value === 'string' ? 
 const iso = (value: Date | string | null) => (value === null ? null : new Date(value).toISOString());
 const round = (value: number) => Math.round(value * 100) / 100;
 
-export function productFromWoo(input: WooProduct, currency: string): Product | null {
+/** Stock as WooCommerce reports it: out of stock 0, a managed count, otherwise 99 (unmanaged). */
+function wooStock(item: { stock_status?: string; manage_stock?: unknown; stock_quantity?: number | null }) {
+  return item.stock_status === 'outofstock' ? 0 : item.manage_stock === true && typeof item.stock_quantity === 'number' ? Math.max(0, item.stock_quantity) : 99;
+}
+const optionKey = (value: string) => value.trim().toLowerCase();
+
+/**
+ * The purchasable variations of a variable product (M-077). Only published, purchasable
+ * variations with a positive price, and only those that name an option for every
+ * "Used for variations" attribute: an "Any …" variation would need the chosen value sent
+ * as order metadata, which Matlao does not do, so it is left out rather than guessed.
+ */
+export function variationsFromWoo(parent: WooProduct, variations: WooVariation[]): { attributes: ProductAttribute[]; variations: ProductVariation[]; stock: number } {
+  const product = parent as WooShopProduct;
+  const names = (product.attributes ?? []).filter((a) => a && a.variation === true && typeof a.name === 'string')
+    .map((a) => ({ name: shortText(a.name, 60), options: (a.options ?? []).map((o) => shortText(o, 80)).filter(Boolean) }))
+    .filter((a) => a.name).slice(0, 8);
+  const parentStock = wooStock(product);
+  let parentStockShared = false;
+  let ownStock = 0;
+  const kept: ProductVariation[] = [];
+  for (const v of variations.slice(0, 300)) {
+    if (!v || !Number.isSafeInteger(v.id) || v.id <= 0 || v.status !== 'publish' || v.purchasable === false) continue;
+    const price = Number(v.price);
+    if (!Number.isFinite(price) || price <= 0) continue;
+    const chosen: Record<string, string> = {};
+    for (const attribute of names) {
+      const found = (v.attributes ?? []).find((a) => typeof a?.name === 'string' && optionKey(shortText(a.name, 60)) === optionKey(attribute.name));
+      const option = shortText(found?.option, 80);
+      if (!option) break;
+      // Use the parent's spelling of the option so pickers and variations agree.
+      chosen[attribute.name] = attribute.options.find((o) => optionKey(o) === optionKey(option)) ?? option;
+    }
+    if (!names.length || Object.keys(chosen).length !== names.length) continue;
+    // A variation whose stock WooCommerce manages on the parent shares the parent's count.
+    const shared = v.manage_stock === 'parent';
+    const stock = shared ? (v.stock_status === 'outofstock' ? 0 : parentStock) : wooStock(v);
+    if (shared && stock > 0) parentStockShared = true;
+    if (!shared) ownStock += stock;
+    const image = typeof v.image?.src === 'string' && /^https:\/\//.test(v.image.src) ? v.image.src : null;
+    kept.push({ id: `woo-${product.id}-${v.id}`, attributes: chosen, price, stock, image, sku: shortText(v.sku, 60) || null });
+  }
+  // Option lists: the parent's order, only options that some kept variation uses.
+  const attributes = names.map((a) => {
+    const used = new Set(kept.map((v) => v.attributes[a.name]));
+    const ordered = a.options.filter((o) => used.has(o));
+    return { name: a.name, options: [...ordered, ...[...used].filter((o) => !ordered.includes(o))].slice(0, 40) };
+  });
+  // Stock is the sum over variations; a shared parent count is added once, not per variation.
+  return { attributes, variations: kept, stock: ownStock + (parentStockShared ? parentStock : 0) };
+}
+
+/**
+ * A WooCommerce product as an official product. Simple products as before; a variable
+ * product only when its variations were read (M-077), never from the parent's own price.
+ */
+export function productFromWoo(input: WooProduct, currency: string, variationList?: WooVariation[]): Product | null {
   const product = input as WooShopProduct;
-  if (product.status !== 'publish' || product.type !== 'simple' || product.purchasable === false) return null;
-  const price = Number(product.price);
+  if (product.status !== 'publish' || product.purchasable === false) return null;
+  if (product.type !== 'simple' && !(product.type === 'variable' && variationList)) return null;
+  let price = Number(product.price);
+  let stock = wooStock(product);
+  let variable: Pick<Product, 'variable' | 'variationAttributes' | 'variations'> = {};
+  if (product.type === 'variable') {
+    const read = variationsFromWoo(product, variationList ?? []);
+    if (!read.variations.length) return null;
+    const inStock = read.variations.filter((v) => v.stock > 0);
+    price = Math.min(...(inStock.length ? inStock : read.variations).map((v) => v.price));
+    // Variations sharing the parent's stock count it once.
+    stock = read.stock;
+    variable = { variable: true, variationAttributes: read.attributes, variations: read.variations };
+  }
   if (!Number.isFinite(price) || price <= 0) return null;
-  const stock = product.stock_status === 'outofstock' ? 0 : product.manage_stock && typeof product.stock_quantity === 'number' ? Math.max(0, product.stock_quantity) : 99;
   const tags = (product.tags ?? []).map((tag) => tag.slug);
   return {
     id: `woo-${product.id}`, title: product.name, description: plain(product.short_description || product.description), category: product.categories?.[0]?.name ?? 'Shop',
@@ -83,10 +182,47 @@ export function productFromWoo(input: WooProduct, currency: string): Product | n
       .filter((a) => a.name && a.options.length).slice(0, 12),
     categories: (product.categories ?? []).map((c) => c.name).filter((name) => typeof name === 'string' && name.trim()).slice(0, 10),
     createdAt: product.date_created_gmt && Number.isFinite(Date.parse(product.date_created_gmt + 'Z')) ? new Date(product.date_created_gmt + 'Z').toISOString() : null,
+    ...variable,
   };
 }
 
-const PRODUCT_ID = /^(woo-[0-9]{1,18}|sample-[a-z0-9-]{1,40})$/;
+// M-077: woo-<parent>-<variation> names one variation of a variable product (migration 0049).
+const PRODUCT_ID = /^(woo-[0-9]{1,18}(-[0-9]{1,18})?|sample-[a-z0-9-]{1,40})$/;
+
+/** Something the bag can hold: a simple product, or one variation of a variable product. */
+export type Purchasable = { id: string; product: Product; variation: ProductVariation | null; title: string; price: number; stock: number; pickup: boolean; options: string };
+
+/** "Length: 20 in · Colour: 1B", in the product's attribute order. */
+export function optionsLabel(product: Product, variation: ProductVariation): string {
+  return (product.variationAttributes ?? []).map((a) => `${a.name}: ${variation.attributes[a.name]}`).join(' · ');
+}
+
+/**
+ * The exact item behind a bag id. A variable product's own id is not purchasable: a member
+ * buys one of its variations, whose price, stock and options are its own; pickup follows
+ * the parent's no-pickup tag.
+ */
+export function findPurchasable(products: Product[], id: string): Purchasable | null {
+  for (const product of products) {
+    if (product.id === id) return product.variable ? null : { id, product, variation: null, title: product.title, price: product.price, stock: product.stock, pickup: product.pickup, options: '' };
+    if (product.variable && id.startsWith(product.id + '-')) {
+      const variation = product.variations?.find((v) => v.id === id);
+      if (variation) return { id, product, variation, title: product.title, price: variation.price, stock: variation.stock, pickup: product.pickup, options: optionsLabel(product, variation) };
+    }
+  }
+  return null;
+}
+
+/** WooCommerce ids for an order line: woo-<parent> or woo-<parent>-<variation>. */
+export function wooLineIds(productId: string): { productId: number; variationId?: number } {
+  const match = /^woo-([0-9]{1,18})(?:-([0-9]{1,18}))?$/.exec(productId);
+  if (!match) throw new ConflictException('An item is no longer offered. Remove it from the bag to continue.');
+  return match[2] ? { productId: Number(match[1]), variationId: Number(match[2]) } : { productId: Number(match[1]) };
+}
+
+/** Variable products whose variations are read per catalogue refresh, and how many at once. */
+const MAX_VARIABLE = 40;
+const VARIATION_CONCURRENCY = 4;
 export const SORTS = ['featured', 'newest', 'price-asc', 'price-desc'] as const;
 export type Discovery = { q: string; category: string; sort: typeof SORTS[number]; stock: 'in' | 'any'; source: 'all' | 'matlao' | 'flairoc' };
 type Listed = { id: string; category: string; title: string };
@@ -119,8 +255,10 @@ export function discoverProducts<E extends Listed>(products: Product[], external
   const categories = Array.from(new Set([...products.flatMap((p) => p.categories.length ? p.categories : [p.category]), ...external.map((p) => p.category)]));
   let official = options.source === 'flairoc' ? [] : products.filter((p) =>
     (options.stock === 'any' || p.stock > 0) && inCategory(p.categories.length ? p.categories : [p.category]) &&
-    matches([p.title, p.description, p.details, p.sku ?? '', ...p.categories, p.category, ...p.attributes.flatMap((a) => [a.name, ...a.options])].join(' ')));
+    matches([p.title, p.description, p.details, p.sku ?? '', ...p.categories, p.category, ...p.attributes.flatMap((a) => [a.name, ...a.options]),
+      ...(p.variationAttributes ?? []).flatMap((a) => [a.name, ...a.options])].join(' ')));
   // Array.prototype.sort is stable, so equal keys keep WooCommerce's (featured) order.
+  // A variable product's price is its "From" price (M-077), so it sorts by that.
   if (options.sort === 'price-asc') official = [...official].sort((a, b) => a.price - b.price);
   if (options.sort === 'price-desc') official = [...official].sort((a, b) => b.price - a.price);
   if (options.sort === 'newest') official = [...official].sort((a, b) => (b.createdAt ? Date.parse(b.createdAt) : 0) - (a.createdAt ? Date.parse(a.createdAt) : 0));
@@ -158,7 +296,18 @@ export class ShopService {
     if (!woo || this.mode() === 'off') return { products: [], source: 'none', reason: 'Matlao products appear here once the shop is connected.' };
     if (this.cache && Date.now() - this.cache.at < 60_000) return { products: this.cache.products, source: 'woocommerce', reason: null };
     try {
-      const products = (await woo.listProducts()).map((p) => productFromWoo(p, 'GHS')).filter((p): p is Product => p !== null);
+      const listed = await woo.listProducts();
+      // M-077: read each variable product's variations. A failed read skips only that product.
+      const variable = listed.filter((p) => p.type === 'variable' && p.status === 'publish' && p.purchasable !== false).slice(0, MAX_VARIABLE);
+      const variations = new Map<number, WooVariation[]>();
+      let next = 0;
+      await Promise.all(Array.from({ length: Math.min(VARIATION_CONCURRENCY, variable.length) }, async () => {
+        while (next < variable.length) {
+          const parent = variable[next++];
+          try { variations.set(parent.id, await woo.listVariations(parent.id)); } catch { /* skipped until the next refresh */ }
+        }
+      }));
+      const products = listed.map((p) => productFromWoo(p, 'GHS', variations.get(p.id))).filter((p): p is Product => p !== null);
       this.cache = { at: Date.now(), products };
       return { products, source: 'woocommerce', reason: null };
     } catch {
@@ -196,7 +345,9 @@ export class ShopService {
     const { settings } = await loadShopSettings(this.db);
     if (!settings.officialEnabled) throw new NotFoundException('The official shop is closed.');
     const listed = await this.products();
-    const product = listed.products.find((p) => p.id === idValue);
+    // M-077: a variation's id opens its parent's page with that variation chosen.
+    const item = listed.products.find((p) => p.id === idValue) ? null : findPurchasable(listed.products, idValue);
+    const product = item?.variation ? item.product : listed.products.find((p) => p.id === idValue);
     if (!product) {
       if (listed.source === 'none') throw new ServiceUnavailableException(listed.reason ?? 'The shop could not be reached just now.');
       throw new NotFoundException('This product is not offered.');
@@ -204,7 +355,7 @@ export class ShopService {
     const related = listed.products.filter((p) => p.id !== product.id && p.stock > 0 && p.categories.some((c) => product.categories.includes(c))).slice(0, 6);
     const { officialEnabled, officialCountries, deliveryCountries, pickupEnabled, pickupDesk, domains, countries } = settings;
     return {
-      product, related,
+      product, related, selected: item?.variation?.id ?? null,
       settings: { officialEnabled, officialCountries, deliveryCountries, pickupEnabled, pickupDesk, domains, countries },
       payments: { simulated: this.simulated(), mode: this.mode() },
     };
@@ -216,8 +367,12 @@ export class ShopService {
     const rows = await this.db.query<{ product_id: string; quantity: number }>('SELECT product_id,quantity FROM shop_bag_items WHERE account_id=$1 ORDER BY updated_at', [account.accountId]);
     const { products } = await this.products();
     const lines = rows.rows.map((row) => {
-      const product = products.find((p) => p.id === row.product_id);
-      return { productId: row.product_id, quantity: Number(row.quantity), title: product?.title ?? 'No longer offered', unitPrice: product?.price ?? 0, available: Boolean(product && product.stock >= Number(row.quantity)), stock: product?.stock ?? 0, pickup: product?.pickup ?? false };
+      const item = findPurchasable(products, row.product_id);
+      return {
+        productId: row.product_id, quantity: Number(row.quantity), title: item?.title ?? 'No longer offered', unitPrice: item?.price ?? 0, available: Boolean(item && item.stock >= Number(row.quantity)), stock: item?.stock ?? 0, pickup: item?.pickup ?? false,
+        // M-077: the chosen options of a variation, and the page it belongs to.
+        options: item?.options ?? '', pageId: item?.product.id ?? null,
+      };
     });
     const orders = await this.db.query<OrderRow>('SELECT * FROM shop_orders WHERE account_id=$1 ORDER BY created_at DESC LIMIT 30', [account.accountId]);
     return { lines, total: round(lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)), orders: orders.rows.map((row) => this.orderView(row)) };
@@ -234,9 +389,13 @@ export class ShopService {
     }
     const { settings } = await loadShopSettings(this.db);
     if (!settings.officialEnabled) throw new ConflictException('The official shop is closed.');
-    const product = (await this.products()).products.find((p) => p.id === productId);
-    if (!product) throw new ConflictException('This item is no longer offered.');
-    if (quantity > product.stock) throw new ConflictException(`Only ${product.stock} left.`);
+    const products = (await this.products()).products;
+    const product = findPurchasable(products, productId);
+    if (!product) {
+      if (products.some((p) => p.id === productId && p.variable)) throw new BadRequestException('Choose the options for this product first.');
+      throw new ConflictException('This item is no longer offered.');
+    }
+    if (quantity > product.stock) throw new ConflictException(product.stock > 0 ? `Only ${product.stock} left${product.options ? ` in ${product.options}` : ''}.` : `${product.options || 'This item'} is out of stock.`);
     await this.db.query(`INSERT INTO shop_bag_items(account_id,product_id,quantity) VALUES($1,$2,$3)
       ON CONFLICT (account_id,product_id) DO UPDATE SET quantity=excluded.quantity,updated_at=now()`, [account.accountId, productId, quantity]);
     await this.events?.record({ kind: 'bag_add', surface: 'shop', product: productId }, { accountId: account.accountId, visitorHash: null });
@@ -272,11 +431,12 @@ export class ShopService {
       const rows = await client.query<{ product_id: string; quantity: number }>('SELECT product_id,quantity FROM shop_bag_items WHERE account_id=$1 FOR UPDATE', [account.accountId]);
       if (!rows.rows.length) throw new ConflictException('Your bag is empty.');
       const lines: Line[] = rows.rows.map((row) => {
-        const product = products.find((p) => p.id === row.product_id);
+        const product = findPurchasable(products, row.product_id);
         if (!product) throw new ConflictException('An item is no longer offered. Remove it from the bag to continue.');
-        if (Number(row.quantity) > product.stock) throw new ConflictException(`Stock changed for ${product.title}. Update your bag.`);
-        if (method === 'pickup' && !product.pickup) throw new ConflictException(`Pickup is unavailable for ${product.title}.`);
-        return { productId: product.id, title: product.title, quantity: Number(row.quantity), unitPrice: product.price };
+        const name = product.options ? `${product.title} (${product.options})` : product.title;
+        if (Number(row.quantity) > product.stock) throw new ConflictException(`Stock changed for ${name}. Update your bag.`);
+        if (method === 'pickup' && !product.pickup) throw new ConflictException(`Pickup is unavailable for ${name}.`);
+        return { productId: product.id, title: product.title, quantity: Number(row.quantity), unitPrice: product.price, ...(product.options ? { options: product.options } : {}) };
       });
       if (typeof body.bagSnapshot === 'string' && body.bagSnapshot !== JSON.stringify(lines.map((l) => [l.productId, l.quantity, l.unitPrice]))) {
         throw new ConflictException('Your bag changed. Review it before checking out.');
@@ -298,7 +458,7 @@ export class ShopService {
     try {
       order = await woo!.createGoodsOrder({
         shopOrderId: prepared.id, accountId: account.accountId, environment: this.environment(), email: prepared.email, name: prepared.name,
-        lines: prepared.lines.map((line) => ({ productId: Number(line.productId.slice(4)), quantity: line.quantity })),
+        lines: prepared.lines.map((line) => ({ ...wooLineIds(line.productId), quantity: line.quantity })),
         note: method === 'pickup' ? `Pickup: ${settings.pickupDesk}` : `Delivery to ${area}, ${country}. Delivery is quoted separately.`,
       });
     } catch {

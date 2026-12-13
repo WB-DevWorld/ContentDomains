@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { Component, type ReactNode } from "react";
-import { externalFor, flairocHref, money, permitted, useCatalog, useMarket } from "./Shop";
+import { externalFor, flairocHref, permitted, productPrice, useCatalog, useMarket } from "./Shop";
 import { feedShopGroup, postShopSuggestions, productPath } from "./shop-helpers";
 import "./v10-shop.css";
 
@@ -15,7 +15,8 @@ class ShopQuiet extends Component<{ children: ReactNode }, { failed: boolean }> 
 // v10's shop module in the feed and shop results in search (M-057), fed by the real
 // shop catalogue. M-075: a group of 5 to 10 eligible items or none at all; items that
 // share a word with the surrounding posts' hashtags come first; FLAIROC links are
-// labelled, carry no price and open the product on FLAIROC in a new tab.
+// labelled, carry no price and open the product on FLAIROC in a new tab. M-077: a
+// variable product shows "From GHS x" and opens its page, where options are chosen.
 function FeedGroup({ domain, context }: { domain: string; context: string[] }) {
   const market = useMarket();
   const catalog = useCatalog();
@@ -27,7 +28,7 @@ function FeedGroup({ domain, context }: { domain: string; context: string[] }) {
       {items.map(item => item.kind === "matlao"
         ? <Link key={item.product.id} href={productPath(item.product.id)}>
             {item.product.image ? <img alt={item.product.title} src={item.product.image} loading="lazy" width={128} height={128} /> : <span className="ms-noimage" aria-hidden="true" />}
-            <strong>{item.product.title}</strong><small>{money(item.product.price)}</small>
+            <strong>{item.product.title}</strong><small>{productPrice(item.product)}</small>
           </Link>
         : <a key={"flairoc-" + item.link.id} href={flairocHref(item.link.id, "feed", market)} target="_blank" rel="noopener noreferrer" className="ms-rail-external">
             <span className="ms-noimage ms-flairoc-tile" aria-hidden="true">FLAIROC</span>
@@ -57,7 +58,7 @@ function PostShop({ post }: { post: { hashtags?: string[]; caption?: string } })
     <div className="ms-rail">
       {items.map(p => <Link key={p.id} href={productPath(p.id)}>
         {p.image ? <img alt={p.title} src={p.image} loading="lazy" width={128} height={128} /> : <span className="ms-noimage" aria-hidden="true" />}
-        <strong>{p.title}</strong><small>{money(p.price)}</small>
+        <strong>{p.title}</strong><small>{productPrice(p)}</small>
       </Link>)}
     </div>
   </aside>;
@@ -80,7 +81,7 @@ export function ShopSearchResults({ query }: { query: string }) {
     <div className="ms-rail">
       {items.map(p => <Link key={p.id} href={productPath(p.id)}>
         {p.image ? <img src={p.image} width={125} height={125} alt={p.title} /> : <span className="ms-noimage" aria-hidden="true" />}
-        <small>Matlao{p.sample ? " · Sample" : ""}</small><strong>{p.title}</strong><small>{money(p.price)}</small>
+        <small>Matlao{p.sample ? " · Sample" : ""}</small><strong>{p.title}</strong><small>{productPrice(p)}</small>
       </Link>)}
     </div>
     {external.map(p => <p key={p.id}><a href={flairocHref(p.id, "explore", market)} target="_blank" rel="noopener noreferrer">{p.title} · View on FLAIROC ↗</a></p>)}

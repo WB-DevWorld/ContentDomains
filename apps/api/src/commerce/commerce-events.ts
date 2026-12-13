@@ -13,7 +13,8 @@ export const EVENT_KINDS = ['flairoc_outbound', 'product_view', 'product_impress
 export type EventKind = typeof EVENT_KINDS[number];
 /** The only kinds a browser may report; the others are recorded by the server itself. */
 export const PUBLIC_KINDS: readonly EventKind[] = ['product_impression', 'product_view'];
-export const PRODUCT_REF = /^(woo-[0-9]{1,18}|sample-[a-z0-9-]{1,40}|flairoc:[a-z0-9-]{1,60})$/;
+// M-077: woo-<parent>-<variation> for a variation of a variable product (migration 0049).
+export const PRODUCT_REF = /^(woo-[0-9]{1,18}(-[0-9]{1,18})?|sample-[a-z0-9-]{1,40}|flairoc:[a-z0-9-]{1,60})$/;
 export const DEDUP_MINUTES = 30;
 
 export type EventVisitor = { accountId: string | null; visitorHash: string | null };

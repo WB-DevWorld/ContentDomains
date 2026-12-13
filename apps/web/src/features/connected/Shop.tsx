@@ -6,7 +6,7 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
-import { DEFAULT_FILTERS, SHOP_SORTS, filtersFromSearch, productPath, shopQuery, type ShopFilters } from "./shop-helpers";
+import { DEFAULT_FILTERS, SHOP_SORTS, filtersFromSearch, productPath, shopQuery, type ShopFilters, type ShopOption, type ShopVariation } from "./shop-helpers";
 import "./v10-shop.css";
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
@@ -17,6 +17,8 @@ export type Product = {
   id: string; title: string; description: string; category: string; price: number; currency: string; stock: number; image: string | null; pickup: boolean; sample: boolean;
   /** M-075 detail fields; optional so an older API answer still renders. */
   images?: { src: string; alt: string }[]; details?: string; sku?: string | null; attributes?: { name: string; options: string[] }[]; categories?: string[]; createdAt?: string | null;
+  /** M-077: a variable product; price is then its lowest buyable price, shown as "From". */
+  variable?: boolean; variationAttributes?: ShopOption[]; variations?: ShopVariation[];
 };
 export type External = { id: string; category: string; title: string; url: string };
 export type Catalog = {
@@ -25,9 +27,9 @@ export type Catalog = {
   /** M-075: every category on offer, unfiltered, so the chips stay put while filtering. */
   categories?: string[];
 };
-type Line = { productId: string; title: string; quantity: number; unitPrice: number; available: boolean; stock: number; pickup: boolean };
+type Line = { productId: string; title: string; quantity: number; unitPrice: number; available: boolean; stock: number; pickup: boolean; options?: string; pageId?: string | null };
 type Stage = "awaiting-payment" | "awaiting-quote" | "quote-ready" | "delivery-due" | "ready-to-dispatch" | "dispatched" | "pickup" | "collected" | "refund-pending" | "refunded" | "cancelled" | "needs-review";
-type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; country: string; area: string; lines: { title: string; quantity: number; unitPrice: number }[]; goods: number; currency: string; simulated: boolean; goodsPaymentUrl: string | null; quote: number | null; deliveryPaymentUrl: string | null; deliveryPaidAt: string | null; refund: number | null; note: string | null; createdAt: string };
+type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; country: string; area: string; lines: { title: string; quantity: number; unitPrice: number; options?: string }[]; goods: number; currency: string; simulated: boolean; goodsPaymentUrl: string | null; quote: number | null; deliveryPaymentUrl: string | null; deliveryPaidAt: string | null; refund: number | null; note: string | null; createdAt: string };
 export type Bag = { lines: Line[]; total: number; orders: Order[] };
 
 const stages: Record<Stage, string> = {
@@ -45,6 +47,8 @@ const stages: Record<Stage, string> = {
   "needs-review": "Being checked by the shop",
 };
 export const money = (total: number) => "GHS " + total.toLocaleString("en-GH");
+/** A card's price: "From GHS 650" for a variable product (M-077), the price otherwise. */
+export const productPrice = (product: Pick<Product, "price" | "variable">) => (product.variable ? "From " : "") + money(product.price);
 
 // The shopping country is a browsing preference on this device, as in v10.
 const MARKET_KEY = "matlao:shopping-country";
@@ -76,7 +80,7 @@ function OrderReceipt({ order, act, busy }: { order: Order; act(order: Order, ac
   const paid = order.goods + (order.deliveryPaidAt && order.quote ? order.quote : 0);
   return <article className="ms-receipt">
     <header><small>{order.simulated ? "Simulated order" : "Order"} · {order.id.slice(0, 8).toUpperCase()}</small><h3>{stages[stage]}</h3></header>
-    <p>{order.lines.map(l => l.quantity + " × " + l.title).join(", ")}</p>
+    <p>{order.lines.map(l => l.quantity + " × " + l.title + (l.options ? ` (${l.options})` : "")).join(", ")}</p>
     <small>{order.area}</small>
     <dl>
       <div><dt>{stage === "awaiting-payment" ? "Goods to pay" : "Goods paid"}</dt><dd>{money(order.goods)}</dd></div>
@@ -258,8 +262,10 @@ export default function Shop() {
               <h3><Link href={productPath(p.id)} className="ms-card-link">{p.title}</Link></h3>
               <p>{p.description}</p>
               <div className="ms-buy">
-                <strong>{money(p.price)}</strong>
-                {p.stock > 0
+                <strong>{productPrice(p)}</strong>
+                {p.stock > 0 && p.variable
+                  ? <Link className="ms-choose" href={productPath(p.id)} aria-label={"Choose options for " + p.title}>Options <span aria-hidden="true">›</span></Link>
+                  : p.stock > 0
                   ? <button disabled={busy || inBag >= p.stock} aria-label={"Add " + p.title + " to bag"} onClick={() => { if (!needSignIn()) void setQuantity(p.id, inBag + 1, "Added " + p.title + " to your bag."); }}>Add <span aria-hidden="true">+</span></button>
                   : <span className="ms-soldout">Out of stock</span>}
               </div>
@@ -281,11 +287,11 @@ export default function Shop() {
       <div className="ms-heading"><h2>Your bag</h2><small>{qty} {qty === 1 ? "item" : "items"}</small></div>
       {!session ? <p><Link href="/account/">Sign in</Link> to use your bag.</p> : bagProblem ?? (bagLoading ? <Loading text="Opening your bag…" /> : !lines.length ? <p>Your bag is empty.</p> : <>
         <ul>{lines.map(l => <li key={l.productId}>
-          <span><strong>{l.title}</strong><small>{money(l.unitPrice)} each</small></span>
+          <span><strong>{l.pageId ? <Link href={productPath(l.productId)} className="ms-card-link">{l.title}</Link> : l.title}</strong>{l.options && <small className="ms-line-options">{l.options}</small>}<small>{money(l.unitPrice)} each</small></span>
           <div className="ms-stepper">
-            <button disabled={busy} aria-label={"Remove one " + l.title} onClick={() => void setQuantity(l.productId, l.quantity - 1)}>−</button>
+            <button disabled={busy} aria-label={"Remove one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity - 1)}>−</button>
             <span>{l.quantity}</span>
-            <button disabled={busy || l.quantity >= l.stock} aria-label={"Add one " + l.title} onClick={() => void setQuantity(l.productId, l.quantity + 1)}>+</button>
+            <button disabled={busy || l.quantity >= l.stock} aria-label={"Add one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity + 1)}>+</button>
           </div>
           <strong>{money(l.quantity * l.unitPrice)}</strong>
         </li>)}</ul>
