@@ -317,8 +317,9 @@ export class PromotionService {
 
   // ---------- Member ----------
 
+  /** Anyone who can post for the account (owner or editor) can promote; viewers cannot spend its money. */
   private async isOwner(client: Pick<SqlClient, 'query'>, account: ActingAccount) {
-    const role = await client.query("SELECT 1 FROM account_memberships WHERE identity_id=$1 AND account_id=$2 AND role='owner'", [account.identityId, account.accountId]);
+    const role = await client.query("SELECT 1 FROM account_memberships WHERE identity_id=$1 AND account_id=$2 AND role IN ('owner','editor')", [account.identityId, account.accountId]);
     return role.rows.length > 0;
   }
 
@@ -334,7 +335,9 @@ export class PromotionService {
     return {
       terms: this.publicTerms(settings),
       checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated(), mode: this.mode() },
-      canBuy: owner && !managed, buyReason: managed ? 'Curated accounts do not buy promotions.' : owner ? null : 'Only the account owner can buy promotions.',
+      // Owner rule (M-017): any member may promote their own or any public post, on any plan. Curated
+      // accounts may too; their money is listed apart on Admin › Revenue and never counted (M-074).
+      canBuy: owner, buyReason: owner ? null : 'Only people who can post for this account can promote with it.', curated: managed,
       allowOthers: acc.rows[0]?.allow_promotion !== false,
       posts: posts.rows.map((row) => ({ id: row.id, title: title(row.caption), place: row.place_name })),
       campaigns: await this.views(rows.rows),
@@ -450,9 +453,8 @@ export class PromotionService {
   async create(account: ActingAccount, value: unknown) {
     const { settings } = await loadPromotionSettings(this.db);
     const id = await this.db.transaction(async (client) => {
-      const acc = await client.query<{ managed: boolean }>('SELECT coalesce(managed,false) AS managed FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
-      if (acc.rows[0]?.managed) throw new ForbiddenException('Curated accounts do not buy promotions.');
-      if (!await this.isOwner(client, account)) throw new ForbiddenException('Only the account owner can buy promotions.');
+      await client.query('SELECT 1 FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      if (!await this.isOwner(client, account)) throw new ForbiddenException('Only people who can post for this account can promote with it.');
       const q = await this.prepare(client, account, value, settings);
       if (q.audience.problem) throw new ConflictException(q.audience.problem);
       const drafts = await client.query<{ n: string }>("SELECT count(*)::text AS n FROM promotion_campaigns WHERE payer_account_id=$1 AND status='draft'", [account.accountId]);
@@ -492,7 +494,7 @@ export class PromotionService {
       const row = found.rows[0];
       if (!row) throw new NotFoundException('Campaign not found.');
       if (row.status !== 'draft') throw new ConflictException('This campaign has already moved on.');
-      if (!await this.isOwner(client, account)) throw new ForbiddenException('Only the account owner can buy promotions.');
+      if (!await this.isOwner(client, account)) throw new ForbiddenException('Only people who can post for this account can promote with it.');
       const check = await this.eligibility(client, account.accountId, row.post_id);
       if (check.reason) throw new ForbiddenException(check.reason);
       // Terms may have changed since the draft was priced: the member reviews them again.

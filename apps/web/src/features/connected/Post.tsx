@@ -180,7 +180,7 @@ export default function ConnectedPost() {
             {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" {...narrationPlaybackProps} />{post.narration?.transcript && <details><summary>Your source transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}</section>}
             {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}
             {owner && post.status === "published" && <FeaturePost postId={post.id} />}
-            {owner && post.status === "published" && !post.visibility && <p className="ld-promote-owner"><Link className="ct-button ct-button-soft" href={"/promote/?post=" + encodeURIComponent(post.id)}>Promote this post</Link></p>}
+            {post.status === "published" && !post.visibility && <p className="ld-promote-owner"><Link className="ct-button ct-button-soft" href={"/promote/?post=" + encodeURIComponent(post.id)}>Promote this post</Link></p>}
             {post.article && <PostArticle post={post} owner={owner} onSaved={result.reload} />}
             {!post.article && post.articlePending && <details className="ld-post-notes ct-article"><summary>Read the full explanation</summary><p className="ct-muted">{owner ? "Your article is on its way, from the AI writer or the Matlao team. We’ll let you know when it’s ready to check." : "The article for this post is on its way."}</p></details>}
             <details className="ld-post-notes">

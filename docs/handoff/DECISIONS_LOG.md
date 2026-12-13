@@ -773,3 +773,11 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Feed group spacing:** `feedGroupEvery` in the `shop` settings (0 = off, 4–50, default 12, the previous constant), for before/after experiments (EXPERIMENTS.md). No per-person A/B split. A settings save without the new fields keeps the stored values.
 - **Not decided here (owner and advisers):** the delivery-price disclosure under Act 772 s.47(1)(h), VAT at the 2026 rates (VAT 15%, NHIL 2.5%, GETFund 2.5%, COVID levy abolished) and services registration, Data Protection Commission registration, any creator or FLAIROC commission. See [research](../commerce/RESEARCH-2026-12.md) and [commerce audit](../commerce/COMMERCE-AUDIT.md).
 
+
+## M-089 · 13 December 2026 · Anyone can promote, from any public post (amends M-058)
+
+**Authority:** the owner, 13 December 2026: "anyone should be able to promote", restating M-017's "own or any post".
+
+- Every member can promote on any plan: their own public posts or anyone else's. That includes staff and curated (managed) accounts. Curated accounts were refused before; their campaign money stays apart on Admin › Revenue and is never counted (M-074). Within an account, owners and editors can promote with it; viewers cannot spend its money.
+- A visible "Promote this post" button shows on every public, published post, for everyone. The v10 link inside Post details stays. "Promote a post" is also in the account menu, Account and settings and the membership page links.
+- Unchanged: only public, published, unflagged posts, never products or services (M-017). A creator can still turn off "Let others promote my posts" (an agent choice under M-058, default on). Blocks still apply. That opt-out goes to the owner as a question.

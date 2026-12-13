@@ -4,11 +4,11 @@ import { test } from "node:test";
 
 const read = (file: string) => readFileSync(new URL("../src/features/connected/" + file, import.meta.url), "utf8");
 
-test("Promote can be found from the account menu, settings, membership and the owner's post", () => {
+test("Promote can be found from the account menu, settings, membership and every public post", () => {
   assert.match(read("Shell.tsx"), /href="\/promote\/"[^\n]*Promote a post/);
   assert.match(read("Account.tsx"), /<strong>Promotions<\/strong>[^\n]*href="\/promote\/"/);
   assert.match(read("Membership.tsx"), /aria-label="Post tools"[^\n]*href="\/promote\/">Promotions/);
   const post = read("Post.tsx");
-  assert.match(post, /owner && post\.status === "published" && !post\.visibility && <p className="ld-promote-owner">/);
+  assert.match(post, /\{post\.status === "published" && !post\.visibility && <p className="ld-promote-owner">/);
   assert.match(post, /<summary>Post details<\/summary>[\s\S]*Promote this post/, "v10 link inside Post details stays");
 });
