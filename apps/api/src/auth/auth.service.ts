@@ -13,6 +13,7 @@ import {
 import {
   AccessLobbyClient, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type VerifiedLogin,
 } from './accesslobby.client.js';
+import { clearSourceCookie, parseSourceCookie, recordSignupSource } from './signup-source.js';
 import { ORGANIZATION_TYPES, cleanBusinessCategory, organizationTypeView } from './organization-types.js';
 
 export interface AuthRequest {
@@ -222,6 +223,7 @@ export class AuthService {
     const cookieExpiresAt = renewable ? absoluteExpiresAt : expiresAt;
     const sessionToken = randomToken();
     const oldToken = cookieValue(req.headers.cookie, sessionCookieName(config.secureCookies));
+    let created = false;
     try {
       await this.db.transaction(async tx => {
         // Serialize the first-account path without weakening unique identity constraints.
@@ -266,6 +268,9 @@ export class AuthService {
             [identityId, config.issuer, login!.subject, accountId, login!.displayName, login!.email ?? null, person!.personId]);
           await tx.query('INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,\'owner\')', [identityId, accountId]);
           if (invite) await tx.query('UPDATE invite_codes SET used_by=$2,used_at=now() WHERE id=$1', [invite.id, identityId]);
+          // M-090: remember which invite, member link or campaign brought this new member.
+          await recordSignupSource(tx, accountId, invite?.id ?? null, parseSourceCookie(req.headers.cookie));
+          created = true;
         }
         if (Date.now() >= expiresAt.getTime() || Date.now() < startedAt.getTime()) throw new UnauthorizedException('Authentication expired before completion');
         const membership = await tx.query<{ role: string }>(
@@ -298,6 +303,7 @@ export class AuthService {
         cookie(flowCookieName(state), '', config.secureCookies, 0, '/api/auth'),
         cookie(signedOutCookieName(config.secureCookies), '', config.secureCookies, 0),
         cookie(sessionCookieName(config.secureCookies), sessionToken, config.secureCookies, (cookieExpiresAt.getTime() - Date.now()) / 1000),
+        ...(created ? [clearSourceCookie(config.secureCookies)] : []),
       ],
     };
   }

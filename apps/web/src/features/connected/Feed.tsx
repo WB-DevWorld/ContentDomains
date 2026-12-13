@@ -24,6 +24,7 @@ import "./v10-social.css";
 import { CuratedBadge } from "./Curated";
 import { FeaturedMembers } from "./Featured";
 import { FeedShopRail } from "./ShopRails";
+import { InviteNudge } from "./InviteFriends";
 import { contextStems, feedGroupAfter, feedGroupEvery } from "./shop-helpers";
 import { useCatalog } from "./Shop";
 import { PostSafety } from "./Safety";
@@ -229,7 +230,7 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
   const groupEvery = feedGroupEvery(catalog.data?.settings);
   return <>
     {loading && !page ? <Loading text="Opening the feed…" /> : error ? <Problem message={error} retry={reload} /> : <>
-      <div className="sf-posts" id="organic-cards">{posts.map((post, index) => <Fragment key={post.id}><ConnectedPostCard post={post} priority={index === 0} />{feedGroupAfter(index, groupEvery) && <FeedShopRail context={contextStems(posts.slice(index + 1 - groupEvery, index + 1))} />}</Fragment>)}</div>
+      <div className="sf-posts" id="organic-cards">{posts.map((post, index) => <Fragment key={post.id}><ConnectedPostCard post={post} priority={index === 0} />{index === Math.min(2, posts.length - 1) && <InviteNudge place="feed" />}{feedGroupAfter(index, groupEvery) && <FeedShopRail context={contextStems(posts.slice(index + 1 - groupEvery, index + 1))} />}</Fragment>)}</div>
       {next && <button type="button" className="sf-more-posts" aria-controls="organic-cards" disabled={loadingMore} onClick={() => void more()}>{loadingMore ? "Opening more posts…" : "Show more posts"}</button>}
       {moreError && <Problem message={moreError} retry={() => void more()} />}
       {posts.length > (page?.items.length ?? 0) && <span className="sf-sr" role="status">Showing {posts.length} posts.</span>}

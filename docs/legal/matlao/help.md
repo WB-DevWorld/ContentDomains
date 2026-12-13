@@ -46,7 +46,9 @@ Matlao uses AccessLobby to sign you in. If you forgot your password, use the pas
 
 When you post, choose the town, neighbourhood or area the post belongs to. Search ignores capital letters and accents, and knows other names, such as Labadi for La. If your place is missing, choose **Can’t find your place?** and add it with a nearby city, district or region. You can post with it straight away while our team checks it. A country, region or large city on its own is not specific enough.
 
-Some place names come from [GeoNames](https://www.geonames.org/), used under the [Creative Commons Attribution 4.0 licence](https://creativecommons.org/licenses/by/4.0/).
+**Use my location** asks your device where you are once, shows the nearest places on a map, and lets you choose one. Your exact position is used only to find those places and is not saved. When you add a missing place you can also drop a pin on the map; we keep it rounded to about 100 metres so our team can check the place.
+
+Some place names come from [GeoNames](https://www.geonames.org/), used under the [Creative Commons Attribution 4.0 licence](https://creativecommons.org/licenses/by/4.0/), and from the [Countries States Cities database](https://github.com/dr5hn/countries-states-cities-database), used under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). Maps use [OpenFreeMap](https://openfreemap.org/) with data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
 
 ## Our policies
 

@@ -9,6 +9,8 @@ import { AiKeysService } from './ai-keys.service.js';
 import { ResearchController } from './research.controller.js';
 import { ResearchService } from './research.service.js';
 import { ContentModule } from '../content/content.module.js';
+import { PlacesAdminController } from '../places/places-admin.controller.js';
+import { PlacesAdminService } from '../places/places-admin.service.js';
 
-@Module({ imports: [AuthModule, ContentModule], controllers: [AdminController, ResearchController], providers: [AdminService, SeedService, TestDataService, ResearchService, UsersService, AiKeysService], exports: [AdminService] })
+@Module({ imports: [AuthModule, ContentModule], controllers: [AdminController, ResearchController, PlacesAdminController], providers: [AdminService, PlacesAdminService, SeedService, TestDataService, ResearchService, UsersService, AiKeysService], exports: [AdminService] })
 export class AdminModule {}

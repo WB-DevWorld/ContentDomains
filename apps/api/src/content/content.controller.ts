@@ -87,6 +87,13 @@ export class ContentController {
   @Get('places')
   places(@Query() query: Record<string, unknown>) { return this.content.searchPlaces(query); }
 
+  // POST so the device's coordinates never appear in an address or access log (M-092).
+  @Post('places/nearby')
+  async nearbyPlaces(@Req() request: Request, @Body() body: unknown) {
+    await this.auth.assertMutation(request);
+    return this.content.nearbyPlaces(body);
+  }
+
   @Post('place-requests')
   async requestPlace(@Req() request: Request, @Body() body: unknown) {
     return this.content.requestPlace(await this.auth.assertMutation(request), body);
