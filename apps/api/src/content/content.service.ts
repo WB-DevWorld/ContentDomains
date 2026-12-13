@@ -87,7 +87,11 @@ function placeDto(row: PlaceRow) {
 }
 function dateString(value: Date | string): string { return new Date(value).toISOString(); }
 
+/** The ranked feed ranks the newest public posts only, so a request never reads the whole table (M-071). */
+const FEED_CANDIDATE_LIMIT = 1500;
+
 @Injectable()
+
 export class ContentService {
   constructor(private readonly db: DatabaseService) {}
 
@@ -1059,7 +1063,9 @@ export class ContentService {
               OR (b.blocker_account_id=$5 AND b.blocked_account_id=p.account_id)))
          AND ($6::text <> 'following' OR EXISTS (
            SELECT 1 FROM account_follows f
-           WHERE f.follower_account_id=$5 AND f.followee_account_id=p.account_id))`,
+           WHERE f.follower_account_id=$5 AND f.followee_account_id=p.account_id))
+       ORDER BY p.published_at DESC NULLS LAST, p.id DESC
+       LIMIT ${FEED_CANDIDATE_LIMIT}`,
       [requested.domainId, requested.placeId, requested.authorId, requested.tag || null, viewerAccountId ?? null, mode],
     );
     const follows = new Set(following.map((account) => account.id));
@@ -1192,6 +1198,7 @@ export class ContentService {
          JOIN posts p ON p.collection_id=c.id AND p.status='published' AND p.visibility='public'
          JOIN post_media pm ON pm.post_id=p.id
          JOIN media_assets m ON m.id=pm.asset_id AND m.kind='image' AND m.status='ready'
+           AND ${assetSeenSql('NULL::uuid')}
          WHERE c.account_id=$1
        ) ranked
        WHERE ordinal <= 3
@@ -1489,20 +1496,35 @@ export class ContentService {
 
   private async feedFacets(viewerAccountId?: string) {
     const people = await this.listPeople({}, viewerAccountId);
-    const places = await this.db.query<PlaceRow>(
-      `SELECT l.id, l.name, l.parent_name, l.region_name, l.country_code
-       FROM places l
-       WHERE l.id IN (SELECT place_id FROM posts WHERE status='published' AND visibility='public')
-       ORDER BY lower(l.name), l.id LIMIT 100`,
-    );
-    const captions = await this.db.query<{ caption: string }>(
-      "SELECT caption FROM posts WHERE status='published' AND visibility='public' AND position('#' in caption) > 0 LIMIT 400",
-    );
     return {
       people: people.items.map((person) => ({ id: person.id, displayName: person.displayName })),
-      places: places.rows.map(placeDto),
-      tags: Array.from(new Set(captions.rows.flatMap((row) => captionTags(row.caption)))).sort().slice(0, 80),
+      ...await this.publicFacets(),
     };
+  }
+
+  /** Places and tags are the same for everyone: computed at most once a minute (M-071). */
+  private facetCache: { at: number; value: Promise<{ places: ReturnType<typeof placeDto>[]; tags: string[] }> } | null = null;
+  private publicFacets() {
+    if (this.facetCache && Date.now() - this.facetCache.at < 60_000) return this.facetCache.value;
+    const value = (async () => {
+      const places = await this.db.query<PlaceRow>(
+        `SELECT l.id, l.name, l.parent_name, l.region_name, l.country_code
+         FROM places l
+         WHERE EXISTS (SELECT 1 FROM posts p WHERE p.place_id=l.id AND p.status='published' AND p.visibility='public')
+         ORDER BY lower(l.name), l.id LIMIT 100`,
+      );
+      const captions = await this.db.query<{ caption: string }>(
+        `SELECT caption FROM posts WHERE status='published' AND visibility='public' AND position('#' in caption) > 0
+         ORDER BY published_at DESC NULLS LAST, id DESC LIMIT 400`,
+      );
+      return {
+        places: places.rows.map(placeDto),
+        tags: Array.from(new Set(captions.rows.flatMap((row) => captionTags(row.caption)))).sort().slice(0, 80),
+      };
+    })();
+    this.facetCache = { at: Date.now(), value };
+    value.catch(() => { if (this.facetCache?.value === value) this.facetCache = null; });
+    return value;
   }
 
   private async relationshipCounts(accountId: string) {

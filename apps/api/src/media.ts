@@ -1,3 +1,4 @@
+import {deleteStoredObjects} from './storage-deletions.js';
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpException, Injectable, Module, NotFoundException, Param, Patch, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -243,7 +244,8 @@ export class MediaService {
   if(storageConfigured()){
    const s3=storageClient();
    const keys:{Key:string;VersionId?:string}[]=[{Key:deleted.object_key,...(deleted.original_version_id?{VersionId:deleted.original_version_id}:{})},{Key:deleted.upload_key},...(deleted.derivative_key?[{Key:deleted.derivative_key}]:[]),...((deleted as Asset&{small_key?:string|null}).small_key?[{Key:(deleted as Asset&{small_key:string}).small_key}]:[])];
-   await Promise.all(keys.map(k=>s3.send(new DeleteObjectCommand({Bucket:process.env.B2_BUCKET,...k}),{abortSignal:AbortSignal.timeout(5000)}).catch(()=>{})));
+   // A failed delete is recorded and retried by the worker (M-071).
+   await deleteStoredObjects(this.db,s3,keys);
   }
   return {deleted:true};
  }

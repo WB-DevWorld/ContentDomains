@@ -589,3 +589,17 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **AI cap:** automatic AI articles are capped per account and UTC day (default 5, admin-editable, empty for no cap). Over the cap the post still goes live (M-023) and shows the usual "writing" state; the write-article job waits until the next UTC day without using an attempt. One reservation per job, so a retry after a provider error does not use another. Staff-requested articles, curated accounts and accounts with a staff identity are exempt.
 - **Agent defaults, open to change** (established / new account): posts 20 a day / 5; comments 10 a minute and 200 a day / 5 and 50; reports 20 a day / 10; new enquiries 20 a day / 5; enquiry messages 10 a minute and 200 a day / 5 and 50; follows 60 an hour and 300 a day / 30 and 100; uploads 60 an hour and 300 a day / 30 and 100; new offerings 20 a day / 3; likes and saves 120 a minute and 2,000 a day / 60 and 500.
 - **Not changed:** the monthly AI budget stays null (no limit). The owner should set it in Admin > AI and costs before launch.
+
+## M-071 · 13 December 2026 · API reliability: bounded ranked feed, worker lease renewal, retried storage deletes
+
+**Requested by the owner, 13 December 2026:** a production-readiness audit of every layer, fixing what needs no owner input.
+
+- **Ranked feed:** ranks the newest 1,500 public posts (by publication time, served by `posts_public_published` from M-070) instead of every public post on every request. Older posts stay reachable through profiles, collections, places and search. Places and tags for the feed filters are shared by everyone and computed at most once a minute per API process.
+- **Worker leases:** a running job renews its 6-minute lease every minute until it settles. Before, AI article writing could outlast the lease and run (and be paid for) twice.
+- **Storage deletes:** a delete that fails is recorded in `storage_deletions` and retried by the worker (1 minute, doubling, at most a day), so deleted private files do not stay in the bucket.
+- **Push delivery:** oldest waiting account first; a claim left by a stopped worker is released after 10 minutes.
+- **Jobs table:** completed jobs older than 30 days are pruned hourly, except media processing history, which upload recovery reads.
+- **Moderation:** a service attachment staff removed cannot be re-attached by its provider; the provider's own removal can still be undone by them.
+- **Database pool:** 20 connections per process by default (`DATABASE_POOL_MAX`, 2–50) and `idle_in_transaction_session_timeout` 60 s.
+- **Agent choices, open to change:** the 1,500 candidate window and the one-minute facet cache.
+
