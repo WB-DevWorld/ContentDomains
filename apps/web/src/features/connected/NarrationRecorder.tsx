@@ -6,6 +6,7 @@ import { measureNarration, timeLabel } from "../studio/narration";
 import { useSession } from "./session";
 import { sessionWorkEpoch } from "./session-recovery";
 import { uploadFile, type UploadReservation } from "./upload";
+import { PlanHint } from "./plan-hint";
 
 /** Audio uploads stop at five minutes (Library's stated limit), so recording does too. */
 export const RECORDING_LIMIT_SECONDS = 300;
@@ -164,7 +165,7 @@ export function NarrationRecorder({ minimum, onUploaded }: { minimum: number; on
       {stage === "uploading" ? <div className="ct-upload-progress"><progress max={100} value={percent} aria-label="Upload progress" /><span role="status">{percent === 100 ? "Confirming your recording…" : `Uploading ${percent}%`}</span><button className="ct-button ct-button-soft" type="button" onClick={() => controller.current?.abort()}>Pause</button></div>
         : <div className="ct-actions"><button className="ct-button" type="button" disabled={short || !enabled} onClick={() => void use()}>Use this recording</button><button className="ct-button ct-button-soft" type="button" onClick={() => { discard(); void start(); }}>Record again</button><button className="ct-text-button" type="button" onClick={discard}>Discard</button></div>}
     </>}
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
     {note && <p className="ct-success-text" role="status">{note}</p>}
   </section>;
 }

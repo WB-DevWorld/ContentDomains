@@ -17,6 +17,7 @@ import { setDataSaver, useDataSaver } from "./data-saver";
 import { OrganizationSessionBanner } from "./Organizations";
 import InstallOffer, { InstallMenuItem } from "./InstallOffer";
 import { SignupConsent } from "./legal-links";
+import { isPlanLimit } from "./plan-hint";
 
 const destinations = [
   { href: "/", label: "Feed", icon: "home" },
@@ -146,7 +147,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         {session && <Link href="/account/"><Icon name="filter" size={19} />Account and settings</Link>}
         <Link href="/library/"><Icon name="collection" size={19} />Media library</Link>
         <Link href="/shop/"><Icon name="bag" size={19} />Shop</Link>
-        {session && !session.account.managed && <Link href="/promote/"><Icon name="discover" size={19} />Promote a post</Link>}
+        {session && <Link href="/promote/"><Icon name="discover" size={19} />Promote a post</Link>}
         {session && !session.account.managed && <Link href="/plans/"><Icon name="plus" size={19} />{session.account.plan === "Free" ? "Upgrade" : "Manage membership"}</Link>}
         <Link href="/community/"><Icon name="makers" size={19} />Community</Link>
         <Link href="/domains/"><Icon name="grid" size={19} />Fields of inspiration</Link>
@@ -198,6 +199,6 @@ export function Loading({ text = "Loading…" }: { text?: string }) { return <p 
 export function Problem({ message, retry }: { message: string; retry?: () => void }) {
   // errorText adds "Reference: <id>" for server errors (M-067); show it on its own line to copy for support.
   const { text, reference } = splitReference(message);
-  return <div className="ct-problem" role="alert"><p>{text}</p>{reference && <p className="ct-problem-reference">Reference: <code>{reference}</code></p>}<div className="ct-problem-actions">{retry && <button type="button" className="ct-button ct-button-soft" onClick={retry}>Try again</button>}<Link className="ct-text-link" href="/help/">Get help</Link></div></div>;
+  return <div className="ct-problem" role="alert"><p>{text}</p>{reference && <p className="ct-problem-reference">Reference: <code>{reference}</code></p>}<div className="ct-problem-actions">{isPlanLimit(text) && <Link className="ct-button" href="/plans/">See plans</Link>}{retry && <button type="button" className="ct-button ct-button-soft" onClick={retry}>Try again</button>}<Link className="ct-text-link" href="/help/">Get help</Link></div></div>;
 }
 export function Empty({ title, children }: { title: string; children: ReactNode }) { return <div className="ct-empty ct-empty-card"><BrandMark /><h2>{title}</h2>{children}</div>; }
