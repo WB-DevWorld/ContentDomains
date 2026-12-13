@@ -16,6 +16,7 @@ import type { AssetEvidence } from './content.policy.js';
 import { requireDifferentServiceAreas } from './content.attachment-policy.js';
 import { requireOfferingRoom } from './content.reviews.js';
 import { MODERATION_REASONS } from '../admin/moderation.policy.js';
+import { enforceWriteLimit } from './write-limits.js';
 import {
   assetSeenSql, checkSharedPeople, collectionSeenSql, linkKey, newLinkToken, parseSharedIds, parseVisibility,
   postSeenSql, privacyView, replaceShares, requirePlanFor, sharedPeople,
@@ -263,6 +264,7 @@ export class ContentService {
         if (previous.rows[0].request_fingerprint !== requestFingerprint) throw new ConflictException('This submission reference was already used for different content.');
         return { post: await this.readPost(client, previous.rows[0].id, account.accountId) };
       }
+      await enforceWriteLimit(client, account, 'post');
       const collection = await client.query<{ id: string }>(
         'SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL FOR SHARE', [input.collectionId, account.accountId],
       );
@@ -761,6 +763,7 @@ export class ContentService {
         if (existing.rows[0].request_fingerprint !== requestFingerprint) throw new ConflictException('This offering reference was already used for different content.');
         return { offering: await this.readOffering(client, existing.rows[0].id, account.accountId) };
       }
+      await enforceWriteLimit(client, account, 'offering');
       await this.requireApprovedPlaces(client, [input.placeId, ...input.serviceAreaIds]);
       const mediaIds = [...input.imageIds, ...(input.videoId ? [input.videoId] : [])];
       const assets = await this.ownedAssets(client, account.accountId, mediaIds);
@@ -881,6 +884,7 @@ export class ContentService {
         if (existing.rows[0].request_fingerprint !== requestFingerprint) throw new ConflictException('This enquiry reference was already used for a different request.');
         return { enquiry: await this.readEnquiry(client, existing.rows[0].id, account.accountId) };
       }
+      await enforceWriteLimit(client, account, 'enquiry');
       const offering = await this.readOffering(client, input.offeringId);
       if (offering.accountId === account.accountId) throw new ContentValidationError('Choose another account’s offering to send an enquiry.');
       await this.assertUnblocked(client, account.accountId, offering.accountId);
@@ -948,6 +952,7 @@ export class ContentService {
       }
       if (enquiry.status === 'closed' || enquiry.status === 'reported') throw new ForbiddenException('This enquiry does not accept further replies.');
       await this.assertUnblocked(client, enquiry.sender_account_id, enquiry.recipient_account_id);
+      await enforceWriteLimit(client, account, 'reply');
       const messageId = randomUUID();
       await client.query(
         'INSERT INTO enquiry_messages(id,enquiry_id,account_id,client_request_id,body) VALUES($1,$2,$3,$4,$5)',
@@ -991,6 +996,7 @@ export class ContentService {
       const message = found.rows[0];
       if (!message) throw new NotFoundException('Message not found.');
       if (message.account_id === account.accountId) throw new ContentValidationError('You can only report a message someone else sent.');
+      await enforceWriteLimit(client, account, 'report');
       await client.query(`INSERT INTO message_reports(id,message_id,account_id,reason,details) VALUES($1,$2,$3,$4,$5)
         ON CONFLICT(message_id,account_id) DO UPDATE SET reason=EXCLUDED.reason,details=EXCLUDED.details,status='pending'`, [randomUUID(), messageId, account.accountId, body.reason, details]);
       return { reported: true };

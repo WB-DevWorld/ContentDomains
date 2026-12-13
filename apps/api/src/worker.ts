@@ -23,6 +23,7 @@ import {IMAGE_PRICES} from './enrichment/images.js';
 import { aiEnvironment, settingsKey } from './ai-secrets.js';
 import {dailyPriceCheck} from './enrichment/price-update.js';
 import {purgeDueAccounts} from './content/account-data.js';
+import {nextUtcDay,pruneWriteLimits,reserveAiArticle} from './content/write-limits.js';
 import {Alerts,type LogWriter,logEvent,revision,scrub} from './observability.js';
 
 const exec=promisify(execFile);
@@ -33,6 +34,9 @@ class WaitForDependency extends Error{}
 class NeedsConfiguration extends Error{}
 export class LostJobLease extends Error{}
 class PermanentProcessingFailure extends Error{}
+/** The account used today's automatic AI articles (M-065): the job waits for the next UTC day. */
+export class DailyAiCapReached extends Error{}
+export const DAILY_AI_CAP_MESSAGE='This account reached today’s automatic article limit. The article will be written tomorrow.';
 const MAX_DEPENDENCY_WAIT_MS=30*60*1000;
 
 /** The job row lock fences every durable handler result against an expired worker. */
@@ -295,6 +299,18 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
  const feature:AiFeature=job.payload.requestedBy?'rewrites':'articles';
  if(enrichment&&!(await loadAiControls(db)).controls.features[feature])enrichment=null;
  if(enrichment){const block=await aiBlock(db,feature);if(block)throw new NeedsConfiguration(block);}
+ // Per-account daily cap on automatic AI articles (M-065). The post is already live
+ // (M-023); over the cap the job waits for the next UTC day and the post keeps showing
+ // "writing". Staff-requested articles, curated and staff accounts are exempt. One
+ // reservation per job: a retry after a provider error does not use another.
+ if(enrichment&&feature==='articles'&&!job.payload.aiDay){
+  const day=new Date().toISOString().slice(0,10);
+  await withJobLease(db,job,async client=>{
+   if(!(await reserveAiArticle(client,post.account_id)))throw new DailyAiCapReached(DAILY_AI_CAP_MESSAGE);
+   await client.query("UPDATE jobs SET payload=payload||jsonb_build_object('aiDay',$2::text),updated_at=now() WHERE id=$1",[job.id,day]);
+  });
+  job.payload.aiDay=day;
+ }
  let result:EnrichmentResult;
  if(!enrichment)result={kind:'review',transcript:null,message:'Automatic articles were turned off before this article was written. The Matlao team will add the article.',usage:{inputTokens:0,outputTokens:0}};
  else try{
@@ -409,6 +425,14 @@ export type JobObserver={log?:LogWriter;alerts?:Alerts};
 
 export async function failJob(db:WorkerDatabase,job:Job,error:unknown,observe:JobObserver={}):Promise<void> {
  if(error instanceof LostJobLease)return;
+ if(error instanceof DailyAiCapReached){
+  // Not a failure: no attempt is used and the post stays "writing" until tomorrow (UTC).
+  try{
+   await withJobLease(db,job,client=>client.query(`UPDATE jobs SET status='pending',last_error=$2,locked_until=NULL,attempts=greatest(attempts-1,0),
+    available_at=$3,updated_at=now() WHERE id=$1`,[job.id,`daily_ai_cap: ${error.message} Job ${job.id}.`,nextUtcDay().toISOString()]));
+  }catch(failure){if(!(failure instanceof LostJobLease))throw failure;}
+  return;
+ }
  if(error instanceof ProviderLimitError){
   // Rate limit, overload or no credit: keep the job, do not use an attempt, and try
   // again later. It resumes by itself once the provider accepts requests (M-027).
@@ -498,6 +522,8 @@ async function runWorker() {
   await queueSmallRenditions(db).catch(()=>process.stderr.write('Small renditions could not be queued.\n'));
   await queueWaveforms(db).catch(()=>process.stderr.write('Waveforms could not be queued.\n'));
   // Accounts whose 30 days to change their mind have passed (M-063). Files go after commit.
+  // Per-account write limit counts whose window has passed (M-065).
+  await pruneWriteLimits(db).catch(()=>process.stderr.write('Write limit counts could not be pruned.\n'));
   await purgeDueAccounts(db).then(async done=>{if(!storageConfigured())return;const s3=storageClient();for(const {keys} of done)await Promise.all(keys.map(k=>s3.send(new DeleteObjectCommand({Bucket:process.env.B2_BUCKET,...k}),{abortSignal:AbortSignal.timeout(5000)}).catch(()=>{})));}).catch(()=>process.stderr.write('Account deletions could not be completed.\n'));
   // Daily published-price check, only when an admin turned it on (M-032).
   await dailyPriceCheck(db).catch(()=>process.stderr.write('Daily price check failed.\n'));

@@ -8,6 +8,7 @@ import type { ActingAccount } from './content.service.js';
 import { ContentValidationError, encodeCursor, FOLLOW_GRACE_HOURS, INCOMING_FOLLOW_MESSAGE, INCOMING_FOLLOW_MINIMUM, objectInput, parseCursor, parseLimit, textInput, uuidInput } from './content.policy.js';
 import { requireDifferentServiceAreas } from './content.attachment-policy.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
+import { enforceWriteLimit } from './write-limits.js';
 
 const CONTROL_PLANS = new Set(['Pro', 'Max', 'Ultra']);
 const ATTACHMENT_PLANS = new Set(['Plus', 'Pro', 'Max', 'Ultra']);
@@ -75,6 +76,7 @@ export class ContentEngagementService {
         }
         return { comment: await this.readComment(client, previous.rows[0].id) };
       }
+      await enforceWriteLimit(client, account, 'comment');
       let parentId: string | null = null;
       let depth = 1;
       if (requestedParentId) {
@@ -120,6 +122,7 @@ export class ContentEngagementService {
         if (row.post_id !== postId || row.reason !== reason || row.details !== details || (row.attachment_id ?? null) !== attachmentId) throw new ConflictException('This report reference was already used.');
         return { report: { id: row.id, status: row.status } };
       }
+      await enforceWriteLimit(client, account, 'report');
       if (attachmentId) {
         const attachment = await client.query("SELECT 1 FROM post_attachments WHERE id=$1 AND post_id=$2 AND kind='third_party_service' AND status='active'", [attachmentId, postId]);
         if (!attachment.rows.length) throw new NotFoundException('That service is not on this post.');
@@ -156,11 +159,14 @@ export class ContentEngagementService {
       owner = id;
     }
     if (owner === account.accountId) throw new ContentValidationError(kind === 'comment' ? 'You cannot report your own comment.' : 'You cannot report your own profile.');
-    const saved = await this.db.query<{ id: string }>(
-      `INSERT INTO member_reports(id,target_kind,target_id,account_id,reason,details) VALUES($1,$2,$3,$4,$5,$6)
-       ON CONFLICT(target_kind,target_id,account_id) DO UPDATE SET reason=EXCLUDED.reason,details=EXCLUDED.details,status='pending',created_at=now(),resolved_by=NULL,resolved_at=NULL
-       RETURNING id`, [randomUUID(), kind, id, account.accountId, reason, details]);
-    return { report: { id: saved.rows[0]!.id, status: 'pending' } };
+    return this.db.transaction(async (client) => {
+      await enforceWriteLimit(client, account, 'report');
+      const saved = await client.query<{ id: string }>(
+        `INSERT INTO member_reports(id,target_kind,target_id,account_id,reason,details) VALUES($1,$2,$3,$4,$5,$6)
+         ON CONFLICT(target_kind,target_id,account_id) DO UPDATE SET reason=EXCLUDED.reason,details=EXCLUDED.details,status='pending',created_at=now(),resolved_by=NULL,resolved_at=NULL
+         RETURNING id`, [randomUUID(), kind, id, account.accountId, reason, details]);
+      return { report: { id: saved.rows[0]!.id, status: 'pending' } };
+    });
   }
 
   /**
@@ -295,6 +301,7 @@ export class ContentEngagementService {
         [account.accountId, target],
       );
       if (!existing.rows.length) {
+        await enforceWriteLimit(client, account, 'follow');
         const targetAccount = locked.rows.find((row) => row.id === target);
         if (targetAccount?.plan === 'Free') {
           const outgoing = await this.outgoingFollowCount(client, target);
@@ -350,6 +357,7 @@ export class ContentEngagementService {
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
       if (like) {
+        await enforceWriteLimit(client, account, 'reaction');
         const added = await client.query('INSERT INTO post_likes(account_id, post_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING post_id', [account.accountId, postId]);
         const ownerId = post.rows[0].account_id;
         // One notice per person and post, so liking again after an unlike never repeats it (M-062).
@@ -380,6 +388,7 @@ export class ContentEngagementService {
       );
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
+      await enforceWriteLimit(client, account, 'reaction');
       await client.query('INSERT INTO post_saves(account_id, post_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [account.accountId, postId]);
       return { saved: true };
     });
