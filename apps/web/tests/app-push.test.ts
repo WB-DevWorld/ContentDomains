@@ -61,7 +61,16 @@ test("permission is asked only from a button, and iPhones are told to install fi
 
 test("members choose follows, likes, comments and enquiries, and safety notices always show (M-062)", () => {
   const settings = read("src/features/connected/PushSettings.tsx");
-  for (const group of ["comments", "likes", "follows", "enquiries", "updates"]) assert.match(settings, new RegExp(`\\["${group}", "`));
+  for (const group of ["comments", "likes", "follows", "enquiries", "shares", "updates"]) assert.match(settings, new RegExp(`\\["${group}", "`));
   assert.match(settings, /Safety, moderation and billing notices always show/);
   assert.match(settings, /id="notification-settings"/);
 });
+
+test("admins set device notification rules and members see them in plain words (M-086)", async () => {
+  const { hourLabel } = await import("../src/features/connected/hour-label.ts");
+  assert.deepEqual([0, 7, 12, 19, 22].map(hourLabel), ["12 AM", "7 AM", "12 PM", "7 PM", "10 PM"]);
+  assert.match(read("src/features/connected/NotificationAdmin.tsx"), /"\/api\/admin\/notifications", \{ method: "PUT"/);
+  assert.match(read("src/features/connected/AdminNav.tsx"), /\/admin\/notifications\//);
+  assert.match(read("src/features/connected/PushSettings.tsx"), /at most \$\{rules\.dailyLimit\} a day/);
+});
+
