@@ -45,11 +45,13 @@ Required server settings:
 - AUTH_ENCRYPTION_KEY: 32 cryptographically random bytes encoded as canonical
   base64. Keep it in managed server secrets. Changing it invalidates encrypted
   flows/session capabilities; coordinated key rotation is not implemented yet.
-- SESSION_LIFETIME_SECONDS: 60–3600, default 3600. Actual lifetime is the minimum
-  of this limit, signed ID/access-token expiry and AccessLobby receipt expiry.
-  The reported staging observation was about five minutes, not a guaranteed hour.
-  Without qualified online renewal this remains the short lifetime; no frontend
-  action can extend an expired receipt.
+- SESSION_LIFETIME_SECONDS: 60–2592000 (30 days, M-045), default 3600. Without
+  renewal the session ends with AccessLobby's short-lived tokens and receipt, so
+  the longer limit only matters with ACCESSLOBBY_SESSION_RENEWAL_ENABLED=true.
+  STAFF_SESSION_LIFETIME_SECONDS stays at most 3600. No frontend action can
+  extend an expired receipt.
+- MATLAO_SIGNUP_MODE: open (default) or invite (M-066); MATLAO_INVITES_PER_MEMBER
+  0–20, default 3.
 - AUTH_TRUST_CF_CONNECTING_IP: literal true/false, default false. Every request
   reaches the API from the web container, so the socket address is the same for
   all visitors and a per-socket sign-in budget is one budget for everybody. Set
