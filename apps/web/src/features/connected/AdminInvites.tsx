@@ -54,7 +54,9 @@ function LinkBuilder() {
   </section>;
 }
 
-type Settings = { inviteOnly: boolean; perMonth: number; fromAdmin: { inviteOnly: boolean; perMonth: boolean }; updatedAt: string | null };
+type WaitlistSettings = { autoInvite: boolean; minHours: number; maxHours: number };
+type Settings = { inviteOnly: boolean; perMonth: number; fromAdmin: { inviteOnly: boolean; perMonth: boolean }; updatedAt: string | null; waitlist: WaitlistSettings; mailReady: boolean; mailCheckedAt: string | null };
+const hoursText = (value: string) => /^\d{1,3}$/.test(value) && Number(value) <= 720;
 
 /** Who can join and how many invites each member gets a month (owner, 13 December 2026). */
 function InviteSettings() {
@@ -62,29 +64,48 @@ function InviteSettings() {
   const result = useResource<Settings>("/api/admin/invite-settings", viewerScope(session));
   const [inviteOnly, setInviteOnly] = useState<boolean | null>(null);
   const [perMonth, setPerMonth] = useState("");
+  const [autoInvite, setAutoInvite] = useState(true);
+  const [minHours, setMinHours] = useState("");
+  const [maxHours, setMaxHours] = useState("");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [done, setDone] = useState("");
   const data = result.data;
-  useEffect(() => { if (data) { setInviteOnly(data.inviteOnly); setPerMonth(String(data.perMonth)); } }, [data]);
+  useEffect(() => {
+    if (!data) return;
+    setInviteOnly(data.inviteOnly); setPerMonth(String(data.perMonth));
+    setAutoInvite(data.waitlist.autoInvite); setMinHours(String(data.waitlist.minHours)); setMaxHours(String(data.waitlist.maxHours));
+  }, [data]);
   if (result.error) return <Problem message={result.error} retry={result.reload} />;
   if (!data || inviteOnly === null) return <Loading text="Opening invite settings…" />;
   const count = Number(perMonth);
-  const valid = /^\d{1,2}$/.test(perMonth) && count <= 50;
-  const dirty = inviteOnly !== data.inviteOnly || count !== data.perMonth;
+  const hoursValid = hoursText(minHours) && hoursText(maxHours) && Number(minHours) <= Number(maxHours);
+  const valid = /^\d{1,2}$/.test(perMonth) && count <= 50 && hoursValid;
+  const waitlist = { autoInvite, minHours: Number(minHours), maxHours: Number(maxHours) };
+  const dirty = inviteOnly !== data.inviteOnly || count !== data.perMonth
+    || autoInvite !== data.waitlist.autoInvite || waitlist.minHours !== data.waitlist.minHours || waitlist.maxHours !== data.waitlist.maxHours;
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!session || busy || !dirty || !valid) return;
     setBusy(true); setIssue(""); setDone("");
-    try { await api("/api/admin/invite-settings", { method: "PUT", csrfToken: session.csrfToken, body: { inviteOnly, perMonth: count } }); setDone(inviteOnly ? "Saved. New people now need an invite code." : "Saved. Anyone can now create an account."); result.reload(); }
+    try { await api("/api/admin/invite-settings", { method: "PUT", csrfToken: session.csrfToken, body: { inviteOnly, perMonth: count, waitlist } }); setDone(inviteOnly ? "Saved. New people now need an invite code." : "Saved. Anyone can now create an account."); result.reload(); }
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
   return <section className="ap-section" aria-labelledby="iv-settings"><h2 id="iv-settings">Who can join</h2>
     <form onSubmit={event => void save(event)} className="ct-invite-settings">
       <fieldset><legend>Sign-up</legend>
-        <label className="ct-check"><input type="radio" name="signup" checked={inviteOnly} onChange={() => setInviteOnly(true)} /> <span><strong>By invitation</strong><small>New people need an invite code from a member, or a code you send from the waitlist.</small></span></label>
+        <label className="ct-check"><input type="radio" name="signup" checked={inviteOnly} onChange={() => setInviteOnly(true)} /> <span><strong>By invitation</strong><small>New people need an invite code from a member or from the waitlist. You can switch to this and back as often as you like, for example for a few weeks several times a year to build excitement.</small></span></label>
         <label className="ct-check"><input type="radio" name="signup" checked={!inviteOnly} onChange={() => setInviteOnly(false)} /> <span><strong>Open to everyone</strong><small>Anyone can create an account. Invite links still work and are still counted.</small></span></label>
+      </fieldset>
+      <fieldset><legend>Waitlist invites by email</legend>
+        <label className="ct-check"><input type="checkbox" checked={autoInvite} onChange={event => setAutoInvite(event.target.checked)} /> <span><strong>Email each person an invite code automatically</strong><small>Each person gets their own random time in the range below, counted from when they joined the waitlist. Turning this on gives everyone already waiting a time too.</small></span></label>
+        <div className="ct-invite-hours">
+          <label className="ct-field">Earliest, in hours<input type="number" inputMode="numeric" min={0} max={720} value={minHours} onChange={event => setMinHours(event.target.value)} aria-invalid={!hoursText(minHours)} disabled={!autoInvite} /></label>
+          <label className="ct-field">Latest, in hours<input type="number" inputMode="numeric" min={0} max={720} value={maxHours} onChange={event => setMaxHours(event.target.value)} aria-invalid={!hoursText(maxHours) || Number(minHours) > Number(maxHours)} disabled={!autoInvite} /></label>
+        </div>
+        <small className="ct-field-note">0 to 720 hours (30 days). Changing the range applies to people who join from now on.</small>
+        {!data.mailReady && <p className="ct-invite-warning" role="note">Email isn’t set up on the server yet, so invites are held until it is. They go out at each person’s time once it’s working; anyone whose time has passed gets theirs within a minute. You can still make a code below and send it yourself.</p>}
       </fieldset>
       <label className="ct-field">Invites per member each month<input type="number" inputMode="numeric" min={0} max={50} value={perMonth} onChange={event => setPerMonth(event.target.value)} aria-invalid={!valid} /><small className="ct-field-note">0 to 50. New codes are added at the start of each month (UTC); unused ones carry over. Only used while sign-up is by invitation.</small></label>
       <div className="ap-save"><button className="ct-button" type="submit" disabled={busy || !dirty || !valid}>{busy ? "Saving…" : "Save"}</button></div>
@@ -92,6 +113,52 @@ function InviteSettings() {
       {issue && <Problem message={issue} />}
       {done && <p className="ct-success-text" role="status">{done}</p>}
     </form>
+  </section>;
+}
+
+type WaitlistEntry = { id: string; email: string; createdAt: string; code: string | null; joined: boolean; dueAt: string | null; sentAt: string | null; issue: string | null };
+
+/** Waitlist status for staff, newest first (M-104). */
+export function waitlistStatus(entry: WaitlistEntry, now = Date.now()): string {
+  if (entry.joined) return "Joined Matlao";
+  if (entry.sentAt) return entry.issue ?? "Invite emailed " + new Date(entry.sentAt).toLocaleString();
+  if (entry.issue) return "Not sent yet: " + entry.issue;
+  if (entry.dueAt) return Date.parse(entry.dueAt) <= now ? "Sending now" : "Invite due " + new Date(entry.dueAt).toLocaleString();
+  return entry.code ? "Code made; send it yourself" : "No time set";
+}
+
+function Waitlist() {
+  const { session } = useSession();
+  const result = useResource<{ entries: WaitlistEntry[] }>("/api/admin/waitlist", viewerScope(session));
+  const [busy, setBusy] = useState("");
+  const [issue, setIssue] = useState("");
+  const [codes, setCodes] = useState<Record<string, string>>({});
+  async function act(entry: WaitlistEntry, action: "send-now" | "invite") {
+    if (!session || busy) return;
+    setBusy(entry.id + action); setIssue("");
+    try {
+      const made = await api<{ code?: string }>(`/api/admin/waitlist/${entry.id}/${action}`, { method: "POST", csrfToken: session.csrfToken });
+      if (made.code) setCodes(current => ({ ...current, [entry.id]: made.code! }));
+      result.reload();
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(""); }
+  }
+  const entries = result.data?.entries ?? [];
+  const waiting = entries.filter(e => !e.sentAt && !e.joined).length;
+  return <section className="ap-section" aria-labelledby="iv-waitlist"><h2 id="iv-waitlist">Waitlist</h2>
+    {result.error ? <Problem message={result.error} retry={result.reload} /> : !result.data ? <Loading text="Opening the waitlist…" /> : entries.length === 0 ? <p className="ct-muted">Nobody is on the waitlist yet.</p> : <>
+      <p className="ct-muted">{entries.length} on the list, {waiting} still waiting for an invite.</p>
+      <div className="ct-admin-table-wrap"><table className="ct-admin-table">
+        <thead><tr><th scope="col">Email</th><th scope="col">Joined the list</th><th scope="col">Invite</th><th scope="col"><span className="ct-invite-sr">Actions</span></th></tr></thead>
+        <tbody>{entries.map(e => <tr key={e.id}><td>{e.email}</td><td>{new Date(e.createdAt).toLocaleString()}</td><td>{waitlistStatus(e)}{(codes[e.id] ?? e.code) && !e.joined ? <> · <code>{codes[e.id] ?? e.code}</code></> : null}</td>
+          <td className="ct-invite-actions">{!e.sentAt && !e.joined && <>
+            <button className="ct-button ct-button-soft ct-invite-act" type="button" disabled={!!busy} onClick={() => void act(e, "send-now")}>Send now</button>
+            {!(codes[e.id] ?? e.code) && <button className="ct-button ct-button-soft ct-invite-act" type="button" disabled={!!busy} onClick={() => void act(e, "invite")}>Make code</button>}
+          </>}</td></tr>)}</tbody>
+      </table></div>
+      {entries.length >= 500 && <small className="ap-hint">Showing the newest 500.</small>}
+    </>}
+    {issue && <Problem message={issue} />}
   </section>;
 }
 
@@ -110,6 +177,7 @@ function AdminInvitesContent() {
       <div className="ap-save"><label className="ct-field">Period<select value={days} onChange={event => setDays(Number(event.target.value))}>{RANGES.map(d => <option key={d} value={d}>Last {d} days</option>)}</select></label>
         <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></div></header>
     <InviteSettings />
+    <Waitlist />
     {result.error ? <Problem message={result.error} retry={result.reload} /> : !view ? <Loading text="Counting new members…" /> : <>
       <section className="ap-section" aria-labelledby="iv-totals"><h2 id="iv-totals">{total} new {total === 1 ? "member" : "members"} in the last {view.days} days</h2>
         <dl className="ct-invite-stats ct-invite-stats-admin">

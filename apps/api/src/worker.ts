@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { mailerReady, smtpSender } from './mailer.js';
+import { sendDueWaitlistInvites } from './auth/waitlist.js';
 import { BillingService } from './billing/billing.service.js';
 import { ShopService } from './shop/shop.service.js';
 import { PromotionService } from './promotions/promotion.service.js';
@@ -590,6 +592,7 @@ async function runWorker() {
   const billing=new BillingService(db);
   const shop=new ShopService(db,billing);
   const promotions=new PromotionService(db,billing,null);
+  const mail=smtpSender();
  await reportArticleServices(db).catch(()=>process.stderr.write('Article service status could not be recorded.\n'));
  const stop=()=>{stopping=true;};
  process.on('SIGTERM',stop);process.on('SIGINT',stop);
@@ -612,6 +615,10 @@ async function runWorker() {
   if(storageConfigured())await retryStorageDeletions(db,storageClient()).catch(()=>process.stderr.write('Stored file deletes could not be retried.\n'));
   // Weekly place import from GeoNames and CountryStateCity, staged for staff (M-092).
   await db.transaction(client=>queueWeeklyPlacesImport(client)).catch(()=>process.stderr.write('Place import could not be queued.\n'));
+  // Waitlist invites by email at each person's random time (M-104), plus a yes/no for Admin › Invites.
+  await db.query(`INSERT INTO platform_settings(key,value) VALUES('mailer',$1::jsonb)
+   ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=platform_settings.version+1,updated_at=now()`,[JSON.stringify({ready:mailerReady(),reportedAt:new Date().toISOString()})]).catch(()=>process.stderr.write('Mail status could not be recorded.\n'));
+  await sendDueWaitlistInvites(db,{send:mail,origin:process.env.APP_ORIGIN}).catch(()=>process.stderr.write('Waitlist invites could not be sent.\n'));
   // Daily published-price check, only when an admin turned it on (M-032).
   await dailyPriceCheck(db).catch(()=>process.stderr.write('Daily price check failed.\n'));
   // Renewal reminders, grace, move to Free and waiting WooCommerce orders (M-052).
