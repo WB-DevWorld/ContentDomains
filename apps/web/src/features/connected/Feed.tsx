@@ -149,6 +149,8 @@ export function openFromCard(target: EventTarget | null, card: Element) {
 
 export function ConnectedPostCard({ post, priority = false }: { post: Post; priority?: boolean }) {
   const router = useRouter();
+  // Only a true tap opens the post: a press that moved (a scroll, swipe or drag) never does.
+  const press = useRef<{ x: number; y: number } | null>(null);
   const [photo, setPhoto] = useState(0);
   const [blocked, setBlockedCard] = useState(false);
   const visual = visualMedia(post.media);
@@ -158,7 +160,13 @@ export function ConnectedPostCard({ post, priority = false }: { post: Post; prio
   const tag = captionTags(post.caption)[0];
   const offering = post.ownOfferingKind === "service" ? "1 service" : post.ownOfferingKind === "product" ? "1 product" : "";
   if (blocked) return <p className="ct-safety-gone" role="status">You blocked {post.author.displayName}. Their posts and comments are hidden. <a className="ct-text-link" href="/account/#blocked">Manage blocked accounts</a></p>;
-  return <article className="sf-post sf-feature ct-card-open" aria-label={(post.caption || "Post") + " posted by " + post.author.displayName} onClick={event => { if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return; if (openFromCard(event.target, event.currentTarget)) router.push(postPhotoPath(post.id, photo)); }}>
+  return <article className="sf-post sf-feature ct-card-open" aria-label={(post.caption || "Post") + " posted by " + post.author.displayName} onPointerDown={event => { press.current = event.isPrimary ? { x: event.clientX, y: event.clientY } : null; }}
+    onPointerCancel={() => { press.current = null; }}
+    onClick={event => {
+      const start = press.current; press.current = null;
+      if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) return;
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      if (openFromCard(event.target, event.currentTarget)) router.push(postPhotoPath(post.id, photo)); }}>
     <header className="sf-post-head">
       <Link href={profilePath(post.author.id)} aria-label={"Open " + post.author.displayName + "’s profile"}><span className="sf-avatar">{initials(post.author.displayName)}</span></Link>
       <div className="sf-post-by">
