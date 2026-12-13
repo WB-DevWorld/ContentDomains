@@ -78,7 +78,36 @@ export function externalFor(catalog: Catalog | null | undefined, market: string,
 export function revealToast(element: HTMLElement | null) {
   if (!element || typeof element.scrollIntoView !== "function") return;
   const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  element.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  const behavior: ScrollBehavior = reduce ? "auto" : "smooth";
+  element.scrollIntoView({ block: "nearest", behavior });
+  // The install card and the phone tab bar are fixed over the bottom of the page, so "nearest"
+  // alone can leave the confirmation under them. Measure what covers the bottom and scroll clear.
+  requestAnimationFrame(() => {
+    const box = element.getBoundingClientRect();
+    const overlap = bottomCover(box) - (window.innerHeight - box.bottom) + 12;
+    if (overlap > 0) scrollParent(element).scrollBy({ top: overlap, behavior });
+  });
+}
+
+/** Height of the fixed or sticky bars (install card, phone tab bar) covering the bottom of the screen. */
+export function bottomCover(target: DOMRect) {
+  let top = window.innerHeight;
+  for (const bar of Array.from(document.querySelectorAll<HTMLElement>(".mn-install, .mn-mobile-nav"))) {
+    const position = getComputedStyle(bar).position;
+    if (position !== "fixed" && position !== "sticky") continue;
+    const rect = bar.getBoundingClientRect();
+    if (!rect.height || rect.top < window.innerHeight / 2 || rect.right < target.left || rect.left > target.right) continue;
+    top = Math.min(top, rect.top);
+  }
+  return Math.max(0, window.innerHeight - top);
+}
+
+function scrollParent(element: HTMLElement): Element | Window {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY;
+    if ((overflow === "auto" || overflow === "scroll") && node.scrollHeight > node.clientHeight) return node;
+  }
+  return window;
 }
 
 export function flairocHref(id: string, src: "shop" | "feed" | "explore" | "post", market: string) {
