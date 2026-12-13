@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import Icon from "@/components/Icon";
 import { SignupConsent } from "./legal-links";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
@@ -18,6 +19,7 @@ import { useDataSaver } from "./data-saver";
 import { OrganizationTypeBadge } from "./Organizations";
 import { ModerationPanel } from "./Moderation";
 import { ReportMember } from "./Discussion";
+import { ProfileOfferings } from "./Offerings";
 import { BlockAccount } from "./Safety";
 import { SellerReviews } from "./Reviews";
 
@@ -211,7 +213,6 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
           <span><strong>{profile.collectionCount}</strong> {profile.collectionCount === 1 ? "collection" : "collections"}</span>
           <span><strong>{profile.postCount}</strong> {profile.postCount === 1 ? "post" : "posts"}</span>
         </p>
-        {own && <p><Link className="ct-text-link" href="/discover-people/">Find accounts to follow</Link></p>}
         {(profile.bio.length > 0 || own) && <div className="ct-portfolio-bio">
           {profile.bio.map((part, index) => {
             const href = safeHref(part.href);
@@ -221,8 +222,16 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
         </div>}
         <div className="ct-portfolio-place">
           <p>{profile.account.location}</p>
+          {!own && <Link href="#products"><Icon name="bag" size={16} /> Products and services</Link>}
           {own && <Link href="/account/">Account settings</Link>}
         </div>
+        {own && <nav className="mn-me-links ct-me-links" aria-label="Your account">
+          <Link href="/discover-people/"><Icon name="makers" size={19} /> Find accounts to follow</Link>
+          <Link href="/listings/"><Icon name="bag" size={19} /> Your products and services</Link>
+          <Link href="/activity/"><Icon name="activity" size={19} /> Activity and enquiries</Link>
+          <Link href="/library/"><Icon name="collection" size={19} /> Your library</Link>
+          <Link href="/saved/"><Icon name="saved" size={19} /> Saved posts</Link>
+        </nav>}
         {own && editing && profile.editable && <ProfileEditor profile={profile} onSaved={() => { setEditing(false); result.reload(); }} />}
       </div>
     </header>
@@ -244,6 +253,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
       {cursor && <button type="button" className="ct-button ct-button-soft" onClick={() => void showMore()} disabled={moreBusy}>{moreBusy ? "Opening…" : "Show more collections"}</button>}
       {moreError && <Problem message={moreError} retry={() => void showMore()} />}
     </section>
+    <ProfileOfferings accountId={profile.account.id} name={profile.account.displayName} own={own} />
     <SellerReviews sellerId={profile.account.id} />
   </div>;
 }

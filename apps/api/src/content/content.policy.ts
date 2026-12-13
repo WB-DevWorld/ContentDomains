@@ -66,6 +66,33 @@ export interface OfferingInput {
   serviceAreaIds: string[];
   imageIds: string[];
   videoId: string | null;
+  /** M-081: optional "From" price in the currency's minor unit (pesewas for GHS). */
+  priceMinor: number | null;
+  priceCurrency: string | null;
+  /** M-081: optional approximate time, services only, in minutes. */
+  durationMinutes: number | null;
+}
+
+/** Optional price and duration on an offering (M-081). Missing or empty means "ask the provider". */
+export function parseOfferingTerms(body: Record<string, unknown>, kind: OfferingKind) {
+  const rawPrice = body.priceMinor;
+  let priceMinor: number | null = null;
+  if (rawPrice !== undefined && rawPrice !== null && rawPrice !== '') {
+    const value = Number(rawPrice);
+    if (!Number.isSafeInteger(value) || value < 0 || value > 100_000_000) throw new ContentValidationError('Enter a price from 0 to 1,000,000.');
+    priceMinor = value;
+  }
+  const currency = priceMinor === null ? null : String(body.priceCurrency ?? 'GHS').toUpperCase();
+  if (currency !== null && !/^[A-Z]{3}$/.test(currency)) throw new ContentValidationError('Choose a currency.');
+  const rawDuration = body.durationMinutes;
+  let durationMinutes: number | null = null;
+  if (rawDuration !== undefined && rawDuration !== null && rawDuration !== '') {
+    if (kind !== 'service') throw new ContentValidationError('Only a service has an approximate time.');
+    const value = Number(rawDuration);
+    if (!Number.isInteger(value) || value < 5 || value > 2880) throw new ContentValidationError('Enter an approximate time from 5 minutes to 48 hours.');
+    durationMinutes = value;
+  }
+  return { priceMinor, priceCurrency: currency, durationMinutes };
 }
 
 export interface AssetEvidence {
@@ -318,6 +345,7 @@ export function parseOfferingInput(value: unknown): OfferingInput {
     serviceAreaIds,
     imageIds,
     videoId,
+    ...parseOfferingTerms(body, body.kind),
   };
 }
 
