@@ -28,11 +28,13 @@ export function AdminNav() {
     { href: "/admin/research/", label: "Keywords", show: caps.editorialReview },
     { href: "/admin/featured/", label: "Featured", show: caps.editorialReview },
     { href: "/admin/install/", label: "App install", show: caps.editorialReview || caps.platformSettings },
+    { href: "/admin/notifications/", label: "Notifications", show: caps.editorialReview || caps.platformSettings },
     { href: "/admin/limits/", label: "Limits", show: caps.editorialReview || caps.platformSettings },
     { href: "/curated-accounts/", label: "Curated accounts", show: caps.accountManagement && !session?.account.managed },
     { href: "/admin/settings/ai/", label: "AI and costs", show: caps.platformSettings },
     { href: "/admin/settings/keys/", label: "Keys", show: caps.platformSettings },
     { href: "/admin/settings/articles/", label: "Article writer", show: caps.platformSettings },
+    { href: "/admin/test-data/", label: "Test data", show: caps.platformSettings },
   ].filter(link => link.show);
   const here = pathname.endsWith("/") ? pathname : pathname + "/";
   const current = links.filter(link => here.startsWith(link.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;

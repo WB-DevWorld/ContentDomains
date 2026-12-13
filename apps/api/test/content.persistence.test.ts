@@ -1236,6 +1236,12 @@ test('a collection, post or file can be shared with a list of people found by na
     assert.ok((await content.getPost(post.id, provider.accountId)).post);
     await content.setPostVisibility(creator, post.id, { visibility: 'person', sharedWithAccountIds: [viewer.accountId] });
     await assert.rejects(content.getPost(post.id, provider.accountId), /Post not found/, 'removed from the list');
+    // Each person added is told once per item (M-086); being removed and added again does not repeat it.
+    await content.setPostVisibility(creator, post.id, { visibility: 'person', sharedWithAccountIds: [viewer.accountId, provider.accountId] });
+    const told = (await sql.query("SELECT account_id,post_id FROM notifications WHERE kind='share' AND event_key LIKE $1", [`share:post:${post.id}:%`])).rows;
+    assert.deepEqual(told.map((row: any) => row.account_id).sort(), [viewer.accountId, provider.accountId].sort());
+    assert.ok(told.every((row: any) => row.post_id === post.id));
+    await content.setPostVisibility(creator, post.id, { visibility: 'person', sharedWithAccountIds: [viewer.accountId] });
     await assert.rejects(content.setPostVisibility(creator, post.id, { visibility: 'person', sharedWithAccountIds: Array.from({ length: 101 }, () => randomUUID()) }), /up to 100/);
     // The collection's setting reaches every post and file only when the owner chooses it.
     await content.setPostVisibility(creator, post.id, { visibility: 'public' });

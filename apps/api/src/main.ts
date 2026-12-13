@@ -3,7 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { json, raw } from 'express';
 import { AppModule } from './module.js';
 import { SafeErrorFilter } from './errors.js';
-import { Alerts, alertWebhookUrl, logEvent, requestContext } from './observability.js';
+import { Alerts, alertWebhookUrl, cspReport, logEvent, requestContext } from './observability.js';
 
 if(!process.env.APP_ORIGIN) throw new Error('APP_ORIGIN is required');
 const origin=new URL(process.env.APP_ORIGIN);
@@ -16,6 +16,8 @@ if(process.env.MATLAO_ALERT_WEBHOOK_URL?.trim() && !alertWebhookUrl()) logEvent(
 const alerts=new Alerts();
 // WooCommerce signs the exact bytes it sends, so its webhook keeps the raw body (M-052).
 app.use('/api/billing/woocommerce/webhook',raw({limit:'512kb',type:()=>true}));
+// Browsers post security-policy violations here (M-085). Small bodies only, logged without detail.
+app.use('/api/csp-report',json({limit:'16kb',type:()=>true}),cspReport());
 app.use(json({limit:'128kb',type:'application/json'}));
 app.use((req:any,res:any,next:any)=>{
   res.setHeader('X-Content-Type-Options','nosniff');

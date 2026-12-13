@@ -722,3 +722,43 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Price and time (migration 0050):** optional. Price is whole minor units with a currency (GHS by default); time is for services only, 5 minutes to 48 hours. Cards show v10's "From" and "Approx. time" only when one is given; an offering without either shows its description as before. Enquiries keep their own snapshot of the terms, as before.
 - **Alternatives considered:** a separate `/listings/?profile=` page like v10 (rejected: one more tap for visitors; the anchor link gives the same entry point); a required price (rejected: many stylists quote per head and would be blocked).
 
+## M-082 · 13 December 2026 · Staging test data for every feature, loaded and removed from Admin › Test data
+
+**Owner request, 13 December 2026 (15:16 and 15:23 Accra):** add 20 sample accounts of different types and plans and 30 varied posts, then at least three examples of every Matlao function, so every page can be tested on staging; no AI-made photos or videos, real ones from the internet; private testing that never goes to production.
+
+- **Route:** a staff-only API (`GET`/`POST`/`DELETE /api/admin/test-data`, admin role) and page `/admin/test-data/`, not a script on the server (staging SSH was unavailable on 13 December) and not a migration. Refused unless `APP_ORIGIN` is plainly staging or local (`isStagingOrigin`, as M-056), so it cannot run on matlao.com.
+- **Marking:** test accounts are Matlao-managed with import keys `test-data:*`; test identities use issuer `urn:matlao:test-data`, which no sign-in can produce; extra places have source `matlao-test-data`; waitlist e-mails `matlao-test-data+*@example.com`; notification keys `test-data:*`. Removal deletes everything that belongs to or hangs off those rows (including real members' activity on test posts) and the stored files; `commerce_events` rows are only detached (append-only, M-074). No new migration.
+- **Media:** 55 photos, 6 videos and 4 recordings from Wikimedia Commons, fetched by the API when loading, stored as `licensed` media with author and licence read from Commons; list in [STAGING-TEST-DATA.md](../testing/STAGING-TEST-DATA.md). Commons has no free recordings of people talking about hair, so narrations are real market and music recordings; their AI transcripts and articles will be thin.
+- **Agent choices, open to change:** managed accounts (so account managers can switch in and see each member's own pages); the loading admin's own account gets test follows, shares and notifications, removed with the rest; posts are queued for the normal worker pipeline only after their files are stored, so automatic articles run as for any post within the daily caps; moderation examples are applied after the posts go live; visibility and attachment examples respect each plan's limits.
+- **Not covered:** AI-made photos (refused by the owner), keyword research and ranking lists, push subscriptions and install counts (device-specific), staff-written articles (they appear where the AI writer hands a post to staff).
+
+## M-086 · 13 December 2026 · Admins set the device notification rules; sharing with someone tells them
+
+**Owner instruction, 13 December 2026 (15:08 Accra):** start and merge the follow-ups that do not need the owner. The notifications work (M-061, M-062) listed admin switches for the rules and share-list notices as not built.
+
+- **Admin > Notifications:** admins switch device notifications on or off and set quiet hours, the hour of the followers-and-likes summary, the daily limit (1 to 50) and the oldest notice to send (1 to 72 hours). Defaults stay M-061's. Moderators see the rules and two totals (devices with notifications on, messages sent in 7 days). Changes are audited and need a recent password. Switching off drops waiting messages rather than saving them up; Activity still shows everything.
+- **Shared with you:** a person newly added to a post, collection or library file shared with chosen people is told once per item. A post that is not published yet tells nobody. Members can switch this off ("Posts, collections and files shared with you").
+- **Not built:** mentions, because Matlao has no @mentions yet; a notice when a shared draft is published later.
+- **Agent choices, open to change:** the ranges above; equal quiet start and end means no quiet hours.
+
+## M-084 · 13 December 2026 · Closing an in-place panel returns focus to its button; review decisions are announced
+
+**Requested by the owner, 13 December 2026:** start and merge the follow-ups that do not need the owner.
+
+- **Focus return (agent choice):** report, enquiry, comment and reply panels open in place under a button and are removed when closed. Without help, focus fell to the top of the page, so keyboard and screen reader users lost their place. `useFocusReturn` closes the panel and focuses the button that opened it. A sent report focuses its receipt instead. Native `<dialog>` elements keep the browser's own focus return.
+- **Review decisions:** a resolved report, service or place request leaves the list. The page now says what was recorded and moves focus to that message.
+- **Alternative considered:** turning every panel into a modal dialog. Rejected: v10 opens these in place, and a modal would cover the post being reported.
+
+## M-085 · 13 December 2026 · Enforce the browser security policy, and give link previews a JPEG picture
+
+- **Context:** the pre-launch review left two follow-ups: the Content-Security-Policy was report-only with nowhere to send reports, and link previews used the 720-pixel WebP, which not every app that unfurls links shows. The owner asked for every follow-up that does not need them to be done and merged.
+- **Decision:** send the policy as `Content-Security-Policy`. Add `https://*.matlao.com` to img-src for shop photos from the headless WooCommerce site, and `report-uri /api/csp-report`. The API answers 204 and logs one `csp_violation` line per report with the directive, the blocked origin and the page path only, at most 30 a minute.
+- **Link previews:** migration 0053 adds `media_assets.share_key`. The worker writes a JPEG copy of the small rendition for each photo and backfills older ones. `?size=share` serves it with `image/jpeg`. Share reads use it when present and fall back to the WebP.
+- **Risk:** enforcement was not observed on staging first. Watch `csp_violation` logs after deploy; widen a directive only for a real, named host.
+
+### Addendum to M-082 (13 December 2026, 16:10 UTC): Ranking and keyword samples in the staging test data
+
+**Owner request, 13 December 2026 (16:01 UTC):** "I hope the ranking sample data were also included. if not do so."
+
+- Admin › Test data also loads five hairstyle ranking lists (topic `Hairstyles (test data)`, method `external`; published, withdrawn and draft) and three keyword batches (search trends and DataForSEO shapes). Every position and number is invented and each list names its source as "Matlao test data (not real research)", so nothing passes as real research (M-034).
+- They are created by test staff identities and removed with the rest. A ranking computed from Matlao activity is still not built (planned from 2027), so the sample likes and follows do not produce a ranking.

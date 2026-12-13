@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { SqlClient } from '../database.js';
 
 /**
@@ -72,10 +72,25 @@ export const SHARES: Record<'collection' | 'post' | 'media', ShareTable> = {
   media: { table: 'media_shares', column: 'asset_id' },
 };
 
-export async function replaceShares(client: SqlClient, kind: keyof typeof SHARES, id: string, ids: string[]) {
+const SHARE_NOUN = { collection: 'a collection', post: 'a post', media: 'a file' } as const;
+
+/**
+ * Replaces who an item is shared with. People newly added are told once per item (M-086),
+ * except for a post that is not published yet: they hear nothing until they could open it.
+ */
+export async function replaceShares(client: SqlClient, kind: keyof typeof SHARES, id: string, ids: string[], ownerId?: string) {
   const { table, column } = SHARES[kind];
+  const before = new Set((await client.query<{ account_id: string }>(`SELECT account_id FROM ${table} WHERE ${column}=$1`, [id])).rows.map(row => row.account_id));
   await client.query(`DELETE FROM ${table} WHERE ${column}=$1`, [id]);
   if (ids.length) await client.query(`INSERT INTO ${table}(${column},account_id) SELECT $1,unnest($2::uuid[]) ON CONFLICT DO NOTHING`, [id, ids]);
+  const added = [...new Set(ids)].filter(person => !before.has(person) && person !== ownerId);
+  if (!ownerId || !added.length) return;
+  if (kind === 'post' && !(await client.query("SELECT 1 FROM posts WHERE id=$1 AND status='published'", [id])).rows.length) return;
+  const name = (await client.query<{ display_name: string }>('SELECT display_name FROM accounts WHERE id=$1', [ownerId])).rows[0]?.display_name ?? 'Someone';
+  for (const person of added) {
+    await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'share',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
+      [randomUUID(), person, `share:${kind}:${id}:${person}`, `${name} shared ${SHARE_NOUN[kind]} with you`, 'Only the people they chose can see it.', kind === 'post' ? id : null]);
+  }
 }
 
 export async function sharedPeople(client: SqlClient, kind: keyof typeof SHARES, ids: string[]) {
