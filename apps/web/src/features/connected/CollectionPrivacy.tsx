@@ -107,6 +107,8 @@ function PrivacyControl({ noun, endpoint, current, impactPath, linkFor, onChange
   async function save(newLink = false) {
     if (!session || busy) return;
     if (selected === "person" && !list.length) { setIssue("Add at least one person to share with."); return; }
+    // The "apply to everything inside" choice must be shown before saving (M-076).
+    if (impactPath && !impact.data) { setIssue(impact.error || "Still checking what is inside. Try again in a moment."); if (impact.error) impact.reload(); return; }
     setBusy(true); setIssue(""); setReceipt("");
     try {
       await api(endpoint, { method: "PATCH", csrfToken: session.csrfToken, body: {

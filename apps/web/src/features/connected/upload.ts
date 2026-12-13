@@ -2,13 +2,22 @@ import { api, ApiError } from "./api.ts";
 import type { MediaItem } from "./contracts";
 import { sessionWorkEpoch } from "./session-recovery.ts";
 
-export function fileKind(file: Pick<File, "type">): MediaItem["kind"] | undefined {
-  const type = mediaType(file.type);
+export function fileKind(file: Pick<File, "type"> & { name?: string }): MediaItem["kind"] | undefined {
+  const type = mediaType(file.type, file.name);
   if (type.startsWith("image/") && type !== "image/svg+xml") return "image";
   if (type.startsWith("video/")) return "video";
   if (type.startsWith("audio/")) return "audio";
 }
-const mediaType = (value: string) => value.toLowerCase().split(";")[0].trim();
+// Browsers name some common formats differently: an iPhone voice memo (.m4a) arrives as
+// audio/x-m4a in Chrome and Edge, an MP3 sometimes as audio/mp3 (M-076). Use the standard name.
+const TYPE_ALIASES: Record<string, string> = { "audio/x-m4a": "audio/mp4", "audio/m4a": "audio/mp4", "audio/mp4a-latm": "audio/mp4", "audio/x-mp4": "audio/mp4", "audio/mp3": "audio/mpeg", "audio/x-mp3": "audio/mpeg", "audio/mpeg3": "audio/mpeg", "audio/wave": "audio/wav", "audio/vnd.wave": "audio/wav", "audio/x-aac": "audio/aac", "image/jpg": "image/jpeg", "image/pjpeg": "image/jpeg" };
+// Some systems give no type at all for a known file; fall back to its extension.
+const EXTENSION_TYPES: Record<string, string> = { m4a: "audio/mp4", mp3: "audio/mpeg", aac: "audio/aac", wav: "audio/wav", ogg: "audio/ogg", opus: "audio/ogg", weba: "audio/webm", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
+export const mediaType = (value: string, name = "") => {
+  const type = value.toLowerCase().split(";")[0].trim();
+  if (type) return TYPE_ALIASES[type] ?? type;
+  return EXTENSION_TYPES[name.toLowerCase().split(".").pop() ?? ""] ?? "";
+};
 const mediaName = (value: string) => value.replace(/[\u0000-\u001f/\\]/g, "_").slice(0, 160);
 export type UploadOwner = { accountId: string; userId: string };
 type FileInfo = { fileName: string; contentType: string; byteLength: number; kind: MediaItem["kind"] };
@@ -30,7 +39,7 @@ type ReservationRef = { current: UploadReservation | null };
 export const UPLOAD_TIMEOUT_MS = 5 * 60 * 1000;
 
 export function matchesUploadFile(file: File, info: FileInfo): boolean {
-  return fileKind(file) === info.kind && file.size === info.byteLength && mediaName(file.name) === info.fileName && mediaType(file.type) === info.contentType;
+  return fileKind(file) === info.kind && file.size === info.byteLength && mediaName(file.name) === info.fileName && mediaType(file.type, file.name) === info.contentType;
 }
 function checkOwner(reservation: UploadReservation, owner?: UploadOwner) {
   if (reservation.owner && (!owner || reservation.owner.accountId !== owner.accountId || reservation.owner.userId !== owner.userId)) {
@@ -121,7 +130,7 @@ export async function uploadFile(file: File, csrfToken: string, progress: (perce
   if (file.size > 64 * 1024 * 1024) throw new ApiError("Choose a file up to 64 MB.", 400);
   if (!resume.current) resume.current = {
     file, clientRequestId: crypto.randomUUID(), owner,
-    info: { fileName: mediaName(file.name), contentType: mediaType(file.type), byteLength: file.size, kind },
+    info: { fileName: mediaName(file.name), contentType: mediaType(file.type, file.name), byteLength: file.size, kind },
     uploaded: false, needsCheck: false,
   };
   const signed = resume.current;

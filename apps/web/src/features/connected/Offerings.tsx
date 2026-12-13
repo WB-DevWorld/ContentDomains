@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import { ModerationPanel } from "./Moderation";
 import { ReportPost } from "./Discussion";
@@ -121,6 +121,7 @@ function EnquiryButton({ offering, postId }: { offering: Offering; postId: strin
   const { session } = useSession();
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
+  const headingId = useId();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
@@ -141,5 +142,5 @@ function EnquiryButton({ offering, postId }: { offering: Offering; postId: strin
   if (!session) return <a className="ct-button ct-button-soft" href={signInPath(postPath(postId))}>Sign in to send an enquiry</a>;
   if (session.account.managed) return <span className="ct-field-note">Curated accounts don’t send enquiries.</span>;
   if (!session.capabilities.enquiries) return <span className="ct-field-note">Enquiries are temporarily unavailable.</span>;
-  return <><button className="ct-button ct-button-soft" type="button" onClick={() => dialog.current?.showModal()}>Send enquiry</button><dialog ref={dialog} className="ct-dialog" onCancel={event => { if (busy) event.preventDefault(); }}><form onSubmit={event => void send(event)}><h2>Ask about {offering.name}</h2><p>Your enquiry goes to {offering.owner.displayName}. You can return to Activity for their reply.</p><label className="ct-field">Your message<textarea rows={5} value={message} onChange={event => setMessage(event.target.value)} maxLength={5000} required disabled={busy} /></label>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" disabled={busy || !message.trim()} type="submit">{busy ? "Sending enquiry…" : "Send enquiry"}</button><button className="ct-button ct-button-soft" disabled={busy} type="button" onClick={() => dialog.current?.close()}>Cancel</button></div></form></dialog></>;
+  return <><button className="ct-button ct-button-soft" type="button" onClick={() => dialog.current?.showModal()}>Send enquiry</button><dialog ref={dialog} className="ct-dialog" aria-labelledby={headingId} onCancel={event => { if (busy) event.preventDefault(); }}><form onSubmit={event => void send(event)}><h2 id={headingId}>Ask about {offering.name}</h2><p>Your enquiry goes to {offering.owner.displayName}. You can return to Activity for their reply.</p><label className="ct-field">Your message<textarea rows={5} value={message} onChange={event => setMessage(event.target.value)} maxLength={5000} required disabled={busy} /></label>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" disabled={busy || !message.trim()} type="submit">{busy ? "Sending enquiry…" : "Send enquiry"}</button><button className="ct-button ct-button-soft" disabled={busy} type="button" onClick={() => dialog.current?.close()}>Cancel</button></div></form></dialog></>;
 }

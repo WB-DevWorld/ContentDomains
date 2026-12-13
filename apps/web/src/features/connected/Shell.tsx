@@ -195,6 +195,6 @@ export function Loading({ text = "Loading…" }: { text?: string }) { return <p 
 export function Problem({ message, retry }: { message: string; retry?: () => void }) {
   // errorText adds "Reference: <id>" for server errors (M-067); show it on its own line to copy for support.
   const { text, reference } = splitReference(message);
-  return <div className="ct-problem" role="alert"><p>{text}</p>{reference && <p className="ct-problem-reference">Reference: <code>{reference}</code></p>}<div className="ct-problem-actions">{retry && <button className="ct-button ct-button-soft" onClick={retry}>Try again</button>}<Link className="ct-text-link" href="/help/">Get help</Link></div></div>;
+  return <div className="ct-problem" role="alert"><p>{text}</p>{reference && <p className="ct-problem-reference">Reference: <code>{reference}</code></p>}<div className="ct-problem-actions">{retry && <button type="button" className="ct-button ct-button-soft" onClick={retry}>Try again</button>}<Link className="ct-text-link" href="/help/">Get help</Link></div></div>;
 }
 export function Empty({ title, children }: { title: string; children: ReactNode }) { return <div className="ct-empty ct-empty-card"><BrandMark /><h2>{title}</h2>{children}</div>; }

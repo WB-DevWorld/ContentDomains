@@ -215,7 +215,7 @@ export interface DraftRevision {
   expectedVersion: number;
 }
 
-export function parseDraftInput(value: unknown): DraftInput {
+export function parseDraftInput(value: unknown, options: { managed?: boolean } = {}): DraftInput {
   const body = objectInput(value);
   if ('rightsConfirmed' in body || 'rights' in body) {
     throw new ContentValidationError('Permission is confirmed when you submit, not stored in the draft.');
@@ -230,7 +230,7 @@ export function parseDraftInput(value: unknown): DraftInput {
   if (narrationVisibility !== 'public' && narrationVisibility !== 'private') {
     throw new ContentValidationError('Choose public or private narration.');
   }
-  const mediaIds = body.mediaIds === undefined ? [] : idList(body.mediaIds, 'Post media', 0, 4);
+  const mediaIds = body.mediaIds === undefined ? [] : idList(body.mediaIds, 'Post media', 0, options.managed ? 20 : 4);
   const narrationId = body.narrationId ? uuidInput(body.narrationId, 'Narration') : null;
   if (narrationId && mediaIds.includes(narrationId)) throw new ContentValidationError('Use a separate audio recording for narration.');
   return {

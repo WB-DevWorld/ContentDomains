@@ -1584,7 +1584,7 @@ export class ContentService {
   }
 
   async saveDraft(account: ActingAccount, value: unknown) {
-    const input = parseDraftInput(value);
+    const input = parseDraftInput(value, { managed: await this.isManaged(this.db, account.accountId) });
     return this.db.transaction(async (client) => {
       const locked = await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
       if (!locked.rows[0]) throw new NotFoundException('Account not found.');

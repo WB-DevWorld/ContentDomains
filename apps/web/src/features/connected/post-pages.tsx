@@ -19,8 +19,11 @@ export function usePages<Item extends { id: string }, T extends Page<Item> = Pag
   const current = useRef({ key, base: first.data });
   current.current = { key, base: first.data };
   const pending = useRef<AbortController | null>(null);
-  const active = paging.key === key && paging.base === first.data
-    ? paging : { key, base: first.data, extra: [], cursor: undefined, busy: false, error: "" };
+  // A refresh of the same list (a follow, a comment, a processing poll) keeps the pages the
+  // person already loaded with "Show more" (M-076); a different list starts again.
+  const active = paging.key === key
+    ? (paging.base === first.data || paging.extra.length ? paging : { ...paging, base: first.data, cursor: undefined })
+    : { key, base: first.data, extra: [], cursor: undefined, busy: false, error: "" };
   useEffect(() => () => {
     pending.current?.abort();
     pending.current = null;

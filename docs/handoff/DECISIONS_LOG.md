@@ -609,3 +609,12 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Agent defaults, open to change** (established / new account): area requests 10 a day / 3; new collections 50 a day / 10; draft saves 60 a minute and 3,000 a day / 60 and 1,500 (Studio saves 0.4 s after typing stops); reviews 20 a day / 5; notification devices 10 an hour and 20 a day / 5 and 10.
 - **Compatibility:** no migration. A `limits` setting saved before this falls back to these defaults for the new kinds.
 - **Not covered here:** billing checkout (billing thread).
+
+## M-076 · 13 December 2026 · Studio media limit and type aliases; lists and comments keep their state
+
+**Requested by the owner, 13 December 2026:** test every flow in a real browser and fix what does not need the owner.
+
+- **Studio media limit (agent choice):** the picker now stops at the post limit (4, or 20 for managed accounts, matching `parsePostInput`) and says how many are chosen; drafts for managed accounts accept 20. Before, a fifth choice made every draft save and the final submit fail with a technical message.
+- **Media type aliases:** browsers report the same format under several names (`audio/x-m4a`, `audio/mp3`, `image/jpg`). Web and API map them to the standard type before checking, so iPhone voice memos upload. The allowed formats are unchanged.
+- **Lists and comments:** a failed background refresh keeps the content on screen; loaded "Show more" pages survive a refresh; a new comment is shown immediately. Blocking from a report asks for confirmation.
+- **HSTS:** one year without `includeSubDomains`, agreed with the sign-in thread so other matlao.com hosts are not forced.
