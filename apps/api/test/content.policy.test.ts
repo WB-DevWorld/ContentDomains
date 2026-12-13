@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import {
   ContentValidationError, encodeCursor, parseOfferingTerms, encodeRankCursor, fingerprint, parseCursor, parseOfferingInput,
   naturalBackdate, parseDraftInput, parsePostInput, parseRankCursor, validateOfferingAssets, validatePostAssets,
@@ -122,4 +123,19 @@ test('offering price and duration are optional, whole minor units, and duration 
   assert.throws(() => parseOfferingTerms({ priceMinor: -1 }, 'product'), ContentValidationError);
   assert.throws(() => parseOfferingTerms({ durationMinutes: 60 }, 'product'), ContentValidationError);
   assert.throws(() => parseOfferingTerms({ durationMinutes: 3 }, 'service'), ContentValidationError);
+});
+
+test('place keys match the 0055 trigger and the catalogue build script (M-088)', async () => {
+  const { placeKey, FOLD_FROM, FOLD_TO, FOLD_DROP } = await import('../dist/content/place-key.js');
+  const sql = await readFile(new URL('../migrations/0055_places_catalogue.sql', import.meta.url), 'utf8');
+  assert.ok(sql.includes(`fold_from constant text := '${FOLD_FROM}${FOLD_DROP}'`));
+  assert.ok(sql.includes(`fold_to constant text := '${FOLD_TO}'`));
+  const script = await import('../scripts/build-places-seed.mjs');
+  assert.equal(script.FOLD_FROM, FOLD_FROM);
+  assert.equal(script.FOLD_TO, FOLD_TO);
+  assert.equal(script.FOLD_DROP, FOLD_DROP);
+  assert.equal(script.placeKey('Ọ̀yọ́ East-Legon'), placeKey('Ọ̀yọ́ East-Legon'));
+  assert.equal(placeKey('  Côte-d’Ivoire '), 'cote d ivoire');
+  assert.equal(placeKey('ƆSU'), 'osu');
+  assert.equal(placeKey('Ọ̀yọ́'), 'oyo');
 });
