@@ -892,3 +892,12 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - Studio: choosing or dropping a file starts its upload straight away (Studio and Library). A paused or failed upload still waits for "Resume upload". Data saver shrinking (M-059) and the media cap (M-076) are unchanged.
 - Every Studio step ends in the same action bar: Back, the draft status and Continue, or Submit post on Review. Review shows the chosen photos and an Edit link per row. Desktop adds a "Your post" summary beside the steps.
 
+
+## M-102 · 13 December 2026 · Staff merge duplicate places in Admin › Places (builds on M-088 and M-092)
+
+**Owner request, 13 December 2026 (22:47 UTC):** "yes build", answering the offer to add a way for staff to merge two approved places. Staging showed two "Osu" places in Ghana: the catalogue's Osu (Accra, Greater Accra) and an earlier staff-approved Osu with the parent "Accra, Greater Accra" and no map position.
+
+- **Possible duplicates:** Admin › Places lists approved fine places in one country with the same main name that are within about 10 km of each other or, when one has no map position, share the first part of their parent name. Pairs involving a place people added come first. `GET /admin/places/duplicates?countryCode=`.
+- **Keep this one:** `POST /admin/places/:id/merge {intoPlaceId}` moves posts, drafts, products and services, service areas, promotions and import mappings to the kept place, points child places at it, adds the old name as another name for it, and marks the other place merged. Same country only; a town cannot merge into a whole city or region. Admin role, audited (`places.merge`). The M-088 review merge uses the same code (`apps/api/src/places/place-merge.ts`).
+- **These are different places:** `POST /admin/places/duplicates/dismiss` remembers the pair (migration `0060_place_duplicates.sql`, table `place_duplicate_dismissals`), audited (`places.not_duplicate`).
+- **Agent choices, open to change:** no automatic merging; staff decide each pair. A merge is not undone from the page; the merged row keeps `replaced_by_id`, so it can be restored by hand.
