@@ -61,6 +61,8 @@ body.ct-app {
 @keyframes ct-spin { to { transform: rotate(360deg); } }
 .ct-problem { padding: 18px 20px; background: #fff4ef; border: 1px solid #efd6c9; border-radius: 9px; margin-block: 16px; color: #793c2e; line-height: 1.6; font-size: .9rem; }
 .ct-problem p { margin: 0 0 10px; }
+.ct-problem-reference { font-size: .8rem; }
+.ct-problem-reference code { user-select: all; overflow-wrap: anywhere; }
 .ct-info { padding: 17px 20px; color: #60495a; background: #f1eaf0; border: 1px solid #e2d5de; border-radius: 9px; font-size: .88rem; line-height: 1.65; margin: 20px 0; }
 .ct-info p { margin: 5px 0; }
 .ct-info.is-warning { color: #6b3a1c; background: #fbefe4; border-color: #efcfb2; }

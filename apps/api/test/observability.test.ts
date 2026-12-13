@@ -1,0 +1,194 @@
+import 'reflect-metadata';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BadRequestException, Controller, Get, Module, ServiceUnavailableException } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { SafeErrorFilter } from '../dist/errors.js';
+import { Alerts, alertWebhookUrl, requestContext, requestIdFrom, scrub } from '../dist/observability.js';
+import { failJob, reportWorkerCrash } from '../dist/worker.js';
+
+type Sent = { url: string; init: RequestInit };
+function recordingFetch(status = 200) {
+  const sent: Sent[] = [];
+  return { sent, fetch: async (url: string, init: RequestInit) => { sent.push({ url, init }); return { ok: status < 300, status }; } };
+}
+
+test('an incoming request id is kept only when it is a safe shape', () => {
+  assert.equal(requestIdFrom('abcd-1234-EFGH'), 'abcd-1234-EFGH');
+  for (const bad of ['short', 'has space in it', 'semi;colon-1234', '<script>alert(1)</script>', 'x'.repeat(65), '', undefined, 42]) {
+    const id = requestIdFrom(bad);
+    assert.notEqual(id, bad);
+    assert.match(id, /^[0-9a-f-]{36}$/);
+  }
+  assert.equal(requestIdFrom(['first-id-123', 'second-id-456']), 'first-id-123');
+});
+
+test('scrub removes emails, tokens and query strings and shortens the text', () => {
+  const out = scrub('lookup for jane.doe+x@example.com failed with Bearer abc.def-ghi at /api/x?token=secret&a=1 eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig sk-live_abcdefghijkl');
+  assert.ok(!out.includes('jane.doe') && !out.includes('example.com'));
+  assert.ok(!out.includes('abc.def-ghi'));
+  assert.ok(!out.includes('secret'));
+  assert.ok(!out.includes('eyJhbGci'));
+  assert.ok(!out.includes('abcdefghijkl'));
+  assert.equal(scrub('Why? Because.'), 'Why? Because.');
+  assert.equal(scrub('a'.repeat(30), 10).length, 10);
+  assert.equal(scrub('line one\nline two'), 'line one line two');
+});
+
+test('the alert webhook must be https with no credentials', () => {
+  assert.equal(alertWebhookUrl(undefined), null);
+  assert.equal(alertWebhookUrl(''), null);
+  assert.equal(alertWebhookUrl('http://hooks.example.test/x'), null);
+  assert.equal(alertWebhookUrl('https://user:pass@hooks.example.test/x'), null);
+  assert.equal(alertWebhookUrl('not a url'), null);
+  assert.equal(alertWebhookUrl(' https://hooks.example.test/services/x '), 'https://hooks.example.test/services/x');
+});
+
+test('alerts are off when unset, de-duplicated per key for ten minutes and never throw', async () => {
+  const off = recordingFetch();
+  assert.equal(await new Alerts({ url: null, fetch: off.fetch }).send('k', 'hello'), false);
+  assert.equal(off.sent.length, 0);
+
+  let now = 1_000_000;
+  const hook = recordingFetch();
+  const alerts = new Alerts({ url: 'https://hooks.example.test/x', fetch: hook.fetch, now: () => now });
+  assert.equal(await alerts.send('api:500:GET /api/a', 'first'), true);
+  assert.equal(await alerts.send('api:500:GET /api/a', 'again'), false);
+  assert.equal(await alerts.send('api:500:GET /api/a', 'again'), false);
+  assert.equal(await alerts.send('api:500:GET /api/b', 'other key'), true);
+  now += 10 * 60 * 1000;
+  assert.equal(await alerts.send('api:500:GET /api/a', 'later'), true);
+  assert.equal(hook.sent.length, 3);
+  const body = JSON.parse(String(hook.sent[2].init.body));
+  assert.equal(body.text, 'later (2 more since the last alert)');
+  assert.equal(body.content, body.text);
+  assert.equal((hook.sent[0].init.headers as Record<string, string>)['Content-Type'], 'application/json');
+
+  const failing = new Alerts({ url: 'https://hooks.example.test/x', fetch: async () => { throw new Error('network down'); } });
+  assert.equal(await failing.send('k', 'x'), false);
+  const refused = new Alerts({ url: 'https://hooks.example.test/x', fetch: recordingFetch(500).fetch });
+  assert.equal(await refused.send('k', 'x'), false);
+
+  // A webhook that never answers is abandoned after the timeout.
+  const hanging = new Alerts({ url: 'https://hooks.example.test/x', timeoutMs: 50, fetch: (_url, init) => new Promise((_resolve, reject) => {
+    init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
+  }) });
+  const started = Date.now();
+  assert.equal(await hanging.send('k', 'x'), false);
+  assert.ok(Date.now() - started < 2000);
+
+  const ntfy = recordingFetch();
+  await new Alerts({ url: 'https://ntfy.sh/matlao-test', fetch: ntfy.fetch }).send('k', 'plain text please');
+  assert.equal(ntfy.sent[0].init.body, 'plain text please');
+});
+
+test('API: request ids on every response, a reference on 5xx, one safe log line and one alert', async t => {
+  class Probe {
+    boom() { throw new Error('database said no for jane@example.com'); }
+    down() { throw new ServiceUnavailableException('Storage is unavailable.'); }
+    bad() { throw new BadRequestException('Choose a collection.'); }
+    ok() { return { ok: true }; }
+    async slow() { await new Promise(resolve => setTimeout(resolve, 60)); return { ok: true }; }
+  }
+  Controller('probe')(Probe);
+  for (const [name, path] of [['boom', 'boom/:id'], ['down', 'down'], ['bad', 'bad'], ['ok', 'ok'], ['slow', 'slow']] as const)
+    Get(path)(Probe.prototype, name, Object.getOwnPropertyDescriptor(Probe.prototype, name)!);
+  class ProbeModule {}
+  Module({ controllers: [Probe] })(ProbeModule);
+
+  const logs: Record<string, unknown>[] = [];
+  const hook = recordingFetch();
+  const alerts = new Alerts({ url: 'https://hooks.example.test/x', fetch: hook.fetch });
+  const app = await NestFactory.create(ProbeModule, { logger: false });
+  app.setGlobalPrefix('api');
+  app.use(requestContext({ log: fields => logs.push(fields), slowMs: 50 }));
+  app.useGlobalFilters(new SafeErrorFilter({ log: fields => logs.push(fields), alerts }));
+  await app.listen(0, '127.0.0.1');
+  t.after(() => app.close());
+  const base = await app.getUrl();
+
+  const failed = await fetch(base + '/api/probe/boom/42?email=jane@example.com&token=abc', { headers: { 'X-Request-Id': 'support-ref-0001' } });
+  assert.equal(failed.status, 500);
+  assert.equal(failed.headers.get('x-request-id'), 'support-ref-0001');
+  assert.deepEqual(await failed.json(), { error: 'temporarily_unavailable', message: 'Please try again shortly.', reference: 'support-ref-0001' });
+
+  const line = logs.find(entry => entry.event === 'request_failed')!;
+  assert.equal(line.level, 'error');
+  assert.equal(line.requestId, 'support-ref-0001');
+  assert.equal(line.method, 'GET');
+  assert.equal(line.route, '/api/probe/boom/:id');
+  assert.equal(line.status, 500);
+  assert.equal(line.error, 'Error');
+  assert.ok(typeof line.revision === 'string');
+  const serialized = JSON.stringify(logs);
+  assert.ok(!serialized.includes('jane') && !serialized.includes('token=') && !serialized.includes('42'), serialized);
+
+  // An unsafe incoming id is replaced, and the reference matches the header.
+  const second = await fetch(base + '/api/probe/boom/7', { headers: { 'X-Request-Id': 'bad id; drop' } });
+  const reference = second.headers.get('x-request-id')!;
+  assert.match(reference, /^[0-9a-f-]{36}$/);
+  assert.equal((await second.json()).reference, reference);
+
+  const unavailable = await fetch(base + '/api/probe/down');
+  assert.equal(unavailable.status, 503);
+  assert.equal((await unavailable.json()).reference, unavailable.headers.get('x-request-id'));
+
+  // 4xx keeps its exact shape and gets no reference or log line.
+  const rejected = await fetch(base + '/api/probe/bad');
+  assert.equal(rejected.status, 400);
+  assert.deepEqual(await rejected.json(), { error: 'request_rejected', message: 'Choose a collection.' });
+  assert.ok(rejected.headers.get('x-request-id'));
+  assert.equal(logs.filter(entry => entry.event === 'request_failed').length, 3);
+
+  const fine = await fetch(base + '/api/probe/ok');
+  assert.equal(fine.status, 200);
+  assert.ok(fine.headers.get('x-request-id'));
+
+  await (await fetch(base + '/api/probe/slow?q=private')).json();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const slow = logs.find(entry => entry.event === 'slow_request' && entry.route === '/api/probe/slow');
+  assert.ok(slow && (slow.durationMs as number) >= 50 && slow.status === 200, JSON.stringify(logs));
+  assert.ok(!JSON.stringify(slow).includes('private'));
+
+  // Two 500s on the same route alert once; the 503 route alerts separately.
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(hook.sent.length, 2);
+  const text = JSON.parse(String(hook.sent[0].init.body)).text as string;
+  assert.match(text, /Matlao API 500 on GET \/api\/probe\/boom\/:id/);
+  assert.match(text, /support-ref-0001/);
+  assert.ok(!text.includes('jane'));
+});
+
+test('worker: failures and permanent failures are logged as JSON; only permanent ones alert', async () => {
+  const database = {
+    query: async () => ({ rows: [], rowCount: 0 }),
+    transaction: async (fn: (client: any) => Promise<unknown>) => fn({
+      query: async (sql: string) => sql.trim().startsWith('SELECT') ? { rows: [{ id: 'job' }], rowCount: 1 } : { rows: [], rowCount: 1 },
+    }),
+  };
+  const logs: Record<string, unknown>[] = [];
+  const hook = recordingFetch();
+  const alerts = new Alerts({ url: 'https://hooks.example.test/x', fetch: hook.fetch });
+  const job = (attempts: number) => ({ id: '11111111-2222-3333-4444-555555555555', kind: 'process-media', payload: { assetId: 'a' }, attempts, lease_token: 'l' });
+
+  await failJob(database as any, job(1), new Error('timeout reading object for jane@example.com'), { log: fields => logs.push(fields), alerts });
+  assert.equal(logs[0].event, 'job_failed');
+  assert.equal(logs[0].level, 'warn');
+  assert.equal(logs[0].kind, 'process-media');
+  assert.equal(logs[0].attempts, 1);
+  assert.equal(logs[0].jobId, job(1).id);
+  assert.ok(!String(logs[0].message).includes('jane'));
+  assert.equal(hook.sent.length, 0);
+
+  await failJob(database as any, job(3), new Error('still failing'), { log: fields => logs.push(fields), alerts });
+  assert.equal(logs[1].event, 'job_failed_permanently');
+  assert.equal(logs[1].level, 'error');
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(hook.sent.length, 1);
+  assert.match(JSON.parse(String(hook.sent[0].init.body)).text, /process-media job failed permanently after 3 attempts/);
+
+  await reportWorkerCrash(new TypeError('boom'), { log: fields => logs.push(fields), alerts });
+  assert.equal(logs[2].event, 'worker_crashed');
+  assert.equal(logs[2].error, 'TypeError');
+  assert.equal(hook.sent.length, 2);
+});

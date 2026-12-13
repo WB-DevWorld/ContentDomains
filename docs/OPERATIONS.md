@@ -306,6 +306,56 @@ unbounded jobs/storage, missing user data and a public/private mismatch.
 Money services stay disabled until their payment and refund state machines,
 idempotent callbacks and reconciliation have their own evidence.
 
+## Logs, request ids and alerts
+
+Every API response carries an `X-Request-Id` header (M-067). The API keeps an incoming
+`X-Request-Id` only when it is 8–64 letters, digits or hyphens; otherwise it makes a new
+one. A 5xx answer also returns it as `reference`, and the app shows "Reference: <id>"
+under the error, so a member can quote it to support.
+
+Log lines are one JSON object each, on the containers' stderr:
+
+- API `request_failed` (level `error`): one per 5xx, with `requestId`, `method`, `route`
+  (the route pattern, such as `/api/posts/:id`, or the path without its query string),
+  `status`, `error` (the error's name), `message` (shortened, emails and tokens removed)
+  and `revision` (`APP_REVISION`).
+- API `slow_request` (level `warn`): one per request slower than 5 seconds, with the same
+  route fields, `status` and `durationMs`.
+- Worker `job_failed` (will retry), `job_blocked` (waiting for settings) and
+  `job_failed_permanently`, with `jobId`, `kind`, `attempts`, `category` and a short
+  error; `worker_crashed` (level `fatal`) when the loop itself stops. The worker's
+  existing heartbeat for Admin settings is unchanged.
+
+Bodies, cookies, headers, query strings, emails and tokens are never logged. To find a
+member's reference:
+
+```sh
+docker compose -p matlao logs --since 24h api | grep '<reference>'
+docker compose -p matlao logs --since 24h api | grep '"event":"request_failed"'
+docker compose -p matlao logs --since 24h worker | grep '"event":"job_failed_permanently"'
+```
+
+The worker's lines carry `revision` only when `APP_REVISION` reaches the worker; today
+Compose passes it to the API alone, so worker lines show `development`.
+
+**Alerts.** Set `MATLAO_ALERT_WEBHOOK_URL` in the protected environment file to an https
+incoming-webhook address and recreate the API and worker. The API posts on 5xx answers;
+the worker posts on permanently failed jobs and when its loop crashes. Each alert is a
+short `{"text": …, "content": …}` JSON message (Slack, Mattermost and Discord accept it;
+an `ntfy` host gets plain text instead), never with personal data. At most one alert per
+kind (route and status, or job kind and category) every 10 minutes; later ones are
+counted and the count rides on the next alert. Delivery never holds a request and gives
+up after 3 seconds; a failed delivery logs `alert_failed`. An address that is not https
+is ignored and the API logs `alert_webhook_ignored` at start. The address is a secret:
+keep it out of the repository and chat. Unset means no alerts.
+
+**Uptime monitor (owner action).** Nothing outside the server watches it yet. The owner
+needs to create an account with an external uptime monitor (a free plan such as
+UptimeRobot or Better Stack is enough) and check `https://<host>/api/health/ready` every
+few minutes, alerting on anything but 200. On staging the host sits behind Cloudflare
+Access, so the monitor needs an Access service token or a bypass for that one path. No
+monitor account has been created by the agents.
+
 Sources:
 [Docker network aliases](https://docs.docker.com/reference/compose-file/services/#aliases),
 [Dokploy Compose](https://docs.dokploy.com/docs/core/docker-compose),
