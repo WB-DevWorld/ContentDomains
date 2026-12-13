@@ -15,6 +15,7 @@ import { fileKind, matchesUploadFile, resumeUpload, uploadFile, type UploadReser
 import { shrinkPhoto } from "./photo-shrink";
 import { useDataSaver } from "./data-saver";
 import { sessionWorkEpoch } from "./session-recovery";
+import "./studio-polish.css";
 import { PlanHint } from "./plan-hint";
 import { useResource } from "./resource";
 
@@ -81,7 +82,9 @@ export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,a
   // Files shared from another app arrive here one at a time (M-078).
   const [queue, setQueue] = useState<File[]>([]);
   useEffect(() => { if (incoming?.length) { setQueue(incoming.slice(1)); choose(incoming[0]!); } }, [incoming]);
+  const startNext = useRef(false);
   function choose(selected: File | null) {
+    startNext.current = Boolean(selected && fileKind(selected) && selected.size);
     if (selected && reservation.current && !matchesUploadFile(selected, reservation.current.info)) reservation.current = null;
     setFile(selected); setNote("");
     setIssue(selected && (!fileKind(selected) || !selected.size) ? "Choose a non-empty photo, video or audio file." : "");
@@ -112,12 +115,32 @@ export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,a
       if (reservation.current?.id) onPending?.();
     } finally { if (controller.current === attempt) { setBusy(false); controller.current = null; } }
   }
-  return <section className="ct-upload-panel" aria-label={label}><div className="ct-upload-icon"><Icon name="plus" size={25} /></div><div className="ct-upload-body"><h2>{label}</h2><p>Choose a file up to 64 MB. Photos: JPEG, PNG or WebP. Video: up to 60 seconds. Audio: up to 5 minutes.</p><input ref={input} type="file" accept={accept} aria-label={label} disabled={busy || !enabled} onChange={event => choose(event.target.files?.[0] ?? null)} />
+  // Choosing or dropping a file starts its upload at once (M-094). A paused or failed upload
+  // waits for the member to resume it.
+  const [dragging, setDragging] = useState(false);
+  useEffect(() => {
+    if (!startNext.current || !file || busy || !enabled) return;
+    startNext.current = false;
+    void upload();
+  });
+  const kinds = accept.includes("audio") ? (accept.includes("image") ? "photo, clip or voice note" : "voice note") : "photo or video";
+  const waiting = Boolean(file && !busy && !note);
+  return <section className={"ct-upload-panel up-panel" + (busy ? " is-busy" : "")} aria-label={label}>
+    <label className={"up-drop" + (dragging ? " is-drag" : "") + (busy || !enabled ? " is-off" : "")}
+      onDragOver={event => { if (busy || !enabled) return; event.preventDefault(); setDragging(true); }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={event => { event.preventDefault(); setDragging(false); if (!busy && enabled) choose(event.dataTransfer.files?.[0] ?? null); }}>
+      <input ref={input} className="up-input" type="file" accept={accept} aria-label={label} disabled={busy || !enabled} onChange={event => choose(event.target.files?.[0] ?? null)} />
+      <span className="up-drop-icon" aria-hidden="true"><Icon name="plus" size={24} /></span>
+      <span className="up-drop-text"><strong>{busy ? "Uploading your file…" : `Choose a ${kinds}`}</strong><small>{busy ? stage : "or drop it here · up to 64 MB"}</small></span>
+    </label>
     {camera && <LiveCamera disabled={busy || !enabled} onCapture={choose} fallback={<div className="ct-capture"><button className="ct-button ct-button-soft" type="button" disabled={busy || !enabled} onClick={() => cameraInput.current?.click()}>Take a photo or clip</button><input ref={cameraInput} className="ct-sr" type="file" accept="image/*,video/*" capture="environment" tabIndex={-1} aria-hidden="true" onChange={event => { choose(event.target.files?.[0] ?? null); event.target.value = ""; }} /><small>Opens your camera on a phone or tablet.</small></div>} />}
-    {file && !busy && <p className="ct-field-note">Selected: {file.name || "your file"}{queue.length ? ` · ${queue.length} more shared ${queue.length === 1 ? "file" : "files"} next` : ""}</p>}
+    <p className="up-rules">Photos: JPEG, PNG or WebP. Video: up to 60 seconds. Audio: up to 5 minutes.</p>
+    {waiting && <div className="up-file"><span className="up-file-name">{file!.name || "Your file"}{queue.length ? <small>{queue.length} more shared {queue.length === 1 ? "file" : "files"} next</small> : null}</span><button className="ct-button" type="button" disabled={!enabled || !fileKind(file!) || !file!.size} onClick={() => void upload()}>{reservation.current ? "Resume upload" : "Upload file"}</button><button className="ct-text-button" type="button" onClick={() => { choose(null); if (input.current) input.current.value = ""; }}>Clear</button></div>}
     {!enabled && <p className="ct-info">{status === "authenticated" ? "Uploads are temporarily unavailable. You can keep this file selected and try again later." : "Sign in to resume your selected file."}</p>}
-    {busy && <div className="ct-upload-progress"><progress max={100} value={percent} aria-label="Upload progress" /><span role="status">{stage}</span></div>}
-    {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}{note && <p className="ct-success-text" role="status">{note}</p>}</div><div className="ct-upload-actions">{busy ? <button className="ct-button ct-button-soft" type="button" onClick={() => controller.current?.abort()}>Pause upload</button> : <button className="ct-button" type="button" disabled={!enabled || !file || !fileKind(file) || !file.size} onClick={() => void upload()}>{reservation.current ? "Resume upload" : "Upload file"}</button>}</div></section>;
+    {busy && <div className="ct-upload-progress up-progress"><progress max={100} value={percent} aria-label="Upload progress" /><span role="status">{stage}</span><button className="ct-text-button" type="button" onClick={() => controller.current?.abort()}>Pause upload</button></div>}
+    {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}{note && <p className="ct-success-text up-note" role="status">{note}</p>}
+  </section>;
 }
 
 function UploadRecovery({ item, onRecovered }: { item: MediaItem; onRecovered(item: MediaItem): void }) {

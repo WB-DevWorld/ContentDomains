@@ -74,6 +74,9 @@ printf '%s\n' "$sha" >> "$attempts_file"
 short="${sha:0:7}"; src="$MATLAO_BUILD_ROOT/src-$short"; stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 if [ ! -d "$src" ]; then git -C "$MATLAO_SRC" worktree add --detach "$src" "$sha" >/dev/null; fi
 [ "$(git -C "$src" rev-parse HEAD)" = "$sha" ] || { log "Source folder is not at $sha"; exit 1; }
+# umask 077 makes the checkout root-only, but PostgreSQL runs its first-time setup
+# script as its own user: on an empty volume it failed with "Permission denied".
+chmod 0644 "$src/ops/init-database.sh"
 
 compose_old() { docker compose -p matlao --env-file "$MATLAO_ENV_FILE" -f "$MATLAO_BUILD_ROOT/src-${current:0:7}/ops/compose.yml" -f "$MATLAO_ROUTING_FILE" "$@"; }
 compose_new() { docker compose -p matlao --env-file "$MATLAO_ENV_FILE" -f "$src/ops/compose.yml" -f "$MATLAO_ROUTING_FILE" "$@"; }

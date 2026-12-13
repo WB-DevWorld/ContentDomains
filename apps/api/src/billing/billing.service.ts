@@ -65,9 +65,8 @@ export class BillingService {
   /** Why member checkout is closed, or null when it is open. */
   private checkoutClosed(settings: LoadedSettings): string | null {
     const mode = billingMode(this.env);
-    if (mode === 'simulate') return null;
     if (mode === 'off') return 'Payments are not switched on for this server yet. Staff can still give plans.';
-    if (!wooConfig(this.env)) return 'The payment service is not connected yet. Staff can still give plans.';
+    if (mode !== 'simulate' && !wooConfig(this.env)) return 'The payment service is not connected yet. Staff can still give plans.';
     if (!settings.billing.checkoutEnabled) return 'Plan purchases are paused by an admin.';
     return null;
   }
@@ -147,6 +146,9 @@ export class BillingService {
     const found = await this.db.query<SubscriptionRow>('SELECT * FROM account_subscriptions WHERE account_id=$1', [account.accountId]);
     const term = found.rows[0] && found.rows[0].status !== 'ended' ? termOf(found.rows[0]) : null;
     if (!settings.billing.intervals[interval] && plan !== 'Free') throw new BadRequestException('That billing interval is not offered.');
+    const current = await this.db.query<{ plan: Plan }>('SELECT plan FROM accounts WHERE id=$1', [account.accountId]);
+    const unpaidDowngrade = staffSetDowngrade(term, current.rows[0]?.plan, plan);
+    if (unpaidDowngrade) return { action: 'none', message: unpaidDowngrade };
     const outcome = changeOutcome(term, plan, interval, this.now(), settings.plans, earlyDays(settings.billing));
     if (outcome.action === 'pay') return { action: 'pay', kind: outcome.quote.kind, plan, interval, amount: outcome.quote.amount, currency: settings.plans.currency, periodEnd: iso(outcome.quote.periodEnd) };
     if (outcome.action === 'schedule') return { action: 'schedule', message: outcome.message, effectiveAt: term ? iso(paidThrough(term)) : null };
@@ -172,6 +174,9 @@ export class BillingService {
       const found = await client.query<SubscriptionRow>('SELECT * FROM account_subscriptions WHERE account_id=$1 FOR UPDATE', [account.accountId]);
       const row = found.rows[0] && found.rows[0].status !== 'ended' ? found.rows[0] : null;
       const term = row ? termOf(row) : null;
+      const current = await client.query<{ plan: Plan }>('SELECT plan FROM accounts WHERE id=$1', [account.accountId]);
+      const unpaidDowngrade = staffSetDowngrade(term, current.rows[0]?.plan, plan);
+      if (unpaidDowngrade) return { done: { action: 'none' as const, message: unpaidDowngrade } };
       const outcome = changeOutcome(term, plan, interval, this.now(), settings.plans, earlyDays(settings.billing));
       if (outcome.action === 'none') return { done: { action: 'none' as const, message: outcome.message } };
       if (outcome.action === 'schedule') {
@@ -615,4 +620,15 @@ async function notify(client: Pick<SqlClient, 'query'>, accountId: string, key: 
   const done = await client.query('INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT (event_key) DO NOTHING RETURNING id',
     [randomUUID(), accountId, key, kind, title, body]);
   return done.rows.length > 0;
+}
+
+/**
+ * A plan staff set (no paid term) is never "downgraded" by paying for a lower plan: that
+ * would charge the member to lose features. They keep it until staff change it, or move to
+ * Free. A higher plan is still bought normally.
+ */
+export function staffSetDowngrade(term: unknown, current: Plan | undefined, chosen: Plan): string | null {
+  if (term || !current || chosen === 'Free' || current === chosen) return null;
+  if (PLANS.indexOf(chosen) >= PLANS.indexOf(current)) return null;
+  return `Your ${current} plan was set by Matlao staff, so it has nothing to pay for. To move to ${chosen}, ask Matlao staff; there is no charge.`;
 }
