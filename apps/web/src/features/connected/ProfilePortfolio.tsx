@@ -226,7 +226,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
         </div>}
         <div className="ct-portfolio-place">
           <p>{profile.account.location}</p>
-          {!own && <Link href="#products"><Icon name="bag" size={16} /> Products and services</Link>}
+          {!own && <Link className="ct-products-pill" href="#products"><Icon name="bag" size={16} /> Products and services</Link>}
           {own && <Link href="/account/">Account settings</Link>}
         </div>
         {own && <nav className="mn-me-links ct-me-links" aria-label="Your account">
