@@ -74,6 +74,12 @@ const effectiveExpiry = (row: SessionRow): number => Math.min(time(row.expires_a
 const organizationsEnabled = () => process.env.MATLAO_ORGANIZATIONS === 'true';
 const ORGANIZATION_ROLES: Record<OrganizationMembership['role'], string> = { owner: 'owner', administrator: 'editor', member: 'viewer' };
 const organizationChecks = new Map<string, { at: number; role: string }>();
+/** Every write goes through here so the cache stays at most 5000 entries, oldest dropped first. */
+function rememberOrganizationCheck(key: string, role: string): void {
+  organizationChecks.delete(key);
+  organizationChecks.set(key, { at: Date.now(), role });
+  while (organizationChecks.size > 5000) organizationChecks.delete(organizationChecks.keys().next().value!);
+}
 // A Matlao-managed account stays reachable only while the identity still holds the
 // account_manager role, so revoking the role ends access at the next request (M-022).
 const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS account_display_name, ' +
@@ -574,8 +580,7 @@ export class AuthService {
       await this.db.query('UPDATE account_memberships SET role=$3 WHERE identity_id=$1 AND account_id=$2', [session.identity_id, session.active_account_id, role]);
       session.role = role;
     }
-    organizationChecks.set(key, { at: Date.now(), role });
-    if (organizationChecks.size > 5000) organizationChecks.delete(organizationChecks.keys().next().value!);
+    rememberOrganizationCheck(key, role);
   }
 
   /** The person's AccessLobby organisations, with the Matlao account for each if one exists. */
@@ -630,7 +635,7 @@ export class AuthService {
       await tx.query('UPDATE auth_sessions SET active_account_id=$2 WHERE id=$1', [session.id, account]);
       await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
         [randomUUID(), session.identity_id, account, 'organization.switch_in', account, JSON.stringify({ from: session.active_account_id, role: membership.role })]);
-      organizationChecks.set(session.id + ':' + account, { at: Date.now(), role });
+      rememberOrganizationCheck(session.id + ':' + account, role);
       return { accountId: account, organizationId, role: membership.role };
     });
   }

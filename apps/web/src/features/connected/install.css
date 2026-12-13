@@ -1,11 +1,16 @@
 /* App install offer (M-053): a small dismissible bar in the v10 look, and its step guide. */
 .mn-install {
-  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem;
-  margin: .75rem auto 0; width: min(100% - 2rem, 760px);
-  padding: .65rem .9rem; border: 1px solid var(--line); border-radius: 14px;
+  /* Fixed, so showing it after the page loads never moves the page (layout shift). */
+  position: fixed; z-index: 47; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .9rem;
+  width: min(100% - 2rem, 760px);
+  padding: .4rem .5rem .4rem .9rem; border: 1px solid var(--line); border-radius: 14px;
   background: #fff; color: var(--ink); font: 500 .9rem/1.4 var(--sans);
-  box-shadow: 0 6px 22px rgb(42 32 38 / 6%);
+  box-shadow: 0 10px 34px rgb(42 32 38 / 16%);
 }
+/* Room under the last post so the bar never covers it. */
+body:has(.mn-install) .mn-main { padding-bottom: 88px; }
 .mn-install > svg { color: var(--plum); flex: none; }
 .mn-install-text { flex: 1 1 14rem; }
 .mn-install button {
@@ -26,7 +31,21 @@
 .mn-install-guide ol { margin: 0 0 1rem; padding-left: 1.3rem; display: grid; gap: .5rem; }
 .mn-install-note { margin: 0 0 1rem; color: var(--muted); font-size: .85rem; }
 @media (max-width: 760px) {
-  .mn-install { margin-top: .5rem; width: calc(100% - 1rem); }
+  /* Just above the bottom navigation: text on one line, the two actions on the next. */
+  .mn-install {
+    bottom: calc(70px + env(safe-area-inset-bottom)); width: calc(100% - 1rem);
+    gap: 0 .25rem; padding: .5rem .4rem .15rem .75rem; font-size: .875rem;
+  }
+  .mn-install > svg { display: none; }
+  .mn-install-text { flex: 1 1 100%; }
+  .mn-install button { min-height: 40px; padding-inline: .5rem; }
+  .mn-install-go:first-of-type { margin-left: -.5rem; }
+  .mn-install-hide { margin-left: auto; }
+  body:has(.mn-install) .mn-main { padding-bottom: 104px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mn-install { animation: mn-install-in .35s var(--ease-standard, ease-out) both; }
+  @keyframes mn-install-in { from { opacity: 0; translate: 0 12px; } }
 }
 .mn-install-phone { margin: 0 0 1rem; padding-top: .9rem; border-top: 1px solid var(--line); }
 .mn-install-phone h3 { margin: 0 0 .6rem; font: 650 1rem/1.3 var(--sans); }
