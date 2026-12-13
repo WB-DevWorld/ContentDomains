@@ -545,8 +545,18 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       process.env.SESSION_LIFETIME_SECONDS = String(30 * 86400 + 1);
       assert.throws(() => readAuthConfig(), /SESSION_LIFETIME_SECONDS/);
       process.env.SESSION_LIFETIME_SECONDS = '3600';
+      // Staging origins (this fixture's 127.0.0.1 included) allow up to 8 hours; matlao.com one hour.
+      process.env.STAFF_SESSION_LIFETIME_SECONDS = String(8 * 3600);
+      assert.equal(readAuthConfig().staffSessionSeconds, 28800);
+      process.env.STAFF_SESSION_LIFETIME_SECONDS = String(8 * 3600 + 1);
+      assert.throws(() => readAuthConfig(), /STAFF_SESSION_LIFETIME_SECONDS/);
+      const fixtureOrigin = process.env.APP_ORIGIN;
+      process.env.APP_ORIGIN = 'https://matlao.com';
       process.env.STAFF_SESSION_LIFETIME_SECONDS = '3601';
       assert.throws(() => readAuthConfig(), /STAFF_SESSION_LIFETIME_SECONDS/);
+      process.env.STAFF_SESSION_LIFETIME_SECONDS = '3600';
+      assert.equal(readAuthConfig().staffSessionSeconds, 3600);
+      process.env.APP_ORIGIN = fixtureOrigin;
       delete process.env.STAFF_SESSION_LIFETIME_SECONDS;
       process.env.REAUTH_MAX_AGE_SECONDS = '30';
       assert.throws(() => readAuthConfig(), /REAUTH_MAX_AGE_SECONDS/);
