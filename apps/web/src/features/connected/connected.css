@@ -672,3 +672,11 @@ body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
 .ct-portfolio-top .ct-curated-badge { white-space: normal; max-width: 100%; border-radius: 10px; }
 .ct-portfolio-blocked h1 { margin: 18px 0 8px; font-size: 1.4rem; }
 .ct-portfolio-blocked .ct-actions { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; margin-top: 14px; }
+
+/* Staging click-through 13 Dec: the feed shop rail scrolled the page sideways because its
+   screen-reader-only spans (.ms-sr, position:absolute) escaped the rail's clip. */
+.ms-rail { position: relative; }
+/* The bag confirmation is scrolled clear of the fixed install bar and bottom navigation. */
+.ms-toast { scroll-margin-bottom: 24px; }
+body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
+@media (max-width: 760px) { .ms-toast { scroll-margin-bottom: 96px; } body:has(.mn-install) .ms-toast { scroll-margin-bottom: 200px; } }

@@ -59,14 +59,14 @@ const SAMPLE_VARIABLE: Product = {
   price: 65, currency: 'GHS', stock: 21, image: '/media/braids-sm.webp', pickup: true, sample: true,
   images: [{ src: '/media/braids-sm.webp', alt: 'Braids, sample photo' }, { src: '/media/social/braid-process-1.webp', alt: 'Braiding in progress, sample photo' }],
   details: 'A staging sample that shows how options work. Choose a length and a colour; one combination is out of stock. No money moves.',
-  sku: null, attributes: [{ name: 'Length', options: ['20 in', '26 in'] }, { name: 'Colour', options: ['1B', '27'] }], categories: ['Braiding hair'], createdAt: null,
+  sku: null, attributes: [{ name: 'Length', options: ['20 in', '26 in'] }, { name: 'Colour', options: ['1B off black', '27 honey blonde'] }], categories: ['Braiding hair'], createdAt: null,
   variable: true,
-  variationAttributes: [{ name: 'Length', options: ['20 in', '26 in'] }, { name: 'Colour', options: ['1B', '27'] }],
+  variationAttributes: [{ name: 'Length', options: ['20 in', '26 in'] }, { name: 'Colour', options: ['1B off black', '27 honey blonde'] }],
   variations: [
-    { id: 'sample-braid-pack-20-1b', attributes: { Length: '20 in', Colour: '1B' }, price: 65, stock: 9, image: '/media/braids-sm.webp', sku: null },
-    { id: 'sample-braid-pack-20-27', attributes: { Length: '20 in', Colour: '27' }, price: 70, stock: 4, image: '/media/social/braid-process-1.webp', sku: null },
-    { id: 'sample-braid-pack-26-1b', attributes: { Length: '26 in', Colour: '1B' }, price: 80, stock: 8, image: '/media/braids-sm.webp', sku: null },
-    { id: 'sample-braid-pack-26-27', attributes: { Length: '26 in', Colour: '27' }, price: 85, stock: 0, image: '/media/social/braid-process-1.webp', sku: null },
+    { id: 'sample-braid-pack-20-1b', attributes: { Length: '20 in', Colour: '1B off black' }, price: 65, stock: 9, image: '/media/braids-sm.webp', sku: null },
+    { id: 'sample-braid-pack-20-27', attributes: { Length: '20 in', Colour: '27 honey blonde' }, price: 70, stock: 4, image: '/media/social/braid-process-1.webp', sku: null },
+    { id: 'sample-braid-pack-26-1b', attributes: { Length: '26 in', Colour: '1B off black' }, price: 80, stock: 8, image: '/media/braids-sm.webp', sku: null },
+    { id: 'sample-braid-pack-26-27', attributes: { Length: '26 in', Colour: '27 honey blonde' }, price: 85, stock: 0, image: '/media/social/braid-process-1.webp', sku: null },
   ],
 };
 
