@@ -964,3 +964,9 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 .dz-deactivated-mark { width: 48px; height: 48px; border-radius: 999px; display: grid; place-items: center; font-weight: 700; font-size: 1.3rem; background: var(--surface-2, #f3f1f4); color: var(--muted, #6b6b6b); }
 .dz-deactivated-moderation { border-color: #e9c46a; background: #fffaf0; }
 .dz-deactivated-moderation .dz-deactivated-mark { background: #f6e3b4; color: #7a5200; }
+.ct-invite-hours { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.ct-invite-warning { margin: 0; padding: var(--space-3); border: 1px solid var(--warning-line); border-radius: var(--radius-md); background: var(--warning-surface); color: var(--warning-ink); font-size: .85rem; }
+.ct-invite-actions { white-space: nowrap; }
+.ct-invite-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ct-invite-actions .ct-invite-act { min-height: 36px; padding: 6px 12px; font-size: .8rem; }
+.ct-invite-actions .ct-invite-act + .ct-invite-act { margin-left: var(--space-2); }

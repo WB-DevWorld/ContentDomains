@@ -80,3 +80,14 @@ export function nudgeHidden(place: string, now = Date.now(), storage: Pick<Stora
 export function hideNudge(place: string, now = Date.now()) {
   try { localStorage.setItem("matlao.invite-hidden." + place, String(now + NUDGE_HIDE_DAYS * 86400000)); } catch { /* Private mode: it stays hidden for this visit only. */ }
 }
+
+/**
+ * The panel's one-line explanation. Invite-only is a switch staff turn on and off (sometimes
+ * several times a year), and the monthly number is an admin setting, so neither is hard-coded.
+ */
+export function invitePanelText(inviteOnly: boolean, perMonth: number): string {
+  if (!inviteOnly) return "Anyone can join Matlao right now. Send your link, and everyone who joins with it is counted here.";
+  const allowance = perMonth === 0 ? "No new invites are being added this month."
+    : `You get ${perMonth === 1 ? "1 new invite" : `${perMonth} new invites`} every month.`;
+  return `Matlao is invite only at the moment, so an invite from you is the way in. Each one lets one friend join. ${allowance}`;
+}

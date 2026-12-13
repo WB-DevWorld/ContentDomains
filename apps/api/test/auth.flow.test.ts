@@ -11,6 +11,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { InvitesService } from '../dist/auth/invites.js';
 import { ReferralsService } from '../dist/auth/referrals.js';
 import { parseSourceCookie } from '../dist/auth/signup-source.js';
+import { sendDueWaitlistInvites, waitlistInviteMail } from '../dist/auth/waitlist.js';
 import { AuthService } from '../dist/auth/auth.service.js';
 import { AccessLobbyClient, ProviderRejected, ProviderUnavailable } from '../dist/auth/accesslobby.client.js';
 import { readAuthConfig } from '../dist/auth/auth.config.js';
@@ -548,6 +549,55 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3 });
     await join(undefined, undefined, open);
     assert.equal((await db.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.invite_settings'")).rows[0]!.n, 2);
+
+    // M-104 (owner, 13 Dec): waitlist invites go out by email at a random time 2-72 hours after joining.
+    const hoursAhead = async (email: string) => (await db.query<{ h: number }>(
+      'SELECT extract(epoch FROM invite_due_at-created_at)/3600 AS h FROM waitlist_entries WHERE lower(email)=lower($1)', [email])).rows[0]!.h;
+    const earlier = await hoursAhead('new@example.com');
+    assert.ok(earlier >= 2 && earlier <= 72, 'joined under the default range');
+    await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: false, minHours: 2, maxHours: 72 } });
+    await invites.joinWaitlist({ email: 'later@example.com' });
+    assert.equal(await hoursAhead('later@example.com'), null, 'switch off: no time given');
+    await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: true, minHours: 10, maxHours: 5 } }), status(400));
+    await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: true, minHours: 1, maxHours: 721 } }), status(400));
+    await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: true, minHours: 3, maxHours: 4 } });
+    const later = await hoursAhead('later@example.com');
+    assert.ok(later !== null, 'turning the switch on schedules people already waiting');
+    const settingsNow = await invites.settings(memberCtx.identityId, await open.currentSignupSettings());
+    assert.deepEqual({ waitlist: settingsNow.waitlist, mailReady: settingsNow.mailReady }, { waitlist: { autoInvite: true, minHours: 3, maxHours: 4 }, mailReady: false });
+    // Nothing is sent without mail settings, before the time, or with the switch off.
+    const outbox: { to: string; subject: string; text: string }[] = [];
+    const send = async (m: any) => { outbox.push(m); };
+    assert.equal(await sendDueWaitlistInvites(database as any, { send: null, origin: 'https://matlao.test' }), 0);
+    assert.equal(await sendDueWaitlistInvites(database as any, { send, origin: 'https://matlao.test' }), 0, 'not due yet');
+    const entries = (await invites.waitlist(memberCtx.identityId)).entries;
+    const laterEntry = entries.find((e: any) => e.email === 'later@example.com')!;
+    assert.ok(laterEntry.dueAt && !laterEntry.sentAt);
+    await invites.sendNow(memberCtx, laterEntry.id);
+    await db.query("INSERT INTO waitlist_entries(id,email,invite_due_at) VALUES($1,'same@example.test',now())", [newId()]);
+    await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: false, minHours: 3, maxHours: 4 } });
+    assert.equal(await sendDueWaitlistInvites(database as any, { send, origin: 'https://matlao.test' }), 0, 'switch off holds due invites');
+    await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: true, minHours: 3, maxHours: 4 } });
+    assert.equal(await sendDueWaitlistInvites(database as any, { send, origin: 'https://matlao.test' }), 1);
+    assert.equal(outbox.length, 1, 'an existing member on the waitlist gets no email');
+    assert.equal(outbox[0]!.to, 'later@example.com');
+    const sentCode = (await db.query<{ code: string; inviter_identity_id: string | null }>(
+      "SELECT c.code,c.inviter_identity_id FROM waitlist_entries w JOIN invite_codes c ON c.id=w.invite_code_id WHERE w.email='later@example.com'")).rows[0]!;
+    assert.equal(sentCode.inviter_identity_id, null);
+    assert.ok(outbox[0]!.text.includes('https://matlao.test/join/?code=' + sentCode.code));
+    assert.equal(await sendDueWaitlistInvites(database as any, { send, origin: 'https://matlao.test' }), 0, 'sent once only');
+    assert.match((await db.query<{ last_error: string }>("SELECT last_error FROM waitlist_entries WHERE email='same@example.test'")).rows[0]!.last_error, /Already a member/);
+    await assert.rejects(invites.sendNow(memberCtx, laterEntry.id), status(400));
+    // A failed send keeps the code, records why and tries again later.
+    const failing = (await invites.waitlist(memberCtx.identityId)).entries.find((e: any) => e.email === 'new@example.com')!;
+    await invites.sendNow(memberCtx, failing.id);
+    assert.equal(await sendDueWaitlistInvites(database as any, { send: async () => { throw new Error('Mailbox unavailable'); }, origin: 'https://matlao.test' }), 0);
+    const failed = (await db.query<{ last_error: string; send_attempts: number; due: boolean }>(
+      "SELECT last_error,send_attempts,invite_due_at>now() AS due FROM waitlist_entries WHERE email='new@example.com'")).rows[0]!;
+    assert.deepEqual({ ...failed }, { last_error: 'Mailbox unavailable', send_attempts: 1, due: true });
+    assert.equal(waitlistInviteMail('https://x.test', 'ABCDEFGHJK').html.includes('<script'), false);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.waitlist_settings'")).rows[0]!.n, 4);
+    await db.query("DELETE FROM commercial_settings WHERE key='waitlist'");
     await db.query("DELETE FROM commercial_settings WHERE key='invites'");
     await db.query("DELETE FROM staff_roles WHERE identity_id=$1 AND role='admin'", [memberCtx.identityId]);
     await assert.rejects(invites.settings(memberCtx.identityId, await open.currentSignupSettings()), status(403));
