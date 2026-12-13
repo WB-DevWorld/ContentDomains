@@ -26,7 +26,7 @@ export type Session = {
 };
 export type Collection = { id: string; name: string };
 /** provisional: a member-added place waiting for staff review; usable on that member's own posts (M-088). */
-export type Place = { id: string; name: string; parentName?: string; regionName?: string; countryCode: string; provisional?: boolean };
+export type Place = { id: string; name: string; parentName?: string; regionName?: string; countryCode: string; provisional?: boolean; latitude?: number; longitude?: number; distanceMeters?: number };
 export type PlaceSearch = { items: Place[]; broad?: Place[]; suggestions?: Place[] };
 export type MediaItem = {
   id: string;
@@ -96,7 +96,9 @@ export type Post = {
   authorFollowed?: boolean;
   latestComment?: { id: string; accountId: string; displayName: string; body: string };
 };
-export type PublicPerson = { id: string; displayName: string; publishedCount?: number; kind?: string; curated?: boolean; followedByViewer?: boolean; collections?: string[] };
+export type CoverImage = { url: string; postId?: string; width?: number; height?: number };
+export type PublicPerson = { id: string; displayName: string; publishedCount?: number; kind?: string; curated?: boolean; followedByViewer?: boolean; collections?: string[];
+  followerCount?: number; portraitUrl?: string; covers?: CoverImage[] };
 export type FeedPage = Page<Post> & {
   mode?: "discover" | "following" | "surprise";
   seed?: number;
@@ -160,7 +162,7 @@ export type ReviewQueueData = {
   posts: Pick<ReviewPost, "id" | "version" | "status" | "caption" | "createdAt" | "author" | "place" | "narrationVisibility">[];
   reports: { id: string; postId: string; postTitle?: string; reason: string; details: string; status: string; createdAt: string;
     attachment?: { id: string; status: string | null; provider: string | null; service: { name: string | null; description: string }; relevanceNote: string | null } }[];
-  placeRequests: { id: string; name: string; parentName: string; countryCode: string; status: string; createdAt: string; posts?: number }[];
+  placeRequests: { id: string; name: string; parentName: string; countryCode: string; status: string; createdAt: string; posts?: number; pin?: { latitude: number; longitude: number } | null }[];
   /** Live posts whose article the AI writer could not ground; staff write it (M-023). */
   articlesNeeded?: { id: string; title: string; owner: string; updatedAt: string }[];
   /** Another account's service on a post, waiting for staff before anyone else sees it. */

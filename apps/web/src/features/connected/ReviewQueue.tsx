@@ -195,6 +195,7 @@ function PlaceDecision({ place, ready, onChanged }: { place: ReviewQueueData["pl
   }
   const used = place.posts ?? 0;
   return <details className="ct-context"><summary>{place.name} · {place.parentName} · {place.countryCode}{used ? ` · on ${used} post${used === 1 ? "" : "s"}` : ""}</summary>
+    {place.pin && <p className="ct-field-note">The member marked it on a map: <a href={`https://www.openstreetmap.org/?mlat=${place.pin.latitude}&mlon=${place.pin.longitude}#map=16/${place.pin.latitude}/${place.pin.longitude}`} target="_blank" rel="noreferrer">open the pin on OpenStreetMap</a> (about 100 m accurate).</p>}
     <form onSubmit={event => void approve(event)}><fieldset className="ct-form-fields" disabled={busy || !ready}>
       <h3 className="ct-small-heading">Add it as a new place</h3>
       <label className="ct-field">Locality type<select value={kind} onChange={event => setKind(event.target.value)}>{["town", "village", "hamlet", "suburb", "neighbourhood", "locality"].map(value => <option key={value} value={value}>{value}</option>)}</select></label>

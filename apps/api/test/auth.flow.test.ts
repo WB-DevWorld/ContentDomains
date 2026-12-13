@@ -9,6 +9,8 @@ import { randomBytes } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { InvitesService } from '../dist/auth/invites.js';
+import { ReferralsService } from '../dist/auth/referrals.js';
+import { parseSourceCookie } from '../dist/auth/signup-source.js';
 import { AuthService } from '../dist/auth/auth.service.js';
 import { AccessLobbyClient, ProviderRejected, ProviderUnavailable } from '../dist/auth/accesslobby.client.js';
 import { readAuthConfig } from '../dist/auth/auth.config.js';
@@ -439,12 +441,13 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     delete process.env.MATLAO_SIGNUP_MODE;
     delete process.env.MATLAO_INVITES_PER_MEMBER;
     const invites = new InvitesService(database as any);
-    const join = async (invite?: string) => {
-      const response = await gated.start(anonymous, '/', true, false, false, invite);
+    const join = async (invite?: string, source?: string, auth = gated) => {
+      const response = await auth.start(anonymous, '/', true, false, false, invite);
       const url = new URL(response.url);
       const code = randomBytes(12).toString('hex');
       codes.set(code, { nonce: url.searchParams.get('nonce')!, challenge: url.searchParams.get('code_challenge')! });
-      return gated.callback({ headers: { cookie: response.setCookie.split(';')[0]! } }, { state: url.searchParams.get('state')!, code, iss: issuer });
+      const cookie = response.setCookie.split(';')[0]! + (source ? '; matlao_src=' + encodeURIComponent(source) : '');
+      return auth.callback({ headers: { cookie } }, { state: url.searchParams.get('state')!, code, iss: issuer });
     };
     // An existing member signs in as before.
     subject = 'person-a';
@@ -465,19 +468,72 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.equal((await db.query<{ count: number }>('SELECT count(*)::int AS count FROM identities')).rows[0]!.count, before);
     // With a real code they join, and the code is spent.
     const code = mine.codes[0]!.code;
-    const joined = await join(code.toLowerCase().slice(0, 5) + '-' + code.slice(5).toLowerCase());
+    const joined = await join(code.toLowerCase().slice(0, 5) + '-' + code.slice(5).toLowerCase(), 'us=whatsapp&uc=pilot&lp=%2Fpost%2F');
     assert.ok(joined.cookies.some(x => x.startsWith('matlao_session=')));
+    // M-090: the spent invite is recorded as the new member's source, credited to the inviter, and the source cookie is cleared.
+    assert.ok(joined.cookies.some(x => x.startsWith('matlao_src=;') && x.includes('Max-Age=0')));
+    const invitedSource = (await db.query<{ via: string; referrer_account_id: string; utm_source: string; utm_campaign: string; landing_path: string }>(
+      "SELECT s.via,s.referrer_account_id,s.utm_source,s.utm_campaign,s.landing_path FROM signup_sources s JOIN identities i ON i.account_id=s.account_id WHERE i.subject='person-e'")).rows[0]!;
+    assert.deepEqual({ ...invitedSource }, { via: 'invite', referrer_account_id: memberCtx.accountId, utm_source: 'whatsapp', utm_campaign: 'pilot', landing_path: '/post/' });
+    assert.equal(member.cookies.some(x => x.startsWith('matlao_src=')), false, 'an existing member signing in leaves the cookie alone');
     assert.equal((await invites.mine(memberCtx.identityId, gated.signupSettings())).codes[0]!.status, 'used');
+    // M-090 (owner, 13 Dec): 3 new invites each month. Last month's unused codes stay; its used one drops off the list.
+    await db.query("UPDATE invite_codes SET created_at=created_at-interval '40 days' WHERE inviter_identity_id=$1", [memberCtx.identityId]);
+    const nextMonth = await invites.mine(memberCtx.identityId, gated.signupSettings());
+    assert.equal(nextMonth.codes.filter((c: any) => c.status === 'available').length, 5, 'two left from last month plus three new');
+    assert.equal(nextMonth.codes.some((c: any) => c.code === code), false);
+    assert.ok(Date.parse(nextMonth.nextInvitesAt!) > Date.now());
+    assert.equal((await invites.mine(memberCtx.identityId, gated.signupSettings())).codes.length, 5, 'no more this month');
     subject = 'person-f';
     personId = 'f1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
     await assert.rejects(join(code), (e: Error) => e.constructor.name === 'InviteNeeded', 'a used code cannot be reused');
     // Open mode lists no codes; the waitlist answers the same way twice.
-    assert.deepEqual(await invites.mine(memberCtx.identityId, { inviteOnly: false, invitesPerMember: 3 }), { inviteOnly: false, codes: [] });
+    assert.deepEqual(await invites.mine(memberCtx.identityId, { inviteOnly: false, invitesPerMember: 3 }), { inviteOnly: false, codes: [], perMonth: 3, nextInvitesAt: null });
     assert.deepEqual(await invites.joinWaitlist({ email: 'new@example.com' }), { listed: true });
     assert.deepEqual(await invites.joinWaitlist({ email: 'NEW@example.com' }), { listed: true });
     assert.equal((await db.query<{ count: number }>('SELECT count(*)::int AS count FROM waitlist_entries')).rows[0]!.count, 1);
     await assert.rejects(invites.joinWaitlist({ email: 'nope' }), status(400));
     await assert.rejects(invites.waitlist(memberCtx.identityId), status(403));
+
+    // M-090: member links and campaigns, with sign-up open.
+    const referrals = new ReferralsService(database as any);
+    const key = (await referrals.key(memberCtx.accountId))!;
+    assert.match(key, /^[A-HJ-NP-Z2-9]{8}$/);
+    assert.equal(await referrals.key(memberCtx.accountId), key, 'the same key every time');
+    assert.deepEqual(await referrals.inviter(key.toLowerCase()), { inviterName: (await db.query<{ display_name: string }>('SELECT display_name FROM accounts WHERE id=$1', [memberCtx.accountId])).rows[0]!.display_name });
+    assert.deepEqual(await referrals.inviter('ZZZZZZZZ'), { inviterName: null });
+    assert.deepEqual(await referrals.inviter(code), { inviterName: null }, 'a spent code names nobody');
+    await assert.rejects(referrals.inviter('nope'), status(400));
+    const open = new AuthService(database as any);
+    subject = 'person-g';
+    personId = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    await join(undefined, 'ref=' + key + '&us=instagram', open);
+    subject = 'person-h';
+    personId = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5e';
+    await join(undefined, 'us=Facebook&um=paid&uc=Launch%20Week', open);
+    subject = 'person-i';
+    personId = '2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6f';
+    await join(undefined, 'ref=<script>&us=' + 'x'.repeat(80), open);
+    const sources = (await db.query<{ subject: string; via: string; referrer_account_id: string | null; utm_source: string | null; utm_campaign: string | null }>(
+      "SELECT i.subject,s.via,s.referrer_account_id,s.utm_source,s.utm_campaign FROM signup_sources s JOIN identities i ON i.account_id=s.account_id WHERE i.subject IN ('person-g','person-h','person-i') ORDER BY i.subject")).rows.map(r => ({ ...r }));
+    assert.deepEqual(sources, [
+      { subject: 'person-g', via: 'member_link', referrer_account_id: memberCtx.accountId, utm_source: 'instagram', utm_campaign: null },
+      { subject: 'person-h', via: 'campaign', referrer_account_id: null, utm_source: 'facebook', utm_campaign: 'launch week' },
+      { subject: 'person-i', via: 'direct', referrer_account_id: null, utm_source: null, utm_campaign: null },
+    ]);
+    assert.equal(await referrals.brought(memberCtx.accountId), 2);
+    assert.equal(parseSourceCookie('other=1'), null);
+    assert.equal(parseSourceCookie('matlao_src=lp%3D%2F%2Fevil.example'), null, 'only same-site paths are kept');
+    // The admin report counts sources and inviters; members cannot read it.
+    await assert.rejects(referrals.report(memberCtx.identityId, 30), status(403));
+    await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'admin') ON CONFLICT DO NOTHING", [memberCtx.identityId]);
+    const report = await referrals.report(memberCtx.identityId, 30);
+    assert.deepEqual({ ...report.totals, direct: report.totals.direct >= 1 }, { invite: 1, memberLink: 1, campaign: 1, direct: true }, 'earlier tests also created direct sign-ups');
+    const me = report.inviters.find((r: any) => r.accountId === memberCtx.accountId)!;
+    assert.deepEqual({ codes: me.codes, codesUsed: me.codesUsed, brought: me.brought, viaLink: me.viaLink }, { codes: 6, codesUsed: 1, brought: 2, viaLink: 1 });
+    assert.ok(report.campaigns.some((c: any) => c.source === 'facebook' && c.campaign === 'launch week' && c.joined === 1));
+    assert.ok(report.recent.some((r: any) => r.via === 'member_link' && r.source === 'instagram'));
+    await db.query("DELETE FROM staff_roles WHERE identity_id=$1 AND role='admin'", [memberCtx.identityId]);
   });
   await t.test('session length: members up to 30 days, staff and password checks at most one hour', () => {
     const base = { ...process.env };
@@ -489,8 +545,18 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       process.env.SESSION_LIFETIME_SECONDS = String(30 * 86400 + 1);
       assert.throws(() => readAuthConfig(), /SESSION_LIFETIME_SECONDS/);
       process.env.SESSION_LIFETIME_SECONDS = '3600';
+      // Staging origins (this fixture's 127.0.0.1 included) allow up to 8 hours; matlao.com one hour.
+      process.env.STAFF_SESSION_LIFETIME_SECONDS = String(8 * 3600);
+      assert.equal(readAuthConfig().staffSessionSeconds, 28800);
+      process.env.STAFF_SESSION_LIFETIME_SECONDS = String(8 * 3600 + 1);
+      assert.throws(() => readAuthConfig(), /STAFF_SESSION_LIFETIME_SECONDS/);
+      const fixtureOrigin = process.env.APP_ORIGIN;
+      process.env.APP_ORIGIN = 'https://matlao.com';
       process.env.STAFF_SESSION_LIFETIME_SECONDS = '3601';
       assert.throws(() => readAuthConfig(), /STAFF_SESSION_LIFETIME_SECONDS/);
+      process.env.STAFF_SESSION_LIFETIME_SECONDS = '3600';
+      assert.equal(readAuthConfig().staffSessionSeconds, 3600);
+      process.env.APP_ORIGIN = fixtureOrigin;
       delete process.env.STAFF_SESSION_LIFETIME_SECONDS;
       process.env.REAUTH_MAX_AGE_SECONDS = '30';
       assert.throws(() => readAuthConfig(), /REAUTH_MAX_AGE_SECONDS/);

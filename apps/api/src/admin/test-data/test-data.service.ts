@@ -197,6 +197,8 @@ export class TestDataService {
       await c.query(`INSERT INTO accounts(id,kind,display_name,plan,managed,managed_by,managed_import_key,handle,bio,organization_type,organization_business_category,organization_type_set_at,created_at)
         VALUES($1,$2,$3,$4,true,$5,$6,$7,$8,$9,$10,$11,now()-interval '60 days')`,
       [id, a.org ? 'organization' : 'personal', a.name, a.plan, caller.identityId, KEY_PREFIX + a.key, a.handle, a.bio, a.org ?? null, a.category ?? null, a.org ? new Date().toISOString() : null]);
+      // M-091 makes "Let others promote my posts" opt-in; paid sample accounts opt in so Promote on others' posts can be tested.
+      if (a.plan !== 'Free') await c.query('UPDATE accounts SET allow_promotion=true WHERE id=$1', [id]);
       if (a.person) {
         const identity = randomUUID();
         identities.set(a.key, identity);

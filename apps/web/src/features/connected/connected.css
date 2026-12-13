@@ -152,6 +152,18 @@ body.ct-app {
 .ct-place-suggest { display: grid; gap: 8px; }
 .ct-place-suggest > .ct-text-button { justify-self: start; }
 .ct-place-add-open { justify-self: start; }
+/* Use my location and the optional pin (M-092). */
+.ct-location-assist { display: grid; gap: 8px; }
+.ct-location-assist > .ct-button { justify-self: start; }
+.ct-location-assist p { margin: 0; }
+.ct-location-found { display: grid; gap: 10px; }
+.ct-location-found > .ct-text-button, .ct-place-pin > .ct-text-button { justify-self: start; }
+.ct-place-pin { display: grid; gap: 8px; }
+.ct-location-map { width: 100%; height: 260px; border-radius: 7px; overflow: hidden; border: 1px solid var(--color-border); background: var(--color-bg-subtle); }
+@media (min-width: 720px) { .ct-location-map { height: 320px; } }
+.ct-map-device { display: block; width: 16px; height: 16px; border-radius: 50%; background: #2f6fde; border: 3px solid #fff; box-shadow: 0 0 0 6px rgb(47 111 222 / .22); }
+.ct-map-place { font: inherit; font-size: .75rem; font-weight: 600; color: var(--color-text-primary); background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: 999px; padding: 4px 10px; min-height: 28px; box-shadow: 0 1px 4px rgb(0 0 0 / .15); cursor: pointer; }
+.ct-map-place:hover, .ct-map-place:focus-visible { border-color: var(--color-accent); color: var(--color-accent); }
 .ct-post-page { max-width: 860px; }
 .ct-post-page > .ct-text-link { display: inline-block; margin-bottom: 25px; }
 .ct-post-page article > .ct-post-byline { padding-inline: 0; }
@@ -781,3 +793,132 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 .ct-storage-near .ct-storage-bar i { background: var(--color-warning); }
 .ct-storage p { margin: 6px 0 0; font-size: 0.875rem; }
 .mb-compare tbody tr:first-child td { white-space: nowrap; }
+
+/* Invites made prominent (M-090): header button, menu count, account panel and invite cards. */
+.mn-invite-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-height: 41px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-accent-soft);
+  color: var(--color-accent);
+  font-weight: 680;
+  font-size: 0.91rem;
+  text-decoration: none;
+  margin-left: var(--space-2);
+}
+.mn-invite-link:hover { background: var(--info-line); }
+.mn-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-text-on-accent);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1;
+}
+.mn-context-panel .mn-invite-item { font-weight: 650; color: var(--color-accent); }
+.mn-context-panel .mn-invite-item .mn-count { margin-left: auto; }
+@media (max-width: 990px) {
+  .mn-invite-link { display: none; }
+}
+
+.ct-invite-panel {
+  margin: var(--space-6) 0;
+  padding: var(--space-6);
+  border-radius: var(--radius-xl);
+  background: linear-gradient(135deg, var(--color-bg-accent-soft), var(--color-bg-surface) 70%);
+  border: 1px solid var(--info-line);
+  box-shadow: var(--shadow-raised);
+}
+.ct-invite-intro { display: flex; gap: var(--space-4); align-items: flex-start; }
+.ct-invite-intro h2 { margin: var(--space-1) 0 var(--space-2); font-family: var(--font-display); font-size: 1.7rem; line-height: 1.15; }
+.ct-invite-intro p { margin: 0; color: var(--color-text-secondary); }
+.ct-invite-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-round);
+  background: var(--color-accent);
+  color: var(--color-text-on-accent);
+}
+.ct-invite-stats { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-5) 0; padding: 0; }
+.ct-invite-stats > div { min-width: 120px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--color-bg-surface); border: 1px solid var(--color-border); }
+.ct-invite-stats dt { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.ct-invite-stats dd { margin: var(--space-0-5) 0 0; font-size: 1.6rem; font-weight: 700; color: var(--color-text-primary); }
+.ct-invite-send { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.ct-invite-send .ct-button { display: inline-flex; align-items: center; gap: var(--space-1-5); }
+.ct-invite-whatsapp:not(.ct-button-soft) { background: #1c7a48; border-color: #1c7a48; color: #fff; }
+.ct-invite-whatsapp:not(.ct-button-soft):hover { background: #156139; }
+.ct-invite-manual { margin-top: var(--space-2); }
+.ct-invite-codes { list-style: none; margin: var(--space-5) 0 var(--space-3); padding: 0; display: grid; gap: var(--space-2); }
+.ct-invite-codes li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+}
+.ct-invite-codes code { font-size: 1rem; font-weight: 700; letter-spacing: 0.08em; }
+.ct-invite-status { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.ct-invite-codes li[data-status="used"] .ct-invite-status { color: var(--color-success); font-weight: 650; }
+.ct-invite-codes li[data-status="used"] code,
+.ct-invite-codes li[data-status="revoked"] code { color: var(--color-text-secondary); text-decoration: line-through; text-decoration-thickness: 1px; }
+.ct-invite-row-actions { display: inline-flex; align-items: center; gap: var(--space-4); }
+.ct-invite-row-actions > * { line-height: 1.3; }
+@media (max-width: 520px) {
+  .ct-invite-panel { padding: var(--space-4); }
+  .ct-invite-intro h2 { font-size: 1.4rem; }
+  .ct-invite-codes li { grid-template-columns: 1fr auto; }
+  .ct-invite-row-actions { grid-column: 1 / -1; }
+}
+
+.ct-invite-nudge {
+  position: relative;
+  display: flex;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  padding: var(--space-4) var(--space-10) var(--space-4) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-accent-soft);
+  border: 1px solid var(--info-line);
+}
+.ct-invite-nudge .ct-invite-badge { width: 38px; height: 38px; }
+.ct-invite-nudge-body { display: grid; gap: var(--space-2); min-width: 0; }
+.ct-invite-nudge-body strong { font-size: 1.02rem; }
+.ct-invite-nudge-body p { margin: 0; color: var(--color-text-secondary); }
+.ct-invite-nudge-body > .ct-text-link { justify-self: start; }
+.ct-invite-dismiss {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.ct-invite-dismiss:hover { background: var(--color-bg-surface); }
+/* M-098: saving of a longer interval, and the comparison table on phones. */
+.mb-plan .mb-saving { display: inline-block; align-self: flex-start; margin-top: 4px; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--color-bg-accent-soft); color: var(--color-accent); font-weight: 650; font-size: 0.75rem; }
+.mb-compare-swipe { display: none; }
+@media (max-width: 560px) {
+  .mb-compare-swipe { display: inline; }
+  .mb-compare tbody th[scope="row"] { min-width: 112px; max-width: 132px; font-size: 0.8rem; line-height: 1.3; padding-left: 4px; }
+  .mb-compare table { min-width: 560px; font-size: 0.85rem; }
+}

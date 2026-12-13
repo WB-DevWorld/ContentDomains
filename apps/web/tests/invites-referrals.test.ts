@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { inviteMessage, joinLink, nudgeHidden, postInviteMessage, sourceFromUrl, whatsAppUrl, withReferral } from "../src/features/connected/referral.ts";
+import { inviteMetadata, inviteToken } from "../src/features/connected/link-preview.ts";
+
+const read = (path: string) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+
+test("M-090: tagged landing links are remembered; untagged and unsafe ones are not", () => {
+  const params = (href: string) => Object.fromEntries(new URLSearchParams(sourceFromUrl(new URL(href)) ?? ""));
+  assert.equal(sourceFromUrl(new URL("https://matlao.com/explore/?q=braids")), null);
+  assert.deepEqual(params("https://matlao.com/post/?id=1&ref=ab23cd45"), { ref: "AB23CD45", lp: "/post/" });
+  assert.deepEqual(params("https://matlao.com/join/?code=aak96-hggce"), { code: "AAK96HGGCE", lp: "/join/" });
+  assert.deepEqual(params("https://matlao.com/?utm_source=WhatsApp&utm_medium=status&utm_campaign=Madina%20pilot"), { us: "whatsapp", um: "status", uc: "madina pilot", lp: "/" });
+  assert.equal(sourceFromUrl(new URL("https://matlao.com/post/?code=AAK96HGGCE")), null, "an invite code counts only on the join page");
+  assert.equal(sourceFromUrl(new URL("https://matlao.com/?ref=<script>&utm_source=" + "x".repeat(80))), null);
+});
+
+test("M-090: shared links carry the member's key once; invite links and messages", () => {
+  assert.equal(withReferral("https://matlao.com/post/?id=1", "AB23CD45"), "https://matlao.com/post/?id=1&ref=AB23CD45");
+  assert.equal(withReferral("https://matlao.com/post/?id=1&ref=ZZZZZZZZ", "AB23CD45"), "https://matlao.com/post/?id=1&ref=ZZZZZZZZ");
+  assert.equal(withReferral("https://matlao.com/post/?id=1", null), "https://matlao.com/post/?id=1");
+  assert.equal(joinLink("https://matlao.com", { code: "AAK96HGGCE", ref: "AB23CD45" }), "https://matlao.com/join/?code=AAK96HGGCE");
+  assert.equal(joinLink("https://matlao.com", { ref: "AB23CD45" }), "https://matlao.com/join/?ref=AB23CD45");
+  const message = inviteMessage("https://matlao.com/join/?code=AAK96HGGCE", true);
+  assert.ok(message.endsWith("https://matlao.com/join/?code=AAK96HGGCE"), "the link goes last so WhatsApp shows its preview");
+  assert.match(message, /one person/);
+  assert.equal(whatsAppUrl("a b&c"), "https://wa.me/?text=a%20b%26c");
+  assert.match(postInviteMessage("https://matlao.com/post/?id=1", null), /^I just posted this on Matlao: https:\/\/matlao.com\/post\/\?id=1$/);
+  const store = new Map<string, string>([["matlao.invite-hidden.feed", String(2000)]]);
+  const storage = { getItem: (key: string) => store.get(key) ?? null };
+  assert.equal(nudgeHidden("feed", 1000, storage), true);
+  assert.equal(nudgeHidden("feed", 3000, storage), false);
+  assert.equal(nudgeHidden("profile", 1000, storage), false);
+});
+
+test("M-090: join link previews name the inviter, stay noindex and never invent a name", () => {
+  assert.equal(inviteToken("aak96-hggce"), "AAK96HGGCE");
+  assert.equal(inviteToken("ab23cd45"), "AB23CD45");
+  assert.equal(inviteToken("nope"), null);
+  const named = inviteMetadata("Ama Mensah", "https://matlao.com", { code: "AAK96HGGCE" });
+  assert.equal((named.openGraph as { title: string }).title, "Ama Mensah invited you to Matlao");
+  assert.equal((named.openGraph as { url: string }).url, "https://matlao.com/join/?code=AAK96HGGCE");
+  assert.deepEqual(named.robots, { index: false, follow: false });
+  const plain = inviteMetadata(null, "https://matlao.com", { ref: "<bad>" });
+  assert.equal((plain.openGraph as { title: string }).title, "You're invited to Matlao");
+  assert.equal((plain.openGraph as { url: string }).url, "https://matlao.com/join/");
+});
+
+test("M-090: invites are on the account page first, in the menu, header, feed, profile and after publishing", () => {
+  const account = read("src/features/connected/Account.tsx");
+  assert.ok(account.indexOf("<InvitePanel />") < account.indexOf('className="ct-profile-links"'), "the invite panel comes before the account links");
+  assert.doesNotMatch(account, /Not used yet<\/span>\s*\{/, "the old run-together row is gone");
+  const shell = read("src/features/connected/Shell.tsx");
+  assert.match(shell, /<InviteMenuItem \/>/);
+  assert.match(shell, /<InviteHeaderButton \/>/);
+  assert.match(shell, /rememberSource\(\)/);
+  assert.match(read("src/features/connected/Feed.tsx"), /<InviteNudge place="feed" \/>/);
+  assert.match(read("src/features/connected/ProfilePortfolio.tsx"), /<InviteNudge place="profile" \/>/);
+  assert.match(read("src/features/connected/Post.tsx"), /<JustPublished postId=\{post.id\} \/>/);
+  assert.match(read("src/features/connected/Studio.tsx"), /matlao\.just-posted/);
+  assert.match(read("src/features/connected/PostActions.tsx"), /withReferral\(/);
+  assert.match(read("src/features/connected/AdminNav.tsx"), /\/admin\/invites\//);
+});

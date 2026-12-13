@@ -1,3 +1,4 @@
+import { isStagingOrigin } from '../billing/woocommerce.js';
 export interface AuthConfig {
   inviteOnly: boolean;
   invitesPerMember: number;
@@ -57,7 +58,10 @@ export function readAuthConfig(env: NodeJS.ProcessEnv = process.env): AuthConfig
     throw new AuthConfigurationError('SESSION_LIFETIME_SECONDS');
   }
   const staffSessionSeconds = Number(env.STAFF_SESSION_LIFETIME_SECONDS ?? '3600');
-  if (!Number.isInteger(staffSessionSeconds) || staffSessionSeconds < 60 || staffSessionSeconds > 3600) {
+  // Staff sessions end after at most an hour. On a staging origin only (never matlao.com),
+  // the owner allowed up to 8 hours so testers are not signed out hourly (13 Dec 2026).
+  const staffLimit = isStagingOrigin(env) ? 8 * 3600 : 3600;
+  if (!Number.isInteger(staffSessionSeconds) || staffSessionSeconds < 60 || staffSessionSeconds > staffLimit) {
     throw new AuthConfigurationError('STAFF_SESSION_LIFETIME_SECONDS');
   }
   const reauthSeconds = Number(env.REAUTH_MAX_AGE_SECONDS ?? '900');

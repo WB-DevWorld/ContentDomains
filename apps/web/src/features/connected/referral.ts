@@ -1,0 +1,82 @@
+/**
+ * Member invite links and sign-up sources (M-090), browser side.
+ *
+ * - A visitor who arrives by a tagged link (a member's `?ref=` key, an invite code on /join/, or
+ *   utm_source / utm_medium / utm_campaign) gets a first-party `matlao_src` cookie for 30 days.
+ *   The latest tagged link wins. The API reads it once, when that visitor creates an account,
+ *   records the source and clears it. No other site sees it and it holds no personal data.
+ * - A signed-in member's shared post and profile links carry their `ref` key, so a friend who
+ *   joins from one is counted as theirs.
+ */
+export const SOURCE_COOKIE = "matlao_src";
+export const SOURCE_DAYS = 30;
+const KEY = /^[A-HJ-NP-Z2-9]{8}$/;
+const CODE = /^[A-HJ-NP-Z2-9]{10}$/;
+const TAG = /^[A-Za-z0-9 ._+-]{1,64}$/;
+
+/** The cookie value for a landing URL, or null when the URL carries no tag worth keeping. */
+export function sourceFromUrl(url: URL): string | null {
+  const params = url.searchParams;
+  const ref = (params.get("ref") ?? "").toUpperCase();
+  const code = url.pathname.replace(/\/$/, "") === "/join" ? (params.get("code") ?? "").toUpperCase().replace(/[\s-]/g, "") : "";
+  const out = new URLSearchParams();
+  if (KEY.test(ref)) out.set("ref", ref);
+  if (CODE.test(code)) out.set("code", code);
+  for (const [name, short] of [["utm_source", "us"], ["utm_medium", "um"], ["utm_campaign", "uc"]] as const) {
+    const value = (params.get(name) ?? "").trim().toLowerCase();
+    if (TAG.test(value)) out.set(short, value);
+  }
+  if (!out.size) return null;
+  if (/^\/(?!\/)[A-Za-z0-9/_.-]{0,199}$/.test(url.pathname)) out.set("lp", url.pathname);
+  return out.toString();
+}
+
+/** Remembers the current page's tag, if it has one. Safe to call on every navigation. */
+export function rememberSource(location: Location = window.location) {
+  const value = sourceFromUrl(new URL(location.href));
+  if (!value) return;
+  document.cookie = SOURCE_COOKIE + "=" + encodeURIComponent(value) + "; Path=/; Max-Age=" + SOURCE_DAYS * 86400 + "; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
+}
+
+let known: { scope: string; key: string } | null = null;
+/** The signed-in account's link key, once the invites endpoint has answered. */
+export function setReferralKey(scope: string, key: string | null) { known = key && KEY.test(key) ? { scope, key } : null; }
+export function referralKeyFor(scope: string | undefined) { return scope && known?.scope === scope ? known.key : null; }
+
+/** Adds `ref=KEY` to a same-site link, unless it already has one. */
+export function withReferral(href: string, key: string | null): string {
+  if (!key) return href;
+  try {
+    const url = new URL(href);
+    if (url.searchParams.has("ref")) return href;
+    url.searchParams.set("ref", key);
+    return url.href;
+  } catch { return href; }
+}
+
+export function joinLink(origin: string, invite: { code?: string; ref?: string | null }) {
+  if (invite.code) return origin + "/join/?code=" + invite.code;
+  return origin + "/join/" + (invite.ref ? "?ref=" + invite.ref : "");
+}
+
+/** The words sent with an invite. The link goes last, so WhatsApp shows its preview. */
+export function inviteMessage(link: string, single: boolean) {
+  return "Join me on Matlao, where we share hair inspiration and the story behind every look. "
+    + (single ? "This invite lets one person join: " : "Here is my invite link: ") + link;
+}
+
+export function postInviteMessage(postUrl: string, link: string | null) {
+  return "I just posted this on Matlao: " + postUrl + (link ? "\n\nJoin me there with my invite: " + link : "");
+}
+
+/** WhatsApp's own share address: opens the app on phones and WhatsApp Web on computers. */
+export function whatsAppUrl(text: string) { return "https://wa.me/?text=" + encodeURIComponent(text); }
+
+/** Hiding an invite card lasts 14 days on this device; it then comes back once. */
+export const NUDGE_HIDE_DAYS = 14;
+export function nudgeHidden(place: string, now = Date.now(), storage: Pick<Storage, "getItem"> | null = typeof localStorage === "undefined" ? null : localStorage) {
+  try { return Number(storage?.getItem("matlao.invite-hidden." + place) ?? 0) > now; } catch { return false; }
+}
+export function hideNudge(place: string, now = Date.now()) {
+  try { localStorage.setItem("matlao.invite-hidden." + place, String(now + NUDGE_HIDE_DAYS * 86400000)); } catch { /* Private mode: it stays hidden for this visit only. */ }
+}

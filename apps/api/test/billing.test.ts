@@ -66,7 +66,7 @@ async function plan(account: { accountId: string }) {
 }
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   // Checkout write limits (M-065) are tested in write-limits.test.ts.
@@ -343,4 +343,24 @@ test('readiness fixes: early renewal, a renewal paid after the due date, webhook
   assert.equal(billingMode({ MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://matlao.app' }), 'off');
   assert.equal(billingMode({ MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://www.matlao.com' }), 'off');
   assert.equal(billingMode({ MATLAO_BILLING_MODE: 'simulate' }), 'off');
+});
+
+test('a staff-set plan is never "downgraded" by paying for a lower plan; simulation obeys the admin switch', async () => {
+  await sql.query("UPDATE accounts SET plan='Ultra' WHERE id=$1", [admin.accountId]);
+  await sql.query('DELETE FROM account_subscriptions WHERE account_id=$1', [admin.accountId]);
+  const quote: any = await billing.quote(admin, { plan: 'Basic', interval: 'monthly' });
+  assert.equal(quote.action, 'none');
+  assert.match(quote.message, /set by Matlao staff/);
+  const chosen: any = await billing.choose(admin, { plan: 'Basic', interval: 'monthly' });
+  assert.equal(chosen.action, 'none');
+  assert.equal(await plan(admin), 'Ultra');
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM billing_invoices WHERE account_id=$1 AND status IN ('open','awaiting_payment')", [admin.accountId])).rows[0].n, 0);
+  await sql.query("UPDATE accounts SET plan='Free' WHERE id=$1", [admin.accountId]);
+
+  const sim = new BillingService(database as any, { env: { MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://staging.example.test' }, now: () => clock });
+  await sql.query("UPDATE commercial_settings SET value=jsonb_set(value::jsonb,'{checkoutEnabled}','false'::jsonb) WHERE key='billing'");
+  assert.equal(((await sim.catalog()) as any).checkout.available, false);
+  await assert.rejects(sim.choose(ama, { plan: 'Ultra', interval: 'monthly' }), /paused by an admin/);
+  await sql.query("UPDATE commercial_settings SET value=jsonb_set(value::jsonb,'{checkoutEnabled}','true'::jsonb) WHERE key='billing'");
+  assert.equal(((await sim.catalog()) as any).checkout.available, true);
 });

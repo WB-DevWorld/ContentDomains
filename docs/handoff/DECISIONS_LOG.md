@@ -841,6 +841,88 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Not covered:** appeals by the owner of hidden or removed content, and of account limits. Those still go by email as the draft community rules say.
 - **Alternatives considered:** reopening the original report (rejected: loses the first decision and mixes it with new reports from other members); unlimited requests as in the v10 prototype (rejected: one request per report keeps the staff queue bounded).
 
+## M-092 · 13 December 2026 · Places imported from GeoNames and CountryStateCity each week, with staff review; "Use my location" and a map pin in Studio (builds on M-088)
+
+**Owner decision, 13 December 2026 (19:01 UTC), on a decision card:** "Full import + Use my location": the server imports GeoNames and CountryStateCity, refreshes weekly with staff review, and Studio gets Use my location and an optional map pin. The owner added: "use my location map should be the best one possible and it should be free. i dont want to pay for this now". This follows the owner's earlier rule in the revised blueprint (host GeoNames and CountryStateCity ourselves and update them in the background; no country, region or big city on its own) and the v10 prototype's `UseMyLocation`.
+
+- **Import (migration `0058_places_import.sql`, additive):** places gain `latitude`, `longitude`, `population` and `staff_locked`; `place_sources` maps each source record to a place; `place_import_runs` and `place_import_changes` hold each run's proposed adds, updates and retirements; `place_requests` gain `pin_latitude` and `pin_longitude`.
+- **Sources:** GeoNames country files (`download.geonames.org/export/dump/{CC}.zip` plus `admin1CodesASCII.txt`, CC BY 4.0) and the CountryStateCity cities file (GitHub release `csv-cities.csv.gz`, ODbL 1.0). Populated places only; a place under the "broad population" setting (default 1,000,000) is fine enough to post with; each is attached to the nearest town of 50,000+ people within 30 km, else its region. Duplicates across sources (same name within 8 km) become one place with both mappings.
+- **Weekly with staff review:** the worker queues a run each week (a day later after a failure), downloads and stages the changes, and marks the run ready. Nothing changes for members until a staff admin presses **Activate** in Admin › Places; they can also **Discard** it or **Roll back** an activated run. Places the team reviewed (catalogue, member-added, staff) only gain coordinates and spellings; a staff-locked place is never changed by an import. A source that suddenly returns under half its previous records is refused.
+- **Settings (Admin › Places, `commercial_settings` key `places`):** countries to import (default Ghana and Nigeria; the US file is large), the broad-population threshold, and weekly updates on or off. "Check for updates now" runs one at once.
+- **Use my location:** Studio asks the device once, sends the position in a POST body to `POST /api/places/nearby` (so it never appears in an address or log), and shows the six nearest fine places on a map and in a list to choose from. The position is not stored. When nothing is near, the "Can’t find your place?" form opens with a pin where the member is.
+- **Map pin:** optional on a new place, dragged or tapped; stored rounded to 3 decimals (about 100 m). Editorial review shows it as an OpenStreetMap link.
+- **Free map:** OpenFreeMap (`tiles.openfreemap.org/styles/liberty`, OpenStreetMap data, no key, no account, no usage limits) drawn with MapLibre GL JS 6.22 (BSD-3). The MapLibre worker is copied to `public/maplibre/` at build time (`apps/web/scripts/copy-map-worker.mjs`, not committed). CSP adds `tiles.openfreemap.org` to `img-src` and `connect-src` and `worker-src 'self' blob:`; Permissions-Policy now allows `geolocation=(self)`. The map loads only when a member opens it, and Studio works without it.
+- **Agent choices, open to change:** OpenFreeMap has no uptime guarantee; if it becomes a problem, self-host its tiles (PMTiles) on our own storage. Activation runs inside the staff request, which is why the US is off by default. Help and privacy drafts mention the sources, the map and that the position is not stored.
+- **Not verified:** the real GeoNames and CountryStateCity downloads (blocked in the agent's sandbox; tested with fixture files) and the real OpenFreeMap tiles in a browser (host blocked; the MapLibre worker was checked with a local style). Both need a staging check after deploy.
+
+## M-090 · 13 December 2026 · Invites made prominent; member invite links and where each new member came from
+
+**Owner request, 13 December 2026 (18:53 UTC):** the "Invite friends" section on the account page "is not obvious enough and is not noticed... solve that", and "have you addressed everything" the project files say about affiliate and referral marketing. The marketing thread had an open recommendation to track invite codes and sources (recommended yes); this builds it ahead of the owner's answer, as the owner asked for everything that does not need them.
+
+- **Prominence:** the invite panel is now the first thing on the account page (`/account/#invite`), with invites left, people joined, a WhatsApp button, Share (where the device offers it) and Copy link, and one row per code (the old "Not used yetCopy invite link" run-together text is gone). Also: an Invite button with the count in the desktop header (hidden under 991 px), "Invite friends" with the count in the account menu and on your own profile's links, an invite card in the feed after the third post and on your own profile (each hidden for 14 days on that device when dismissed), and a card on your post right after Studio publishes it that sends the post with your invite.
+- **WhatsApp:** every send button opens `wa.me/?text=` with a short message that ends with the link, so WhatsApp shows the preview. `/join/` now has its own link preview: "Ama invited you to Matlao" (the inviter's display name, only for an unused code from a member, never staff or curated accounts), with the app icon; noindex as everywhere.
+- **Member links:** each non-curated account gets an 8-character key (`referral_keys`, made on first use). Shared post links from a signed-in member carry `?ref=KEY`. With sign-up open the invite is `/join/?ref=KEY`, which names the member and offers Create an account. While invite-only, codes stay the way in (M-066 unchanged).
+- **Sources:** the web app keeps the last tagged link a visitor opened (member key, invite code on /join/, or `utm_source`/`utm_medium`/`utm_campaign`) in a first-party cookie `matlao_src` for 30 days. When that visitor creates an account, the API records one `signup_sources` row in the same transaction (`via` = invite, member_link, campaign or direct; spent invite wins, then a member key, then a campaign tag; your own key never credits you) and clears the cookie. Existing members signing in are not touched. Migration `0056_referrals.sql`, additive.
+- **Admin › Invites** (`/admin/invites/`, admin role): sign-ups by source for 7/30/90/365 days, who brought people in (codes, codes used, joined, joined by link, have posted), tagged campaigns, a tagged-link maker for posters, WhatsApp Status and QR codes, and the latest new members.
+- **Privacy:** the member who invited someone sees only a count, in the app and in Download my data (`peopleInvited`); the new member's export shows how they joined. Deleting an account removes its key and clears its landing page. The privacy notice draft names the `matlao_src` cookie and the "How you joined" data (lawyer review still pending, M-069).
+- **Not built, waiting for the owner:** any reward for inviter or invitee, creator or affiliate commission on shop sales, payouts, FLAIROC commission (needs an agreement), ambassador programmes or leaderboards, and any reward. Agent choices open to change: last tagged link wins, 30-day cookie, 14-day hide for cards, header button desktop only.
+
+### Addendum to M-090 (13 December 2026, 19:24 UTC): owner decisions on invites and referrals
+
+**Owner, 13 December 2026:** "i agree with everything and 3 a month invite."
+
+- **Invites per member: 3 a month** (supersedes M-066's 3 for life). `MATLAO_INVITES_PER_MEMBER` is now a monthly allowance; months are UTC calendar months (Accra time). New codes are made when the member looks; unused codes from earlier months stay valid. The panel says when the next invites arrive.
+- **Agreed with the recommendations:** no reward for inviting during the pilot; no creator or affiliate commission on shop sales until the shop takes real payments; ask FLAIROC for an affiliate agreement with sales reporting before any commission is counted (Matlao keeps counting clicks only); invite and source tracking stays on as built.
+- The owner also approved merging PR 131.
+
+## M-097 · 13 December 2026 · Staff sessions up to 8 hours on staging only
+
+**Chosen by the owner, 13 December 2026 (19:24 UTC), on a decision card:** "Staging only: 8 hours". Several testers were signed out of the owner's admin account every hour by the one-hour staff limit (M-045).
+
+- `STAFF_SESSION_LIFETIME_SECONDS` may be up to 28800 when `APP_ORIGIN` is a staging origin (`isStagingOrigin()`, the same rule that gates simulated payments, M-056). On matlao.com and every other origin the maximum stays 3600, and a larger value stops the API from starting.
+- The staff password check now also follows the staging value there: staff on staging enter their password at most once per 8 hours. Members are unaffected.
+- Staging sets `STAFF_SESSION_LIFETIME_SECONDS=28800` in its environment file (operator step). Supersedes M-045's one-hour maximum for staging only.
+
+## M-094 · 13 December 2026 · Photo-led Community pages and a refined Studio
+
+**Authority:** the owner's 13 December staging audit brief, sections 5 and 9. Layout and wording are agent choices, open to change.
+
+- Community, Makers, Discover people and Collections use one card grid: three columns on desktop, two on tablets, one on phones. Each card leads with a mosaic of up to three recent public photos (people) or four (collections). Only public, published posts and ready images supply covers; a hidden profile shows initials, not its portrait.
+- Community keeps v10's purpose (find people to follow) but uses the photo grid instead of v10's two-column list, as the owner asked for three columns and rich imagery.
+- Studio: choosing or dropping a file starts its upload straight away (Studio and Library). A paused or failed upload still waits for "Resume upload". Data saver shrinking (M-059) and the media cap (M-076) are unchanged.
+- Every Studio step ends in the same action bar: Back, the draft status and Continue, or Submit post on Review. Review shows the chosen photos and an Edit link per row. Desktop adds a "Your post" summary beside the steps.
+
+
+## M-098 · 13 December 2026 · Monetization follow-ups: interval savings, follow nudge, promotable samples
+
+**Authority:** the owner, 13 December 2026, asked to complete everything still open. These are the defaults from the plans and monetization audit (`/mnt` monetization-audit.md, decisions 4 and 5), which the owner had not overruled. Agent choices, open to change. No price, quota or term changes.
+
+- **Interval savings:** plan cards show "Save N%" for quarterly and annual prices, worked out from the admin prices against paying monthly (rounded down; hidden at 0). On phones the Compare plans table says it can be swiped, and its label column is narrower.
+- **Free follow nudge:** M-017's rule is unchanged: a Free account receives new follows only after it follows 20 eligible accounts. When someone is refused for that reason, the Free account now gets an Activity notice, "Someone wants to follow you", at most once a day. It explains both ways forward: follow more people, or choose a plan. The refused follow still changes nothing else.
+- **Promotable samples:** Admin › Test data now loads paid sample accounts with "Let others promote my posts" on, so Promote on someone else's post can be tested (M-091 made the switch opt-in). Samples loaded before this keep the switch off until they are reloaded.
+- **Fixes from the staging checkout test (22:10 UTC):**
+  - The audience message no longer suggests "Try the whole country" when the whole country is already chosen.
+  - Explore's screen-reader count includes sponsored posts.
+  - A 502, 503 or 504 without a JSON body, as during a release's short API restart, reads "Matlao is updating. Please try again in a moment."
+
+## M-099 · 13 December 2026 · Promote: no refund after delivery; extend to use the rest of the budget
+
+**Owner, 13 December 2026 (22:21 UTC):** "Refuse campaigns where too few people search … Remove the refund rule. rather ask them to extend the time to consume the budget."
+
+- Supersedes M-058's settlement rule (full refund below the guarantee, otherwise the unspent budget). Settlement now records what was delivered and charged and refunds nothing. Unspent budget stays on the campaign; the payer is notified and can extend it for another delivery period at the same budget, before or after settlement, until the budget is used (`extensionsAllowed`, now default 52, admin-set 0–104).
+- The figure on the Promote page is now "expected impressions, at least" rather than a money-back guarantee. The audience check (`requireMeasuredAudience`) stays on by default: campaigns where too few people searched are refused before payment.
+- Still refunded in full: a campaign staff decline before it runs (nothing was delivered), and payment errors (wrong amount, paid after cancelling). A campaign staff suspend settles with what it delivered and cannot be extended. If a promoted post disappears because its creator deleted their account, the payer is told staff will contact them about the unspent budget (agent choice; a wallet credit would fit here if the owner approves a wallet).
+- No real campaign has been paid (production checkout is off; staging is simulated), so no campaign was sold on the old terms. Lawyer review of "no refund" under Ghana's consumer and electronic transactions law is still pending, with the other legal drafts (M-069).
+- Not decided: a Matlao wallet (non-withdrawable credit for plans and Promote). Recommendation given to the owner; nothing built.
+
+### Addendum to M-052 (13 December 2026, 22:3x UTC): no paid "downgrade" from a staff-set plan; simulation obeys the checkout switch
+
+Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades with a Pay button" and "checkout opens while the admin commerce switch is off"). Agent fixes, no owner choice involved.
+
+- A member whose plan staff set (no paid term) is no longer quoted a payment for a lower plan: that charged them to lose features. Quote and choose now answer "Your Ultra plan was set by Matlao staff … ask Matlao staff; there is no charge." Higher plans are bought normally and Free still works. Replaces M-095's staff-set-plan warning on the Plans page.
+- `MATLAO_BILLING_MODE=simulate` no longer skips the Admin › Plans checkout switch: with the switch off, staging shows "Plan purchases are paused by an admin." Staging testers turn the switch on to test simulated payments.
+
+
 ### Amendment to M-096 · 13 December 2026 · "Similar look" photos
 
 **Reason:** the staging retest (19:53 UTC) found only 2 of 10 places in the Ghana women's test list with a photo; the owner asked for images on ranked items. Agent choice, open to change.

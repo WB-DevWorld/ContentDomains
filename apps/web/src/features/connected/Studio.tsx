@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -14,8 +15,14 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { sessionWorkEpoch } from "./session-recovery";
 import { Loading, Problem } from "./Shell";
+import type { MapPoint } from "./LocationMap";
 import "./v10-studio.css";
 import { PlanHint } from "./plan-hint";
+import "./studio-polish.css";
+import "./community-cards.css";
+
+// The map library is large, so it loads only when a member opens a map (M-092).
+const LocationMap = dynamic(() => import("./LocationMap"), { ssr: false, loading: () => <p className="ct-field-note">Loading map…</p> });
 
 const countryCodes = "AF AL DZ AS AD AO AI AQ AG AR AM AW AU AT AZ BS BH BD BB BY BE BZ BJ BM BT BO BQ BA BW BV BR IO BN BG BF BI CV KH CM CA KY CF TD CL CN CX CC CO KM CG CD CK CR CI HR CU CW CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FK FO FJ FI FR GF PF TF GA GM GE DE GH GI GR GL GD GP GU GT GG GN GW GY HT HM VA HN HK HU IS IN ID IR IQ IE IM IL IT JM JP JE JO KZ KE KI KP KR KW KG LA LV LB LS LR LY LI LT LU MO MG MW MY MV ML MT MH MQ MR MU YT MX FM MD MC MN ME MS MA MZ MM NA NR NP NL NC NZ NI NE NG NU NF MK MP NO OM PK PW PS PA PG PY PE PH PN PL PT PR QA RE RO RU RW BL SH KN LC MF PM VC WS SM ST SA SN RS SC SL SG SX SK SI SB SO ZA GS SS ES LK SD SR SJ SE CH SY TW TJ TZ TH TL TG TK TO TT TN TR TM TC TV UG UA AE GB US UM UY UZ VU VE VN VG VI WF EH YE ZM ZW".split(" ");
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
@@ -341,6 +348,8 @@ function StudioContent() {
         catch { /* The post exists. A newer draft in another tab stays in place. */ }
       }
       window.dispatchEvent(new Event("matlao:posted"));
+      // M-090: the post page offers to send the new post, with an invite, to friends.
+      try { sessionStorage.setItem("matlao.just-posted", result.post.id); } catch { /* Private mode: no card. */ }
       router.push(postPath(result.post.id));
     } catch (error) {
       if (operation.signal.aborted || epoch !== sessionWorkEpoch()) setIssue("Your submission was paused. After signing in, submit again to check the same post.");
@@ -352,54 +361,106 @@ function StudioContent() {
     } finally { operations.current.delete(operation); setBusy(false); }
   }
 
-  return <div className="ct-page ct-composer"><header className="ct-heading ct-type-studio"><div><span className="ct-eyebrow">Share something that inspires you</span><h1>There’s more to the look.</h1><p>Add your media, tell the story and place it in the world.</p></div></header>
+  const selectedMedia = mediaIds.map(id => visuals.find(item => item.id === id)).filter((item): item is MediaItem => Boolean(item));
+  const draftText = draftState === "loading" ? "Opening your draft…" : draftState === "saving" ? "Saving draft…" : draftState === "failed" ? (draftProblem === "load" ? "Could not open your draft." : "Could not save this draft.") : draftState === "conflict" ? (conflictDraft ? "This draft changed in another tab." : "This draft was discarded in another tab.") : draftVersion > 0 && draftMark === baseline.current ? "Draft saved" : "Not saved yet";
+  const draftTone = draftState === "failed" || draftState === "conflict" ? "is-problem" : draftState === "saving" || draftState === "loading" ? "is-busy" : draftVersion > 0 && draftMark === baseline.current ? "is-saved" : "";
+  const summary = [
+    { label: "Photos and clips", step: 0, value: mediaIds.length ? `${mediaIds.length} chosen` : "None yet", done: complete[0] },
+    { label: "Spoken explanation", step: 1, value: narration ? (narration.fileName || "Recording") + (typeof narration.durationSeconds === "number" ? " · " + Math.round(narration.durationSeconds) + " sec" : "") : curated ? "Optional" : "Missing", done: complete[1] },
+    { label: "Collection and place", step: 2, value: [selectedCollection?.name, place?.name].filter(Boolean).join(" · ") || "Missing", done: complete[2] },
+  ];
+  const thumbs = (items: MediaItem[], size: "small" | "large") => <div className={"st-thumbs st-thumbs-" + size} data-count={Math.min(items.length, 4)}>{items.slice(0, 4).map((item, index) => <span key={item.id} className="st-thumb">{item.kind === "image" && item.url ? <img src={item.url} alt="" loading="lazy" /> : <span aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}{index === 3 && items.length > 4 ? <b>+{items.length - 4}</b> : null}</span>)}</div>;
+
+  return <div className="ct-page ct-composer st-page"><header className="ct-heading ct-type-studio st-head"><div><span className="ct-eyebrow">Studio</span><h1>Create a post</h1><p>There’s more to the look. Add your media, tell the story and place it in the world.</p></div><Link className="cc-pill st-head-link" href="/library/">Open your library</Link></header>
     {!session!.capabilities.publishing && <p className="ct-info">Posting is temporarily unavailable. You can still visit your library.</p>}
-    <form onSubmit={event => void submit(event)}><fieldset className="ct-form-fields" disabled={status !== "authenticated" || busy || !session!.capabilities.publishing}>
-      <nav className="st-steps" aria-label="Publishing steps">{STEPS.map((label, index) => <button key={label} type="button" aria-current={index === step ? "step" : undefined} disabled={index > step && !complete.slice(0, index).every(Boolean)} onClick={() => go(index)}><span aria-hidden="true">{complete[index] ? "✓" : index + 1}</span>{label}{complete[index] ? <span className="ct-sr"> (done)</span> : null}</button>)}</nav>
-      <section className="ct-form-section" hidden={step !== 0}><div className="ct-step-heading"><span>01</span><div><h2 id="studio-step-0" tabIndex={-1}>Start with the visual</h2><p>Choose photos or clips from your library.</p></div></div>
+    <div className="st-layout"><form className="st-main" onSubmit={event => void submit(event)}><fieldset className="ct-form-fields" disabled={status !== "authenticated" || busy || !session!.capabilities.publishing}>
+      <nav className="st-steps" aria-label="Publishing steps">{STEPS.map((label, index) => <button key={label} type="button" aria-current={index === step ? "step" : undefined} data-done={complete[index] ? "" : undefined} disabled={index > step && !complete.slice(0, index).every(Boolean)} onClick={() => go(index)}><span aria-hidden="true">{complete[index] ? "✓" : index + 1}</span>{label}{complete[index] ? <span className="ct-sr"> (done)</span> : null}</button>)}</nav>
+      <section className="ct-form-section st-card" hidden={step !== 0}><div className="ct-step-heading"><span>01</span><div><h2 id="studio-step-0" tabIndex={-1}>Start with the visual</h2><p>Upload a photo or clip, or choose from your library. Up to {mediaLimit}.</p></div></div>
         {sharedNote && <p className="ct-info" role="status">{sharedNote}</p>}
         <UploadPanel onUploaded={library.reload} camera incoming={shared} />
         {library.loading && !library.data ? <Loading text="Opening your media…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : <>
-          <div className="ct-select-heading"><span>Your photos & clips</span><button type="button" className="ct-text-button" onClick={library.reload}>Refresh library</button></div>
-          {visuals.length > 0 && <p className="ct-field-note" role="status">{mediaIds.length} of {mediaLimit} chosen.{mediaIds.length >= mediaLimit ? " Clear one to choose another." : ""}</p>}{!visuals.length ? <p className="ct-muted">Upload a photo or video above. Files appear here after their upload is confirmed.</p> : <div className="ct-asset-choices">{visuals.map(item => <label className={"ct-asset-choice" + (mediaIds.includes(item.id) ? " selected" : "")} key={item.id}><input type="checkbox" checked={mediaIds.includes(item.id)} disabled={!mediaIds.includes(item.id) && mediaIds.length >= mediaLimit} onChange={event => setMediaIds(ids => event.target.checked ? (ids.length >= mediaLimit ? ids : [...ids, item.id]) : ids.filter(id => id !== item.id))} />{item.kind === "image" && item.url ? <img src={item.url} alt="" loading="lazy" /> : <span className="ct-asset-kind" aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}<span><strong>{item.fileName || "Your " + item.kind}</strong><small>{mediaStatus(item.status)}</small></span></label>)}</div>}
+          <div className="ct-select-heading st-pick-head"><span>Your photos & clips</span>{visuals.length > 0 && <span className={"st-count" + (mediaIds.length ? " is-on" : "")} role="status">{mediaIds.length} of {mediaLimit} chosen.{mediaIds.length >= mediaLimit ? " Clear one to choose another." : ""}</span>}<button type="button" className="ct-text-button" onClick={library.reload}>Refresh</button></div>
+          {!visuals.length ? <p className="ct-muted st-empty">Upload a photo or video above. Files appear here after their upload is confirmed.</p> : <div className="ct-asset-choices st-tiles">{visuals.map(item => { const order = mediaIds.indexOf(item.id); return <label className={"ct-asset-choice st-tile" + (order >= 0 ? " selected" : "")} key={item.id}><input type="checkbox" checked={mediaIds.includes(item.id)} disabled={!mediaIds.includes(item.id) && mediaIds.length >= mediaLimit} onChange={event => setMediaIds(ids => event.target.checked ? (ids.length >= mediaLimit ? ids : [...ids, item.id]) : ids.filter(id => id !== item.id))} />{item.kind === "image" && item.url ? <img src={item.url} alt="" loading="lazy" /> : <span className="ct-asset-kind" aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}<span className="st-tile-mark" aria-hidden="true">{order >= 0 ? order + 1 : ""}</span><span className="st-tile-text"><strong>{item.fileName || "Your " + item.kind}</strong><small>{mediaStatus(item.status)}</small></span></label>; })}</div>}
         </>}
       </section>
-      <section className="ct-form-section" hidden={step !== 1}><div className="ct-step-heading"><span>02</span><div><h2 id="studio-step-1" tabIndex={-1}>Tell the story</h2><p>{curated ? `Narration is optional for curated accounts. If you add one, it must be at least ${minimum} seconds.` : `Add a separate spoken explanation of at least ${minimum} seconds.`}</p></div></div>
+      <section className="ct-form-section st-card" hidden={step !== 1}><div className="ct-step-heading"><span>02</span><div><h2 id="studio-step-1" tabIndex={-1}>Tell the story</h2><p>{curated ? `Narration is optional for curated accounts. If you add one, it must be at least ${minimum} seconds.` : `Add a separate spoken explanation of at least ${minimum} seconds.`}</p></div></div>
         <NarrationRecorder minimum={minimum} onUploaded={item => { library.reload(); changeNarration(item.id); }} />
-        <label className="ct-field">Or choose a recording from your library<select value={narrationId} onChange={event => changeNarration(event.target.value)} required={!curated}><option value="">{curated ? "No narration" : "Choose a new audio recording"}</option>{available.filter(item => item.kind === "audio" && !item.usedAsNarration).map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
+        <div className="st-or" aria-hidden="true"><span>or</span></div>
+        <label className="ct-field">Choose a recording from your library<select value={narrationId} onChange={event => changeNarration(event.target.value)} required={!curated}><option value="">{curated ? "No narration" : "Choose a new audio recording"}</option>{available.filter(item => item.kind === "audio" && !item.usedAsNarration).map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
         {knownTooShort && <p className="ct-error-text" role="alert">This recording is shorter than {minimum} seconds. Choose a longer explanation.</p>}
+        {narration && !knownTooShort && <p className="ct-success-text st-ok" role="status">✓ {narration.fileName || "Your recording"} will narrate this post.</p>}
         {curated && <CuratedFields mediaIds={mediaIds} media={visuals} hashtags={hashtags} setHashtags={setHashtags} descriptions={descriptions} setDescriptions={setDescriptions} originalDate={originalDate} setOriginalDate={setOriginalDate} />}
-        <p className="ct-field-note">Each recording belongs to one post only and cannot be downloaded. Public audio appears with an equivalent transcript. Your recording will be checked before the post becomes public.</p>
-        {(privateAllowed || visibility === "private") && <label className="ct-check"><input type="checkbox" checked={visibility === "private"} disabled={!privateAllowed && visibility !== "private"} onChange={event => changeVisibility(event.target.checked ? "private" : "public")} /><span>Keep playback private<small>{privateAllowed ? "The recording can still inform the article on your post." : "This plan cannot publish private narration. Turn this off to use public playback."}</small></span></label>}
+        {(privateAllowed || visibility === "private") && <label className="ct-check st-option"><input type="checkbox" checked={visibility === "private"} disabled={!privateAllowed && visibility !== "private"} onChange={event => changeVisibility(event.target.checked ? "private" : "public")} /><span>Keep playback private<small>{privateAllowed ? "The recording can still inform the article on your post." : "This plan cannot publish private narration. Turn this off to use public playback."}</small></span></label>}
         {visibility === "private" && !privateAllowed && <p className="ct-error-text" role="status">This draft keeps the recording private. It will not be changed to public unless you turn private playback off.</p>}
         <label className="ct-field">Caption <span className="ct-optional">Optional</span><textarea rows={3} maxLength={5000} value={caption} onChange={event => setCaption(event.target.value)} placeholder="What would you like people to notice?" /></label>
         <details className="ct-context"><summary>Add more context <span>Optional · private</span></summary><p>Share details that will help explain this post. These notes are not displayed publicly.</p><RichText label="More context" value={privateContext} onChange={setPrivateContext} /></details>
+        <p className="ct-field-note st-fine">Each recording belongs to one post only and cannot be downloaded. Public audio appears with an equivalent transcript. Your recording will be checked before the post becomes public.</p>
       </section>
-      <section className="ct-form-section" hidden={step !== 2}><div className="ct-step-heading"><span>03</span><div><h2 id="studio-step-2" tabIndex={-1}>Give it a place</h2><p>Keep related posts together and select the town, neighbourhood or area associated with this post.</p></div></div>
-        <label className="ct-field">Collection<select required value={collectionId} onChange={event => setCollectionId(event.target.value)}><option value="">Choose a collection</option>{options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-        {collections.error && <Problem message={collections.error} retry={collections.reload} />}
-        <details className="ct-context"><summary>Create a collection</summary><div className="ct-inline-form"><label className="ct-field">Collection name<input value={collectionName} onChange={event => setCollectionName(event.target.value)} maxLength={80} /></label><button className="ct-button ct-button-soft" type="button" disabled={collectionBusy || !collectionName.trim()} onClick={() => void addCollection()}>{collectionBusy ? "Creating…" : "Add collection"}</button></div>{collectionError && <p className="ct-error-text" role="alert">{collectionError}<PlanHint message={collectionError} /></p>}</details>
-        <PlacePicker value={place} onChange={setPlace} allowProvisional />
-        <label className="ct-check"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} required /><span>I have permission to share this media and recording, including permission from people who appear in them.</span></label>
+      <section className="ct-form-section st-card" hidden={step !== 2}><div className="ct-step-heading"><span>03</span><div><h2 id="studio-step-2" tabIndex={-1}>Give it a place</h2><p>Keep related posts together and select the town, neighbourhood or area associated with this post.</p></div></div>
+        <div className="st-group"><h3 className="st-group-title">Collection</h3>
+          <label className="ct-field">Collection<select required value={collectionId} onChange={event => setCollectionId(event.target.value)}><option value="">Choose a collection</option>{options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          {collections.error && <Problem message={collections.error} retry={collections.reload} />}
+          <details className="ct-context"><summary>Create a collection</summary><div className="ct-inline-form"><label className="ct-field">Collection name<input value={collectionName} onChange={event => setCollectionName(event.target.value)} maxLength={80} /></label><button className="ct-button ct-button-soft" type="button" disabled={collectionBusy || !collectionName.trim()} onClick={() => void addCollection()}>{collectionBusy ? "Creating…" : "Add collection"}</button></div>{collectionError && <p className="ct-error-text" role="alert">{collectionError}<PlanHint message={collectionError} /></p>}</details>
+        </div>
+        <div className="st-group"><h3 className="st-group-title">Place</h3><PlacePicker value={place} onChange={setPlace} allowProvisional /></div>
+        <label className="ct-check st-option"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} required /><span>I have permission to share this media and recording, including permission from people who appear in them.</span></label>
       </section>
-      <section className="ct-form-section ct-submit-section" hidden={step !== 3}><div className="ct-step-heading"><span>04</span><div><h2 id="studio-step-3" tabIndex={-1}>Review your post</h2><p>Check everything before it goes live. You can go back to any step.</p></div></div>
-        <dl className="ct-review-summary">
-          <div><dt>Photos and clips</dt><dd>{mediaIds.length ? mediaIds.length + (mediaIds.length === 1 ? " selected" : " selected") : "None yet"}</dd></div>
-          <div><dt>Spoken explanation</dt><dd>{narration ? (narration.fileName || "Recording") + (typeof narration.durationSeconds === "number" ? " · " + Math.round(narration.durationSeconds) + " sec" : "") + (visibility === "private" ? " · private playback" : " · public, with transcript") : curated ? "None (optional for curated accounts)" : "Missing"}</dd></div>
-          <div><dt>Caption</dt><dd>{caption.trim() || "No caption"}</dd></div>
-          <div><dt>Collection</dt><dd>{selectedCollection?.name ?? "Missing"}</dd></div>
-          <div><dt>Post location</dt><dd>{place ? [place.name, place.parentName].filter(Boolean).join(", ") : "Missing"}</dd></div>
+      <section className="ct-form-section ct-submit-section st-card" hidden={step !== 3}><div className="ct-step-heading"><span>04</span><div><h2 id="studio-step-3" tabIndex={-1}>Review your post</h2><p>Check everything before it goes live. You can go back to any step.</p></div></div>
+        {selectedMedia.length > 0 && thumbs(selectedMedia, "large")}
+        <dl className="ct-review-summary st-review">
+          <div><dt>Photos and clips</dt><dd>{mediaIds.length ? mediaIds.length + " selected" : "None yet"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(0)}>Edit<span className="ct-sr"> photos and clips</span></button></dd></div>
+          <div><dt>Spoken explanation</dt><dd>{narration ? (narration.fileName || "Recording") + (typeof narration.durationSeconds === "number" ? " · " + Math.round(narration.durationSeconds) + " sec" : "") + (visibility === "private" ? " · private playback" : " · public, with transcript") : curated ? "None (optional for curated accounts)" : "Missing"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(1)}>Edit<span className="ct-sr"> spoken explanation</span></button></dd></div>
+          <div><dt>Caption</dt><dd>{caption.trim() || "No caption"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(1)}>Edit<span className="ct-sr"> caption</span></button></dd></div>
+          <div><dt>Collection</dt><dd>{selectedCollection?.name ?? "Missing"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> collection</span></button></dd></div>
+          <div><dt>Post location</dt><dd>{place ? [place.name, place.parentName].filter(Boolean).join(", ") : "Missing"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> post location</span></button></dd></div>
           <div><dt>Posted by</dt><dd>{account.displayName}</dd></div>
           <div><dt>Sharing permission</dt><dd>{rights ? "Confirmed by you" : "Missing"}</dd></div>
-        </dl><p className="ct-field-note">Posts must follow the <a href="/rules/" target="_blank" rel="noopener">community rules<span className="sf-sr"> (opens in a new tab, so your draft stays open)</span></a>: only your own or permitted media, no misleading AI images and no unsafe hair or beauty claims.</p><p className="ct-field-note">Uploaded files stay in your library. Caption, private notes, selected files, collection and place are saved to this account. Permission is asked again after you reload.</p><p role="status">{draftState === "loading" ? "Opening your draft…" : draftState === "saving" ? "Saving draft…" : draftState === "failed" ? (draftProblem === "load" ? "Could not open your draft." : "Could not save this draft.") : draftState === "conflict" ? (conflictDraft ? "This draft changed in another tab." : "This draft was discarded in another tab.") : draftVersion > 0 && draftMark === baseline.current ? "Draft saved to your account." : "A draft is saved to your account when you add details."}</p>{draftState === "failed" && <button className="ct-text-button" type="button" onClick={() => { if (draftProblem === "load") setLoadAttempt(attempt => attempt + 1); else void persistDraft(); }}>{draftProblem === "load" ? "Try opening again" : "Try saving again"}</button>}{draftState === "conflict" && <div className="ct-actions"><button className="ct-button" type="button" onClick={() => { rememberDraft(conflictDraft); setConflictDraft(null); loaded.current = true; setDraftState("saved"); }}>Use the saved draft</button><button className="ct-button ct-button-soft" type="button" onClick={() => { generationRef.current = conflictDraft?.generation ?? null; versionRef.current = conflictDraft?.version ?? 0; setDraftVersion(versionRef.current); setConflictDraft(null); baseline.current = null; loaded.current = true; setDraftState("saved"); }}>Keep this tab</button></div>}<button className="ct-text-button" type="button" onClick={() => void discardDraft()}>Discard draft</button>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || !mediaIds.length || (!curated && !narrationId) || !collectionId || !place || !rights || knownTooShort}>{busy ? "Submitting your post…" : "Submit post"}</button><Link className="ct-text-link" href="/library/">Open your library</Link></div><p className="ct-field-note">Your post goes live as soon as its media checks pass. Its article is written in the background from your narration, automatically or by a Matlao reviewer, and we let you know when it is ready to check. Discarding a draft does not delete library files.</p></section>
-      {stepProblem && <p className="ct-error-text" role="alert">{stepProblem}<PlanHint message={stepProblem} /></p>}
-      {step < 3 && <div className="ct-actions ct-step-actions">{step > 0 && <button className="ct-button ct-button-soft" type="button" onClick={() => go(step - 1)}>Back</button>}<button className="ct-button" type="button" onClick={() => go(step + 1)}>Continue</button></div>}
-      {step === 3 && <div className="ct-actions ct-step-actions"><button className="ct-button ct-button-soft" type="button" onClick={() => go(2)}>Back</button></div>}
+        </dl>
+        {draftState === "failed" && <button className="ct-text-button" type="button" onClick={() => { if (draftProblem === "load") setLoadAttempt(attempt => attempt + 1); else void persistDraft(); }}>{draftProblem === "load" ? "Try opening again" : "Try saving again"}</button>}{draftState === "conflict" && <div className="ct-actions"><button className="ct-button" type="button" onClick={() => { rememberDraft(conflictDraft); setConflictDraft(null); loaded.current = true; setDraftState("saved"); }}>Use the saved draft</button><button className="ct-button ct-button-soft" type="button" onClick={() => { generationRef.current = conflictDraft?.generation ?? null; versionRef.current = conflictDraft?.version ?? 0; setDraftVersion(versionRef.current); setConflictDraft(null); baseline.current = null; loaded.current = true; setDraftState("saved"); }}>Keep this tab</button></div>}
+        {issue && <Problem message={issue} />}
+        <div className="st-fine-block"><p className="ct-field-note">Posts must follow the <a href="/rules/" target="_blank" rel="noopener">community rules<span className="sf-sr"> (opens in a new tab, so your draft stays open)</span></a>: only your own or permitted media, no misleading AI images and no unsafe hair or beauty claims.</p><p className="ct-field-note">Your post goes live as soon as its media checks pass. Its article is written in the background from your narration, automatically or by a Matlao reviewer, and we let you know when it is ready to check.</p><p className="ct-field-note">Uploaded files stay in your library. Caption, private notes, selected files, collection and place are saved to this account. Permission is asked again after you reload. Discarding a draft does not delete library files. <button className="ct-text-button st-discard" type="button" onClick={() => void discardDraft()}>Discard draft</button></p></div>
+      </section>
+      {stepProblem && <p className="ct-error-text st-problem" role="alert">{stepProblem}<PlanHint message={stepProblem} /></p>}
+      <div className="ct-actions ct-step-actions st-bar">
+        {step > 0 ? <button className="ct-button ct-button-soft" type="button" onClick={() => go(step - 1)}>Back</button> : <span />}
+        <span className={"st-draft " + draftTone} role="status">{draftText}</span>
+        {/* Separate keys: React must not turn the clicked Continue button into Submit mid-click, or the form would publish. */}
+        {step < 3 ? <button key="continue" className="ct-button" type="button" onClick={() => go(step + 1)}>Continue</button> : <button key="submit" className="ct-button st-submit" type="submit" disabled={busy || !mediaIds.length || (!curated && !narrationId) || !collectionId || !place || !rights || knownTooShort}>{busy ? "Submitting your post…" : "Submit post"}</button>}
+      </div>
     </fieldset></form>
+    <aside className="st-aside" aria-label="Your post so far">
+      <h2>Your post</h2>
+      {selectedMedia.length ? thumbs(selectedMedia, "small") : <div className="st-thumbs st-thumbs-small st-thumbs-empty"><span>Your photos appear here</span></div>}
+      <ul className="st-check">{summary.map(row => <li key={row.label} data-done={row.done ? "" : undefined}><span aria-hidden="true">{row.done ? "✓" : row.step + 1}</span><span><strong>{row.label}</strong><small>{row.value}</small></span></li>)}</ul>
+      {caption.trim() && <p className="st-aside-caption">“{caption.trim()}”</p>}
+      <p className="st-aside-note">Your draft is saved to your account as you go.</p>
+    </aside></div>
   </div>;
 }
 
 const launchCountries = ["GH", "NG", "US"];
+/** Where the pin map opens when the device position is unknown. */
+const countryViews: Record<string, { center: MapPoint; zoom: number }> = {
+  GH: { center: { latitude: 5.6037, longitude: -0.187 }, zoom: 11 },
+  NG: { center: { latitude: 6.5244, longitude: 3.3792 }, zoom: 11 },
+  US: { center: { latitude: 39.8, longitude: -98.6 }, zoom: 3 },
+};
+
+type LocationCheck =
+  | { state: "idle" | "checking" }
+  | { state: "message"; text: string }
+  | { state: "found"; device: MapPoint; items: Place[] };
+
+function locationIssue(code: number) {
+  if (code === 1) return "Location access is off for Matlao. Turn it on in your browser settings, or choose your place below.";
+  if (code === 3) return "Finding your location took too long. Try again, or choose your place below.";
+  return "Your location could not be found right now. Choose your place below.";
+}
+
+function distanceText(meters?: number) {
+  if (meters === undefined) return "";
+  return meters < 1000 ? `${Math.max(50, Math.round(meters / 50) * 50)} m away` : `${(meters / 1000).toFixed(meters < 10000 ? 1 : 0)} km away`;
+}
 
 /**
  * Town, neighbourhood or area (M-088). Search ignores case, accents and spacing and knows
@@ -419,8 +480,13 @@ export function PlacePicker({ value, onChange, allowProvisional = false }: { val
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [issue, setIssue] = useState("");
+  const [check, setCheck] = useState<LocationCheck>({ state: "idle" });
+  const [pin, setPin] = useState<MapPoint | null>(null);
+  const [pinOpen, setPinOpen] = useState(false);
+  const [device, setDevice] = useState<MapPoint | null>(null);
   const operation = useRef<AbortController | null>(null);
-  useEffect(() => () => operation.current?.abort(), []);
+  const locating = useRef(0);
+  useEffect(() => () => { operation.current?.abort(); locating.current++; }, []);
   useEffect(() => {
     if (!value) return;
     setCountry(value.countryCode);
@@ -433,20 +499,48 @@ export function PlacePicker({ value, onChange, allowProvisional = false }: { val
   const suggestions = places.data?.suggestions ?? [];
   const nothing = search.length >= 2 && !places.loading && !places.error && !items.length;
   const countryName = regionNames.of(country) || country;
-  function choose(place: Place) { onChange(place); setQuery(place.name); setAdding(false); setMatches([]); setIssue(""); }
+  function choose(place: Place) { onChange(place); setCountry(place.countryCode); setQuery(place.name); setAdding(false); setMatches([]); setIssue(""); setCheck({ state: "idle" }); }
   function openAdd() { setAdding(true); setRequestedName(current => current || query.trim()); setMatches([]); setNote(""); setIssue(""); }
+  /**
+   * v10 "Use my location": ask the device once, then offer the nearest places in our catalogue
+   * to confirm. The position goes to the server only to find those places and is not stored.
+   */
+  function locate() {
+    const current = ++locating.current;
+    const update = (next: LocationCheck) => { if (current === locating.current) setCheck(next); };
+    if (typeof window === "undefined" || !window.isSecureContext || !navigator.geolocation) {
+      update({ state: "message", text: "Location is not available in this browser. Choose your place below." });
+      return;
+    }
+    if (status !== "authenticated") return;
+    setCheck({ state: "checking" });
+    navigator.geolocation.getCurrentPosition(async position => {
+      const point = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+      try {
+        const result = await api<{ items: Place[]; countryCode: string | null }>("/api/places/nearby", { method: "POST", csrfToken: session!.csrfToken, body: point });
+        if (current !== locating.current) return;
+        setDevice(point);
+        if (result.countryCode) setCountry(result.countryCode);
+        if (result.items.length) update({ state: "found", device: point, items: result.items });
+        else {
+          update({ state: "message", text: "We don’t have a place near you yet. Add it below; we’ve put a pin where you are, and you can move it." });
+          setPin(point); setPinOpen(true); openAdd();
+        }
+      } catch (error) { update({ state: "message", text: errorText(error) }); }
+    }, error => update({ state: "message", text: locationIssue(error.code) }), { enableHighAccuracy: true, maximumAge: 60000, timeout: 10000 });
+  }
   async function requestPlace(confirmNew = false) {
     if (status !== "authenticated" || busy || !requestedName.trim() || !parentName.trim()) return;
     const attempt = new AbortController(); operation.current = attempt;
     const epoch = sessionWorkEpoch();
     setBusy(true); setIssue(""); setNote("");
     try {
-      const result = await api<{ place: Place | null; matches: Place[] }>("/api/place-requests", { method: "POST", csrfToken: session!.csrfToken, signal: attempt.signal, body: { name: requestedName.trim(), parentName: parentName.trim(), countryCode: country, ...(confirmNew ? { confirmNew: true } : {}) } });
+      const result = await api<{ place: Place | null; matches: Place[] }>("/api/place-requests", { method: "POST", csrfToken: session!.csrfToken, signal: attempt.signal, body: { name: requestedName.trim(), parentName: parentName.trim(), countryCode: country, ...(pin ? { pin } : {}), ...(confirmNew ? { confirmNew: true } : {}) } });
       if (attempt.signal.aborted || epoch !== sessionWorkEpoch()) return;
       if (result.matches.length) { setMatches(result.matches); return; }
       setMatches([]);
       if (allowProvisional && result.place) {
-        onChange(result.place); setQuery(result.place.name); setAdding(false);
+        onChange(result.place); setQuery(result.place.name); setAdding(false); setPin(null); setPinOpen(false);
         setNote("Added. You can post with this place now; our team will confirm it.");
       } else setNote("Sent for review. You can choose it here once it is approved.");
     } catch (error) { if (!attempt.signal.aborted && epoch === sessionWorkEpoch()) setIssue(errorText(error)); }
@@ -461,6 +555,16 @@ export function PlacePicker({ value, onChange, allowProvisional = false }: { val
       {nothing && !suggestions.length && !broad.length && <p className="ct-muted">We don’t have “{search}” in {countryName} yet. Check the spelling, or add it below.</p>}
     </>;
   return <div className="ct-place-picker"><label className="ct-field">Country<select value={country} onChange={event => { setCountry(event.target.value); onChange(null); setNote(""); setMatches([]); }}><optgroup label="Launch countries">{launchCountries.map(code => <option key={code} value={code}>{regionNames.of(code) || code}</option>)}</optgroup><optgroup label="All countries">{countries.filter(item => !launchCountries.includes(item.code)).map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</optgroup></select></label>
+    {!value && <div className="ct-location-assist">
+      <button type="button" className="ct-button ct-button-soft" disabled={check.state === "checking" || status !== "authenticated"} onClick={locate}>{check.state === "checking" ? "Finding places near you…" : "Use my location"}</button>
+      <div role="status" aria-live="polite">{check.state === "message" && <p className="ct-field-note">{check.text}</p>}</div>
+      {check.state === "found" && <div className="ct-location-found">
+        <p className="ct-field-note">Places near you. Choose the one this post is about. Your exact location is not saved.</p>
+        <LocationMap label="Map of places near you" center={check.device} zoom={14} device={check.device} places={check.items.filter(place => place.latitude !== undefined && place.longitude !== undefined).map(place => ({ id: place.id, name: place.name, latitude: place.latitude!, longitude: place.longitude! }))} onChoosePlace={id => { const place = check.items.find(item => item.id === id); if (place) choose(place); }} />
+        <ul className="ct-place-results" aria-label="Places near you">{check.items.map(place => <li key={place.id}><button type="button" onClick={() => choose(place)}><strong>{place.name}</strong><span>{[place.parentName, distanceText(place.distanceMeters)].filter(Boolean).join(" · ")}</span></button></li>)}</ul>
+        <button type="button" className="ct-text-button" onClick={() => { locating.current++; setCheck({ state: "idle" }); }}>Enter it myself</button>
+      </div>}
+    </div>}
     <label className="ct-field">Town, neighbourhood or area<input type="search" value={query} placeholder="For example Osu, East Legon or Adum" autoComplete="off" onChange={event => { setQuery(event.target.value); setRequestedName(event.target.value); onChange(null); setNote(""); }} /></label>
     {value ? <div className="ct-selected-place"><strong>{value.name}</strong><span>{[value.parentName, regionNames.of(value.countryCode)].filter(Boolean).join(" · ")}</span>{value.provisional && <span className="ct-place-pending">New place · waiting for our team to confirm. Your post can go out now.</span>}<button type="button" className="ct-text-button" onClick={() => { onChange(null); setNote(""); }}>Change</button></div> : search.length >= 2 && results}
     {note && <p className="ct-info" role="status">{note}</p>}
@@ -470,6 +574,15 @@ export function PlacePicker({ value, onChange, allowProvisional = false }: { val
         <p className="ct-field-note">{allowProvisional ? "Add the town, neighbourhood or area. You can post with it straight away while our team confirms it." : "Ask us to add the town, neighbourhood or area. You can choose it once it is approved."} A country, region or large city on its own is not specific enough.</p>
         <label className="ct-field">Place name<input value={requestedName} maxLength={100} onChange={event => { setRequestedName(event.target.value); setMatches([]); }} /></label>
         <label className="ct-field">Nearby city, district or region<input value={parentName} maxLength={100} placeholder={country === "GH" ? "For example Accra or Kumasi" : ""} onChange={event => { setParentName(event.target.value); setMatches([]); }} /></label>
+        <div className="ct-place-pin">
+          {pinOpen
+            ? <>
+              <p className="ct-field-note">{pin ? "Drag the pin, or tap the map, to mark roughly where it is." : "Tap the map where the place is."} This helps our team confirm it. Optional.</p>
+              <LocationMap label="Map to mark the new place" center={pin ?? device ?? countryViews[country]?.center ?? { latitude: 0, longitude: 0 }} zoom={pin || device ? 15 : countryViews[country]?.zoom ?? 2} device={device} pin={pin} onPin={setPin} />
+              <button type="button" className="ct-text-button" onClick={() => { setPin(null); setPinOpen(false); }}>{pin ? "Remove the pin" : "Close the map"}</button>
+            </>
+            : <button type="button" className="ct-text-button" onClick={() => { setPinOpen(true); if (device) setPin(current => current ?? device); }}>Mark it on a map (optional)</button>}
+        </div>
         {matches.length > 0 && <div className="ct-place-suggest"><p className="ct-field-note">We already have {matches.length === 1 ? "this place" : "these places"}. Is yours one of them?</p><ul className="ct-place-results" aria-label="Places we already have">{matches.map(place => <li key={place.id}><button type="button" onClick={() => choose(place)}><strong>{place.name}</strong><span>{[place.parentName, place.regionName !== place.parentName ? place.regionName : null].filter(Boolean).join(" · ")}</span></button></li>)}</ul><button type="button" className="ct-text-button" disabled={busy} onClick={() => void requestPlace(true)}>No, mine is a different place</button></div>}
         {!matches.length && <button type="button" className="ct-button ct-button-soft" disabled={busy || status !== "authenticated" || !requestedName.trim() || !parentName.trim()} onClick={() => void requestPlace()}>{busy ? "Adding…" : allowProvisional ? "Add this place" : "Request place addition"}</button>}
         {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}

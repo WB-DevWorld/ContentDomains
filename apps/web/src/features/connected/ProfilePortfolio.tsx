@@ -12,6 +12,7 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 import { socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
+import { InviteNudge } from "./InviteFriends";
 import "./v10-social.css";
 import "./v10-profile.css";
 import { CuratedBadge } from "./Curated";
@@ -228,6 +229,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
           {own && <Link href="/account/">Account settings</Link>}
         </div>
         {own && <nav className="mn-me-links ct-me-links" aria-label="Your account">
+          <Link href="/account/#invite"><Icon name="gift" size={19} /> Invite friends</Link>
           <Link href="/discover-people/"><Icon name="makers" size={19} /> Find accounts to follow</Link>
           <Link href="/listings/"><Icon name="bag" size={19} /> Your products and services</Link>
           <Link href="/activity/"><Icon name="activity" size={19} /> Activity and enquiries</Link>
@@ -237,6 +239,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
           {session && <Link href="/promote/"><Icon name="discover" size={19} /> Promote a post</Link>}
           <Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>
         </nav>}
+        {own && <InviteNudge place="profile" />}
         {own && editing && profile.editable && <ProfileEditor profile={profile} onSaved={() => { setEditing(false); result.reload(); }} />}
       </div>
     </header>

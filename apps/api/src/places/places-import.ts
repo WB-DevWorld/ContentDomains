@@ -1,0 +1,410 @@
+/**
+ * Weekly self-hosted place import (M-092). GeoNames country files (CC BY 4.0) and the
+ * CountryStateCity cities export (ODbL 1.0) are downloaded by the worker, turned into
+ * candidate places, compared with the catalogue and staged as one import run. Staff activate
+ * the run (all changes at once), discard it, or roll back the last activated run.
+ *
+ * Rules (owner, 8 December 2026): a post needs a town, village, suburb or neighbourhood, never a
+ * country, region or large city alone; Matlao keeps its own place IDs; staff corrections win.
+ */
+import { randomUUID } from 'node:crypto';
+import { Gunzip, Unzip, UnzipInflate } from 'fflate';
+import type { SqlClient } from '../database.js';
+import { placeKey } from '../content/place-key.js';
+
+export const GEONAMES_BASE = 'https://download.geonames.org/export/dump/';
+export const CSC_CITIES_URL = 'https://github.com/dr5hn/countries-states-cities-database/releases/latest/download/csv-cities.csv.gz';
+export const PLACE_SOURCES = { geonames: 'geonames', csc: 'countrystatecity' } as const;
+const LICENSES: Record<string, string> = { geonames: 'CC BY 4.0, GeoNames', countrystatecity: 'ODbL 1.0, Countries States Cities Database' };
+
+/** GeoNames populated-place codes kept. Historical, abandoned, destroyed and religious sites are left out. */
+const GEONAMES_CODES = new Set(['PPL', 'PPLA', 'PPLA2', 'PPLA3', 'PPLA4', 'PPLA5', 'PPLC', 'PPLG', 'PPLL', 'PPLS', 'PPLX', 'PPLF', 'PPLR']);
+/** CountryStateCity city types kept; adm1/adm2/adm3 are administrative areas, not places. */
+const CSC_TYPES = new Set(['', 'city', 'town', 'village', 'area', 'section', 'capital', 'locality', 'neighbourhood', 'neighborhood', 'suburb']);
+
+export type PlacesSettings = { countries: string[]; broadPopulation: number; weekly: boolean };
+export const DEFAULT_PLACES_SETTINGS: PlacesSettings = { countries: ['GH', 'NG'], broadPopulation: 1_000_000, weekly: true };
+
+export function parsePlacesSettings(value: unknown): PlacesSettings {
+  const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const countries = Array.isArray(body.countries) ? [...new Set(body.countries.map((c) => String(c).trim().toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)))] : DEFAULT_PLACES_SETTINGS.countries;
+  const broad = Number(body.broadPopulation ?? DEFAULT_PLACES_SETTINGS.broadPopulation);
+  return {
+    countries: countries.slice(0, 30),
+    broadPopulation: Number.isSafeInteger(broad) && broad >= 100_000 && broad <= 50_000_000 ? broad : DEFAULT_PLACES_SETTINGS.broadPopulation,
+    weekly: body.weekly === undefined ? true : body.weekly === true,
+  };
+}
+
+export async function loadPlacesSettings(client: SqlClient): Promise<PlacesSettings> {
+  const row = await client.query<{ value: unknown }>("SELECT value FROM commercial_settings WHERE key='places'");
+  return row.rows[0] ? parsePlacesSettings(row.rows[0].value) : DEFAULT_PLACES_SETTINGS;
+}
+
+export type Candidate = {
+  source: string; sourceId: string; also: { source: string; sourceId: string }[];
+  name: string; aliases: string[]; country: string; region: string | null; parent: string | null;
+  latitude: number; longitude: number; population: number | null; kind: string; fine: boolean;
+};
+
+export type Fetcher = (url: string) => Promise<{ ok: boolean; status: number; body: ReadableStream<Uint8Array> | null; text(): Promise<string> }>;
+
+/** Lines of one file inside a zip, streamed: a US country file is several hundred megabytes. */
+async function* zipLines(stream: ReadableStream<Uint8Array>, wanted: string): AsyncGenerator<string> {
+  const pending: string[] = [];
+  let tail = '';
+  let failure: unknown = null;
+  const decoder = new TextDecoder();
+  const unzip = new Unzip();
+  unzip.register(UnzipInflate);
+  unzip.onfile = (file) => {
+    if (file.name !== wanted) return;
+    file.ondata = (error, chunk, final) => {
+      if (error) { failure = error; return; }
+      const text = tail + decoder.decode(chunk, { stream: !final });
+      const lines = text.split('\n');
+      tail = final ? '' : lines.pop() ?? '';
+      for (const line of lines) if (line) pending.push(line);
+    };
+    file.start();
+  };
+  const reader = stream.getReader();
+  for (;;) {
+    const { value, done } = await reader.read();
+    unzip.push(value ?? new Uint8Array(0), done);
+    if (failure) throw failure;
+    while (pending.length) yield pending.shift()!;
+    if (done) break;
+  }
+}
+
+async function* gzipLines(stream: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const pending: string[] = [];
+  let tail = '';
+  const decoder = new TextDecoder();
+  const gunzip = new Gunzip((chunk, final) => {
+    const text = tail + decoder.decode(chunk, { stream: !final });
+    const lines = text.split('\n');
+    tail = final ? '' : lines.pop() ?? '';
+    for (const line of lines) if (line) pending.push(line);
+  });
+  const reader = stream.getReader();
+  for (;;) {
+    const { value, done } = await reader.read();
+    gunzip.push(value ?? new Uint8Array(0), done);
+    while (pending.length) yield pending.shift()!;
+    if (done) break;
+  }
+}
+
+/** One CSV record per line (the CSC export never breaks a record across lines). */
+export function csvFields(line: string) {
+  const out: string[] = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') { field += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else field += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { out.push(field); field = ''; }
+    else if (ch !== '\r') field += ch;
+  }
+  out.push(field);
+  return out;
+}
+
+const LATIN = /^[\p{Script=Latin}\p{N}\s'’.,()\-/&]+$/u;
+function cleanAliases(name: string, values: string[]) {
+  const nameKey = placeKey(name);
+  const seen = new Set([nameKey]);
+  const out: string[] = [];
+  for (const raw of values) {
+    const value = raw.trim();
+    const key = placeKey(value);
+    if (!value || value.length > 80 || !key || seen.has(key) || !LATIN.test(value)) continue;
+    seen.add(key);
+    out.push(value);
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
+export function distanceMeters(aLat: number, aLng: number, bLat: number, bLng: number) {
+  const rad = Math.PI / 180;
+  const dLat = (bLat - aLat) * rad;
+  const dLng = (bLng - aLng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * rad) * Math.cos(bLat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** A place's parent: the nearest larger town (50,000 people or more) within 30 km, else none. */
+function assignParents(list: Candidate[]) {
+  const towns = list.filter((c) => (c.population ?? 0) >= 50_000).sort((a, b) => (b.population ?? 0) - (a.population ?? 0));
+  for (const c of list) {
+    let best: Candidate | null = null;
+    let bestDistance = 30_000;
+    for (const town of towns) {
+      if (town === c || (town.population ?? 0) <= (c.population ?? 0)) continue;
+      if (Math.abs(town.latitude - c.latitude) > 0.3 || Math.abs(town.longitude - c.longitude) > 0.3) continue;
+      const d = distanceMeters(c.latitude, c.longitude, town.latitude, town.longitude);
+      if (d < bestDistance) { best = town; bestDistance = d; }
+    }
+    c.parent = best?.name ?? c.region;
+  }
+}
+
+export type SourceReport = { url: string; rows: number };
+
+/** Candidates for the chosen countries from both sources, merged where they name the same place. */
+export async function buildCandidates(fetcher: Fetcher, settings: PlacesSettings, report: Record<string, SourceReport> = {}) {
+  const admin1 = new Map<string, string>();
+  const adminResponse = await fetcher(GEONAMES_BASE + 'admin1CodesASCII.txt');
+  if (!adminResponse.ok) throw new Error(`GeoNames regions could not be downloaded (HTTP ${adminResponse.status}).`);
+  for (const line of (await adminResponse.text()).split('\n')) {
+    const [code, name] = line.split('\t');
+    if (code && name) admin1.set(code, name);
+  }
+  const byCountry = new Map<string, Candidate[]>();
+  const keyIndex = new Map<string, Map<string, Candidate[]>>();
+  for (const country of settings.countries) {
+    const url = `${GEONAMES_BASE}${country}.zip`;
+    const response = await fetcher(url);
+    if (!response.ok || !response.body) throw new Error(`GeoNames ${country} could not be downloaded (HTTP ${response.status}).`);
+    const list: Candidate[] = [];
+    for await (const line of zipLines(response.body, `${country}.txt`)) {
+      const f = line.split('\t');
+      if (f[6] !== 'P' || !GEONAMES_CODES.has(f[7] ?? '')) continue;
+      const latitude = Number(f[4]);
+      const longitude = Number(f[5]);
+      const name = (f[1] ?? '').trim();
+      if (!name || !Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
+      const population = Number(f[14]) || null;
+      list.push({
+        source: PLACE_SOURCES.geonames, sourceId: f[0]!, also: [], name,
+        aliases: cleanAliases(name, [f[2] ?? '', ...(f[3] ?? '').split(',')]),
+        country, region: admin1.get(`${country}.${f[10]}`) ?? null, parent: null,
+        latitude, longitude, population,
+        kind: f[7] === 'PPLX' ? 'neighbourhood' : (population ?? 0) >= 100_000 ? 'city' : (population ?? 0) >= 5_000 ? 'town' : 'village',
+        fine: (population ?? 0) < settings.broadPopulation,
+      });
+    }
+    report[`geonames:${country}`] = { url, rows: list.length };
+    byCountry.set(country, list);
+    const keys = new Map<string, Candidate[]>();
+    for (const c of list) for (const key of new Set([c.name, ...c.aliases].map(placeKey))) keys.set(key, [...(keys.get(key) ?? []), c]);
+    keyIndex.set(country, keys);
+  }
+  const csc = await fetcher(CSC_CITIES_URL);
+  if (!csc.ok || !csc.body) throw new Error(`CountryStateCity could not be downloaded (HTTP ${csc.status}).`);
+  let header: string[] | null = null;
+  let cscRows = 0;
+  for await (const line of gzipLines(csc.body)) {
+    const fields = csvFields(line);
+    if (!header) { header = fields; continue; }
+    const row = Object.fromEntries(header.map((h, i) => [h, fields[i] ?? '']));
+    const country = row.country_code ?? '';
+    const list = byCountry.get(country);
+    if (!list || !CSC_TYPES.has((row.type ?? '').toLowerCase())) continue;
+    const latitude = Number(row.latitude);
+    const longitude = Number(row.longitude);
+    const name = (row.name ?? '').trim();
+    if (!name || !Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
+    cscRows++;
+    const key = placeKey(name);
+    const twin = (keyIndex.get(country)?.get(key) ?? []).find((c) => distanceMeters(c.latitude, c.longitude, latitude, longitude) < 8_000);
+    if (twin) { twin.also.push({ source: PLACE_SOURCES.csc, sourceId: row.id! }); continue; }
+    const population = Number(row.population) || null;
+    list.push({
+      source: PLACE_SOURCES.csc, sourceId: row.id!, also: [], name, aliases: cleanAliases(name, [row.native ?? '']),
+      country, region: row.state_name || null, parent: null, latitude, longitude, population,
+      kind: (row.type ?? '').toLowerCase() === 'section' || (row.type ?? '').toLowerCase() === 'area' ? 'neighbourhood' : 'town',
+      fine: (population ?? 0) < settings.broadPopulation,
+    });
+  }
+  report.countrystatecity = { url: CSC_CITIES_URL, rows: cscRows };
+  const all: Candidate[] = [];
+  for (const list of byCountry.values()) { assignParents(list); all.push(...list); }
+  return all;
+}
+
+type PlaceRow = {
+  id: string; name: string; aliases: string[]; parent_name: string | null; region_name: string | null; country_code: string;
+  kind: string; is_fine: boolean; status: string; source: string | null; staff_locked: boolean;
+  latitude: number | null; longitude: number | null; population: number | null; name_keys: string;
+};
+export type Change = { action: 'add' | 'update' | 'retire'; placeId: string; data: Record<string, unknown>; before: Record<string, unknown> | null };
+const SNAPSHOT = (p: PlaceRow) => ({ name: p.name, aliases: p.aliases, parentName: p.parent_name, regionName: p.region_name, kind: p.kind, isFine: p.is_fine, status: p.status, latitude: p.latitude, longitude: p.longitude, population: p.population });
+/** Rows Matlao reviewed itself: an import only fills in missing coordinates and adds names. */
+const REVIEWED = new Set(['matlao-catalogue', 'staff_review', 'member_request', 'matlao-test-data']);
+
+/** Compares candidates with the catalogue. A source that shrank by half is refused, not applied. */
+export async function diffCandidates(client: SqlClient, settings: PlacesSettings, candidates: Candidate[]) {
+  const places = await client.query<PlaceRow>(
+    `SELECT id,name,aliases,parent_name,region_name,country_code,kind,is_fine,status,source,staff_locked,latitude,longitude,population,name_keys
+     FROM places WHERE country_code=ANY($1::text[]) AND status IN ('approved','retired')`, [settings.countries],
+  );
+  const byId = new Map(places.rows.map((p) => [p.id, { ...p, country_code: p.country_code.trim() }]));
+  const byKey = new Map<string, PlaceRow[]>();
+  for (const p of byId.values()) {
+    for (const key of p.name_keys.split('|').filter(Boolean)) {
+      const k = `${p.country_code}|${key}`;
+      byKey.set(k, [...(byKey.get(k) ?? []), p]);
+    }
+  }
+  const mapped = await client.query<{ source: string; source_id: string; place_id: string }>(
+    `SELECT s.source,s.source_id,s.place_id FROM place_sources s JOIN places p ON p.id=s.place_id
+     WHERE s.source=ANY($1::text[]) AND p.country_code=ANY($2::text[])`, [Object.values(PLACE_SOURCES), settings.countries],
+  );
+  const mapping = new Map(mapped.rows.map((m) => [`${m.source}|${m.source_id}`, m.place_id]));
+  // Refuse a suspicious drop before staging anything.
+  for (const source of Object.values(PLACE_SOURCES)) {
+    const before = mapped.rows.filter((m) => m.source === source).length;
+    const now = candidates.filter((c) => c.source === source || c.also.some((a) => a.source === source)).length;
+    if (before >= 100 && now < before / 2) throw new Error(`${source} returned ${now} places, under half of the ${before} already imported. Nothing was staged.`);
+  }
+  const changes: Change[] = [];
+  const claimed = new Set<string>();
+  const seen = new Set<string>();
+  for (const c of candidates) {
+    const ids = [{ source: c.source, sourceId: c.sourceId }, ...c.also];
+    for (const id of ids) seen.add(`${id.source}|${id.sourceId}`);
+    const mappings = ids.map((id) => ({ source: id.source, sourceId: id.sourceId, version: new Date().toISOString().slice(0, 10) }));
+    let placeId = ids.map((id) => mapping.get(`${id.source}|${id.sourceId}`)).find(Boolean) ?? null;
+    if (!placeId) {
+      // An existing place with the same name nearby (or, without coordinates, in the same region) is the same place.
+      const key = placeKey(c.name);
+      const options = (byKey.get(`${c.country}|${key}`) ?? []).filter((p) => !claimed.has(p.id));
+      const near = options.find((p) => p.latitude !== null && p.longitude !== null && distanceMeters(p.latitude, p.longitude, c.latitude, c.longitude) < 8_000)
+        ?? options.find((p) => p.latitude === null && (placeKey(p.region_name) === placeKey(c.region) || placeKey(p.parent_name) === placeKey(c.parent) || !p.region_name));
+      placeId = near?.id ?? null;
+    }
+    if (!placeId) {
+      changes.push({ action: 'add', placeId: randomUUID(), before: null, data: { ...fields(c), status: 'approved', source: c.source, sourceId: c.sourceId, license: LICENSES[c.source], mappings } });
+      continue;
+    }
+    claimed.add(placeId);
+    const place = byId.get(placeId);
+    if (!place) continue;
+    const knownMappings = mappings.filter((m) => mapping.get(`${m.source}|${m.sourceId}`) !== placeId);
+    if (place.staff_locked) {
+      if (knownMappings.length) changes.push({ action: 'update', placeId, before: SNAPSHOT(place), data: { mappings: knownMappings } });
+      continue;
+    }
+    const next: Record<string, unknown> = {};
+    if (place.latitude === null || place.longitude === null) { next.latitude = c.latitude; next.longitude = c.longitude; }
+    const newAliases = cleanAliases(place.name, [...place.aliases, ...c.aliases, c.name]);
+    if (newAliases.length !== place.aliases.length || newAliases.some((a, i) => a !== place.aliases[i])) next.aliases = newAliases;
+    if (!REVIEWED.has(place.source ?? '')) {
+      const f = fields(c);
+      if (place.name !== f.name) next.name = f.name;
+      if ((place.parent_name ?? null) !== f.parentName) next.parentName = f.parentName;
+      if ((place.region_name ?? null) !== f.regionName) next.regionName = f.regionName;
+      if (place.is_fine !== f.isFine) next.isFine = f.isFine;
+      if (place.kind !== f.kind) next.kind = f.kind;
+      if (place.population !== f.population) next.population = f.population;
+      if (place.latitude !== null && place.longitude !== null && distanceMeters(place.latitude, place.longitude, c.latitude, c.longitude) > 50) { next.latitude = c.latitude; next.longitude = c.longitude; }
+      if (place.status === 'retired') next.status = 'approved';
+    }
+    if (Object.keys(next).length || knownMappings.length) changes.push({ action: 'update', placeId, before: SNAPSHOT(place), data: { ...next, mappings: knownMappings } });
+  }
+  // Records a source no longer has: retire the places that came only from it.
+  for (const m of mapped.rows) {
+    if (seen.has(`${m.source}|${m.source_id}`)) continue;
+    const place = byId.get(m.place_id);
+    if (!place || place.status !== 'approved' || place.staff_locked || place.source !== m.source || claimed.has(place.id)) continue;
+    claimed.add(place.id);
+    changes.push({ action: 'retire', placeId: place.id, before: SNAPSHOT(place), data: { status: 'retired' } });
+  }
+  return changes;
+}
+
+function fields(c: Candidate) {
+  return { name: c.name, aliases: c.aliases, parentName: c.parent ?? null, regionName: c.region ?? null, country: c.country, kind: c.kind, isFine: c.fine, latitude: c.latitude, longitude: c.longitude, population: c.population };
+}
+
+/** Builds, compares and stages one run. Called by the worker's 'places-import' job. */
+export async function stagePlacesImport(db: { query: SqlClient['query']; transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T> }, fetcher: Fetcher, runId: string) {
+  const settings = await loadPlacesSettings(db as SqlClient);
+  await db.query("UPDATE place_import_runs SET countries=$2 WHERE id=$1 AND status='running'", [runId, settings.countries]);
+  const report: Record<string, SourceReport> = {};
+  try {
+    const candidates = await buildCandidates(fetcher, settings, report);
+    await db.transaction(async (client) => {
+      const run = await client.query<{ status: string }>('SELECT status FROM place_import_runs WHERE id=$1 FOR UPDATE', [runId]);
+      if (run.rows[0]?.status !== 'running') return;
+      const changes = await diffCandidates(client, settings, candidates);
+      for (let start = 0; start < changes.length; start += 2000) {
+        const batch = changes.slice(start, start + 2000).map((change, index) => ({ p: start + index, a: change.action, id: change.placeId, d: change.data, b: change.before }));
+        await client.query(
+          `INSERT INTO place_import_changes(run_id,position,action,place_id,data,before)
+           SELECT $1, x.p, x.a, x.id, x.d, x.b FROM jsonb_to_recordset($2::jsonb) AS x(p int, a text, id uuid, d jsonb, b jsonb)`,
+          [runId, JSON.stringify(batch)],
+        );
+      }
+      const counts: Record<string, number> = { add: 0, update: 0, retire: 0, candidates: candidates.length };
+      for (const change of changes) counts[change.action]!++;
+      await client.query("UPDATE place_import_runs SET status='ready',sources=$2::jsonb,counts=$3::jsonb,finished_at=now() WHERE id=$1",
+        [runId, JSON.stringify(report), JSON.stringify(counts)]);
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'The import failed.';
+    await db.query("UPDATE place_import_runs SET status='failed',error=$2,sources=$3::jsonb,finished_at=now() WHERE id=$1 AND status='running'", [runId, message.slice(0, 500), JSON.stringify(report)]);
+    throw error;
+  }
+}
+
+/** Applies every staged change of a ready run in one transaction. */
+export async function activateRun(client: SqlClient, runId: string, by: string) {
+  const changes = await client.query<{ action: string; place_id: string; data: Record<string, any> }>(
+    'SELECT action,place_id,data FROM place_import_changes WHERE run_id=$1 ORDER BY position', [runId]);
+  const adds = changes.rows.filter((c) => c.action === 'add');
+  for (let start = 0; start < adds.length; start += 2000) {
+    const batch = adds.slice(start, start + 2000).map((c) => ({ id: c.place_id, ...c.data }));
+    await client.query(
+      `INSERT INTO places(id,name,aliases,parent_name,region_name,country_code,kind,is_fine,status,source,source_id,source_license,source_version,latitude,longitude,population)
+       SELECT x.id, x.name, ARRAY(SELECT jsonb_array_elements_text(x.aliases)), x."parentName", x."regionName", x.country, x.kind, x."isFine", 'approved',
+         x.source, x."sourceId", x.license, $2, x.latitude, x.longitude, x.population
+       FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, name text, aliases jsonb, "parentName" text, "regionName" text, country text, kind text, "isFine" boolean,
+         source text, "sourceId" text, license text, latitude double precision, longitude double precision, population integer)
+       ON CONFLICT DO NOTHING`, [JSON.stringify(batch), new Date().toISOString().slice(0, 10)]);
+  }
+  const mappings = changes.rows.flatMap((c) => ((c.data.mappings ?? []) as { source: string; sourceId: string; version: string }[]).map((m) => ({ ...m, placeId: c.place_id })));
+  for (let start = 0; start < mappings.length; start += 4000) {
+    await client.query(
+      `INSERT INTO place_sources(source,source_id,place_id,source_version)
+       SELECT x.source, x."sourceId", x."placeId", x.version FROM jsonb_to_recordset($1::jsonb) AS x(source text, "sourceId" text, "placeId" uuid, version text)
+       ON CONFLICT (source,source_id) DO UPDATE SET place_id=excluded.place_id,source_version=excluded.source_version,updated_at=now()`,
+      [JSON.stringify(mappings.slice(start, start + 4000))]);
+  }
+  for (const c of changes.rows.filter((row) => row.action !== 'add')) await applyFields(client, c.place_id, c.data);
+  await client.query("UPDATE place_import_runs SET status='active',decided_by=$2,decided_at=now() WHERE id=$1", [runId, by]);
+}
+
+/** Puts back what the last activated run changed. Places it added are retired, never deleted. */
+export async function rollbackRun(client: SqlClient, runId: string, by: string) {
+  const changes = await client.query<{ action: string; place_id: string; data: Record<string, any>; before: Record<string, any> | null }>(
+    'SELECT action,place_id,data,before FROM place_import_changes WHERE run_id=$1 ORDER BY position DESC', [runId]);
+  const added = changes.rows.filter((c) => c.action === 'add').map((c) => c.place_id);
+  for (let start = 0; start < added.length; start += 5000) {
+    await client.query("UPDATE places SET status='retired',updated_at=now() WHERE id=ANY($1::uuid[]) AND status='approved'", [added.slice(start, start + 5000)]);
+  }
+  for (const c of changes.rows.filter((row) => row.action !== 'add' && row.before)) await applyFields(client, c.place_id, c.before!);
+  await client.query("UPDATE place_import_runs SET status='rolled_back',decided_by=$2,decided_at=now() WHERE id=$1", [runId, by]);
+}
+
+const COLUMNS: Record<string, string> = { name: 'name', aliases: 'aliases', parentName: 'parent_name', regionName: 'region_name', kind: 'kind', isFine: 'is_fine', status: 'status', latitude: 'latitude', longitude: 'longitude', population: 'population' };
+async function applyFields(client: SqlClient, placeId: string, data: Record<string, unknown>) {
+  const sets: string[] = [];
+  const values: unknown[] = [placeId];
+  for (const [field, column] of Object.entries(COLUMNS)) {
+    if (!(field in data)) continue;
+    values.push(data[field]);
+    sets.push(`${column}=$${values.length}${column === 'aliases' ? '::text[]' : ''}`);
+  }
+  if (!sets.length) return;
+  // Staff corrections made after staging win over the import.
+  await client.query(`UPDATE places SET ${sets.join(',')},updated_at=now() WHERE id=$1 AND NOT staff_locked`, values);
+}
