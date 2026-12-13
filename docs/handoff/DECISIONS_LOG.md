@@ -535,3 +535,13 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - The old "Deleted account" row stays, with no identity attached, because enquiry messages, reports, billing and audit history still refer to it.
 - While a deletion is pending or after it is cancelled, sign-in lands on the same account, so the person can still cancel.
 - Organisation memberships are not changed. The decision lives in [auth.service.ts](../../apps/api/src/auth/auth.service.ts); test in `apps/api/test/auth.flow.test.ts`.
+
+## M-066 · 13 December 2026 · Terms, privacy notice, community rules and help pages, as marked drafts
+
+**Requested by the owner, 13 December 2026, in the pre-launch list:** Matlao had no terms, privacy notice, community rules or help and contact page, and nothing linked to any. Build them as clearly marked drafts.
+
+- Four pages, `/terms/`, `/privacy/`, `/rules/` and `/help/`, each with a visible "Draft, not yet in force" notice, a version (Draft 0.1) and date, and `noindex, nofollow`. The text is adapted from AccessLobby's 12 December drafts and written from what Matlao does in code: AccessLobby sign-in, narration and transcripts, OpenAI transcription, OpenAI or Anthropic articles, "Made with AI" photos, Backblaze B2, Cloudflare, WooCommerce with manual MoMo, the one-day public photo cache (M-059), Download my data and the 30-day deletion (M-063, M-064), age 18, Ghana's Data Protection Act, 2012 (Act 843), the Data Protection Commission and a breach-notification commitment.
+- Community rules: what is not allowed, how reports work, a staff target of 24 hours, hide, remove or suspend, and appeals within 7 days, including a wrong or missing "Made with AI" label. Appeals go by email until in-app appeals exist.
+- The markdown in `docs/legal/matlao/` is the source. Because the web image copies only `apps/web`, `apps/web/scripts/sync-legal.mjs` copies the text into `legal-sources.ts`, and a web test fails if the two differ.
+- Unknown facts are marked `[OWNER TO CONFIRM]`, listed in the folder README. The entity is given as DesignJenius, Festac Town, Lagos, Nigeria (from AccessLobby's README), marked to confirm for Matlao. A lawyer must review every text before it is published.
+- **Agent choices, open to change:** a small reader for a markdown subset instead of a new dependency; the full text loads only on its own page, while the shell carries just the links; account suspension is described as staff asking AccessLobby until Matlao has its own; the help page uses the same draft notice; Studio opens the rules in a new tab so a draft is not lost.

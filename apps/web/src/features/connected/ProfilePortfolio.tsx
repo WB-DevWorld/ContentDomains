@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { SignupConsent } from "./legal-links";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { api, errorText } from "./api";
@@ -260,6 +261,7 @@ function OwnerWelcome() {
       <a className="ct-button" href={signInPath("/me/")}>Sign in</a>
       <a className="ct-button ct-button-soft" href={signupPath("/me/")}>Create an account</a>
     </div>
+    <SignupConsent />
   </section>;
 }
 

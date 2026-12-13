@@ -12,11 +12,12 @@ import { useSession } from "./session";
 import { initials, Loading, Problem } from "./Shell";
 import { useResource } from "./resource";
 import type { Page, Post } from "./contracts";
+import { LegalLinks, SignupConsent } from "./legal-links";
 
 function ProfileWelcome() {
   const search = useSearchParams();
   const returnTo = profileSignInReturn(search.get("next"), search.has("next"));
-  return <section className="ct-account-welcome"><span className="ct-eyebrow">Welcome to Matlao</span><h1>A place for your inspiration.</h1><p>Share what you love, keep your ideas together and connect through the details.</p><div className="ct-actions"><a className="ct-button" href={signInPath(returnTo)}>Sign in</a><a className="ct-button ct-button-soft" href={signupPath(returnTo)}>Create an account</a></div><Link className="ct-text-link" href="/">Keep exploring</Link></section>;
+  return <section className="ct-account-welcome"><span className="ct-eyebrow">Welcome to Matlao</span><h1>A place for your inspiration.</h1><p>Share what you love, keep your ideas together and connect through the details.</p><div className="ct-actions"><a className="ct-button" href={signInPath(returnTo)}>Sign in</a><a className="ct-button ct-button-soft" href={signupPath(returnTo)}>Create an account</a></div><SignupConsent /><Link className="ct-text-link" href="/">Keep exploring</Link><LegalLinks /></section>;
 }
 
 export default function ConnectedAccount() {
@@ -47,6 +48,7 @@ export default function ConnectedAccount() {
         <button className="ct-text-button" onClick={() => void leave("all_connected_apps")} disabled={busy}>Sign out of all apps</button>
         <p className="ct-muted">On a shared computer, sign out of all apps. Either way, Matlao asks for your password the next time you sign in.</p>
       </div>
+      <LegalLinks />
     </section>}
   </div>;
 }
@@ -71,6 +73,7 @@ function AccountSettings({ managed, plan }: { managed: boolean; plan: string }) 
       <li><div><strong>Notifications</strong><small>Choose what reaches you. Safety, moderation and billing notices always do.</small></div><Link className="ct-text-link" href="/activity/#notification-settings">Choose</Link></li>
       <li><div><strong>Your data</strong><small>Download a copy of everything you added, or delete your account.</small></div><a className="ct-text-link" href="#your-data">Open</a></li>
       <li><div><strong>Reports</strong><small>Reports you have sent and their review status.</small></div><Link className="ct-text-link" href="/activity/?tab=reports">Your reports</Link></li>
+      <li><div><strong>Help and policies</strong><small>Get help, report a problem, appeal a decision, and read the community rules, terms and privacy notice.</small></div><Link className="ct-text-link" href="/help/">Get help</Link></li>
       <li><div><strong>Blocked accounts</strong><small>People you blocked cannot see your posts or contact you.</small></div><a className="ct-text-link" href="#blocked">Manage</a></li>
     </ul>
   </section>;

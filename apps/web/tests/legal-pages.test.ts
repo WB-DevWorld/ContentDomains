@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync, readdirSync } from "node:fs";
+import { headingId, linkTarget, pageBlocks, parseInline, parseLegal } from "../src/features/connected/legal-markdown.ts";
+import { legalSources } from "../src/features/connected/legal-sources.ts";
+
+const read = (path: string) => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
+const FILES = { terms: "terms-of-service.md", privacy: "privacy-notice.md", rules: "community-rules.md", help: "help.md" } as const;
+const draft = (file: string) => readFileSync(new URL("../../../docs/legal/matlao/" + file, import.meta.url), "utf8");
+
+test("the app's copy of the drafts matches docs/legal/matlao (run apps/web/scripts/sync-legal.mjs)", () => {
+  for (const [key, file] of Object.entries(FILES)) assert.equal(legalSources[key as keyof typeof FILES], draft(file), file);
+});
+
+test("every page is a dated draft with a version, and its opening draft box is replaced by the page notice", () => {
+  for (const key of Object.keys(FILES) as (keyof typeof FILES)[]) {
+    const doc = parseLegal(legalSources[key]);
+    assert.ok(doc.title, key);
+    assert.equal(doc.version, "Draft 0.1", key);
+    assert.equal(doc.date, "13 December 2026", key);
+    assert.equal(doc.blocks[0].kind, "quote", key);
+    assert.notEqual(pageBlocks(doc)[0].kind, "quote", key);
+    assert.ok(doc.blocks.filter(block => block.kind === "heading").length >= 4, key);
+    assert.match(legalSources[key], /\[OWNER TO CONFIRM/, key);
+  }
+});
+
+test("the drafts describe what Matlao actually does", () => {
+  const privacy = legalSources.privacy;
+  for (const fact of ["AccessLobby", "OpenAI", "Anthropic", "Made with AI", "Backblaze B2", "Cloudflare", "WooCommerce", "MoMo", "up to one day", "30 days", "Download my data", "Act 843", "Data Protection Commission", "18 or older", "__Host-matlao_session"]) assert.ok(privacy.includes(fact), fact);
+  assert.match(privacy, /tell the Data Protection Commission and the people affected/);
+  const rules = legalSources.rules;
+  for (const fact of ["Harassment", "Hate", "under 18", "Nudity", "Scams", "Spam", "Impersonation", "without rights", "Misleading AI images", "Unsafe hair and beauty claims", "within 24 hours", "**hide**", "**remove**", "**suspend**", "within 7 days", "\"Made with AI\" label"]) assert.ok(rules.includes(fact), fact);
+  assert.match(legalSources.terms, /\*\*18 or older\*\*/);
+  for (const fact of ["Report or block", "Delete account", "Keep my account", "community-rules.md", "Matlao contact email"]) assert.ok(legalSources.help.includes(fact), fact);
+  assert.match(draft("README.md"), /lawyer must review/);
+});
+
+test("links between drafts become app pages, and unsafe addresses become plain text", () => {
+  assert.deepEqual(linkTarget("community-rules.md#appeals"), { href: "/rules/#appeals", external: false });
+  assert.deepEqual(linkTarget("privacy-notice.md"), { href: "/privacy/", external: false });
+  assert.deepEqual(linkTarget("https://www.dataprotection.org.gh"), { href: "https://www.dataprotection.org.gh", external: true });
+  assert.equal(linkTarget("javascript:alert(1)"), null);
+  assert.equal(linkTarget("//evil.example/"), null);
+  assert.equal(linkTarget("http://insecure.example/"), null);
+  assert.deepEqual(parseInline("see [this](javascript:void0) now"), [{ kind: "text", text: "see this now" }]);
+  assert.equal(headingId("5. Appeals"), "appeals");
+  assert.equal(headingId("16. Contact and complaints"), "contact-and-complaints");
+  // The help page's appeal link lands on a heading that exists.
+  assert.ok(parseLegal(legalSources.rules).blocks.some(block => block.kind === "heading" && block.id === "appeals"));
+});
+
+test("bold, placeholders, code, lists and tables are read without HTML", () => {
+  assert.deepEqual(parseInline("A **[OWNER TO CONFIRM: x]** and **b**, `c` <i>"), [
+    { kind: "text", text: "A " }, { kind: "strong", text: "[OWNER TO CONFIRM: x]", placeholder: true },
+    { kind: "text", text: " and " }, { kind: "strong", text: "b", placeholder: false },
+    { kind: "text", text: ", " }, { kind: "code", text: "c" }, { kind: "text", text: " <i>" },
+  ]);
+  const doc = parseLegal("# T\n\n| | |\n| --- | --- |\n| Version | V1 |\n| Date of this draft | D |\n\n| What | Why |\n| --- | --- |\n| a | b |\n\n1. one\n2. two\n- three\n\nline one\nline two\n\n```\nnode x\n```\n#### four");
+  assert.equal(doc.title, "T");
+  assert.equal(doc.version, "V1");
+  assert.equal(doc.date, "D");
+  const [meta, table, ordered, unordered, paragraph, last] = doc.blocks;
+  assert.ok(meta.kind === "table" && meta.head === null && meta.rows.length === 2);
+  assert.ok(table.kind === "table" && table.head?.length === 2 && table.rows.length === 1);
+  assert.ok(ordered.kind === "list" && ordered.ordered && ordered.items.length === 2);
+  assert.ok(unordered.kind === "list" && !unordered.ordered && unordered.items.length === 1);
+  assert.deepEqual(paragraph, { kind: "paragraph", content: [{ kind: "text", text: "line one line two" }] });
+  assert.deepEqual(last, { kind: "paragraph", content: [{ kind: "text", text: "#### four" }] });
+  assert.equal(doc.blocks.length, 6);
+});
+
+test("the four pages exist, show the draft notice and ask search engines not to index them", () => {
+  for (const [route, key] of [["terms", "terms"], ["privacy", "privacy"], ["rules", "rules"], ["help", "help"]]) {
+    const page = read(`app/${route}/page.tsx`);
+    assert.match(page, /robots: \{ index: false, follow: false \}/, route);
+    assert.ok(page.includes(`<LegalPage page="${key}" />`), route);
+  }
+  const legal = read("features/connected/Legal.tsx");
+  assert.match(legal, /<DraftNotice doc=\{doc\} \/>/);
+  assert.match(legal, /Draft, not yet in force/);
+});
+
+test("help and the policies are linked from the menu, sign-up, Studio review and problem screens", () => {
+  const shell = read("features/connected/Shell.tsx");
+  for (const href of ["/help/", "/rules/", "/terms/", "/privacy/"]) assert.ok(shell.includes(`<Link href="${href}">`), href);
+  assert.match(shell, /export function Problem[^\n]*href="\/help\/">Get help<\/Link>/);
+  assert.match(read("app/not-found.tsx"), /href="\/help\/">Get help/);
+  assert.match(read("features/connected/SignInProblem.tsx"), /href="\/help\/">Get help/);
+  const links = read("features/connected/legal-links.tsx");
+  assert.match(links, /By creating an account you agree to the <Link href="\/terms\/">Terms<\/Link> and <Link href="\/privacy\/">Privacy notice<\/Link>/);
+  // Every screen that offers "Create an account" says what the person agrees to.
+  const dir = new URL("../src/features/connected/", import.meta.url);
+  const offering = readdirSync(dir).filter(file => file.endsWith(".tsx") && readFileSync(new URL(file, dir), "utf8").includes(">Create an account<"));
+  assert.ok(offering.length >= 5);
+  for (const file of offering) {
+    const source = readFileSync(new URL(file, dir), "utf8");
+    assert.equal(source.split("<SignupConsent />").length, source.split(">Create an account<").length, file);
+  }
+  const studio = read("features/connected/Studio.tsx");
+  assert.match(studio, /hidden=\{step !== 3\}[\s\S]*href="\/rules\/" target="_blank"/);
+  const account = read("features/connected/Account.tsx");
+  assert.match(account, /<LegalLinks \/>/);
+  // The shell must not carry the policy text.
+  assert.doesNotMatch(shell, /legal-sources|from "\.\/Legal"/);
+  assert.doesNotMatch(links, /legalSources/);
+});

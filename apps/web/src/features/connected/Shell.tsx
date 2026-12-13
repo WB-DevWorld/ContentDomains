@@ -16,6 +16,7 @@ import { CuratedSessionBanner } from "./Curated";
 import { setDataSaver, useDataSaver } from "./data-saver";
 import { OrganizationSessionBanner } from "./Organizations";
 import InstallOffer, { InstallMenuItem } from "./InstallOffer";
+import { SignupConsent } from "./legal-links";
 
 const destinations = [
   { href: "/", label: "Feed", icon: "home" },
@@ -49,6 +50,7 @@ function GuestLinks({ here }: { here: string }) {
   return <>
     <a href={signInPath(destination)}><Icon name="user" size={19} />Sign in</a>
     <a href={signupPath(destination)}><Icon name="plus" size={19} />Create an account</a>
+    <SignupConsent />
   </>;
 }
 
@@ -151,6 +153,8 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         </button>
         <small id="mn-data-saver-hint" className="mn-switch-hint">{dataSaver ? "On: photos load in a smaller size where one is ready, and videos wait until you press play." : "Off: turn on to load smaller photos and save mobile data."}</small>
         <InstallMenuItem />
+        <Link href="/help/"><Icon name="info" size={19} />Help and contact</Link>
+        <nav className="mn-menu-policies" aria-label="Matlao policies"><Link href="/rules/">Community rules</Link><Link href="/terms/">Terms</Link><Link href="/privacy/">Privacy</Link></nav>
         {session && <div className="mn-sign-out" role="group" aria-label="Sign out">
           <button type="button" onClick={() => void leave("this_app")} disabled={signingOut}><Icon name="signout" size={19} />{signingOut ? "Signing out…" : "Sign out of Matlao"}</button>
           <button type="button" onClick={() => void leave("all_connected_apps")} disabled={signingOut}><Icon name="signout" size={19} />Sign out of all apps</button>
@@ -187,5 +191,6 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
 
 export function initials(name: string) { return name.trim().split(/\s+/).slice(0, 2).map(part => part[0] ?? "").join("").toUpperCase() || "M"; }
 export function Loading({ text = "Loading…" }: { text?: string }) { return <p className="ct-loading" role="status"><span className="ct-loader" aria-hidden="true" />{text}</p>; }
-export function Problem({ message, retry }: { message: string; retry?: () => void }) { return <div className="ct-problem" role="alert"><p>{message}</p>{retry && <button className="ct-button ct-button-soft" onClick={retry}>Try again</button>}</div>; }
+/** Every problem offers a way to get help (M-066), as well as Try again when it can be retried. */
+export function Problem({ message, retry }: { message: string; retry?: () => void }) { return <div className="ct-problem" role="alert"><p>{message}</p><div className="ct-problem-actions">{retry && <button className="ct-button ct-button-soft" onClick={retry}>Try again</button>}<Link className="ct-text-link" href="/help/">Get help</Link></div></div>; }
 export function Empty({ title, children }: { title: string; children: ReactNode }) { return <div className="ct-empty ct-empty-card"><BrandMark /><h2>{title}</h2>{children}</div>; }
