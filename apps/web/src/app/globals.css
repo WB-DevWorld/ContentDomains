@@ -159,7 +159,7 @@ button[hidden] {
 .hero-eyebrow {
   font-family: var(--sans);
   text-transform: uppercase;
-  font-size: 0.72rem;
+  font-size: var(--text-xs);
   letter-spacing: 0.15em;
   font-weight: 720;
 }
@@ -682,7 +682,7 @@ button[hidden] {
   font-size: 0.9rem;
 }
 .maker-tile .eyebrow {
-  font-size: 0.64rem;
+  font-size: var(--text-xs);
 }
 .empty-state {
   text-align: center;
