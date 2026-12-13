@@ -915,6 +915,13 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - No real campaign has been paid (production checkout is off; staging is simulated), so no campaign was sold on the old terms. Lawyer review of "no refund" under Ghana's consumer and electronic transactions law is still pending, with the other legal drafts (M-069).
 - Not decided: a Matlao wallet (non-withdrawable credit for plans and Promote). Recommendation given to the owner; nothing built.
 
+### Addendum to M-052 (13 December 2026, 22:3x UTC): no paid "downgrade" from a staff-set plan; simulation obeys the checkout switch
+
+Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades with a Pay button" and "checkout opens while the admin commerce switch is off"). Agent fixes, no owner choice involved.
+
+- A member whose plan staff set (no paid term) is no longer quoted a payment for a lower plan: that charged them to lose features. Quote and choose now answer "Your Ultra plan was set by Matlao staff … ask Matlao staff; there is no charge." Higher plans are bought normally and Free still works. Replaces M-095's staff-set-plan warning on the Plans page.
+- `MATLAO_BILLING_MODE=simulate` no longer skips the Admin › Plans checkout switch: with the switch off, staging shows "Plan purchases are paused by an admin." Staging testers turn the switch on to test simulated payments.
+
 ### Addendum to M-090 (13 December 2026, 22:37 UTC): invite settings on an admin page
 
 **Owner, 13 December 2026:** "make the invite setting a admin page." The owner also noted that seeded content and accounts already answer the empty-app concern.
