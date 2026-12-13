@@ -31,6 +31,7 @@ export function PostSafety({ postId, author, title, compact, onBlocked }: { post
   const [receipt, setReceipt] = useState(false);
   const [blocked, setBlockedState] = useState(false);
   const [note, setNote] = useState("");
+  const [confirmBlock, setConfirmBlock] = useState(false);
   const request = useRef<{ payload: string; id: string } | null>(null);
   if (session?.account.id === author.id) return null;
   const label = compact ? "•••" : "Report or block";
@@ -63,7 +64,7 @@ export function PostSafety({ postId, author, title, compact, onBlocked }: { post
     finally { setBusy(false); }
   }
   return <div className={compact ? "ct-safety ct-safety-compact" : "ct-safety"}>
-    <button type="button" className={compact ? "ct-more-button" : "ct-text-button"} aria-haspopup="dialog" aria-label={"Report or block " + title} onClick={() => { setIssue(""); dialog.current?.showModal(); }}>{label}</button>
+    <button type="button" className={compact ? "ct-more-button" : "ct-text-button"} aria-haspopup="dialog" aria-label={"Report or block " + title} onClick={() => { setIssue(""); setConfirmBlock(false); dialog.current?.showModal(); }}>{label}</button>
     {receipt && <p className="ct-safety-receipt" role="status">Report received · <Link href="/activity/?tab=reports">View receipt</Link></p>}
     {note && !receipt && <p className="ct-safety-receipt" role="status">{note}</p>}
     <dialog ref={dialog} className="ct-dialog" aria-label={"Report or block " + title} onCancel={event => { if (busy) event.preventDefault(); }}>
@@ -74,9 +75,10 @@ export function PostSafety({ postId, author, title, compact, onBlocked }: { post
         <label className="ct-field">Reason<select value={reason} onChange={event => setReason(event.target.value)} required disabled={busy}><option value="">Choose a reason</option>{reportReasons.map(([code, text]) => <option key={code} value={code}>{text}</option>)}</select></label>
         <label className="ct-field">Additional details <span className="ct-optional">Optional</span><textarea rows={3} maxLength={1200} value={details} onChange={event => setDetails(event.target.value)} disabled={busy} /></label>
         {issue && <Problem message={issue} />}
+        {confirmBlock && !blocked && <p className="ct-confirm" role="status">Block {author.displayName}? You will not see each other’s posts or comments, they cannot follow you or send you enquiries, and any follows between you end.</p>}
         <div className="ct-actions">
           <button className="ct-button" type="submit" disabled={busy || !reason}>{busy ? "Sending…" : "Submit report"}</button>
-          <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => void toggleBlock()}>{blocked ? "Unblock account" : "Block " + author.displayName}</button>
+          <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => { if (blocked || confirmBlock) void toggleBlock(); else setConfirmBlock(true); }}>{blocked ? "Unblock account" : confirmBlock ? "Yes, block " + author.displayName : "Block " + author.displayName}</button>
           <button className="ct-text-button" type="button" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>
         </div>
       </form>

@@ -155,6 +155,7 @@ function InviteFriends({ scope }: { scope: string }) {
     <div className="ct-section-heading"><h2 id="invites-heading">Invite friends</h2></div>
     <p className="ct-muted">Matlao is opening by invitation. Each code lets one new person join.</p>
     <ul className="ct-profile-links">{invites.data.codes.map(item => <li key={item.code}><strong>{item.code}</strong> <span>{item.status === "available" ? "Not used yet" : item.status === "used" ? "Used" : "Withdrawn"}</span>
-      {item.status === "available" && <button className="ct-text-button" onClick={() => { void navigator.clipboard?.writeText(link(item.code)).then(() => setCopied(item.code)); }}>{copied === item.code ? "Link copied" : "Copy invite link"}</button>}</li>)}</ul>
+      {item.status === "available" && <button type="button" className="ct-text-button" onClick={() => { const done = navigator.clipboard?.writeText(link(item.code)); if (!done) { setCopied("!" + item.code); return; } done.then(() => setCopied(item.code), () => setCopied("!" + item.code)); }}>{copied === item.code ? "Link copied" : "Copy invite link"}</button>}
+      {copied === "!" + item.code && <p className="ct-field-note" role="status">Copying is blocked here. Select the link to copy it: <code>{link(item.code)}</code></p>}</li>)}</ul>
   </section>;
 }

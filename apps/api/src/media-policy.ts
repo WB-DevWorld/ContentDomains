@@ -5,11 +5,14 @@ const allowed:Record<MediaKind,Set<string>>={
  video:new Set(['video/mp4','video/webm','video/quicktime']),
  audio:new Set(['audio/mpeg','audio/mp4','audio/aac','audio/ogg','audio/webm','audio/wav','audio/x-wav','video/webm']),
 };
+const TYPE_ALIASES:Record<string,string>={'audio/x-m4a':'audio/mp4','audio/m4a':'audio/mp4','audio/mp4a-latm':'audio/mp4','audio/x-mp4':'audio/mp4','audio/mp3':'audio/mpeg','audio/x-mp3':'audio/mpeg','audio/mpeg3':'audio/mpeg','audio/wave':'audio/wav','audio/vnd.wave':'audio/wav','audio/x-aac':'audio/aac','image/jpg':'image/jpeg','image/pjpeg':'image/jpeg'};
 export function validateUpload(value:unknown):{fileName:string;contentType:string;byteLength:number;kind:MediaKind;clientRequestId?:string} {
  if(!value || typeof value!=='object')throw new Error('Upload information is required.');
  const v=value as Record<string,unknown>;
  const kind=v.kind as MediaKind;
- const contentType=typeof v.contentType==='string'?v.contentType.toLowerCase().split(';')[0].trim():'';
+ const raw=typeof v.contentType==='string'?v.contentType.toLowerCase().split(';')[0].trim():'';
+ // Common browser aliases (an iPhone .m4a is audio/x-m4a in Chrome) are stored under the standard name (M-076).
+ const contentType=TYPE_ALIASES[raw]??raw;
  if(!allowed[kind]?.has(contentType))throw new Error('This media format is not supported.');
  if(!Number.isSafeInteger(v.byteLength)||Number(v.byteLength)<=0||Number(v.byteLength)>MAX_UPLOAD_BYTES)throw new Error('Choose a file up to 64 MB.');
  if(v.clientRequestId!==undefined&&(typeof v.clientRequestId!=='string'||!/^[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(v.clientRequestId)))throw new Error('The upload request could not be identified.');

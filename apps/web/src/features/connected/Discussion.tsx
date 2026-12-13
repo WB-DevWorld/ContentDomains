@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import { orderComments, reportReasons, type Comment } from "./comment-model";
 import type { Page } from "./contracts";
@@ -22,9 +22,12 @@ export function Discussion({ postId, linkKey }: { postId: string; linkKey?: stri
   const [issue, setIssue] = useState("");
   const request = useRef<{ payload: string; id: string } | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
-  const comments = orderComments([...(resource.data?.items ?? []), ...extra]);
+  const [posted, setPosted] = useState("");
+  const seen = new Set<string>();
+  const comments = orderComments([...(resource.data?.items ?? []), ...extra].filter(item => !seen.has(item.id) && Boolean(seen.add(item.id))));
   const nextCursor = cursor === undefined ? resource.data?.nextCursor : cursor;
-  useEffect(() => { setExtra([]); setCursor(undefined); }, [resource.data]);
+  // Loaded pages stay through a refresh of the same post (M-076); another post starts again.
+  useEffect(() => { setExtra([]); setCursor(undefined); setPosted(""); }, [postId, linkKey]);
   async function more() {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true); setIssue("");
@@ -40,9 +43,13 @@ export function Discussion({ postId, linkKey }: { postId: string; linkKey?: stri
     const value = { message: body.trim(), ...(replyTo ? { parentId: replyTo.id } : {}) };
     const encoded = JSON.stringify(value);
     if (request.current?.payload !== encoded) request.current = { payload: encoded, id: crypto.randomUUID() };
-    setBusy(true); setIssue("");
+    setBusy(true); setIssue(""); setPosted("");
     try {
-      await api("/api/posts/" + encodeURIComponent(postId) + "/comments", { method: "POST", csrfToken: session.csrfToken, body: { ...value, clientRequestId: request.current.id } });
+      const created = (await api("/api/posts/" + encodeURIComponent(postId) + "/comments", { method: "POST", csrfToken: session.csrfToken, body: { ...value, clientRequestId: request.current.id } })) as { comment?: Comment } | undefined;
+      // Show the new comment even when it falls beyond the pages loaded so far.
+      const comment = created?.comment;
+      if (comment?.id) setExtra(previous => [...previous.filter(item => item.id !== comment.id), comment]);
+      setPosted(replyTo ? "Your reply is posted." : "Your comment is posted.");
       setBody(""); setReplyTo(null); request.current = null;
       window.dispatchEvent(new CustomEvent("matlao:comment", { detail: { scope: viewerScope(session), postId } }));
       resource.reload();
@@ -53,6 +60,7 @@ export function Discussion({ postId, linkKey }: { postId: string; linkKey?: stri
     {resource.loading && !resource.data ? <Loading text="Opening comments…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !comments.length ? <p className="ct-muted">Be the first to share a thought.</p> : <div className="ct-comments">{comments.map(comment => <article key={comment.id} className="ct-comment" data-depth={comment.depth}><strong>{comment.author.displayName}</strong>{comment.replyTo && <span className="ct-replying-label">Replying to {comment.replyTo.displayName}</span>}<p className={comment.message ? undefined : "ct-comment-gone"}>{comment.message || (comment.status === "deleted" ? "Deleted by its author." : "This comment has been removed.")}</p>{session && comment.message && <button className="ct-text-button" type="button" onClick={() => { setReplyTo(comment); editor.current?.focus(); }}>Reply</button>}{session && comment.message && comment.author.id !== session.account.id && <ReportMember kind="comment" id={comment.id} label="Report" title={"Report " + comment.author.displayName + "’s comment"} />}{session && comment.message && comment.author.id === session.account.id && <DeleteComment commentId={comment.id} onDeleted={() => { window.dispatchEvent(new CustomEvent("matlao:comment", { detail: { scope: viewerScope(session), postId } })); resource.reload(); }} />}<ModerationPanel kind="comment" id={comment.id} onChanged={resource.reload} /></article>)}</div>}
     {nextCursor && <button type="button" className="ct-text-button" disabled={loadingMore} onClick={() => void more()}>{loadingMore ? "Opening comments…" : "More comments"}</button>}
     {issue && <Problem message={issue} />}
+    <p className="ct-field-note" role="status" aria-live="polite">{posted}</p>
     {session ? <form onSubmit={event => void submit(event)} className="ct-comment-form">{replyTo && <div className="ct-reply-target"><span>Replying to {replyTo.author.displayName}</span><button type="button" className="ct-text-button" onClick={() => setReplyTo(null)}>Cancel reply</button></div>}<label className="ct-field">{replyTo ? "Your reply" : "Your comment"}<textarea ref={editor} rows={3} maxLength={3000} value={body} onChange={event => setBody(event.target.value)} required disabled={busy} /></label><button className="ct-button" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : replyTo ? "Post reply" : "Post comment"}</button></form> : status !== "loading" && <p className="ct-muted"><a className="ct-text-link" href={signInPath(postPath(postId))}>Sign in</a> to join the conversation.</p>}
   </section>;
 }
@@ -60,6 +68,7 @@ export function Discussion({ postId, linkKey }: { postId: string; linkKey?: stri
 export function ReportPost({ postId, attachmentId, label = "Report this post" }: { postId: string; attachmentId?: string; label?: string }) {
   const { session, status } = useSession();
   const dialog = useRef<HTMLDialogElement>(null);
+  const headingId = useId();
   const [reason, setReason] = useState("");
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);
@@ -80,7 +89,7 @@ export function ReportPost({ postId, attachmentId, label = "Report this post" }:
     finally { setBusy(false); }
   }
   return <div className="ct-report-area">{session ? <button className="ct-text-button" type="button" onClick={() => dialog.current?.showModal()}>{label}</button> : status !== "loading" && <a className="ct-text-link" href={signInPath(postPath(postId))}>{label}</a>}{receipt && <p className="ct-success-text" role="status">{receipt}</p>}
-    <dialog ref={dialog} className="ct-dialog" onCancel={event => { if (busy) event.preventDefault(); }}><form onSubmit={event => void send(event)}><h2>{label}</h2><p>{attachmentId ? "Tell us what is wrong with this service on the post. Matlao staff will look at the service, the post and your reasons." : "Tell us what needs a closer look."}</p><label className="ct-field">Reason<select value={reason} onChange={event => setReason(event.target.value)} required disabled={busy}><option value="">Choose a reason</option>{reportReasons.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label><label className="ct-field">More details <span className="ct-optional">Optional</span><textarea rows={4} maxLength={1200} value={details} onChange={event => setDetails(event.target.value)} disabled={busy} /></label>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" disabled={busy || !reason} type="submit">{busy ? "Sending report…" : "Send report"}</button><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button></div></form></dialog>
+    <dialog ref={dialog} className="ct-dialog" aria-labelledby={headingId} onCancel={event => { if (busy) event.preventDefault(); }}><form onSubmit={event => void send(event)}><h2 id={headingId}>{label}</h2><p>{attachmentId ? "Tell us what is wrong with this service on the post. Matlao staff will look at the service, the post and your reasons." : "Tell us what needs a closer look."}</p><label className="ct-field">Reason<select value={reason} onChange={event => setReason(event.target.value)} required disabled={busy}><option value="">Choose a reason</option>{reportReasons.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label><label className="ct-field">More details <span className="ct-optional">Optional</span><textarea rows={4} maxLength={1200} value={details} onChange={event => setDetails(event.target.value)} disabled={busy} /></label>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" disabled={busy || !reason} type="submit">{busy ? "Sending report…" : "Send report"}</button><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button></div></form></dialog>
   </div>;
 }
 
@@ -91,6 +100,7 @@ export function ReportPost({ postId, attachmentId, label = "Report this post" }:
 export function ReportMember({ kind, id, label, title }: { kind: "comment" | "profile"; id: string; label: string; title: string }) {
   const { session, status } = useSession();
   const dialog = useRef<HTMLDialogElement>(null);
+  const headingId = useId();
   const [reason, setReason] = useState("");
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);
@@ -108,7 +118,7 @@ export function ReportMember({ kind, id, label, title }: { kind: "comment" | "pr
   }
   if (receipt) return <p className="ct-success-text" role="status">{receipt}</p>;
   return <div className="ct-report-area">{session ? <button className="ct-text-button" type="button" aria-label={title} onClick={() => dialog.current?.showModal()}>{label}</button> : status !== "loading" && kind === "profile" && <a className="ct-text-link" href={signInPath(profilePath(id))}>{label}</a>}
-    <dialog ref={dialog} className="ct-dialog" onCancel={event => { if (busy) event.preventDefault(); }}><form onSubmit={event => void send(event)}><h2>{title}</h2><p>{kind === "comment" ? "Tell us what is wrong with this comment. Matlao staff will read it with the post around it." : "Tell us what is wrong with this profile. Matlao staff will look at the name, photo and bio."}</p><label className="ct-field">Reason<select value={reason} onChange={event => setReason(event.target.value)} required disabled={busy}><option value="">Choose a reason</option>{reportReasons.map(([code, text]) => <option key={code} value={code}>{text}</option>)}</select></label><label className="ct-field">More details <span className="ct-optional">Optional</span><textarea rows={4} maxLength={2000} value={details} onChange={event => setDetails(event.target.value)} disabled={busy} /></label>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" disabled={busy || !reason} type="submit">{busy ? "Sending report…" : "Send report"}</button><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button></div></form></dialog>
+    <dialog ref={dialog} className="ct-dialog" aria-labelledby={headingId} onCancel={event => { if (busy) event.preventDefault(); }}><form onSubmit={event => void send(event)}><h2 id={headingId}>{title}</h2><p>{kind === "comment" ? "Tell us what is wrong with this comment. Matlao staff will read it with the post around it." : "Tell us what is wrong with this profile. Matlao staff will look at the name, photo and bio."}</p><label className="ct-field">Reason<select value={reason} onChange={event => setReason(event.target.value)} required disabled={busy}><option value="">Choose a reason</option>{reportReasons.map(([code, text]) => <option key={code} value={code}>{text}</option>)}</select></label><label className="ct-field">More details <span className="ct-optional">Optional</span><textarea rows={4} maxLength={2000} value={details} onChange={event => setDetails(event.target.value)} disabled={busy} /></label>{issue && <Problem message={issue} />}<div className="ct-actions"><button className="ct-button" disabled={busy || !reason} type="submit">{busy ? "Sending report…" : "Send report"}</button><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button></div></form></dialog>
   </div>;
 }
 

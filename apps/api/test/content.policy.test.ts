@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ContentValidationError, encodeCursor, encodeRankCursor, fingerprint, parseCursor, parseOfferingInput,
-  naturalBackdate, parsePostInput, parseRankCursor, validateOfferingAssets, validatePostAssets,
+  naturalBackdate, parseDraftInput, parsePostInput, parseRankCursor, validateOfferingAssets, validatePostAssets,
 } from '../src/content/content.policy.ts';
 
 const collection = '11111111-1111-4111-8111-111111111111';
@@ -106,4 +106,10 @@ test('curated original dates stay within 10 months, and seeded dates fall betwee
     const date = naturalBackdate(now, () => value).getTime();
     assert.ok(date >= oldest && date <= newest, `seeded date ${new Date(date).toISOString()} is within the window`);
   }
+});
+
+test('a managed account can save a draft with as many items as it can post (M-076)', () => {
+  const ids = Array.from({ length: 6 }, (_, index) => `00000000-0000-4000-8000-00000000000${index}`);
+  assert.throws(() => parseDraftInput({ expectedVersion: 0, mediaIds: ids }), /Post media must contain 0–4 items/);
+  assert.equal(parseDraftInput({ expectedVersion: 0, mediaIds: ids }, { managed: true }).mediaIds.length, 6);
 });

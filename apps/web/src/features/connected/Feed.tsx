@@ -148,9 +148,9 @@ function FeedConversation({ post }: { post: Post }) {
       {comment ? "Reply…" : "Add a comment…"}
       <span className="ma-social-sr">{comment ? " to " + comment.displayName : ""} on {post.caption || "this post"}</span>
     </button>
-    <dialog ref={dialog} className="ma-dialog" aria-labelledby={"join-" + post.id} onClick={event => { if (event.target === dialog.current) dialog.current?.close(); }} onCancel={event => { if (busy) event.preventDefault(); }}>
+    <dialog ref={dialog} className="ma-dialog" aria-labelledby={"join-" + post.id} onClick={event => { if (event.target === dialog.current && !busy) dialog.current?.close(); }} onCancel={event => { if (busy) event.preventDefault(); }}>
       <form className="dialog-pad" onSubmit={event => void send(event)}>
-        <button type="button" className="close-dialog" aria-label="Close comment" onClick={() => dialog.current?.close()}><Icon name="x" /></button>
+        <button type="button" className="close-dialog" aria-label="Close comment" disabled={busy} onClick={() => dialog.current?.close()}><Icon name="x" /></button>
         <h2 id={"join-" + post.id}>{target ? "Reply to " + target.displayName : "Join the conversation"}</h2>
         {target && <blockquote className="ma-reply-target" aria-label={"Replying to " + target.displayName}><strong>{target.displayName}</strong> {target.body.length > 160 ? target.body.slice(0, 157) + "…" : target.body}</blockquote>}
         <label>Comment<textarea value={body} onChange={event => setBody(event.target.value)} rows={4} maxLength={2000} required disabled={busy} /></label>
