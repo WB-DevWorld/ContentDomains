@@ -13,3 +13,9 @@ test("Promote can be found from the account menu, settings, membership and every
   assert.match(post, /"\/api\/promotions\/posts\/" \+ encodeURIComponent\(post\.id\)/, "asks whether the creator opted in (M-091)");
   assert.match(post, /<summary>Post details<\/summary>[\s\S]*Promote this post/, "v10 link inside Post details stays");
 });
+
+test("Promote explains what to do when there is no public post to promote", () => {
+  const page = read("Promote.tsx");
+  assert.match(page, /!postId \? <div className="pr-empty">/);
+  assert.match(page, /href="\/studio\/">Create a post<\/Link>/);
+});
