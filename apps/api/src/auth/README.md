@@ -50,7 +50,7 @@ Required server settings:
   the longer limit only matters with ACCESSLOBBY_SESSION_RENEWAL_ENABLED=true.
   STAFF_SESSION_LIFETIME_SECONDS stays at most 3600. No frontend action can
   extend an expired receipt.
-- MATLAO_SIGNUP_MODE: open (default) or invite (M-066); MATLAO_INVITES_PER_MEMBER (codes per member per UTC month, default 3; M-090)
+- MATLAO_SIGNUP_MODE: open (default) or invite (M-066); MATLAO_INVITES_PER_MEMBER (codes per member per UTC month, default 3; M-090). Both are defaults only: Admin › Invites overrides them once saved
   0–20, default 3.
 - AUTH_TRUST_CF_CONNECTING_IP: literal true/false, default false. Every request
   reaches the API from the web container, so the socket address is the same for
