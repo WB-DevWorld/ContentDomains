@@ -1,0 +1,27 @@
+# Matlao wallet (M-100)
+
+The owner asked on 13 December 2026 to "build the wallet now and activate it fully even before launch".
+
+## What it is
+- A closed credit balance per account, in GHS. It pays for **plans** (`POST /api/billing/choose` with `payWith: "wallet"`) and **Promote** campaigns (`POST /api/promotions/:id/wallet`).
+- It cannot be withdrawn, sent to other members or spent in the **shop**, and money in it is not refunded. The shop does not accept it, so a shop return can never turn wallet money into cash.
+- Money Matlao owes on Promote goes to the wallet: a campaign staff decline (full budget) and budget a payer can no longer use because the post cannot be promoted any more. A deleted account's balance is forfeited (`forfeit` entry) when the 30 days pass (M-063).
+- The balance is the sum of `wallet_entries` (append-only, one entry per kind and reference, so retries never pay twice). Spending locks the account row first.
+
+## Top-ups
+- `POST /api/wallet/top-ups { amount, acceptRules: true }`. The member must tick "I understand that this money can't be withdrawn or refunded".
+- A WooCommerce order with `_matlao_wallet_topup` meta (`createWalletOrder`). Credit is added only after Matlao reads the order back as paid (webhook via the billing endpoint's other-order handlers, the worker's `wallet.tick()`, or the member's page). Wrong amount, wrong meta or a late payment for a replaced top-up go to `needs_review` for staff.
+- Staging: `MATLAO_BILLING_MODE=simulate` records a labelled simulated top-up (refused on matlao.com, M-056). Simulated money is marked `simulated` on every entry and invoice it pays.
+- Production: top-ups follow the same switches as plan payments (`MATLAO_BILLING_MODE`, `WOOCOMMERCE_*`). Real money needs payments switched on in production, which still waits for the owner's go-ahead at launch.
+
+## Admin (Admin › Wallet, admin role)
+- Totals per currency (held now, topped up, spent, credits), top-ups to check, latest entries.
+- Corrections: add or remove money with a reason the member sees (recent password, audited as `wallet.adjusted`). Nothing is ever paid out.
+- Settings (`commercial_settings` key `wallet`): on/off, pay plans, pay promotions, currency, min/max top-up (GHS 5 / 2,000), maximum balance (GHS 5,000), quick amounts.
+
+## Accounting
+- Top-ups are money held for future service, not income. Income is counted when wallet money pays a plan or campaign (those invoices and campaigns are recorded as paid, with payment method "Matlao wallet"). Admin › Revenue counts declined-and-credited campaigns as refunded.
+
+## Open legal points
+- Bank of Ghana: whether a closed wallet used only for Matlao's own services needs an e-money licence.
+- Consumer law (Ghana's Electronic Transactions Act, Act 772): whether "not refundable" credit is enforceable. A lawyer must review before production top-ups.

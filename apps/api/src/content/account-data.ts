@@ -1,4 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { walletBalance, walletCredit } from '../wallet/wallet-ledger.js';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
@@ -75,6 +76,9 @@ export class AccountDataService {
         c.refund_minor::float8 AS "refundMinor",c.refund_reason AS "refundReason",c.refund_status AS "refundStatus",c.refunded_at AS "refundedAt"
       FROM promotion_campaigns c LEFT JOIN places pl ON pl.id=c.place_id LEFT JOIN content_offerings o ON o.id=c.beneficiary_offering_id
       WHERE c.payer_account_id=$1 ORDER BY c.created_at`);
+    // M-100: the wallet ledger (top-ups, spending, credits). Payment links are left out.
+    const wallet = await q(`SELECT kind,amount_minor::float8 AS "amountMinor",currency,reference_type AS "referenceType",reference_id AS "referenceId",simulated,note,created_at AS "createdAt"
+      FROM wallet_entries WHERE account_id=$1 ORDER BY created_at`);
     // M-090: how this account joined, and how many people joined from its invites.
     const [signupSource] = await q(`SELECT s.via,r.display_name AS "invitedBy",s.utm_source AS "source",s.utm_medium AS "medium",s.utm_campaign AS "campaign",
         s.landing_path AS "landingPath",s.created_at AS "createdAt" FROM signup_sources s LEFT JOIN accounts r ON r.id=s.referrer_account_id WHERE s.account_id=$1`);
@@ -89,7 +93,7 @@ export class AccountDataService {
       collections, posts, media, comments, likes, saved, following,
       followerCount: Number(followers?.count ?? 0),
       blocked, offerings, enquiryMessages: messages, reports, reportAppeals, notifications,
-      shopOrders, promotionCampaigns: campaigns,
+      shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
       signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0),
     };
   }
@@ -203,10 +207,10 @@ const CREATOR_GONE = 'The post was removed because its creator deleted their acc
  *   review, as for any cancelled order); paid orders stay for fulfilment, refunds and
  *   accounting; the free-text delivery area of finished delivery orders is cleared;
  * - campaigns the account paid for, and campaigns promoting its (now removed) posts, stop:
- *   unpaid ones are cancelled, ones in review are declined with the full refund owed, and
+ *   unpaid ones are cancelled, ones in review are declined (another payer is credited in their wallet, M-100), and
  *   running ones end now and settle automatically with what they delivered; no refund (M-058, M-099).
  *   Ledger and impression rows stay; impressions lose their link to the account as viewer;
- * - "let others promote my posts" is switched off.
+ * - "let others promote my posts" is switched off; any wallet balance is forfeited (M-100).
  * Campaigns waiting for staff (needs_review) are left to staff.
  */
 async function closeCommerce(client: SqlClient, id: string) {
@@ -229,11 +233,14 @@ async function closeCommerce(client: SqlClient, id: string) {
       await client.query("UPDATE promotion_campaigns SET status='cancelled',decision_reason=$2,version=version+1,updated_at=now() WHERE id=$1", [row.id, reason]);
       to = 'cancelled'; campaigns.cancelled++;
     } else if (row.status === 'in_review') {
-      // As a staff decline: a paid campaign is refunded in full (simulated on staging).
+      // As a staff decline (M-100): another payer's paid campaign is credited in full to their
+      // wallet. The deleted account's own payment is not refunded; its wallet is emptied below.
+      const credit = row.paid_at !== null && row.payer_account_id !== id;
       await client.query(`UPDATE promotion_campaigns SET status='declined',reviewed_at=now(),decision_reason=$2,
-          refund_minor=CASE WHEN paid_at IS NOT NULL THEN budget_minor ELSE NULL END,refund_reason='declined',
-          refund_status=CASE WHEN simulated AND paid_at IS NOT NULL THEN 'simulated' WHEN paid_at IS NOT NULL OR woo_order_id IS NOT NULL THEN 'due' ELSE 'none' END,
-          refunded_at=CASE WHEN simulated AND paid_at IS NOT NULL THEN now() ELSE NULL END,version=version+1,updated_at=now() WHERE id=$1`, [row.id, reason]);
+          refund_minor=CASE WHEN $3 THEN budget_minor ELSE NULL END,refund_reason='declined',
+          refund_status=CASE WHEN $3 THEN 'credited' ELSE 'none' END,
+          refunded_at=CASE WHEN $3 THEN now() ELSE NULL END,version=version+1,updated_at=now() WHERE id=$1`, [row.id, reason, credit]);
+      if (credit) await walletCredit(client, { accountId: row.payer_account_id, kind: 'campaign_credit', amountMinor: Number(row.budget_minor), currency: row.currency, referenceType: 'promotion_campaign', referenceId: row.id, simulated: row.simulated, note: 'The promoted post was removed' });
       to = 'declined'; campaigns.declined++;
     } else {
       // Delivery stops now; the worker settles it once the attribution window closes.
@@ -243,10 +250,17 @@ async function closeCommerce(client: SqlClient, id: string) {
     await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,NULL,$2,$3,$4,$5::jsonb)',
       [randomUUID(), row.payer_account_id, 'promotion.stopped_account_deleted', row.id, JSON.stringify({ from: row.status, to, deletedAccount: id, plannedEnd: row.ends_at ? new Date(row.ends_at).toISOString() : null })]);
     if (row.payer_account_id !== id) {
-      const refund = to === 'declined' ? ' Your full payment is refunded.' : to === 'ended' ? ' It will be settled with what it delivered. Matlao staff will contact you about any unspent budget, since it cannot be extended.' : '';
+      const refund = to === 'declined' ? ' Your full payment is added to your Matlao wallet.' : to === 'ended' ? ' It will be settled with what it delivered, and any unspent budget is added to your Matlao wallet.' : '';
       await client.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,$3,'promotion',$4,$5) ON CONFLICT (event_key) DO NOTHING",
         [randomUUID(), row.payer_account_id, `promotion:creator-deleted:${row.id}`, 'Campaign stopped', CREATOR_GONE + refund]);
     }
+  }
+  // M-100: the wallet balance is not refunded and cannot outlive the account.
+  const hasWallet = (await client.query<{ ok: boolean }>("SELECT to_regclass('wallet_entries') IS NOT NULL AS ok")).rows[0]?.ok === true;
+  const left = hasWallet ? await walletBalance(client, id) : { balanceMinor: 0 };
+  if (left.balanceMinor > 0) {
+    await client.query(`INSERT INTO wallet_entries(id,account_id,kind,amount_minor,currency,reference_type,reference_id,simulated,note)
+      SELECT $1,$2,'forfeit',$3,coalesce((SELECT currency FROM wallet_entries WHERE account_id=$2 ORDER BY created_at DESC LIMIT 1),'GHS'),'account_deletion',$2,false,'Account deleted' ON CONFLICT DO NOTHING`, [randomUUID(), id, -left.balanceMinor]);
   }
   return { cancelledOrders: cancelledOrders.rows.length, campaigns };
 }

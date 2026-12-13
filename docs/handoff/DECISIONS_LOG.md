@@ -937,3 +937,14 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 
 - Admin › Invites now opens with **Who can join**: By invitation or Open to everyone, and invites per member each month (0–50). Saved in `commercial_settings` key `invites` `{ inviteOnly, perMonth }`; no migration. Saving needs an admin and a recent password check, and is audited (`admin.invite_settings`). The new setting applies at the next sign-up; existing members are never affected.
 - `MATLAO_SIGNUP_MODE` and `MATLAO_INVITES_PER_MEMBER` are now only the defaults used until an admin saves (`AuthService.currentSignupSettings`). Member links and source tracking work in both modes.
+
+## M-100 · 13 December 2026 · Matlao wallet: closed credit for plans and Promote
+
+**Owner, 13 December 2026 (22:31 UTC):** "build the wallet now and activate it fully even before launch", after asking for a wallet that pays for plans and promotions with no withdrawal and no refund, and whether the shop should accept it.
+
+- Built and on by default (`commercial_settings` key `wallet`, migration `0059_wallet.sql`): top-ups through WooCommerce (simulated on staging), spending on plans and Promote, history, Admin › Wallet with corrections and settings. See docs/commerce/WALLET.md.
+- No withdrawal, no transfer to members, no refund. Members accept this before each top-up. The **shop does not accept the wallet** (agent choice from the owner's own question: it closes the "pay from wallet, return for a cash refund" route).
+- Supersedes M-099's remaining cash refund: a campaign staff decline is credited to the payer's wallet. Budget a payer can no longer use (post removed, creator left or stopped allowing promotion) is credited at settlement. A deleted account's balance is forfeited.
+- Limits (agent defaults, admin-editable): top-up GHS 5 to 2,000, balance up to GHS 5,000, quick amounts 20/50/100/200.
+- Real top-ups in production follow the plan payment switches; production payments stay off until launch. Bank of Ghana e-money licensing and consumer-law review are still open (docs/commerce/WALLET.md).
+

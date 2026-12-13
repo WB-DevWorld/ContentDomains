@@ -211,7 +211,7 @@ test('the download includes shop orders and paid campaigns; the purge keeps mone
   assert.deepEqual(await one('SELECT allow_promotion FROM accounts WHERE id=$1', [buyer.accountId]), { allow_promotion: false });
   const status = async (id: string) => one('SELECT status,refund_status,refund_minor::int AS refund FROM promotion_campaigns WHERE id=$1', [id]);
   assert.deepEqual(await status(running), { status: 'ended', refund_status: 'none', refund: null });
-  assert.deepEqual(await status(reviewing), { status: 'declined', refund_status: 'simulated', refund: 1500 });
+  assert.deepEqual(await status(reviewing), { status: 'declined', refund_status: 'none', refund: null }, 'the deleted account is not refunded (M-100)');
   assert.deepEqual(await status(unpaidCampaign), { status: 'cancelled', refund_status: 'none', refund: null });
   assert.deepEqual(await status(othersOnBuyer), { status: 'ended', refund_status: 'none', refund: null }, "a campaign on the deleted creator's post stops");
   assert.deepEqual(await status(finished), { status: 'settled', refund_status: 'simulated', refund: 300 }, 'settled campaigns are untouched');

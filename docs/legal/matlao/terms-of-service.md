@@ -57,6 +57,8 @@ Matlao is a social app for discovering visual ideas. Hair is the first topic. Me
 - When billing is on, prices, allowances and renewal terms are shown on the Membership page before you pay. Payments go through WooCommerce, including manual mobile money (MoMo).
 - A paid plan starts only once the payment is confirmed. We remind you before renewal. If a renewal is not paid, you have a grace period, then the account moves to Free.
 - Refunds: **[OWNER TO CONFIRM: refund policy for plans and shop orders]**.
+- **Matlao wallet.** You can add money to your Matlao wallet and use it to pay for plans and promotions. Money in the wallet cannot be withdrawn, sent to other members or spent in the shop, and it is not refunded. When we owe you money for a promotion (for example, a campaign we decline before it runs), we add it to your wallet. A wallet can hold up to the limit shown on the Wallet page. If your account is deleted, any balance left is lost. **[LAWYER TO CONFIRM: Bank of Ghana e-money rules for a closed wallet, and consumer law on non-refundable credit.]**
+- **Promotions.** A paid campaign is not refunded once it runs. If its delivery days end with budget left, you can extend it until the budget is used.
 - Asking to delete your account does not cancel a paid period by itself, and nothing is refunded automatically.
 
 ## 8. Safety and moderation
