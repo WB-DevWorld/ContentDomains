@@ -60,6 +60,7 @@ export interface PostRow {
 interface OfferingRow {
   id: string; account_id: string; kind: 'product' | 'service'; name: string; description: string;
   place_id: string; status: string; version: number; created_at: Date | string;
+  price_minor?: number | null; price_currency?: string | null; duration_minutes?: number | null;
   display_name: string; place_name: string; parent_name: string | null;
   region_name: string | null; country_code: string; owner_plan: string;
 }
@@ -799,9 +800,9 @@ export class ContentService {
       await requireOfferingRoom(client, account.accountId, locked.rows[0].plan, input.kind);
       const id = randomUUID();
       await client.query(
-        `INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [id, account.accountId, input.clientRequestId, requestFingerprint, input.kind, input.name, input.description, input.placeId],
+        `INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id,price_minor,price_currency,duration_minutes)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [id, account.accountId, input.clientRequestId, requestFingerprint, input.kind, input.name, input.description, input.placeId, input.priceMinor, input.priceCurrency, input.durationMinutes],
       );
       for (const placeId of input.serviceAreaIds) await client.query('INSERT INTO offering_areas(offering_id,place_id) VALUES($1,$2)', [id, placeId]);
       for (const [position, assetId] of mediaIds.entries()) {
@@ -833,8 +834,8 @@ export class ContentService {
       });
       const mediaIds = [...input.imageIds, ...(input.videoId ? [input.videoId] : [])];
       validateOfferingAssets({ ...input, kind: 'product' }, plan, await this.ownedAssets(client, account.accountId, mediaIds));
-      await client.query('UPDATE content_offerings SET name=$2,description=$3,version=version+1,updated_at=now() WHERE id=$1',
-        [id, input.name, input.description]);
+      await client.query('UPDATE content_offerings SET name=$2,description=$3,price_minor=$4,price_currency=$5,duration_minutes=$6,version=version+1,updated_at=now() WHERE id=$1',
+        [id, input.name, input.description, input.priceMinor, input.priceCurrency, input.durationMinutes]);
       await client.query('DELETE FROM offering_media WHERE offering_id=$1', [id]);
       for (const [position, assetId] of mediaIds.entries()) {
         await client.query('INSERT INTO offering_media(offering_id,asset_id,kind,position) VALUES($1,$2,$3,$4)', [id, assetId, assetId === input.videoId ? 'video' : 'image', position]);
@@ -884,6 +885,9 @@ export class ContentService {
     return rows.map((row) => ({
       id: row.id, accountId: row.account_id, kind: row.kind, name: row.name, description: row.description,
       status: row.status, version: row.version, createdAt: dateString(row.created_at),
+      // M-081: optional; null means the provider has not given one.
+      price: row.price_minor === null || row.price_minor === undefined ? null : { minor: Number(row.price_minor), currency: row.price_currency ?? 'GHS' },
+      durationMinutes: row.duration_minutes === null || row.duration_minutes === undefined ? null : Number(row.duration_minutes),
       owner: { id: row.account_id, displayName: row.display_name },
       place: placeDto({ ...row, id: row.place_id, name: row.place_name }),
       serviceAreas: areas.rows.filter((area) => area.offering_id === row.id).map(placeDto),

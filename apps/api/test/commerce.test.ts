@@ -48,7 +48,7 @@ const guestAuth = { requireAccount: async () => { throw Object.assign(new Error(
 const request = (address = '10.0.0.7', agent = 'Test browser') => ({ headers: { 'user-agent': agent }, socket: { remoteAddress: address } }) as any;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0036_shop.sql', '0037_promotions.sql', '0043_write_limits.sql', '0047_commerce_events.sql', '0049_shop_variations.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0036_shop.sql', '0037_promotions.sql', '0043_write_limits.sql', '0047_commerce_events.sql', '0049_shop_variations.sql', '0050_offering_price_duration.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   for (const [index, account] of [admin, esi, kofi, curated].entries()) {
