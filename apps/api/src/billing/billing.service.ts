@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
+import { enforceWriteLimit } from '../content/write-limits.js';
 import type { ActingAccount } from '../content/content.service.js';
 import {
   ALLOWANCES, INTERVALS, PLANS, isInterval, isPlan, loadSettings, parseBillingSettings, parsePlanSettings,
@@ -28,6 +29,8 @@ type InvoiceRow = {
 
 const iso = (value: Date | string | number | null) => (value === null ? null : new Date(value).toISOString());
 const ms = (value: Date | string) => new Date(value).getTime();
+const earlyDays = (billing: BillingSettings) => Math.max(0, ...billing.reminderDays.map((d) => -d));
+const REPLACED = 'A newer choice replaced this one. Check Membership for the current payment.';
 
 export function termOf(row: SubscriptionRow): Term {
   return {
@@ -136,7 +139,7 @@ export class BillingService {
     const found = await this.db.query<SubscriptionRow>('SELECT * FROM account_subscriptions WHERE account_id=$1', [account.accountId]);
     const term = found.rows[0] && found.rows[0].status !== 'ended' ? termOf(found.rows[0]) : null;
     if (!settings.billing.intervals[interval] && plan !== 'Free') throw new BadRequestException('That billing interval is not offered.');
-    const outcome = changeOutcome(term, plan, interval, this.now(), settings.plans);
+    const outcome = changeOutcome(term, plan, interval, this.now(), settings.plans, earlyDays(settings.billing));
     if (outcome.action === 'pay') return { action: 'pay', kind: outcome.quote.kind, plan, interval, amount: outcome.quote.amount, currency: settings.plans.currency, periodEnd: iso(outcome.quote.periodEnd) };
     if (outcome.action === 'schedule') return { action: 'schedule', message: outcome.message, effectiveAt: term ? iso(paidThrough(term)) : null };
     return { action: 'none', message: outcome.message };
@@ -161,7 +164,7 @@ export class BillingService {
       const found = await client.query<SubscriptionRow>('SELECT * FROM account_subscriptions WHERE account_id=$1 FOR UPDATE', [account.accountId]);
       const row = found.rows[0] && found.rows[0].status !== 'ended' ? found.rows[0] : null;
       const term = row ? termOf(row) : null;
-      const outcome = changeOutcome(term, plan, interval, this.now(), settings.plans);
+      const outcome = changeOutcome(term, plan, interval, this.now(), settings.plans, earlyDays(settings.billing));
       if (outcome.action === 'none') return { done: { action: 'none' as const, message: outcome.message } };
       if (outcome.action === 'schedule') {
         await client.query('UPDATE account_subscriptions SET scheduled_plan=$2,scheduled_interval=$3,version=version+1,updated_at=now() WHERE account_id=$1',
@@ -171,6 +174,7 @@ export class BillingService {
       }
       const closed = this.checkoutClosed(settings);
       if (closed) throw new ServiceUnavailableException(closed);
+      await enforceWriteLimit(client, account, 'checkout');
       // A new choice replaces an unpaid one. Its WooCommerce order is cancelled below.
       const stale = await client.query<{ id: string; woo_order_id: string | null }>(
         "UPDATE billing_invoices SET status='void',note='Replaced by a newer choice.',updated_at=now() WHERE account_id=$1 AND status IN ('open','awaiting_payment') RETURNING id,woo_order_id", [account.accountId]);
@@ -188,7 +192,8 @@ export class BillingService {
     const { invoice, stale } = prepared as { invoice: { id: string; quote: Quote; name: string; email: string | null }; stale: { id: string; woo_order_id: string | null }[] };
     if (billingMode(this.env) === 'simulate') {
       // Staging: the v10 simulated step. Nothing is sent to WooCommerce and no money moves.
-      await this.db.query("UPDATE billing_invoices SET status='awaiting_payment',simulated=true,updated_at=now() WHERE id=$1", [invoice.id]);
+      const moved = await this.db.query("UPDATE billing_invoices SET status='awaiting_payment',simulated=true,updated_at=now() WHERE id=$1 AND status='open' RETURNING id", [invoice.id]);
+      if (!moved.rows[0]) throw new ConflictException(REPLACED);
       await audit(this.db, account.identityId, account.accountId, 'billing.invoice_created', { invoice: invoice.id, plan: invoice.quote.plan, interval: invoice.quote.interval, amount: invoice.quote.amount, simulated: true });
       return { action: 'pay' as const, invoice: invoice.id, amount: invoice.quote.amount, currency: settings.plans.currency, paymentUrl: null, simulated: true };
     }
@@ -200,11 +205,16 @@ export class BillingService {
     try {
       order = await woo.createOrder({ invoiceId: invoice.id, accountId: account.accountId, environment: this.environment(), label, amount: invoice.quote.amount, currency: settings.plans.currency, email: invoice.email, name: invoice.name });
     } catch {
-      await this.db.query("UPDATE billing_invoices SET status='void',note='The payment service could not create the order.',updated_at=now() WHERE id=$1", [invoice.id]);
+      await this.db.query("UPDATE billing_invoices SET status='void',note='The payment service could not create the order.',updated_at=now() WHERE id=$1 AND status='open'", [invoice.id]);
       throw new ServiceUnavailableException('The payment service did not answer. Nothing was charged. Please try again shortly.');
     }
     const paymentUrl = woo.paymentUrl(order);
-    await this.db.query("UPDATE billing_invoices SET status='awaiting_payment',woo_order_id=$2,payment_url=$3,updated_at=now() WHERE id=$1", [invoice.id, order.id, paymentUrl]);
+    const moved = await this.db.query("UPDATE billing_invoices SET status='awaiting_payment',woo_order_id=$2,payment_url=$3,updated_at=now() WHERE id=$1 AND status='open' RETURNING id", [invoice.id, order.id, paymentUrl]);
+    if (!moved.rows[0]) {
+      // A second tap replaced this choice while its order was being created.
+      await woo.cancelOrder(order.id).catch(() => undefined);
+      throw new ConflictException(REPLACED);
+    }
     await audit(this.db, account.identityId, account.accountId, 'billing.invoice_created', { invoice: invoice.id, plan: invoice.quote.plan, interval: invoice.quote.interval, amount: invoice.quote.amount, order: order.id });
     return { action: 'pay' as const, invoice: invoice.id, amount: invoice.quote.amount, currency: settings.plans.currency, paymentUrl };
   }
@@ -255,7 +265,7 @@ export class BillingService {
     if (!verifyWebhook(body, header('x-wc-webhook-signature'), config.webhookSecret)) throw new ForbiddenException('Signature check failed.');
     const orderId = typeof parsed?.id === 'number' && Number.isSafeInteger(parsed.id) ? parsed.id : null;
     const delivery = header('x-wc-webhook-delivery-id') || createHash('sha256').update(body).digest('hex');
-    const seen = await this.db.query("INSERT INTO billing_events(id,source,delivery_id,topic,woo_order_id,outcome) VALUES($1,'woocommerce',$2,$3,$4,'received') ON CONFLICT (source,delivery_id) DO NOTHING RETURNING id",
+    const seen = await this.db.query<{ id: string }>("INSERT INTO billing_events(id,source,delivery_id,topic,woo_order_id,outcome) VALUES($1,'woocommerce',$2,$3,$4,'received') ON CONFLICT (source,delivery_id) DO NOTHING RETURNING id",
       [randomUUID(), delivery, header('x-wc-webhook-topic') ?? null, orderId]);
     if (!seen.rows[0]) return { received: true, duplicate: true };
     if (orderId === null) return { received: true };
@@ -263,16 +273,27 @@ export class BillingService {
     if (!invoice.rows[0]) {
       // Shop orders share this webhook (M-056).
       let outcome = 'not_matlao';
-      for (const handler of this.orderHandlers) {
-        const handled = await handler(orderId);
-        if (handled) { outcome = handled; break; }
-      }
+      try {
+        for (const handler of this.orderHandlers) {
+          const handled = await handler(orderId);
+          if (handled) { outcome = handled; break; }
+        }
+      } catch { outcome = 'unavailable'; }
+      if (outcome === 'unavailable') return this.retryLater(seen.rows[0].id);
       await this.db.query('UPDATE billing_events SET outcome=$2 WHERE id=$1', [seen.rows[0].id, outcome]);
       return { received: true };
     }
-    const outcome = await this.reconcileInvoice(invoice.rows[0]);
+    let outcome: string;
+    try { outcome = await this.reconcileInvoice(invoice.rows[0]); } catch { outcome = 'unavailable'; }
+    if (outcome === 'unavailable') return this.retryLater(seen.rows[0].id);
     await this.db.query('UPDATE billing_events SET outcome=$2,invoice_id=$3 WHERE id=$1', [seen.rows[0].id, outcome, invoice.rows[0].id]);
     return { received: true };
+  }
+
+  /** Forgets a delivery that could not be processed and answers 503, so WooCommerce sends it again. */
+  private async retryLater(eventId: string): Promise<never> {
+    await this.db.query('DELETE FROM billing_events WHERE id=$1', [eventId]);
+    throw new ServiceUnavailableException('Could not read the order yet. Please retry.');
   }
 
   /** Reads the order from WooCommerce and applies a verified payment once. */
@@ -303,7 +324,11 @@ export class BillingService {
   }
 
   private async applyPayment(invoiceId: string, order: WooOrder): Promise<string> {
+    const owner = await this.db.query<{ account_id: string }>('SELECT account_id FROM billing_invoices WHERE id=$1', [invoiceId]);
+    if (!owner.rows[0]) return 'already_handled';
     return this.db.transaction(async (client) => {
+      // Same lock order as the renewal cycle and choose: account, then invoice and subscription.
+      const before = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [owner.rows[0].account_id]);
       const found = await client.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE id=$1 FOR UPDATE', [invoiceId]);
       const invoice = found.rows[0];
       if (!invoice || invoice.status === 'paid' || invoice.status === 'needs_review') return 'already_handled';
@@ -331,7 +356,6 @@ export class BillingService {
            scheduled_plan=excluded.scheduled_plan,scheduled_interval=excluded.scheduled_interval,lapsed_at=NULL,cleanup_due_at=NULL,
            version=account_subscriptions.version+1,updated_at=now()`,
         [invoice.account_id, next.plan, next.interval, iso(next.anchor), next.anniversaryDay, next.paidPeriods, iso(through), next.scheduledPlan, next.scheduledInterval]);
-      const before = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [invoice.account_id]);
       await client.query('UPDATE accounts SET plan=$2 WHERE id=$1', [invoice.account_id, next.plan]);
       await client.query("UPDATE billing_invoices SET status='paid',paid_at=now(),payment_method=$2,updated_at=now() WHERE id=$1", [invoiceId, method]);
       await audit(client, null, invoice.account_id, 'billing.paid', { invoice: invoiceId, order: order.id || null, simulated: invoice.simulated === true, from: before.rows[0]?.plan, to: next.plan, interval: next.interval, amount: Number(invoice.amount), paidThrough: iso(through), method });
@@ -353,7 +377,10 @@ export class BillingService {
     for (const accountId of deletions.completed) {
       if (await this.endForDeletion(accountId)) result.deleted++;
     }
-    const subs = await this.db.query<SubscriptionRow>("SELECT * FROM account_subscriptions WHERE status IN ('active','grace','lapsed')");
+    // Only rows with something to do: the earliest reminder day onward, and every lapsed row.
+    const lead = Math.max(0, ...settings.billing.reminderDays.map((d) => -d)) + 1;
+    const subs = await this.db.query<SubscriptionRow>(
+      "SELECT * FROM account_subscriptions WHERE status='lapsed' OR (status IN ('active','grace') AND paid_through <= $1)", [iso(now + lead * DAY)]);
     for (const row of subs.rows) {
       if (deletions.completed.has(row.account_id)) continue;
       const outcome = await this.advance(row, settings.billing, now, deletions.open.has(row.account_id));
@@ -413,12 +440,17 @@ export class BillingService {
     return changed;
   }
 
-  private async advance(row: SubscriptionRow, billing: BillingSettings, now: number, deletionPending = false) {
+  private async advance(stale: SubscriptionRow, billing: BillingSettings, now: number, deletionPending = false) {
     const out = { reminders: 0, grace: 0, lapsed: 0, scheduled: 0, reconciled: 0, voided: 0, cleanupDue: 0, deleted: 0 };
-    const term = termOf(row);
-    const due = paidThrough(term);
     return this.db.transaction(async (client) => {
-      const account = await client.query<{ plan: Plan }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [row.account_id]);
+      // Lock order everywhere: account, then subscription, then invoices. Re-read the
+      // subscription under the lock so a payment that landed meanwhile is never overwritten.
+      const account = await client.query<{ plan: Plan }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [stale.account_id]);
+      const fresh = await client.query<SubscriptionRow>("SELECT * FROM account_subscriptions WHERE account_id=$1 AND status IN ('active','grace','lapsed') FOR UPDATE", [stale.account_id]);
+      const row = fresh.rows[0];
+      if (!row) return out;
+      const term = termOf(row);
+      const due = paidThrough(term);
       const accountPlan = account.rows[0]?.plan;
       // Staff can give a different plan by hand (M-040); billing then leaves the account's plan alone.
       const billingOwnsPlan = accountPlan === term.plan || accountPlan === term.scheduledPlan || (row.status === 'lapsed' && accountPlan === 'Free');
@@ -439,7 +471,7 @@ export class BillingService {
       // A scheduled move to Free ends the term on the due date, with no reminders or grace.
       if (term.scheduledPlan === 'Free') {
         if (now >= due) {
-          await client.query("UPDATE account_subscriptions SET status='lapsed',lapsed_at=now(),cleanup_due_at=$2,version=version+1,updated_at=now() WHERE account_id=$1", [row.account_id, iso(due + billing.cleanupDays * DAY)]);
+          await client.query("UPDATE account_subscriptions SET status='lapsed',lapsed_at=now(),cleanup_due_at=$2,updated_at=now() WHERE account_id=$1", [row.account_id, iso(due + billing.cleanupDays * DAY)]);
           await setPlan('Free', 'Cancelled at period end.');
           await notify(client, row.account_id, `billing:ended:${row.account_id}:${iso(due)}`, 'billing', 'Your plan has ended', 'You are on Free now. You can choose a plan again at any time.');
           out.scheduled++;
@@ -460,13 +492,13 @@ export class BillingService {
         if (sent) out.reminders++;
       }
       if (lapsing) {
-        await client.query("UPDATE account_subscriptions SET status='lapsed',lapsed_at=now(),cleanup_due_at=$2,version=version+1,updated_at=now() WHERE account_id=$1", [row.account_id, iso(due + billing.cleanupDays * DAY)]);
+        await client.query("UPDATE account_subscriptions SET status='lapsed',lapsed_at=now(),cleanup_due_at=$2,updated_at=now() WHERE account_id=$1", [row.account_id, iso(due + billing.cleanupDays * DAY)]);
         await setPlan('Free', `Not renewed within ${billing.graceDays} days.`);
         await notify(client, row.account_id, `billing:lapsed:${row.account_id}:${iso(due)}`, 'billing', 'You are on Free now',
           `Your ${term.plan} renewal was not paid. Renew by ${day(due + billing.cleanupDays * DAY)} to keep what the plan added.`);
         out.lapsed++;
       } else if (now >= due && row.status === 'active') {
-        await client.query("UPDATE account_subscriptions SET status='grace',version=version+1,updated_at=now() WHERE account_id=$1", [row.account_id]);
+        await client.query("UPDATE account_subscriptions SET status='grace',updated_at=now() WHERE account_id=$1", [row.account_id]);
         const plan = effectivePlan(term, now, billing.graceDays);
         if (plan !== term.plan) await setPlan(plan, 'Scheduled change at period end.');
         out.grace++;

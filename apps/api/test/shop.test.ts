@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHmac, randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
+import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { BillingService } from '../dist/billing/billing.service.js';
 import { ShopService } from '../dist/shop/shop.service.js';
 import { DEFAULT_SHOP_SETTINGS } from '../dist/shop/shop-settings.js';
@@ -42,7 +43,11 @@ const fetcher = async (url: string, init: any) => {
     return Response.json(order, { status: 201 });
   }
   const match = /^\/orders\/(\d+)$/.exec(path);
-  if (match && orders.has(Number(match[1]))) return Response.json(orders.get(Number(match[1])));
+  if (match && orders.has(Number(match[1]))) {
+    const order = orders.get(Number(match[1]));
+    if (init.method === 'PUT') Object.assign(order, JSON.parse(init.body));
+    return Response.json(order);
+  }
   return new Response('missing', { status: 404 });
 };
 const wooEnv = { MATLAO_BILLING_MODE: 'test', WOOCOMMERCE_URL: 'https://shop.example.test', WOOCOMMERCE_CONSUMER_KEY: 'ck', WOOCOMMERCE_CONSUMER_SECRET: 'cs', WOOCOMMERCE_WEBHOOK_SECRET: SECRET, APP_ORIGIN: 'https://staging.example.test' };
@@ -59,6 +64,8 @@ before(async () => {
   for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0036_shop.sql', '0043_write_limits.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
+  // Checkout write limits (M-065) are tested in write-limits.test.ts.
+  await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
   for (const [index, account] of [admin, esi, yaw].entries()) {
     await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [account.accountId, account.displayName]);
     await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [account.identityId, 'https://users.example.test', account.identityId, account.accountId, account.displayName, `shop${index}@example.test`]);
@@ -157,4 +164,22 @@ test('admins change markets and FLAIROC links, only to flairoc.com', async () =>
   await assert.rejects(shop.updateSettings(esi, DEFAULT_SHOP_SETTINGS), /admin role/);
   await shop.updateSettings(admin, { ...DEFAULT_SHOP_SETTINGS, officialCountries: ['GH', 'NG'] });
   assert.deepEqual(((await shop.catalog()) as any).settings.officialCountries, ['GH', 'NG']);
+});
+
+test('a delivery paid after the member switched to pickup goes to staff review, and the unpaid delivery order is cancelled', async () => {
+  await shop.setQuantity(yaw, 'woo-11', { quantity: 1 });
+  const order: any = await shop.checkout(yaw, { method: 'delivery', market: 'GH', country: 'GH', area: 'Osu', accept: true });
+  orders.get(order.wooOrderId).status = 'processing';
+  await deliver(order.wooOrderId);
+  await shop.act(admin, order.id, { action: 'issue-quote', amount: 20 }, true);
+  await shop.act(yaw, order.id, { action: 'accept-quote' });
+  const deliveryId = Math.max(...orders.keys());
+  await shop.act(yaw, order.id, { action: 'switch-pickup' });
+  assert.equal(orders.get(deliveryId).status, 'cancelled');
+  // Money still arrives (paid in another tab before the cancellation landed).
+  orders.get(deliveryId).status = 'processing';
+  await deliver(deliveryId);
+  const after: any = await shop.order(yaw, order.id);
+  assert.equal(after.stage, 'needs-review');
+  assert.match(after.note, /Refund the delivery payment/);
 });
