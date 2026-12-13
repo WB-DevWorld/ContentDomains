@@ -22,3 +22,14 @@ test("Explore, Community, Account and your own profile lead to Find your people 
   assert.match(read("features/connected/ExploreGrid.tsx"), /href="\/makers\/"/);
   for (const file of ["Destinations.tsx", "Account.tsx", "ProfilePortfolio.tsx"]) assert.match(read("features/connected/" + file), /href="\/discover-people\/"/, file);
 });
+
+test("offering price and time read like v10's Services card, and profiles show a member's offerings (M-081)", async () => {
+  const offerings = read("features/connected/Offerings.tsx");
+  const profile = read("features/connected/ProfilePortfolio.tsx");
+  assert.match(offerings, /"\/api\/offerings\?accountId=" \+ encodeURIComponent\(accountId\)/);
+  assert.match(profile, /<ProfileOfferings accountId=\{profile\.account\.id\}/);
+  assert.match(profile, /href="\/discover-people\/">[^]*Find accounts to follow/);
+  assert.match(profile, /href="\/listings\/">[^]*Your products and services/);
+  assert.match(offerings, /<dt>From<\/dt>/);
+  assert.match(offerings, /<dt>Approx\. time<\/dt>/);
+});
