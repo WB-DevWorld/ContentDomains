@@ -750,7 +750,6 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 /* Explore on phones: Rankings is in the bottom bar, so the link row keeps to what fits. */
 @container ct-explore (max-width: 610px) { .ct-ex-header nav .ct-ex-rankings { display: none; } }
 /* Featured members stay on one row on phones and scroll sideways. */
-@media (max-width: 640px) { .mb-circles { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-inline: contain; } .mb-circles > * { flex: 0 0 auto; } }
 /* "‹ Back to feed": inline-flex drops the space, so the gap supplies it. */
 .ct-portfolio-back { gap: 5px; }
 /* Products and services on a member's profile reads as a pill, as in v10. */

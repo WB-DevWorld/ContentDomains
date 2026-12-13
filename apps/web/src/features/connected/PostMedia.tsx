@@ -17,7 +17,7 @@ export function PostFrame({ item, label, preview = false, lazy = false, sizes = 
   const source = safeMediaUrl(item.url);
   const small = safeMediaUrl(item.smallUrl);
   if (!source || item.status === "failed") return <div className="ct-media-wait">{mediaWaitCopy(item.status)}</div>;
-  if (item.kind === "video") return <video src={source} controls={!preview} muted={preview} playsInline preload={saver ? "none" : "metadata"} aria-label={label} />;
+  if (item.kind === "video") return <video src={source} poster={safeMediaUrl(item.posterUrl) || undefined} controls={!preview} muted={preview} playsInline preload={saver ? "none" : "metadata"} aria-label={label} />;
   const alt = item.madeWithAi ? label + " (made with AI)" : label;
   const fullWidth = Math.min(item.width ?? 1600, 1600);
   const dimensions = saver && small && item.smallWidth && item.smallHeight ? { width: item.smallWidth, height: item.smallHeight }
