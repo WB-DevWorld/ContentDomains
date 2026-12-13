@@ -974,6 +974,6 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - Studio gains v10's optional fields: post title (up to 100 characters), style category (v10's eight categories), credit (this account or a named person, public), transcript ("Add or correct the transcript", up to 16,000 characters) and a description for each photo or clip. All are optional. Descriptions were limited to curated accounts before and are now open to every member. The caption moves to the Details step, as in v10. The content domain shows Hair as fixed.
 - On posts: the title becomes the post heading and the tile title. The caption stays as written. "Credit · Name" sits under the caption; the post still says "Posted by" the account. Style and Credit appear in Post details. A description becomes that photo's text alternative.
 - A creator's transcript is shown with a public recording in place of the automatic transcript (M-018 still holds: public audio has a transcript). The article writer still works from the audio.
-- Not built: "Use my location", because the site's Permissions-Policy turns geolocation off. Turning it on is a privacy decision for the owner. v10's separate "transcript edition" is also not built.
+- "Use my location" already exists on main (PR 134) and is not repeated. v10's separate "transcript edition" is not built.
 - The feed card's caption link uses normal weight; only the account name is bold.
 
