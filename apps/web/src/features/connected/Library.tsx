@@ -59,7 +59,7 @@ function LibraryContent() {
   </div>;
 }
 
-export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,audio/*", label = "Add to your library", camera = false }: { onUploaded(item: MediaItem): void; onPending?(): void; accept?: string; label?: string; camera?: boolean }) {
+export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,audio/*", label = "Add to your library", camera = false, incoming }: { onUploaded(item: MediaItem): void; onPending?(): void; accept?: string; label?: string; camera?: boolean; incoming?: File[] }) {
   const { session, status } = useSession();
   const enabled = status === "authenticated" && Boolean(session?.capabilities.media);
   const dataSaver = useDataSaver();
@@ -74,6 +74,9 @@ export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,a
   const reservation = useRef<UploadReservation | null>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
   useEffect(() => () => controller.current?.abort(), []);
+  // Files shared from another app arrive here one at a time (M-078).
+  const [queue, setQueue] = useState<File[]>([]);
+  useEffect(() => { if (incoming?.length) { setQueue(incoming.slice(1)); choose(incoming[0]!); } }, [incoming]);
   function choose(selected: File | null) {
     if (selected && reservation.current && !matchesUploadFile(selected, reservation.current.info)) reservation.current = null;
     setFile(selected); setNote("");
@@ -97,6 +100,7 @@ export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,a
       if (attempt.signal.aborted || sessionWorkEpoch() !== epoch) return;
       onUploaded(item); setFile(null);
       if (input.current) input.current.value = "";
+      if (queue.length) { choose(queue[0]!); setQueue(queue.slice(1)); }
       setNote(item.status === "ready" ? "Your file is ready to use." : "Your file was received. We’re checking it before it can be published.");
     } catch (error) {
       if (sessionWorkEpoch() !== epoch) return;
@@ -106,7 +110,7 @@ export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,a
   }
   return <section className="ct-upload-panel" aria-label={label}><div className="ct-upload-icon"><Icon name="plus" size={25} /></div><div className="ct-upload-body"><h2>{label}</h2><p>Choose a file up to 64 MB. Photos: JPEG, PNG or WebP. Video: up to 60 seconds. Audio: up to 5 minutes.</p><input ref={input} type="file" accept={accept} aria-label={label} disabled={busy || !enabled} onChange={event => choose(event.target.files?.[0] ?? null)} />
     {camera && <div className="ct-capture"><button className="ct-button ct-button-soft" type="button" disabled={busy || !enabled} onClick={() => cameraInput.current?.click()}>Take a photo or clip</button><input ref={cameraInput} className="ct-sr" type="file" accept="image/*,video/*" capture="environment" tabIndex={-1} aria-hidden="true" onChange={event => { choose(event.target.files?.[0] ?? null); event.target.value = ""; }} /><small>Opens your camera on a phone or tablet.</small></div>}
-    {file && !busy && <p className="ct-field-note">Selected: {file.name || "your file"}</p>}
+    {file && !busy && <p className="ct-field-note">Selected: {file.name || "your file"}{queue.length ? ` · ${queue.length} more shared ${queue.length === 1 ? "file" : "files"} next` : ""}</p>}
     {!enabled && <p className="ct-info">{status === "authenticated" ? "Uploads are temporarily unavailable. You can keep this file selected and try again later." : "Sign in to resume your selected file."}</p>}
     {busy && <div className="ct-upload-progress"><progress max={100} value={percent} aria-label="Upload progress" /><span role="status">{stage}</span></div>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}{note && <p className="ct-success-text" role="status">{note}</p>}</div><div className="ct-upload-actions">{busy ? <button className="ct-button ct-button-soft" type="button" onClick={() => controller.current?.abort()}>Pause upload</button> : <button className="ct-button" type="button" disabled={!enabled || !file || !fileKind(file) || !file.size} onClick={() => void upload()}>{reservation.current ? "Resume upload" : "Upload file"}</button>}</div></section>;
