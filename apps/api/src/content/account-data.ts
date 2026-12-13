@@ -204,7 +204,7 @@ const CREATOR_GONE = 'The post was removed because its creator deleted their acc
  *   accounting; the free-text delivery area of finished delivery orders is cleared;
  * - campaigns the account paid for, and campaigns promoting its (now removed) posts, stop:
  *   unpaid ones are cancelled, ones in review are declined with the full refund owed, and
- *   running ones end now and settle automatically under the normal refund rules (M-058).
+ *   running ones end now and settle automatically with what they delivered; no refund (M-058, M-099).
  *   Ledger and impression rows stay; impressions lose their link to the account as viewer;
  * - "let others promote my posts" is switched off.
  * Campaigns waiting for staff (needs_review) are left to staff.
@@ -243,7 +243,7 @@ async function closeCommerce(client: SqlClient, id: string) {
     await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,NULL,$2,$3,$4,$5::jsonb)',
       [randomUUID(), row.payer_account_id, 'promotion.stopped_account_deleted', row.id, JSON.stringify({ from: row.status, to, deletedAccount: id, plannedEnd: row.ends_at ? new Date(row.ends_at).toISOString() : null })]);
     if (row.payer_account_id !== id) {
-      const refund = to === 'declined' ? ' Your full payment is refunded.' : to === 'ended' ? ' It will be settled under the normal refund rules.' : '';
+      const refund = to === 'declined' ? ' Your full payment is refunded.' : to === 'ended' ? ' It will be settled with what it delivered. Matlao staff will contact you about any unspent budget, since it cannot be extended.' : '';
       await client.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,$3,'promotion',$4,$5) ON CONFLICT (event_key) DO NOTHING",
         [randomUUID(), row.payer_account_id, `promotion:creator-deleted:${row.id}`, 'Campaign stopped', CREATOR_GONE + refund]);
     }

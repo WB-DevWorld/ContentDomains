@@ -19,3 +19,10 @@ test("Promote explains what to do when there is no public post to promote", () =
   assert.match(page, /!postId \? <div className="pr-empty">/);
   assert.match(page, /href="\/studio\/">Create a post<\/Link>/);
 });
+
+test('Promote promises no refund after delivery and offers an extension instead (M-099)', () => {
+  const page = readFileSync(new URL('../src/features/connected/Promote.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(page, /full payment back|instead of a refund/);
+  assert.match(page, /to use the \{formatMinor\(c\.currency, c\.unspentMinor\)\} left/);
+  assert.match(page, /Payments are not refunded, except when staff decline/);
+});

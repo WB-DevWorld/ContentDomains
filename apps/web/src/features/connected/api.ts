@@ -59,6 +59,8 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     catch (error) {
       if (controller.signal.aborted) throw error;
       if (response.status === 401) throw new ApiError("Your session has expired. Please sign in again.", 401);
+      // A release restarts the API for a few seconds; the edge then answers 502/503/504 without JSON.
+      if ([502, 503, 504].includes(response.status)) throw new ApiError("Matlao is updating. Please try again in a moment.", response.status);
       throw new ApiError("Matlao returned an unexpected response. Please try again.", response.status || 502);
     }
     if (!response.ok) {
