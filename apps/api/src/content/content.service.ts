@@ -783,6 +783,38 @@ export class ContentService {
     });
   }
 
+  /**
+   * The owner edits an offering's name, description and photos or video (v10 "Edit").
+   * Kind, locality and service areas stay as created, because placements and enquiries
+   * were checked against them. Earlier enquiries keep their own snapshot of the terms.
+   */
+  async updateOffering(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = uuidInput(idValue, 'Offering');
+    const body = objectInput(value);
+    const version = Number(body.version);
+    if (!Number.isInteger(version) || version < 1) throw new ContentValidationError('Reload the offering and try again.');
+    return this.db.transaction(async (client) => {
+      const plan = (await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId])).rows[0]?.plan;
+      const found = await client.query<{ kind: 'product' | 'service'; place_id: string; status: string; version: number }>(
+        'SELECT kind,place_id,status,version FROM content_offerings WHERE id=$1 AND account_id=$2 FOR UPDATE', [id, account.accountId]);
+      const row = found.rows[0];
+      if (!plan || !row || row.status === 'removed') throw new NotFoundException('Offering not found.');
+      if (row.version !== version) throw new ConflictException('This offering changed somewhere else. Reload it and try again.');
+      const input = parseOfferingInput({
+        ...body, kind: row.kind, placeId: row.place_id, serviceAreaIds: [row.place_id], clientRequestId: 'edit',
+      });
+      const mediaIds = [...input.imageIds, ...(input.videoId ? [input.videoId] : [])];
+      validateOfferingAssets({ ...input, kind: 'product' }, plan, await this.ownedAssets(client, account.accountId, mediaIds));
+      await client.query('UPDATE content_offerings SET name=$2,description=$3,version=version+1,updated_at=now() WHERE id=$1',
+        [id, input.name, input.description]);
+      await client.query('DELETE FROM offering_media WHERE offering_id=$1', [id]);
+      for (const [position, assetId] of mediaIds.entries()) {
+        await client.query('INSERT INTO offering_media(offering_id,asset_id,kind,position) VALUES($1,$2,$3,$4)', [id, assetId, assetId === input.videoId ? 'video' : 'image', position]);
+      }
+      return { offering: await this.readOffering(client, id, account.accountId) };
+    });
+  }
+
   async listOfferings(accountId: string, viewerAccountId?: string) {
     uuidInput(accountId, 'Account');
     const owner = accountId === viewerAccountId;
@@ -931,6 +963,20 @@ export class ContentService {
       await client.query(
         `UPDATE enquiries SET status=CASE WHEN recipient_account_id=$2 THEN 'responded' ELSE status END,updated_at=now() WHERE id=$1`, [id, account.accountId],
       );
+      return { enquiry: await this.readEnquiry(client, id, account.accountId) };
+    });
+  }
+
+  /** Either person closes an enquiry. A closed enquiry stays readable and takes no more replies. */
+  async closeEnquiry(account: ActingAccount, idValue: unknown) {
+    const id = uuidInput(idValue, 'Enquiry');
+    return this.db.transaction(async (client) => {
+      const found = await client.query<{ status: string }>(
+        'SELECT status FROM enquiries WHERE id=$1 AND (sender_account_id=$2 OR recipient_account_id=$2) FOR UPDATE', [id, account.accountId]);
+      if (!found.rows[0]) throw new NotFoundException('Enquiry not found.');
+      if (found.rows[0].status !== 'closed' && found.rows[0].status !== 'reported') {
+        await client.query("UPDATE enquiries SET status='closed',updated_at=now() WHERE id=$1", [id]);
+      }
       return { enquiry: await this.readEnquiry(client, id, account.accountId) };
     });
   }

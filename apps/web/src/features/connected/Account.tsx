@@ -16,7 +16,8 @@ import type { Page, Post } from "./contracts";
 function ProfileWelcome() {
   const search = useSearchParams();
   const returnTo = profileSignInReturn(search.get("next"), search.has("next"));
-  return <section className="ct-account-welcome"><span className="ct-eyebrow">Welcome to Matlao</span><h1>A place for your inspiration.</h1><p>Share what you love, keep your ideas together and connect through the details.</p><div className="ct-actions"><a className="ct-button" href={signInPath(returnTo)}>Sign in</a><a className="ct-button ct-button-soft" href={signupPath(returnTo)}>Create an account</a></div><Link className="ct-text-link" href="/">Keep exploring</Link></section>;
+  const signup = useResource<{ inviteOnly: boolean }>("/api/signup-mode");
+  return <section className="ct-account-welcome"><span className="ct-eyebrow">Welcome to Matlao</span><h1>A place for your inspiration.</h1><p>Share what you love, keep your ideas together and connect through the details.</p><div className="ct-actions"><a className="ct-button" href={signInPath(returnTo)}>Sign in</a><a className="ct-button ct-button-soft" href={signup.data?.inviteOnly ? "/join/" : signupPath(returnTo)}>Create an account</a></div><Link className="ct-text-link" href="/">Keep exploring</Link></section>;
 }
 
 export default function ConnectedAccount() {
@@ -35,11 +36,12 @@ export default function ConnectedAccount() {
     {status === "loading" ? <Loading text="Opening your account…" /> : status === "error" ? <Problem message={error} retry={refresh} /> : !session ? <Suspense fallback={<Loading text="Opening your account…" />}><ProfileWelcome /></Suspense> : <section>
       <header className="ct-profile-heading"><span className="ct-avatar ct-avatar-large">{initials(session.account.displayName)}</span><div><span className="ct-eyebrow">Your account</span><h1>{session.account.displayName}</h1><p>{session.account.kind.toLowerCase() === "organization" ? `Organisation account${session.account.organizationType ? " · " + [session.account.organizationType.label, session.account.organizationType.businessCategory].filter(Boolean).join(" · ") + " (self-described)" : ""}` : "Personal account"} · {session.account.plan}</p></div></header>
       <div className="ct-profile-links"><Link href="/studio/"><strong>Create a post</strong><span>Share a look and the story behind it.</span></Link><Link href="/library/"><strong>Your media library</strong><span>Photos, clips and narration you can reuse.</span></Link><Link href="/activity/"><strong>Your activity</strong><span>Read and respond to enquiries.</span></Link></div>
-      {!session.account.managed && <p><Link className="ct-text-link" href="/offerings/">Your products & services</Link></p>}
+      <p className="ct-account-more"><Link className="ct-text-link" href="/discover-people/">Find accounts to follow</Link>{!session.account.managed && <Link className="ct-text-link" href="/offerings/">Your products & services</Link>}</p>
       <OrganizationsPanel />
       <section className="ct-own-posts"><div className="ct-section-heading"><h2>Your posts</h2><button className="ct-text-button" onClick={posts.reload} disabled={posts.loading}>Refresh</button></div>{posts.loading && !posts.data ? <Loading text="Opening your posts…" /> : posts.error ? <Problem message={posts.error} retry={posts.reload} /> : !posts.data?.items.length ? <p className="ct-muted">Your submitted and published posts will appear here.</p> : <div className="ct-profile-links">{posts.data.items.map(post => <Link key={post.id} href={postPath(post.id)}><strong>{post.caption || post.collection?.name || "Your post"}</strong><span>{post.place?.name} · {post.status === "published" ? "Published" : post.status === "needs_review" ? "Waiting for review" : post.status === "failed" ? "Needs attention" : post.status === "removed" ? "Removed" : post.status === "hidden" ? "Hidden by Matlao" : post.status === "returned" ? "Back in draft" : "Processing"}</span></Link>)}</div>}</section>
       <AccountSettings managed={session.account.managed === true} plan={session.account.plan} />
       <BlockedAccounts />
+      {!session.account.managed && <InviteFriends scope={session.account.id} />}
       {!session.account.managed && session.account.kind.toLowerCase() === "personal" && <YourData />}
       {(session.capabilities.editorialReview || session.capabilities.platformSettings || (session.capabilities.accountManagement && !session.account.managed)) && <p><Link className="ct-text-link" href="/admin/">Admin: settings, review, moderation and curated accounts</Link></p>}
       <div className="ct-sign-out">
@@ -135,5 +137,21 @@ function YourData() {
     </form>}
     {issue && <Problem message={issue} />}
     {note && <p className="ct-success-text" role="status">{note}</p>}
+  </section>;
+}
+
+type Invites = { inviteOnly: boolean; codes: { code: string; status: "available" | "used" | "revoked" }[] };
+
+/** While Matlao is invite-only, each member can bring a few people in (M-066). */
+function InviteFriends({ scope }: { scope: string }) {
+  const invites = useResource<Invites>("/api/invites", scope);
+  const [copied, setCopied] = useState("");
+  if (!invites.data?.inviteOnly) return null;
+  const link = (code: string) => location.origin + "/join/?code=" + code;
+  return <section className="ct-invites" aria-labelledby="invites-heading">
+    <div className="ct-section-heading"><h2 id="invites-heading">Invite friends</h2></div>
+    <p className="ct-muted">Matlao is opening by invitation. Each code lets one new person join.</p>
+    <ul className="ct-profile-links">{invites.data.codes.map(item => <li key={item.code}><strong>{item.code}</strong> <span>{item.status === "available" ? "Not used yet" : item.status === "used" ? "Used" : "Withdrawn"}</span>
+      {item.status === "available" && <button className="ct-text-button" onClick={() => { void navigator.clipboard?.writeText(link(item.code)).then(() => setCopied(item.code)); }}>{copied === item.code ? "Link copied" : "Copy invite link"}</button>}</li>)}</ul>
   </section>;
 }

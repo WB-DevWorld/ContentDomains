@@ -8,6 +8,7 @@ import { randomUUID as newId } from 'node:crypto';
 import { randomBytes } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { InvitesService } from '../dist/auth/invites.js';
 import { AuthService } from '../dist/auth/auth.service.js';
 import { AccessLobbyClient, ProviderRejected, ProviderUnavailable } from '../dist/auth/accesslobby.client.js';
 import { readAuthConfig } from '../dist/auth/auth.config.js';
@@ -429,6 +430,54 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.equal((await db.query("SELECT 1 FROM audit_events WHERE action='account.fresh_start_after_deletion' AND account_id=$1", [me.account.id])).rows.length, 1);
     // Later sign-ins keep the new profile.
     assert.equal((await service.me((await login()).req)).account.id, me.account.id);
+  });
+  await t.test('M-066: invite-only sign-up needs an unused code; members are never asked', async () => {
+    process.env.MATLAO_SIGNUP_MODE = 'invite';
+    process.env.MATLAO_INVITES_PER_MEMBER = '3';
+    const gated = new AuthService(database as any);
+    assert.equal(gated.signupSettings().inviteOnly, true);
+    delete process.env.MATLAO_SIGNUP_MODE;
+    delete process.env.MATLAO_INVITES_PER_MEMBER;
+    const invites = new InvitesService(database as any);
+    const join = async (invite?: string) => {
+      const response = await gated.start(anonymous, '/', true, false, false, invite);
+      const url = new URL(response.url);
+      const code = randomBytes(12).toString('hex');
+      codes.set(code, { nonce: url.searchParams.get('nonce')!, challenge: url.searchParams.get('code_challenge')! });
+      return gated.callback({ headers: { cookie: response.setCookie.split(';')[0]! } }, { state: url.searchParams.get('state')!, code, iss: issuer });
+    };
+    // An existing member signs in as before.
+    subject = 'person-a';
+    personId = 'a5b9cc28-1926-4bb8-a437-9dcf83bc54c3';
+    mode = 'normal';
+    const member = await join();
+    const memberCookie = member.cookies.find(x => x.startsWith('matlao_session='))!.split(';')[0]!;
+    const memberCtx = await gated.requireAccount({ headers: { cookie: memberCookie } });
+    const mine = await invites.mine(memberCtx.identityId, gated.signupSettings());
+    assert.equal(mine.codes.length, 3);
+    assert.deepEqual((await invites.mine(memberCtx.identityId, gated.signupSettings())).codes, mine.codes, 'no new codes on a second look');
+    // A new person without a code, or with a made-up one, is refused and nothing is created.
+    subject = 'person-e';
+    personId = 'e7a1c3d5-2b4f-4e6a-8c0d-1f3b5d7e9a20';
+    const before = (await db.query<{ count: number }>('SELECT count(*)::int AS count FROM identities')).rows[0]!.count;
+    await assert.rejects(join(), (e: Error) => e.constructor.name === 'InviteNeeded');
+    await assert.rejects(join('ABCDEFGHJK'), (e: Error) => e.constructor.name === 'InviteNeeded');
+    assert.equal((await db.query<{ count: number }>('SELECT count(*)::int AS count FROM identities')).rows[0]!.count, before);
+    // With a real code they join, and the code is spent.
+    const code = mine.codes[0]!.code;
+    const joined = await join(code.toLowerCase().slice(0, 5) + '-' + code.slice(5).toLowerCase());
+    assert.ok(joined.cookies.some(x => x.startsWith('matlao_session=')));
+    assert.equal((await invites.mine(memberCtx.identityId, gated.signupSettings())).codes[0]!.status, 'used');
+    subject = 'person-f';
+    personId = 'f1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+    await assert.rejects(join(code), (e: Error) => e.constructor.name === 'InviteNeeded', 'a used code cannot be reused');
+    // Open mode lists no codes; the waitlist answers the same way twice.
+    assert.deepEqual(await invites.mine(memberCtx.identityId, { inviteOnly: false, invitesPerMember: 3 }), { inviteOnly: false, codes: [] });
+    assert.deepEqual(await invites.joinWaitlist({ email: 'new@example.com' }), { listed: true });
+    assert.deepEqual(await invites.joinWaitlist({ email: 'NEW@example.com' }), { listed: true });
+    assert.equal((await db.query<{ count: number }>('SELECT count(*)::int AS count FROM waitlist_entries')).rows[0]!.count, 1);
+    await assert.rejects(invites.joinWaitlist({ email: 'nope' }), status(400));
+    await assert.rejects(invites.waitlist(memberCtx.identityId), status(403));
   });
   await t.test('session length: members up to 30 days, staff and password checks at most one hour', () => {
     const base = { ...process.env };

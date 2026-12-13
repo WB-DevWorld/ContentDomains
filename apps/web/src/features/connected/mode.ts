@@ -23,8 +23,15 @@ export function quietReturnPath(returnTo = "/") {
   return "/api/auth/login?quiet=1&returnTo=" + encodeURIComponent(safeReturnTo(returnTo));
 }
 
-export function signupPath(returnTo = "/") {
-  return "/api/auth/signup?returnTo=" + encodeURIComponent(safeReturnTo(returnTo));
+export function signupPath(returnTo = "/", invite?: string) {
+  const code = invite ? inviteCodeText(invite) : null;
+  return "/api/auth/signup?returnTo=" + encodeURIComponent(safeReturnTo(returnTo)) + (code ? "&invite=" + code : "");
+}
+
+/** Invite codes are 10 characters without look-alikes; spaces, dashes and case are ignored (M-066). */
+export function inviteCodeText(value: string): string | null {
+  const code = value.trim().toUpperCase().replace(/[\s-]/g, "");
+  return /^[A-HJ-NP-Z2-9]{10}$/.test(code) ? code : null;
 }
 
 /** The current route, including a query and fragment, after open-redirect checks. */

@@ -49,7 +49,7 @@ function ActivityContent() {
       {inbox.loading && !inbox.data ? <Loading text="Opening your enquiries…" /> : inbox.error ? <Problem message={inbox.error} retry={inbox.reload} /> : !inbox.data?.items.length ? <Empty title="Room for a conversation."><p>Enquiries involving your account will appear here.</p></Empty> : inbox.data.items.map(thread => <Link href={"/activity/?thread=" + encodeURIComponent(thread.id)} key={thread.id} className={"ct-thread-row" + (selected === thread.id ? " selected" : "")} aria-current={selected === thread.id ? "page" : undefined}><strong>{thread.offering.name}</strong><span>{otherParticipant(thread, session!.account.id)}</span><small>{dateLabel(thread.updatedAt ?? thread.createdAt)}{["closed", "reported"].includes(thread.status) ? " · " + thread.status : ""}</small></Link>)}
     </section><section className="ct-thread-panel" aria-label="Enquiry conversation">
       {!selected ? <div className="ct-thread-placeholder"><h2>A little detail makes a difference.</h2><p>Select an enquiry to read the conversation.</p></div> : detail.loading && !detail.data ? <Loading text="Opening the conversation…" /> : detail.error ? <Problem message={detail.error} retry={detail.reload} /> : enquiry ? <><header><span className="ct-eyebrow">Enquiry</span><h2>{enquiry.offering.name}</h2><p>{otherParticipant(enquiry, session!.account.id)}</p></header><div className="ct-messages">{(enquiry.messages ?? []).map(message => <article className={"ct-message" + (message.accountId === session!.account.id ? " own" : "")} key={message.id}><strong>{message.accountId === enquiry.sender.id ? enquiry.sender.displayName : enquiry.recipient.displayName}</strong><p>{message.message ?? "This message was removed by Matlao."}</p><time dateTime={message.createdAt}>{dateLabel(message.createdAt)}</time>{message.accountId !== session!.account.id && message.message !== null && <ReportMessage enquiryId={enquiry.id} messageId={message.id} reported={Boolean(message.reported)} onDone={detail.reload} />}</article>)}</div>
-        {["closed", "reported"].includes(enquiry.status) ? <p className="ct-info">This enquiry is closed to replies.</p> : <form className="ct-reply" onSubmit={event => void send(event)}><label className="ct-field">Your reply<textarea rows={4} value={body} onChange={event => setBody(event.target.value)} maxLength={5000} disabled={busy} required /></label>{issue && <Problem message={issue} />}{receipt && <p className="ct-success-text" role="status">{receipt}</p>}<button className="ct-button" type="submit" disabled={busy || !body.trim()}>{busy ? "Sending…" : "Send reply"}</button></form>}
+        {["closed", "reported"].includes(enquiry.status) ? <p className="ct-info">This enquiry is closed to replies.</p> : <><CloseEnquiry id={enquiry.id} onDone={() => { detail.reload(); inbox.reload(); }} /><form className="ct-reply" onSubmit={event => void send(event)}><label className="ct-field">Your reply<textarea rows={4} value={body} onChange={event => setBody(event.target.value)} maxLength={5000} disabled={busy} required /></label>{issue && <Problem message={issue} />}{receipt && <p className="ct-success-text" role="status">{receipt}</p>}<button className="ct-button" type="submit" disabled={busy || !body.trim()}>{busy ? "Sending…" : "Send reply"}</button></form></>}
       </> : null}
     </section></div>}
   </div>;
@@ -93,4 +93,18 @@ function ReportMessage({ enquiryId, messageId, reported, onDone }: { enquiryId: 
     {issue && <Problem message={issue} />}
     <div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || !reason}>{busy ? "Reporting…" : "Report"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button></div>
   </form>;
+}
+
+/** Either person can close an enquiry once it's settled. It stays readable. */
+function CloseEnquiry({ id, onDone }: { id: string; onDone(): void }) {
+  const { session } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  async function close() {
+    setBusy(true); setIssue("");
+    try { await api("/api/enquiries/" + encodeURIComponent(id) + "/close", { method: "POST", csrfToken: session!.csrfToken }); onDone(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  return <p className="ct-field-note">Settled? Closing keeps the conversation here but stops new replies. <button type="button" className="ct-text-button" onClick={() => void close()} disabled={busy}>{busy ? "Closing…" : "Close enquiry"}</button>{issue && <small className="ct-error-text" role="alert"> {issue}</small>}</p>;
 }

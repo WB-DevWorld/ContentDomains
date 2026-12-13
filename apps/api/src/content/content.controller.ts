@@ -199,6 +199,11 @@ export class ContentController {
     return this.content.getOffering(id, await this.optionalAccount(request));
   }
 
+  @Patch('offerings/:id')
+  async updateOffering(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.content.updateOffering(await this.auth.assertMutation(request), id, body);
+  }
+
   @Get('offerings/:id/reviews')
   async offeringReviews(@Req() request: Request, @Param('id') id: string) {
     return this.reviews.offeringReviews(id, await this.optionalAccount(request));
@@ -245,6 +250,11 @@ export class ContentController {
   @Post('enquiries/:id/replies')
   async reply(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
     return this.content.replyToEnquiry(await this.auth.assertMutation(request), id, body);
+  }
+
+  @Post('enquiries/:id/close')
+  async closeEnquiry(@Req() request: Request, @Param('id') id: string) {
+    return this.content.closeEnquiry(await this.auth.assertMutation(request), id);
   }
 
   @Post('enquiries/:id/messages/:messageId/report')
