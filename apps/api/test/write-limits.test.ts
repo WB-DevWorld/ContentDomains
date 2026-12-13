@@ -137,7 +137,7 @@ test('over the limit a comment is refused with 429 rate_limited, nothing is save
   assert.equal(saved.n, 1);
   // The error filter passes the fixed code through to the app.
   let status = 0; let body: any;
-  const host = { switchToHttp: () => ({ getResponse: () => ({ status(code: number) { status = code; return this; }, json(value: unknown) { body = value; } }) }) };
+  const host = { switchToHttp: () => ({ getRequest: () => undefined, getResponse: () => ({ status(code: number) { status = code; return this; }, json(value: unknown) { body = value; } }) }) };
   new SafeErrorFilter().catch(refused, host as any);
   assert.equal(status, 429);
   assert.deepEqual(body, { error: 'rate_limited', message: RATE_LIMITED_MESSAGE });
