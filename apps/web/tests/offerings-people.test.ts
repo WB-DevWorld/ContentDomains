@@ -72,7 +72,7 @@ test("header shows Feed, Explore, Shop and Rankings; phones get a scrolling bar 
   assert.ok(!feed.includes("touch-action"));
   assert.ok(feed.includes('<Link className="ct-caption-open" href={postPhotoPath(post.id, photo)}>{post.caption}</Link>'));
   assert.ok(read("features/connected/ProfilePortfolio.tsx").includes('<Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>'));
-  assert.ok(read("features/connected/Destinations.tsx").includes('href="/rankings/">Rankings →</Link>'));
+  assert.ok(read("features/connected/Destinations.tsx").includes('href="/rankings/">Rankings</Link>'));
 });
 
 test("staging click-through fixes: blocked profile, ••• after report, photo counter, badge wrap", () => {

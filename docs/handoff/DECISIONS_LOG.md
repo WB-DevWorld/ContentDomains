@@ -882,3 +882,13 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - `STAFF_SESSION_LIFETIME_SECONDS` may be up to 28800 when `APP_ORIGIN` is a staging origin (`isStagingOrigin()`, the same rule that gates simulated payments, M-056). On matlao.com and every other origin the maximum stays 3600, and a larger value stops the API from starting.
 - The staff password check now also follows the staging value there: staff on staging enter their password at most once per 8 hours. Members are unaffected.
 - Staging sets `STAFF_SESSION_LIFETIME_SECONDS=28800` in its environment file (operator step). Supersedes M-045's one-hour maximum for staging only.
+
+## M-094 · 13 December 2026 · Photo-led Community pages and a refined Studio
+
+**Authority:** the owner's 13 December staging audit brief, sections 5 and 9. Layout and wording are agent choices, open to change.
+
+- Community, Makers, Discover people and Collections use one card grid: three columns on desktop, two on tablets, one on phones. Each card leads with a mosaic of up to three recent public photos (people) or four (collections). Only public, published posts and ready images supply covers; a hidden profile shows initials, not its portrait.
+- Community keeps v10's purpose (find people to follow) but uses the photo grid instead of v10's two-column list, as the owner asked for three columns and rich imagery.
+- Studio: choosing or dropping a file starts its upload straight away (Studio and Library). A paused or failed upload still waits for "Resume upload". Data saver shrinking (M-059) and the media cap (M-076) are unchanged.
+- Every Studio step ends in the same action bar: Back, the draft status and Continue, or Submit post on Review. Review shows the chosen photos and an Edit link per row. Desktop adds a "Your post" summary beside the steps.
+
