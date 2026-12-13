@@ -12,7 +12,7 @@ import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { MediaService } from '../dist/media.js';
 import { ProviderLimitError } from '../dist/enrichment/enrichment.js';
-import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, regenerateArticle, writeLiveArticle, reportArticleServices, withJobLease, resumeBlockedJobs, limitBackoffMinutes, generateImage, makeSmallRendition, queueSmallRenditions, SMALL_WIDTH } from '../dist/worker.js';
+import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, regenerateArticle, writeLiveArticle, reportArticleServices, withJobLease, resumeBlockedJobs, limitBackoffMinutes, generateImage, makeSmallRendition, queueSmallRenditions, makeShareRendition, queueShareRenditions, SMALL_WIDTH } from '../dist/worker.js';
 
 test('media custody, private source authorization, retained quotas and worker fencing', async t => {
   const db = new PGlite();
@@ -426,7 +426,18 @@ test('media custody, private source authorization, retained quotas and worker fe
       assert.deepEqual([ready.width, ready.height], [2000, 2500]);
       assert.deepEqual([ready.small_width, ready.small_height], [SMALL_WIDTH, 900]);
       assert.match(ready.small_key, /-sm\.webp$/);
-      assert.ok(put.get(ready.small_key)!.byteLength < put.get([...put.keys()].find(key => !key.endsWith('-sm.webp'))!)!.byteLength);
+      assert.ok(put.get(ready.small_key)!.byteLength < put.get([...put.keys()].find(key => !key.endsWith('-sm.webp') && !key.endsWith('-og.jpg'))!)!.byteLength);
+      // M-085: a JPEG copy of the small rendition for link previews.
+      const shareKey = (await db.query('SELECT share_key FROM media_assets WHERE id=$1', [upload])).rows[0].share_key as string;
+      assert.match(shareKey, /-og\.jpg$/);
+      assert.deepEqual([...put.get(shareKey)!.subarray(0, 3)], [0xff, 0xd8, 0xff], 'the link-preview copy is a JPEG');
+      // A photo processed before link-preview copies existed is queued once and backfilled.
+      await db.query('UPDATE media_assets SET share_key=NULL WHERE id=$1', [upload]);
+      assert.ok(await queueShareRenditions(database as any) >= 1);
+      await queueShareRenditions(database as any);
+      assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='share-rendition' AND payload->>'assetId'=$1", [upload])).rows[0].n, 1);
+      await makeShareRendition(database as any, await job('share-rendition', { assetId: upload }));
+      assert.match((await db.query('SELECT share_key FROM media_assets WHERE id=$1', [upload])).rows[0].share_key, /-og\.jpg$/);
       // An older photo without a small rendition is queued once and backfilled.
       await db.query('UPDATE media_assets SET small_key=NULL,small_width=NULL,small_height=NULL WHERE id=$1', [upload]);
       assert.ok(await queueSmallRenditions(database as any) >= 1);

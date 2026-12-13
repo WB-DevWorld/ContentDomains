@@ -145,3 +145,9 @@ test("the post and profile pages build server metadata from the share reads and 
   }
   assert.match(read("next.config.ts"), /output: "standalone"/);
 });
+
+test("the JPEG link-preview copy (M-085) is accepted as a preview image, other sizes are not", async () => {
+  const withImage = (url: string) => fetchSharePost(postId, { apiOrigin: "http://matlao-api:3001", fetcher: json(200, { post: { ...publicPost, image: { url, width: 720, height: 960 } } }) });
+  assert.equal((await withImage(`/api/media/${imageId}/content?size=share`))?.image?.url, `/api/media/${imageId}/content?size=share`);
+  assert.equal((await withImage(`/api/media/${imageId}/content?size=full`))?.image, null);
+});

@@ -243,7 +243,7 @@ export class MediaService {
   // leaves an unreachable object: nothing serves a deleted recording.
   if(storageConfigured()){
    const s3=storageClient();
-   const keys:{Key:string;VersionId?:string}[]=[{Key:deleted.object_key,...(deleted.original_version_id?{VersionId:deleted.original_version_id}:{})},{Key:deleted.upload_key},...(deleted.derivative_key?[{Key:deleted.derivative_key}]:[]),...((deleted as Asset&{small_key?:string|null}).small_key?[{Key:(deleted as Asset&{small_key:string}).small_key}]:[])];
+   const keys:{Key:string;VersionId?:string}[]=[{Key:deleted.object_key,...(deleted.original_version_id?{VersionId:deleted.original_version_id}:{})},{Key:deleted.upload_key},...(deleted.derivative_key?[{Key:deleted.derivative_key}]:[]),...[(deleted as Asset&{small_key?:string|null}).small_key,(deleted as Asset&{share_key?:string|null}).share_key].filter((k):k is string=>Boolean(k)).map(Key=>({Key}))];
    // A failed delete is recorded and retried by the worker (M-071).
    await deleteStoredObjects(this.db,s3,keys);
   }
@@ -312,9 +312,12 @@ export class MediaService {
    }
   }
   // ?size=small serves the Data Saver rendition when it exists, otherwise the normal one.
-  const small=size==='small'&&a.kind==='image'?(a as Asset&{small_key?:string|null}).small_key:null;
+  // ?size=share serves the link-preview JPEG (M-085), falling back to the small rendition.
+  const photo=a as Asset&{small_key?:string|null;share_key?:string|null};
+  const share=size==='share'&&a.kind==='image'?photo.share_key??null:null;
+  const small=!share&&(size==='small'||size==='share')&&a.kind==='image'?photo.small_key??null:null;
   const caching=mediaCaching(publicPhoto);
-  const url=await getSignedUrl(storageClient(),new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:small||a.derivative_key,ResponseContentType:small?'image/webp':a.rendered_content_type||a.content_type,ResponseCacheControl:caching.object,ResponseContentDisposition:'inline'}),{expiresIn:caching.linkSeconds});
+  const url=await getSignedUrl(storageClient(),new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:share||small||a.derivative_key,ResponseContentType:share?'image/jpeg':small?'image/webp':a.rendered_content_type||a.content_type,ResponseCacheControl:caching.object,ResponseContentDisposition:'inline'}),{expiresIn:caching.linkSeconds});
   res.setHeader('Cache-Control',caching.redirect);return res.redirect(302,url);
  }
 }

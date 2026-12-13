@@ -749,6 +749,13 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Review decisions:** a resolved report, service or place request leaves the list. The page now says what was recorded and moves focus to that message.
 - **Alternative considered:** turning every panel into a modal dialog. Rejected: v10 opens these in place, and a modal would cover the post being reported.
 
+## M-085 · 13 December 2026 · Enforce the browser security policy, and give link previews a JPEG picture
+
+- **Context:** the pre-launch review left two follow-ups: the Content-Security-Policy was report-only with nowhere to send reports, and link previews used the 720-pixel WebP, which not every app that unfurls links shows. The owner asked for every follow-up that does not need them to be done and merged.
+- **Decision:** send the policy as `Content-Security-Policy`. Add `https://*.matlao.com` to img-src for shop photos from the headless WooCommerce site, and `report-uri /api/csp-report`. The API answers 204 and logs one `csp_violation` line per report with the directive, the blocked origin and the page path only, at most 30 a minute.
+- **Link previews:** migration 0053 adds `media_assets.share_key`. The worker writes a JPEG copy of the small rendition for each photo and backfills older ones. `?size=share` serves it with `image/jpeg`. Share reads use it when present and fall back to the WebP.
+- **Risk:** enforcement was not observed on staging first. Watch `csp_violation` logs after deploy; widen a directive only for a real, named host.
+
 ### Addendum to M-082 (13 December 2026, 16:10 UTC): Ranking and keyword samples in the staging test data
 
 **Owner request, 13 December 2026 (16:01 UTC):** "I hope the ranking sample data were also included. if not do so."
