@@ -33,3 +33,45 @@ test("offering price and time read like v10's Services card, and profiles show a
   assert.match(offerings, /<dt>From<\/dt>/);
   assert.match(offerings, /<dt>Approx\. time<\/dt>/);
 });
+
+test("Explore search bar, Filters button and header links follow v10", () => {
+  const explore = read("features/connected/ExploreGrid.tsx");
+  const css = read("features/connected/v10-explore.css");
+  assert.ok(explore.includes('aria-label="Search posts"><Icon name="search" size={20} /></button>'));
+  assert.ok(explore.includes('aria-label="Clear search"'));
+  assert.ok(explore.includes('<Icon name="x" size={18} />'));
+  assert.ok(explore.includes('<Icon name="filter" size={18} /> Filters'));
+  assert.ok(explore.includes('<span className="ct-ex-short-domain">Domains</span>'));
+  assert.match(css, /\.ct-ex-toolbar form button \{[^}]*width: 42px;[^}]*border-radius: 50%;/);
+  assert.match(css, /\.ct-ex-toolbar \.ct-ex-filter span \{[^}]*background: #634959;/);
+  const narrow = css.slice(css.indexOf("@container ct-explore (max-width: 610px)"));
+  assert.ok(narrow.includes(".ct-ex-short-domain { display: inline; }"));
+});
+
+test("post page title is smaller with more letter spacing, as the owner asked", () => {
+  const css = read("features/connected/connected.css");
+  assert.ok(css.includes(".ld-post .ld-title { font-size: clamp(1.12rem, 1.6vw, 1.3rem); font-weight: 720; letter-spacing: -0.01em;"));
+});
+
+test("header shows Feed, Explore, Rankings and Saved; profile and Community link to Rankings", () => {
+  const shell = read("features/connected/Shell.tsx");
+  const extras = shell.slice(shell.indexOf("const extraDestinations"));
+  assert.ok(extras.indexOf('href: "/rankings/"') < extras.indexOf('href: "/saved/"'));
+  assert.ok(extras.indexOf('href: "/saved/"') < extras.indexOf('href: "/community/"'));
+  assert.ok(shell.includes("const desktopItems = [destinations[0], destinations[1], extraDestinations[0], extraDestinations[1]];"));
+  assert.ok(read("features/connected/ProfilePortfolio.tsx").includes('<Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>'));
+  assert.ok(read("features/connected/Destinations.tsx").includes('href="/rankings/">Rankings →</Link>'));
+});
+
+test("staging click-through fixes: blocked profile, ••• after report, photo counter, badge wrap", () => {
+  const profile = read("features/connected/ProfilePortfolio.tsx");
+  assert.ok(profile.includes("if (blockedNow) return <BlockedProfile"));
+  assert.ok(profile.includes('"Unblock " + name'));
+  const safety = read("features/connected/Safety.tsx");
+  assert.ok(!safety.includes('if (receipt) return <span className="ac-receipt"'));
+  assert.ok(safety.includes("You reported this post"));
+  const media = read("features/connected/PostMedia.tsx");
+  assert.ok(media.includes('<span aria-hidden="true">{index + 1} / {items.length}</span>'));
+  assert.ok(media.includes('" of " + items.length'));
+  assert.ok(read("features/connected/connected.css").includes(".ct-portfolio-top .ct-curated-badge { white-space: normal; max-width: 100%; border-radius: 10px; }"));
+});

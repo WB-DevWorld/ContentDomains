@@ -2,7 +2,7 @@ import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
 const [identityId,role,operatorReference]=process.argv.slice(2);
 if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(identityId||''))throw new Error('Pass the exact verified local identity UUID.');
-if(!['admin','moderator'].includes(role))throw new Error('Role must be admin or moderator.');
+if(!['admin','moderator','account_manager'].includes(role))throw new Error('Role must be admin, moderator or account_manager.');
 if(!operatorReference||operatorReference.trim().length<10||operatorReference.length>1000)throw new Error('Pass a meaningful operator approval reference.');
 if(!process.env.MIGRATION_DATABASE_URL)throw new Error('Use the protected operator environment with MIGRATION_DATABASE_URL; the app runtime cannot grant staff roles.');
 const require=createRequire(new URL('../apps/api/package.json',import.meta.url));
