@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { PublicPerson, PublicProfile } from "./contracts";
 import { profilePath } from "./mode";
 import { MorePosts, usePages } from "./post-pages";
@@ -52,6 +52,9 @@ export function ConnectedDiscoverPeople() {
   const people = usePages<PublicPerson>("/api/people", scope);
   const own = useResource<PublicProfile>(session ? `/api/accounts/${encodeURIComponent(session.account.id)}/profile` : null, scope);
   const [focus, setFocus] = useState<string[]>([]);
+  // The "follow N more" count follows the follows made on this page.
+  const reloadOwn = own.reload;
+  useEffect(() => { window.addEventListener("matlao:follow", reloadOwn); return () => window.removeEventListener("matlao:follow", reloadOwn); }, [reloadOwn]);
   const interests = useMemo(() => [...new Set(people.items.flatMap(person => person.collections ?? []))].sort().slice(0, 12), [people.items]);
   const choices = people.items.filter(person => person.id !== session?.account.id && (!focus.length || person.collections?.some(name => focus.includes(name))));
   const following = own.data?.followingCount ?? 0;

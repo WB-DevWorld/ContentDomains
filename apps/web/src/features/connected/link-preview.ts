@@ -125,7 +125,8 @@ export function postMetadata(post: SharePost | null, origin: string | null): Met
   const { heading, rest } = captionParts(post.caption);
   const title = heading || `${name} on ${SITE}`;
   const description = truncateText(rest || `A post by ${name} on ${SITE}.`);
-  return specificMetadata(origin, { pageTitle: title, title, description, path: "/post/?id=" + encodeURIComponent(post.id), image: post.image, alt: title, type: "article" });
+  // The layout adds "| Matlao" to the tab title, so the tab never says Matlao twice.
+  return specificMetadata(origin, { pageTitle: heading || name, title, description, path: "/post/?id=" + encodeURIComponent(post.id), image: post.image, alt: title, type: "article" });
 }
 
 export function profileMetadata(account: ShareAccount | null, origin: string | null): Metadata {

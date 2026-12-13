@@ -623,6 +623,15 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Database pool:** 20 connections per process by default (`DATABASE_POOL_MAX`, 2–50) and `idle_in_transaction_session_timeout` 60 s.
 - **Agent choices, open to change:** the 1,500 candidate window and the one-minute facet cache.
 
+## M-076 · 13 December 2026 · Studio media limit and type aliases; lists and comments keep their state
+
+**Requested by the owner, 13 December 2026:** test every flow in a real browser and fix what does not need the owner.
+
+- **Studio media limit (agent choice):** the picker now stops at the post limit (4, or 20 for managed accounts, matching `parsePostInput`) and says how many are chosen; drafts for managed accounts accept 20. Before, a fifth choice made every draft save and the final submit fail with a technical message.
+- **Media type aliases:** browsers report the same format under several names (`audio/x-m4a`, `audio/mp3`, `image/jpg`). Web and API map them to the standard type before checking, so iPhone voice memos upload. The allowed formats are unchanged.
+- **Lists and comments:** a failed background refresh keeps the content on screen; loaded "Show more" pages survive a refresh; a new comment is shown immediately. Blocking from a report asks for confirmation.
+- **HSTS:** one year without `includeSubDomains`, agreed with the sign-in thread so other matlao.com hosts are not forced.
+
 ## M-075 · 13 December 2026 · Shop product pages, discovery, feed product groups and post suggestions
 
 **Requested by the owner, 13 December 2026:** the shortest path to more product sales: product pages, shop discovery, variable products if feasible, better feed product groups and contextual shopping on the post page.

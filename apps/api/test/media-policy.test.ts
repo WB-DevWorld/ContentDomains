@@ -19,3 +19,10 @@ test('decoded streams establish duration and reject mismatched input',()=>{
  assert.throws(()=>inspectProbe('image',{streams:[{codec_type:'video',width:12000,height:12000}]}));
 });
 
+
+test('common browser type aliases are stored under the standard type (M-076)', () => {
+  assert.equal(validateUpload({ kind: 'audio', fileName: 'memo.m4a', contentType: 'audio/x-m4a', byteLength: 10 }).contentType, 'audio/mp4');
+  assert.equal(validateUpload({ kind: 'audio', fileName: 'a.mp3', contentType: 'audio/mp3', byteLength: 10 }).contentType, 'audio/mpeg');
+  assert.equal(validateUpload({ kind: 'image', fileName: 'a.jpg', contentType: 'image/jpg', byteLength: 10 }).contentType, 'image/jpeg');
+  assert.throws(() => validateUpload({ kind: 'audio', fileName: 'a.m4a', contentType: 'audio/x-unknown', byteLength: 10 }), /not supported/);
+});

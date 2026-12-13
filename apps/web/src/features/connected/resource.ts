@@ -14,7 +14,11 @@ export function useResource<T>(path: string | null, scope = "public") {
     api<T>(path, { signal: controller.signal }).then(data => {
       if (!controller.signal.aborted) setState({ key, data, error: "", loading: false });
     }).catch(error => {
-      if (!controller.signal.aborted) setState({ key, data: null, error: errorText(error), loading: false });
+      // A failed background refresh keeps what is already on screen (M-076); only a first
+      // load with nothing to show becomes an error.
+      if (!controller.signal.aborted) setState(previous => previous.key === key && previous.data !== null
+        ? { key, data: previous.data, error: "", loading: false }
+        : { key, data: null, error: errorText(error), loading: false });
     });
     return () => controller.abort();
   }, [path, key, revision]);
