@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { inviteCodeText, signInPath, signupPath } from "./mode";
+import { SignupConsent } from "./legal-links";
 
 /** Joining while Matlao is invite-only (M-066): use a code, or join the waitlist. */
 export default function JoinMatlao() {
@@ -32,6 +33,7 @@ export default function JoinMatlao() {
     <form className="ct-confirm" onSubmit={event => { event.preventDefault(); if (valid) location.assign(signupPath("/", valid)); }}>
       <label className="ct-field">Invite code<input value={code} onChange={event => setCode(event.target.value)} autoComplete="off" spellCheck={false} placeholder="10 letters and numbers" /></label>
       <div className="ct-actions"><button className="ct-button" type="submit" disabled={!valid}>Join with this code</button></div>
+      <SignupConsent />
     </form>
     <form className="ct-confirm" onSubmit={event => { event.preventDefault(); void listMe(); }}>
       <p>No code yet? Leave your email and we'll send one when there's a place.</p>
