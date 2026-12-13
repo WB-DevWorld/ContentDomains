@@ -12,6 +12,7 @@ import { Loading, Problem } from "./Shell";
 import { ModerationPanel } from "./Moderation";
 import "./v10-social.css";
 import "./v10-account.css";
+import { useFocusReturn } from "./focus-return";
 
 type CommentNode = { comment: Comment; replies: CommentNode[] };
 
@@ -128,6 +129,7 @@ export function InlineReport({ label, title, intro, ariaLabel, signInHref, maxDe
   const { session, status } = useSession();
   const fieldsId = useId();
   const [open, setOpen] = useState(false);
+  const { trigger, close } = useFocusReturn(setOpen);
   const [reason, setReason] = useState("");
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);
@@ -144,15 +146,15 @@ export function InlineReport({ label, title, intro, ariaLabel, signInHref, maxDe
     finally { setBusy(false); }
   }
   return <div className="ac-report">
-    <button type="button" className="ac-sub" aria-expanded={open} aria-controls={fieldsId} aria-label={ariaLabel ?? title} onClick={() => { setIssue(""); setOpen(value => !value); }}>{label}</button>
-    {open && <form id={fieldsId} className="ac-report-fields" onSubmit={event => void submit(event)} onKeyDown={event => { if (event.key === "Escape" && !busy) setOpen(false); }}>
+    <button ref={trigger} type="button" className="ac-sub" aria-expanded={open} aria-controls={fieldsId} aria-label={ariaLabel ?? title} onClick={() => { setIssue(""); setOpen(value => !value); }}>{label}</button>
+    {open && <form id={fieldsId} className="ac-report-fields" onSubmit={event => void submit(event)} onKeyDown={event => { if (event.key === "Escape" && !busy) close(); }}>
       <strong>{title}</strong>
       {intro && <small>{intro}</small>}
       <label>Reason<select value={reason} onChange={event => setReason(event.target.value)} required disabled={busy} autoFocus><option value="">Choose a reason</option>{reportReasons.map(([code, text]) => <option key={code} value={code}>{text}</option>)}</select></label>
       <label>Additional details (optional)<textarea rows={2} maxLength={maxDetails} value={details} onChange={event => setDetails(event.target.value)} disabled={busy} /></label>
       <div className="ac-chips">
         <button className="ac-button" type="submit" disabled={busy || !reason}>{busy ? "Sending…" : "Submit report"}</button>
-        <button type="button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+        <button type="button" disabled={busy} onClick={close}>Cancel</button>
       </div>
       {issue && <Problem message={issue} />}
     </form>}
