@@ -27,6 +27,7 @@ const destinations = [
 ] as const;
 
 const extraDestinations = [
+  { href: "/rankings/", label: "Rankings", icon: "rankings" },
   { href: "/saved/", label: "Saved", icon: "saved" },
   { href: "/community/", label: "Community", icon: "makers" },
   { href: "/shop/", label: "Shop", icon: "bag" },
@@ -62,6 +63,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { session, status, reauthenticating, reauthenticate, refresh } = useSession();
   const recovering = status === "expired" || status === "error" || reauthenticating;
+  // Owner, 13 Dec: Rankings takes Saved's place in the header and Saved takes Community's.
   const desktopItems = [destinations[0], destinations[1], extraDestinations[0], extraDestinations[1]];
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const dataSaver = useDataSaver();

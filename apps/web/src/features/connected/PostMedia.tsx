@@ -63,7 +63,7 @@ export function MediaCarousel({ items, index, onIndex, authorName, title, priori
     },
     onTouchCancel() { touch.current = null; },
   };
-  const count = items.length > 1 && <span className="sf-count" aria-live="polite" aria-atomic="true"><span className="sf-sr">{item.kind === "video" ? "Item " : "Photo "}</span>{index + 1}<span aria-hidden="true"> / </span><span className="sf-sr"> of </span>{items.length}</span>;
+  const count = items.length > 1 && <span className="sf-count" aria-live="polite" aria-atomic="true"><span aria-hidden="true">{index + 1} / {items.length}</span><span className="sf-sr">{(item.kind === "video" ? "Item " : "Photo ") + (index + 1) + " of " + items.length}</span></span>;
   const paging = items.length > 1 && <div className="sf-paging" role="group" aria-label="Browse photos">
     <button type="button" aria-label="Previous photo" onClick={() => move(-1)}><Icon name="next" size={21} style={{ transform: "rotate(180deg)" }} /></button>
     <button type="button" aria-label="Next photo" onClick={() => move(1)}><Icon name="next" size={21} /></button>

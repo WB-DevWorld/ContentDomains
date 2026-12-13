@@ -181,20 +181,20 @@ export function ConnectedExplore() {
       <h1 id="explore-title">Explore</h1>
       <nav aria-label="Discover more">
         <Link href="/makers/" aria-label="Find people">People</Link>
+        <Link href="/collections/" aria-label="Browse collections">Collections</Link>
         <Link href="/community/">Community</Link>
-        <Link href="/collections/">Collections</Link>
-        <Link href="/domains/">Fields of inspiration</Link>
+        <Link href="/domains/" aria-label="Fields of inspiration"><span className="ct-ex-full-domain">Fields of inspiration</span><span className="ct-ex-short-domain">Domains</span></Link>
         <Link href="/rankings/">Rankings</Link>
       </nav>
     </header>
     <div className="ct-ex-toolbar">
       <form role="search" aria-label="Explore" onSubmit={event => { event.preventDefault(); apply({ q: draftQ.trim(), area, domain }); }}>
-        <button type="submit" aria-label="Search posts">Search</button>
+        <button type="submit" aria-label="Search posts"><Icon name="search" size={20} /></button>
         <input id="explore-search" type="search" name="q" aria-label="Search posts and people" placeholder="Caption, name or place" value={draftQ} onChange={event => setDraftQ(event.target.value)} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setDraftQ(""); apply({ q: "", area, domain }); } }} />
-        {(q || draftQ) && <button type="button" aria-label="Clear search" onClick={() => { setDraftQ(""); apply({ q: "", area, domain }); }}>Clear</button>}
+        {(q || draftQ) && <button type="button" aria-label="Clear search" onClick={() => { setDraftQ(""); apply({ q: "", area, domain }); }}><Icon name="x" size={18} /></button>}
       </form>
       <button type="button" className="ct-ex-filter" aria-haspopup="dialog" onClick={() => { setDraftArea(area); setDraftDomain(domain); dialog.current?.showModal(); }}>
-        Filters{(area || domain !== "hair") && <span>{Number(Boolean(area)) + Number(domain !== "hair")}</span>}
+        <Icon name="filter" size={18} /> Filters{(area || domain !== "hair") && <span>{Number(Boolean(area)) + Number(domain !== "hair")}</span>}
       </button>
     </div>
     {styleClassificationAvailable && <>
