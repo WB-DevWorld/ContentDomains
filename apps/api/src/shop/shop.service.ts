@@ -5,6 +5,8 @@ import type { ActingAccount } from '../content/content.service.js';
 import { BillingService } from '../billing/billing.service.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooConfig, type Fetcher, type WooOrder, type WooProduct } from '../billing/woocommerce.js';
 import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-settings.js';
+import { FlairocCatalog, stampProducts } from '../commerce/flairoc.js';
+import type { CommerceEvents } from '../commerce/commerce-events.js';
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
 // stock come from WooCommerce; Matlao keeps the bag and the v10 order stages, and creates
@@ -48,16 +50,21 @@ export function productFromWoo(product: WooProduct, currency: string): Product |
   };
 }
 
-export type ShopOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: () => number };
+export type ShopOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: () => number; flairoc?: FlairocCatalog; events?: CommerceEvents | null };
 
 @Injectable()
 export class ShopService {
   private readonly env: NodeJS.ProcessEnv;
   private readonly fetcher?: Fetcher;
   private cache: { at: number; products: Product[] } | null = null;
+  // M-073/M-074: the FLAIROC source and commerce events, shared with the commerce module.
+  private readonly flairoc: FlairocCatalog;
+  private readonly events: CommerceEvents | null;
   constructor(private readonly db: DatabaseService, billing: BillingService | null, options?: ShopOptions) {
     this.env = options?.env ?? process.env;
     this.fetcher = options?.fetcher;
+    this.flairoc = options?.flairoc ?? new FlairocCatalog({ env: this.env });
+    this.events = options?.events ?? null;
     billing?.onOtherOrder((orderId) => this.reconcileWooOrder(orderId));
   }
 
@@ -85,7 +92,7 @@ export class ShopService {
     const { settings } = await loadShopSettings(this.db);
     const products = await this.products();
     return {
-      settings: { ...settings },
+      settings: { ...settings, externalProducts: await this.flairoc.listed(settings) },
       products: settings.officialEnabled ? products.products.filter((p) => p.stock > 0) : [],
       source: products.source, reason: settings.officialEnabled ? products.reason : 'The official shop is closed.',
       payments: { simulated: this.simulated(), mode: this.mode() },
@@ -121,6 +128,7 @@ export class ShopService {
     if (quantity > product.stock) throw new ConflictException(`Only ${product.stock} left.`);
     await this.db.query(`INSERT INTO shop_bag_items(account_id,product_id,quantity) VALUES($1,$2,$3)
       ON CONFLICT (account_id,product_id) DO UPDATE SET quantity=excluded.quantity,updated_at=now()`, [account.accountId, productId, quantity]);
+    await this.events?.record({ kind: 'bag_add', surface: 'shop', product: productId }, { accountId: account.accountId, visitorHash: null });
     return this.bag(account);
   }
 
@@ -146,6 +154,7 @@ export class ShopService {
     const woo = this.woo();
     if (!simulated && (this.mode() === 'off' || !woo)) throw new ServiceUnavailableException('Payments are not switched on for this server yet.');
     const { products } = await this.products();
+    await this.events?.record({ kind: 'checkout_start', surface: 'shop', product: null }, { accountId: account.accountId, visitorHash: null });
     const prepared = await this.db.transaction(async (client) => {
       const acc = await client.query<{ managed: boolean; display_name: string }>('SELECT managed,display_name FROM accounts WHERE id=$1', [account.accountId]);
       if (acc.rows[0]?.managed) throw new ForbiddenException('Curated accounts do not buy from the shop.');
@@ -361,8 +370,9 @@ export class ShopService {
 
   async updateSettings(account: ActingAccount, value: unknown) {
     await requireAdmin(this.db, account);
-    const next = parseShopSettings(value);
+    const parsed = parseShopSettings(value);
     const { settings } = await loadShopSettings(this.db);
+    const next = { ...parsed, externalProducts: stampProducts(settings.externalProducts, parsed.externalProducts) };
     await this.db.query(`INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('shop',$1::jsonb,$2,now())
       ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_by=excluded.updated_by,updated_at=now()`, [JSON.stringify(next), account.identityId]);
     await audit(this.db, account.identityId, account.accountId, 'admin.shop_changed', { before: settings, after: next });

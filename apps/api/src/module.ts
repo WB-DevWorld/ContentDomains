@@ -7,7 +7,8 @@ import { MediaModule } from './media.js';
 import { AdminModule } from './admin/admin.module.js';
 import { BillingModule } from './billing/billing.module.js';
 import { ShopModule } from './shop/shop.module.js';
+import { CommerceModule } from './commerce/commerce.module.js';
 import { PushModule } from './push/push.module.js';
 import { AccountLinksModule } from './account-links.js';
-@Module({imports:[DatabaseModule,HealthModule,AuthModule,ContentModule,MediaModule,AdminModule,BillingModule,ShopModule,PushModule,AccountLinksModule]})
+@Module({imports:[DatabaseModule,HealthModule,AuthModule,ContentModule,MediaModule,AdminModule,BillingModule,ShopModule,CommerceModule,PushModule,AccountLinksModule]})
 export class AppModule {}

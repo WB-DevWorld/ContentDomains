@@ -818,6 +818,16 @@ Payments run through headless WooCommerce; see [BILLING-WOOCOMMERCE.md](BILLING-
 
 WooCommerce order webhooks for shop orders arrive at `POST /api/billing/woocommerce/webhook` (M-052).
 
+## FLAIROC, commerce events and revenue (M-073, M-074)
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET /api/out/flairoc/:id?src=&market=` | Anyone | 302 to the exact stored address of a currently eligible FLAIROC product and records a `flairoc_outbound` event; otherwise 404 plain text. `src`: `shop`, `feed`, `explore`, `post`. |
+| `POST /api/commerce/events` `{kind, surface, product}` | Anyone | `product_impression` or `product_view`; `{counted}`. Deduplicated per visitor, kind and product for 30 minutes; 300 an hour per address. |
+| `GET /api/admin/revenue?from=&to=` | Admin | Verified revenue per currency and day, simulated, staff and held money apart, funnel counts, FLAIROC clicks, a campaigns note and "Costs not recorded." |
+
+`GET /api/shop` returns FLAIROC products from the current source (`settings.externalProducts`, active only): `id`, `category`, `title`, `url`, optional `image` and `updatedAt`. It never carries a FLAIROC price or currency. See [FLAIROC](commerce/FLAIROC.md) and [revenue reporting](commerce/REVENUE-REPORTING.md).
+
 ### App install (M-053, M-060)
 
 Settings live in `commercial_settings` key `install` (migration 0039): `{ bar,

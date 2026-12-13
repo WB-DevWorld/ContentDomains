@@ -93,6 +93,8 @@ services:
       WOOCOMMERCE_WEBHOOK_SECRET: ${WOOCOMMERCE_WEBHOOK_SECRET:-}
       WOOCOMMERCE_ACCESS_CLIENT_ID: ${WOOCOMMERCE_ACCESS_CLIENT_ID:-}
       WOOCOMMERCE_ACCESS_CLIENT_SECRET: ${WOOCOMMERCE_ACCESS_CLIENT_SECRET:-}
+      # Optional FLAIROC feed (M-073, docs/commerce/FLAIROC.md); empty keeps the Admin > Shop list.
+      FLAIROC_FEED_URL: ${FLAIROC_FEED_URL:-}
     stop_grace_period: 60s
     depends_on:
       migrate: {condition: service_completed_successfully}

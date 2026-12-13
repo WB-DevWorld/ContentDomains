@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { externalFor, money, permitted, useCatalog, useMarket } from "./Shop";
+import { externalFor, flairocHref, money, permitted, useCatalog, useMarket } from "./Shop";
 import "./v10-shop.css";
 
 // v10's shop module in the feed and shop results in search (M-057), fed by the real
@@ -39,6 +39,6 @@ export function ShopSearchResults({ query }: { query: string }) {
         <small>Matlao{p.sample ? " · Sample" : ""}</small><strong>{p.title}</strong><small>{money(p.price)}</small>
       </Link>)}
     </div>
-    {external.map(p => <p key={p.id}><a href={p.url} target="_blank" rel="noopener noreferrer">{p.title} · View on FLAIROC ↗</a></p>)}
+    {external.map(p => <p key={p.id}><a href={flairocHref(p.id, "explore", market)} target="_blank" rel="noopener noreferrer">{p.title} · View on FLAIROC ↗</a></p>)}
   </section>;
 }
