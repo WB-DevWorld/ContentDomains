@@ -5,6 +5,7 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
+import { revenueCsv, revenueCsvName } from "./revenue-csv";
 
 // Admin > Revenue (M-074): only money Matlao has verified, per currency and never added
 // across currencies; simulated and staff rows apart; FLAIROC as clicks, not sales; no costs.
@@ -17,11 +18,20 @@ type Report = {
   revenue: Totals[]; byDay: DayRow[]; simulated: Aside[]; excluded: Aside[]; held: { currency: string; amount: number; count: number }[];
   flairoc: { note: string; source: { source: "manual" | "feed"; feed: { url: string; lastGoodAt: string | null; lastError: string | null; count: number } | null }; clicks: number; byProduct: { product: string; title: string; total: number; surfaces: Record<string, number> }[]; bySurface: Record<string, number> };
   funnel: { productImpressions: number; productViews: number; bagAdds: number; checkoutStarts: number; paidOrders: number; simulatedPaidOrders: number };
-  campaigns: { note: string; rows?: { bucket: string; currency: string; campaigns: number; paid: number; refunded: number; refundDue: number; net: number }[] }; costs: string; notes: string[];
+  campaigns: { note: string; rows?: { bucket: string; currency: string; campaigns: number; paid: number; refunded: number; refundDue: number; net: number }[];
+    byDay?: { day: string; currency: string; campaignsPaid: number; refundsMade: number; paid: number; refunded: number; net: number }[] }; costs: string; notes: string[];
 };
 const STREAM: Record<string, string> = { plans: "Plans", goods: "Shop goods", delivery: "Delivery", refunds: "Refunds" };
 const SURFACES = ["shop", "feed", "explore", "post"];
 const amount = (currency: string, value: number) => `${currency} ${value.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** Saves the report the page shows as a CSV file for accounting (M-079); nothing is fetched again. */
+function downloadCsv(report: Report) {
+  const url = URL.createObjectURL(new Blob(["\ufeff" + revenueCsv(report)], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url; link.download = revenueCsvName(report);
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 const isoDay = (offset: number) => new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
 
 export default function AdminRevenue() {
@@ -43,7 +53,8 @@ function AdminRevenueContent() {
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Revenue</h1>
       <p>Only money Matlao has verified: plan invoices read back from WooCommerce as paid, and shop goods and delivery payments recorded on orders, less shop refunds. Each currency is shown on its own. Days are UTC.</p></div>
-      <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
+      <div className="ap-save"><button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button>
+        <button className="ct-button ct-button-soft" type="button" onClick={() => { if (view) downloadCsv(view); }} disabled={!view} aria-label="Download this report as CSV">Download CSV</button></div></header>
 
     <form className="ap-rules" onSubmit={event => { event.preventDefault(); setRange({ from, to }); }}>
       <label className="ct-field">From<input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label>
@@ -102,6 +113,12 @@ function AdminRevenueContent() {
           <thead><tr><th scope="col">Kind</th><th scope="col">Campaigns</th><th scope="col">Paid</th><th scope="col">Refunded</th><th scope="col">Net</th><th scope="col">Refunds still owed</th></tr></thead>
           <tbody>{view.campaigns.rows.map(r => <tr key={r.bucket + r.currency}><td>{r.bucket === "counted" ? "Members" : r.bucket === "simulated" ? "Simulated (not money)" : "Staff and curated (not counted)"}</td><td>{r.campaigns}</td><td>{amount(r.currency, r.paid)}</td><td>{amount(r.currency, r.refunded)}</td><td><strong>{amount(r.currency, r.net)}</strong></td><td>{amount(r.currency, r.refundDue)}</td></tr>)}</tbody>
         </table></div>}
+        {view.campaigns.byDay && view.campaigns.byDay.length > 0 && <><h3>Campaign money by day (members)</h3>
+          <div className="ct-admin-table-wrap"><table className="ct-admin-table">
+            <thead><tr><th scope="col">Day</th><th scope="col">Currency</th><th scope="col">Paid</th><th scope="col">Refunded</th><th scope="col">Net</th></tr></thead>
+            <tbody>{view.campaigns.byDay.map(d => <tr key={d.day + d.currency}><td>{d.day}</td><td>{d.currency}</td><td>{amount(d.currency, d.paid)}{d.campaignsPaid ? <small> · {d.campaignsPaid}</small> : null}</td><td>{d.refunded ? "− " : ""}{amount(d.currency, d.refunded)}{d.refundsMade ? <small> · {d.refundsMade}</small> : null}</td><td><strong>{amount(d.currency, d.net)}</strong></td></tr>)}</tbody>
+          </table></div>
+          <small className="ap-hint">Budgets on the day they were paid, refunds on the day WooCommerce shows them refunded. Simulated, staff and curated campaigns are left out.</small></>}
       </section>
 
       <section className="ap-section"><h2>How this is counted</h2><ul>{view.notes.map(note => <li key={note}>{note}</li>)}</ul></section>

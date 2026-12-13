@@ -8,6 +8,10 @@ import { objectInput } from './content.policy.js';
 /** Owner decision 12 December 2026 23:32: 30 days to change your mind (M-063). */
 export const DELETION_GRACE_DAYS = 30;
 export const DELETED_NAME = 'Deleted account';
+export const EXPORT_NOTE = 'Everything you added to Matlao. Photos, videos and recordings are listed here; open them in your library to save copies. '
+  + 'Your shop orders and the Promote campaigns you paid for are included with their amounts, stages and dates; membership payments are on the receipts WooCommerce sent you. '
+  + 'Campaign money is in minor units (pesewas for GHS) and charges in millionths of the currency. '
+  + 'Shop views, impressions and clicks are used only as counts in Matlao\'s reports, so they are not part of this download; deleting your account removes their link to you.';
 
 const iso = (value: Date | string | null | undefined) => (value ? new Date(value).toISOString() : null);
 
@@ -51,15 +55,34 @@ export class AccountDataService {
       UNION ALL SELECT target_kind,target_id,reason,details,status,created_at FROM member_reports WHERE account_id=$1
       UNION ALL SELECT 'message',message_id,reason,details,status,created_at FROM message_reports WHERE account_id=$1 ORDER BY 6`);
     const notifications = await q(`SELECT kind,title,body,created_at AS "createdAt" FROM notifications WHERE account_id=$1 ORDER BY created_at DESC LIMIT 1000`);
+    // M-079: the member's shop orders and the campaigns they paid for. Payment links, order
+    // keys and internal WooCommerce addresses are left out; the WooCommerce order number is
+    // the one on the member's receipt.
+    const shopOrders = await q(`SELECT id,stage,method,country,area,lines,goods_total::float8 AS "goodsTotal",delivery_quote::float8 AS "deliveryQuote",
+        refund_amount::float8 AS "refundAmount",currency,simulated,goods_woo_order_id::text AS "wooOrderNumber",goods_paid_at AS "goodsPaidAt",
+        delivery_paid_at AS "deliveryPaidAt",note,created_at AS "createdAt",updated_at AS "updatedAt"
+      FROM shop_orders WHERE account_id=$1 ORDER BY created_at`);
+    const campaigns = await q(`SELECT c.id,c.post_id AS "postId",(c.creator_account_id=c.payer_account_id) AS "ownPost",c.status,c.country,pl.name AS place,
+        o.name AS "promotedOffering",c.currency,c.budget_minor::float8 AS "budgetMinor",c.guaranteed_impressions AS "guaranteedImpressions",
+        c.delivery_days AS "deliveryDays",c.simulated,c.created_at AS "createdAt",c.paid_at AS "paidAt",c.starts_at AS "startsAt",c.ends_at AS "endsAt",
+        c.ended_at AS "endedAt",c.settled_at AS "settledAt",c.decision_reason AS "decisionReason",
+        (SELECT count(*)::int FROM promotion_impressions i WHERE i.campaign_id=c.id) AS impressions,
+        (SELECT count(*)::int FROM promotion_ledger l WHERE l.campaign_id=c.id AND l.kind='click') AS clicks,
+        (SELECT count(*)::int FROM promotion_ledger l WHERE l.campaign_id=c.id AND l.kind='enquiry') AS enquiries,
+        (SELECT coalesce(sum(amount_micros),0)::float8 FROM promotion_ledger l WHERE l.campaign_id=c.id) AS "spentMicros",
+        c.refund_minor::float8 AS "refundMinor",c.refund_reason AS "refundReason",c.refund_status AS "refundStatus",c.refunded_at AS "refundedAt"
+      FROM promotion_campaigns c LEFT JOIN places pl ON pl.id=c.place_id LEFT JOIN content_offerings o ON o.id=c.beneficiary_offering_id
+      WHERE c.payer_account_id=$1 ORDER BY c.created_at`);
     return {
       format: 'matlao-export-1',
       exportedAt: new Date().toISOString(),
-      note: 'Everything you added to Matlao. Photos, videos and recordings are listed here; open them in your library to save copies. Membership payments are on the receipts WooCommerce sent you.',
+      note: EXPORT_NOTE,
       account: profile ?? null,
       deletion: await this.deletion(account),
       collections, posts, media, comments, likes, saved, following,
       followerCount: Number(followers?.count ?? 0),
       blocked, offerings, enquiryMessages: messages, reports, notifications,
+      shopOrders, promotionCampaigns: campaigns,
     };
   }
 
@@ -114,7 +137,8 @@ export type StoredKey = { Key: string; VersionId?: string };
  * way the owner would remove it (posts, comments and library files become 'deleted' and
  * stored files are erased); social links go; the profile becomes "Deleted account".
  * Records other people and staff rely on stay: enquiry messages, reports, moderation,
- * billing and audit history. Returns the storage keys to erase after commit.
+ * billing, paid shop orders, campaign ledgers and audit history; shop and Promote
+ * activity is closed by closeCommerce (M-079). Returns the storage keys to erase after commit.
  */
 export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T>; query: SqlClient['query'] }, limit = 5) {
   const due = (await db.query<{ account_id: string }>(
@@ -140,12 +164,13 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       await client.query('DELETE FROM account_follow_grace WHERE account_id=$1', [id]);
       // Commerce events (M-074) stay as anonymous counts: only the link to the account is cleared.
       await client.query('UPDATE commerce_events SET account_id=NULL WHERE account_id=$1', [id]);
+      const commerce = await closeCommerce(client, id);
       await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
       // End every Matlao session on the account; AccessLobby and other apps are not affected.
       await client.query('UPDATE auth_sessions SET revoked_at=now() WHERE active_account_id=$1 AND revoked_at IS NULL', [id]);
       await client.query('UPDATE account_deletions SET completed_at=now() WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [id]);
       await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,NULL,$2,$3,$4,$5::jsonb)',
-        [randomUUID(), id, 'account.deleted_after_grace', id, JSON.stringify({ files: assets.length })]);
+        [randomUUID(), id, 'account.deleted_after_grace', id, JSON.stringify({ files: assets.length, ...commerce })]);
       return assets.flatMap((a) => [
         ...(a.object_key ? [{ Key: a.object_key, ...(a.original_version_id ? { VersionId: a.original_version_id } : {}) }] : []),
         ...[a.upload_key, a.derivative_key, a.small_key].filter((k): k is string => Boolean(k)).map((Key) => ({ Key })),
@@ -154,4 +179,63 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
     if (keys) done.push({ accountId: id, keys });
   }
   return done;
+}
+
+const ACCOUNT_GONE = 'The account that paid for this campaign was deleted.';
+const CREATOR_GONE = 'The post was removed because its creator deleted their account.';
+
+/**
+ * Shop and Promote records of an account being purged (M-079). The account row stays
+ * (M-064), so nothing here can break a foreign key; the aim is to keep every financial
+ * record the business must keep while ending what should not go on:
+ * - the bag is emptied; unpaid orders are cancelled (a late payment then goes to staff
+ *   review, as for any cancelled order); paid orders stay for fulfilment, refunds and
+ *   accounting; the free-text delivery area of finished delivery orders is cleared;
+ * - campaigns the account paid for, and campaigns promoting its (now removed) posts, stop:
+ *   unpaid ones are cancelled, ones in review are declined with the full refund owed, and
+ *   running ones end now and settle automatically under the normal refund rules (M-058).
+ *   Ledger and impression rows stay; impressions lose their link to the account as viewer;
+ * - "let others promote my posts" is switched off.
+ * Campaigns waiting for staff (needs_review) are left to staff.
+ */
+async function closeCommerce(client: SqlClient, id: string) {
+  await client.query('DELETE FROM shop_bag_items WHERE account_id=$1', [id]);
+  const cancelledOrders = await client.query(`UPDATE shop_orders SET stage='cancelled',note='Cancelled before payment because the account was deleted.',version=version+1,updated_at=now()
+    WHERE account_id=$1 AND stage='awaiting-payment' AND goods_paid_at IS NULL RETURNING id`, [id]);
+  await client.query(`UPDATE shop_orders SET area='' WHERE account_id=$1 AND method='delivery' AND area<>'' AND stage IN ('dispatched','collected','refunded','cancelled')`, [id]);
+  await client.query('UPDATE accounts SET allow_promotion=false WHERE id=$1', [id]);
+  await client.query('UPDATE promotion_impressions SET viewer_account_id=NULL WHERE viewer_account_id=$1', [id]);
+
+  type Row = { id: string; payer_account_id: string; status: string; currency: string; budget_minor: string; simulated: boolean; paid_at: Date | null; ends_at: Date | null };
+  const rows = (await client.query<Row>(
+    `SELECT id,payer_account_id,status,currency,budget_minor::text,simulated,paid_at,ends_at FROM promotion_campaigns
+      WHERE (payer_account_id=$1 OR creator_account_id=$1) AND status IN ('draft','awaiting_payment','in_review','active') FOR UPDATE`, [id])).rows;
+  const campaigns = { cancelled: 0, declined: 0, ended: 0 };
+  for (const row of rows) {
+    const reason = row.payer_account_id === id ? ACCOUNT_GONE : CREATOR_GONE;
+    let to: string;
+    if (row.status === 'draft' || row.status === 'awaiting_payment') {
+      await client.query("UPDATE promotion_campaigns SET status='cancelled',decision_reason=$2,version=version+1,updated_at=now() WHERE id=$1", [row.id, reason]);
+      to = 'cancelled'; campaigns.cancelled++;
+    } else if (row.status === 'in_review') {
+      // As a staff decline: a paid campaign is refunded in full (simulated on staging).
+      await client.query(`UPDATE promotion_campaigns SET status='declined',reviewed_at=now(),decision_reason=$2,
+          refund_minor=CASE WHEN paid_at IS NOT NULL THEN budget_minor ELSE NULL END,refund_reason='declined',
+          refund_status=CASE WHEN simulated AND paid_at IS NOT NULL THEN 'simulated' WHEN paid_at IS NOT NULL OR woo_order_id IS NOT NULL THEN 'due' ELSE 'none' END,
+          refunded_at=CASE WHEN simulated AND paid_at IS NOT NULL THEN now() ELSE NULL END,version=version+1,updated_at=now() WHERE id=$1`, [row.id, reason]);
+      to = 'declined'; campaigns.declined++;
+    } else {
+      // Delivery stops now; the worker settles it once the attribution window closes.
+      await client.query("UPDATE promotion_campaigns SET status='ended',ends_at=least(ends_at,now()),ended_at=now(),decision_reason=$2,version=version+1,updated_at=now() WHERE id=$1", [row.id, reason]);
+      to = 'ended'; campaigns.ended++;
+    }
+    await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,NULL,$2,$3,$4,$5::jsonb)',
+      [randomUUID(), row.payer_account_id, 'promotion.stopped_account_deleted', row.id, JSON.stringify({ from: row.status, to, deletedAccount: id, plannedEnd: row.ends_at ? new Date(row.ends_at).toISOString() : null })]);
+    if (row.payer_account_id !== id) {
+      const refund = to === 'declined' ? ' Your full payment is refunded.' : to === 'ended' ? ' It will be settled under the normal refund rules.' : '';
+      await client.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,$3,'promotion',$4,$5) ON CONFLICT (event_key) DO NOTHING",
+        [randomUUID(), row.payer_account_id, `promotion:creator-deleted:${row.id}`, 'Campaign stopped', CREATOR_GONE + refund]);
+    }
+  }
+  return { cancelledOrders: cancelledOrders.rows.length, campaigns };
 }

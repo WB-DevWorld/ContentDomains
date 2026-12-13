@@ -16,6 +16,8 @@ export const PUBLIC_KINDS: readonly EventKind[] = ['product_impression', 'produc
 // M-077: woo-<parent>-<variation> for a variation of a variable product (migration 0049).
 export const PRODUCT_REF = /^(woo-[0-9]{1,18}(-[0-9]{1,18})?|sample-[a-z0-9-]{1,40}|flairoc:[a-z0-9-]{1,60})$/;
 export const DEDUP_MINUTES = 30;
+/** A browser batch (M-079): impressions are gathered for a moment and sent together. */
+export const BATCH_MAX = 20;
 
 export type EventVisitor = { accountId: string | null; visitorHash: string | null };
 export type EventInput = { kind: EventKind; surface: Surface; product: string | null };
@@ -30,6 +32,8 @@ export function parsePublicEvent(value: unknown): EventInput {
   if (!PUBLIC_KINDS.includes(kind as EventKind)) throw new BadRequestException('Unknown event.');
   if (!(SURFACES as readonly string[]).includes(surface as string)) throw new BadRequestException('Unknown surface.');
   if (typeof product !== 'string' || !PRODUCT_REF.test(product)) throw new BadRequestException('Unknown product.');
+  // FLAIROC is measured by its outbound redirect only (M-073); a browser never reports it.
+  if (product.startsWith('flairoc:')) throw new BadRequestException('Unknown product.');
   return { kind: kind as EventKind, surface: surface as Surface, product };
 }
 
@@ -77,8 +81,21 @@ export class CommerceEvents {
     } catch { return false; }
   }
 
-  /** A browser-reported impression or view, within the per-address hourly budget. */
-  async recordPublic(value: unknown, visitor: EventVisitor, budgetKey: string) {
+  /**
+   * A browser-reported impression or view, within the per-address hourly budget. M-079:
+   * `{events:[...]}` carries up to 20 at once and uses one unit of the budget; it answers
+   * how many were counted. Any malformed event refuses the whole batch.
+   */
+  async recordPublic(value: unknown, visitor: EventVisitor, budgetKey: string): Promise<{ counted: boolean | number }> {
+    if (value && typeof value === 'object' && !Array.isArray(value) && 'events' in value) {
+      const list = (value as { events: unknown }).events;
+      if (!Array.isArray(list) || list.length < 1 || list.length > BATCH_MAX) throw new BadRequestException(`Send 1 to ${BATCH_MAX} events.`);
+      const inputs = list.map(parsePublicEvent);
+      if (!this.budget.allow(budgetKey)) return { counted: 0 };
+      let counted = 0;
+      for (const input of inputs) if (await this.record(input, visitor)) counted++;
+      return { counted };
+    }
     const input = parsePublicEvent(value);
     if (!this.budget.allow(budgetKey)) return { counted: false };
     return { counted: await this.record(input, visitor) };

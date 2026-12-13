@@ -6,7 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
-import { AccountDataService, purgeDueAccounts, DELETED_NAME } from '../dist/content/account-data.js';
+import { AccountDataService, purgeDueAccounts, DELETED_NAME, EXPORT_NOTE } from '../dist/content/account-data.js';
+import { PromotionService } from '../dist/promotions/promotion.service.js';
 
 const pg = new PGlite();
 function client(connection: any) {
@@ -124,4 +125,106 @@ test('the purge ends the deleted account\'s Matlao sessions only', async () => {
   const revoked = async (id: string) => (await sql.query('SELECT revoked_at FROM auth_sessions WHERE id=$1', [id])).rows[0].revoked_at;
   assert.ok(await revoked(gone));
   assert.equal(await revoked(kept), null);
+});
+
+// M-079: shop orders, the bag and Promote campaigns in the download and in the purge.
+test('the download includes shop orders and paid campaigns; the purge keeps money records and stops campaigns', async () => {
+  const buyer = actor('Free', 'Shop and promote member'), other = actor('Free', 'Other promoter');
+  for (const person of [buyer, other]) {
+    await sql.query('INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,$2,$3,$4)', [person.accountId, person.kind, person.displayName, person.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [person.identityId, 'https://data.example.test', person.identityId, person.accountId, person.displayName]);
+  }
+  const post = async (owner: typeof buyer) => {
+    const collection = randomUUID(), id = randomUUID();
+    await sql.query('INSERT INTO collections(id,account_id,name) VALUES($1,$2,$3)', [collection, owner.accountId, 'Shop ' + id.slice(0, 6)]);
+    await sql.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,place_id,caption,status,published_at)
+      VALUES($1,$2,$3,'f',$4,$5,'Promoted caption','published',now())`, [id, owner.accountId, randomUUID(), collection, placeId]);
+    return id;
+  };
+  const buyerPost = await post(buyer), otherPost = await post(other);
+  await sql.query("UPDATE accounts SET allow_promotion=true WHERE id=$1", [buyer.accountId]);
+  await sql.query("INSERT INTO shop_bag_items(account_id,product_id,quantity) VALUES($1,'sample-comb',2),($1,'woo-10-11',1)", [buyer.accountId]);
+  const order = async (stage: string, method: string, area: string, paid: boolean) => {
+    const id = randomUUID();
+    await sql.query(`INSERT INTO shop_orders(id,account_id,stage,method,country,area,lines,goods_total,currency,goods_woo_order_id,goods_payment_url,goods_paid_at)
+      VALUES($1,$2,$3,$4,'GH',$5,$6::jsonb,25.5,'GHS',$7,$8,$9)`,
+      [id, buyer.accountId, stage, method, area, JSON.stringify([{ productId: 'sample-comb', title: 'Comb', unitPrice: 12.75, quantity: 2 }]),
+        Math.floor(Math.random() * 1e9), 'https://shop.example.test/checkout/order-pay/1?key=wc_order_SECRET', paid ? new Date() : null]);
+    return id;
+  };
+  const unpaid = await order('awaiting-payment', 'delivery', '12 Secret Street, Osu', false);
+  const open = await order('ready-to-dispatch', 'delivery', '14 Open Road, Osu', true);
+  const done = await order('collected', 'delivery', '16 Done Lane, Osu', true);
+  const campaign = async (payer: typeof buyer, postId: string, creator: typeof buyer, status: string, paid: boolean, extra: Record<string, unknown> = {}) => {
+    const id = randomUUID();
+    const values: Record<string, unknown> = {
+      id, payer_account_id: payer.accountId, payer_identity_id: payer.identityId, post_id: postId, creator_account_id: creator.accountId, country: 'GH', currency: 'GHS',
+      budget_minor: 1500, base_micros: 15000, click_multiplier: 4, enquiry_multiplier: 6, guaranteed_impressions: 25, delivery_days: 7, attribution_hours: 24,
+      status, simulated: true, paid_at: paid ? new Date() : null, payment_url: 'https://shop.example.test/pay?key=wc_order_SECRET',
+      starts_at: status === 'active' ? new Date(Date.now() - 86400e3) : null, ends_at: status === 'active' ? new Date(Date.now() + 6 * 86400e3) : null, ...extra,
+    };
+    const keys = Object.keys(values);
+    await sql.query(`INSERT INTO promotion_campaigns(${keys.join(',')}) VALUES(${keys.map((_, i) => '$' + (i + 1)).join(',')})`, keys.map((k) => values[k]));
+    return id;
+  };
+  const running = await campaign(buyer, otherPost, other, 'active', true);
+  const reviewing = await campaign(buyer, buyerPost, buyer, 'in_review', true);
+  const unpaidCampaign = await campaign(buyer, buyerPost, buyer, 'awaiting_payment', false);
+  const othersOnBuyer = await campaign(other, buyerPost, buyer, 'active', true);
+  const finished = await campaign(buyer, otherPost, other, 'settled', true, { settled_at: new Date(), refund_minor: 300, refund_reason: 'unspent', refund_status: 'simulated', refunded_at: new Date(), delivered_impressions: 1 });
+  // One impression with a click on the running campaign, seen by the other member; one seen by the buyer.
+  const impression = randomUUID(), seenByBuyer = randomUUID();
+  await sql.query("INSERT INTO promotion_impressions(id,campaign_id,viewer_key,viewer_account_id,day,window_ends_at) VALUES($1,$2,'k1',$3,current_date,now()+interval '1 day')", [impression, running, other.accountId]);
+  await sql.query("INSERT INTO promotion_impressions(id,campaign_id,viewer_key,viewer_account_id,day,window_ends_at) VALUES($1,$2,'k2',$3,current_date,now()+interval '1 day')", [seenByBuyer, othersOnBuyer, buyer.accountId]);
+  await sql.query("INSERT INTO promotion_ledger(id,campaign_id,impression_id,kind,amount_micros,idempotency_key) VALUES($1,$2,$3,'impression',15000,$4),($5,$2,$3,'click',45000,$6)",
+    [randomUUID(), running, impression, 'i-' + impression, randomUUID(), 'c-' + impression]);
+
+  const exported: any = await data.exportData(buyer);
+  assert.equal(exported.note, EXPORT_NOTE);
+  assert.match(exported.note, /shop orders and the Promote campaigns/);
+  assert.match(exported.note, /not part of this download/);
+  assert.deepEqual(exported.shopOrders.map((o: any) => o.id).sort(), [unpaid, open, done].sort());
+  const shown = exported.shopOrders.find((o: any) => o.id === open);
+  assert.equal(shown.goodsTotal, 25.5);
+  assert.equal(shown.stage, 'ready-to-dispatch');
+  assert.equal(shown.lines[0].quantity, 2);
+  assert.ok(shown.goodsPaidAt && shown.createdAt);
+  const run = exported.promotionCampaigns.find((c: any) => c.id === running);
+  assert.deepEqual([run.postId, run.ownPost, run.status, run.country, run.budgetMinor, run.impressions, run.clicks, run.spentMicros], [otherPost, false, 'active', 'GH', 1500, 1, 1, 60000]);
+  const settledView = exported.promotionCampaigns.find((c: any) => c.id === finished);
+  assert.deepEqual([settledView.refundMinor, settledView.refundStatus, settledView.refundReason], [300, 'simulated', 'unspent']);
+  assert.equal(exported.promotionCampaigns.some((c: any) => c.id === othersOnBuyer), false, 'only campaigns the member paid for');
+  const text = JSON.stringify(exported);
+  assert.equal(/wc_order_SECRET|order-pay|payment_?url/i.test(text), false, 'no WooCommerce payment links or order keys');
+  assert.equal(text.includes(other.identityId), false);
+
+  await data.requestDeletion(buyer, { confirm: 'DELETE' });
+  await sql.query("UPDATE account_deletions SET requested_at=requested_at-interval '31 days',due_at=due_at-interval '31 days' WHERE account_id=$1", [buyer.accountId]);
+  const purged = await purgeDueAccounts(database as any);
+  assert.deepEqual(purged.map((d) => d.accountId), [buyer.accountId]);
+
+  const one = async (q: string, params: unknown[]) => (await sql.query(q, params)).rows[0] as any;
+  assert.equal((await one('SELECT count(*)::int AS n FROM shop_bag_items WHERE account_id=$1', [buyer.accountId])).n, 0);
+  assert.deepEqual(await one('SELECT stage FROM shop_orders WHERE id=$1', [unpaid]), { stage: 'cancelled' });
+  assert.deepEqual(await one('SELECT stage,area,goods_total::float8 AS total FROM shop_orders WHERE id=$1', [open]), { stage: 'ready-to-dispatch', area: '14 Open Road, Osu', total: 25.5 }, 'a paid order stays for fulfilment');
+  assert.deepEqual(await one('SELECT stage,area,goods_total::float8 AS total FROM shop_orders WHERE id=$1', [done]), { stage: 'collected', area: '', total: 25.5 }, 'finished: money kept, area cleared');
+  assert.deepEqual(await one('SELECT allow_promotion FROM accounts WHERE id=$1', [buyer.accountId]), { allow_promotion: false });
+  const status = async (id: string) => one('SELECT status,refund_status,refund_minor::int AS refund FROM promotion_campaigns WHERE id=$1', [id]);
+  assert.deepEqual(await status(running), { status: 'ended', refund_status: 'none', refund: null });
+  assert.deepEqual(await status(reviewing), { status: 'declined', refund_status: 'simulated', refund: 1500 });
+  assert.deepEqual(await status(unpaidCampaign), { status: 'cancelled', refund_status: 'none', refund: null });
+  assert.deepEqual(await status(othersOnBuyer), { status: 'ended', refund_status: 'none', refund: null }, "a campaign on the deleted creator's post stops");
+  assert.deepEqual(await status(finished), { status: 'settled', refund_status: 'simulated', refund: 300 }, 'settled campaigns are untouched');
+  assert.equal((await one('SELECT count(*)::int AS n FROM promotion_ledger WHERE campaign_id=$1', [running])).n, 2, 'the ledger is kept');
+  assert.equal((await one('SELECT viewer_account_id FROM promotion_impressions WHERE id=$1', [seenByBuyer])).viewer_account_id, null);
+  assert.equal((await one('SELECT viewer_account_id FROM promotion_impressions WHERE id=$1', [impression])).viewer_account_id, other.accountId);
+  assert.equal((await one("SELECT count(*)::int AS n FROM notifications WHERE account_id=$1 AND event_key=$2", [other.accountId, 'promotion:creator-deleted:' + othersOnBuyer])).n, 1);
+  assert.equal((await one("SELECT count(*)::int AS n FROM audit_events WHERE action='promotion.stopped_account_deleted' AND resource_id IN ($1,$2,$3,$4)", [running, reviewing, unpaidCampaign, othersOnBuyer])).n, 4);
+  assert.equal((await one("SELECT count(*)::int AS n FROM promotion_campaigns c WHERE c.status='active' AND (c.payer_account_id=$1 OR c.creator_account_id=$1)", [buyer.accountId])).n, 0);
+
+  // The ended campaigns settle under the normal rules once the attribution window has closed.
+  const later = new PromotionService(database as any, null, null, { env: { MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://staging.matlao.com' }, now: () => Date.now() + 25 * 3600e3 });
+  await later.tick();
+  assert.deepEqual(await status(running), { status: 'settled', refund_status: 'simulated', refund: 1500 }, 'under the guarantee: full refund');
+  assert.equal((await status(othersOnBuyer)).status, 'settled');
 });
