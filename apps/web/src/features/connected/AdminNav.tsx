@@ -34,6 +34,7 @@ export function AdminNav() {
     { href: "/admin/settings/ai/", label: "AI and costs", show: caps.platformSettings },
     { href: "/admin/settings/keys/", label: "Keys", show: caps.platformSettings },
     { href: "/admin/settings/articles/", label: "Article writer", show: caps.platformSettings },
+    { href: "/admin/test-data/", label: "Test data", show: caps.platformSettings },
   ].filter(link => link.show);
   const here = pathname.endsWith("/") ? pathname : pathname + "/";
   const current = links.filter(link => here.startsWith(link.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;

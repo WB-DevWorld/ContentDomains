@@ -5,10 +5,21 @@ import { AdminService } from './admin.service.js';
 import { SeedService } from './seed.service.js';
 import { UsersService } from './users.service.js';
 import { AiKeysService } from './ai-keys.service.js';
+import { TestDataService } from './test-data/test-data.service.js';
 
 @Controller()
 export class AdminController {
-  constructor(private readonly admin: AdminService, private readonly auth: AuthService, private readonly seed: SeedService, private readonly users: UsersService, private readonly keys: AiKeysService) {}
+  constructor(private readonly admin: AdminService, private readonly auth: AuthService, private readonly seed: SeedService, private readonly users: UsersService, private readonly keys: AiKeysService, private readonly testData: TestDataService) {}
+
+  // Staging test data (M-082): admins only, refused unless APP_ORIGIN is staging or local.
+  @Get('admin/test-data')
+  async testDataStatus(@Req() request: Request) { return this.testData.status(await this.auth.requireFreshAccount(request)); }
+
+  @Post('admin/test-data')
+  async loadTestData(@Req() request: Request) { return this.testData.load(await this.auth.assertMutation(request)); }
+
+  @Delete('admin/test-data')
+  async removeTestData(@Req() request: Request) { return this.testData.remove(await this.auth.assertMutation(request)); }
 
   @Get('admin/users')
   async listUsers(@Req() request: Request, @Query() query: Record<string, unknown>) { return this.users.list(await this.auth.requireFreshAccount(request), query); }
