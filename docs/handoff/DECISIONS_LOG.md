@@ -740,3 +740,10 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Shared with you:** a person newly added to a post, collection or library file shared with chosen people is told once per item. A post that is not published yet tells nobody. Members can switch this off ("Posts, collections and files shared with you").
 - **Not built:** mentions, because Matlao has no @mentions yet; a notice when a shared draft is published later.
 - **Agent choices, open to change:** the ranges above; equal quiet start and end means no quiet hours.
+
+## M-082 addendum · 13 December 2026 · Ranking and keyword samples in the staging test data
+
+**Owner request, 13 December 2026 (16:01 UTC):** "I hope the ranking sample data were also included. if not do so."
+
+- Admin › Test data also loads five hairstyle ranking lists (topic `Hairstyles (test data)`, method `external`; published, withdrawn and draft) and three keyword batches (search trends and DataForSEO shapes). Every position and number is invented and each list names its source as "Matlao test data (not real research)", so nothing passes as real research (M-034).
+- They are created by test staff identities and removed with the rest. A ranking computed from Matlao activity is still not built (planned from 2027), so the sample likes and follows do not produce a ranking.

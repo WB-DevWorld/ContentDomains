@@ -6,11 +6,12 @@ import type { ActingAccount } from '../../content/content.service.js';
 import { isStagingOrigin } from '../../billing/woocommerce.js';
 import { loadSettings } from '../../billing/plan-settings.js';
 import { newLinkToken } from '../../content/privacy.js';
+import { keywordKey } from '../research.service.js';
 import { storageClient } from '../../media.js';
 import { deleteStoredObjects } from '../../storage-deletions.js';
 import {
   ACCOUNTS, AUDIO, BAGS, BLOCKS, COMMENTS, COMMENT_REPORTERS, COMMERCE_EVENTS, CURATED, DELETIONS, DRAFTS, ENQUIRIES, EVENT_PREFIX, FEATURED, FOLLOWS, INVITES,
-  KEY_PREFIX, LIBRARY, LIKES, MEMBERSHIPS, MODERATION, NOTIFICATIONS, OFFERINGS, ORDERS, PLACES, PLACE_REQUESTS, PLACE_SOURCE, POSTS, POST_REPORTS, PROFILE_REPORTS,
+  KEYWORD_BATCHES, KEY_PREFIX, LIBRARY, LIKES, MEMBERSHIPS, MODERATION, NOTIFICATIONS, OFFERINGS, ORDERS, PLACES, PLACE_REQUESTS, PLACE_SOURCE, POSTS, POST_REPORTS, PROFILE_REPORTS, RANKINGS, RANKING_METHOD, RANKING_SOURCE, RANKING_TOPIC,
   PROMOTIONS, SAVES, TEST_ISSUER, WAITLIST_PREFIX, type TestAccount, type TestComment,
 } from './catalog.js';
 
@@ -154,6 +155,7 @@ export class TestDataService {
     const accounts = await one(`SELECT kind,plan,count(*)::int AS n FROM accounts WHERE managed_import_key LIKE $1 GROUP BY kind,plan ORDER BY kind,plan`);
     const posts = await one(`SELECT status,count(*)::int AS n FROM posts WHERE account_id IN ${T} GROUP BY status ORDER BY status`);
     const media = await one(`SELECT status,count(*)::int AS n FROM media_assets WHERE account_id IN ${T} GROUP BY status ORDER BY status`);
+    const rankings = Number((await this.db.query('SELECT count(*)::int AS n FROM ranking_lists WHERE topic=$1', [RANKING_TOPIC])).rows[0].n);
     const sum = (rows: Row[]) => rows.reduce((total, row) => total + Number(row.n), 0);
     return {
       allowed: isStagingOrigin(this.env),
@@ -162,6 +164,7 @@ export class TestDataService {
       progress: this.progress,
       accounts: { total: sum(accounts), byPlan: accounts.map((row) => ({ kind: row.kind, plan: row.plan, count: Number(row.n) })) },
       posts: { total: sum(posts), byStatus: Object.fromEntries(posts.map((row) => [row.status, Number(row.n)])) },
+      rankings,
       media: { total: sum(media), byStatus: Object.fromEntries(media.map((row) => [row.status, Number(row.n)])) },
     };
   }
@@ -430,6 +433,24 @@ export class TestDataService {
       await c.query('INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id,read_at,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()-make_interval(hours => $9::int))',
         [randomUUID(), who(n.to), `${EVENT_PREFIX}${randomUUID()}`, n.kind, n.title, n.body, n.post ? post(n.post) : null, n.read ? new Date().toISOString() : null, index + 1]);
 
+    // Rankings and keyword research (M-082): marked by the test topic and test staff identities.
+    for (const r of RANKINGS) {
+      const id = randomUUID(), by = need(identities.get(r.by), r.by);
+      await c.query(`INSERT INTO ranking_lists(id,topic,audience,country_code,year,method,status,sources,methodology,withdrawn_reason,created_by,updated_by,published_at)
+        VALUES($1,$2,$3,$4,$5,'external',$6,$7::jsonb,$8,$9,$10,$10,$11)`,
+        [id, RANKING_TOPIC, r.audience, r.country, r.year, r.status, JSON.stringify([RANKING_SOURCE]), RANKING_METHOD, r.reason ?? null, by, r.status === 'draft' ? null : new Date(now - 3 * day).toISOString()]);
+      for (const [index, style] of r.styles.entries())
+        await c.query('INSERT INTO ranking_entries(list_id,position,style_name,evidence) VALUES($1,$2,$3,$4)', [id, index + 1, style, 'Test data: an invented position, not real research.']);
+    }
+    for (const b of KEYWORD_BATCHES) {
+      const id = randomUUID();
+      await c.query(`INSERT INTO keyword_batches(id,source,source_detail,country_code,locality,language,observed_on,row_count,recorded_by)
+        VALUES($1,$2,'Test data: invented sample rows, not a real export.',$3,$4,'en',current_date,$5,$6)`, [id, b.source, b.country, b.locality ?? null, b.rows.length, need(identities.get(b.by), b.by)]);
+      for (const [keyword, volume, trend, competition, cpc] of b.rows)
+        await c.query('INSERT INTO keyword_records(batch_id,keyword,keyword_key,source,monthly_search_volume,trend_index,competition,cpc_usd) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+          [id, keyword, keywordKey(keyword), b.source, volume, trend, competition, cpc]);
+    }
+
     await c.query("INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,'test_data.loaded',$3::uuid,$4::jsonb)",
       [randomUUID(), caller.identityId, callerAccount, JSON.stringify({ accounts: all.length, posts: POSTS.length })]);
   }
@@ -576,6 +597,8 @@ export class TestDataService {
     await run('DELETE FROM collections WHERE id=ANY($1::uuid[])', [C]);
     await run('DELETE FROM waitlist_entries WHERE email LIKE $1 OR invite_code_id IN (SELECT id FROM invite_codes WHERE inviter_identity_id=ANY($2::uuid[]) OR used_by=ANY($2::uuid[]))', [WAITLIST_PREFIX + '%', I]);
     await run('DELETE FROM invite_codes WHERE inviter_identity_id=ANY($1::uuid[]) OR used_by=ANY($1::uuid[])', [I]);
+    await run('DELETE FROM ranking_lists WHERE topic=$1 OR created_by=ANY($2::uuid[]) OR updated_by=ANY($2::uuid[])', [RANKING_TOPIC, I]);
+    await run('DELETE FROM keyword_batches WHERE recorded_by=ANY($1::uuid[])', [I]);
     await run('DELETE FROM staff_roles WHERE identity_id=ANY($1::uuid[])', [I]);
     await run('DELETE FROM account_memberships WHERE identity_id=ANY($1::uuid[]) OR account_id=ANY($2::uuid[])', [I, T]);
     await run('DELETE FROM identities WHERE id=ANY($1::uuid[])', [I]);
