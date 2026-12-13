@@ -62,3 +62,16 @@ CREATE INDEX IF NOT EXISTS wallet_entries_account ON wallet_entries(account_id, 
 ALTER TABLE promotion_campaigns DROP CONSTRAINT IF EXISTS promotion_campaigns_refund_status_check;
 ALTER TABLE promotion_campaigns ADD CONSTRAINT promotion_campaigns_refund_status_check CHECK (refund_status IN ('none','due','refunded','simulated','credited'));
 ALTER TABLE promotion_campaigns ADD COLUMN IF NOT EXISTS paid_from_wallet boolean NOT NULL DEFAULT false;
+
+-- Owner, 13 December 2026: an account holding a wallet balance cannot be deleted. It can
+-- be deactivated instead: hidden from the public (profile hidden, public posts made
+-- private) while the member can still sign in, contact support and spend the balance on
+-- promoting other members' posts. These columns let reactivation restore exactly what
+-- deactivation changed, without undoing a moderation decision.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS deactivated_at timestamptz;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS deactivated_profile_status text;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS hidden_by_deactivation boolean NOT NULL DEFAULT false;
+-- Who deactivated it: the owner, or Matlao moderation for breaking the community rules
+-- (owner, 13 December 2026). Only staff undo a moderation deactivation, after review.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS deactivated_by text CHECK (deactivated_by IS NULL OR deactivated_by IN ('owner','moderation'));
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS deactivation_reason text;

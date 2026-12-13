@@ -5,7 +5,7 @@ The owner asked on 13 December 2026 to "build the wallet now and activate it ful
 ## What it is
 - A closed credit balance per account, in GHS. It pays for **plans** (`POST /api/billing/choose` with `payWith: "wallet"`) and **Promote** campaigns (`POST /api/promotions/:id/wallet`).
 - It cannot be withdrawn, sent to other members or spent in the **shop**, and money in it is not refunded. The shop does not accept it, so a shop return can never turn wallet money into cash.
-- Money Matlao owes on Promote goes to the wallet: a campaign staff decline (full budget) and budget a payer can no longer use because the post cannot be promoted any more. A deleted account's balance is forfeited (`forfeit` entry) when the 30 days pass (M-063).
+- Money Matlao owes on Promote goes to the wallet: a campaign staff decline (full budget) and budget a payer can no longer use because the post cannot be promoted any more. An account holding a wallet balance can't be deleted (owner, 13 December 2026): it can be deactivated instead (`POST /api/me/deactivation`; profile hidden, public posts made private, reversible with `DELETE /api/me/deactivation`). The member can still sign in, contact support and spend the balance promoting other members' posts. If money reaches the wallet after a deletion request, the purge deactivates the account instead and tells the member.
 - The balance is the sum of `wallet_entries` (append-only, one entry per kind and reference, so retries never pay twice). Spending locks the account row first.
 
 ## Top-ups

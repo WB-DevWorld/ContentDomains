@@ -93,14 +93,25 @@ const longDate = (value: string) => new Date(value).toLocaleDateString(undefined
  */
 function YourData() {
   const { session } = useSession();
-  const status = useResource<{ deletion: Deletion }>(session ? "/api/me/deletion" : null, session?.account.id ?? "guest");
-  const [busy, setBusy] = useState<"" | "export" | "delete" | "cancel">("");
+  const status = useResource<{ deletion: Deletion; deactivatedAt?: string | null; deactivatedBy?: string | null; deactivationReason?: string | null; wallet?: { balanceMinor: number; currency: string } | null }>(session ? "/api/me/deletion" : null, session?.account.id ?? "guest");
+  const [busy, setBusy] = useState<"" | "export" | "delete" | "cancel" | "deactivate">("");
   const [issue, setIssue] = useState("");
   const [note, setNote] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState("");
   if (!session) return null;
   const deletion = status.data?.deletion ?? null;
+  // M-100: an account holding wallet money can't be deleted; it can be deactivated.
+  const deactivatedAt = status.data?.deactivatedAt ?? null;
+  const byStaff = status.data?.deactivatedBy === "moderation";
+  const held = status.data?.wallet && status.data.wallet.balanceMinor > 0 ? status.data.wallet : null;
+  async function toggleActive(on: boolean) {
+    if (!session || busy) return;
+    setBusy("deactivate"); setIssue(""); setNote("");
+    try { await api("/api/me/deactivation", { method: on ? "POST" : "DELETE", csrfToken: session.csrfToken }); setNote(on ? "Your account is deactivated and hidden from everyone." : "Your account is active again. Posts you had made public are public again."); status.reload(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(""); }
+  }
   async function download() {
     if (!session || busy) return;
     setBusy("export"); setIssue(""); setNote("");
@@ -134,8 +145,14 @@ function YourData() {
     <div className="ct-data-row"><div><strong>Download my data</strong><small>Your profile, collections, posts with their private notes, comments, likes, saves, follows, blocks, products and services, enquiry messages, reports, notifications, shop orders, the Promote campaigns you paid for, how you joined and how many people joined from your invites, as one JSON file. Photos, videos and recordings are listed; open them in your library to save copies.</small></div><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void download()}>{busy === "export" ? "Preparing…" : "Download"}</button></div>
     {status.loading && !status.data ? <Loading text="Checking your account…" /> : status.error ? <Problem message={status.error} retry={status.reload} /> : deletion
       ? <div className="ct-deletion-pending" role="status"><strong>Your account will be deleted on {longDate(deletion.dueAt)}.</strong><p>Until then everything stays as it is and you can change your mind. After that, your posts, photos, videos, recordings, comments, collections, follows and profile are removed, and your name shows as “Deleted account” on enquiries you took part in. Your Matlao sessions end. Your AccessLobby account and other apps are not affected, and signing in again starts a new Matlao profile.</p><button className="ct-button" type="button" disabled={Boolean(busy)} onClick={() => void cancel()}>{busy === "cancel" ? "Cancelling…" : "Keep my account"}</button></div>
+      : held ? <div className="ct-data-row ct-data-danger"><div><strong>Delete my account</strong><small>Your wallet holds {held.currency} {(held.balanceMinor / 100).toFixed(2)}, so this account can’t be deleted. You can deactivate it instead, and use the balance to <Link href="/promote/">promote other members’ posts</Link>.</small></div></div>
       : <div className="ct-data-row ct-data-danger"><div><strong>Delete my account</strong><small>You get 30 days to change your mind. Then your Matlao posts, media and profile are removed and cannot be restored. Your AccessLobby account and other apps are not affected.</small></div>{!confirming && <button className="ct-button ct-button-soft" type="button" onClick={() => setConfirming(true)}>Delete account</button>}</div>}
-    {confirming && !deletion && <form className="ct-confirm" onSubmit={event => { event.preventDefault(); void remove(); }}>
+    {!deletion && byStaff && <div className="ct-data-row ct-data-danger"><div><strong>Matlao deactivated your account</strong><small>{`For breaking the community rules${status.data?.deactivationReason ? `: ${status.data.deactivationReason}` : ""}. Your profile and posts are hidden from everyone. You can still sign in, use your wallet and contact support to ask for a review.`}</small></div><Link className="ct-button ct-button-soft" href="/help/">Contact support</Link></div>}
+    {!deletion && !byStaff && <div className="ct-data-row"><div><strong>{deactivatedAt ? "Your account is deactivated" : "Deactivate my account"}</strong><small>{deactivatedAt
+        ? `Since ${longDate(deactivatedAt)} your profile is hidden and your public posts are private. You can still sign in, contact support and use your wallet to promote other members’ posts.`
+        : "Hide your profile and make your public posts private, without deleting anything. You can still sign in, contact support and use your wallet. Undo it here at any time."}</small></div>
+      <button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void toggleActive(!deactivatedAt)}>{busy === "deactivate" ? "Working…" : deactivatedAt ? "Reactivate" : "Deactivate"}</button></div>}
+    {confirming && !deletion && !held && <form className="ct-confirm" onSubmit={event => { event.preventDefault(); void remove(); }}>
       <p>Your Matlao posts and media will be removed. Your AccessLobby account and other apps are not affected. Signing in again starts a new Matlao profile.</p><p>This happens in 30 days; until then you can cancel here. After that it cannot be undone, so download your data first if you want a copy. To remove Matlao from your AccessLobby account too, disconnect it in AccessLobby’s connected apps.</p>
       <label className="ct-field">Type DELETE to confirm<input value={typed} onChange={event => setTyped(event.target.value)} autoComplete="off" spellCheck={false} disabled={Boolean(busy)} /></label>
       <p className="ct-field-note">You may be asked for your password again.</p>

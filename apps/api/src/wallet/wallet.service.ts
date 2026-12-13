@@ -35,7 +35,7 @@ export const WALLET_RULES = [
   'Your wallet pays for Matlao plans and promotions.',
   'Money in your wallet cannot be withdrawn, sent to other members or spent in the shop, and it is not refunded.',
   'When Matlao owes you money for a promotion (for example a campaign staff decline), it is added to your wallet.',
-  'If your account is deleted, any balance left is lost.',
+  'An account with money in its wallet can’t be deleted. It can be deactivated instead: hidden from everyone, while you can still sign in, contact support and use the balance to promote other members’ posts.',
 ];
 
 /** Parses "20", "20.5" or 20 as major units into minor units. */
@@ -124,6 +124,9 @@ export class WalletService {
       if (!acc.rows[0]) throw new NotFoundException('Account not found.');
       if (acc.rows[0].managed) throw new ForbiddenException('Curated accounts are topped up by their account manager.');
       if (await this.role(client, account) !== 'owner') throw new ForbiddenException('Only the account owner can top up.');
+      const leaving = (await client.query<{ ok: boolean }>("SELECT to_regclass('account_deletions') IS NOT NULL AS ok")).rows[0]?.ok
+        && (await client.query('SELECT 1 FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [account.accountId])).rows.length > 0;
+      if (leaving) throw new ConflictException('This account is being deleted. Keep your account in Account and settings before topping up.');
       const { balanceMinor } = await walletBalance(client, account.accountId);
       if (balanceMinor + amount > settings.maximumBalanceMinor) {
         throw new ConflictException(`A wallet can hold up to ${settings.currency} ${formatMinor(settings.maximumBalanceMinor)}. You can add ${settings.currency} ${formatMinor(Math.max(0, settings.maximumBalanceMinor - balanceMinor))} more.`);
