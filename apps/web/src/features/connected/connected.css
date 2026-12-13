@@ -937,3 +937,9 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 .ct-invite-settings .ct-check { margin: 0; }
 .ct-invite-settings .ct-check strong { font-weight: 650; }
 .ct-invite-settings input[type="number"] { max-width: 120px; }
+.ct-invite-hours { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.ct-invite-warning { margin: 0; padding: var(--space-3); border: 1px solid var(--warning-line); border-radius: var(--radius-md); background: var(--warning-surface); color: var(--warning-ink); font-size: .85rem; }
+.ct-invite-actions { white-space: nowrap; }
+.ct-invite-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ct-invite-actions .ct-invite-act { min-height: 36px; padding: 6px 12px; font-size: .8rem; }
+.ct-invite-actions .ct-invite-act + .ct-invite-act { margin-left: var(--space-2); }

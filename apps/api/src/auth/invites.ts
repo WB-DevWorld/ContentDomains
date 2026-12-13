@@ -5,6 +5,7 @@ import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import { AuthService } from './auth.service.js';
 import { ReferralsService } from './referrals.js';
+import { readWaitlistSettings, scheduleWaiting, validWaitlistSettings, waitlistDueSql, type WaitlistSettings } from './waitlist.js';
 
 /** Invite codes and the waitlist for an invite-only opening (M-066). */
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -27,7 +28,7 @@ async function requireAdmin(client: SqlClient, identityId: string) {
   if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao admin role is required.');
 }
 
-async function insertCode(client: SqlClient, inviter: string): Promise<{ id: string; code: string }> {
+export async function insertCode(client: SqlClient, inviter: string | null): Promise<{ id: string; code: string }> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const id = randomUUID();
     const code = newInviteCode();
@@ -71,7 +72,12 @@ export class InvitesService {
     return this.db.transaction(async (client) => {
       await requireAdmin(client, identityId);
       const row = (await client.query<{ updated_at: Date }>("SELECT updated_at FROM commercial_settings WHERE key='invites'")).rows[0];
-      return { inviteOnly: current.inviteOnly, perMonth: current.invitesPerMember, fromAdmin: current.fromAdmin, updatedAt: row?.updated_at ?? null };
+      const waitlist = await readWaitlistSettings(client);
+      const mailer = (await client.query<{ value: { ready?: boolean; reportedAt?: string } }>("SELECT value FROM platform_settings WHERE key='mailer'")).rows[0]?.value ?? null;
+      return {
+        inviteOnly: current.inviteOnly, perMonth: current.invitesPerMember, fromAdmin: current.fromAdmin, updatedAt: row?.updated_at ?? null,
+        waitlist, mailReady: mailer?.ready === true, mailCheckedAt: mailer?.reportedAt ?? null,
+      };
     });
   }
 
@@ -82,8 +88,20 @@ export class InvitesService {
     const perMonth = body.perMonth;
     if (typeof perMonth !== 'number' || !Number.isInteger(perMonth) || perMonth < 0 || perMonth > 50) throw new BadRequestException('Invites a month must be a whole number from 0 to 50.');
     const next = { inviteOnly: body.inviteOnly, perMonth };
+    const waitlist: WaitlistSettings | null = body.waitlist === undefined ? null : validWaitlistSettings(body.waitlist);
     return this.db.transaction(async (client) => {
       await requireAdmin(client, account.identityId);
+      if (waitlist) {
+        const was = await readWaitlistSettings(client);
+        await client.query(
+          `INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('waitlist',$1::jsonb,$2,now())
+           ON CONFLICT (key) DO UPDATE SET value=excluded.value, updated_by=excluded.updated_by, updated_at=now()`,
+          [JSON.stringify(waitlist), account.identityId]);
+        // Turning automatic invites on schedules everyone still waiting, each at their own random time.
+        if (waitlist.autoInvite) await scheduleWaiting(client, waitlist);
+        if (JSON.stringify(was) !== JSON.stringify(waitlist)) await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+          [randomUUID(), account.identityId, account.accountId, 'admin.waitlist_settings', null, JSON.stringify({ before: was, after: waitlist })]);
+      }
       const before = (await client.query<{ value: unknown }>("SELECT value FROM commercial_settings WHERE key='invites' FOR UPDATE")).rows[0]?.value ?? null;
       await client.query(
         `INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('invites',$1::jsonb,$2,now())
@@ -91,7 +109,7 @@ export class InvitesService {
         [JSON.stringify(next), account.identityId]);
       await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
         [randomUUID(), account.identityId, account.accountId, 'admin.invite_settings', null, JSON.stringify({ before, after: next })]);
-      return next;
+      return waitlist ? { ...next, waitlist } : next;
     });
   }
 
@@ -100,16 +118,20 @@ export class InvitesService {
     const email = waitlistEmail((value as { email?: unknown } | null)?.email);
     const recent = (await this.db.query<{ count: number }>("SELECT count(*)::int AS count FROM waitlist_entries WHERE created_at > now()-interval '1 hour'")).rows[0]!.count;
     if (recent >= WAITLIST_PER_HOUR) throw new HttpException('The waitlist is busy. Try again later.', 429);
-    await this.db.query('INSERT INTO waitlist_entries(id,email) VALUES($1,$2) ON CONFLICT DO NOTHING', [randomUUID(), email]);
+    const settings = await readWaitlistSettings(this.db);
+    // M-104: when automatic invites are on, each person gets their own random time in the admin's range.
+    await this.db.query(`INSERT INTO waitlist_entries(id,email,invite_due_at) VALUES($1,$2,${settings.autoInvite ? waitlistDueSql('$3', '$4') : 'NULL'}) ON CONFLICT DO NOTHING`,
+      settings.autoInvite ? [randomUUID(), email, settings.minHours, settings.maxHours] : [randomUUID(), email]);
     return { listed: true };
   }
 
   async waitlist(identityId: string) {
     return this.db.transaction(async (client) => {
       await requireAdmin(client, identityId);
-      const rows = (await client.query<{ id: string; email: string; created_at: Date; code: string | null; used_at: Date | null }>(
-        'SELECT w.id,w.email,w.created_at,c.code,c.used_at FROM waitlist_entries w LEFT JOIN invite_codes c ON c.id=w.invite_code_id ORDER BY w.created_at LIMIT 500')).rows;
-      return { entries: rows.map((r) => ({ id: r.id, email: r.email, createdAt: r.created_at, code: r.code, joined: !!r.used_at })) };
+      const rows = (await client.query<{ id: string; email: string; created_at: Date; code: string | null; used_at: Date | null; invite_due_at: Date | null; invite_sent_at: Date | null; last_error: string | null }>(
+        `SELECT w.id,w.email,w.created_at,c.code,c.used_at,w.invite_due_at,w.invite_sent_at,w.last_error FROM waitlist_entries w
+           LEFT JOIN invite_codes c ON c.id=w.invite_code_id ORDER BY w.created_at DESC LIMIT 500`)).rows;
+      return { entries: rows.map((r) => ({ id: r.id, email: r.email, createdAt: r.created_at, code: r.code, joined: !!r.used_at, dueAt: r.invite_due_at, sentAt: r.invite_sent_at, issue: r.last_error })) };
     });
   }
 
@@ -128,6 +150,20 @@ export class InvitesService {
       await client.query('UPDATE waitlist_entries SET invite_code_id=$2 WHERE id=$1', [entryId, made.id]);
       await client.query('INSERT INTO audit_events(actor_id,action,resource_id) VALUES($1,$2,$3)', [identityId, 'waitlist.invited', entryId]);
       return { code: made.code };
+    });
+  }
+
+  /** Moves one person's emailed invite to now; the worker sends it within a minute (M-104). */
+  async sendNow(account: { identityId: string; accountId: string }, entryId: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(entryId)) throw new BadRequestException('Unknown waitlist entry.');
+    return this.db.transaction(async (client) => {
+      await requireAdmin(client, account.identityId);
+      const moved = await client.query<{ invite_due_at: Date }>(
+        'UPDATE waitlist_entries SET invite_due_at=now(), send_attempts=0, last_error=NULL WHERE id=$1 AND invite_sent_at IS NULL RETURNING invite_due_at', [entryId]);
+      if (!moved.rows[0]) throw new BadRequestException('This person was already sent an invite, or is not on the waitlist.');
+      await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id) VALUES($1,$2,$3,$4,$5)',
+        [randomUUID(), account.identityId, account.accountId, 'waitlist.send_now', entryId]);
+      return { dueAt: moved.rows[0].invite_due_at };
     });
   }
 }
@@ -176,6 +212,11 @@ export class InvitesController {
 
   @Get('admin/waitlist')
   async list(@Req() request: Request) { return this.invites.waitlist((await this.auth.requireAccount(request)).identityId); }
+
+  @Post('admin/waitlist/:id/send-now')
+  async sendNow(@Req() request: Request, @Param('id') id: string) {
+    return this.invites.sendNow(await this.auth.assertMutation(request), id);
+  }
 
   @Post('admin/waitlist/:id/invite')
   async invite(@Req() request: Request, @Param('id') id: string) {

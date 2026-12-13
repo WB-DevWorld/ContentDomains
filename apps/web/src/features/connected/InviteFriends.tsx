@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Icon from "@/components/Icon";
 import { api } from "./api";
 import { useSession } from "./session";
-import { hideNudge, inviteMessage, joinLink, nudgeHidden, postInviteMessage, setReferralKey, whatsAppUrl, withReferral } from "./referral";
+import { hideNudge, invitePanelText, inviteMessage, joinLink, nudgeHidden, postInviteMessage, setReferralKey, whatsAppUrl, withReferral } from "./referral";
 
 /**
  * Invites made easy to find and send (M-090). The same data drives the account page panel,
@@ -105,7 +105,7 @@ export function InvitePanel() {
       <div>
         <span className="ct-eyebrow">Invite friends</span>
         <h2 id="invite-heading">Bring the people whose style you love</h2>
-        <p>{data.inviteOnly ? `Matlao is opening by invitation. Each invite lets one person join, and you get ${data.perMonth ?? 3} new invites every month.` : "Send your invite link. Everyone who joins with it is counted here."}</p>
+        <p>{invitePanelText(data.inviteOnly, data.perMonth ?? 3)}</p>
       </div>
     </div>
     <dl className="ct-invite-stats">
