@@ -64,6 +64,8 @@
 .up-panel .ct-error-text, .up-panel .ct-success-text, .up-panel .ct-info { margin: 0; text-align: center; }
 
 /* Studio page */
+/* Step headings take focus only so screen readers announce the new step; they are not controls. */
+.ct-composer h2[tabindex="-1"]:focus { outline: none; }
 .ct-composer.st-page { max-width: none; width: min(100% - 40px, 1120px); }
 .st-head { align-items: flex-end; }
 .st-head-link { flex-shrink: 0; }
