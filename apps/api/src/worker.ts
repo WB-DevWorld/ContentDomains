@@ -92,14 +92,16 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   await s3.send(new PutObjectCommand({Bucket:process.env.B2_BUCKET,Key:key,Body:rendition,ContentType:contentType,CacheControl:'private, no-store'}),{abortSignal:AbortSignal.timeout(45000)});
   // Photos also get a small rendition for Data Saver and feed tiles.
   const small=asset.kind==='image'?await renderSmall(dir,output,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-sm.webp',s3):null;
+  // And a JPEG copy of the small one for link previews (M-085). A failure here never stops the photo being ready.
+  const share=small?await renderShare(dir,join(dir,'small.webp'),'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-og.jpg',s3).catch(()=>null):null;
   // Voice notes get a measured waveform. A failure here never stops the file being ready.
   const waveform=asset.kind==='audio'?await measureWaveform(dir,output).catch(()=>null):null;
   try {
-   await withJobLease(db,job,client=>client.query("UPDATE media_assets SET status='ready',derivative_key=$2,rendered_content_type=$3,duration_seconds=$4,width=$5,height=$6,small_key=$7,small_width=$8,small_height=$9,waveform=$10,updated_at=now() WHERE id=$1 AND status IN('uploaded','processing')",[asset.id,key,contentType,info.durationSeconds,info.width,info.height,small?.key??null,small?.width??null,small?.height??null,waveform]));
+   await withJobLease(db,job,client=>client.query("UPDATE media_assets SET status='ready',derivative_key=$2,rendered_content_type=$3,duration_seconds=$4,width=$5,height=$6,small_key=$7,small_width=$8,small_height=$9,waveform=$10,share_key=$11,updated_at=now() WHERE id=$1 AND status IN('uploaded','processing')",[asset.id,key,contentType,info.durationSeconds,info.width,info.height,small?.key??null,small?.width??null,small?.height??null,waveform,share??null]));
   }catch(error){
    // Only the definitely-uncommitted, lost-lease rendition can be removed here.
    // A database connection failure might follow a successful commit, so keep it.
-   if(error instanceof LostJobLease)await Promise.all([key,...(small?[small.key]:[])].map(Key=>s3.send(new DeleteObjectCommand({Bucket:process.env.B2_BUCKET,Key}),{abortSignal:AbortSignal.timeout(5000)}).catch(()=>{})));
+   if(error instanceof LostJobLease)await Promise.all([key,...(small?[small.key]:[]),...(share?[share]:[])].map(Key=>s3.send(new DeleteObjectCommand({Bucket:process.env.B2_BUCKET,Key}),{abortSignal:AbortSignal.timeout(5000)}).catch(()=>{})));
    throw error;
   }
  } finally{await rm(dir,{recursive:true,force:true});}
@@ -199,6 +201,42 @@ async function renderSmall(dir:string,input:string,key:string,s3:ReturnType<type
  const stream=(JSON.parse(probe.stdout).streams??[])[0]??{};
  await s3.send(new PutObjectCommand({Bucket:process.env.B2_BUCKET,Key:key,Body:await readFile(output),ContentType:'image/webp',CacheControl:'private, no-store'}),{abortSignal:AbortSignal.timeout(45000)});
  return {key,width:Number(stream.width)||null,height:Number(stream.height)||null};
+}
+
+/** ffmpeg arguments for the link-preview JPEG (M-085), from the small WebP rendition at the same size. */
+export function shareRenditionArgs(input:string,output:string){
+ return ['-nostdin','-v','error','-protocol_whitelist','file,pipe','-i',input,'-map_metadata','-1','-threads','2','-frames:v','1','-pix_fmt','yuvj420p','-c:v','mjpeg','-q:v','4','-y',output];
+}
+async function renderShare(dir:string,input:string,key:string,s3:ReturnType<typeof storageClient>){
+ const output=join(dir,'share.jpg');
+ await exec('ffmpeg',shareRenditionArgs(input,output),{timeout:60000,maxBuffer:128*1024});
+ await s3.send(new PutObjectCommand({Bucket:process.env.B2_BUCKET,Key:key,Body:await readFile(output),ContentType:'image/jpeg',CacheControl:'private, no-store'}),{abortSignal:AbortSignal.timeout(45000)});
+ return key;
+}
+
+/** Photos processed before link-preview JPEGs existed get one from their small rendition. */
+export async function makeShareRendition(db:WorkerDatabase,job:Job){
+ const asset=(await db.query<Asset&{small_key:string|null;share_key:string|null}>('SELECT * FROM media_assets WHERE id=$1',[job.payload.assetId])).rows[0];
+ if(!asset||asset.kind!=='image'||asset.status!=='ready'||asset.share_key||!asset.small_key)return;
+ if(!storageConfigured())throw new NeedsConfiguration('Media storage configuration is required.');
+ const s3=storageClient();
+ const dir=await mkdtemp(join(tmpdir(),'matlao-share-'));
+ try{
+  const result=await s3.send(new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:asset.small_key}),{abortSignal:AbortSignal.timeout(45000)});
+  const bytes=await result.Body?.transformToByteArray();if(!bytes)throw new Error('Rendition unavailable.');
+  const input=join(dir,'small.webp');await writeFile(input,bytes);
+  const key=await renderShare(dir,input,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-og.jpg',s3);
+  await withJobLease(db,job,client=>client.query('UPDATE media_assets SET share_key=$2,updated_at=now() WHERE id=$1 AND share_key IS NULL',[asset.id,key]));
+ }finally{await rm(dir,{recursive:true,force:true});}
+}
+
+/** Queue link-preview JPEGs for up to 50 older photos per sweep. */
+export async function queueShareRenditions(db:WorkerDatabase){
+ const queued=await db.query(`INSERT INTO jobs(kind,payload) SELECT 'share-rendition',jsonb_build_object('assetId',m.id::text) FROM media_assets m
+  WHERE m.kind='image' AND m.status='ready' AND m.small_key IS NOT NULL AND m.share_key IS NULL
+   AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.kind='share-rendition' AND j.payload->>'assetId'=m.id::text)
+  ORDER BY m.created_at LIMIT 50`);
+ return queued.rowCount??0;
 }
 
 /** Photos processed before small renditions existed get one from their 1600-pixel rendition. */
@@ -525,6 +563,7 @@ async function runWorker() {
   await reportArticleServices(db).catch(()=>process.stderr.write('Article service status could not be recorded.\n'));
   await resumeBlockedJobs(db).catch(()=>process.stderr.write('Blocked jobs could not be resumed.\n'));
   await queueSmallRenditions(db).catch(()=>process.stderr.write('Small renditions could not be queued.\n'));
+  await queueShareRenditions(db).catch(()=>process.stderr.write('Link-preview images could not be queued.\n'));
   await queueWaveforms(db).catch(()=>process.stderr.write('Waveforms could not be queued.\n'));
   // Accounts whose 30 days to change their mind have passed (M-063). Files go after commit.
   // Per-account write limit counts whose window has passed (M-065).
@@ -563,6 +602,7 @@ async function runWorker() {
   else if(job.kind==='regenerate-article')await regenerateArticle(db,job);
   else if(job.kind==='generate-image')await generateImage(db,job);
   else if(job.kind==='small-rendition')await makeSmallRendition(db,job);
+  else if(job.kind==='share-rendition')await makeShareRendition(db,job);
   else if(job.kind==='waveform')await makeWaveform(db,job);
   else throw new NeedsConfiguration('This job kind has no configured handler.');
   await withJobLease(db,job,client=>client.query("UPDATE jobs SET status='completed',locked_until=NULL,last_error=NULL,updated_at=now() WHERE id=$1",[job.id]));
