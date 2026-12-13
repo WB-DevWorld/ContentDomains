@@ -784,3 +784,41 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Staff review:** approve keeps the same place id, so posts keep it; "Same as a place we have" moves posts, drafts and offerings to the existing place and marks the provisional one merged; "Turn down" (new `POST /admin/place-requests/:id/reject`, reason required) retires it so nobody can choose it again, and posts already on it keep the typed name. The queue shows how many posts use each request.
 - **Staging sample data (M-082):** test places that duplicate a catalogue place are merged into it by the migration, and the next load reuses catalogue places.
 - **Agent choices, open to change:** US GeoNames towns (17,000 rows) were left out; Ghana is the launch market and missing places can be added. A turned-down place stays on posts already using it, and the member is not yet told; a notification and a "change place" action on published posts are follow-ups. Provisional places appear in Explore's place filter when used by a public post.
+
+## M-089 · 13 December 2026 · Anyone can promote, from any public post (amends M-058)
+
+**Authority:** the owner, 13 December 2026: "anyone should be able to promote", restating M-017's "own or any post".
+
+- Every member can promote on any plan: their own public posts or anyone else's. That includes staff and curated (managed) accounts. Curated accounts were refused before; their campaign money stays apart on Admin › Revenue and is never counted (M-074). Within an account, owners and editors can promote with it; viewers cannot spend its money.
+- A visible "Promote this post" button shows on every public, published post, for everyone. The v10 link inside Post details stays. "Promote a post" is also in the account menu, Account and settings and the membership page links.
+- Unchanged: only public, published, unflagged posts, never products or services (M-017). A creator can still turn off "Let others promote my posts" (an agent choice under M-058, default on). Blocks still apply. That opt-out goes to the owner as a question.
+
+## M-091 · 13 December 2026 · "Let others promote my posts" is off by default
+
+**Authority:** the owner, 13 December 2026, asked whether the creator's switch should stay: "Keep it but it should be off by default". Supersedes M-058's agent choice (default on).
+
+- `accounts.allow_promotion` now defaults to false (migration `0057_promotion_opt_in.sql`), and every existing account was set to false. No one had chosen it before launch; only staging data exists.
+- Others can promote a creator's public posts only after the creator turns the switch on, on the Promote page. Creators can always promote their own posts.
+- The post page asks `GET /api/promotions/posts/:id` before it shows "Promote this post" on someone else's post. The button appears only when that answer allows it, and signed-out visitors do not see it.
+
+## M-095 · 13 December 2026 · More plan and shop surfaces, no new prices
+
+**Authority:** the owner's 13 December audit brief, section 4: "too few product and monetization surfaces", without clutter. Agent choices, open to change. Prices, quotas and terms are unchanged (M-050, M-052).
+
+- **Plans page:** a "Compare plans" table puts every plan side by side, with the price for the chosen interval, every allowance from Admin › Plans, and what each plan unlocks. The unlocks (`features` on `GET /api/billing/plans` and `/me`) are read from the rules that enforce them: collection and post privacy levels, private narration, 30-second narration, service attachments and their control, and Featured members (from the `featured` settings). The page cannot promise more than the server allows.
+- **Plan-limit errors:** when the server refuses an action because of the plan ("… or above is required", "choose a larger plan in Membership", "allowance is full", "part of the Max and Ultra plans"), the message carries a quiet "See plans" link. Error boxes (`Problem`) show it as a button.
+- **Library:** a storage meter (`GET /api/media/usage`, the same sum and allowance the upload check uses). It reads "Get more space" from 80% used, otherwise "Compare storage on each plan". It is hidden for Ultra and curated accounts.
+- **Own profile:** "Upgrade" or "Manage membership" and "Promote a post" join the profile's account links, as in v10's own-profile menu.
+- **Saved:** the feed's shop group (5 to 10 items or none, M-075) follows the saved posts, matched to their hashtags. It is not shown while searching.
+- **Plan set by staff:** when an account's plan was set by Matlao (no paid period) and the member pays for a lower plan, the page says it replaces the current plan straight away. Found on staging: the admin account on Ultra was offered "Pay GHS 40" for Basic with no warning.
+- **Featured members:** the line "A Max and Ultra benefit · 24-hour rotation" is removed under the label (owner, 13 December).
+
+## M-094 · 13 December 2026 · Photo-led Community pages and a refined Studio
+
+**Authority:** the owner's 13 December staging audit brief, sections 5 and 9. Layout and wording are agent choices, open to change.
+
+- Community, Makers, Discover people and Collections use one card grid: three columns on desktop, two on tablets, one on phones. Each card leads with a mosaic of up to three recent public photos (people) or four (collections). Only public, published posts and ready images supply covers; a hidden profile shows initials, not its portrait.
+- Community keeps v10's purpose (find people to follow) but uses the photo grid instead of v10's two-column list, as the owner asked for three columns and rich imagery.
+- Studio: choosing or dropping a file starts its upload straight away (Studio and Library). A paused or failed upload still waits for "Resume upload". Data saver shrinking (M-059) and the media cap (M-076) are unchanged.
+- Every Studio step ends in the same action bar: Back, the draft status and Continue, or Submit post on Review. Review shows the chosen photos and an Edit link per row. Desktop adds a "Your post" summary beside the steps.
+

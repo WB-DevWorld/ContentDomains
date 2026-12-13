@@ -189,7 +189,7 @@ function PromoteContent() {
     <section className="mb-card" aria-labelledby="pr-permission">
       <h2 id="pr-permission">Promotion of your posts by others</h2>
       <label className="ap-switch"><input type="checkbox" checked={data.allowOthers} disabled={busy || !data.canBuy} onChange={event => { const allowOthers = event.target.checked; void run(() => api("/api/promotions/permission", { method: "PUT", csrfToken: session.csrfToken, body: { allowOthers } }), allowOthers ? "Others may promote your posts." : "Others can no longer promote your posts."); }} /> Let others promote my posts</label>
-      <p className="ct-muted">When this is off, other members cannot start campaigns on your posts and their running campaigns stop showing. Your own campaigns are unaffected.</p>
+      <p className="ct-muted">Off unless you turn it on. When it is on, other members can pay to show your public posts in matching searches, credited to you. When it is off, other members cannot start campaigns on your posts and their running campaigns stop showing. Your own campaigns are unaffected.</p>
     </section>
   </div>;
 }

@@ -15,6 +15,7 @@ import { AccountRequired, useSession } from "./session";
 import { sessionWorkEpoch } from "./session-recovery";
 import { Loading, Problem } from "./Shell";
 import "./v10-studio.css";
+import { PlanHint } from "./plan-hint";
 import "./studio-polish.css";
 import "./community-cards.css";
 
@@ -392,7 +393,7 @@ function StudioContent() {
         <div className="st-group"><h3 className="st-group-title">Collection</h3>
           <label className="ct-field">Collection<select required value={collectionId} onChange={event => setCollectionId(event.target.value)}><option value="">Choose a collection</option>{options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           {collections.error && <Problem message={collections.error} retry={collections.reload} />}
-          <details className="ct-context"><summary>Create a collection</summary><div className="ct-inline-form"><label className="ct-field">Collection name<input value={collectionName} onChange={event => setCollectionName(event.target.value)} maxLength={80} /></label><button className="ct-button ct-button-soft" type="button" disabled={collectionBusy || !collectionName.trim()} onClick={() => void addCollection()}>{collectionBusy ? "Creating…" : "Add collection"}</button></div>{collectionError && <p className="ct-error-text" role="alert">{collectionError}</p>}</details>
+          <details className="ct-context"><summary>Create a collection</summary><div className="ct-inline-form"><label className="ct-field">Collection name<input value={collectionName} onChange={event => setCollectionName(event.target.value)} maxLength={80} /></label><button className="ct-button ct-button-soft" type="button" disabled={collectionBusy || !collectionName.trim()} onClick={() => void addCollection()}>{collectionBusy ? "Creating…" : "Add collection"}</button></div>{collectionError && <p className="ct-error-text" role="alert">{collectionError}<PlanHint message={collectionError} /></p>}</details>
         </div>
         <div className="st-group"><h3 className="st-group-title">Place</h3><PlacePicker value={place} onChange={setPlace} allowProvisional /></div>
         <label className="ct-check st-option"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} required /><span>I have permission to share this media and recording, including permission from people who appear in them.</span></label>
@@ -412,7 +413,7 @@ function StudioContent() {
         {issue && <Problem message={issue} />}
         <div className="st-fine-block"><p className="ct-field-note">Posts must follow the <a href="/rules/" target="_blank" rel="noopener">community rules<span className="sf-sr"> (opens in a new tab, so your draft stays open)</span></a>: only your own or permitted media, no misleading AI images and no unsafe hair or beauty claims.</p><p className="ct-field-note">Your post goes live as soon as its media checks pass. Its article is written in the background from your narration, automatically or by a Matlao reviewer, and we let you know when it is ready to check.</p><p className="ct-field-note">Uploaded files stay in your library. Caption, private notes, selected files, collection and place are saved to this account. Permission is asked again after you reload. Discarding a draft does not delete library files. <button className="ct-text-button st-discard" type="button" onClick={() => void discardDraft()}>Discard draft</button></p></div>
       </section>
-      {stepProblem && <p className="ct-error-text st-problem" role="alert">{stepProblem}</p>}
+      {stepProblem && <p className="ct-error-text st-problem" role="alert">{stepProblem}<PlanHint message={stepProblem} /></p>}
       <div className="ct-actions ct-step-actions st-bar">
         {step > 0 ? <button className="ct-button ct-button-soft" type="button" onClick={() => go(step - 1)}>Back</button> : <span />}
         <span className={"st-draft " + draftTone} role="status">{draftText}</span>
@@ -503,7 +504,7 @@ export function PlacePicker({ value, onChange, allowProvisional = false }: { val
         <label className="ct-field">Nearby city, district or region<input value={parentName} maxLength={100} placeholder={country === "GH" ? "For example Accra or Kumasi" : ""} onChange={event => { setParentName(event.target.value); setMatches([]); }} /></label>
         {matches.length > 0 && <div className="ct-place-suggest"><p className="ct-field-note">We already have {matches.length === 1 ? "this place" : "these places"}. Is yours one of them?</p><ul className="ct-place-results" aria-label="Places we already have">{matches.map(place => <li key={place.id}><button type="button" onClick={() => choose(place)}><strong>{place.name}</strong><span>{[place.parentName, place.regionName !== place.parentName ? place.regionName : null].filter(Boolean).join(" · ")}</span></button></li>)}</ul><button type="button" className="ct-text-button" disabled={busy} onClick={() => void requestPlace(true)}>No, mine is a different place</button></div>}
         {!matches.length && <button type="button" className="ct-button ct-button-soft" disabled={busy || status !== "authenticated" || !requestedName.trim() || !parentName.trim()} onClick={() => void requestPlace()}>{busy ? "Adding…" : allowProvisional ? "Add this place" : "Request place addition"}</button>}
-        {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+        {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
       </section>
       : <button type="button" className="ct-text-button ct-place-add-open" onClick={openAdd}>Can’t find your place?</button>)}
   </div>;
