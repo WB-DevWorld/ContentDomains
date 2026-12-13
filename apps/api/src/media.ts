@@ -270,7 +270,7 @@ export class MediaService {
    if(visibility==='person')await checkSharedPeople(c,actor.accountId,people);
    const token=visibility==='link'?(current.link_token&&input.newLink!==true?current.link_token:newLinkToken()):null;
    await c.query("UPDATE media_assets SET visibility=$3,shared_with_account_id=NULL,link_token=$4,privacy_from='own',updated_at=now() WHERE id=$1 AND account_id=$2",[id,actor.accountId,visibility,token]);
-   await replaceShares(c,'media',id,people);
+   await replaceShares(c,'media',id,people,actor.accountId);
    const named=await sharedPeople(c,'media',[id]);
    return {media:{id,privacy:privacyView({visibility,link_token:token},named.get(id))}};
   });

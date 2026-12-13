@@ -2,18 +2,21 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { openInstallGuide } from "./InstallOffer";
+import { hourLabel } from "./hour-label";
 import { useSession } from "./session";
 
 // Notifications on this device (M-061). Permission is asked only when the member presses
 // the button, never on arrival. The server keeps quiet hours and a daily limit.
 // The owner's rule (M-062): members choose follows, likes, comments and enquiries; safety,
 // moderation and billing notices always show. Choices apply to this list and to every device.
-type Groups = { comments: boolean; likes: boolean; follows: boolean; enquiries: boolean; updates: boolean };
+type Groups = { comments: boolean; likes: boolean; follows: boolean; enquiries: boolean; shares: boolean; updates: boolean };
+type Rules = { on: boolean; quietStart: number; quietEnd: number; digestHour: number; dailyLimit: number };
 const GROUPS: [keyof Groups, string][] = [
   ["comments", "Comments on your posts and replies to you"],
   ["likes", "Likes on your posts"],
   ["follows", "New followers"],
   ["enquiries", "Enquiries about your products and services, and replies"],
+  ["shares", "Posts, collections and files shared with you"],
   ["updates", "Your posts going live, articles ready and being featured"],
 ];
 
@@ -34,6 +37,7 @@ export default function PushSettings({ onChange }: { onChange?: () => void }) {
   const { session } = useSession();
   const [state, setState] = useState<State>("checking");
   const [groups, setGroups] = useState<Groups | null>(null);
+  const [rules, setRules] = useState<Rules | null>(null);
   const [issue, setIssue] = useState("");
   useEffect(() => {
     (navigator as Navigator & { clearAppBadge?: () => Promise<void> }).clearAppBadge?.().catch(() => {});
@@ -46,7 +50,7 @@ export default function PushSettings({ onChange }: { onChange?: () => void }) {
   }, []);
   useEffect(() => {
     if (!session) return;
-    void api<{ settings: Groups }>("/api/notification-settings").then(result => setGroups(result.settings)).catch(() => {});
+    void api<{ settings: Groups; rules?: Rules }>("/api/notification-settings").then(result => { setGroups(result.settings); setRules(result.rules ?? null); }).catch(() => {});
   }, [session]);
   useEffect(() => {
     // Account > Settings links here as /activity/#notification-settings.
@@ -100,7 +104,7 @@ export default function PushSettings({ onChange }: { onChange?: () => void }) {
     {groups && <fieldset className="ct-push-groups"><legend>Tell me about</legend>
       {GROUPS.map(([key, label]) => <label key={key}><input type="checkbox" checked={groups[key]} onChange={event => void setGroup(key, event.target.checked)} /> {label}</label>)}
     </fieldset>}
-    <p className="ct-field-note">Safety, moderation and billing notices always show. These choices apply to this list and all your devices. On devices: quiet from 10 PM to 7 AM, at most 5 a day, and followers and likes arrive as one summary at 7 PM.</p>
+    <p className="ct-field-note">Safety, moderation and billing notices always show. These choices apply to this list and all your devices.{rules && rules.on ? ` On devices: ${rules.quietStart === rules.quietEnd ? "no quiet hours" : `quiet from ${hourLabel(rules.quietStart)} to ${hourLabel(rules.quietEnd)}`}, at most ${rules.dailyLimit} a day, and followers and likes arrive as one summary at ${hourLabel(rules.digestHour)}.` : ""}{rules && !rules.on ? " Matlao isn’t sending to devices at the moment; everything still shows here." : ""}</p>
     {issue && <p role="alert">{issue}</p>}
   </section>;
 }
