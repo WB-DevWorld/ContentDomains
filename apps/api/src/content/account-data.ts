@@ -138,6 +138,8 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       for (const table of ['post_likes', 'post_saves', 'notifications', 'push_subscriptions', 'notification_settings']) await client.query(`DELETE FROM ${table} WHERE account_id=$1`, [id]);
       await client.query('DELETE FROM account_follows WHERE follower_account_id=$1 OR followee_account_id=$1', [id]);
       await client.query('DELETE FROM account_follow_grace WHERE account_id=$1', [id]);
+      // Commerce events (M-074) stay as anonymous counts: only the link to the account is cleared.
+      await client.query('UPDATE commerce_events SET account_id=NULL WHERE account_id=$1', [id]);
       await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
       // End every Matlao session on the account; AccessLobby and other apps are not affected.
       await client.query('UPDATE auth_sessions SET revoked_at=now() WHERE active_account_id=$1 AND revoked_at IS NULL', [id]);

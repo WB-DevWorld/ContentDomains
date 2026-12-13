@@ -6,6 +6,8 @@ import type { ActingAccount } from '../content/content.service.js';
 import { BillingService } from '../billing/billing.service.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooConfig, type Fetcher, type WooOrder, type WooProduct } from '../billing/woocommerce.js';
 import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-settings.js';
+import { FlairocCatalog, stampProducts } from '../commerce/flairoc.js';
+import type { CommerceEvents } from '../commerce/commerce-events.js';
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
 // stock come from WooCommerce; Matlao keeps the bag and the v10 order stages, and creates
@@ -13,7 +15,19 @@ import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-s
 // Nothing ships while a payment is missing. On staging, MATLAO_BILLING_MODE=simulate
 // gives v10's labelled sample products and simulated payments (M-056), refused on matlao.com.
 
-export type Product = { id: string; title: string; description: string; category: string; price: number; currency: string; stock: number; image: string | null; pickup: boolean; sample: boolean };
+export type ProductImage = { src: string; alt: string };
+export type ProductAttribute = { name: string; options: string[] };
+/**
+ * An official product. description stays the short card text; M-075 adds the detail page
+ * fields, all read from WooCommerce as plain text. Nothing here is invented: a field
+ * WooCommerce leaves empty stays empty (sku null, attributes []).
+ */
+export type Product = {
+  id: string; title: string; description: string; category: string; price: number; currency: string; stock: number; image: string | null; pickup: boolean; sample: boolean;
+  images: ProductImage[]; details: string; sku: string | null; attributes: ProductAttribute[]; categories: string[]; createdAt: string | null;
+};
+/** Fields of a WooCommerce product the shop reads beyond billing's WooProduct type. */
+type WooShopProduct = WooProduct & { sku?: string; date_created_gmt?: string; attributes?: { name?: string; options?: unknown[]; visible?: boolean; variation?: boolean }[] };
 type Line = { productId: string; title: string; quantity: number; unitPrice: number };
 type OrderRow = {
   id: string; account_id: string; stage: Stage; method: 'pickup' | 'delivery'; country: string; area: string; lines: unknown;
@@ -25,19 +39,32 @@ export type Stage = 'awaiting-payment' | 'awaiting-quote' | 'quote-ready' | 'del
 
 /** The v10 prototype's sample shelf, offered only in simulate mode on staging. */
 export const SAMPLE_PRODUCTS: Product[] = [
-  { id: 'sample-comb', title: 'Amber detangling comb', description: 'Wide rounded teeth and a compact handle.', category: 'Styling tools', price: 38, currency: 'GHS', stock: 8, image: '/media/shop/comb.webp', pickup: true, sample: true },
-  { id: 'sample-scrunchie', title: 'Plum satin scrunchie', description: 'One gathered satin tie in deep plum.', category: 'Accessories', price: 22, currency: 'GHS', stock: 12, image: '/media/shop/scrunchie.webp', pickup: true, sample: true },
-  { id: 'sample-clips', title: 'Studio sectioning clips', description: 'A set of three long clips in terracotta.', category: 'Styling tools', price: 36, currency: 'GHS', stock: 10, image: '/media/shop/clips.webp', pickup: true, sample: true },
-  { id: 'sample-pick', title: 'Wood-handled hair pick', description: 'Metal tines and a smooth wooden grip.', category: 'Styling tools', price: 45, currency: 'GHS', stock: 5, image: '/media/shop/pick.webp', pickup: true, sample: true },
-  { id: 'sample-wrap', title: 'Cinnamon satin wrap', description: 'A soft square wrap with a stitched edge.', category: 'Accessories', price: 58, currency: 'GHS', stock: 7, image: '/media/shop/wrap.webp', pickup: true, sample: true },
-  { id: 'sample-brush', title: 'Detailing edge brush', description: 'Fine bristles and a tapered sectioning tip.', category: 'Styling tools', price: 24, currency: 'GHS', stock: 6, image: '/media/shop/brush.webp', pickup: true, sample: true },
+  { id: 'sample-comb', title: 'Amber detangling comb', description: 'Wide rounded teeth and a compact handle.', category: 'Styling tools', price: 38, currency: 'GHS', stock: 8, image: '/media/shop/comb.webp', pickup: true, sample: true, images: [{ src: '/media/shop/comb.webp', alt: 'Amber detangling comb' }], details: 'Wide rounded teeth and a compact handle.', sku: null, attributes: [], categories: ['Styling tools'], createdAt: null },
+  { id: 'sample-scrunchie', title: 'Plum satin scrunchie', description: 'One gathered satin tie in deep plum.', category: 'Accessories', price: 22, currency: 'GHS', stock: 12, image: '/media/shop/scrunchie.webp', pickup: true, sample: true, images: [{ src: '/media/shop/scrunchie.webp', alt: 'Plum satin scrunchie' }], details: 'One gathered satin tie in deep plum.', sku: null, attributes: [], categories: ['Accessories'], createdAt: null },
+  { id: 'sample-clips', title: 'Studio sectioning clips', description: 'A set of three long clips in terracotta.', category: 'Styling tools', price: 36, currency: 'GHS', stock: 10, image: '/media/shop/clips.webp', pickup: true, sample: true, images: [{ src: '/media/shop/clips.webp', alt: 'Studio sectioning clips' }], details: 'A set of three long clips in terracotta.', sku: null, attributes: [], categories: ['Styling tools'], createdAt: null },
+  { id: 'sample-pick', title: 'Wood-handled hair pick', description: 'Metal tines and a smooth wooden grip.', category: 'Styling tools', price: 45, currency: 'GHS', stock: 5, image: '/media/shop/pick.webp', pickup: true, sample: true, images: [{ src: '/media/shop/pick.webp', alt: 'Wood-handled hair pick' }], details: 'Metal tines and a smooth wooden grip.', sku: null, attributes: [], categories: ['Styling tools'], createdAt: null },
+  { id: 'sample-wrap', title: 'Cinnamon satin wrap', description: 'A soft square wrap with a stitched edge.', category: 'Accessories', price: 58, currency: 'GHS', stock: 7, image: '/media/shop/wrap.webp', pickup: true, sample: true, images: [{ src: '/media/shop/wrap.webp', alt: 'Cinnamon satin wrap' }], details: 'A soft square wrap with a stitched edge.', sku: null, attributes: [], categories: ['Accessories'], createdAt: null },
+  { id: 'sample-brush', title: 'Detailing edge brush', description: 'Fine bristles and a tapered sectioning tip.', category: 'Styling tools', price: 24, currency: 'GHS', stock: 6, image: '/media/shop/brush.webp', pickup: true, sample: true, images: [{ src: '/media/shop/brush.webp', alt: 'Detailing edge brush' }], details: 'Fine bristles and a tapered sectioning tip.', sku: null, attributes: [], categories: ['Styling tools'], createdAt: null },
 ];
 
 const plain = (html: string | undefined) => (html ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#8217;/g, '’').replace(/\s+/g, ' ').trim().slice(0, 400);
+const ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#8217': '’', '#8216': '‘', '#8220': '“', '#8221': '”', '#8211': '–', '#8212': '—', '#8230': '…' };
+/** WooCommerce HTML as plain text with paragraph breaks kept; never rendered as HTML. */
+export function plainText(html: string | undefined, max: number): string {
+  return (html ?? '')
+    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h[1-6])>/gi, '\n').replace(/<li[^>]*>/gi, '• ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&(#?[a-z0-9]+);/gi, (all, name: string) => ENTITIES[name.toLowerCase()] ?? all)
+    .split('\n').map((line) => line.replace(/[ \t\r\f\v]+/g, ' ').trim()).filter(Boolean).join('\n')
+    .slice(0, max).trim();
+}
+const shortText = (value: unknown, max: number) => (typeof value === 'string' ? plainText(value, max) : '');
 const iso = (value: Date | string | null) => (value === null ? null : new Date(value).toISOString());
 const round = (value: number) => Math.round(value * 100) / 100;
 
-export function productFromWoo(product: WooProduct, currency: string): Product | null {
+export function productFromWoo(input: WooProduct, currency: string): Product | null {
+  const product = input as WooShopProduct;
   if (product.status !== 'publish' || product.type !== 'simple' || product.purchasable === false) return null;
   const price = Number(product.price);
   if (!Number.isFinite(price) || price <= 0) return null;
@@ -46,19 +73,76 @@ export function productFromWoo(product: WooProduct, currency: string): Product |
   return {
     id: `woo-${product.id}`, title: product.name, description: plain(product.short_description || product.description), category: product.categories?.[0]?.name ?? 'Shop',
     price, currency, stock, image: product.images?.[0]?.src ?? null, pickup: !tags.includes('no-pickup'), sample: false,
+    images: (product.images ?? []).filter((image) => typeof image?.src === 'string' && /^https:\/\//.test(image.src)).slice(0, 12)
+      .map((image) => ({ src: image.src, alt: shortText(image.alt, 200) || product.name })),
+    details: plainText(product.description || product.short_description, 4000),
+    sku: shortText(product.sku, 60) || null,
+    // Visible attributes only (WooCommerce's "Visible on the product page"), as plain text.
+    attributes: (product.attributes ?? []).filter((a) => a && a.visible !== false && typeof a.name === 'string')
+      .map((a) => ({ name: shortText(a.name, 60), options: (a.options ?? []).map((o) => shortText(o, 80)).filter(Boolean).slice(0, 20) }))
+      .filter((a) => a.name && a.options.length).slice(0, 12),
+    categories: (product.categories ?? []).map((c) => c.name).filter((name) => typeof name === 'string' && name.trim()).slice(0, 10),
+    createdAt: product.date_created_gmt && Number.isFinite(Date.parse(product.date_created_gmt + 'Z')) ? new Date(product.date_created_gmt + 'Z').toISOString() : null,
   };
 }
 
-export type ShopOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: () => number };
+const PRODUCT_ID = /^(woo-[0-9]{1,18}|sample-[a-z0-9-]{1,40})$/;
+export const SORTS = ['featured', 'newest', 'price-asc', 'price-desc'] as const;
+export type Discovery = { q: string; category: string; sort: typeof SORTS[number]; stock: 'in' | 'any'; source: 'all' | 'matlao' | 'flairoc' };
+type Listed = { id: string; category: string; title: string };
+
+/** Reads the shop's discovery query; anything unknown falls back to the default. */
+export function parseDiscovery(query: Record<string, unknown>): Discovery {
+  const one = (value: unknown) => (typeof value === 'string' ? value : Array.isArray(value) && typeof value[0] === 'string' ? value[0] : '');
+  const sort = one(query.sort);
+  const source = one(query.source);
+  return {
+    q: one(query.q).replace(/\s+/g, ' ').trim().slice(0, 80),
+    category: one(query.category).trim().slice(0, 60),
+    sort: (SORTS as readonly string[]).includes(sort) ? sort as Discovery['sort'] : 'featured',
+    stock: one(query.stock) === 'any' ? 'any' : 'in',
+    source: source === 'matlao' || source === 'flairoc' ? source : 'all',
+  };
+}
+
+const fold = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/**
+ * Filters and sorts official products and FLAIROC links separately. The two lists are
+ * never merged, so FLAIROC (which has no price) never enters price ordering.
+ */
+export function discoverProducts<E extends Listed>(products: Product[], external: E[], options: Discovery) {
+  const words = fold(options.q).split(' ').filter(Boolean);
+  const matches = (text: string) => { const hay = fold(text); return words.every((word) => hay.includes(word)); };
+  const category = fold(options.category);
+  const inCategory = (names: string[]) => !category || category === 'all' || names.some((name) => fold(name) === category);
+  const categories = Array.from(new Set([...products.flatMap((p) => p.categories.length ? p.categories : [p.category]), ...external.map((p) => p.category)]));
+  let official = options.source === 'flairoc' ? [] : products.filter((p) =>
+    (options.stock === 'any' || p.stock > 0) && inCategory(p.categories.length ? p.categories : [p.category]) &&
+    matches([p.title, p.description, p.details, p.sku ?? '', ...p.categories, p.category, ...p.attributes.flatMap((a) => [a.name, ...a.options])].join(' ')));
+  // Array.prototype.sort is stable, so equal keys keep WooCommerce's (featured) order.
+  if (options.sort === 'price-asc') official = [...official].sort((a, b) => a.price - b.price);
+  if (options.sort === 'price-desc') official = [...official].sort((a, b) => b.price - a.price);
+  if (options.sort === 'newest') official = [...official].sort((a, b) => (b.createdAt ? Date.parse(b.createdAt) : 0) - (a.createdAt ? Date.parse(a.createdAt) : 0));
+  const links = options.source === 'matlao' ? [] : external.filter((p) => inCategory([p.category]) && matches([p.title, p.category, 'FLAIROC'].join(' ')));
+  return { products: official, external: links, categories };
+}
+
+export type ShopOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: () => number; flairoc?: FlairocCatalog; events?: CommerceEvents | null };
 
 @Injectable()
 export class ShopService {
   private readonly env: NodeJS.ProcessEnv;
   private readonly fetcher?: Fetcher;
   private cache: { at: number; products: Product[] } | null = null;
+  // M-073/M-074: the FLAIROC source and commerce events, shared with the commerce module.
+  private readonly flairoc: FlairocCatalog;
+  private readonly events: CommerceEvents | null;
   constructor(private readonly db: DatabaseService, billing: BillingService | null, options?: ShopOptions) {
     this.env = options?.env ?? process.env;
     this.fetcher = options?.fetcher;
+    this.flairoc = options?.flairoc ?? new FlairocCatalog({ env: this.env });
+    this.events = options?.events ?? null;
     billing?.onOtherOrder((orderId) => this.reconcileWooOrder(orderId));
   }
 
@@ -86,9 +170,42 @@ export class ShopService {
     const { settings } = await loadShopSettings(this.db);
     const products = await this.products();
     return {
-      settings: { ...settings },
+      settings: { ...settings, externalProducts: await this.flairoc.listed(settings) },
       products: settings.officialEnabled ? products.products.filter((p) => p.stock > 0) : [],
       source: products.source, reason: settings.officialEnabled ? products.reason : 'The official shop is closed.',
+      payments: { simulated: this.simulated(), mode: this.mode() },
+    };
+  }
+
+  /**
+   * GET /shop with optional q, category, sort, stock and source (M-075). With none of
+   * them the answer is catalog()'s, plus the category list. Price sorting applies to
+   * official products only; FLAIROC links keep the admin's order and never carry a price.
+   */
+  async discover(query: Record<string, unknown> = {}) {
+    const options = parseDiscovery(query);
+    const base = await this.catalog();
+    const official = options.stock === 'any' && base.settings.officialEnabled ? (await this.products()).products : base.products;
+    const found = discoverProducts(official, base.settings.externalProducts, options);
+    return { ...base, settings: { ...base.settings, externalProducts: found.external }, products: found.products, categories: found.categories, query: options };
+  }
+
+  /** GET /shop/products/:id: one official product, in stock or not, and real related products. */
+  async product(idValue: unknown) {
+    if (typeof idValue !== 'string' || !PRODUCT_ID.test(idValue)) throw new NotFoundException('This product is not offered.');
+    const { settings } = await loadShopSettings(this.db);
+    if (!settings.officialEnabled) throw new NotFoundException('The official shop is closed.');
+    const listed = await this.products();
+    const product = listed.products.find((p) => p.id === idValue);
+    if (!product) {
+      if (listed.source === 'none') throw new ServiceUnavailableException(listed.reason ?? 'The shop could not be reached just now.');
+      throw new NotFoundException('This product is not offered.');
+    }
+    const related = listed.products.filter((p) => p.id !== product.id && p.stock > 0 && p.categories.some((c) => product.categories.includes(c))).slice(0, 6);
+    const { officialEnabled, officialCountries, deliveryCountries, pickupEnabled, pickupDesk, domains, countries } = settings;
+    return {
+      product, related,
+      settings: { officialEnabled, officialCountries, deliveryCountries, pickupEnabled, pickupDesk, domains, countries },
       payments: { simulated: this.simulated(), mode: this.mode() },
     };
   }
@@ -107,7 +224,7 @@ export class ShopService {
   }
 
   async setQuantity(account: ActingAccount, productId: unknown, value: unknown) {
-    if (typeof productId !== 'string' || !/^(woo-[0-9]{1,18}|sample-[a-z0-9-]{1,40})$/.test(productId)) throw new BadRequestException('Choose a product.');
+    if (typeof productId !== 'string' || !PRODUCT_ID.test(productId)) throw new BadRequestException('Choose a product.');
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     const quantity = body.quantity;
     if (typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 0 || quantity > 99) throw new BadRequestException('Quantity must be 0 to 99.');
@@ -122,6 +239,7 @@ export class ShopService {
     if (quantity > product.stock) throw new ConflictException(`Only ${product.stock} left.`);
     await this.db.query(`INSERT INTO shop_bag_items(account_id,product_id,quantity) VALUES($1,$2,$3)
       ON CONFLICT (account_id,product_id) DO UPDATE SET quantity=excluded.quantity,updated_at=now()`, [account.accountId, productId, quantity]);
+    await this.events?.record({ kind: 'bag_add', surface: 'shop', product: productId }, { accountId: account.accountId, visitorHash: null });
     return this.bag(account);
   }
 
@@ -147,6 +265,7 @@ export class ShopService {
     const woo = this.woo();
     if (!simulated && (this.mode() === 'off' || !woo)) throw new ServiceUnavailableException('Payments are not switched on for this server yet.');
     const { products } = await this.products();
+    await this.events?.record({ kind: 'checkout_start', surface: 'shop', product: null }, { accountId: account.accountId, visitorHash: null });
     const prepared = await this.db.transaction(async (client) => {
       const acc = await client.query<{ managed: boolean; display_name: string }>('SELECT managed,display_name FROM accounts WHERE id=$1', [account.accountId]);
       if (acc.rows[0]?.managed) throw new ForbiddenException('Curated accounts do not buy from the shop.');
@@ -390,8 +509,9 @@ export class ShopService {
 
   async updateSettings(account: ActingAccount, value: unknown) {
     await requireAdmin(this.db, account);
-    const next = parseShopSettings(value);
+    const parsed = parseShopSettings(value);
     const { settings } = await loadShopSettings(this.db);
+    const next = { ...parsed, externalProducts: stampProducts(settings.externalProducts, parsed.externalProducts) };
     await this.db.query(`INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('shop',$1::jsonb,$2,now())
       ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_by=excluded.updated_by,updated_at=now()`, [JSON.stringify(next), account.identityId]);
     await audit(this.db, account.identityId, account.accountId, 'admin.shop_changed', { before: settings, after: next });
