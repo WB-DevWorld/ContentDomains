@@ -72,8 +72,9 @@ function ExploreFrame({ post, first }: { post: Post; first: boolean }) {
   return <span className="ct-ex-frame">
     {videoSource ? <video className="ct-ex-poster" src={videoSource + "#t=0.1"} muted playsInline preload="metadata" aria-hidden="true" tabIndex={-1} /> : readyImage ? <img src={safeMediaUrl(tileImageUrl(readyImage))} alt="" width={width} height={height} sizes="(max-width: 650px) 46vw, (max-width: 1100px) 30vw, 320px" loading={first ? "eager" : "lazy"} decoding="async" /> : <span className="ct-ex-state">{frameCopy(visual)}</span>}
     {(visual?.kind === "video" || typeof narration === "number") && <span className="ct-ex-media">
-      {visual?.kind === "video" && <span>Video</span>}
-      {typeof narration === "number" && <span>{clock(narration)}</span>}
+      {/* Each length sits beside its own label: a clip's length never borrows the voice note's. */}
+      {visual?.kind === "video" && <span>Video{typeof visual.durationSeconds === "number" ? " " + clock(visual.durationSeconds) : ""}</span>}
+      {typeof narration === "number" && <span>Voice {clock(narration)}</span>}
     </span>}
   </span>;
 }

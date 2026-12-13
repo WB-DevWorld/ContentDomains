@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID, createHmac } from 'node:crypto';
 import { DatabaseService } from '../database.js';
+import type { SqlClient } from '../database.js';
 import { readAuthConfig, AuthConfigurationError, type AuthConfig } from './auth.config.js';
 import { loginBudgets } from './login-budget.js';
 import {
@@ -257,9 +258,10 @@ export class AuthService {
           }
         } else {
           // M-066: while Matlao is invite-only, a new person needs an unused invite code.
-          const invite = config.inviteOnly ? (await tx.query<{ id: string }>(
+          const inviteOnly = (await this.currentSignupSettings(tx)).inviteOnly;
+          const invite = inviteOnly ? (await tx.query<{ id: string }>(
             'SELECT id FROM invite_codes WHERE code=$1 AND used_at IS NULL AND revoked_at IS NULL FOR UPDATE', [flow.invite_code ?? ''])).rows[0] : undefined;
-          if (config.inviteOnly && !invite) throw new InviteNeeded();
+          if (inviteOnly && !invite) throw new InviteNeeded();
           identityId = randomUUID();
           accountId = randomUUID();
           await tx.query('INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,\'personal\',$2,\'Free\')', [accountId, login!.displayName]);
@@ -537,6 +539,23 @@ export class AuthService {
   signupSettings(): { inviteOnly: boolean; invitesPerMember: number } {
     try { const { config } = this.provider(); return { inviteOnly: config.inviteOnly, invitesPerMember: config.invitesPerMember }; }
     catch { return { inviteOnly: false, invitesPerMember: 0 }; }
+  }
+  /**
+   * The sign-up rules in force (owner, 13 December 2026: an admin page, M-090). Admin › Invites
+   * saves commercial_settings key 'invites' { inviteOnly, perMonth }; each value left unset falls
+   * back to MATLAO_SIGNUP_MODE / MATLAO_INVITES_PER_MEMBER. With sign-in unconfigured, sign-up is
+   * open and nobody gets codes.
+   */
+  async currentSignupSettings(client: { query: SqlClient['query'] } = this.db): Promise<{ inviteOnly: boolean; invitesPerMember: number; fromAdmin: { inviteOnly: boolean; perMonth: boolean } }> {
+    const env = this.signupSettings();
+    const row = (await client.query<{ value: { inviteOnly?: unknown; perMonth?: unknown } }>("SELECT value FROM commercial_settings WHERE key='invites'")).rows[0]?.value ?? {};
+    const adminMode = typeof row.inviteOnly === 'boolean';
+    const adminCount = Number.isInteger(row.perMonth) && (row.perMonth as number) >= 0 && (row.perMonth as number) <= 50;
+    return {
+      inviteOnly: adminMode ? row.inviteOnly as boolean : env.inviteOnly,
+      invitesPerMember: adminCount ? row.perMonth as number : env.invitesPerMember,
+      fromAdmin: { inviteOnly: adminMode, perMonth: adminCount },
+    };
   }
 
   async requireAccount(req: AuthRequest): Promise<AccountContext> {
