@@ -208,9 +208,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
           </div>
           {own ? <button type="button" className="ct-button" onClick={() => setEditing((open) => !open)} aria-expanded={editing}>{editing ? "Close editor" : "Edit profile"}</button> : <FollowControl accountId={profile.account.id} name={profile.account.displayName} following={profile.followedByViewer} />}
         </div>
-        {!own && <ReportMember kind="profile" id={profile.account.id} label="Report this profile" title={"Report " + profile.account.displayName + "’s profile"} />}
-        {!own && <BlockAccount accountId={profile.account.id} name={profile.account.displayName} onChanged={blocked => { if (blocked) setBlockedNow({ id: profile.account.id, name: profile.account.displayName }); }} />}
-        {!own && <ModerationPanel kind="profile" id={profile.account.id} />}
+        {!own && <ProfileMenu id={profile.account.id} name={profile.account.displayName} onBlocked={() => setBlockedNow({ id: profile.account.id, name: profile.account.displayName })} />}
         <p className="ct-portfolio-counts">
           <span><strong>{profile.followerCount}</strong> {profile.followerCount === 1 ? "follower" : "followers"}</span>
           <span><strong>{profile.followingCount}</strong> following</span>
@@ -311,3 +309,26 @@ function BlockedProfile({ id, name, onUnblocked }: { id: string; name: string; o
     <div className="ct-actions"><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void unblock()}>{busy ? "Unblocking…" : "Unblock " + name}</button><Link className="ct-text-link" href="/account/#blocked">Blocked accounts</Link></div>
   </section>;
 }
+
+/** v10's ••• on someone else's profile: Report, Block and, for staff, Moderate open in place under it. */
+function ProfileMenu({ id, name, onBlocked }: { id: string; name: string; onBlocked: () => void }) {
+  const { session, status } = useSession();
+  const menuId = useId();
+  const [menu, setMenu] = useState(false);
+  const [chosen, setChosen] = useState<"" | "report" | "block" | "moderate">("");
+  const staff = session?.capabilities.editorialReview === true;
+  if (!session) return status === "loading" ? null : <ReportMember kind="profile" id={id} label="•••" title={"Report " + name + "’s profile"} />;
+  function choose(value: "report" | "block" | "moderate") { setChosen(value); setMenu(false); }
+  return <div className="ct-profile-menu">
+    <button type="button" className="ct-more-button" aria-label={"More for " + name} aria-expanded={menu} aria-controls={menuId} onClick={() => { setMenu(value => !value); setChosen(""); }}>•••</button>
+    {menu && <div id={menuId} className="ct-profile-menu-list" role="group" aria-label={"Actions for " + name} onKeyDown={event => { if (event.key === "Escape") setMenu(false); }}>
+      <button type="button" onClick={() => choose("report")}>Report this profile</button>
+      <button type="button" onClick={() => choose("block")}>Block {name}</button>
+      {staff && <button type="button" onClick={() => choose("moderate")}>Moderate</button>}
+    </div>}
+    {chosen === "report" && <ReportMember startOpen kind="profile" id={id} label="Report this profile" title={"Report " + name + "’s profile"} />}
+    {chosen === "block" && <BlockAccount startOpen accountId={id} name={name} onChanged={blocked => { if (blocked) onBlocked(); }} />}
+    {chosen === "moderate" && <ModerationPanel startOpen kind="profile" id={id} />}
+  </div>;
+}
+

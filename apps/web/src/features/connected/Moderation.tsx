@@ -27,10 +27,10 @@ const ACTIONS: { action: string; label: string; when: (status: string, flagged: 
 ];
 const ACTION_NAMES: Record<string, string> = { flag: "Flagged", unflag: "Flag cleared", hide: "Hidden", return_to_draft: "Moved to draft", restore: "Restored", delete: "Deleted" };
 
-export function ModerationPanel({ kind, id, onChanged }: { kind: Kind; id: string; onChanged?: () => void }) {
+export function ModerationPanel({ kind, id, onChanged, compact = false, startOpen = false }: { kind: Kind; id: string; onChanged?: () => void; compact?: boolean; startOpen?: boolean }) {
   const { session } = useSession();
   const staff = session?.capabilities.editorialReview === true;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   // Loaded only when a staff member opens the panel, so lists stay light.
   const reasons = useResource<{ reasons: Reason[] }>(staff && open ? "/api/admin/moderation/reasons" : null, session?.user.id ?? "public");
   const history = useResource<History>(staff && open ? `/api/admin/moderation/${kind}/${encodeURIComponent(id)}` : null, session?.user.id ?? "public");
@@ -54,8 +54,10 @@ export function ModerationPanel({ kind, id, onChanged }: { kind: Kind; id: strin
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  return <section className="ct-moderation" aria-label="Staff moderation">
-    <button className="ct-text-button" type="button" onClick={() => setOpen(value => !value)} aria-expanded={open}>{open ? "Close moderation" : "Moderate"}</button>
+  return <section className={"ct-moderation" + (compact ? " ct-moderation-compact" : "")} aria-label="Staff moderation">
+    {compact
+      ? <button className="ct-more-button" type="button" title="Moderate" aria-label={open ? "Close moderation" : "Moderate this " + kind} onClick={() => setOpen(value => !value)} aria-expanded={open}>•••</button>
+      : <button className="ct-text-button" type="button" onClick={() => setOpen(value => !value)} aria-expanded={open}>{open ? "Close moderation" : "Moderate"}</button>}
     {open && <div className="ct-moderation-body">
       {history.error && <p className="ct-error-text" role="alert">{history.error}</p>}
       {current && <form onSubmit={event => { event.preventDefault(); void submit(); }}>

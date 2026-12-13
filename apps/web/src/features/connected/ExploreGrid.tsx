@@ -16,6 +16,7 @@ import { viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
 import "./v10-explore.css";
 import { CuratedBadge } from "./Curated";
+import { useDataSaver } from "./data-saver";
 import { viewable, withoutSponsored } from "./promotion-rules";
 
 type ExplorePlace = { id: string; name: string; parentName?: string | null; countryCode: string };
@@ -62,11 +63,14 @@ function frameCopy(visual: MediaItem | undefined) {
 function ExploreFrame({ post, first }: { post: Post; first: boolean }) {
   const visual = visualOf(post);
   const readyImage = visual?.kind === "image" && visual.status === "ready" && visual.url ? visual : null;
+  // v10 shows a clip's first frame. Data Saver keeps the quiet "Video" card instead of fetching it.
+  const lowData = useDataSaver();
+  const videoSource = !readyImage && !lowData && visual?.kind === "video" && visual.status === "ready" ? safeMediaUrl(visual.url) : "";
   const width = readyImage?.width && readyImage.height ? readyImage.width : 4;
   const height = readyImage?.width && readyImage.height ? readyImage.height : 5;
   const narration = post.narration?.durationSeconds;
   return <span className="ct-ex-frame">
-    {readyImage ? <img src={safeMediaUrl(tileImageUrl(readyImage))} alt="" width={width} height={height} sizes="(max-width: 650px) 46vw, (max-width: 1100px) 30vw, 320px" loading={first ? "eager" : "lazy"} decoding="async" /> : <span className="ct-ex-state">{frameCopy(visual)}</span>}
+    {videoSource ? <video className="ct-ex-poster" src={videoSource + "#t=0.1"} muted playsInline preload="metadata" aria-hidden="true" tabIndex={-1} /> : readyImage ? <img src={safeMediaUrl(tileImageUrl(readyImage))} alt="" width={width} height={height} sizes="(max-width: 650px) 46vw, (max-width: 1100px) 30vw, 320px" loading={first ? "eager" : "lazy"} decoding="async" /> : <span className="ct-ex-state">{frameCopy(visual)}</span>}
     {(visual?.kind === "video" || typeof narration === "number") && <span className="ct-ex-media">
       {visual?.kind === "video" && <span>Video</span>}
       {typeof narration === "number" && <span>{clock(narration)}</span>}

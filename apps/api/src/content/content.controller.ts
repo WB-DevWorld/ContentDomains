@@ -328,6 +328,11 @@ export class ContentController {
     return this.engagement.blocks(await this.auth.requireAccount(request));
   }
 
+  @Post('me/reports/:kind/:id/appeal')
+  async appealReport(@Req() request: Request, @Param('kind') kind: string, @Param('id') id: string, @Body() body: unknown) {
+    return this.engagement.appealReport(await this.auth.assertMutation(request), kind, id, body);
+  }
+
   @Get('me/reports')
   async myReports(@Req() request: Request) {
     return this.engagement.myReports(await this.auth.requireAccount(request));
