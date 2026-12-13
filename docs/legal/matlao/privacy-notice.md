@@ -30,13 +30,14 @@ When you sign in, AccessLobby tells Matlao:
 - whether your sign-in is still active, so we can sign you out when it ends;
 - the organisations you belong to, if you choose to act for one.
 
-Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is needed for the app to work. We do not use advertising cookies or third-party trackers.
+Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is needed for the app to work. If you arrive by a member's link, an invite or a tagged campaign link, a second cookie, `matlao_src`, remembers that link for up to 30 days (see section 9). We do not use advertising cookies or third-party trackers.
 
 ## 3. What we collect and why
 
 | What | Why |
 | --- | --- |
 | Your profile: display name, @handle, photo, cover and "About you" | To show who posted, commented or enquired. |
+| How you joined: the invite code, the member whose link you used, or the campaign tag on the link (for example "whatsapp" or "pilot"), and the first page you opened | To know which invitations and campaigns bring people to Matlao, and to show members how many people joined from their invites. The member who invited you sees only the number of people who joined, not who. Matlao staff see names. |
 | Photos and video clips you upload, and your media library | To show your posts and let you reuse files. We make smaller copies so pages load faster. |
 | Voice narration (your spoken explanation of a post) and its transcript | To play your story with your post. A public narration shows its transcript to everyone. A private narration and its transcript are never shown to others. |
 | Captions, hashtags, private notes and extra context | To describe your post and to help write its article. Private notes and extra context are never shown to others. |
@@ -93,6 +94,7 @@ Our providers may store or process your data outside Ghana, for example in the U
 ## 9. Your device
 
 - The cookie in section 2 keeps you signed in.
+- If you open a member's link, an invite or a tagged campaign link before you have an account, the `matlao_src` cookie keeps that tag for 30 days. It holds no personal details. It is read once when you create an account, then deleted.
 - Your browser stores small settings, such as Data Saver and whether you hid the install offer.
 - The installed app keeps an offline page and app files.
 - To save mobile data, your browser may keep a copy of public photos for up to one day. Private, shared and link-only photos are never kept this way.

@@ -21,6 +21,7 @@ import { FollowControl, PostActions, postExploreTitle } from "./PostActions";
 import { PostMedia } from "./PostMedia";
 import { useResource } from "./resource";
 import { useSession } from "./session";
+import { JustPublished } from "./InviteFriends";
 import { socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
 import { CuratedBadge } from "./Curated";
@@ -176,6 +177,7 @@ export default function ConnectedPost() {
           <PostMedia postId={post.id} items={post.media} authorName={post.author.displayName} caption={post.caption} index={photo} onIndex={setPhoto} />
           <PublicNarration post={post} />
           <div className="ld-post-body">
+            {owner && post.status === "published" && <JustPublished postId={post.id} />}
             {post.status === "published" && <PostActions post={post} photoIndex={photo} linkKey={key ?? undefined} more={!owner && <PostSafety compact postId={post.id} author={post.author} title={detailHeading(post).title} />} />}
             <h1 id="ld-post-title" className="ld-title">{detailHeading(post).title}</h1>
             {detailHeading(post).rest && <p className="ld-caption ct-preserve-text">{detailHeading(post).rest}</p>}
