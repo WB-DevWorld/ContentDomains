@@ -1,0 +1,82 @@
+# Promote: paid post promotion (M-058)
+
+Promote lets a member pay for a post to appear, labelled **Sponsored**, at the top of matching Explore searches. It follows the owner's 8 December rules (M-017) and the 12 December approval of the AI suggestions with every number admin-configurable (M-050). Payments go through WooCommerce like plans and the shop (M-052, M-057); staging can simulate them (M-056). **Real charging stays off until the owner approves the GHS price and real payments pass end to end on staging.**
+
+Code: [service](../../apps/api/src/promotions/promotion.service.ts), [money and token rules](../../apps/api/src/promotions/promotion-math.ts), [settings](../../apps/api/src/promotions/promotion-settings.ts), [routes](../../apps/api/src/promotions/promotion.controller.ts), migration [`0037_promotions.sql`](../../apps/api/migrations/0037_promotions.sql), [tests](../../apps/api/test/promotions.test.ts). Web: [`/promote/`](../../apps/web/src/features/connected/Promote.tsx), [sponsored slots](../../apps/web/src/features/connected/ExploreGrid.tsx), [Admin › Promotions](../../apps/web/src/features/connected/AdminPromotions.tsx).
+
+## Rules
+
+- **What can be promoted.** A post only, never a product or service. The payer's own post, or anyone's public, published, unflagged post whose creator's profile is visible, unless the creator turned off **Let others promote my posts** (Promote page, default on) or either of them has blocked the other. Turning the setting off, a block, moderation or the post leaving public view also stops running campaigns from showing.
+- **Who buys.** The account owner (membership role `owner`) of a personal or organisation account. Curated (managed) accounts never buy.
+- **Placement.** Up to `maxSponsoredSlots` (3) slots at the top of Explore results, only when the viewer searched or filtered (text including `#hashtags`, a place or a non-default domain). A campaign shows only when its post matches that same search for that viewer (same text, place, domain and block rules as organic results), so buying never makes a post relevant to every query. One slot per post. The organic copy of a sponsored post is removed from the page. When the payer is not the creator the slot says "Promoted by <payer>"; the creator stays credited.
+- **Targeting.** A country is required; a town or area is optional. The viewer's country comes from Cloudflare's `CF-IPCountry` (only when `AUTH_TRUST_CF_CONNECTING_IP=true`), else from the place being searched, else the admin's `fallbackCountry` (GH by default; empty shows no slot). An area campaign shows when the viewer explores that place by name.
+- **Pacing.** Among eligible campaigns, those furthest behind their guarantee go first.
+
+## Money
+
+All amounts are integers. Budgets and refunds are minor units (pesewas). Charges are micro units, millionths of a GHS (`baseImpressionMicros` 15000 = GHS 0.015), because one impression costs a fraction of a pesewa.
+
+With base impression cost **b**, an impression is charged once at its highest outcome:
+
+| Outcome | Total |
+| --- | --- |
+| Impression only | b |
+| Impression, then a qualifying click | 4b (`clickMultiplier`) |
+| Impression, then a qualifying enquiry | 6b (`enquiryMultiplier`) |
+
+An enquiry after a charged click adds only 2b, never 6b on top of 4b. **Spend = b(I + 3C + 5Q)**, where I counts impressions, C those whose highest outcome is a click and Q an enquiry. The ledger stores the increments (b, then +3b, then +2b or +5b) with unique keys per impression and kind, so each impression has at most one of each and replays cannot double-charge.
+
+- **Hard prepaid cap and reservation.** Each admitted impression reserves its highest possible cost (6b with an enquiry beneficiary, 4b without) until its 24-hour attribution window closes. An impression is admitted only if `budget − spent − reserved ≥ max outcome`, so spend can never exceed the budget.
+- **Guarantee.** `floor(budget / (6b or 4b))` impressions in the 7 delivery days. Below it, the **whole payment** is refunded; otherwise the **unspent** budget is (the charge rounds down to the pesewa, in the payer's favour). Instead of a refund the payer may extend once (`extensionsAllowed`) for another 7 days at the same budget, between the end of delivery and settlement.
+- **Audience check.** Matlao records distinct searchers per day, country and searched place (`promotion_audience`, kept 14 days). With `requireMeasuredAudience` on, a campaign is refused when fewer than `minimumWeeklyViewers` searched there in the last 7 days, or when its guarantee exceeds last week's viewer-days (a viewer counts at most once a day). With it off, the page says delivery is **best effort**, with the full refund still applying. Measurement starts when this release deploys, so expect refusals for the first week unless an admin lowers the threshold or turns the check off.
+
+## Measurement
+
+- **Impression.** The page sends a beacon after the slot has been at least `viewabilityPercent` (50%) visible for `viewabilityMs` (1 s) continuously in a foreground, non-prerendered tab (IntersectionObserver and `document.visibilityState`). It carries the server-issued token for that served slot: `v1.<campaign>.<serve>.<issued>.<viewer>.<HMAC-SHA256>`, signed with `PROMOTION_TOKEN_SECRET` (a generated secret per process if unset). Tokens expire after 30 minutes, are bound to the viewer they were served to, and the serve id is the impression's primary key, so forged, borrowed or replayed beacons are refused. One impression per viewer per campaign per UTC day.
+- **Excluded.** The payer, the creator, staff, curated accounts, signed-out requests with no user agent, hidden or prerendered tabs. Refused beacons are counted by reason in `promotion_invalid_traffic` and shown to staff.
+- **Click.** Opening the promoted post from its slot, with the same token, within the impression's 24-hour window.
+- **Enquiry.** An enquiry (the existing enquiries flow) from the viewer to the declared beneficiary's offering attached to the post, within 24 hours of that viewer's impression. The beneficiary is optional and must be the creator or a provider whose offering is attached to the post (default: the creator's attached offering). Attribution runs after the enquiry is saved and never blocks it.
+- Guests can produce impressions and clicks (keyed by an HMAC of address and user agent); enquiries need a signed-in viewer.
+
+## Lifecycle
+
+`draft` → `awaiting_payment` → `in_review` (staff) → `active` (delivery starts at approval) → `ended` → `settled`; or `declined` (full refund), `cancelled` (before payment), `suspended` (staff, then settled), `needs_review` (a payment that did not check out). There is no member pause in v1. The worker ends delivery at the deadline and settles automatically once the last attribution window has closed (within `settleWithinHours`); admins can settle ended or suspended campaigns at once.
+
+## Payments and refunds
+
+- Checkout is one WooCommerce order with a fee line and `_matlao_campaign` meta (`WooClient.createCampaignOrder`). The shared webhook (`billing.onOtherOrder`) and a 5-minute worker poll read the order back and check meta, amount and currency before the campaign goes to review; a mismatch goes to `needs_review`. A browser return proves nothing. The write limit `checkout` is counted in the transaction that makes the payable order.
+- **Real checkout opens only when** `MATLAO_BILLING_MODE` is `test` or `live`, WooCommerce is configured, promotions are enabled and an admin has ticked **The owner approved this base price** (`basePriceApproved`).
+- **Staging:** with `MATLAO_BILLING_MODE=simulate` and no WooCommerce (refused on matlao.com), a labelled simulated payment is recorded on the server; refunds of simulated campaigns are recorded as "simulated, no money moved".
+- **Refunds** are obligations for staff: Admin › Promotions lists them; staff refund the WooCommerce order by hand; Matlao marks the refund done when the order reads back `refunded` (or its refunds cover the amount). No money moves automatically.
+
+## Settings (`commercial_settings` key `promotion`, Admin › Promotions)
+
+| Setting | Default | Status |
+| --- | --- | --- |
+| `currency` | GHS | Agent default (Ghana payments) |
+| `baseImpressionMicros` | 15000 (GHS 0.015) | **Placeholder.** The blueprint's USD 0.001 converted at an assumed rate. The owner must set the GHS price. |
+| `basePriceApproved` | false | Blocks real checkout until the owner approves |
+| `clickMultiplier`, `enquiryMultiplier` | 4, 6 | Owner rule (M-017: +300%, +500%) |
+| `minimumBudgetMinor` | 1500 (GHS 15) | **Placeholder** for the owner's "minimum USD 1" |
+| `maximumBudgetMinor` | 1,000,000 (GHS 10,000) | Agent safety limit |
+| `deliveryDays`, `attributionHours`, `settleWithinHours` | 7, 24, 24 | Blueprint, approved 12 Dec (M-050) |
+| `viewabilityPercent`, `viewabilityMs` | 50, 1000 | Blueprint, approved |
+| `extensionsAllowed` | 1 | Blueprint, approved |
+| `maxSponsoredSlots` | 3 | Owner rule |
+| `requireMeasuredAudience`, `minimumWeeklyViewers` | on, 20 | Agent choice |
+| `fallbackCountry` | GH | Agent choice |
+| `countries` | GH, NG, US | As the v10 prototype |
+
+Changes need the admin role and a recent password, and are audited with the previous values. A draft priced under old terms cannot be paid; the member starts again.
+
+## Operator procedure
+
+1. Set `PROMOTION_TOKEN_SECRET` (32+ random characters) on the API. Apply migration 0037 (it only needs tables from 0036 or earlier).
+2. Staging: keep `MATLAO_BILLING_MODE=simulate`; in Admin › Promotions consider turning the audience check off or lowering the threshold until a week of searches is recorded. Run a campaign: promote a post, simulate payment, approve, search for it in another account, check the slot, the beacon counts, a click and an enquiry, then settle.
+3. With WooCommerce on staging (`test`): set the owner's GHS price, tick the approval, pay a campaign, confirm the webhook or poll moves it to review, decline one and make the refund in WooCommerce, confirm it reads back refunded.
+4. Production: only after the owner approves the price and real charging.
+5. Daily: review the queue, watch invalid traffic, suspend suspicious campaigns, make owed refunds.
+
+## Not built in v1
+
+Member pause; sponsored slots on the home feed, profile or hashtag feed views (only Explore search and its filters); campaign data in Download my data; automatic WooCommerce refunds; per-viewer locality other than the searched place; Admin › Revenue campaign totals (waiting for PR #98; totals are on Admin › Promotions meanwhile).

@@ -85,6 +85,8 @@ export type WooOrder = {
   transaction_id?: string;
   date_paid_gmt?: string | null;
   meta_data?: { key: string; value: unknown }[];
+  /** Refunds made in WooCommerce; each total is negative, for example "-5.00". */
+  refunds?: { id: number; total: string }[];
 };
 
 /** Statuses in which WooCommerce has taken the money. On-hold (manual MoMo awaiting a check) is not paid. */
@@ -164,6 +166,21 @@ export class WooClient {
       meta_data: [
         { key: '_matlao_shop_delivery', value: input.shopOrderId },
         { key: '_matlao_goods_order', value: String(input.goodsOrderId) },
+        { key: '_matlao_environment', value: input.environment },
+      ],
+    });
+  }
+
+  /** A promotion campaign payment (M-058): one fee line, `_matlao_campaign` meta. */
+  createCampaignOrder(input: { campaignId: string; accountId: string; environment: string; label: string; amount: string; currency: string; email: string | null; name: string }): Promise<WooOrder> {
+    const [first, ...rest] = input.name.trim().split(/\s+/);
+    return this.call<WooOrder>('POST', '/orders', {
+      status: 'pending', set_paid: false, created_via: 'matlao', currency: input.currency,
+      billing: { first_name: first ?? '', last_name: rest.join(' '), email: input.email ?? '' },
+      fee_lines: [{ name: input.label, total: input.amount, tax_status: 'none' }],
+      meta_data: [
+        { key: '_matlao_campaign', value: input.campaignId },
+        { key: '_matlao_account', value: input.accountId },
         { key: '_matlao_environment', value: input.environment },
       ],
     });

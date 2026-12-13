@@ -185,6 +185,7 @@ export default function ConnectedPost() {
                 {post.visibility && <div><dt>Who can see it</dt><dd>{VISIBILITY_LABEL[post.visibility]}</dd></div>}
               </dl>
               {post.status === "published" && <button className="ct-text-button" type="button" onClick={() => void copy()}>Copy link</button>}
+              {post.status === "published" && !post.visibility && <Link className="ct-text-button" href={"/promote/?post=" + encodeURIComponent(post.id)}>Promote this post</Link>}
               {copied && <p className="ct-success-text" role="status">{copied}</p>}
               {owner && post.status === "published" && <PostPrivacy postId={post.id} current={post.privacy ?? { visibility: "public" }} onChanged={result.reload} />}
               {owner ? <DeletePost postId={post.id} /> : <PostSafety postId={post.id} author={post.author} title={post.caption || "this post"} />}

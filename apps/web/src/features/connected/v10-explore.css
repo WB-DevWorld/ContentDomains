@@ -214,3 +214,9 @@
   .ct-ex-place { max-width: 100%; margin-left: 32px; }
   .ct-ex-place::before { content: none; padding: 0; }
 }
+
+/* Promote (M-058): sponsored results sit above the organic grid with a visible label. */
+.ct-ex-sponsored-row { margin: 0 0 var(--space-6, 24px); padding-bottom: var(--space-4, 16px); border-bottom: 1px solid var(--line); }
+.ct-ex-sponsored-label { margin: 6px 0 2px; font-size: var(--text-xs); color: var(--muted); }
+.ct-ex-sponsored-label strong { color: var(--plum); font-weight: 700; letter-spacing: .02em; }
+.ct-ex-sponsored-label a { color: inherit; text-underline-offset: 3px; display: inline-block; min-height: 24px; line-height: 24px; }

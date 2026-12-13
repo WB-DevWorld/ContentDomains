@@ -8,6 +8,17 @@ import { ContentService } from './content.service.js';
 import { ContentEngagementService } from './content.engagement.js';
 import { ContentValidationError, DraftConflictError, uuidInput } from './content.policy.js';
 import { ContentReviewService } from './content.reviews.js';
+import { clientAddress, trustCloudflareClientIp } from './client-address.js';
+import type { SearchContext } from './content.service.js';
+
+/** Request facts for paid promotion (M-058): the edge country only behind a trusted Cloudflare edge. */
+export function searchContext(request: Request): SearchContext {
+  const trusted = trustCloudflareClientIp();
+  const agent = request.headers['user-agent'];
+  const country = request.headers['cf-ipcountry'];
+  const edge = trusted && typeof country === 'string' && /^[A-Z]{2}$/.test(country) && !['XX', 'T1'].includes(country) ? country : null;
+  return { userAgent: typeof agent === 'string' && agent.trim() ? agent.slice(0, 400) : null, address: clientAddress(request, trusted), edgeCountry: edge };
+}
 
 @Catch(ContentValidationError, DraftConflictError)
 export class ContentValidationFilter implements ExceptionFilter {
@@ -88,7 +99,7 @@ export class ContentController {
 
   @Get('search')
   async search(@Req() request: Request, @Query() query: Record<string, unknown>) {
-    return this.content.searchPublic(query, await this.optionalAccount(request));
+    return this.content.searchPublic(query, await this.optionalAccount(request), searchContext(request));
   }
 
   @Get('people/share-search')

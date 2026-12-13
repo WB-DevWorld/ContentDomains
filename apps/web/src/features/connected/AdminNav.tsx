@@ -20,6 +20,7 @@ export function AdminNav() {
     { href: "/admin/users/", label: "Users", show: caps.platformSettings },
     { href: "/admin/plans/", label: "Plans", show: caps.platformSettings },
     { href: "/admin/shop/", label: "Shop", show: caps.platformSettings },
+    { href: "/admin/promotions/", label: "Promotions", show: caps.editorialReview || caps.platformSettings },
     { href: "/moderation/", label: "Moderation", show: caps.editorialReview },
     { href: "/review-queue/", label: "Editorial review", show: caps.editorialReview },
     { href: "/admin/articles/", label: "Articles", show: caps.editorialReview || caps.accountManagement },

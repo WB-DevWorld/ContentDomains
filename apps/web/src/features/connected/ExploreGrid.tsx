@@ -15,9 +15,12 @@ import { viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
 import "./v10-explore.css";
 import { CuratedBadge } from "./Curated";
+import { viewable, withoutSponsored } from "./promotion-rules";
 
 type ExplorePlace = { id: string; name: string; parentName?: string | null; countryCode: string };
-type ExplorePage = Page<Post> & { people: PublicPerson[]; places?: ExplorePlace[]; styleAvailable?: boolean };
+/** A paid slot (M-058): labelled "Sponsored", with a signed token for its viewability beacon. */
+type SponsoredSlot = { campaignId: string; token: string; promotedBy: { id: string; displayName: string } | null; viewability: { percent: number; ms: number }; post: Post };
+type ExplorePage = Page<Post> & { people: PublicPerson[]; places?: ExplorePlace[]; styleAvailable?: boolean; sponsored?: SponsoredSlot[] };
 
 const allStyles = "All styles";
 
@@ -88,6 +91,57 @@ export function ExploreTile({ post, first, returnTo, areaHref }: { post: Post; f
   </article>;
 }
 
+/** Measurement beacons are plain same-origin posts: the signed slot token is their authority. */
+function promotionEvent(kind: "impression" | "click", body: Record<string, unknown>) {
+  try {
+    void fetch("/api/promotion-events/" + kind, { method: "POST", credentials: "same-origin", keepalive: true, headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) }).catch(() => undefined);
+  } catch { /* measuring never blocks the page */ }
+}
+
+/**
+ * A sponsored result. Its impression counts only after it has been at least half visible
+ * for one continuous second in a foreground tab; opening the post from it is a click.
+ */
+function SponsoredTile({ slot, returnTo, areaHref }: { slot: SponsoredSlot; returnTo: string; areaHref: (name: string) => string }) {
+  const ref = useRef<HTMLElement>(null);
+  const { post } = slot;
+  const title = postExploreTitle(post);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    let timer: ReturnType<typeof setTimeout> | undefined, ratio = 0, sent = false;
+    const prerendering = () => Boolean((document as Document & { prerendering?: boolean }).prerendering);
+    const update = () => {
+      clearTimeout(timer);
+      if (sent || !viewable(ratio, slot.viewability.percent, document.hidden, prerendering())) return;
+      timer = setTimeout(() => {
+        if (sent || !viewable(ratio, slot.viewability.percent, document.hidden, prerendering())) return;
+        sent = true;
+        promotionEvent("impression", { token: slot.token, visible: document.visibilityState === "visible", prerendered: prerendering() });
+      }, slot.viewability.ms);
+    };
+    const threshold = Math.min(1, Math.max(0.01, slot.viewability.percent / 100));
+    const observer = new IntersectionObserver(([entry]) => { ratio = entry.isIntersecting ? entry.intersectionRatio : 0; update(); }, { threshold: [0, threshold] });
+    observer.observe(node);
+    document.addEventListener("visibilitychange", update);
+    return () => { clearTimeout(timer); observer.disconnect(); document.removeEventListener("visibilitychange", update); };
+  }, [slot.token, slot.viewability.percent, slot.viewability.ms]);
+  return <article ref={ref} className="ct-ex-tile ct-ex-sponsored" aria-label={"Sponsored: " + title + " by " + post.author.displayName}>
+    <div className="ct-ex-cover">
+      <Link className="ct-ex-work" href={postPath(post.id)} aria-label={"Explore " + title + " (sponsored)"} onClick={() => promotionEvent("click", { token: slot.token })}>
+        <ExploreFrame post={post} first={false} />
+        <h3>{title}</h3>
+      </Link>
+      <PostSaveButton post={post} returnTo={returnTo} className="ct-ex-save" />
+    </div>
+    <p className="ct-ex-sponsored-label"><strong>Sponsored</strong>{slot.promotedBy && <span> · Promoted by <Link href={profilePath(slot.promotedBy.id)}>{slot.promotedBy.displayName}</Link></span>}</p>
+    <div className="ct-ex-credit">
+      <Link href={profilePath(post.author.id)}><span className="ct-ex-initial" aria-hidden="true">{initials(post.author.displayName)}</span><span>{post.author.displayName}</span></Link>{post.author.curated && <CuratedBadge />}
+      {post.place && <Link className="ct-ex-place" href={areaHref(post.place.name)}>{post.place.name}</Link>}
+    </div>
+  </article>;
+}
+
 export function ConnectedExplore() {
   const router = useRouter();
   const search = useSearchParams();
@@ -111,7 +165,10 @@ export function ConnectedExplore() {
   const places = result.data?.places ?? [];
   const placeOptions = places.some(place => place.name === area) || !area ? places : [{ id: area, name: area, countryCode: "" }, ...places];
   const filtered = Boolean(q || area || domain !== "hair" || style);
-  const count = result.items.length;
+  const sponsored = result.data?.sponsored ?? [];
+  // A sponsored post is not repeated in the organic results, on any loaded page.
+  const organic = withoutSponsored(result.items, sponsored.map(slot => slot.post.id));
+  const count = organic.length;
   function apply(next: { q: string; area: string; domain: string }) {
     router.push(exploreHref(next));
   }
@@ -147,12 +204,13 @@ export function ConnectedExplore() {
     </>}
     {style && result.data?.styleAvailable === false && <p role="status">Posts are not classified by style yet.</p>}
     {filtered && <div className="ct-ex-results">
-      <span role="status">{result.loading && !result.data ? "Searching…" : count + (count === 1 ? " post" : " posts")}{domain !== "hair" ? " · " + (domain === "all" ? "All domains" : domainName(domain)) : ""}{q ? " matching “" + q + "”" : ""}{area ? " in " + area : ""}</span>
+      <span role="status">{result.loading && !result.data ? "Searching…" : (count + sponsored.length) + (count + sponsored.length === 1 ? " post" : " posts")}{domain !== "hair" ? " · " + (domain === "all" ? "All domains" : domainName(domain)) : ""}{q ? " matching “" + q + "”" : ""}{area ? " in " + area : ""}</span>
       <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair" })}>Clear search and filters</button>
     </div>}
     {!q && <FeaturedMembers area={area} />}
     {result.loading && !result.data ? <Loading text={q || area ? "Searching…" : "Opening posts…"} /> : result.error ? <Problem message={result.error} retry={result.reload} /> : <>
-      {count ? <div className="ct-ex-grid">{result.items.map((post, index) => <ExploreTile key={post.id} post={post} first={index === 0} returnTo={returnTo} areaHref={areaHref} />)}</div> : <div className="ct-ex-empty"><h2>{filtered ? "No matching posts" : "No published posts yet"}</h2><p>{filtered ? "Try another name, place or domain." : "Published posts will appear here."}</p>{filtered && <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair" })}>Show all posts</button>}</div>}
+      {sponsored.length > 0 && <section className="ct-ex-sponsored-row" aria-label="Sponsored posts"><div className="ct-ex-grid">{sponsored.map(slot => <SponsoredTile key={slot.campaignId} slot={slot} returnTo={returnTo} areaHref={areaHref} />)}</div></section>}
+      {count ? <div className="ct-ex-grid">{organic.map((post, index) => <ExploreTile key={post.id} post={post} first={index === 0} returnTo={returnTo} areaHref={areaHref} />)}</div> : sponsored.length ? null : <div className="ct-ex-empty"><h2>{filtered ? "No matching posts" : "No published posts yet"}</h2><p>{filtered ? "Try another name, place or domain." : "Published posts will appear here."}</p>{filtered && <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair" })}>Show all posts</button>}</div>}
       <MorePosts nextCursor={result.nextCursor} more={result.more} busy={result.loading || result.moreBusy} error={result.moreError} count={count} label="Show more" />
     </>}
     {q && <ShopSearchResults query={q} />}
