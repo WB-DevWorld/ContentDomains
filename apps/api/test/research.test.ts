@@ -117,6 +117,11 @@ test('rankings publish only with sources, a method and evidence for every entry'
   assert.equal(open.items.length, 1);
   const shown = (await research.publicRanking(list.id)).list;
   assert.equal(shown.entries[0].evidence, 'Example salon survey, 31% of answers');
+  assert.equal(shown.entries[0].postCount, 0, 'no post names the style, so no borrowed picture (M-096)');
+  assert.ok(!('image' in shown.entries[0]));
+  assert.equal(open.items[0].topic, 'hairstyles');
+  assert.deepEqual(open.items[0].leaders, ['Knotless braids', 'Cornrows']);
+  assert.equal((await research.publicRankings({ audience: 'everyone' })).items.length, 0);
   assert.equal(shown.sources[0].name, 'Example salon survey');
   assert.ok(!('createdBy' in shown) && !('created_by' in shown));
   const withdrawn = (await research.withdrawRanking(administrator, list.id, { version: published.version, reason: 'Survey sample was too small.' })).list;
