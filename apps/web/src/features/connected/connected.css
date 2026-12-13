@@ -599,6 +599,7 @@ body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
   .ms-gallery { position: static; }
   .ms-buy-row > button { flex: 1 1 8rem; }
   .ms-specs > div { grid-template-columns: 6.5rem 1fr; }
+}
 /* Tablet sweep (M-076): unstyled small text and counts never go below the 12 px floor,
    and the header search field fills its pill so the whole pill takes a tap. */
 :where(.ct-app) small:not([class]) {
