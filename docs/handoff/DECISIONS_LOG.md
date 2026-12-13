@@ -741,7 +741,7 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Not built:** mentions, because Matlao has no @mentions yet; a notice when a shared draft is published later.
 - **Agent choices, open to change:** the ranges above; equal quiet start and end means no quiet hours.
 
-## M-082 addendum · 13 December 2026 · Ranking and keyword samples in the staging test data
+### Addendum to M-082 (13 December 2026, 16:10 UTC): Ranking and keyword samples in the staging test data
 
 **Owner request, 13 December 2026 (16:01 UTC):** "I hope the ranking sample data were also included. if not do so."
 
