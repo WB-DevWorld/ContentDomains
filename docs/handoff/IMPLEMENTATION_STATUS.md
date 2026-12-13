@@ -215,6 +215,10 @@ On 12 December 2026 the owner asked for every pull request to be merged. PRs 1 t
 
 In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-independent-person-check-safely) once the tester and operator are ready. Keep the public release gate open until a reviewed deployment verifies these changes.
 
+## Session handoff · 13 December 2026 · Rankings "Similar look" photos (M-096 amendment)
+
+Branch `feat/rankings-similar-photos` from `main`. PR 132 (M-096) is live on staging (tester thread, 19:53 UTC); its retest found too few photos (2 of 10). Changed `apps/api/src/admin/ranking-images.ts`, `apps/api/test/ranking-images.test.ts`, `PublicRankings.tsx`, `rankings.css`, docs. Checks: API ranking and research tests 8/8, web typecheck and build, coverage run against the test-data catalogue (7/10, 6/10, 7/8 places pictured), screenshots at 390 and 1440 (stand-in API). Not verified: staging. Next action: after merge and release, open `/rankings/` on staging; pass when most places show a photo and related ones carry "Similar look".
+
 ## Session handoff · 13 December 2026 · Rankings redesign (M-096)
 
 Branch `feat/rankings-redesign` from `main` `8dde425`. Owner (13 Dec 19:02 UTC): substantial Rankings redesign. Changed `apps/web/src/features/connected/PublicRankings.tsx`, new `rankings.css`, `apps/api/src/admin/research.service.ts`, new `apps/api/src/admin/ranking-images.ts`, tests `apps/api/test/ranking-images.test.ts` and `research.test.ts`, `docs/API-CONTRACT.md`. No migration. Checks: API ranking and research tests 6/6, API and web typecheck, web production build (Node 24), screenshots at 390, 834 and 1440 against a stand-in API with v10 photos. Not verified: staging with the loaded test data, real post photos, screen readers. Next action: after merge and release, open `/rankings/` on staging at 390 and 1440; pass when it opens on "Women · Ghana" with Knotless braids pictured at #1, tabs switch lists, and each place opens Explore.
