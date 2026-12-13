@@ -509,6 +509,12 @@ test('free incoming follows stay closed until 20 outgoing follows, and a block a
     await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [account.accountId, account.displayName, account.plan]);
   }
   await assert.rejects(engagement.setFollow(outsider, free.accountId, true), /follows 20 eligible accounts/);
+  // M-098: the Free account hears once a day that someone wanted to follow it, and nothing else changes.
+  await assert.rejects(engagement.setFollow(outsider, free.accountId, true), /follows 20 eligible accounts/);
+  const nudges = (await sql.query("SELECT title,body FROM notifications WHERE account_id=$1 AND event_key LIKE 'follow-limited:%'", [free.accountId])).rows;
+  assert.equal(nudges.length, 1);
+  assert.match(nudges[0].body, /choose a plan in Membership/);
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM account_follows WHERE followee_account_id=$1', [free.accountId])).rows[0].n, 0);
   for (const target of targets) assert.equal((await engagement.setFollow(free, target.accountId, true)).following, true);
   assert.equal((await engagement.setFollow(free, targets[0].accountId, true)).following, true);
   assert.equal((await engagement.setFollow(outsider, free.accountId, true)).following, true);

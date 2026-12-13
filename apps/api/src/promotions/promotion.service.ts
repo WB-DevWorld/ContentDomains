@@ -431,8 +431,8 @@ export class PromotionService {
     let audienceProblem: string | null = null;
     if (settings.requireMeasuredAudience) {
       // A viewer counts at most once a campaign a day, so last week's viewer-days bound a week's delivery.
-      if (measured.viewers < settings.minimumWeeklyViewers) audienceProblem = `Too few people explored ${place ? place.name : settings.countries[country]} on Matlao in the last 7 days (${measured.viewers}) to promise delivery. Try the whole country or a later date.`;
-      else if (guaranteed > measured.viewerDays * Math.max(1, Math.round(settings.deliveryDays / 7))) audienceProblem = `This budget promises ${guaranteed.toLocaleString('en-GB')} impressions, more than this audience can see in ${settings.deliveryDays} days. Lower the budget or widen the area.`;
+      if (measured.viewers < settings.minimumWeeklyViewers) audienceProblem = `Too few people explored ${place ? place.name : settings.countries[country]} on Matlao in the last 7 days (${measured.viewers}) to promise delivery. ${place ? 'Try the whole country or a later date.' : 'Try a later date, when more people have explored it.'}`;
+      else if (guaranteed > measured.viewerDays * Math.max(1, Math.round(settings.deliveryDays / 7))) audienceProblem = `This budget promises ${guaranteed.toLocaleString('en-GB')} impressions, more than this audience can see in ${settings.deliveryDays} days. ${place ? 'Lower the budget or widen the area.' : 'Lower the budget.'}`;
     }
     return {
       postId, creatorId: check.post.account_id, country, place, budget, beneficiary, guaranteed, mult, multipliers,

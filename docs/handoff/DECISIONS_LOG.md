@@ -892,3 +892,15 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - Studio: choosing or dropping a file starts its upload straight away (Studio and Library). A paused or failed upload still waits for "Resume upload". Data saver shrinking (M-059) and the media cap (M-076) are unchanged.
 - Every Studio step ends in the same action bar: Back, the draft status and Continue, or Submit post on Review. Review shows the chosen photos and an Edit link per row. Desktop adds a "Your post" summary beside the steps.
 
+
+## M-098 · 13 December 2026 · Monetization follow-ups: interval savings, follow nudge, promotable samples
+
+**Authority:** the owner, 13 December 2026, asked to complete everything still open. These are the defaults from the plans and monetization audit (`/mnt` monetization-audit.md, decisions 4 and 5), which the owner had not overruled. Agent choices, open to change. No price, quota or term changes.
+
+- **Interval savings:** plan cards show "Save N%" for quarterly and annual prices, worked out from the admin prices against paying monthly (rounded down; hidden at 0). On phones the Compare plans table says it can be swiped, and its label column is narrower.
+- **Free follow nudge:** M-017's rule is unchanged: a Free account receives new follows only after it follows 20 eligible accounts. When someone is refused for that reason, the Free account now gets an Activity notice, "Someone wants to follow you", at most once a day. It explains both ways forward: follow more people, or choose a plan. The refused follow still changes nothing else.
+- **Promotable samples:** Admin › Test data now loads paid sample accounts with "Let others promote my posts" on, so Promote on someone else's post can be tested (M-091 made the switch opt-in). Samples loaded before this keep the switch off until they are reloaded.
+- **Fixes from the staging checkout test (22:10 UTC):**
+  - The audience message no longer suggests "Try the whole country" when the whole country is already chosen.
+  - Explore's screen-reader count includes sponsored posts.
+  - A 502, 503 or 504 without a JSON body, as during a release's short API restart, reads "Matlao is updating. Please try again in a moment."
