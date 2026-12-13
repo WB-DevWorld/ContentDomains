@@ -104,7 +104,7 @@ function ArticleSettingsContent() {
       <fieldset className="ct-form-section"><legend><h2>Prices</h2></legend>
         <p className="ct-field-note">US dollars per million tokens. List prices were checked on {view.pricesCheckedOn}; providers change them, so correct any figure here. Estimates assume a {typical.audioMinutes}-minute narration, {typical.inputTokens.toLocaleString()} input tokens and {typical.outputTokens.toLocaleString()} output tokens (output includes the model’s reasoning). Your provider’s bill is the real charge.</p>
         <label>Transcription, per minute of narration <input type="number" min="0" step="0.0001" value={draft.transcriptionPerMinute} onChange={event => setDraft({ ...draft, transcriptionPerMinute: Number(event.target.value) })} /></label>
-        <table className="ct-settings-prices"><thead><tr><th scope="col">Model</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Per article</th></tr></thead><tbody>
+        <div className="ct-table-scroll"><table className="ct-settings-prices"><thead><tr><th scope="col">Model</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Per article</th></tr></thead><tbody>
           {view.options.flatMap(option => option.models.map(model => {
             const price = draft.prices[model.model] ?? model.listPrice;
             const estimate = typical.audioMinutes * draft.transcriptionPerMinute + typical.inputTokens / 1e6 * price.inputPerMillion + typical.outputTokens / 1e6 * price.outputPerMillion;
@@ -115,7 +115,7 @@ function ArticleSettingsContent() {
               <td>{money(estimate)}<small> · {money(estimate * 1000)} per 1,000</small></td>
             </tr>;
           }))}
-        </tbody></table>
+        </tbody></table></div>
       </fieldset>
 
       {issue && <Problem message={issue} />}
@@ -127,9 +127,9 @@ function ArticleSettingsContent() {
     <section className="ct-form-section"><h2>Spending, last 30 days</h2>
       {!totalRuns ? <p className="ct-muted">No automatic articles yet.</p> : <>
         <p><strong>{money(totalSpend)}</strong> estimated across {totalRuns} {totalRuns === 1 ? "post" : "posts"}.</p>
-        <table className="ct-settings-prices"><thead><tr><th scope="col">Writer</th><th scope="col">Posts</th><th scope="col">Published</th><th scope="col">Estimated cost</th></tr></thead><tbody>
+        <div className="ct-table-scroll"><table className="ct-settings-prices"><thead><tr><th scope="col">Writer</th><th scope="col">Posts</th><th scope="col">Published</th><th scope="col">Estimated cost</th></tr></thead><tbody>
           {view.lastThirtyDays.map(row => <tr key={row.provider + row.model}><th scope="row">{row.model}</th><td>{row.runs}</td><td>{row.published}</td><td>{money(row.estimatedCostUsd)}</td></tr>)}
-        </tbody></table>
+        </tbody></table></div>
       </>}
     </section>
   </div>;

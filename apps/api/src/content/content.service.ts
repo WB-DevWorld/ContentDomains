@@ -207,14 +207,17 @@ export class ContentService {
 
   async createCollection(account: ActingAccount, value: unknown) {
     const name = textInput(objectInput(value).name, 'Collection name', 100);
-    const inserted = await this.db.query<{ id: string; name: string }>(
-      'INSERT INTO collections(id,account_id,name) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id,name',
-      [randomUUID(), account.accountId, name],
-    );
-    const collection = inserted.rows[0] ?? (await this.db.query<{ id: string; name: string }>(
-      'SELECT id,name FROM collections WHERE account_id=$1 AND lower(name)=lower($2) AND deleted_at IS NULL', [account.accountId, name],
-    )).rows[0];
-    return { collection };
+    return this.db.transaction(async (client) => {
+      await enforceWriteLimit(client, account, 'collection');
+      const inserted = await client.query<{ id: string; name: string }>(
+        'INSERT INTO collections(id,account_id,name) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id,name',
+        [randomUUID(), account.accountId, name],
+      );
+      const collection = inserted.rows[0] ?? (await client.query<{ id: string; name: string }>(
+        'SELECT id,name FROM collections WHERE account_id=$1 AND lower(name)=lower($2) AND deleted_at IS NULL', [account.accountId, name],
+      )).rows[0];
+      return { collection };
+    });
   }
 
   async searchPlaces(query: Record<string, unknown>) {
@@ -238,17 +241,21 @@ export class ContentService {
     const name = textInput(body.name, 'Area name', 160);
     const parentName = textInput(body.parentName, 'Parent town, city or district', 160);
     const countryCode = countryCodeInput(body.countryCode);
-    const inserted = await this.db.query<{ id: string; status: string }>(
-      `INSERT INTO place_requests(id,account_id,name,parent_name,country_code)
-       VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id,status`,
-      [randomUUID(), account.accountId, name, parentName, countryCode],
-    );
-    const request = inserted.rows[0] ?? (await this.db.query<{ id: string; status: string }>(
-      `SELECT id,status FROM place_requests WHERE account_id=$1 AND lower(name)=lower($2)
-       AND lower(parent_name)=lower($3) AND country_code=$4 AND status='pending'`,
-      [account.accountId, name, parentName, countryCode],
-    )).rows[0];
-    return { request: { ...request, name, parentName, countryCode } };
+    return this.db.transaction(async (client) => {
+      // Each request lands in the staff queue, so one account cannot flood it.
+      await enforceWriteLimit(client, account, 'place_request');
+      const inserted = await client.query<{ id: string; status: string }>(
+        `INSERT INTO place_requests(id,account_id,name,parent_name,country_code)
+         VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id,status`,
+        [randomUUID(), account.accountId, name, parentName, countryCode],
+      );
+      const request = inserted.rows[0] ?? (await client.query<{ id: string; status: string }>(
+        `SELECT id,status FROM place_requests WHERE account_id=$1 AND lower(name)=lower($2)
+         AND lower(parent_name)=lower($3) AND country_code=$4 AND status='pending'`,
+        [account.accountId, name, parentName, countryCode],
+      )).rows[0];
+      return { request: { ...request, name, parentName, countryCode } };
+    });
   }
 
   async createPost(account: ActingAccount, value: unknown) {
@@ -1603,6 +1610,7 @@ export class ContentService {
     return this.db.transaction(async (client) => {
       const locked = await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
       if (!locked.rows[0]) throw new NotFoundException('Account not found.');
+      await enforceWriteLimit(client, account, 'draft');
       const ids = input.narrationId ? [...input.mediaIds, input.narrationId] : input.mediaIds;
       if (ids.length) await this.ownedAssets(client, account.accountId, ids);
       if (input.collectionId) {

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { preload } from "react-dom";
 import ConnectedShell from "@/features/connected/Shell";
 import { SessionProvider } from "@/features/connected/session";
 import "./globals.css";
@@ -17,12 +18,17 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: "#fbfaf7",
+  // Lets the bottom navigation and install bar clear the iPhone home indicator through
+  // env(safe-area-inset-*); the body pads the sides for the landscape notch.
+  viewportFit: "cover",
 };
 export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  // The body face renders nearly every word: fetch it with the HTML, not after the CSS.
+  preload("/fonts/dm-sans-latin-wght-normal.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
   return (
     <html lang="en-GH">
       <body className="ct-app">
