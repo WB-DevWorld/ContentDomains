@@ -25,6 +25,8 @@ import {IMAGE_PRICES} from './enrichment/images.js';
 import { aiEnvironment, settingsKey } from './ai-secrets.js';
 import {dailyPriceCheck} from './enrichment/price-update.js';
 import {purgeDueAccounts} from './content/account-data.js';
+import {stagePlacesImport,type Fetcher} from './places/places-import.js';
+import {queueWeeklyPlacesImport} from './places/places-admin.service.js';
 import {deleteStoredObjects,retryStorageDeletions} from './storage-deletions.js';
 import {nextUtcDay,pruneWriteLimits,reserveAiArticle} from './content/write-limits.js';
 import {Alerts,type LogWriter,logEvent,revision,scrub} from './observability.js';
@@ -544,6 +546,15 @@ export async function resumeBlockedJobs(db:WorkerDatabase){
  return resumed.rowCount??0;
 }
 
+/** Stages one place import (M-092). A failed download fails the run; the weekly check tries again a day later. */
+async function importPlaces(db:DatabaseService,job:Job){
+ const runId=String((job.payload as {runId?:unknown}|null)?.runId??'');
+ const run=await db.query<{status:string}>('SELECT status FROM place_import_runs WHERE id=$1',[runId]);
+ if(run.rows[0]?.status!=='running')return;
+ try{await stagePlacesImport(db,((url:string)=>fetch(url,{headers:{'user-agent':'Matlao place import (weekly)'}})) as Fetcher,runId);}
+ catch(error){throw new PermanentProcessingFailure(`Place import failed: ${error instanceof Error?error.message:'unknown error'}`.slice(0,300));}
+}
+
 async function runWorker() {
  const app=await NestFactory.createApplicationContext(WorkerModule,{logger:['error','warn']});
  const db=app.get(DatabaseService);
@@ -571,6 +582,8 @@ async function runWorker() {
   await purgeDueAccounts(db).then(async done=>{if(!storageConfigured())return;const s3=storageClient();for(const {keys} of done)await deleteStoredObjects(db,s3,keys);}).catch(()=>process.stderr.write('Account deletions could not be completed.\n'));
   // Stored files whose delete failed earlier (M-071).
   if(storageConfigured())await retryStorageDeletions(db,storageClient()).catch(()=>process.stderr.write('Stored file deletes could not be retried.\n'));
+  // Weekly place import from GeoNames and CountryStateCity, staged for staff (M-092).
+  await db.transaction(client=>queueWeeklyPlacesImport(client)).catch(()=>process.stderr.write('Place import could not be queued.\n'));
   // Daily published-price check, only when an admin turned it on (M-032).
   await dailyPriceCheck(db).catch(()=>process.stderr.write('Daily price check failed.\n'));
   // Renewal reminders, grace, move to Free and waiting WooCommerce orders (M-052).
@@ -604,6 +617,7 @@ async function runWorker() {
   else if(job.kind==='small-rendition')await makeSmallRendition(db,job);
   else if(job.kind==='share-rendition')await makeShareRendition(db,job);
   else if(job.kind==='waveform')await makeWaveform(db,job);
+  else if(job.kind==='places-import')await importPlaces(db,job);
   else throw new NeedsConfiguration('This job kind has no configured handler.');
   await withJobLease(db,job,client=>client.query("UPDATE jobs SET status='completed',locked_until=NULL,last_error=NULL,updated_at=now() WHERE id=$1",[job.id]));
  }catch(error){

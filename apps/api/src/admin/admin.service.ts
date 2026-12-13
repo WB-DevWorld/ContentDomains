@@ -60,9 +60,9 @@ export class AdminService {
          LEFT JOIN accounts provider ON provider.id=pa.provider_account_id LEFT JOIN content_offerings o ON o.id=pa.offering_id
          WHERE r.status IN ('pending','reviewing') ORDER BY r.created_at,r.id LIMIT 50`,
       );
-      const requests = await client.query<{ id: string; name: string; parent_name: string; country_code: string; status: string; created_at: Date; posts: number }>(
+      const requests = await client.query<{ id: string; name: string; parent_name: string; country_code: string; status: string; created_at: Date; posts: number; pin_latitude: number | null; pin_longitude: number | null }>(
         `SELECT r.id,r.name,r.parent_name,r.country_code,r.status,r.created_at,r.provisional_place_id,
-          (SELECT count(*)::int FROM posts p WHERE p.place_id=r.provisional_place_id) AS posts
+          (SELECT count(*)::int FROM posts p WHERE p.place_id=r.provisional_place_id) AS posts,r.pin_latitude,r.pin_longitude
          FROM place_requests r WHERE r.status='pending' ORDER BY r.created_at,r.id LIMIT 50`,
       );
       // Requests made before M-037, when another account's service waited for staff.
@@ -79,7 +79,7 @@ export class AdminService {
         reports: reports.rows.map((report) => ({ id: report.id, postId: report.post_id, postTitle: (report.caption || 'Untitled post').slice(0, 140), reason: report.reason, details: report.details, status: report.status, createdAt: new Date(report.created_at).toISOString(),
           ...(report.attachment_id ? { attachment: { id: report.attachment_id, status: report.attachment_status, provider: report.provider,
             service: { name: report.offering_name, description: (report.offering_description ?? '').slice(0, 600) }, relevanceNote: report.relevance_note } } : {}) })),
-        placeRequests: requests.rows.map((request) => ({ id: request.id, name: request.name, parentName: request.parent_name, countryCode: request.country_code.trim(), status: request.status, createdAt: new Date(request.created_at).toISOString(), posts: Number(request.posts ?? 0) })),
+        placeRequests: requests.rows.map((request) => ({ id: request.id, name: request.name, parentName: request.parent_name, countryCode: request.country_code.trim(), status: request.status, createdAt: new Date(request.created_at).toISOString(), posts: Number(request.posts ?? 0), pin: request.pin_latitude === null || request.pin_latitude === undefined ? null : { latitude: request.pin_latitude, longitude: request.pin_longitude } })),
         articlesNeeded: articles.rows.map((row) => ({ id: row.id, title: (row.caption || 'Untitled post').slice(0, 140), owner: row.owner, updatedAt: new Date(row.updated_at).toISOString() })),
         serviceAttachments: services.rows.map((row) => ({ id: row.id, postId: row.post_id, postTitle: (row.caption || 'Untitled post').slice(0, 140), creator: row.creator,
           provider: row.provider, providerPlan: row.provider_plan, service: { name: row.offering_name, description: row.offering_description.slice(0, 600) },

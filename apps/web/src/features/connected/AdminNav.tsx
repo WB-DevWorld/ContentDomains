@@ -30,6 +30,7 @@ export function AdminNav() {
     { href: "/admin/install/", label: "App install", show: caps.editorialReview || caps.platformSettings },
     { href: "/admin/notifications/", label: "Notifications", show: caps.editorialReview || caps.platformSettings },
     { href: "/admin/limits/", label: "Limits", show: caps.editorialReview || caps.platformSettings },
+    { href: "/admin/places/", label: "Places", show: caps.platformSettings },
     { href: "/curated-accounts/", label: "Curated accounts", show: caps.accountManagement && !session?.account.managed },
     { href: "/admin/settings/ai/", label: "AI and costs", show: caps.platformSettings },
     { href: "/admin/settings/keys/", label: "Keys", show: caps.platformSettings },

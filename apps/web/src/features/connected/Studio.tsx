@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -14,7 +15,11 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { sessionWorkEpoch } from "./session-recovery";
 import { Loading, Problem } from "./Shell";
+import type { MapPoint } from "./LocationMap";
 import "./v10-studio.css";
+
+// The map library is large, so it loads only when a member opens a map (M-092).
+const LocationMap = dynamic(() => import("./LocationMap"), { ssr: false, loading: () => <p className="ct-field-note">Loading map…</p> });
 
 const countryCodes = "AF AL DZ AS AD AO AI AQ AG AR AM AW AU AT AZ BS BH BD BB BY BE BZ BJ BM BT BO BQ BA BW BV BR IO BN BG BF BI CV KH CM CA KY CF TD CL CN CX CC CO KM CG CD CK CR CI HR CU CW CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FK FO FJ FI FR GF PF TF GA GM GE DE GH GI GR GL GD GP GU GT GG GN GW GY HT HM VA HN HK HU IS IN ID IR IQ IE IM IL IT JM JP JE JO KZ KE KI KP KR KW KG LA LV LB LS LR LY LI LT LU MO MG MW MY MV ML MT MH MQ MR MU YT MX FM MD MC MN ME MS MA MZ MM NA NR NP NL NC NZ NI NE NG NU NF MK MP NO OM PK PW PS PA PG PY PE PH PN PL PT PR QA RE RO RU RW BL SH KN LC MF PM VC WS SM ST SA SN RS SC SL SG SX SK SI SB SO ZA GS SS ES LK SD SR SJ SE CH SY TW TJ TZ TH TL TG TK TO TT TN TR TM TC TV UG UA AE GB US UM UY UZ VU VE VN VG VI WF EH YE ZM ZW".split(" ");
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
@@ -399,6 +404,28 @@ function StudioContent() {
 }
 
 const launchCountries = ["GH", "NG", "US"];
+/** Where the pin map opens when the device position is unknown. */
+const countryViews: Record<string, { center: MapPoint; zoom: number }> = {
+  GH: { center: { latitude: 5.6037, longitude: -0.187 }, zoom: 11 },
+  NG: { center: { latitude: 6.5244, longitude: 3.3792 }, zoom: 11 },
+  US: { center: { latitude: 39.8, longitude: -98.6 }, zoom: 3 },
+};
+
+type LocationCheck =
+  | { state: "idle" | "checking" }
+  | { state: "message"; text: string }
+  | { state: "found"; device: MapPoint; items: Place[] };
+
+function locationIssue(code: number) {
+  if (code === 1) return "Location access is off for Matlao. Turn it on in your browser settings, or choose your place below.";
+  if (code === 3) return "Finding your location took too long. Try again, or choose your place below.";
+  return "Your location could not be found right now. Choose your place below.";
+}
+
+function distanceText(meters?: number) {
+  if (meters === undefined) return "";
+  return meters < 1000 ? `${Math.max(50, Math.round(meters / 50) * 50)} m away` : `${(meters / 1000).toFixed(meters < 10000 ? 1 : 0)} km away`;
+}
 
 /**
  * Town, neighbourhood or area (M-088). Search ignores case, accents and spacing and knows
@@ -418,8 +445,13 @@ export function PlacePicker({ value, onChange, allowProvisional = false }: { val
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [issue, setIssue] = useState("");
+  const [check, setCheck] = useState<LocationCheck>({ state: "idle" });
+  const [pin, setPin] = useState<MapPoint | null>(null);
+  const [pinOpen, setPinOpen] = useState(false);
+  const [device, setDevice] = useState<MapPoint | null>(null);
   const operation = useRef<AbortController | null>(null);
-  useEffect(() => () => operation.current?.abort(), []);
+  const locating = useRef(0);
+  useEffect(() => () => { operation.current?.abort(); locating.current++; }, []);
   useEffect(() => {
     if (!value) return;
     setCountry(value.countryCode);
@@ -432,20 +464,48 @@ export function PlacePicker({ value, onChange, allowProvisional = false }: { val
   const suggestions = places.data?.suggestions ?? [];
   const nothing = search.length >= 2 && !places.loading && !places.error && !items.length;
   const countryName = regionNames.of(country) || country;
-  function choose(place: Place) { onChange(place); setQuery(place.name); setAdding(false); setMatches([]); setIssue(""); }
+  function choose(place: Place) { onChange(place); setCountry(place.countryCode); setQuery(place.name); setAdding(false); setMatches([]); setIssue(""); setCheck({ state: "idle" }); }
   function openAdd() { setAdding(true); setRequestedName(current => current || query.trim()); setMatches([]); setNote(""); setIssue(""); }
+  /**
+   * v10 "Use my location": ask the device once, then offer the nearest places in our catalogue
+   * to confirm. The position goes to the server only to find those places and is not stored.
+   */
+  function locate() {
+    const current = ++locating.current;
+    const update = (next: LocationCheck) => { if (current === locating.current) setCheck(next); };
+    if (typeof window === "undefined" || !window.isSecureContext || !navigator.geolocation) {
+      update({ state: "message", text: "Location is not available in this browser. Choose your place below." });
+      return;
+    }
+    if (status !== "authenticated") return;
+    setCheck({ state: "checking" });
+    navigator.geolocation.getCurrentPosition(async position => {
+      const point = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+      try {
+        const result = await api<{ items: Place[]; countryCode: string | null }>("/api/places/nearby", { method: "POST", csrfToken: session!.csrfToken, body: point });
+        if (current !== locating.current) return;
+        setDevice(point);
+        if (result.countryCode) setCountry(result.countryCode);
+        if (result.items.length) update({ state: "found", device: point, items: result.items });
+        else {
+          update({ state: "message", text: "We don’t have a place near you yet. Add it below; we’ve put a pin where you are, and you can move it." });
+          setPin(point); setPinOpen(true); openAdd();
+        }
+      } catch (error) { update({ state: "message", text: errorText(error) }); }
+    }, error => update({ state: "message", text: locationIssue(error.code) }), { enableHighAccuracy: true, maximumAge: 60000, timeout: 10000 });
+  }
   async function requestPlace(confirmNew = false) {
     if (status !== "authenticated" || busy || !requestedName.trim() || !parentName.trim()) return;
     const attempt = new AbortController(); operation.current = attempt;
     const epoch = sessionWorkEpoch();
     setBusy(true); setIssue(""); setNote("");
     try {
-      const result = await api<{ place: Place | null; matches: Place[] }>("/api/place-requests", { method: "POST", csrfToken: session!.csrfToken, signal: attempt.signal, body: { name: requestedName.trim(), parentName: parentName.trim(), countryCode: country, ...(confirmNew ? { confirmNew: true } : {}) } });
+      const result = await api<{ place: Place | null; matches: Place[] }>("/api/place-requests", { method: "POST", csrfToken: session!.csrfToken, signal: attempt.signal, body: { name: requestedName.trim(), parentName: parentName.trim(), countryCode: country, ...(pin ? { pin } : {}), ...(confirmNew ? { confirmNew: true } : {}) } });
       if (attempt.signal.aborted || epoch !== sessionWorkEpoch()) return;
       if (result.matches.length) { setMatches(result.matches); return; }
       setMatches([]);
       if (allowProvisional && result.place) {
-        onChange(result.place); setQuery(result.place.name); setAdding(false);
+        onChange(result.place); setQuery(result.place.name); setAdding(false); setPin(null); setPinOpen(false);
         setNote("Added. You can post with this place now; our team will confirm it.");
       } else setNote("Sent for review. You can choose it here once it is approved.");
     } catch (error) { if (!attempt.signal.aborted && epoch === sessionWorkEpoch()) setIssue(errorText(error)); }
@@ -460,6 +520,16 @@ export function PlacePicker({ value, onChange, allowProvisional = false }: { val
       {nothing && !suggestions.length && !broad.length && <p className="ct-muted">We don’t have “{search}” in {countryName} yet. Check the spelling, or add it below.</p>}
     </>;
   return <div className="ct-place-picker"><label className="ct-field">Country<select value={country} onChange={event => { setCountry(event.target.value); onChange(null); setNote(""); setMatches([]); }}><optgroup label="Launch countries">{launchCountries.map(code => <option key={code} value={code}>{regionNames.of(code) || code}</option>)}</optgroup><optgroup label="All countries">{countries.filter(item => !launchCountries.includes(item.code)).map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</optgroup></select></label>
+    {!value && <div className="ct-location-assist">
+      <button type="button" className="ct-button ct-button-soft" disabled={check.state === "checking" || status !== "authenticated"} onClick={locate}>{check.state === "checking" ? "Finding places near you…" : "Use my location"}</button>
+      <div role="status" aria-live="polite">{check.state === "message" && <p className="ct-field-note">{check.text}</p>}</div>
+      {check.state === "found" && <div className="ct-location-found">
+        <p className="ct-field-note">Places near you. Choose the one this post is about. Your exact location is not saved.</p>
+        <LocationMap label="Map of places near you" center={check.device} zoom={14} device={check.device} places={check.items.filter(place => place.latitude !== undefined && place.longitude !== undefined).map(place => ({ id: place.id, name: place.name, latitude: place.latitude!, longitude: place.longitude! }))} onChoosePlace={id => { const place = check.items.find(item => item.id === id); if (place) choose(place); }} />
+        <ul className="ct-place-results" aria-label="Places near you">{check.items.map(place => <li key={place.id}><button type="button" onClick={() => choose(place)}><strong>{place.name}</strong><span>{[place.parentName, distanceText(place.distanceMeters)].filter(Boolean).join(" · ")}</span></button></li>)}</ul>
+        <button type="button" className="ct-text-button" onClick={() => { locating.current++; setCheck({ state: "idle" }); }}>Enter it myself</button>
+      </div>}
+    </div>}
     <label className="ct-field">Town, neighbourhood or area<input type="search" value={query} placeholder="For example Osu, East Legon or Adum" autoComplete="off" onChange={event => { setQuery(event.target.value); setRequestedName(event.target.value); onChange(null); setNote(""); }} /></label>
     {value ? <div className="ct-selected-place"><strong>{value.name}</strong><span>{[value.parentName, regionNames.of(value.countryCode)].filter(Boolean).join(" · ")}</span>{value.provisional && <span className="ct-place-pending">New place · waiting for our team to confirm. Your post can go out now.</span>}<button type="button" className="ct-text-button" onClick={() => { onChange(null); setNote(""); }}>Change</button></div> : search.length >= 2 && results}
     {note && <p className="ct-info" role="status">{note}</p>}
@@ -469,6 +539,15 @@ export function PlacePicker({ value, onChange, allowProvisional = false }: { val
         <p className="ct-field-note">{allowProvisional ? "Add the town, neighbourhood or area. You can post with it straight away while our team confirms it." : "Ask us to add the town, neighbourhood or area. You can choose it once it is approved."} A country, region or large city on its own is not specific enough.</p>
         <label className="ct-field">Place name<input value={requestedName} maxLength={100} onChange={event => { setRequestedName(event.target.value); setMatches([]); }} /></label>
         <label className="ct-field">Nearby city, district or region<input value={parentName} maxLength={100} placeholder={country === "GH" ? "For example Accra or Kumasi" : ""} onChange={event => { setParentName(event.target.value); setMatches([]); }} /></label>
+        <div className="ct-place-pin">
+          {pinOpen
+            ? <>
+              <p className="ct-field-note">{pin ? "Drag the pin, or tap the map, to mark roughly where it is." : "Tap the map where the place is."} This helps our team confirm it. Optional.</p>
+              <LocationMap label="Map to mark the new place" center={pin ?? device ?? countryViews[country]?.center ?? { latitude: 0, longitude: 0 }} zoom={pin || device ? 15 : countryViews[country]?.zoom ?? 2} device={device} pin={pin} onPin={setPin} />
+              <button type="button" className="ct-text-button" onClick={() => { setPin(null); setPinOpen(false); }}>{pin ? "Remove the pin" : "Close the map"}</button>
+            </>
+            : <button type="button" className="ct-text-button" onClick={() => { setPinOpen(true); if (device) setPin(current => current ?? device); }}>Mark it on a map (optional)</button>}
+        </div>
         {matches.length > 0 && <div className="ct-place-suggest"><p className="ct-field-note">We already have {matches.length === 1 ? "this place" : "these places"}. Is yours one of them?</p><ul className="ct-place-results" aria-label="Places we already have">{matches.map(place => <li key={place.id}><button type="button" onClick={() => choose(place)}><strong>{place.name}</strong><span>{[place.parentName, place.regionName !== place.parentName ? place.regionName : null].filter(Boolean).join(" · ")}</span></button></li>)}</ul><button type="button" className="ct-text-button" disabled={busy} onClick={() => void requestPlace(true)}>No, mine is a different place</button></div>}
         {!matches.length && <button type="button" className="ct-button ct-button-soft" disabled={busy || status !== "authenticated" || !requestedName.trim() || !parentName.trim()} onClick={() => void requestPlace()}>{busy ? "Adding…" : allowProvisional ? "Add this place" : "Request place addition"}</button>}
         {issue && <p className="ct-error-text" role="alert">{issue}</p>}
