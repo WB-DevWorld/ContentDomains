@@ -810,4 +810,5 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Library:** a storage meter (`GET /api/media/usage`, the same sum and allowance the upload check uses). It reads "Get more space" from 80% used, otherwise "Compare storage on each plan". It is hidden for Ultra and curated accounts.
 - **Own profile:** "Upgrade" or "Manage membership" and "Promote a post" join the profile's account links, as in v10's own-profile menu.
 - **Saved:** the feed's shop group (5 to 10 items or none, M-075) follows the saved posts, matched to their hashtags. It is not shown while searching.
+- **Plan set by staff:** when an account's plan was set by Matlao (no paid period) and the member pays for a lower plan, the page says it replaces the current plan straight away. Found on staging: the admin account on Ultra was offered "Pay GHS 40" for Basic with no warning.
 - **Featured members:** the line "A Max and Ultra benefit · 24-hour rotation" is removed under the label (owner, 13 December).

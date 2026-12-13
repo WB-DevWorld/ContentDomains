@@ -159,6 +159,7 @@ function MembershipContent() {
       {!data.canManage ? <p className="ct-muted">{data.manageReason}</p>
         : quote?.action === "pay" && !data.checkout.available ? <p className="ct-muted">{data.checkout.reason}</p>
         : action ? <>
+          {quote?.action === "pay" && !term && data.plan !== "Free" && PLAN_ORDER.indexOf(plan as PlanName) < PLAN_ORDER.indexOf(data.plan as PlanName) && <p className="mb-test" role="note">Your {data.plan} plan was set by Matlao, not bought, so it has no paid period. Paying for {plan} replaces {data.plan} straight away.</p>}
           {quote?.action === "pay" && <p>{quote.kind === "upgrade" ? `The difference for the rest of this period. ${plan} starts as soon as the payment is confirmed.` : quote.kind === "reactivation" ? `The rest of the current period, through ${date(quote.periodEnd)}. No missed periods are charged.` : `Access through ${date(quote.periodEnd)}.`}</p>}
           {quote?.action === "schedule" && term && <p>No charge today. The change applies on {date(term.paidThrough)}.</p>}
           <button type="button" className="ct-button" onClick={() => void choose()} disabled={busy}>{busy ? "Working…" : action}</button>
