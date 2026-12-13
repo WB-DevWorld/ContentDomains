@@ -24,5 +24,5 @@ test('Promote promises no refund after delivery and offers an extension instead 
   const page = readFileSync(new URL('../src/features/connected/Promote.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(page, /full payment back|instead of a refund/);
   assert.match(page, /to use the \{formatMinor\(c\.currency, c\.unspentMinor\)\} left/);
-  assert.match(page, /Payments are not refunded, except when staff decline/);
+  assert.match(page, /Payments are not refunded; if staff decline a campaign before it runs, the full amount goes to your Matlao wallet/);
 });

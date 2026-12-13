@@ -110,7 +110,7 @@ function AdminPromotionsContent() {
 
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Promotions</h1>
-      <p>Paid post promotion (M-058). Review campaigns before delivery, suspend suspicious ones and settle. Only declined campaigns are refunded (M-099), in WooCommerce; settings changes need the admin role and a recent password and are recorded under your name.</p></div>
+      <p>Paid post promotion (M-058). Review campaigns before delivery, suspend suspicious ones and settle. Nothing is refunded as cash: a declined campaign is credited to the payer’s wallet (M-099, M-100); settings changes need the admin role and a recent password and are recorded under your name.</p></div>
       <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
     {receipt && <p className="mb-notice" role="status">{receipt}</p>}

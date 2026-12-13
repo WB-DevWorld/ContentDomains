@@ -5,6 +5,7 @@ import { enforceWriteLimit } from '../content/write-limits.js';
 import type { ActingAccount, ContentService, CreatedEnquiry, SearchContext, SponsoredRef, SponsoredRequest } from '../content/content.service.js';
 import type { BillingService } from '../billing/billing.service.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooConfig, type Fetcher, type WooOrder } from '../billing/woocommerce.js';
+import { loadWalletSettings, walletCredit, walletDebit } from '../wallet/wallet-ledger.js';
 import { DEFAULT_PROMOTION_SETTINGS, loadPromotionSettings, parsePromotionSettings, type PromotionSettings } from './promotion-settings.js';
 import {
   MICROS_PER_MINOR, balance, canAdmit, formatMinor, guaranteedImpressions, issueToken, maxMultiple, parseMoneyMinor, readToken, settle,
@@ -31,7 +32,7 @@ type CampaignRow = {
   status: CampaignStatus; simulated: boolean; woo_order_id: string | number | null; payment_url: string | null; paid_at: Date | string | null;
   reviewed_by: string | null; reviewed_at: Date | string | null; decision_reason: string | null; starts_at: Date | string | null; ends_at: Date | string | null;
   ended_at: Date | string | null; settled_at: Date | string | null; spent_micros: string | number | null; delivered_impressions: number | null;
-  refund_minor: string | number | null; refund_reason: string | null; refund_status: 'none' | 'due' | 'refunded' | 'simulated'; refunded_at: Date | string | null;
+  refund_minor: string | number | null; refund_reason: string | null; refund_status: 'none' | 'due' | 'refunded' | 'simulated' | 'credited'; paid_from_wallet?: boolean; refunded_at: Date | string | null;
   note: string | null; version: number; created_at: Date | string; updated_at: Date | string;
 };
 type Stats = { impressions: number; clicks: number; enquiries: number; spent: number; openImpressions: number; openCharged: number };
@@ -368,6 +369,13 @@ export class PromotionService {
   }
 
   /** Only public, live, unmoderated posts; others' posts need the creator's permission and no block either way. */
+  private async payerLeaving(client: Pick<SqlClient, 'query'>, accountId: string): Promise<boolean> {
+    const exists = await client.query<{ ok: boolean }>("SELECT to_regclass('account_deletions') IS NOT NULL AS ok");
+    if (!exists.rows[0]?.ok) return false;
+    const found = await client.query('SELECT 1 FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL', [accountId]);
+    return found.rows.length > 0;
+  }
+
   private async eligibility(client: Pick<SqlClient, 'query'>, payerId: string, postId: string) {
     const found = await client.query<{ account_id: string; caption: string; status: string; visibility: string; flagged_at: Date | string | null; profile_status: string; allow_promotion: boolean; display_name: string; place_name: string; blocked: boolean }>(
       `SELECT p.account_id,p.caption,p.status,p.visibility,p.flagged_at,a.profile_status,a.allow_promotion,a.display_name,l.name AS place_name,
@@ -524,6 +532,40 @@ export class PromotionService {
     return this.campaign(account, id);
   }
 
+  /**
+   * Pays for a draft from the Matlao wallet (M-100). Needs no payment service, but real
+   * money still needs the owner's approved price: only staging may spend at the placeholder.
+   */
+  async payFromWallet(account: ActingAccount, idValue: unknown) {
+    const id = uuid(idValue, 'Campaign');
+    const { settings } = await loadPromotionSettings(this.db);
+    const { settings: wallet } = await loadWalletSettings(this.db);
+    if (!settings.enabled) throw new ServiceUnavailableException('Promotions are paused by an admin.');
+    if (!(wallet.enabled && wallet.payPromotions)) throw new ServiceUnavailableException('Paying for promotions from the wallet is paused by an admin.');
+    if (!settings.basePriceApproved && this.mode() !== 'simulate') throw new ServiceUnavailableException('Campaign prices are waiting for the owner’s approval. Nothing can be bought yet.');
+    if (wallet.currency !== settings.currency) throw new ConflictException('The wallet and campaign prices use different currencies.');
+    await this.db.transaction(async (client) => {
+      const found = await client.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1 AND payer_account_id=$2 FOR UPDATE', [id, account.accountId]);
+      const row = found.rows[0];
+      if (!row) throw new NotFoundException('Campaign not found.');
+      if (row.status !== 'draft' && !(row.status === 'awaiting_payment' && !row.paid_at)) throw new ConflictException('This campaign has already moved on.');
+      if (!await this.isOwner(client, account)) throw new ForbiddenException('Only people who can post for this account can promote with it.');
+      const check = await this.eligibility(client, account.accountId, row.post_id);
+      if (check.reason) throw new ForbiddenException(check.reason);
+      if (Number(row.base_micros) !== settings.baseImpressionMicros || row.click_multiplier !== settings.clickMultiplier || row.enquiry_multiplier !== settings.enquiryMultiplier || row.currency !== settings.currency) {
+        throw new ConflictException('Campaign prices changed since this draft. Cancel it and start a new one.');
+      }
+      if (row.status === 'draft') await enforceWriteLimit(client, account, 'checkout');
+      const paid = await walletDebit(client, { accountId: account.accountId, kind: 'promotion', amountMinor: Number(row.budget_minor), currency: row.currency, referenceType: 'promotion_campaign', referenceId: id, createdBy: account.identityId });
+      await client.query("UPDATE promotion_campaigns SET status='in_review',paid_at=$2,simulated=$3,paid_from_wallet=true,version=version+1,updated_at=now() WHERE id=$1",
+        [id, this.nowDate().toISOString(), paid.simulated]);
+      await audit(client, account.identityId, account.accountId, 'promotion.paid', id, { wallet: true, simulated: paid.simulated, budgetMinor: Number(row.budget_minor) });
+      await notify(client, account.accountId, `promotion:paid:${id}`, 'Campaign submitted for review', `Paid ${row.currency} ${formatMinor(Number(row.budget_minor))} from your wallet. Staff will review your campaign.`);
+      return row.woo_order_id;
+    }).then(async (orderId) => { if (orderId) await this.woo()?.cancelOrder(Number(orderId)).catch(() => undefined); });
+    return this.campaign(account, id);
+  }
+
   /** Staging only: v10's labelled simulated payment, recorded on the server (M-056). */
   async simulatePayment(account: ActingAccount, idValue: unknown) {
     if (this.mode() !== 'simulate') throw new ForbiddenException('Simulated payments are only available on staging.');
@@ -558,7 +600,7 @@ export class PromotionService {
       const found = await client.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1 AND payer_account_id=$2 FOR UPDATE', [id, account.accountId]);
       const row = found.rows[0];
       if (!row) throw new NotFoundException('Campaign not found.');
-      if (!['ended', 'settled'].includes(row.status) || row.refund_reason === 'suspended') throw new ConflictException('Only a campaign whose delivery has ended can be extended.');
+      if (!['ended', 'settled'].includes(row.status) || row.refund_reason === 'suspended' || row.refund_status === 'credited') throw new ConflictException('Only a campaign whose delivery has ended can be extended.');
       if (row.extensions_used >= Math.max(settings.extensionsAllowed, row.extensions_allowed)) throw new ConflictException('This campaign has used all its extensions. Contact Matlao support about the rest of the budget.');
       const s = (await this.stats(client, [id])).get(id)!;
       const mult = maxMultiple(Boolean(row.beneficiary_offering_id), { clickMultiplier: row.click_multiplier, enquiryMultiplier: row.enquiry_multiplier });
@@ -600,7 +642,7 @@ export class PromotionService {
         deliveryDays: row.delivery_days, attributionHours: row.attribution_hours,
         paymentUrl: row.status === 'awaiting_payment' ? row.payment_url : null, paidAt: iso(row.paid_at), startsAt: iso(row.starts_at), endsAt: iso(row.ends_at),
         settlesAt: endsAt === null ? null : new Date(endsAt + row.attribution_hours * HOUR).toISOString(),
-        canExtend: (row.status === 'ended' || row.status === 'settled') && row.refund_reason !== 'suspended' && row.extensions_used < Math.max(extensionCap, row.extensions_allowed) && canAdmit(b, base, mult),
+        canExtend: (row.status === 'ended' || row.status === 'settled') && row.refund_reason !== 'suspended' && row.refund_status !== 'credited' && row.extensions_used < Math.max(extensionCap, row.extensions_allowed) && canAdmit(b, base, mult),
         unspentMinor: Math.max(0, Number(row.budget_minor) - Math.floor(s.spent / MICROS_PER_MINOR)),
         extensionsUsed: row.extensions_used,
         decisionReason: row.decision_reason, note: row.note,
@@ -609,7 +651,7 @@ export class PromotionService {
           settledAt: iso(row.settled_at), refundMinor: num(row.refund_minor), refundReason: row.refund_reason, refundStatus: row.refund_status, refundedAt: iso(row.refunded_at),
           deliveredImpressions: row.delivered_impressions, spentMicros: num(row.spent_micros),
         } : null,
-        createdAt: iso(row.created_at), wooOrderId: num(row.woo_order_id),
+        createdAt: iso(row.created_at), wooOrderId: num(row.woo_order_id), paidFromWallet: row.paid_from_wallet === true,
       };
     });
   }
@@ -702,6 +744,16 @@ export class PromotionService {
       await audit(client, actor?.identityId ?? null, row.payer_account_id, 'promotion.settled', id, { source, delivered: s.impressions, expected: row.guaranteed_impressions, spentMicros: s.spent, unspentMinor: result.unspentMinor, reason, simulated: row.simulated });
       const delivered = `${s.impressions.toLocaleString('en-GB')} impressions delivered.`;
       const left = `${row.currency} ${formatMinor(result.unspentMinor)}`;
+      // M-100: budget the payer can no longer use (the post was removed, its creator left or
+      // stopped allowing promotion) goes to the payer's wallet. Not after a staff suspension,
+      // and not when the payer's own account is being deleted.
+      if (result.unspentMinor > 0 && reason !== 'suspended' && (await this.eligibility(client, row.payer_account_id, row.post_id)).reason && !await this.payerLeaving(client, row.payer_account_id)) {
+        await walletCredit(client, { accountId: row.payer_account_id, kind: 'campaign_credit', amountMinor: result.unspentMinor, currency: row.currency, referenceType: 'promotion_campaign', referenceId: id, simulated: row.simulated, note: 'Unspent budget of a campaign that could not continue' });
+        await client.query("UPDATE promotion_campaigns SET refund_minor=$2,refund_reason='credited',refund_status='credited',refunded_at=now() WHERE id=$1", [id, result.unspentMinor]);
+        await notify(client, row.payer_account_id, `promotion:settled:${id}:${row.extensions_used}`, 'Campaign finished',
+          `${delivered} The post can no longer be promoted, so the unspent ${left} is added to your Matlao wallet${row.simulated ? ' (simulated money on staging)' : ''}.`);
+        return true;
+      }
       await notify(client, row.payer_account_id, `promotion:settled:${id}:${row.extensions_used}`, result.unspentMinor > 0 && reason !== 'suspended' ? 'Extend your campaign' : 'Campaign finished',
         reason === 'suspended' ? `${delivered} Staff stopped this campaign.`
           : result.unspentMinor > 0 ? `${delivered} ${left} of your budget is still unspent. Open Promotions and extend the campaign for another ${row.delivery_days} days to use it.`
@@ -728,7 +780,7 @@ export class PromotionService {
       'SELECT campaign_id,reason,sum(count)::text AS n FROM promotion_invalid_traffic WHERE campaign_id = ANY($1::uuid[]) GROUP BY campaign_id,reason', [rows.rows.map((r) => r.id)]);
     const revenue = await this.db.query<{ currency: string; simulated: boolean; paid: string; refunded: string; refund_due: string; campaigns: string }>(
       `SELECT currency,simulated,coalesce(sum(budget_minor) FILTER (WHERE paid_at IS NOT NULL),0)::text AS paid,
-         coalesce(sum(refund_minor) FILTER (WHERE refund_status IN ('refunded','simulated')),0)::text AS refunded,
+         coalesce(sum(refund_minor) FILTER (WHERE refund_status IN ('refunded','simulated','credited')),0)::text AS refunded,
          coalesce(sum(refund_minor) FILTER (WHERE refund_status='due'),0)::text AS refund_due,
          count(*) FILTER (WHERE paid_at IS NOT NULL)::text AS campaigns
        FROM promotion_campaigns GROUP BY currency,simulated ORDER BY simulated,currency`);
@@ -808,13 +860,16 @@ export class PromotionService {
         case 'decline': {
           if (!['in_review', 'needs_review'].includes(row.status)) throw new ConflictException('Only campaigns in review can be declined.');
           if (reason.length < 3) throw new BadRequestException('Give the reason the member will see.');
+          // M-100: a paid campaign staff decline is credited in full to the payer's wallet,
+          // not refunded as cash. A payment Matlao could not match stays with staff.
           const paid = Boolean(row.paid_at);
-          const refundStatus = row.simulated && paid ? 'simulated' : paid || row.woo_order_id ? 'due' : 'none';
+          const refundStatus = paid ? 'credited' : row.woo_order_id && row.status === 'needs_review' ? 'due' : 'none';
           await client.query(`UPDATE promotion_campaigns SET status='declined',reviewed_by=$2,reviewed_at=now(),decision_reason=$3,refund_minor=$4,refund_reason='declined',refund_status=$5,
-              refunded_at=CASE WHEN $5='simulated' THEN now() ELSE NULL END,version=version+1,updated_at=now() WHERE id=$1`,
+              refunded_at=CASE WHEN $5='credited' THEN now() ELSE NULL END,version=version+1,updated_at=now() WHERE id=$1`,
             [id, account.identityId, reason, paid ? Number(row.budget_minor) : null, refundStatus]);
+          if (paid) await walletCredit(client, { accountId: row.payer_account_id, kind: 'campaign_credit', amountMinor: Number(row.budget_minor), currency: row.currency, referenceType: 'promotion_campaign', referenceId: id, simulated: row.simulated, note: 'Declined by staff', createdBy: account.identityId });
           await record('declined');
-          await notify(client, row.payer_account_id, `promotion:declined:${id}`, 'Campaign declined', `Reason: ${reason}. ${paid ? `Your full payment of ${row.currency} ${formatMinor(Number(row.budget_minor))} is refunded${row.simulated ? ' (simulated, no money moved)' : ''}.` : 'Any amount you paid is refunded.'}`);
+          await notify(client, row.payer_account_id, `promotion:declined:${id}`, 'Campaign declined', `Reason: ${reason}. ${paid ? `Your full payment of ${row.currency} ${formatMinor(Number(row.budget_minor))} is added to your Matlao wallet${row.simulated ? ' (simulated money on staging)' : ''}, for plans and promotions.` : 'Nothing was charged.'}`);
           break;
         }
         case 'suspend': {
