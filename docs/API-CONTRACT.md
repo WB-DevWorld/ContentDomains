@@ -839,3 +839,26 @@ moments, menu, phoneCode, hideDays }`, defaults all `true` and 7.
 - `DELETE /api/push/subscriptions` (signed in) with `{ endpoint }`.
 - `GET /api/notification-settings` and `PUT /api/notification-settings` (signed in) → `{ comments, likes, follows, enquiries, updates }`, each true or false; unknown keys are refused (M-063). A switched-off group is left out of `GET /api/notifications` and push. Kinds `comment`, `reply`, `like`, `follow`, `enquiry`, `enquiry_reply`, `post_published`, `article_ready` and `featured` are switchable; every other kind always shows.
 - Push payload, read by `/app-sw.js`: `{ title, body, url, tag, unread }`. `url` is a Matlao path; anything else opens `/activity/`.
+
+## Per-account write limits (M-065)
+
+Settings live in `commercial_settings` key `limits` (migration 0043): `{ newAccountHours,
+aiArticlesPerDay, standard, newAccount }`, where `standard` and `newAccount` map each of
+post, comment, report, enquiry, reply, follow, upload, offering and reaction (like or save)
+to `{ minute, hour, day }`, each a whole number or null (no limit). Counts are kept per
+account in fixed UTC windows in `write_limit_counts`; the worker prunes passed windows.
+
+- Over a limit, the write answers 429 `{ error: "rate_limited", message: "You’re doing
+  that a lot. Please try again in a few minutes." }` and changes nothing. The numbers are
+  never sent to members. Idempotent retries (same clientRequestId) are not counted.
+  Unfollow, unlike, unsave and block are never limited. Staff identities are exempt.
+- Accounts younger than `newAccountHours` (default 24) use the lower of `standard` and
+  `newAccount` for each window.
+- `aiArticlesPerDay` (default 5, null for no cap) limits automatic AI articles per account
+  and UTC day. Over it the post is live as usual, `articleStatus` stays `writing` and the
+  write-article job waits until the next UTC day. Staff-requested articles, curated
+  accounts and accounts with a staff identity are exempt.
+- GET /admin/limits (moderator or admin): `{ settings, defaults, today: [{ action,
+  accounts }] }`.
+- PUT /admin/limits/settings (admin, recent password, CSRF): the settings object. Audited
+  as `admin.limits_settings` with before and after.

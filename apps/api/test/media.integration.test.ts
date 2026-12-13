@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { S3Client } from '@aws-sdk/client-s3';
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { MediaService } from '../dist/media.js';
 import { ProviderLimitError } from '../dist/enrichment/enrichment.js';
 import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, regenerateArticle, writeLiveArticle, reportArticleServices, withJobLease, resumeBlockedJobs, limitBackoffMinutes, generateImage, makeSmallRendition, queueSmallRenditions, SMALL_WIDTH } from '../dist/worker.js';
@@ -19,6 +20,8 @@ test('media custody, private source authorization, retained quotas and worker fe
   for (const file of (await readdir(migrations)).filter(name => /^\d+.*\.sql$/.test(name)).sort()) {
     await db.exec(await readFile(new URL(file, migrations), 'utf8'));
   }
+  // Write limits (M-065) have their own tests; these fixtures write far more than one member would.
+  await db.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
   const database = {
     query: async (sql: string, params: unknown[] = []) => {
       const r = await db.query(sql, params);

@@ -9,6 +9,7 @@ import { AuthService } from './auth/auth.service.js';
 import { canReadAsset, checkStoredLength, validateUpload } from './media-policy.js';
 import { encodeCursor, parseCursor, type FeedCursor } from './content/content.policy.js';
 import { allowance, loadSettings } from './billing/plan-settings.js';
+import { enforceWriteLimit } from './content/write-limits.js';
 import { checkSharedPeople, linkKey, newLinkToken, parseSharedIds, parseVisibility, postSeenSql, privacyView, replaceShares, requirePlanFor, sharedPeople } from './content/privacy.js';
 // M-037: a post's own privacy decides who may load its media.
 const POST_SEEN=postSeenSql('$2::uuid','$4::text');
@@ -145,6 +146,8 @@ export class MediaService {
    // A failed or expired reservation may still retain an incoming object or a
    // server-copied original. Release capacity only after verified object cleanup
    // removes the retained record; changing its processing state is not deletion.
+   // Per-account write limits (M-065): a resumed reservation above is never counted twice.
+   await enforceWriteLimit(c,actor,'upload');
    const used=await c.query<{total:string}>('SELECT coalesce(sum(byte_length),0)::text AS total FROM media_assets WHERE account_id=$1',[actor.accountId]);
    if(Number(used.rows[0].total)+input.byteLength>quota)throw new BadRequestException('This account has reached its storage allowance. Remove files you no longer need or choose a larger plan in Membership.');
    const r=await c.query<Asset>("INSERT INTO media_assets(id,account_id,kind,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,client_request_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '15 minutes',$9) RETURNING *",[id,actor.accountId,input.kind,input.fileName,key,uploadKey,input.contentType,input.byteLength,input.clientRequestId??null]);

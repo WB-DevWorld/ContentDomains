@@ -13,6 +13,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Shown when Matlao refuses a write because the account is doing it a lot (M-065). */
+export const RATE_LIMITED_TEXT = "You’re doing that a lot. Please try again in a few minutes.";
+
 type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; csrfToken?: string; signal?: AbortSignal; timeoutMs?: number };
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
   if (!path.startsWith("/api/") || /[\\\r\n]/.test(path)) throw new ApiError("This request is unavailable.", 400);
@@ -52,12 +55,13 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
       const details = body && typeof body === "object" ? body as { message?: unknown; error?: unknown; code?: string } : {};
       const nested = details.error && typeof details.error === "object" ? details.error as { message?: unknown; code?: string } : undefined;
       const candidate = typeof nested?.message === "string" ? nested.message : typeof details.message === "string" ? details.message : undefined;
-      const message = response.status < 500 && candidate && candidate.length <= 500 && !/[<>]/.test(candidate) ? candidate :
+      const code = nested?.code ?? details.code ?? (typeof details.error === "string" ? details.error : undefined);
+      // M-065: a per-account write limit. One calm message, never the numbers.
+      const message = response.status === 429 && code === "rate_limited" ? RATE_LIMITED_TEXT : response.status < 500 && candidate && candidate.length <= 500 && !/[<>]/.test(candidate) ? candidate :
         response.status === 401 ? "Your session has expired. Please sign in again." :
         response.status === 403 ? "This account cannot make that change." :
         response.status === 404 ? "This item is unavailable." :
         response.status === 429 ? "Please wait a moment before trying again." : "This request could not be completed. Please try again.";
-      const code = nested?.code ?? details.code ?? (typeof details.error === "string" ? details.error : undefined);
       if (response.status === 403 && code === "reauth_required" && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("matlao:password-check"));
       }
