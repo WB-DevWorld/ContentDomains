@@ -25,7 +25,10 @@ export function recordingFile(type: string, at: Date) {
   return { type: base, name: "Spoken explanation " + stamp + "." + extension };
 }
 
-type Take = { blob: Blob; url: string; seconds: number | null; type: string; at: Date };
+/** Smaller than this, a take holds no usable sound: only the file header (a 4-second take is about 50 KB). */
+export const MIN_RECORDING_BYTES = 2048;
+
+type Take = { blob: Blob; url: string; seconds: number | null; recorded: number; type: string; at: Date };
 
 /**
  * v10 Studio: record the spoken explanation in the app. The take is checked against the
@@ -89,8 +92,9 @@ export function NarrationRecorder({ minimum, onUploaded }: { minimum: number; on
         recorder.current = null;
         if (!mounted.current) return;
         const blob = new Blob(chunks, { type: next.mimeType || type || chunks[0]?.type || "audio/webm" });
-        if (!blob.size) { setStage("idle"); setIssue("Nothing was recorded. Check your microphone and try again."); return; }
-        void review(blob, interrupted);
+        const recorded = (Date.now() - started.current) / 1000;
+        if (blob.size < MIN_RECORDING_BYTES || recorded < 1) { setStage("idle"); setIssue("Nothing was recorded. Check your microphone and try again."); return; }
+        void review(blob, interrupted, recorded);
       };
       recorder.current = next;
       started.current = Date.now();
@@ -108,12 +112,12 @@ export function NarrationRecorder({ minimum, onUploaded }: { minimum: number; on
     }
   }
 
-  async function review(blob: Blob, interrupted: boolean) {
+  async function review(blob: Blob, interrupted: boolean, recorded: number) {
     let seconds: number | null = null;
     try { seconds = await measureNarration(blob); } catch { seconds = null; }
     if (!mounted.current) return;
     reservation.current = null;
-    setTake(previous => { if (previous) URL.revokeObjectURL(previous.url); return { blob, url: URL.createObjectURL(blob), seconds, type: blob.type, at: new Date() }; });
+    setTake(previous => { if (previous) URL.revokeObjectURL(previous.url); return { blob, url: URL.createObjectURL(blob), seconds, recorded, type: blob.type, at: new Date() }; });
     setStage("review");
     if (interrupted) setIssue("Recording stopped early because the microphone was disconnected. Listen back before you use it.");
   }
@@ -144,13 +148,16 @@ export function NarrationRecorder({ minimum, onUploaded }: { minimum: number; on
   }
 
   if (!supported) return <p className="ct-field-note">Recording in the app isn’t available in this browser. Upload a recording below instead.</p>;
-  const short = take?.seconds != null && take.seconds < minimum;
+  // If this browser can't read the take's length, the time spent recording is an upper bound:
+  // a take recorded for less than the minimum is always too short. The server measures it again.
+  const length = take ? take.seconds ?? take.recorded : null;
+  const short = length != null && length < minimum;
   return <section className="ct-recorder" aria-label="Record your explanation">
     <div className="ct-recorder-row">
       <span className={"ct-recorder-dot" + (stage === "recording" ? " live" : "")} aria-hidden="true" />
       <div className="ct-recorder-copy">
         <strong>{stage === "recording" ? "Recording" : stage === "review" || stage === "uploading" ? "Listen back" : "Record your explanation"}</strong>
-        <span>{stage === "recording" ? <><span className="ct-recorder-time" aria-live="off">{timeLabel(elapsed)}</span> · {elapsed < minimum ? `keep going, at least ${timeLabel(minimum)}` : "long enough, stop when you’re finished"}</> : stage === "review" || stage === "uploading" ? (take?.seconds != null ? timeLabel(take.seconds) + (short ? ` · shorter than ${timeLabel(minimum)}` : " · ready to use") : "Length is checked after upload") : `Speak for at least ${timeLabel(minimum)}, up to ${timeLabel(RECORDING_LIMIT_SECONDS)}.`}</span>
+        <span>{stage === "recording" ? <><span className="ct-recorder-time" aria-live="off">{timeLabel(elapsed)}</span> · {elapsed < minimum ? `keep going, at least ${timeLabel(minimum)}` : "long enough, stop when you’re finished"}</> : stage === "review" || stage === "uploading" ? (length != null ? timeLabel(length) + (short ? ` · shorter than ${timeLabel(minimum)}` : " · ready to use") : "Length is checked after upload") : `Speak for at least ${timeLabel(minimum)}, up to ${timeLabel(RECORDING_LIMIT_SECONDS)}.`}</span>
       </div>
       {stage === "recording"
         ? <button className="ct-button" type="button" onClick={() => recorder.current?.stop()}>Stop</button>
