@@ -756,3 +756,9 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Link previews:** migration 0053 adds `media_assets.share_key`. The worker writes a JPEG copy of the small rendition for each photo and backfills older ones. `?size=share` serves it with `image/jpeg`. Share reads use it when present and fall back to the WebP.
 - **Risk:** enforcement was not observed on staging first. Watch `csp_violation` logs after deploy; widen a directive only for a real, named host.
 
+### Addendum to M-082 (13 December 2026, 16:10 UTC): Ranking and keyword samples in the staging test data
+
+**Owner request, 13 December 2026 (16:01 UTC):** "I hope the ranking sample data were also included. if not do so."
+
+- Admin › Test data also loads five hairstyle ranking lists (topic `Hairstyles (test data)`, method `external`; published, withdrawn and draft) and three keyword batches (search trends and DataForSEO shapes). Every position and number is invented and each list names its source as "Matlao test data (not real research)", so nothing passes as real research (M-034).
+- They are created by test staff identities and removed with the rest. A ranking computed from Matlao activity is still not built (planned from 2027), so the sample likes and follows do not produce a ranking.

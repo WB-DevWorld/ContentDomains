@@ -420,3 +420,35 @@ export const NOTIFICATIONS: { to: string; kind: string; title: string; body: str
   { to: '$caller', kind: 'share', title: 'Shared with you', body: "Tamale Shea Women's Cooperative (test account) shared a post with you.", post: 'p15' },
   { to: '$caller', kind: 'share', title: 'Shared with you', body: 'Esi Boateng (test account) shared a photo with you.' },
 ];
+
+/**
+ * Rankings and keyword research samples. Every number and position here is invented
+ * for staging tests and says so on the list itself; none of it is real research.
+ * Lists use the topic below, so they can never clash with a real hairstyles list.
+ */
+export const RANKING_TOPIC = 'Hairstyles (test data)';
+export const RANKING_SOURCE = { name: 'Matlao test data (not real research)', retrievedOn: '2026-12-13', note: 'Invented for staging tests. Removed with Admin > Test data.' };
+export const RANKING_METHOD = 'Test data: positions were made up to show how a published list looks. They are not drawn from searches, surveys or Matlao activity.';
+export const RANKINGS: { by: string; audience: 'female' | 'male' | 'everyone'; country: string; year: number; status: 'draft' | 'published' | 'withdrawn'; styles: string[]; reason?: string }[] = [
+  { by: 'selorm', audience: 'female', country: 'GH', year: 2026, status: 'published',
+    styles: ['Knotless braids', 'Ghana weaving (all-back)', 'Frontal wig', 'Cornrows with beads', 'Faux locs', 'Silk press', 'Twist-out', 'Bantu knots', 'Short natural afro', 'Sew-in weave'] },
+  { by: 'selorm', audience: 'male', country: 'GH', year: 2026, status: 'published',
+    styles: ['Low taper fade', 'Burst fade', '360 waves', 'Mid fade with design', 'Short twists', 'Dreadlocks', 'Buzz cut', 'High top', 'Beard line-up', 'Curly top fade'] },
+  { by: 'akosua', audience: 'everyone', country: 'NG', year: 2026, status: 'published',
+    styles: ['Shuku', 'Knotless braids', 'Low cut', 'Bone straight wig', 'Didi (cornrows)', 'Locs', 'Threading (African threading)', 'Taper fade'] },
+  { by: 'akosua', audience: 'female', country: 'GH', year: 2025, status: 'withdrawn', reason: 'Test data: replaced by the 2026 sample list.',
+    styles: ['Box braids', 'Frontal wig', 'Ghana weaving (all-back)', 'Passion twists', 'Pixie cut'] },
+  { by: 'selorm', audience: 'female', country: 'KE', year: 2026, status: 'draft',
+    styles: ['Knotless braids', 'Sisterlocks', 'Crochet braids', 'Bob wig', 'Fulani braids', 'Twist-out'] },
+];
+
+/** Keyword research batches as staff import them, one per source shape. */
+export const KEYWORD_BATCHES: { by: string; source: 'search_trends' | 'dataforseo'; country: string; locality?: string; rows: [string, number | null, number | null, number | null, number | null][] }[] = [
+  // [keyword, monthly volume, trend index 0-100, competition 0-1, cost per click USD]
+  { by: 'akosua', source: 'search_trends', country: 'GH',
+    rows: [['knotless braids', null, 100, null, null], ['ghana weaving styles', null, 78, null, null], ['frontal wig installation', null, 64, null, null], ['low taper fade', null, 52, null, null], ['faux locs', null, 41, null, null], ['twist out natural hair', null, 33, null, null]] },
+  { by: 'akosua', source: 'dataforseo', country: 'GH',
+    rows: [['braids styles 2026', 8100, null, 0.42, 0.18], ['barbershop near me', 5400, null, 0.67, 0.35], ['wig price in ghana', 2900, null, 0.81, 0.22], ['hair salon accra', 1900, null, 0.55, 0.29], ['how to grow natural hair', 1300, null, 0.12, 0.05]] },
+  { by: 'selorm', source: 'search_trends', country: 'NG', locality: 'Lagos',
+    rows: [['shuku hairstyle', null, 100, null, null], ['bone straight wig', null, 87, null, null], ['low cut styles', null, 59, null, null], ['african threading', null, 38, null, null]] },
+];

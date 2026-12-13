@@ -94,9 +94,11 @@ test('loads every feature sample on staging, then removes every row it made', as
   for (const [table, min] of [['post_comments', 3], ['post_likes', 3], ['post_saves', 3], ['account_follows', 3], ['account_blocks', 3], ['content_reports', 3], ['member_reports', 3], ['message_reports', 3],
     ['enquiries', 3], ['enquiry_messages', 3], ['offering_reviews', 3], ['content_offerings', 3], ['post_attachments', 3], ['featured_members', 3], ['promotion_campaigns', 3],
     ['shop_orders', 3], ['shop_bag_items', 3], ['billing_invoices', 3], ['post_drafts', 3], ['place_requests', 3], ['invite_codes', 3], ['waitlist_entries', 3], ['account_deletions', 3],
-    ['notifications', 3], ['media_shares', 3], ['post_shares', 1], ['collection_shares', 3], ['commerce_events', 3], ['moderation_actions', 3]] as const)
+    ['notifications', 3], ['media_shares', 3], ['post_shares', 1], ['collection_shares', 3], ['commerce_events', 3], ['moderation_actions', 3], ['ranking_lists', 5], ['ranking_entries', 30], ['keyword_batches', 3], ['keyword_records', 12]] as const)
     assert.ok(await n(`SELECT count(*)::int AS n FROM ${table}`) >= min, table);
   assert.equal(await n("SELECT count(*)::int AS n FROM post_comments WHERE depth=3"), 4);
+  assert.ok(await n("SELECT count(*)::int AS n FROM ranking_lists WHERE status='published'") >= 3);
+  assert.equal(await n("SELECT count(*)::int AS n FROM ranking_lists WHERE status IN ('draft','withdrawn')"), 2);
   assert.equal(await n("SELECT count(*)::int AS n FROM posts WHERE status='hidden'"), 1);
   assert.equal(await n("SELECT count(*)::int AS n FROM posts WHERE status='returned'"), 1);
   assert.ok(await n("SELECT count(*)::int AS n FROM media_assets WHERE source='licensed' AND source_licence LIKE '%commons.wikimedia.org%'") > 100);
