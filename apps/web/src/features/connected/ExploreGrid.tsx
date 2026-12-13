@@ -122,7 +122,8 @@ export function ConnectedExplore() {
     <header className="ct-ex-header">
       <h1 id="explore-title">Explore</h1>
       <nav aria-label="Discover more">
-        <Link href="/community/">People</Link>
+        <Link href="/makers/" aria-label="Find people">People</Link>
+        <Link href="/community/">Community</Link>
         <Link href="/collections/">Collections</Link>
         <Link href="/domains/">Fields of inspiration</Link>
         <Link href="/rankings/">Rankings</Link>

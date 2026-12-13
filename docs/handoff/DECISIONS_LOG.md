@@ -535,3 +535,13 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - The old "Deleted account" row stays, with no identity attached, because enquiry messages, reports, billing and audit history still refer to it.
 - While a deletion is pending or after it is cancelled, sign-in lands on the same account, so the person can still cancel.
 - Organisation memberships are not changed. The decision lives in [auth.service.ts](../../apps/api/src/auth/auth.service.ts); test in `apps/api/test/auth.flow.test.ts`.
+
+## M-066 · 13 December 2026 · Invite codes and a waitlist, switched off until the owner opens production
+
+**Status:** built ahead of the owner's answer to "Build invite codes and scheduled release days for an invite-only pilot?" (asked 13 December, 00:10 Accra; recommended "Build both, switched off"). Nothing changes for anyone until `MATLAO_SIGNUP_MODE=invite` is set, and production stays closed under M-039 until AccessLobby production is live.
+
+- New people need an unused invite code when invite-only; existing members, including after a fresh start (M-064), never do. A code is spent when the account is created, in the same transaction.
+- Each member gets `MATLAO_INVITES_PER_MEMBER` codes (default 3), made the first time they open "Invite friends" on their account page; codes are 10 characters without look-alikes.
+- `/join/` takes a code or a waitlist email. The waitlist gives the same answer for new and known emails. Admins list it and make a code per entry, which they send themselves; Matlao sends no email.
+- **Agent choices, open to change:** a server environment switch rather than an admin setting, so turning sign-up mode on is an operator step; three codes per person for life, not per month; plain stored codes (they are single-use invitations, shown only to their owner and admins); a global cap of 500 waitlist sign-ups an hour.
+- Scheduled release days with feature switches are not built yet.

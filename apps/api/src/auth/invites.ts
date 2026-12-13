@@ -1,0 +1,117 @@
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, Injectable, Param, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import { randomInt, randomUUID } from 'node:crypto';
+import { DatabaseService } from '../database.js';
+import type { SqlClient } from '../database.js';
+import { AuthService } from './auth.service.js';
+
+/** Invite codes and the waitlist for an invite-only opening (M-066). */
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const WAITLIST_PER_HOUR = 500;
+
+export function newInviteCode(): string {
+  let code = '';
+  for (let i = 0; i < 10; i++) code += ALPHABET[randomInt(ALPHABET.length)];
+  return code;
+}
+
+export function waitlistEmail(value: unknown): string {
+  const email = typeof value === 'string' ? value.trim() : '';
+  if (email.length < 3 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('Enter a valid email address.');
+  return email;
+}
+
+async function requireAdmin(client: SqlClient, identityId: string) {
+  const role = await client.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin'", [identityId]);
+  if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao admin role is required.');
+}
+
+async function insertCode(client: SqlClient, inviter: string): Promise<{ id: string; code: string }> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const id = randomUUID();
+    const code = newInviteCode();
+    const made = await client.query('INSERT INTO invite_codes(id,code,inviter_identity_id) VALUES($1,$2,$3) ON CONFLICT(code) DO NOTHING RETURNING id', [id, code, inviter]);
+    if (made.rows.length) return { id, code };
+  }
+  throw new HttpException('Could not make an invite code. Try again.', 503);
+}
+
+@Injectable()
+export class InvitesService {
+  constructor(private readonly db: DatabaseService) {}
+
+  /** A member's own codes, topped up to the allowance the first time they look. */
+  async mine(identityId: string, settings: { inviteOnly: boolean; invitesPerMember: number }) {
+    if (!settings.inviteOnly) return { inviteOnly: false, codes: [] };
+    return this.db.transaction(async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,1))', ['invites\n' + identityId]);
+      const have = (await client.query<{ count: number }>('SELECT count(*)::int AS count FROM invite_codes WHERE inviter_identity_id=$1', [identityId])).rows[0]!.count;
+      for (let i = have; i < settings.invitesPerMember; i++) await insertCode(client, identityId);
+      const codes = (await client.query<{ code: string; used_at: Date | null; revoked_at: Date | null }>(
+        'SELECT code,used_at,revoked_at FROM invite_codes WHERE inviter_identity_id=$1 ORDER BY created_at,code', [identityId])).rows;
+      return { inviteOnly: true, codes: codes.map((c) => ({ code: c.code, status: c.revoked_at ? 'revoked' : c.used_at ? 'used' : 'available' })) };
+    });
+  }
+
+  /** Public. Always the same answer, so it never reveals who is already listed. */
+  async joinWaitlist(value: unknown) {
+    const email = waitlistEmail((value as { email?: unknown } | null)?.email);
+    const recent = (await this.db.query<{ count: number }>("SELECT count(*)::int AS count FROM waitlist_entries WHERE created_at > now()-interval '1 hour'")).rows[0]!.count;
+    if (recent >= WAITLIST_PER_HOUR) throw new HttpException('The waitlist is busy. Try again later.', 429);
+    await this.db.query('INSERT INTO waitlist_entries(id,email) VALUES($1,$2) ON CONFLICT DO NOTHING', [randomUUID(), email]);
+    return { listed: true };
+  }
+
+  async waitlist(identityId: string) {
+    return this.db.transaction(async (client) => {
+      await requireAdmin(client, identityId);
+      const rows = (await client.query<{ id: string; email: string; created_at: Date; code: string | null; used_at: Date | null }>(
+        'SELECT w.id,w.email,w.created_at,c.code,c.used_at FROM waitlist_entries w LEFT JOIN invite_codes c ON c.id=w.invite_code_id ORDER BY w.created_at LIMIT 500')).rows;
+      return { entries: rows.map((r) => ({ id: r.id, email: r.email, createdAt: r.created_at, code: r.code, joined: !!r.used_at })) };
+    });
+  }
+
+  /** An admin makes a code for one waitlist entry; they send it themselves. */
+  async inviteFromWaitlist(identityId: string, entryId: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(entryId)) throw new BadRequestException('Unknown waitlist entry.');
+    return this.db.transaction(async (client) => {
+      await requireAdmin(client, identityId);
+      const entry = (await client.query<{ invite_code_id: string | null }>('SELECT invite_code_id FROM waitlist_entries WHERE id=$1 FOR UPDATE', [entryId])).rows[0];
+      if (!entry) throw new BadRequestException('Unknown waitlist entry.');
+      if (entry.invite_code_id) {
+        const code = (await client.query<{ code: string }>('SELECT code FROM invite_codes WHERE id=$1', [entry.invite_code_id])).rows[0]!.code;
+        return { code };
+      }
+      const made = await insertCode(client, identityId);
+      await client.query('UPDATE waitlist_entries SET invite_code_id=$2 WHERE id=$1', [entryId, made.id]);
+      await client.query('INSERT INTO audit_events(actor_id,action,resource_id) VALUES($1,$2,$3)', [identityId, 'waitlist.invited', entryId]);
+      return { code: made.code };
+    });
+  }
+}
+
+@Controller()
+export class InvitesController {
+  constructor(private readonly invites: InvitesService, private readonly auth: AuthService) {}
+
+  @Get('invites')
+  async mine(@Req() request: Request) {
+    const account = await this.auth.requireAccount(request);
+    return this.invites.mine(account.identityId, this.auth.signupSettings());
+  }
+
+  @Get('signup-mode')
+  mode() { return { inviteOnly: this.auth.signupSettings().inviteOnly }; }
+
+  @Post('waitlist')
+  @HttpCode(202)
+  async join(@Body() body: unknown) { return this.invites.joinWaitlist(body); }
+
+  @Get('admin/waitlist')
+  async list(@Req() request: Request) { return this.invites.waitlist((await this.auth.requireAccount(request)).identityId); }
+
+  @Post('admin/waitlist/:id/invite')
+  async invite(@Req() request: Request, @Param('id') id: string) {
+    return this.invites.inviteFromWaitlist((await this.auth.assertMutation(request)).identityId, id);
+  }
+}

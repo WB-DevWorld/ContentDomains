@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpException, Post, Put, Query, Req, Res, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { AuthService, PasswordCheckNeeded, QuietReturnDeclined } from './auth.service.js';
+import { AuthService, InviteNeeded, PasswordCheckNeeded, QuietReturnDeclined } from './auth.service.js';
 
 @Controller('auth')
 export class AuthController {
@@ -14,16 +14,16 @@ export class AuthController {
 
   @Get('login')
   async login(@Req() req: Request, @Query('returnTo') returnTo: unknown, @Query('reauth') reauth: unknown,
-    @Query('quiet') quiet: unknown, @Res() res: Response) {
+    @Query('quiet') quiet: unknown, @Query('invite') invite: unknown, @Res() res: Response) {
     this.privateResponse(res);
-    const started = await this.auth.start(req, returnTo, false, reauth === '1', quiet === '1');
+    const started = await this.auth.start(req, returnTo, false, reauth === '1', quiet === '1', invite);
     res.setHeader('Set-Cookie', started.setCookie);
     res.redirect(303, started.url);
   }
   @Get('signup')
-  async signup(@Req() req: Request, @Query('returnTo') returnTo: unknown, @Res() res: Response) {
+  async signup(@Req() req: Request, @Query('returnTo') returnTo: unknown, @Query('invite') invite: unknown, @Res() res: Response) {
     this.privateResponse(res);
-    const started = await this.auth.start(req, returnTo, true);
+    const started = await this.auth.start(req, returnTo, true, false, false, invite);
     res.setHeader('Set-Cookie', started.setCookie);
     res.redirect(303, started.url);
   }
@@ -35,6 +35,11 @@ export class AuthController {
     catch (error) {
       if (error instanceof PasswordCheckNeeded) {
         res.redirect(303, '/api/auth/login?reauth=1&returnTo=' + encodeURIComponent(error.returnTo));
+        return;
+      }
+      if (error instanceof InviteNeeded) {
+        // Invite-only (M-066): explain, and offer the waitlist. Nothing was created.
+        res.redirect(303, '/join/?needed=1');
         return;
       }
       if (error instanceof QuietReturnDeclined) {
