@@ -822,6 +822,25 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **API:** `GET /rankings` adds `domainId`, `topic` and `leaders` (top three names) and accepts `audience=everyone`; `GET /rankings/:id` adds `postCount` and, when matched, `image {url, smallUrl?, width?, height?, postId}` per entry. No migration (0062 was offered and not used).
 - **Follow-ups not built:** staff choosing a photo for an entry (would need a column on `ranking_entries` and a picker in Admin › Research); movement since last year (needs two published years of the same list).
 
+## M-093 · 13 December 2026 · Header Feed · Explore · Shop · Rankings; phone bar scrolls under a fixed More; feed photos open the post
+
+**Authority:** the owner in the project thread, 13 December 2026 19:02 UTC (audit brief, sections 7 and 8) and 19:05 UTC (how to open a post from the feed).
+
+- **Header:** exactly Feed, Explore, Shop, Rankings, in that order. This replaces the 15:57 request (Rankings and Saved). Saved stays reachable from the account menu, the member's own profile links and the bookmark in the phone masthead. Community stays in Explore's links and the account menu.
+- **Phone bottom bar (agent choice, open to change):** a hybrid. Feed, Explore, Create, Shop and Rankings fit a 390 px screen; Activity, Saved and Profile scroll in from the right under a More button that stays fixed with a higher z-index. More opens Community, Collections, People, Fields of inspiration, Media library, Your products and services, Account and settings, and Help in place above the bar. It closes on a tap outside, Escape or navigation. The current destination scrolls into view.
+- **Alternatives considered:** a fixed five-item bar with More (rejected: Shop and Rankings, now primary, would sit behind More); a scrolling bar alone (rejected: no reliable way to everything else).
+- **Feed into the post page (owner, 19:12 UTC):** a tap on the card's own space (header, caption area, gaps) or on the caption opens the post page at the photo shown. Photos stay viewable in the card: a photo tap opens the in-card viewer, as before. Links, buttons, media, the comment box and ••• keep their own actions; selecting text does not navigate; Ctrl/⌘-click is left alone. The comment icon already opened the post's comments. Only a true tap opens the post: a press that moved more than 10 px (a scroll, swipe or drag) never does; no touch-action limits or tap delay were added. Desktop shows a soft hover on the card. Keyboard users reach the post through the caption and the date link. No new button.
+
+## M-083 · 13 December 2026 · Members ask once for another review of a reviewed report
+
+**Authority:** v10 prototype Activity > Reports ("Request another review", `references/prototypes/v10/src/app/activity/page.tsx`), parity item 58 in docs/design/06, and the owner's 13 December instruction to finish the follow-ups that don't need them. The 7-day limit comes from the draft community rules (section 5, Appeals).
+
+- A reporter can ask for another review of any report they made once it is reviewed: post, service, comment, profile or private message. One request per report, within 7 days of the review (a message report has no review time, so its 7 days count from the report). The reason is 1 to 800 characters, as in v10.
+- Staff see requests under Moderation with the original report and a link to the item. They change the item with the usual moderation actions (M-020), then record "kept" or "changed" with a note to the member. The member sees the outcome on the receipt and gets a notification. Decisions are audited.
+- Requests live in a separate table, `report_appeals` (migration 0052), so the three report tables and their staff flows stay unchanged.
+- **Not covered:** appeals by the owner of hidden or removed content, and of account limits. Those still go by email as the draft community rules say.
+- **Alternatives considered:** reopening the original report (rejected: loses the first decision and mixes it with new reports from other members); unlimited requests as in the v10 prototype (rejected: one request per report keeps the staff queue bounded).
+
 ## M-092 · 13 December 2026 · Places imported from GeoNames and CountryStateCity each week, with staff review; "Use my location" and a map pin in Studio (builds on M-088)
 
 **Owner decision, 13 December 2026 (19:01 UTC), on a decision card:** "Full import + Use my location": the server imports GeoNames and CountryStateCity, refreshes weekly with staff review, and Studio gets Use my location and an optional map pin. The owner added: "use my location map should be the best one possible and it should be free. i dont want to pay for this now". This follows the owner's earlier rule in the revised blueprint (host GeoNames and CountryStateCity ourselves and update them in the background; no country, region or big city on its own) and the v10 prototype's `UseMyLocation`.

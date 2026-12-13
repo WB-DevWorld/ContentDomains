@@ -120,17 +120,22 @@ compose_new up -d --no-deps --force-recreate migrate </dev/null || rollback "com
 docker wait "$(compose_new ps -a -q migrate)" >/dev/null || rollback "migrations did not finish"
 migrate_exit="$(docker inspect --format '{{.State.ExitCode}}' "$(compose_new ps -a -q migrate)")"
 [ "$migrate_exit" = 0 ] || rollback "migrations exited $migrate_exit"
-# Switch the api and worker first and wait for the api to answer, while the old web
+# Switch the api first and wait for it to answer, while the old web
 # keeps serving pages. Only then replace web, so the public site is gone only for the
 # seconds the new web takes to start (13 December: recreating all three together left
 # no web container for about 17 s, shown by Cloudflare as a 502).
-compose_new up -d --no-deps --remove-orphans api worker </dev/null || rollback "compose up (api, worker)"
+# The worker is replaced last: compose waited for the old worker (6 min stop grace for
+# a running decode) before starting the new api, which could keep /api down for minutes.
+# The old worker already runs against the migrated database, so it can briefly run
+# beside the new api.
+compose_new up -d --no-deps --remove-orphans api </dev/null || rollback "compose up (api)"
 for _ in $(seq 1 60); do
   [ "$(docker inspect --format '{{.State.Health.Status}}' "$(compose_new ps -q api)")" = healthy ] && break; sleep 1
 done
 # Never replace the working web while the new api is not answering.
 [ "$(docker inspect --format '{{.State.Health.Status}}' "$(compose_new ps -q api)")" = healthy ] || rollback "api did not become healthy"
 compose_new up -d --no-deps web </dev/null || rollback "compose up (web)"
+compose_new up -d --no-deps worker </dev/null || rollback "compose up (worker)"
 for _ in $(seq 1 40); do
   unhealthy="$(for c in api web; do docker inspect --format '{{.State.Health.Status}}' "$(compose_new ps -q "$c")"; done | grep -vc '^healthy$' || true)"
   [ "$unhealthy" = 0 ] && break; sleep 3

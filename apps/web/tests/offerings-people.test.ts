@@ -50,15 +50,27 @@ test("Explore search bar, Filters button and header links follow v10", () => {
 
 test("post page title is smaller with more letter spacing, as the owner asked", () => {
   const css = read("features/connected/connected.css");
-  assert.ok(css.includes(".ld-post .ld-title { font-size: clamp(1.12rem, 1.6vw, 1.3rem); font-weight: 720; letter-spacing: -0.01em;"));
+  assert.ok(css.includes(".ld-post .ld-title { font-size: clamp(1rem, 1.25vw, 1.12rem); font-weight: 720; letter-spacing: -0.01em;"));
 });
 
-test("header shows Feed, Explore, Rankings and Saved; profile and Community link to Rankings", () => {
+test("header shows Feed, Explore, Shop and Rankings; phones get a scrolling bar with a fixed More; Saved and Rankings stay reachable", () => {
   const shell = read("features/connected/Shell.tsx");
   const extras = shell.slice(shell.indexOf("const extraDestinations"));
   assert.ok(extras.indexOf('href: "/rankings/"') < extras.indexOf('href: "/saved/"'));
   assert.ok(extras.indexOf('href: "/saved/"') < extras.indexOf('href: "/community/"'));
-  assert.ok(shell.includes("const desktopItems = [destinations[0], destinations[1], extraDestinations[0], extraDestinations[1]];"));
+  assert.ok(shell.includes("const desktopItems = [destinations[0], destinations[1], extraDestinations[3], extraDestinations[0]];"));
+  assert.ok(extras.indexOf('href: "/shop/"') > 0);
+  assert.ok(shell.includes('<Link href="/saved/"><Icon name="saved" size={19} />Saved posts</Link>'));
+  assert.ok(shell.includes('className="ct-bottom-scroll"'));
+  assert.ok(shell.includes('className={"mn-nav-item ct-bottom-more"'));
+  assert.ok(read("features/connected/connected.css").includes(".ct-bottom-more {\n    position: relative; z-index: 2;"));
+  const feed = read("features/connected/Feed.tsx");
+  assert.ok(!feed.includes("openHref"));
+  assert.ok(feed.includes("if (openFromCard(event.target, event.currentTarget)) router.push(postPhotoPath(post.id, photo));"));
+  assert.ok(feed.includes(".sf-media, .sf-movie"));
+  assert.ok(feed.includes("Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10"));
+  assert.ok(!feed.includes("touch-action"));
+  assert.ok(feed.includes('<Link className="ct-caption-open" href={postPhotoPath(post.id, photo)}>{post.caption}</Link>'));
   assert.ok(read("features/connected/ProfilePortfolio.tsx").includes('<Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>'));
   assert.ok(read("features/connected/Destinations.tsx").includes('href="/rankings/">Rankings →</Link>'));
 });
@@ -74,4 +86,20 @@ test("staging click-through fixes: blocked profile, ••• after report, phot
   assert.ok(media.includes('<span aria-hidden="true">{index + 1} / {items.length}</span>'));
   assert.ok(media.includes('" of " + items.length'));
   assert.ok(read("features/connected/connected.css").includes(".ct-portfolio-top .ct-curated-badge { white-space: normal; max-width: 100%; border-radius: 10px; }"));
+});
+
+test("profile actions and staff comment moderation live in ••• menus", () => {
+  const profile = read("features/connected/ProfilePortfolio.tsx");
+  assert.ok(profile.includes('aria-label={"More for " + name}'));
+  assert.ok(profile.includes('<BlockAccount startOpen accountId={id}'));
+  assert.ok(profile.includes('<ModerationPanel startOpen kind="profile"'));
+  const discussion = read("features/connected/Discussion.tsx");
+  assert.ok(discussion.includes('<ModerationPanel compact kind="comment"'));
+  assert.ok(read("features/connected/Moderation.tsx").includes('"Moderate this " + kind'));
+});
+
+test("Explore video tiles show the clip's first frame unless Data Saver is on", () => {
+  const explore = read("features/connected/ExploreGrid.tsx");
+  assert.ok(explore.includes('<video className="ct-ex-poster" src={videoSource + "#t=0.1"} muted playsInline preload="metadata" aria-hidden="true" tabIndex={-1} />'));
+  assert.ok(explore.includes("!lowData && visual?.kind === \"video\""));
 });
