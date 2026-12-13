@@ -37,3 +37,9 @@ test("Studio never lets a member choose more photos and clips than a post allows
   assert.match(studio, /disabled=\{!mediaIds\.includes\(item\.id\) && mediaIds\.length >= mediaLimit\}/);
   assert.match(studio, /\{mediaIds\.length\} of \{mediaLimit\} chosen\./);
 });
+
+test("small text and tab counts keep the 12 px floor (M-076)", () => {
+  const css = readFileSync(new URL("../src/features/connected/connected.css", import.meta.url), "utf8");
+  assert.match(css, /:where\(\.ct-app\) small:not\(\[class\]\) \{\s*font-size: max\(var\(--text-xs\), 0\.833em\);/);
+  assert.match(css, /\.ct-app \.ld-tabs button span,[\s\S]*?\.ct-app \.ma-note-initial \{\s*font-size: var\(--text-xs\);/);
+});
