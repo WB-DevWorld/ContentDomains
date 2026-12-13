@@ -893,6 +893,44 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - Every Studio step ends in the same action bar: Back, the draft status and Continue, or Submit post on Review. Review shows the chosen photos and an Edit link per row. Desktop adds a "Your post" summary beside the steps.
 
 
+## M-098 · 13 December 2026 · Monetization follow-ups: interval savings, follow nudge, promotable samples
+
+**Authority:** the owner, 13 December 2026, asked to complete everything still open. These are the defaults from the plans and monetization audit (`/mnt` monetization-audit.md, decisions 4 and 5), which the owner had not overruled. Agent choices, open to change. No price, quota or term changes.
+
+- **Interval savings:** plan cards show "Save N%" for quarterly and annual prices, worked out from the admin prices against paying monthly (rounded down; hidden at 0). On phones the Compare plans table says it can be swiped, and its label column is narrower.
+- **Free follow nudge:** M-017's rule is unchanged: a Free account receives new follows only after it follows 20 eligible accounts. When someone is refused for that reason, the Free account now gets an Activity notice, "Someone wants to follow you", at most once a day. It explains both ways forward: follow more people, or choose a plan. The refused follow still changes nothing else.
+- **Promotable samples:** Admin › Test data now loads paid sample accounts with "Let others promote my posts" on, so Promote on someone else's post can be tested (M-091 made the switch opt-in). Samples loaded before this keep the switch off until they are reloaded.
+- **Fixes from the staging checkout test (22:10 UTC):**
+  - The audience message no longer suggests "Try the whole country" when the whole country is already chosen.
+  - Explore's screen-reader count includes sponsored posts.
+  - A 502, 503 or 504 without a JSON body, as during a release's short API restart, reads "Matlao is updating. Please try again in a moment."
+
+## M-099 · 13 December 2026 · Promote: no refund after delivery; extend to use the rest of the budget
+
+**Owner, 13 December 2026 (22:21 UTC):** "Refuse campaigns where too few people search … Remove the refund rule. rather ask them to extend the time to consume the budget."
+
+- Supersedes M-058's settlement rule (full refund below the guarantee, otherwise the unspent budget). Settlement now records what was delivered and charged and refunds nothing. Unspent budget stays on the campaign; the payer is notified and can extend it for another delivery period at the same budget, before or after settlement, until the budget is used (`extensionsAllowed`, now default 52, admin-set 0–104).
+- The figure on the Promote page is now "expected impressions, at least" rather than a money-back guarantee. The audience check (`requireMeasuredAudience`) stays on by default: campaigns where too few people searched are refused before payment.
+- Still refunded in full: a campaign staff decline before it runs (nothing was delivered), and payment errors (wrong amount, paid after cancelling). A campaign staff suspend settles with what it delivered and cannot be extended. If a promoted post disappears because its creator deleted their account, the payer is told staff will contact them about the unspent budget (agent choice; a wallet credit would fit here if the owner approves a wallet).
+- No real campaign has been paid (production checkout is off; staging is simulated), so no campaign was sold on the old terms. Lawyer review of "no refund" under Ghana's consumer and electronic transactions law is still pending, with the other legal drafts (M-069).
+- Not decided: a Matlao wallet (non-withdrawable credit for plans and Promote). Recommendation given to the owner; nothing built.
+
+### Addendum to M-052 (13 December 2026, 22:3x UTC): no paid "downgrade" from a staff-set plan; simulation obeys the checkout switch
+
+Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades with a Pay button" and "checkout opens while the admin commerce switch is off"). Agent fixes, no owner choice involved.
+
+- A member whose plan staff set (no paid term) is no longer quoted a payment for a lower plan: that charged them to lose features. Quote and choose now answer "Your Ultra plan was set by Matlao staff … ask Matlao staff; there is no charge." Higher plans are bought normally and Free still works. Replaces M-095's staff-set-plan warning on the Plans page.
+- `MATLAO_BILLING_MODE=simulate` no longer skips the Admin › Plans checkout switch: with the switch off, staging shows "Plan purchases are paused by an admin." Staging testers turn the switch on to test simulated payments.
+
+
+### Amendment to M-096 · 13 December 2026 · "Similar look" photos
+
+**Reason:** the staging retest (19:53 UTC) found only 2 of 10 places in the Ghana women's test list with a photo; the owner asked for images on ranked items. Agent choice, open to change.
+
+- When no public post names a style, a post of the same style family may lend its photo, marked "Similar look" on the card and in the image description (families in `ranking-images.ts`: braids, cornrows, locs, twists, fade, wig, weave, afro, cut, waves, knots, threading). One shared ordinary word ("Ghana") never counts, and #afrocomb is not an afro.
+- Exact matches choose photos first; similar looks take what is left, and no photo repeats within a list. The post count still counts only posts that name the style. The API marks such pictures `image.match = "similar"`.
+- With the staging test data this covers about 7 of 10 places per list (was 2 to 5). #1's photo now loads with high priority over a coloured card background.
+
 ## M-102 · 13 December 2026 · Staff merge duplicate places in Admin › Places (builds on M-088 and M-092)
 
 **Owner request, 13 December 2026 (22:47 UTC):** "yes build", answering the offer to add a way for staff to merge two approved places. Staging showed two "Osu" places in Ghana: the catalogue's Osu (Accra, Greater Accra) and an earlier staff-approved Osu with the parent "Accra, Greater Accra" and no map position.

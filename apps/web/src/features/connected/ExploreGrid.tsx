@@ -72,8 +72,9 @@ function ExploreFrame({ post, first }: { post: Post; first: boolean }) {
   return <span className="ct-ex-frame">
     {videoSource ? <video className="ct-ex-poster" src={videoSource + "#t=0.1"} muted playsInline preload="metadata" aria-hidden="true" tabIndex={-1} /> : readyImage ? <img src={safeMediaUrl(tileImageUrl(readyImage))} alt="" width={width} height={height} sizes="(max-width: 650px) 46vw, (max-width: 1100px) 30vw, 320px" loading={first ? "eager" : "lazy"} decoding="async" /> : <span className="ct-ex-state">{frameCopy(visual)}</span>}
     {(visual?.kind === "video" || typeof narration === "number") && <span className="ct-ex-media">
-      {visual?.kind === "video" && <span>Video</span>}
-      {typeof narration === "number" && <span>{clock(narration)}</span>}
+      {/* Each length sits beside its own label: a clip's length never borrows the voice note's. */}
+      {visual?.kind === "video" && <span>Video{typeof visual.durationSeconds === "number" ? " " + clock(visual.durationSeconds) : ""}</span>}
+      {typeof narration === "number" && <span>Voice {clock(narration)}</span>}
     </span>}
   </span>;
 }
@@ -216,7 +217,7 @@ export function ConnectedExplore() {
     {result.loading && !result.data ? <Loading text={q || area ? "Searching…" : "Opening posts…"} /> : result.error ? <Problem message={result.error} retry={result.reload} /> : <>
       {sponsored.length > 0 && <section className="ct-ex-sponsored-row" aria-label="Sponsored posts"><div className="ct-ex-grid">{sponsored.map(slot => <SponsoredTile key={slot.campaignId} slot={slot} returnTo={returnTo} areaHref={areaHref} />)}</div></section>}
       {count ? <div className="ct-ex-grid">{organic.map((post, index) => <ExploreTile key={post.id} post={post} first={index === 0} returnTo={returnTo} areaHref={areaHref} />)}</div> : sponsored.length ? null : <div className="ct-ex-empty"><h2>{filtered ? "No matching posts" : "No published posts yet"}</h2><p>{filtered ? "Try another name, place or domain." : "Published posts will appear here."}</p>{filtered && <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair" })}>Show all posts</button>}</div>}
-      <MorePosts nextCursor={result.nextCursor} more={result.more} busy={result.loading || result.moreBusy} error={result.moreError} count={count} label="Show more" />
+      <MorePosts nextCursor={result.nextCursor} more={result.more} busy={result.loading || result.moreBusy} error={result.moreError} count={count + sponsored.length} label="Show more" />
     </>}
     {q && <ShopSearchResults query={q} />}
     {q && <section className="ct-ex-people"><h2>People</h2>

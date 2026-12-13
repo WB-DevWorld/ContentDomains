@@ -64,16 +64,15 @@ export function canAdmit(b: Balance, baseMicros: number, maxMult: number): boole
   return b.available >= baseMicros * maxMult;
 }
 
-export type Settlement = { refundMinor: number; chargedMinor: number; reason: 'under_guarantee' | 'unspent' | 'fully_spent' };
+export type Settlement = { refundMinor: 0; chargedMinor: number; unspentMinor: number; reason: 'unspent' | 'fully_spent' };
 /**
- * Below the guaranteed impressions the whole payment comes back. Otherwise the unspent
- * budget does; the charge rounds down to the minor unit, in the payer's favour.
+ * Settlement never refunds (owner, M-099). The charge rounds down to the minor unit, in the
+ * payer's favour; whatever is unspent stays on the campaign for the payer to extend it.
  */
-export function settle(budgetMinor: number, spentMicros: number, delivered: number, guaranteed: number): Settlement {
-  if (delivered < guaranteed) return { refundMinor: budgetMinor, chargedMinor: 0, reason: 'under_guarantee' };
+export function settle(budgetMinor: number, spentMicros: number): Settlement {
   const chargedMinor = Math.min(budgetMinor, Math.floor(spentMicros / MICROS_PER_MINOR));
-  const refundMinor = budgetMinor - chargedMinor;
-  return { refundMinor, chargedMinor, reason: refundMinor > 0 ? 'unspent' : 'fully_spent' };
+  const unspentMinor = budgetMinor - chargedMinor;
+  return { refundMinor: 0, chargedMinor, unspentMinor, reason: unspentMinor > 0 ? 'unspent' : 'fully_spent' };
 }
 
 /** "12.5", "12.50" or 12.5 → 1250 minor units. Null for anything else. */

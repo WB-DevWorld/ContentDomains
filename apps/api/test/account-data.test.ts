@@ -225,6 +225,6 @@ test('the download includes shop orders and paid campaigns; the purge keeps mone
   // The ended campaigns settle under the normal rules once the attribution window has closed.
   const later = new PromotionService(database as any, null, null, { env: { MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://staging.matlao.com' }, now: () => Date.now() + 25 * 3600e3 });
   await later.tick();
-  assert.deepEqual(await status(running), { status: 'settled', refund_status: 'simulated', refund: 1500 }, 'under the guarantee: full refund');
+  assert.deepEqual(await status(running), { status: 'settled', refund_status: 'none', refund: 0 }, 'settled with what it delivered; no refund (M-099)');
   assert.equal((await status(othersOnBuyer)).status, 'settled');
 });
