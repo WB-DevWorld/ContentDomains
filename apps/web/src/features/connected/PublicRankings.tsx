@@ -6,6 +6,7 @@ import { useDataSaver } from "./data-saver";
 import { useResource } from "./resource";
 import { Problem } from "./Shell";
 import "./rankings.css";
+import { ScrollRow } from "../../components/ScrollRow";
 
 // Published rankings (M-034, M-037), redesigned in M-096: the page opens on a ranked
 // list straight away, groups switch with tabs, and every place shows a picture. Positions
@@ -87,7 +88,7 @@ function RankingTabs({ lists, selectedId, showYear, onSelect }: { lists: Summary
     onSelect(lists[target].id);
   };
   return <div className="rk-tabs-wrap">
-    <div className="rk-tabs" role="tablist" aria-label="Choose a ranking">
+    <ScrollRow viewportClassName="rk-tabs" role="tablist" aria-label="Choose a ranking" itemsLabel="rankings">
       {lists.map((list, index) => {
         const active = list.id === selectedId;
         return <button key={list.id} ref={element => { refs.current[index] = element; }} id={"rk-tab-" + list.id} type="button" role="tab" aria-selected={active} aria-controls="rk-panel" tabIndex={active ? 0 : -1}
@@ -95,7 +96,7 @@ function RankingTabs({ lists, selectedId, showYear, onSelect }: { lists: Summary
           <span className="rk-tab-code" aria-hidden="true">{list.countryCode}</span>{tabLabel(list, showYear)}
         </button>;
       })}
-    </div>
+    </ScrollRow>
   </div>;
 }
 

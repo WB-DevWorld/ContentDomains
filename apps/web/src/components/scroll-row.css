@@ -1,0 +1,30 @@
+/* Shared sideways-scrolling row with end fades and arrow buttons (ScrollRow.tsx).
+   Set --scroll-row-bg on .scroll-row to the colour behind the row. */
+.scroll-row { --scroll-row-bg: var(--color-bg-page); position: relative; min-width: 0; }
+.scroll-row-viewport { display: flex; overflow-x: auto; scrollbar-width: none; overscroll-behavior-inline: contain; scroll-padding-inline: 48px; }
+.scroll-row-viewport::-webkit-scrollbar { display: none; }
+
+.scroll-row-arrow {
+  position: absolute; top: 0; bottom: var(--scroll-row-arrow-bottom, 0); z-index: 1; width: 56px; padding: 0; border: 0; margin: 0;
+  display: flex; align-items: center; cursor: pointer; font: inherit; color: var(--color-text-primary);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-standard), visibility 0s linear var(--duration-fast);
+}
+.scroll-row-arrow-start { left: 0; justify-content: flex-start; background: linear-gradient(to right, var(--scroll-row-bg) 40%, transparent); }
+.scroll-row-arrow-end { right: 0; justify-content: flex-end; background: linear-gradient(to left, var(--scroll-row-bg) 40%, transparent); }
+.scroll-row[data-start] .scroll-row-arrow-start,
+.scroll-row[data-end] .scroll-row-arrow-end { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
+
+.scroll-row-arrow > span {
+  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--color-bg-surface); border: 1px solid var(--color-border); box-shadow: var(--shadow-card);
+  transition: background var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
+}
+.scroll-row-arrow:hover > span { background: var(--color-bg-subtle); border-color: var(--color-border-field); }
+
+/* Touch screens swipe; there the fade alone says there is more. */
+@media (hover: none) and (pointer: coarse) {
+  .scroll-row-arrow { width: 40px; pointer-events: none !important; }
+  .scroll-row-arrow > span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .scroll-row-arrow, .scroll-row-arrow > span { transition: none; } }

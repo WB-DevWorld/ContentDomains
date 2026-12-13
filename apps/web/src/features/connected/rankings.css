@@ -28,7 +28,8 @@
 
 /* Tabs: one per ranking, scroll sideways on small screens. */
 .rk-tabs-wrap { position: relative; margin: var(--space-8) 0 var(--space-6); border-bottom: 1px solid var(--color-border); }
-.rk-tabs { display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; padding: 2px 2px var(--space-4); scroll-padding-inline: var(--space-4); }
+.rk-tabs { display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; padding: 2px 2px var(--space-4); scroll-padding-inline: 48px; }
+.rk-tabs-wrap .scroll-row { --scroll-row-arrow-bottom: var(--space-4); }
 .rk-tabs::-webkit-scrollbar { display: none; }
 .rk-tab {
   flex: none; display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target-min); padding: 0 var(--space-4) 0 var(--space-1-5);
