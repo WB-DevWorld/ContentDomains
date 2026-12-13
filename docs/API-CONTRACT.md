@@ -350,8 +350,17 @@ signed-in member blocked, newest first, so they can unblock them.
 GET /me/reports returns the member's own report receipts:
 {items:[{id,kind:"post"|"service"|"comment"|"profile"|"message",targetId,postId,
 label,reason,details,state:"received"|"in_review"|"reviewed"|"closed",createdAt,
-reviewedAt}]}. Only the reporter's own words and the review state; never staff
-notes or other reporters.
+reviewedAt,canAppeal,appeal?:{status:"pending"|"kept"|"changed",reason,note,
+createdAt,decidedAt}}]}. Only the reporter's own words and the review state; never staff
+notes or other reporters. appeal.note is the staff note written for the member.
+POST /me/reports/:kind/:id/appeal with {reason} (1-800 characters) asks once for
+another review of a reviewed report, within 7 days of the review (M-083,
+migration 0052). 404 for another member's report or the wrong kind; 409 before
+review, after 7 days or on a second request. Staff: GET /admin/report-appeals
+lists pending requests with the original report; POST
+/admin/report-appeals/:id/decide with {outcome:"kept"|"changed",note} records the
+outcome, notifies the member and is audited. Staff change the item itself with the
+usual moderation actions.
 DELETE /comments/:id lets the author delete their own comment (404 for anyone
 else; 409 once Matlao removed it; repeating is harmless). The comment keeps its
 place with status "deleted" and message null, so replies stay; its open
