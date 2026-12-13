@@ -25,13 +25,26 @@ export function isProductionOrigin(env: NodeJS.ProcessEnv = process.env): boolea
 }
 
 /**
+ * Simulation is allowed only on an origin that is plainly not production: a host whose
+ * first label starts with "staging" (staging.matlao.com, staging-x.example), localhost,
+ * or a reserved test or local domain. Any other origin, or none, refuses it (M-056).
+ */
+export function isStagingOrigin(env: NodeJS.ProcessEnv = process.env): boolean {
+  let host: string;
+  try { host = new URL(env.APP_ORIGIN ?? '').hostname.toLowerCase(); } catch { return false; }
+  if (PRODUCTION_HOSTS.has(host)) return false;
+  if (host === 'localhost' || host === '127.0.0.1' || /\.(test|localhost|local)$/.test(host)) return true;
+  return /^staging([.-]|$)/.test(host);
+}
+
+/**
  * off: no purchases. simulate: staging only, the v10 prototype's labelled simulated
  * payment, recorded on the server, never on the production origin (owner, M-056).
  * test/live: real WooCommerce orders (test or live gateway settings in WooCommerce).
  */
 export function billingMode(env: NodeJS.ProcessEnv = process.env): BillingMode {
   const mode = env.MATLAO_BILLING_MODE?.trim();
-  if (mode === 'simulate') return isProductionOrigin(env) ? 'off' : 'simulate';
+  if (mode === 'simulate') return isStagingOrigin(env) ? 'simulate' : 'off';
   return mode === 'test' || mode === 'live' ? mode : 'off';
 }
 

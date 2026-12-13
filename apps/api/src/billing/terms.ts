@@ -83,7 +83,11 @@ export type ChangeOutcome =
  * interval are charged the prorated difference and start at once; downgrades and
  * interval changes wait for the end of the paid period; an ended period is renewed.
  */
-export function changeOutcome(term: Term | null, plan: Plan, interval: Interval, now: number, settings: PlanSettings): ChangeOutcome {
+/**
+ * earlyRenewalDays: how many days before the due date a member may pay the next period
+ * of the same plan (the first reminder day). Manual MoMo members renew this way.
+ */
+export function changeOutcome(term: Term | null, plan: Plan, interval: Interval, now: number, settings: PlanSettings, earlyRenewalDays = 7): ChangeOutcome {
   if (!term) {
     if (plan === 'Free') return { action: 'none', message: 'You are on Free.' };
     const anchor = now;
@@ -104,6 +108,7 @@ export function changeOutcome(term: Term | null, plan: Plan, interval: Interval,
   }
   if (plan === term.plan && interval === term.interval) {
     if (term.scheduledPlan) return { action: 'schedule', term: { ...term, scheduledPlan: null, scheduledInterval: null }, message: 'Scheduled change cancelled. Your plan continues.' };
+    if (now >= due - earlyRenewalDays * DAY) return { action: 'pay', quote: renewalQuote(term, now, settings) };
     return { action: 'none', message: 'This is your current plan.' };
   }
   if (planRank(plan) > planRank(term.plan) && interval === term.interval) {
