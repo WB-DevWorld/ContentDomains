@@ -7,13 +7,16 @@ if (!["http:", "https:"].includes(apiOrigin.protocol) || apiOrigin.username || a
 // URLs; shop product photos come from the headless WooCommerce site on a matlao.com subdomain.
 // Browsers post any violation to /api/csp-report, which logs one csp_violation line.
 // Cloudflare injects its Web Analytics beacon on the site; it is allowed so it keeps working.
+// Studio's "Use my location" map (M-092) draws free OpenFreeMap tiles: its style, tiles, fonts and
+// sprites load from tiles.openfreemap.org, and MapLibre runs its worker from /maplibre/.
 const contentSecurityPolicy = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.backblazeb2.com https://*.matlao.com",
+  "img-src 'self' data: blob: https://*.backblazeb2.com https://*.matlao.com https://tiles.openfreemap.org",
   "media-src 'self' blob: https://*.backblazeb2.com",
-  "connect-src 'self' https://*.backblazeb2.com https://cloudflareinsights.com",
+  "connect-src 'self' https://*.backblazeb2.com https://cloudflareinsights.com https://tiles.openfreemap.org",
+  "worker-src 'self' blob:",
   "font-src 'self' data:",
   "object-src 'none'",
   "base-uri 'self'",
@@ -41,7 +44,7 @@ const config: NextConfig = {
   },
   async headers() {
     return [
-      { source: "/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }, { key: "X-Frame-Options", value: "SAMEORIGIN" }, { key: "Content-Security-Policy", value: contentSecurityPolicy }, { key: "Permissions-Policy", value: "camera=(self), geolocation=(), microphone=(self)" }, { key: "Strict-Transport-Security", value: "max-age=31536000" }] },
+      { source: "/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }, { key: "X-Frame-Options", value: "SAMEORIGIN" }, { key: "Content-Security-Policy", value: contentSecurityPolicy }, { key: "Permissions-Policy", value: "camera=(self), geolocation=(self), microphone=(self)" }, { key: "Strict-Transport-Security", value: "max-age=31536000" }] },
       // Fonts and icons rarely change and their names are stable: keep them a week, refresh quietly.
       ...["/fonts/:path*", "/icons/:path*"].map(source => ({ source, headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }] })),
       // The app worker must be re-checked on every visit so a fix reaches installed apps quickly (M-053).

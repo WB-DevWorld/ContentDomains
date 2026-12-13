@@ -1,0 +1,162 @@
+import 'reflect-metadata';
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+import { gzipSync, strToU8, zipSync } from 'fflate';
+import { buildCandidates, csvFields, stagePlacesImport, CSC_CITIES_URL, GEONAMES_BASE } from '../dist/places/places-import.js';
+import { PlacesAdminService, queueWeeklyPlacesImport } from '../dist/places/places-admin.service.js';
+import { ContentService } from '../dist/content/content.service.js';
+import { unlimitedWrites } from '../dist/content/write-limits.js';
+
+const pg = new PGlite();
+function client(connection: any) {
+  return { query: async (sql: string, params: unknown[] = []) => { const r = await connection.query(sql, params); return { rows: r.rows, rowCount: r.affectedRows ?? r.rows.length }; } };
+}
+const sql = client(pg);
+const database = { ...sql, transaction: (fn: any) => pg.transaction((tx) => fn(client(tx))) };
+const admin = { identityId: randomUUID(), accountId: randomUUID(), plan: 'Free', displayName: 'Places admin' };
+const member = { identityId: randomUUID(), accountId: randomUUID(), plan: 'Free', displayName: 'Member' };
+const places = new PlacesAdminService(database as any);
+const content = new ContentService(database as any);
+
+// GeoNames columns: id, name, ascii, alternates, lat, lng, class, code, country, cc2, admin1, admin2, admin3, admin4, population, ...
+const geo = (id: number, name: string, alternates: string, lat: number, lng: number, code: string, population: number) =>
+  [id, name, name, alternates, lat, lng, code === 'ADM1' ? 'A' : 'P', code, 'GH', '', '07', '', '', '', population, '', '', 'Africa/Accra', '2026-12-01'].join('\t');
+const ghana = (rows: string[]) => zipSync({ 'GH.txt': strToU8(rows.join('\n') + '\n'), 'readme.txt': strToU8('fixture') });
+const baseRows = [
+  geo(2306104, 'Accra', 'Akra,Nkran,Аккра', 5.556, -0.1969, 'PPLC', 2_388_000),
+  geo(9000001, 'Osu', 'Christiansborg', 5.556, -0.18, 'PPLX', 0),
+  geo(9000002, 'Abelenkpe', '', 5.6, -0.2, 'PPLX', 0),
+  geo(9000003, 'Nyamekrom Test Village', 'Nyamekrom', 6.2, -1.1, 'PPL', 800),
+  geo(9000004, 'Old Fort Ruins', '', 5.5, -0.2, 'PPLH', 0),
+  geo(9000005, 'Greater Accra', '', 5.7, -0.1, 'ADM1', 0),
+  ...Array.from({ length: 120 }, (_, i) => geo(9100000 + i, `Fixture Hamlet ${i}`, '', 7 + i / 100, -1, 'PPL', 100)),
+];
+const csc = (rows: string[][]) => gzipSync(strToU8([
+  'id,name,county_id,state_id,state_code,state_name,country_id,country_code,country_name,latitude,longitude,native,type,type_local,level,parent_id,population,population_year,timezone,wikiDataId',
+  ...rows.map((r) => r.join(',')),
+].join('\n') + '\n'));
+const cscRows = [
+  ['1', 'Osu', '', '1', 'AA', 'Greater Accra', '83', 'GH', 'Ghana', '5.5565', '-0.1805', '', 'area', '', '', '', '', '', 'Africa/Accra', ''],
+  ['2', '"Kokrobite, Beach"', '', '1', 'AA', 'Greater Accra', '83', 'GH', 'Ghana', '5.49', '-0.36', '', 'city', '', '', '', '', '', 'Africa/Accra', ''],
+  ['3', 'Ashanti', '', '2', 'AH', 'Ashanti', '83', 'GH', 'Ghana', '6.7', '-1.6', '', 'adm1', '', '', '', '', '', 'Africa/Accra', ''],
+  ['4', 'Lagos', '', '9', 'LA', 'Lagos', '161', 'NG', 'Nigeria', '6.45', '3.39', '', 'city', '', '', '', '', '', 'Africa/Lagos', ''],
+];
+let files: Record<string, Uint8Array | string> = {};
+const fetcher = async (url: string) => {
+  const file = files[url];
+  if (file === undefined) return { ok: false, status: 404, body: null, text: async () => '' };
+  const bytes = typeof file === 'string' ? strToU8(file) : file;
+  return { ok: true, status: 200, body: new Blob([bytes]).stream(), text: async () => typeof file === 'string' ? file : '' };
+};
+const setFiles = (ghRows: string[], cRows = cscRows) => {
+  files = {
+    [GEONAMES_BASE + 'admin1CodesASCII.txt']: 'GH.07\tGreater Accra\tGreater Accra\t300519\nGH.02\tAshanti\tAshanti\t1\n',
+    [GEONAMES_BASE + 'GH.zip']: ghana(ghRows),
+    [CSC_CITIES_URL]: csc(cRows),
+  };
+};
+
+before(async () => {
+  const dir = new URL('../migrations/', import.meta.url);
+  for (const file of (await readdir(dir)).filter((n) => /^\d+.*\.sql$/.test(n)).sort()) await pg.exec(await readFile(new URL(file, dir), 'utf8'));
+  await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
+  for (const who of [admin, member]) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [who.accountId, who.displayName]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [who.identityId, 'https://identity.example.test', who.identityId, who.accountId, who.displayName]);
+  }
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'admin')", [admin.identityId]);
+  await places.saveSettings(admin, { countries: ['GH'], broadPopulation: 1_000_000, weekly: true });
+});
+after(async () => { await pg.close(); });
+
+test('CSV fields keep quoted commas and doubled quotes', () => {
+  assert.deepEqual(csvFields('1,"Kokrobite, Beach","say ""hi""",x'), ['1', 'Kokrobite, Beach', 'say "hi"', 'x']);
+});
+
+test('candidates keep populated places only, mark big cities broad and merge CSC twins', async () => {
+  setFiles(baseRows);
+  const list = await buildCandidates(fetcher as any, { countries: ['GH'], broadPopulation: 1_000_000, weekly: true });
+  const names = list.map((c: any) => c.name);
+  assert.ok(names.includes('Osu') && names.includes('Kokrobite, Beach') && names.includes('Nyamekrom Test Village'));
+  assert.ok(!names.includes('Old Fort Ruins') && !names.includes('Greater Accra') && !names.includes('Ashanti') && !names.includes('Lagos'));
+  assert.equal(list.find((c: any) => c.name === 'Accra').fine, false);
+  const osu = list.find((c: any) => c.name === 'Osu');
+  assert.deepEqual(osu.also, [{ source: 'countrystatecity', sourceId: '1' }]);
+  assert.equal(osu.parent, 'Accra');
+  assert.deepEqual(list.find((c: any) => c.name === 'Accra').aliases, ['Akra', 'Nkran']);
+});
+
+test('a weekly import is staged, activated by staff, searchable, and can be rolled back (M-092)', async () => {
+  setFiles(baseRows);
+  await assert.rejects(places.requestImport(member), /admin role/);
+  const runId = await database.transaction((c: any) => queueWeeklyPlacesImport(c));
+  assert.ok(runId);
+  assert.equal(await database.transaction((c: any) => queueWeeklyPlacesImport(c)), null);
+  await stagePlacesImport(database as any, fetcher as any, runId);
+  let overview = await places.overview(admin);
+  const run = overview.runs.find((r: any) => r.id === runId);
+  assert.equal(run.status, 'ready');
+  assert.ok(run.counts.add > 100);
+  // The curated Osu and Accra rows are matched, not duplicated: they gain coordinates.
+  assert.ok(run.counts.update >= 2);
+  const before = (await content.searchPlaces({ q: 'Nyamekrom', countryCode: 'GH' })).items.length;
+  assert.equal(before, 0);
+  await places.decide(admin, runId, 'activate');
+  assert.equal((await content.searchPlaces({ q: 'Nyamekrom', countryCode: 'GH' })).items[0].name, 'Nyamekrom Test Village');
+  assert.equal((await content.searchPlaces({ q: 'Kokrobite beach', countryCode: 'GH' })).items.some((p: any) => p.name.startsWith('Kokrobite')), true);
+  const osu = await sql.query("SELECT latitude,aliases FROM places WHERE source='matlao-catalogue' AND name='Osu' AND country_code='GH'");
+  assert.equal(osu.rows.length, 1);
+  assert.ok(Math.abs(osu.rows[0].latitude - 5.556) < 0.001);
+  assert.ok(osu.rows[0].aliases.includes('Christiansborg'));
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM places WHERE name='Osu' AND status='approved' AND country_code='GH'")).rows[0].n, 1);
+  // Accra stays broad and is never offered as a place.
+  assert.equal((await content.searchPlaces({ q: 'Accra', countryCode: 'GH' })).items.some((p: any) => p.name === 'Accra'), false);
+
+  // Use my location finds the nearest place from the catalogue.
+  const near = await content.nearbyPlaces({ latitude: 5.5562, longitude: -0.181 });
+  assert.equal(near.items[0].name, 'Osu');
+  assert.ok(near.items[0].distanceMeters < 200);
+  assert.equal(near.countryCode, 'GH');
+  assert.deepEqual((await content.nearbyPlaces({ latitude: -60, longitude: 10 })).items, []);
+  await assert.rejects(content.nearbyPlaces({ latitude: 'x', longitude: 1 }), /could not be read/);
+
+  // Rollback retires what the run added and restores what it changed.
+  overview = await places.overview(admin);
+  assert.equal(overview.runs.find((r: any) => r.id === runId).canRollBack, true);
+  await places.decide(admin, runId, 'rollback');
+  assert.equal((await content.searchPlaces({ q: 'Nyamekrom', countryCode: 'GH' })).items.length, 0);
+  assert.equal((await sql.query("SELECT latitude FROM places WHERE source='matlao-catalogue' AND name='Osu' AND country_code='GH'")).rows[0].latitude, null);
+});
+
+test('a later import retires places a source dropped, keeps staff corrections, and refuses a shrunken source', async () => {
+  setFiles(baseRows);
+  let runId = await places.requestImport(admin).then((r: any) => r.run.id);
+  await assert.rejects(places.requestImport(admin), /already running/);
+  await stagePlacesImport(database as any, fetcher as any, runId);
+  await places.decide(admin, runId, 'activate');
+  await sql.query("UPDATE places SET name='Abelenkpe Corrected',staff_locked=true WHERE name='Abelenkpe'");
+  // Next week the village is gone from GeoNames.
+  setFiles(baseRows.filter((row) => !row.includes('Nyamekrom')));
+  runId = await places.requestImport(admin).then((r: any) => r.run.id);
+  await stagePlacesImport(database as any, fetcher as any, runId);
+  const overview = await places.overview(admin);
+  assert.equal(overview.runs.find((r: any) => r.id === runId).counts.retire, 1);
+  await places.decide(admin, runId, 'activate');
+  assert.equal((await sql.query("SELECT status FROM places WHERE name='Nyamekrom Test Village'")).rows[0].status, 'retired');
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM places WHERE name='Abelenkpe Corrected' AND status='approved'")).rows[0].n, 1);
+  // A source that suddenly returns under half its places stages nothing.
+  setFiles(baseRows.slice(0, 5), []);
+  runId = await places.requestImport(admin).then((r: any) => r.run.id);
+  await assert.rejects(stagePlacesImport(database as any, fetcher as any, runId), /under half/);
+  assert.equal((await places.overview(admin)).runs.find((r: any) => r.id === runId).status, 'failed');
+});
+
+test('a missing place can carry an approximate pin, rounded to about 100 m', async () => {
+  const made = await content.requestPlace(member, { name: 'Pinned lane', parentName: 'Osu', countryCode: 'GH', pin: { latitude: 5.556789, longitude: -0.181234 } });
+  const row = await sql.query('SELECT pin_latitude,pin_longitude FROM place_requests WHERE id=$1', [made.request!.id]);
+  assert.deepEqual(row.rows[0], { pin_latitude: 5.557, pin_longitude: -0.181 });
+  await assert.rejects(content.requestPlace(member, { name: 'Bad pin lane', parentName: 'Osu', countryCode: 'GH', pin: { latitude: 99, longitude: 0 } }), /pin could not be read/);
+});
