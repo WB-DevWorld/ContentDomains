@@ -1,12 +1,15 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useRef, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import Icon from "../../components/Icon";
 import { useDataSaver } from "./data-saver";
 import { useResource } from "./resource";
 import { Problem } from "./Shell";
 import "./rankings.css";
 import { ScrollRow } from "../../components/ScrollRow";
+import { RankingCountryPicker, type CountryRow } from "./RankingCountryPicker";
+import { countryName, groupByRegion, localeRegion, preferredCountry, pushRecent, regionOf, RANKINGS_COUNTRY_KEY, RANKINGS_RECENT_KEY, searchCountries } from "./ranking-countries";
 
 // Published rankings (M-034, M-037), redesigned in M-096: the page opens on a ranked
 // list straight away, groups switch with tabs, and every place shows a picture. Positions
@@ -20,11 +23,11 @@ type Detail = Summary & { methodology: string; sources: { name: string; url?: st
 
 const AUDIENCE: Record<Audience, string> = { female: "Women’s", male: "Men’s", everyone: "Everyone’s" };
 const AUDIENCE_SHORT: Record<Audience, string> = { female: "Women", male: "Men", everyone: "Everyone" };
-const countryName = (code: string) => { try { return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code; } catch { return code; } };
 const isTest = (list: Pick<Summary, "topic">) => /test data/i.test(list.topic);
 const topicName = (list: Pick<Summary, "topic">) => { const name = list.topic.replace(/\s*\(test data\)\s*/i, "").trim() || "hairstyles"; return name.charAt(0).toLowerCase() + name.slice(1); };
 const listTitle = (list: Summary) => `${AUDIENCE[list.audience]} ${topicName(list)} in ${countryName(list.countryCode)}`;
-const tabLabel = (list: Summary, showYear: boolean) => `${AUDIENCE_SHORT[list.audience]} · ${countryName(list.countryCode)}${showYear ? " " + list.year : ""}`;
+// Tabs only ever hold one country’s lists, so they name the audience, plus the topic and year when those differ.
+const tabLabel = (list: Summary, showYear: boolean, showTopic: boolean) => `${AUDIENCE_SHORT[list.audience]}${showTopic ? " · " + topicName(list) : ""}${showYear ? " " + list.year : ""}`;
 const exploreHref = (styleName: string) => "/explore/?q=" + encodeURIComponent(styleName.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim());
 const initials = (name: string) => name.replace(/\([^)]*\)/g, " ").split(/[\s-]+/).filter(word => /^[\p{L}\p{N}]/u.test(word)).slice(0, 2).map(word => word[0]).join("").toUpperCase();
 const date = (value: string | null) => value ? new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
@@ -34,50 +37,83 @@ export default function PublicRankings() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const country = (params.get("country") ?? "").toUpperCase();
+  const countryParam = (params.get("country") ?? "").toUpperCase();
+  const overview = countryParam === "ALL";
   const year = params.get("year") ?? "";
-  const lists = useResource<{ items: Summary[] }>("/api/rankings");
-  const all = useMemo(() => lists.data?.items ?? [], [lists.data]);
-  const countries = useMemo(() => [...new Set(all.map(list => list.countryCode))].sort((a, b) => countryName(a).localeCompare(countryName(b))), [all]);
-  const years = useMemo(() => [...new Set(all.map(list => list.year))].sort((a, b) => b - a), [all]);
-  const shown = all.filter(list => (!country || list.countryCode === country) && (!year || String(list.year) === year));
   const requested = params.get("list") ?? params.get("id") ?? "";
+  const directory = useResource<{ countries: CountryRow[]; suggested: string | null }>("/api/rankings/countries");
+  const countries = useMemo(() => directory.data?.countries ?? [], [directory.data]);
+
+  // Hints only the browser knows, read after mount so the first render matches the server.
+  const [hints, setHints] = useState<{ last: string | null; shopping: string | null; locale: string | null; recent: string[] } | null>(null);
+  useEffect(() => {
+    const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
+    let recent: string[] = [];
+    try { const parsed: unknown = JSON.parse(read(RANKINGS_RECENT_KEY) ?? "[]"); if (Array.isArray(parsed)) recent = parsed.filter((item): item is string => typeof item === "string"); } catch { /* preference only */ }
+    setHints({ last: read(RANKINGS_COUNTRY_KEY), shopping: read("matlao:shopping-country"), locale: localeRegion(navigator.language), recent });
+  }, []);
+
+  // An old link may name a ranking but no country: learn its country from the ranking.
+  const linked = useResource<{ list: Summary }>(requested && !countryParam ? "/api/rankings/" + encodeURIComponent(requested) : null);
+  const linkedCountry = linked.data?.list.countryCode ?? "";
+  const waitingForLink = Boolean(requested && !countryParam && !linked.data && !linked.error);
+  const country = overview ? "" : countryParam || linkedCountry || (directory.data && hints && !waitingForLink
+    ? preferredCountry(countries, [hints.last, hints.shopping, directory.data.suggested, hints.locale]) : "");
+
+  const lists = useResource<{ items: Summary[] }>(country ? "/api/rankings?country=" + encodeURIComponent(country) : null);
+  const all = useMemo(() => lists.data?.items ?? [], [lists.data]);
+  const years = useMemo(() => [...new Set(all.map(list => list.year))].sort((a, b) => b - a), [all]);
+  const shown = all.filter(list => !year || String(list.year) === year);
   const selected = shown.find(list => list.id === requested) ?? (requested && !lists.data ? null : shown[0] ?? null);
   const showYear = new Set(shown.map(list => list.year)).size > 1;
+  const showTopic = new Set(shown.map(list => list.topic)).size > 1;
 
   const go = (next: Record<string, string>) => {
-    const query = new URLSearchParams({ country, year, list: selected?.id ?? "", ...next });
+    const query = new URLSearchParams({ country: countryParam, year, list: selected?.id ?? "", ...next });
     for (const [key, value] of [...query.entries()]) if (!value) query.delete(key);
     router.replace(pathname + (query.size ? "?" + query.toString() : ""), { scroll: false });
   };
+  const chooseCountry = (code: string) => {
+    const recent = pushRecent(hints?.recent ?? [], code);
+    try { localStorage.setItem(RANKINGS_COUNTRY_KEY, code); localStorage.setItem(RANKINGS_RECENT_KEY, JSON.stringify(recent)); } catch { /* preference only */ }
+    setHints(current => current ? { ...current, last: code, recent } : current);
+    go({ country: code, year: "", list: "" });
+  };
+  const openCountry = (code: string) => { chooseCountry(code); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const showAll = () => { go({ country: "all", year: "", list: "" }); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
   return <div className="rk-page">
     <header className="rk-hero">
       <div>
         <span className="rk-eyebrow">Rankings</span>
-        <h1>What everyone’s wearing</h1>
-        <p>The most popular styles by country and year, from search trends, surveys and similar sources. Every place shows its evidence.</p>
+        <h1>{overview ? "Rankings around the world" : "What everyone’s wearing"}</h1>
+        <p>{overview ? `Published hairstyle rankings in ${countries.length} ${countries.length === 1 ? "country" : "countries"}. Choose one to see its lists.` : "The most popular styles by country and year, from search trends, surveys and similar sources. Every place shows its evidence."}</p>
       </div>
-      {all.length > 0 && <div className="rk-selects">
-        {countries.length > 1 && <label><span>Country</span><select value={country} onChange={event => go({ country: event.target.value, list: "" })}><option value="">All countries</option>{countries.map(code => <option key={code} value={code}>{countryName(code)}</option>)}</select></label>}
-        {years.length > 1 && <label><span>Year</span><select value={year} onChange={event => go({ year: event.target.value, list: "" })}><option value="">All years</option>{years.map(value => <option key={value} value={value}>{value}</option>)}</select></label>}
+      {countries.length > 0 && <div className="rk-selects">
+        {overview ? <button type="button" className="ct-button ct-button-soft" onClick={() => go({ country: "", year: "", list: "" })}>Back to my country</button>
+          : <>
+            {countries.length > 1 && <RankingCountryPicker countries={countries} value={country} recent={hints?.recent ?? []} onChoose={chooseCountry} onShowAll={showAll} />}
+            {years.length > 1 && <label><span>Year</span><select value={year} onChange={event => go({ country, year: event.target.value, list: "" })}><option value="">All years</option>{years.map(value => <option key={value} value={value}>{value}</option>)}</select></label>}
+          </>}
       </div>}
     </header>
 
-    {lists.error ? <Problem message={lists.error} retry={lists.reload} />
+    {directory.error ? <Problem message={directory.error} retry={directory.reload} />
+      : directory.data && !countries.length ? <div className="rk-empty"><h2>No rankings yet</h2><p>When a ranking is published it appears here, with the evidence for every place.</p><Link className="ct-button" href="/explore/">Explore styles</Link></div>
+      : overview ? (directory.data ? <CountryOverview countries={countries} onOpen={openCountry} /> : <RankingSkeleton />)
+      : lists.error ? <Problem message={lists.error} retry={lists.reload} />
       : !lists.data ? <><div className="rk-tabs-wrap"><div className="rk-tabs rk-tabs-loading" aria-hidden="true"><span /><span /><span /></div></div><RankingSkeleton /></>
-      : !all.length ? <div className="rk-empty"><h2>No rankings yet</h2><p>When a ranking is published it appears here, with the evidence for every place.</p><Link className="ct-button" href="/explore/">Explore styles</Link></div>
       : <>
-        {shown.length ? <RankingTabs lists={shown} selectedId={selected?.id ?? ""} showYear={showYear} onSelect={id => go({ list: id })} />
-          : <div className="rk-empty rk-empty-inline"><p>No ranking matches {[country && countryName(country), year].filter(Boolean).join(", ")}.</p><button type="button" className="ct-button ct-button-soft" onClick={() => go({ country: "", year: "", list: "" })}>Show all rankings</button></div>}
+        {shown.length ? <RankingTabs lists={shown} selectedId={selected?.id ?? ""} showYear={showYear} showTopic={showTopic} onSelect={id => go({ country, list: id })} />
+          : <div className="rk-empty rk-empty-inline"><p>No ranking for {[countryName(country), year].filter(Boolean).join(" in ")} yet.</p>{year && <button type="button" className="ct-button ct-button-soft" onClick={() => go({ country, year: "", list: "" })}>Show every year</button>}</div>}
         {selected && <section id="rk-panel" role="tabpanel" aria-labelledby={"rk-tab-" + selected.id} className="rk-panel"><RankingDetail key={selected.id} summary={selected} /></section>}
         {requested && lists.data && !all.some(list => list.id === requested) && <p className="rk-note" role="status">That ranking is no longer published, so the latest one is shown instead.</p>}
-        {selected && all.length > 1 && <MoreRankings lists={all.filter(list => list.id !== selected.id)} onOpen={id => { go({ country: "", year: "", list: id }); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
+        {countries.length > 1 && <NearbyCountries countries={countries} current={country} onOpen={openCountry} onShowAll={showAll} />}
       </>}
   </div>;
 }
 
-function RankingTabs({ lists, selectedId, showYear, onSelect }: { lists: Summary[]; selectedId: string; showYear: boolean; onSelect: (id: string) => void }) {
+function RankingTabs({ lists, selectedId, showYear, showTopic, onSelect }: { lists: Summary[]; selectedId: string; showYear: boolean; showTopic: boolean; onSelect: (id: string) => void }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKey = (event: KeyboardEvent, index: number) => {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -93,7 +129,7 @@ function RankingTabs({ lists, selectedId, showYear, onSelect }: { lists: Summary
         const active = list.id === selectedId;
         return <button key={list.id} ref={element => { refs.current[index] = element; }} id={"rk-tab-" + list.id} type="button" role="tab" aria-selected={active} aria-controls="rk-panel" tabIndex={active ? 0 : -1}
           className={"rk-tab" + (active ? " is-active" : "")} onClick={() => onSelect(list.id)} onKeyDown={event => onKey(event, index)}>
-          <span className="rk-tab-code" aria-hidden="true">{list.countryCode}</span>{tabLabel(list, showYear)}
+          {tabLabel(list, showYear, showTopic)}
         </button>;
       })}
     </ScrollRow>
@@ -171,18 +207,49 @@ function PostCount({ entry }: { entry: Entry }) {
   return <span className={"rk-count" + (count ? "" : " is-empty")}>{count ? `${count} ${count === 1 ? "post" : "posts"}` : "See looks"}</span>;
 }
 
-function MoreRankings({ lists, onOpen }: { lists: Summary[]; onOpen: (id: string) => void }) {
+function CountryCard({ row, onOpen }: { row: CountryRow; onOpen: (code: string) => void }) {
+  const latest = row.latest;
+  return <button type="button" className="rk-more-card" onClick={() => onOpen(row.countryCode)}>
+    <span className="rk-more-top"><span className="rk-tab-code" aria-hidden="true">{row.countryCode}</span><span>{row.lists} {row.lists === 1 ? "ranking" : "rankings"} · {row.years[0]}</span>{isTest(latest) && <span className="rk-badge">Test data</span>}</span>
+    <strong>{countryName(row.countryCode)}</strong>
+    {latest.leaders.length ? <ol>{latest.leaders.map((name, index) => <li key={name}><span aria-hidden="true">{index + 1}</span>{name}</li>)}</ol> : null}
+    <span className="rk-more-cta">Open {countryName(row.countryCode)} <span aria-hidden="true">→</span></span>
+  </button>;
+}
+
+/** Up to six other countries, from the same region first, and a way to see them all. */
+function NearbyCountries({ countries, current, onOpen, onShowAll }: { countries: CountryRow[]; current: string; onOpen: (code: string) => void; onShowAll: () => void }) {
+  const region = regionOf(current);
+  const others = countries.filter(row => row.countryCode !== current)
+    .sort((a, b) => Number(regionOf(b.countryCode) === region) - Number(regionOf(a.countryCode) === region) || b.lists - a.lists || countryName(a.countryCode).localeCompare(countryName(b.countryCode)));
+  const nearby = others.some(row => regionOf(row.countryCode) === region);
   return <section className="rk-more" aria-labelledby="rk-more-title">
-    <h2 id="rk-more-title">More rankings</h2>
-    <div className="rk-more-grid">
-      {lists.slice(0, 6).map(list => <button key={list.id} type="button" className="rk-more-card" onClick={() => onOpen(list.id)}>
-        <span className="rk-more-top"><span className="rk-tab-code" aria-hidden="true">{list.countryCode}</span><span>{list.year}</span>{isTest(list) && <span className="rk-badge">Test data</span>}</span>
-        <strong>{listTitle(list)}</strong>
-        {list.leaders?.length ? <ol>{list.leaders.map((name, index) => <li key={name}><span aria-hidden="true">{index + 1}</span>{name}</li>)}</ol> : null}
-        <span className="rk-more-cta">See all {list.entries} <span aria-hidden="true">→</span></span>
-      </button>)}
+    <div className="rk-more-head">
+      <h2 id="rk-more-title">{nearby ? "More in " + (region === "Caribbean" || region === "Middle East" ? "the " : "") + region : "Other countries"}</h2>
+      {others.length > 6 && <button type="button" className="rk-more-all" onClick={onShowAll}>See all {countries.length} countries <span aria-hidden="true">→</span></button>}
     </div>
+    <div className="rk-more-grid">{others.slice(0, 6).map(row => <CountryCard key={row.countryCode} row={row} onOpen={onOpen} />)}</div>
   </section>;
+}
+
+/** Every country with a ranking, grouped by region, with a search box for long lists. */
+function CountryOverview({ countries, onOpen }: { countries: CountryRow[]; onOpen: (code: string) => void }) {
+  const [query, setQuery] = useState("");
+  const byCode = useMemo(() => new Map(countries.map(row => [row.countryCode, row])), [countries]);
+  const codes = useMemo(() => countries.map(row => row.countryCode), [countries]);
+  const matches = query.trim() ? searchCountries(codes, query) : null;
+  const groups = matches ? (matches.length ? [{ region: matches.length === 1 ? "1 match" : matches.length + " matches", codes: matches }] : []) : groupByRegion(codes);
+  const slug = (region: string) => "rk-region-" + region.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  return <div className="rk-overview">
+    <div className="rk-overview-search">
+      <Icon name="search" size={18} />
+      <input type="search" aria-label="Find a country" placeholder={"Find a country among " + countries.length} value={query} onChange={event => setQuery(event.target.value)} />
+    </div>
+    {groups.length ? groups.map(group => <section key={group.region} className="rk-more rk-region" aria-labelledby={slug(group.region)}>
+      <h2 id={slug(group.region)}>{group.region} <span className="rk-region-count">{group.codes.length}</span></h2>
+      <div className="rk-more-grid">{group.codes.map(code => byCode.get(code)).filter((row): row is CountryRow => Boolean(row)).map(row => <CountryCard key={row.countryCode} row={row} onOpen={onOpen} />)}</div>
+    </section>) : <div className="rk-empty rk-empty-inline" role="status"><p>No country with a ranking matches “{query.trim()}”.</p></div>}
+  </div>;
 }
 
 function RankingSkeleton() {

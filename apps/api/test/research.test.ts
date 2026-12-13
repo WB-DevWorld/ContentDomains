@@ -122,6 +122,11 @@ test('rankings publish only with sources, a method and evidence for every entry'
   assert.equal(open.items[0].topic, 'hairstyles');
   assert.deepEqual(open.items[0].leaders, ['Knotless braids', 'Cornrows']);
   assert.equal((await research.publicRankings({ audience: 'everyone' })).items.length, 0);
+  const countries = await research.publicRankingCountries('GH');
+  assert.deepEqual(countries.countries.map((item: any) => [item.countryCode, item.lists, item.years, item.latest.id, item.latest.leaders]),
+    [['GH', 1, [2024], list.id, ['Knotless braids', 'Cornrows']]], 'one row per country with its latest list (many-country picker)');
+  assert.equal(countries.suggested, 'GH');
+  assert.equal((await research.publicRankingCountries('NG')).suggested, null, 'a country with no ranking is never suggested');
   assert.equal(shown.sources[0].name, 'Example salon survey');
   assert.ok(!('createdBy' in shown) && !('created_by' in shown));
   const withdrawn = (await research.withdrawRanking(administrator, list.id, { version: published.version, reason: 'Survey sample was too small.' })).list;

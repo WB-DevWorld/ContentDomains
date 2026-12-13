@@ -930,3 +930,14 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - When no public post names a style, a post of the same style family may lend its photo, marked "Similar look" on the card and in the image description (families in `ranking-images.ts`: braids, cornrows, locs, twists, fade, wig, weave, afro, cut, waves, knots, threading). One shared ordinary word ("Ghana") never counts, and #afrocomb is not an afro.
 - Exact matches choose photos first; similar looks take what is left, and no photo repeats within a list. The post count still counts only posts that name the style. The API marks such pictures `image.match = "similar"`.
 - With the staging test data this covers about 7 of 10 places per list (was 2 to 5). #1's photo now loads with high priority over a coloured card background.
+
+## M-103 · 13 December 2026 · Rankings scale to many countries
+
+**Owner, 13 December 2026 (22:44 and 22:46 UTC):** asked whether Rankings works with 120 countries, then "yes build it" to the proposal below.
+
+- The page shows one country at a time. It opens on the country named in the link; otherwise the visitor's last choice on Rankings, their shopping country if set, the Cloudflare edge country, the browser language's region, Ghana, then the country with most lists (first that has a ranking wins). Tabs hold only that country's lists (audience, plus topic and year when they differ).
+- The Country dropdown is replaced by a searchable picker (name, word, code and everyday names such as UK or Ivory Coast), recent choices first, then grouped by region with the current region first.
+- `?country=all` is an overview of every country with a ranking, grouped by region, with a search box. Below a ranking, "More in <region>" shows up to six nearby countries and links to the overview.
+- New GET /api/rankings/countries; the page no longer loads every ranking. The unfiltered GET /api/rankings cap rises from 200 to 500 (it silently cut lists before).
+- Regions follow the UN geoscheme with the Caribbean and Middle East split out (agent choice). Country badges use the two-letter code, not flag emoji, because Windows does not draw flag emoji.
+

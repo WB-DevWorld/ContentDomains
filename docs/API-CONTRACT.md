@@ -696,6 +696,13 @@ nothing is estimated.
   naming the style) and, when one matches, `image {url, smallUrl?, width?,
   height?, postId, match?}` borrowed from the best such post; `match: "similar"`
   marks a photo of a closely related style used when no post names the style.
+- GET /rankings/countries (M-103) -> {countries:[{countryCode, lists, years
+  (newest first), latest:{id, topic, audience, year, leaders}}], suggested}: one
+  row per country with a published list, for the Rankings country picker and
+  the all-countries overview. `suggested` is the visitor's Cloudflare edge
+  country (only with AUTH_TRUST_CF_CONNECTING_IP=true) when it has a ranking,
+  else null. The web page loads GET /rankings?country= for one country at a
+  time; the unfiltered list is capped at 500.
 
 Imports, removals and every ranking change are audited. The web page is
 /admin/research/.
