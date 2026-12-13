@@ -915,3 +915,9 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - No real campaign has been paid (production checkout is off; staging is simulated), so no campaign was sold on the old terms. Lawyer review of "no refund" under Ghana's consumer and electronic transactions law is still pending, with the other legal drafts (M-069).
 - Not decided: a Matlao wallet (non-withdrawable credit for plans and Promote). Recommendation given to the owner; nothing built.
 
+### Addendum to M-090 (13 December 2026, 22:37 UTC): invite settings on an admin page
+
+**Owner, 13 December 2026:** "make the invite setting a admin page." The owner also noted that seeded content and accounts already answer the empty-app concern.
+
+- Admin › Invites now opens with **Who can join**: By invitation or Open to everyone, and invites per member each month (0–50). Saved in `commercial_settings` key `invites` `{ inviteOnly, perMonth }`; no migration. Saving needs an admin and a recent password check, and is audited (`admin.invite_settings`). The new setting applies at the next sign-up; existing members are never affected.
+- `MATLAO_SIGNUP_MODE` and `MATLAO_INVITES_PER_MEMBER` are now only the defaults used until an admin saves (`AuthService.currentSignupSettings`). Member links and source tracking work in both modes.
