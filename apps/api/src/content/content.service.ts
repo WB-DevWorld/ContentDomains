@@ -30,6 +30,16 @@ export interface ActingAccount {
   displayName: string;
 }
 
+/** Request facts a search passes to paid promotion (M-058); never trusted for identity. */
+export interface SearchContext { userAgent: string | null; address: string | null; edgeCountry: string | null }
+export interface SponsoredRequest {
+  q: string; area: string; domain: string; filtered: boolean; viewerAccountId?: string; context?: SearchContext;
+  /** Of these post ids, the ones the same search would return to this viewer. */
+  match: (postIds: string[]) => Promise<string[]>;
+}
+export interface SponsoredRef { campaignId: string; postId: string; token: string; promotedBy: { id: string; displayName: string } | null; viewability: { percent: number; ms: number } }
+export interface CreatedEnquiry { enquiryId: string; senderAccountId: string; recipientAccountId: string; offeringId: string; postId: string | null }
+
 interface PlaceRow {
   id: string; name: string; parent_name: string | null; region_name: string | null; country_code: string;
 }
@@ -93,6 +103,13 @@ const FEED_CANDIDATE_LIMIT = 1500;
 @Injectable()
 
 export class ContentService {
+  private sponsor: ((request: SponsoredRequest) => Promise<SponsoredRef[]>) | null = null;
+  private readonly enquiryListeners: ((enquiry: CreatedEnquiry) => Promise<void>)[] = [];
+  /** Paid promotion supplies sponsored slots for search (M-058). A failure never breaks search. */
+  onSponsored(fn: (request: SponsoredRequest) => Promise<SponsoredRef[]>) { this.sponsor = fn; }
+  /** Called after a new enquiry is committed, for promotion attribution (M-058). */
+  onEnquiry(fn: (enquiry: CreatedEnquiry) => Promise<void>) { this.enquiryListeners.push(fn); }
+
   constructor(private readonly db: DatabaseService) {}
 
   async listCollections(account: ActingAccount) {
@@ -886,7 +903,8 @@ export class ContentService {
       message: textInput(body.message, 'Message', 5000),
     };
     const requestFingerprint = fingerprint(input);
-    return this.db.transaction(async (client) => {
+    let created: CreatedEnquiry | null = null;
+    const result = await this.db.transaction(async (client) => {
       await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
       const existing = await client.query<{ id: string; request_fingerprint: string }>(
         'SELECT id,request_fingerprint FROM enquiries WHERE sender_account_id=$1 AND client_request_id=$2', [account.accountId, input.clientRequestId],
@@ -918,8 +936,13 @@ export class ContentService {
         [randomUUID(), id, account.accountId, input.clientRequestId, input.message],
       );
       await this.notifyEnquiry(client, offering.accountId, `enquiry:${id}`, 'enquiry', account.accountId, 'sent you an enquiry', input.message, input.postId ?? null);
+      created = { enquiryId: id, senderAccountId: account.accountId, recipientAccountId: offering.accountId, offeringId: input.offeringId, postId: input.postId };
       return { enquiry: await this.readEnquiry(client, id, account.accountId) };
     });
+    // After commit: attribution is idempotent and must never fail an enquiry.
+    const done = created as CreatedEnquiry | null;
+    if (done) for (const listener of this.enquiryListeners) await listener(done).catch(() => undefined);
+    return result;
   }
 
   /** Tells the other side of an enquiry (M-062). Members can switch enquiry notices off. */
@@ -1392,7 +1415,7 @@ export class ContentService {
     };
   }
 
-  async searchPublic(query: Record<string, unknown>, viewerAccountId?: string) {
+  async searchPublic(query: Record<string, unknown>, viewerAccountId?: string, context?: SearchContext) {
     const q = textInput(query.q, 'Search', 120, false).trim();
     const area = textInput(query.area, 'Location', 160, false).trim();
     const domain = query.domain === undefined || query.domain === '' ? 'hair' : parseFeedDomain(query.domain);
@@ -1422,7 +1445,26 @@ export class ContentService {
     );
     const selected = posts.rows.slice(0, limit);
     const last = selected.at(-1);
-    const projected = await this.projectPosts(this.db, selected, undefined, viewerAccountId);
+    const sponsored = cursor ? [] : await this.sponsoredSlots({
+      q, area, domain, filtered: Boolean(q || area || domain !== 'hair'), viewerAccountId, context,
+      match: async (ids) => {
+        if (!ids.length) return [];
+        const found = await this.db.query<{ id: string }>(
+          `SELECT p.id FROM posts p JOIN accounts a ON a.id=p.account_id
+           JOIN collections c ON c.id=p.collection_id JOIN places l ON l.id=p.place_id
+           WHERE p.id = ANY($4::uuid[]) AND p.status='published' AND p.visibility='public' AND p.flagged_at IS NULL AND a.profile_status='visible'
+             AND ${textMatch}
+             AND ($2::text IS NULL OR lower(l.name)=lower($2) OR lower(coalesce(l.parent_name,''))=lower($2))
+             AND ${blockMatch}
+             AND ($5::text = 'all' OR p.domain_id = $5)`,
+          [pattern, area || null, viewerAccountId ?? null, ids, domain],
+        );
+        return found.rows.map((row) => row.id);
+      },
+    });
+    // A sponsored post is not repeated among the organic results of the same page.
+    const sponsoredIds = new Set(sponsored.map((slot) => slot.post.id));
+    const projected = (await this.projectPosts(this.db, selected, undefined, viewerAccountId)).filter((post) => !sponsoredIds.has(post.id));
     const people = pattern && !cursor ? await this.db.query<{ id: string; display_name: string }>(
       `SELECT a.id, a.display_name
        FROM accounts a
@@ -1452,11 +1494,29 @@ export class ContentService {
     return {
       posts: projected,
       items: projected,
+      sponsored,
       people: people.rows.map((person) => ({ id: person.id, displayName: person.display_name })),
       places: places.rows.map((place) => ({ id: place.id, name: place.name, parentName: place.parent_name, countryCode: place.country_code.trim() })),
       styleAvailable: !styleRequested,
       nextCursor: posts.rows.length > limit && last?.published_at ? encodeCursor(last.published_at, last.id) : null,
     };
+  }
+
+  /** Up to three labelled sponsored posts that match the search, from paid promotion (M-058). */
+  private async sponsoredSlots(request: SponsoredRequest) {
+    if (!this.sponsor) return [];
+    try {
+      const refs = await this.sponsor(request);
+      if (!refs.length) return [];
+      const rows = await this.db.query<PostRow>(`${POST_SELECT} WHERE p.id = ANY($1::uuid[]) AND p.status='published' AND p.visibility='public'`, [refs.map((ref) => ref.postId)]);
+      const projected = await this.projectPosts(this.db, rows.rows, undefined, request.viewerAccountId);
+      return refs.flatMap((ref) => {
+        const post = projected.find((item) => item.id === ref.postId);
+        return post ? [{ campaignId: ref.campaignId, token: ref.token, promotedBy: ref.promotedBy, viewability: ref.viewability, post }] : [];
+      });
+    } catch {
+      return [];
+    }
   }
 
   async listPeople(query: Record<string, unknown>, viewerAccountId?: string) {

@@ -17,7 +17,7 @@ type Report = {
   revenue: Totals[]; byDay: DayRow[]; simulated: Aside[]; excluded: Aside[]; held: { currency: string; amount: number; count: number }[];
   flairoc: { note: string; source: { source: "manual" | "feed"; feed: { url: string; lastGoodAt: string | null; lastError: string | null; count: number } | null }; clicks: number; byProduct: { product: string; title: string; total: number; surfaces: Record<string, number> }[]; bySurface: Record<string, number> };
   funnel: { productImpressions: number; productViews: number; bagAdds: number; checkoutStarts: number; paidOrders: number; simulatedPaidOrders: number };
-  campaigns: { note: string }; costs: string; notes: string[];
+  campaigns: { note: string; rows?: { bucket: string; currency: string; campaigns: number; paid: number; refunded: number; refundDue: number; net: number }[] }; costs: string; notes: string[];
 };
 const STREAM: Record<string, string> = { plans: "Plans", goods: "Shop goods", delivery: "Delivery", refunds: "Refunds" };
 const SURFACES = ["shop", "feed", "explore", "post"];
@@ -98,6 +98,10 @@ function AdminRevenueContent() {
 
       <section className="ap-section" aria-labelledby="rv-campaigns"><h2 id="rv-campaigns">Campaigns</h2>
         <p className="ct-muted">{view.campaigns.note}</p>
+        {!view.campaigns.rows?.length ? <p className="ct-muted">No paid campaigns in this period.</p> : <div className="ct-admin-table-wrap"><table className="ct-admin-table">
+          <thead><tr><th scope="col">Kind</th><th scope="col">Campaigns</th><th scope="col">Paid</th><th scope="col">Refunded</th><th scope="col">Net</th><th scope="col">Refunds still owed</th></tr></thead>
+          <tbody>{view.campaigns.rows.map(r => <tr key={r.bucket + r.currency}><td>{r.bucket === "counted" ? "Members" : r.bucket === "simulated" ? "Simulated (not money)" : "Staff and curated (not counted)"}</td><td>{r.campaigns}</td><td>{amount(r.currency, r.paid)}</td><td>{amount(r.currency, r.refunded)}</td><td><strong>{amount(r.currency, r.net)}</strong></td><td>{amount(r.currency, r.refundDue)}</td></tr>)}</tbody>
+        </table></div>}
       </section>
 
       <section className="ap-section"><h2>How this is counted</h2><ul>{view.notes.map(note => <li key={note}>{note}</li>)}</ul></section>

@@ -13,7 +13,7 @@ import { FlairocCatalog } from './flairoc.js';
 // as clicks only: its sales and any commission are not reported to Matlao.
 
 export const FLAIROC_NOTE = 'Clicks, not sales; FLAIROC sales and any commission are not reported to Matlao.';
-export const CAMPAIGNS_NOTE = 'Campaign revenue appears here once promotions are built.';
+export const CAMPAIGNS_NOTE = 'Promote campaigns paid in this period (read back from WooCommerce), less refunds made in this period. A campaign budget is prepaid; unspent or under-delivered money is refunded at settlement.';
 export const COSTS_NOTE = 'Costs not recorded.';
 
 type Money = { currency: string; amount: number; count: number };
@@ -110,6 +110,19 @@ export class RevenueService {
         GROUP BY 1,2,3`, params);
     const paidOrders = await client.query<{ simulated: boolean; count: string }>(
       `SELECT o.simulated, count(*)::text AS count FROM shop_orders o WHERE o.goods_paid_at >= $1 AND o.goods_paid_at < $2 AND NOT ${EXCLUDED('o.account_id')} GROUP BY 1`, params);
+    // Promote (M-058): prepaid campaign budgets, refunds made, and refunds still owed. Minor units.
+    const campaignRows = await client.query<{ bucket: 'counted' | 'simulated' | 'excluded'; currency: string; paid: string; refunded: string; due: string; count: string }>(
+      `SELECT CASE WHEN c.simulated THEN 'simulated' WHEN ${EXCLUDED('c.payer_account_id')} THEN 'excluded' ELSE 'counted' END AS bucket, c.currency::text AS currency,
+              coalesce(sum(c.budget_minor) FILTER (WHERE c.paid_at >= $1 AND c.paid_at < $2),0)::text AS paid,
+              coalesce(sum(c.refund_minor) FILTER (WHERE c.refund_status IN ('refunded','simulated') AND c.refunded_at >= $1 AND c.refunded_at < $2),0)::text AS refunded,
+              coalesce(sum(c.refund_minor) FILTER (WHERE c.refund_status='due'),0)::text AS due,
+              count(*) FILTER (WHERE c.paid_at >= $1 AND c.paid_at < $2)::text AS count
+         FROM promotion_campaigns c WHERE c.paid_at IS NOT NULL GROUP BY 1,2 ORDER BY 1,2`, params);
+    const campaigns = campaignRows.rows.map((row) => ({
+      bucket: row.bucket, currency: row.currency, campaigns: Number(row.count),
+      paid: round(Number(row.paid) / 100), refunded: round(Number(row.refunded) / 100), refundDue: round(Number(row.due) / 100),
+      net: round((Number(row.paid) - Number(row.refunded)) / 100),
+    }));
     const kindTotal = (kind: string) => events.rows.filter((row) => row.kind === kind).reduce((sum, row) => sum + Number(row.count), 0);
 
     const { settings } = await loadShopSettings(client);
@@ -151,7 +164,7 @@ export class RevenueService {
         paidOrders: Number(paidOrders.rows.find((row) => !row.simulated)?.count ?? 0),
         simulatedPaidOrders: Number(paidOrders.rows.find((row) => row.simulated)?.count ?? 0),
       },
-      campaigns: { note: CAMPAIGNS_NOTE },
+      campaigns: { note: CAMPAIGNS_NOTE, rows: campaigns },
       costs: COSTS_NOTE,
       notes: [
         'Plan revenue is billing invoices Matlao read back from WooCommerce as paid, on the day they were paid.',

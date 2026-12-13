@@ -1,0 +1,220 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { api, errorText } from "./api";
+import { useResource } from "./resource";
+import { AccountRequired, useSession } from "./session";
+import { viewerScope } from "./social-scope";
+import { Loading, Problem } from "./Shell";
+import { postPath } from "./mode";
+import { budgetMinor, formatMicros, formatMinor, guaranteedImpressions, priceTable, spendFormula, STATUS_HELP } from "./promotion-rules";
+import "./v10-promote.css";
+
+// Promote (M-058): the v10 "Promote a post" page on a real server campaign. Prices, the
+// guarantee, review, delivery and refunds are decided and recorded by the server; this
+// page shows them. On staging the payment step is a labelled simulation (M-056).
+type Terms = {
+  currency: string; baseImpressionMicros: number; clickMultiplier: number; enquiryMultiplier: number; basePriceApproved: boolean;
+  minimumBudgetMinor: number; maximumBudgetMinor: number; deliveryDays: number; attributionHours: number; settleWithinHours: number;
+  viewabilityPercent: number; viewabilityMs: number; extensionsAllowed: number; maxSponsoredSlots: number; requireMeasuredAudience: boolean;
+  minimumWeeklyViewers: number; countries: Record<string, string>;
+};
+type Campaign = {
+  id: string; status: string; statusLabel: string; simulated: boolean; post: { id: string; title: string; creator: { id: string; displayName: string } };
+  country: string; place: { id: string; name: string } | null; beneficiary: { displayName: string; offeringName: string } | null;
+  currency: string; budgetMinor: number; baseImpressionMicros: number; maxMultiple: number; guaranteedImpressions: number; audienceMeasured: boolean;
+  deliveryDays: number; paymentUrl: string | null; startsAt: string | null; endsAt: string | null; settlesAt: string | null; canExtend: boolean;
+  decisionReason: string | null; note: string | null; createdAt: string;
+  delivery: { impressions: number; clicks: number; enquiries: number; spentMicros: number; reservedMicros: number; availableMicros: number };
+  settlement: null | { refundMinor: number | null; refundReason: string | null; refundStatus: string; deliveredImpressions: number | null };
+};
+type Mine = {
+  terms: Terms; checkout: { reason: string | null; simulated: boolean; mode: string }; canBuy: boolean; buyReason: string | null; allowOthers: boolean;
+  posts: { id: string; title: string; place: string }[]; campaigns: Campaign[];
+};
+type Beneficiary = { offeringId: string; accountId: string; displayName: string; offeringName: string; kind: string; own: boolean };
+type PostOptions = { post: null | { id: string; title: string; creator: { id: string; displayName: string }; place: string; own: boolean }; allowed: boolean; reason: string | null; beneficiaries: Beneficiary[]; defaultBeneficiary: string | null };
+type Place = { id: string; name: string; parentName?: string };
+type Quote = { guaranteedImpressions: number; maxMultiple: number; audience: { viewers: number; viewerDays: number; measured: boolean; problem: string | null }; checkout: { reason: string | null; simulated: boolean } };
+
+const date = (value: string) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Accra" }).format(new Date(value)) + " GMT";
+
+export default function Promote() {
+  return <AccountRequired><PromoteContent /></AccountRequired>;
+}
+
+function PromoteContent() {
+  const { session } = useSession();
+  const mine = useResource<Mine>(session ? "/api/promotions/me" : null, viewerScope(session));
+  const [postId, setPostId] = useState("");
+  const [country, setCountry] = useState("GH");
+  const [placeQuery, setPlaceQuery] = useState("");
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [placeId, setPlaceId] = useState("");
+  const [budget, setBudget] = useState("");
+  const [beneficiary, setBeneficiary] = useState<string | null>(null);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const [notice, setNotice] = useState("");
+  const data = mine.data;
+
+  useEffect(() => { const requested = new URLSearchParams(location.search).get("post"); if (requested) setPostId(requested); }, []);
+  useEffect(() => { if (!postId && data?.posts[0]) setPostId(data.posts[0].id); }, [data, postId]);
+  useEffect(() => { if (data && !budget) setBudget(String(data.terms.minimumBudgetMinor / 100)); }, [data, budget]);
+  const options = useResource<PostOptions>(session && /^[0-9a-f-]{36}$/i.test(postId) ? `/api/promotions/posts/${encodeURIComponent(postId)}` : null, viewerScope(session));
+  useEffect(() => { setBeneficiary(null); setQuote(null); }, [postId]);
+  useEffect(() => { setQuote(null); }, [country, placeId, budget, beneficiary]);
+
+  if (mine.error) return <div className="ct-page"><Problem message={mine.error} retry={mine.reload} /></div>;
+  if (!data || !session) return <div className="ct-page"><Loading text="Opening Promote…" /></div>;
+  const terms = data.terms;
+  const chosenBeneficiary = beneficiary ?? options.data?.defaultBeneficiary ?? "";
+  const minor = budgetMinor(budget);
+  const maxMult = chosenBeneficiary ? terms.enquiryMultiplier : terms.clickMultiplier;
+  const guarantee = minor === null ? null : guaranteedImpressions(minor, terms.baseImpressionMicros, maxMult);
+  const ownPost = data.posts.some(post => post.id === postId);
+  const request = { postId, country, placeId: placeId || null, budget, beneficiaryOfferingId: chosenBeneficiary || null };
+
+  async function run<T>(fn: () => Promise<T>, done: string) {
+    setBusy(true); setIssue(""); setNotice("");
+    try { await fn(); setNotice(done); mine.reload(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  async function findPlaces() {
+    if (placeQuery.trim().length < 2) return;
+    try { setPlaces((await api<{ items: Place[] }>(`/api/places?q=${encodeURIComponent(placeQuery.trim())}&countryCode=${encodeURIComponent(country)}`)).items); }
+    catch (error) { setIssue(errorText(error)); }
+  }
+  async function review() {
+    setBusy(true); setIssue(""); setNotice("");
+    try { setQuote(await api<Quote>("/api/promotions/quote", { method: "POST", csrfToken: session!.csrfToken, body: request })); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  const pay = () => run(async () => {
+    const draft = await api<Campaign>("/api/promotions", { method: "POST", csrfToken: session!.csrfToken, body: request });
+    await api<Campaign>(`/api/promotions/${encodeURIComponent(draft.id)}/checkout`, { method: "POST", csrfToken: session!.csrfToken });
+    setQuote(null);
+  }, data.checkout.simulated ? "Campaign saved. Simulate the payment below to send it for review." : "Your checkout is ready. Choose Open checkout below. The campaign goes to review once WooCommerce confirms the payment.");
+  const step = (campaign: Campaign, action: string, done: string) => run(() => api(`/api/promotions/${encodeURIComponent(campaign.id)}/${action}`, { method: "POST", csrfToken: session!.csrfToken }), done);
+
+  return <div className="ct-page mb-page pr-page">
+    <header className="ct-heading"><div><span className="ct-eyebrow">Promotions</span><h1>Promote a post</h1><p>Show a post to people exploring a subject or place. It appears, labelled Sponsored, only in searches it matches.</p></div></header>
+    <nav aria-label="Post tools" className="pr-links"><Link href="/plans/">Membership</Link><Link href="/promote/" aria-current="page">Promotions</Link><Link href="/account/">Account</Link></nav>
+    {data.checkout.simulated && <p className="mb-test" role="note">Staging preview: campaign payments here are simulated and recorded on the server. No money moves, and production never offers this.</p>}
+    {!terms.basePriceApproved && <p className="mb-test" role="note">The {terms.currency} impression price is a placeholder awaiting the owner’s approval. {data.checkout.simulated ? "Simulated campaigns can still be tried." : "Nothing can be bought until it is approved."}</p>}
+
+    <section className="mb-card" aria-labelledby="pr-prices">
+      <h2 id="pr-prices">Prices</h2>
+      <p>You pay for what people actually see. Each impression is charged once, at its highest outcome within {terms.attributionHours} hours:</p>
+      <div className="ct-table-scroll"><table className="pr-table">
+        <thead><tr><th scope="col">Outcome</th><th scope="col">Total</th><th scope="col">Cost</th></tr></thead>
+        <tbody>{priceTable(terms.baseImpressionMicros, terms.clickMultiplier, terms.enquiryMultiplier).map(row => <tr key={row.outcome}><td>{row.outcome}</td><td>{row.multiple === 1 ? "b" : row.multiple + "b"}</td><td>{formatMicros(terms.currency, row.micros)}</td></tr>)}</tbody>
+      </table></div>
+      <p className="pr-formula">Spend = {spendFormula(terms.clickMultiplier, terms.enquiryMultiplier)}, where b is {formatMicros(terms.currency, terms.baseImpressionMicros)}, I counts impressions, C those that led to a click and Q those that led to an enquiry. An enquiry after a click adds only the difference ({terms.enquiryMultiplier - terms.clickMultiplier}b).</p>
+      <details><summary>What counts</summary>
+        <p>An impression counts once the post is at least {terms.viewabilityPercent}% on screen for {terms.viewabilityMs / 1000} second{terms.viewabilityMs === 1000 ? "" : "s"} in an open tab, at most once a day for each person. Views by you, the creator, Matlao staff and curated accounts never count.</p>
+        <p>A click is opening the post from its sponsored spot. An enquiry counts only when it goes to the beneficiary you choose, about the offering attached to the post.</p>
+      </details>
+    </section>
+
+    <section className="mb-card" aria-labelledby="pr-new">
+      <h2 id="pr-new">New campaign</h2>
+      {!data.canBuy ? <p className="ct-muted">{data.buyReason}</p> : <form onSubmit={event => { event.preventDefault(); void review(); }}>
+        <label className="ct-field">Post
+          <select value={postId} onChange={event => setPostId(event.target.value)}>
+            {!ownPost && postId && <option value={postId}>{options.data?.post ? `${options.data.post.title} · ${options.data.post.creator.displayName}` : "Selected post"}</option>}
+            {data.posts.map(post => <option key={post.id} value={post.id}>{post.title} · {post.place}</option>)}
+          </select>
+          <small className="ap-hint">Your public posts, or any post opened with “Promote this post”. Products and services are never promoted.</small>
+        </label>
+        {options.data?.post && <p className="pr-post"><Link href={postPath(options.data.post.id)}>{options.data.post.title}</Link> · created by {options.data.post.creator.displayName}{options.data.post.own ? "" : ". The creator stays credited; you appear as “Promoted by”."}</p>}
+        {options.data && !options.data.allowed && <p className="ct-error-text" role="alert">{options.data.reason}</p>}
+        <div className="pr-row">
+          <label className="ct-field">Audience country
+            <select required value={country} onChange={event => { setCountry(event.target.value); setPlaceId(""); setPlaces([]); }}>
+              {Object.entries(terms.countries).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+            </select>
+          </label>
+          <label className="ct-field">Town or area (optional)
+            <span className="pr-inline"><input value={placeQuery} placeholder="For example Osu" onChange={event => setPlaceQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void findPlaces(); } }} /><button type="button" className="ct-button ct-button-soft" onClick={() => void findPlaces()}>Find</button></span>
+          </label>
+        </div>
+        {places.length > 0 && <label className="ct-field">Choose the area<select value={placeId} onChange={event => setPlaceId(event.target.value)}><option value="">The whole country</option>{places.map(place => <option key={place.id} value={place.id}>{place.parentName ? `${place.name} · ${place.parentName}` : place.name}</option>)}</select></label>}
+        <small className="ap-hint">A town or area shows the post to people who explore that place.</small>
+        <label className="ct-field">Total budget ({terms.currency})
+          <input required inputMode="decimal" value={budget} onChange={event => setBudget(event.target.value)} aria-describedby="pr-budget-hint" />
+          <small id="pr-budget-hint" className="ap-hint">From {formatMinor(terms.currency, terms.minimumBudgetMinor)} to {formatMinor(terms.currency, terms.maximumBudgetMinor)}, paid in advance. You are never charged more.</small>
+        </label>
+        <label className="ct-field">Enquiry beneficiary (optional)
+          <select value={chosenBeneficiary} onChange={event => setBeneficiary(event.target.value)}>
+            <option value="">No enquiry attribution</option>
+            {options.data?.beneficiaries.map(b => <option key={b.offeringId} value={b.offeringId}>{b.displayName} · {b.offeringName}{b.own ? " (creator)" : ""}</option>)}
+          </select>
+          <small className="ap-hint">Only the creator or a provider whose offering is attached to this post. Enquiries to them count as outcomes.</small>
+        </label>
+        {guarantee !== null && <div className="mb-model pr-guarantee">
+          <strong>At least {guarantee.toLocaleString("en-GB")} impressions in {terms.deliveryDays} days, or your full payment back</strong>
+          <p>This assumes every impression reaches its highest outcome ({maxMult}b). If fewer are delivered, the whole payment is refunded. If more, you get back whatever is unspent, within {terms.settleWithinHours} hours after the last {terms.attributionHours}-hour window closes. Instead of a refund you may extend once for another {terms.deliveryDays} days.</p>
+          {!terms.requireMeasuredAudience && <p><strong>Best effort:</strong> Matlao is not yet checking audience size before accepting campaigns, so delivery depends on how many people search. The full refund still applies if the guarantee is missed.</p>}
+        </div>}
+        <button type="submit" className="ct-button" disabled={busy || !options.data?.allowed || minor === null}>{busy && !quote ? "Checking…" : "Review campaign"}</button>
+      </form>}
+      {quote && <div className="pr-review" aria-live="polite">
+        <h3>Review</h3>
+        <dl className="mb-rows">
+          <div><dt>Post</dt><dd>{options.data?.post?.title}</dd></div>
+          <div><dt>Audience</dt><dd>{places.find(p => p.id === placeId)?.name ?? terms.countries[country]}</dd></div>
+          <div><dt>Budget</dt><dd>{minor !== null && formatMinor(terms.currency, minor)}</dd></div>
+          <div><dt>Guaranteed impressions</dt><dd>{quote.guaranteedImpressions.toLocaleString("en-GB")}</dd></div>
+          <div><dt>Enquiries count for</dt><dd>{options.data?.beneficiaries.find(b => b.offeringId === chosenBeneficiary)?.displayName ?? "No one"}</dd></div>
+          {quote.audience.measured && <div><dt>People who explored here, last 7 days</dt><dd>{quote.audience.viewers.toLocaleString("en-GB")}</dd></div>}
+        </dl>
+        {quote.audience.problem ? <p className="ct-error-text" role="alert">{quote.audience.problem}</p>
+          : quote.checkout.reason ? <p className="ct-muted">{quote.checkout.reason}</p>
+          : <><button type="button" className="ct-button" disabled={busy} onClick={() => void pay()}>{busy ? "Working…" : `Pay ${minor !== null ? formatMinor(terms.currency, minor) : ""}${quote.checkout.simulated ? " (simulated)" : ""}`}</button>
+            <small className="mb-fine">Staff review every campaign after payment. Delivery starts when it is approved; a declined campaign is refunded in full.</small></>}
+      </div>}
+      {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+      {notice && <p className="mb-notice" role="status">{notice}</p>}
+    </section>
+
+    <section className="mb-card" aria-labelledby="pr-campaigns">
+      <h2 id="pr-campaigns">Your campaigns</h2>
+      {!data.campaigns.length ? <p className="ct-muted">No campaigns yet.</p> : data.campaigns.map(c => <CampaignCard key={c.id} campaign={c} busy={busy} step={step} />)}
+    </section>
+
+    <section className="mb-card" aria-labelledby="pr-permission">
+      <h2 id="pr-permission">Promotion of your posts by others</h2>
+      <label className="ap-switch"><input type="checkbox" checked={data.allowOthers} disabled={busy || !data.canBuy} onChange={event => { const allowOthers = event.target.checked; void run(() => api("/api/promotions/permission", { method: "PUT", csrfToken: session.csrfToken, body: { allowOthers } }), allowOthers ? "Others may promote your posts." : "Others can no longer promote your posts."); }} /> Let others promote my posts</label>
+      <p className="ct-muted">When this is off, other members cannot start campaigns on your posts and their running campaigns stop showing. Your own campaigns are unaffected.</p>
+    </section>
+  </div>;
+}
+
+function CampaignCard({ campaign: c, busy, step }: { campaign: Campaign; busy: boolean; step: (c: Campaign, action: string, done: string) => Promise<void> }) {
+  const d = c.delivery;
+  return <article className="pr-campaign">
+    <div className="pr-campaign-head"><strong><Link href={postPath(c.post.id)}>{c.post.title}</Link></strong><span className="ct-admin-badge">{c.statusLabel}{c.simulated ? " · simulated" : ""}</span></div>
+    <p className="ct-muted">{formatMinor(c.currency, c.budgetMinor)} · {c.place ? c.place.name : c.country} · at least {c.guaranteedImpressions.toLocaleString("en-GB")} impressions{c.beneficiary ? ` · enquiries for ${c.beneficiary.displayName}` : ""}</p>
+    <p>{STATUS_HELP[c.status] ?? ""}{c.endsAt && ["active", "ended"].includes(c.status) ? ` Delivery ${c.status === "active" ? "ends" : "ended"} ${date(c.endsAt)}.` : ""}{c.decisionReason ? ` Reason: ${c.decisionReason}` : ""}</p>
+    {["active", "ended", "settled", "suspended"].includes(c.status) && <dl className="pr-stats">
+      <div><dt>Impressions</dt><dd>{d.impressions.toLocaleString("en-GB")}</dd></div>
+      <div><dt>Clicks</dt><dd>{d.clicks.toLocaleString("en-GB")}</dd></div>
+      <div><dt>Enquiries</dt><dd>{d.enquiries.toLocaleString("en-GB")}</dd></div>
+      <div><dt>Spent</dt><dd>{formatMicros(c.currency, d.spentMicros)}</dd></div>
+      <div><dt>Reserved</dt><dd>{formatMicros(c.currency, d.reservedMicros)}</dd></div>
+      <div><dt>Available</dt><dd>{formatMicros(c.currency, d.availableMicros)}</dd></div>
+    </dl>}
+    {c.settlement && <p className="mb-notice">{c.settlement.refundMinor === null ? "Any amount you paid is being refunded." : c.settlement.refundMinor === 0 ? "The whole budget was used. No refund is due." : `${c.settlement.refundReason === "under_guarantee" ? "Guarantee missed: full refund" : c.settlement.refundReason === "declined" ? "Declined: full refund" : "Unspent budget refunded"} of ${formatMinor(c.currency, c.settlement.refundMinor)}. ${c.settlement.refundStatus === "simulated" ? "Simulated, no money moved." : c.settlement.refundStatus === "refunded" ? "Refund sent." : "Staff are sending the refund."}`}</p>}
+    <div className="mb-actions">
+      {c.status === "draft" && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "checkout", "Ready to pay.")}>Continue to payment</button>}
+      {c.status === "awaiting_payment" && c.simulated && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "simulate", "Simulated payment recorded. No money moved. Staff will review the campaign.")}>Simulate payment of {formatMinor(c.currency, c.budgetMinor)}</button>}
+      {c.status === "awaiting_payment" && c.paymentUrl && <a className="ct-button" href={c.paymentUrl} target="_blank" rel="noopener">Open checkout</a>}
+      {["draft", "awaiting_payment"].includes(c.status) && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void step(c, "cancel", "Campaign cancelled. Nothing was charged.")}>Cancel</button>}
+      {c.canExtend && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void step(c, "extend", `Extended for ${c.deliveryDays} days at the same budget.`)}>Extend {c.deliveryDays} days instead of a refund</button>}
+    </div>
+  </article>;
+}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { profileSignInReturn, routeReturnTo, safeReturnTo, signupPath } from "../src/features/connected/mode.ts";
 import { filterDomains, normalizeDomainShortlist } from "../src/features/connected/domain-registry.ts";
 import { nextDomainShortlist } from "../src/features/connected/domain-shortlist.ts";
@@ -90,11 +90,10 @@ test("style chips and the Style select stay hidden while no style classification
   }
 });
 
-test("no page links to /promote/ while Promote opens the unavailable page", () => {
-  const root = new URL("../src/", import.meta.url);
-  const files = (readdirSync(root, { recursive: true }) as string[]).filter(name => /\.(tsx?|css)$/.test(name));
-  assert.ok(files.length > 50);
-  for (const name of files) assert.doesNotMatch(readFileSync(new URL(name, root), "utf8"), /["'`(]\/promote\b/, name);
+test("Promote is a real page now (M-058): no rewrite to the unavailable page", () => {
+  const config = readFileSync(new URL("../next.config.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(config, /\["promote"\]/);
+  assert.match(readFileSync(new URL("../src/app/promote/page.tsx", import.meta.url), "utf8"), /Promote/);
 });
 
 test("a draft load keeps newer typing and acknowledges only the saved revision", () => {

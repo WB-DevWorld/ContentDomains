@@ -95,6 +95,9 @@ services:
       WOOCOMMERCE_ACCESS_CLIENT_SECRET: ${WOOCOMMERCE_ACCESS_CLIENT_SECRET:-}
       # Optional FLAIROC feed (M-073, docs/commerce/FLAIROC.md); empty keeps the Admin > Shop list.
       FLAIROC_FEED_URL: ${FLAIROC_FEED_URL:-}
+      # Signs Promote's sponsored-slot impression tokens (M-058). At least 32 characters;
+      # empty generates one at start-up, so tokens then stop working across restarts.
+      PROMOTION_TOKEN_SECRET: ${PROMOTION_TOKEN_SECRET:-}
     stop_grace_period: 60s
     depends_on:
       migrate: {condition: service_completed_successfully}

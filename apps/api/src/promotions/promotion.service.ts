@@ -1,0 +1,833 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { createHmac, randomUUID } from 'node:crypto';
+import { DatabaseService, type SqlClient } from '../database.js';
+import { enforceWriteLimit } from '../content/write-limits.js';
+import type { ActingAccount, ContentService, CreatedEnquiry, SearchContext, SponsoredRef, SponsoredRequest } from '../content/content.service.js';
+import type { BillingService } from '../billing/billing.service.js';
+import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooConfig, type Fetcher, type WooOrder } from '../billing/woocommerce.js';
+import { DEFAULT_PROMOTION_SETTINGS, loadPromotionSettings, parsePromotionSettings, type PromotionSettings } from './promotion-settings.js';
+import {
+  MICROS_PER_MINOR, balance, canAdmit, formatMinor, guaranteedImpressions, issueToken, maxMultiple, parseMoneyMinor, readToken, settle,
+  tokenSecret, upgradeCharge, viewerTag, type Outcome,
+} from './promotion-math.js';
+
+// Promote (M-058): paid post promotion as one campaign system, on the owner's rules (M-017,
+// M-050). A member pays for a campaign on a post (their own or, with the creator's
+// permission, anyone's). Staff review it; delivery runs for the set days from approval in up
+// to three labelled "Sponsored" slots at the top of matching Explore searches. Impressions,
+// clicks and enquiries are charged from an append-only ledger under a hard prepaid cap,
+// and settlement refunds the whole payment below the guarantee, otherwise what is unspent.
+// Payment is a WooCommerce order read back before anything changes; on staging,
+// MATLAO_BILLING_MODE=simulate records a labelled simulated payment instead (M-056).
+
+export type CampaignStatus = 'draft' | 'awaiting_payment' | 'in_review' | 'active' | 'ended' | 'settled' | 'declined' | 'cancelled' | 'suspended' | 'needs_review';
+type CampaignRow = {
+  id: string; payer_account_id: string; payer_identity_id: string; post_id: string; creator_account_id: string;
+  beneficiary_account_id: string | null; beneficiary_offering_id: string | null; country: string; place_id: string | null; currency: string;
+  budget_minor: string | number; base_micros: string | number; click_multiplier: number; enquiry_multiplier: number; guaranteed_impressions: number;
+  delivery_days: number; attribution_hours: number; extensions_allowed: number; extensions_used: number; audience_viewers: number | null; audience_measured: boolean;
+  status: CampaignStatus; simulated: boolean; woo_order_id: string | number | null; payment_url: string | null; paid_at: Date | string | null;
+  reviewed_by: string | null; reviewed_at: Date | string | null; decision_reason: string | null; starts_at: Date | string | null; ends_at: Date | string | null;
+  ended_at: Date | string | null; settled_at: Date | string | null; spent_micros: string | number | null; delivered_impressions: number | null;
+  refund_minor: string | number | null; refund_reason: string | null; refund_status: 'none' | 'due' | 'refunded' | 'simulated'; refunded_at: Date | string | null;
+  note: string | null; version: number; created_at: Date | string; updated_at: Date | string;
+};
+type Stats = { impressions: number; clicks: number; enquiries: number; spent: number; openImpressions: number; openCharged: number };
+type Viewer = { accountId: string | null; context: SearchContext | null };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuid = (value: unknown, label: string) => {
+  if (typeof value !== 'string' || !UUID.test(value)) throw new BadRequestException(`${label} is not valid.`);
+  return value.toLowerCase();
+};
+const iso = (value: Date | string | null) => (value === null ? null : new Date(value).toISOString());
+const num = (value: string | number | null) => (value === null ? null : Number(value));
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+/** A served token must be seen within this time; clicks use the impression's attribution window. */
+export const TOKEN_TTL_MS = 30 * 60_000;
+export const STATUS_LABEL: Record<CampaignStatus, string> = {
+  draft: 'Draft', awaiting_payment: 'Awaiting payment', in_review: 'In review', active: 'Active', ended: 'Delivery ended',
+  settled: 'Settled', declined: 'Declined', cancelled: 'Cancelled', suspended: 'Suspended', needs_review: 'Being checked by staff',
+};
+
+export type PromotionOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: () => number };
+
+@Injectable()
+export class PromotionService {
+  private readonly env: NodeJS.ProcessEnv;
+  private readonly fetcher?: Fetcher;
+  private readonly now: () => number;
+  constructor(private readonly db: DatabaseService, billing: BillingService | null, content: ContentService | null, options?: PromotionOptions) {
+    this.env = options?.env ?? process.env;
+    this.fetcher = options?.fetcher;
+    this.now = options?.now ?? Date.now;
+    billing?.onOtherOrder((orderId) => this.reconcileWooOrder(orderId));
+    content?.onSponsored((request) => this.sponsoredFor(request));
+    content?.onEnquiry((enquiry) => this.attributeEnquiry(enquiry).then(() => undefined));
+  }
+
+  private mode() { return billingMode(this.env); }
+  private woo(): WooClient | null { const config = wooConfig(this.env); return config ? new WooClient(config, this.fetcher) : null; }
+  private environment() { try { return new URL(this.env.APP_ORIGIN ?? '').host || 'unknown'; } catch { return 'unknown'; } }
+  /** Staging simulation, exactly as the shop decides it (M-056): refused on matlao.com by billingMode. */
+  private simulated() { return this.mode() === 'simulate' && !this.woo(); }
+  private secret() { return tokenSecret(this.env); }
+  private nowDate() { return new Date(this.now()); }
+  private day(at = this.now()) { return new Date(at).toISOString().slice(0, 10); }
+
+  /** Why real (or simulated) checkout is closed, or null when a campaign can be paid for. */
+  private checkoutClosed(settings: PromotionSettings): string | null {
+    if (!settings.enabled) return 'Promotions are paused by an admin.';
+    if (this.simulated()) return null;
+    if (this.mode() === 'off') return 'Payments are not switched on for this server yet.';
+    if (!this.woo()) return 'The payment service is not connected yet.';
+    if (!settings.basePriceApproved) return 'Campaign prices are waiting for the owner’s approval. Nothing can be bought yet.';
+    return null;
+  }
+
+  private publicTerms(settings: PromotionSettings) {
+    const b = settings.baseImpressionMicros;
+    return {
+      currency: settings.currency, baseImpressionMicros: b, clickMultiplier: settings.clickMultiplier, enquiryMultiplier: settings.enquiryMultiplier,
+      basePriceApproved: settings.basePriceApproved, minimumBudgetMinor: settings.minimumBudgetMinor, maximumBudgetMinor: settings.maximumBudgetMinor,
+      deliveryDays: settings.deliveryDays, attributionHours: settings.attributionHours, settleWithinHours: settings.settleWithinHours,
+      viewabilityPercent: settings.viewabilityPercent, viewabilityMs: settings.viewabilityMs, extensionsAllowed: settings.extensionsAllowed,
+      maxSponsoredSlots: settings.maxSponsoredSlots, requireMeasuredAudience: settings.requireMeasuredAudience, minimumWeeklyViewers: settings.minimumWeeklyViewers,
+      countries: settings.countries,
+    };
+  }
+
+  // ---------- Viewers ----------
+
+  private viewerKey(viewer: Viewer): string | null {
+    if (viewer.accountId) return 'a:' + viewer.accountId.toLowerCase();
+    const agent = viewer.context?.userAgent;
+    if (!agent) return null; // signed out with no user agent: treated as a bot
+    return 'g:' + createHmac('sha256', this.secret()).update(`${viewer.context?.address ?? ''}|${agent}`).digest('base64url').slice(0, 32);
+  }
+
+  /** Staff and curated (managed) accounts never count as audience or impressions. */
+  private async staffOrManaged(client: Pick<SqlClient, 'query'>, accountId: string | null): Promise<boolean> {
+    if (!accountId) return false;
+    const found = await client.query<{ excluded: boolean }>(
+      `SELECT (coalesce(a.managed,false) OR EXISTS (SELECT 1 FROM account_memberships m JOIN staff_roles s ON s.identity_id=m.identity_id WHERE m.account_id=a.id)) AS excluded
+       FROM accounts a WHERE a.id=$1`, [accountId]);
+    return found.rows[0]?.excluded !== false;
+  }
+
+  private async viewerCountry(settings: PromotionSettings, context: SearchContext | undefined, area: string): Promise<string | null> {
+    let country = context?.edgeCountry ?? null;
+    if (!country && area) {
+      const place = await this.db.query<{ country_code: string }>("SELECT country_code FROM places WHERE status='approved' AND lower(name)=lower($1) ORDER BY is_fine DESC LIMIT 1", [area]);
+      country = place.rows[0]?.country_code.trim() ?? null;
+    }
+    country ??= settings.fallbackCountry || null;
+    return country && settings.countries[country] ? country : null;
+  }
+
+  // ---------- Sponsored slots ----------
+
+  /**
+   * Up to maxSponsoredSlots campaigns whose post matches this very search and whose
+   * targeting matches the viewer, each with a signed token for its viewability beacon.
+   * Also records the measured audience (distinct searchers a day) used to accept campaigns.
+   */
+  async sponsoredFor(request: SponsoredRequest): Promise<SponsoredRef[]> {
+    const { settings } = await loadPromotionSettings(this.db);
+    if (!settings.enabled) return [];
+    const viewer: Viewer = { accountId: request.viewerAccountId ?? null, context: request.context ?? null };
+    const key = this.viewerKey(viewer);
+    if (!key) return [];
+    const country = await this.viewerCountry(settings, request.context, request.area);
+    if (!country) return [];
+    const excluded = await this.staffOrManaged(this.db, viewer.accountId);
+    if (!excluded) {
+      await this.db.query(`INSERT INTO promotion_audience(day,country,area,viewer_key) VALUES($1,$2,'',$3)${request.area ? ",($1,$2,lower($4),$3)" : ''} ON CONFLICT DO NOTHING`,
+        request.area ? [this.day(), country, key, request.area] : [this.day(), country, key]).catch(() => undefined);
+    }
+    if (!request.filtered || settings.maxSponsoredSlots === 0) return [];
+    const now = this.nowDate();
+    const candidates = await this.db.query<CampaignRow & { payer_name: string }>(
+      `SELECT c.*, payer.display_name AS payer_name FROM promotion_campaigns c
+       JOIN posts p ON p.id=c.post_id JOIN accounts creator ON creator.id=p.account_id JOIN accounts payer ON payer.id=c.payer_account_id
+       LEFT JOIN places tp ON tp.id=c.place_id
+       WHERE c.status='active' AND c.starts_at<=$1 AND c.ends_at>$1 AND c.country=$2
+         AND (c.place_id IS NULL OR lower(tp.name)=lower($3))
+         AND p.status='published' AND p.visibility='public' AND p.flagged_at IS NULL AND creator.profile_status='visible'
+         AND (c.payer_account_id=p.account_id OR creator.allow_promotion)
+         AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=c.payer_account_id AND b.blocked_account_id=p.account_id) OR (b.blocker_account_id=p.account_id AND b.blocked_account_id=c.payer_account_id))
+         AND ($4::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=$4 AND b.blocked_account_id IN (c.payer_account_id,p.account_id)) OR (b.blocked_account_id=$4 AND b.blocker_account_id IN (c.payer_account_id,p.account_id))))
+       ORDER BY random() LIMIT 40`,
+      [now.toISOString(), country, request.area || '', viewer.accountId]);
+    if (!candidates.rows.length) return [];
+    const stats = await this.stats(this.db, candidates.rows.map((row) => row.id));
+    const funded = candidates.rows.filter((row) => {
+      const s = stats.get(row.id)!;
+      const mult = maxMultiple(Boolean(row.beneficiary_offering_id), { clickMultiplier: row.click_multiplier, enquiryMultiplier: row.enquiry_multiplier });
+      return canAdmit(balance(Number(row.budget_minor), s.spent, s.openImpressions, s.openCharged, Number(row.base_micros), mult), Number(row.base_micros), mult);
+    });
+    const relevant = new Set(await request.match(Array.from(new Set(funded.map((row) => row.post_id)))));
+    // Pacing: the campaigns furthest behind their guarantee go first.
+    const progress = (row: CampaignRow) => (stats.get(row.id)!.impressions) / Math.max(1, row.guaranteed_impressions);
+    const ordered = funded.filter((row) => relevant.has(row.post_id)).sort((a, b) => progress(a) - progress(b));
+    const chosen: (CampaignRow & { payer_name: string })[] = [];
+    for (const row of ordered) {
+      if (chosen.length >= settings.maxSponsoredSlots) break;
+      if (!chosen.some((c) => c.post_id === row.post_id)) chosen.push(row);
+    }
+    const tag = viewerTag(this.secret(), key);
+    return chosen.map((row) => ({
+      campaignId: row.id, postId: row.post_id,
+      token: issueToken(this.secret(), { campaignId: row.id, serveId: randomUUID(), issuedAt: this.now(), viewer: tag }),
+      promotedBy: row.payer_account_id === row.creator_account_id ? null : { id: row.payer_account_id, displayName: row.payer_name },
+      viewability: { percent: settings.viewabilityPercent, ms: settings.viewabilityMs },
+    }));
+  }
+
+  private async stats(client: Pick<SqlClient, 'query'>, ids: string[]): Promise<Map<string, Stats>> {
+    const at = this.nowDate().toISOString();
+    const rows = await client.query<{ id: string; impressions: string; clicks: string; enquiries: string; spent: string; open_impressions: string; open_charged: string }>(
+      `SELECT c.id,
+         (SELECT count(*) FROM promotion_impressions i WHERE i.campaign_id=c.id)::text AS impressions,
+         (SELECT count(*) FROM promotion_ledger l WHERE l.campaign_id=c.id AND l.kind='click')::text AS clicks,
+         (SELECT count(*) FROM promotion_ledger l WHERE l.campaign_id=c.id AND l.kind='enquiry')::text AS enquiries,
+         (SELECT coalesce(sum(l.amount_micros),0) FROM promotion_ledger l WHERE l.campaign_id=c.id)::text AS spent,
+         (SELECT count(*) FROM promotion_impressions i WHERE i.campaign_id=c.id AND i.window_ends_at>$2)::text AS open_impressions,
+         (SELECT coalesce(sum(l.amount_micros),0) FROM promotion_ledger l JOIN promotion_impressions i ON i.id=l.impression_id WHERE l.campaign_id=c.id AND i.window_ends_at>$2)::text AS open_charged
+       FROM promotion_campaigns c WHERE c.id = ANY($1::uuid[])`, [ids, at]);
+    return new Map(rows.rows.map((row) => [row.id, {
+      impressions: Number(row.impressions), clicks: Number(row.clicks), enquiries: Number(row.enquiries), spent: Number(row.spent),
+      openImpressions: Number(row.open_impressions), openCharged: Number(row.open_charged),
+    }]));
+  }
+
+  // ---------- Measurement ----------
+
+  private async invalid(campaignId: string, reason: string) {
+    await this.db.query(`INSERT INTO promotion_invalid_traffic(campaign_id,day,reason,count) VALUES($1,$2,$3,1)
+      ON CONFLICT (campaign_id,day,reason) DO UPDATE SET count=promotion_invalid_traffic.count+1`, [campaignId, this.day(), reason]).catch(() => undefined);
+  }
+
+  /**
+   * The viewability beacon: sent by the page after the slot was at least half visible for one
+   * continuous second in a foreground tab. Counts one impression per viewer per campaign a day,
+   * only for a validly signed, unused token served to this same viewer, and only when the
+   * campaign can still fund the impression's highest possible outcome.
+   */
+  async recordImpression(viewer: Viewer, value: unknown): Promise<{ counted: boolean; reason?: string }> {
+    const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    const token = readToken(this.secret(), body.token);
+    if (!token) return { counted: false, reason: 'invalid_token' };
+    const reject = async (reason: string) => { await this.invalid(token.campaignId, reason); return { counted: false, reason }; };
+    const now = this.now();
+    if (now - token.issuedAt > TOKEN_TTL_MS || token.issuedAt - now > 60_000) return reject('expired_token');
+    const key = this.viewerKey(viewer);
+    if (!key) return reject('no_user_agent');
+    if (viewerTag(this.secret(), key) !== token.viewer) return reject('viewer_mismatch');
+    if (body.visible !== true || body.prerendered === true) return reject('hidden_tab');
+    const outcome = await this.db.transaction(async (client) => {
+      const found = await client.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1 FOR UPDATE', [token.campaignId]);
+      const row = found.rows[0];
+      if (!row) return 'unknown_campaign';
+      if (row.status !== 'active' || !row.starts_at || !row.ends_at || now < new Date(row.starts_at).getTime() || now >= new Date(row.ends_at).getTime()) return 'not_active';
+      if (viewer.accountId && (viewer.accountId === row.payer_account_id || viewer.accountId === row.creator_account_id || await this.staffOrManaged(client, viewer.accountId))) return 'excluded_viewer';
+      const replay = await client.query('SELECT 1 FROM promotion_impressions WHERE id=$1', [token.serveId]);
+      if (replay.rows.length) return 'replayed_token';
+      const day = this.day(now);
+      const seen = await client.query('SELECT 1 FROM promotion_impressions WHERE campaign_id=$1 AND viewer_key=$2 AND day=$3', [row.id, key, day]);
+      if (seen.rows.length) return 'duplicate_viewer_day';
+      const base = Number(row.base_micros);
+      const mult = maxMultiple(Boolean(row.beneficiary_offering_id), { clickMultiplier: row.click_multiplier, enquiryMultiplier: row.enquiry_multiplier });
+      const s = (await this.stats(client, [row.id])).get(row.id)!;
+      if (!canAdmit(balance(Number(row.budget_minor), s.spent, s.openImpressions, s.openCharged, base, mult), base, mult)) return 'budget_exhausted';
+      const at = new Date(now);
+      await client.query('INSERT INTO promotion_impressions(id,campaign_id,viewer_key,viewer_account_id,day,at,window_ends_at) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [token.serveId, row.id, key, viewer.accountId, day, at.toISOString(), new Date(now + row.attribution_hours * HOUR).toISOString()]);
+      await client.query("INSERT INTO promotion_ledger(id,campaign_id,impression_id,kind,amount_micros,idempotency_key,at) VALUES($1,$2,$3,'impression',$4,$5,$6)",
+        [randomUUID(), row.id, token.serveId, base, 'i:' + token.serveId, at.toISOString()]);
+      return 'counted';
+    });
+    return outcome === 'counted' ? { counted: true } : reject(outcome);
+  }
+
+  /** Current highest outcome of an impression, from its ledger rows. */
+  private async highest(client: Pick<SqlClient, 'query'>, impressionId: string): Promise<Outcome | null> {
+    const rows = await client.query<{ kind: Outcome }>('SELECT kind FROM promotion_ledger WHERE impression_id=$1', [impressionId]);
+    const kinds = rows.rows.map((row) => row.kind);
+    return kinds.includes('enquiry') ? 'enquiry' : kinds.includes('click') ? 'click' : kinds.includes('impression') ? 'impression' : null;
+  }
+
+  /** Opening the promoted post from its slot, within the impression's attribution window. */
+  async recordClick(viewer: Viewer, value: unknown): Promise<{ counted: boolean; reason?: string }> {
+    const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    const token = readToken(this.secret(), body.token);
+    if (!token) return { counted: false, reason: 'invalid_token' };
+    const key = this.viewerKey(viewer);
+    if (!key || viewerTag(this.secret(), key) !== token.viewer) { await this.invalid(token.campaignId, 'click_viewer_mismatch'); return { counted: false, reason: 'viewer_mismatch' }; }
+    const now = this.now();
+    const outcome = await this.db.transaction(async (client) => {
+      const found = await client.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1 FOR UPDATE', [token.campaignId]);
+      const row = found.rows[0];
+      if (!row || !['active', 'ended'].includes(row.status)) return 'not_active';
+      const impression = await client.query<{ id: string; viewer_key: string; window_ends_at: Date | string }>('SELECT id,viewer_key,window_ends_at FROM promotion_impressions WHERE id=$1 AND campaign_id=$2', [token.serveId, row.id]);
+      const imp = impression.rows[0];
+      if (!imp) return 'no_qualifying_impression';
+      if (imp.viewer_key !== key) return 'viewer_mismatch';
+      if (now >= new Date(imp.window_ends_at).getTime()) return 'window_closed';
+      const charge = upgradeCharge(await this.highest(client, imp.id), 'click', Number(row.base_micros), { clickMultiplier: row.click_multiplier, enquiryMultiplier: row.enquiry_multiplier });
+      if (charge === null) return 'already_counted';
+      const inserted = await client.query(`INSERT INTO promotion_ledger(id,campaign_id,impression_id,kind,amount_micros,idempotency_key,at) VALUES($1,$2,$3,'click',$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id`,
+        [randomUUID(), row.id, imp.id, charge, 'c:' + imp.id, new Date(now).toISOString()]);
+      return inserted.rows.length ? 'counted' : 'already_counted';
+    });
+    return outcome === 'counted' ? { counted: true } : { counted: false, reason: outcome };
+  }
+
+  /**
+   * An enquiry, sent by a viewer to the declared beneficiary's offering attached to the
+   * promoted post within the attribution window of that viewer's qualifying impression,
+   * upgrades that impression to an enquiry outcome. Once per enquiry and per impression.
+   */
+  async attributeEnquiry(enquiry: CreatedEnquiry): Promise<number> {
+    const now = this.nowDate().toISOString();
+    const matches = await this.db.query<{ impression_id: string; campaign_id: string }>(
+      `SELECT DISTINCT ON (c.id) i.id AS impression_id, c.id AS campaign_id
+       FROM promotion_impressions i JOIN promotion_campaigns c ON c.id=i.campaign_id
+       WHERE i.viewer_account_id=$1 AND c.beneficiary_account_id=$2 AND c.beneficiary_offering_id=$3
+         AND c.status IN ('active','ended') AND i.at<=$4 AND i.window_ends_at>$4
+         AND EXISTS (SELECT 1 FROM post_attachments pa WHERE pa.post_id=c.post_id AND pa.offering_id=c.beneficiary_offering_id AND pa.status='active')
+       ORDER BY c.id, i.at DESC`, [enquiry.senderAccountId, enquiry.recipientAccountId, enquiry.offeringId, now]);
+    let charged = 0;
+    for (const match of matches.rows) {
+      const done = await this.db.transaction(async (client) => {
+        const found = await client.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1 FOR UPDATE', [match.campaign_id]);
+        const row = found.rows[0];
+        if (!row || !['active', 'ended'].includes(row.status)) return false;
+        const charge = upgradeCharge(await this.highest(client, match.impression_id), 'enquiry', Number(row.base_micros), { clickMultiplier: row.click_multiplier, enquiryMultiplier: row.enquiry_multiplier });
+        if (charge === null) return false;
+        const inserted = await client.query(`INSERT INTO promotion_ledger(id,campaign_id,impression_id,kind,amount_micros,enquiry_id,idempotency_key,at) VALUES($1,$2,$3,'enquiry',$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id`,
+          [randomUUID(), row.id, match.impression_id, charge, enquiry.enquiryId, 'q:' + match.impression_id, now]);
+        return inserted.rows.length > 0;
+      }).catch(() => false);
+      if (done) charged++;
+    }
+    return charged;
+  }
+
+  // ---------- Member ----------
+
+  private async isOwner(client: Pick<SqlClient, 'query'>, account: ActingAccount) {
+    const role = await client.query("SELECT 1 FROM account_memberships WHERE identity_id=$1 AND account_id=$2 AND role='owner'", [account.identityId, account.accountId]);
+    return role.rows.length > 0;
+  }
+
+  async mine(account: ActingAccount) {
+    const { settings } = await loadPromotionSettings(this.db);
+    const acc = await this.db.query<{ managed: boolean; allow_promotion: boolean }>('SELECT coalesce(managed,false) AS managed, allow_promotion FROM accounts WHERE id=$1', [account.accountId]);
+    const owner = await this.isOwner(this.db, account);
+    const managed = acc.rows[0]?.managed === true;
+    const rows = await this.db.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE payer_account_id=$1 ORDER BY created_at DESC LIMIT 50', [account.accountId]);
+    const posts = await this.db.query<{ id: string; caption: string; place_name: string }>(
+      `SELECT p.id,p.caption,l.name AS place_name FROM posts p JOIN places l ON l.id=p.place_id
+       WHERE p.account_id=$1 AND p.status='published' AND p.visibility='public' AND p.flagged_at IS NULL ORDER BY p.published_at DESC NULLS LAST LIMIT 50`, [account.accountId]);
+    return {
+      terms: this.publicTerms(settings),
+      checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated(), mode: this.mode() },
+      canBuy: owner && !managed, buyReason: managed ? 'Curated accounts do not buy promotions.' : owner ? null : 'Only the account owner can buy promotions.',
+      allowOthers: acc.rows[0]?.allow_promotion !== false,
+      posts: posts.rows.map((row) => ({ id: row.id, title: title(row.caption), place: row.place_name })),
+      campaigns: await this.views(rows.rows),
+    };
+  }
+
+  async setPermission(account: ActingAccount, value: unknown) {
+    const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    if (typeof body.allowOthers !== 'boolean') throw new BadRequestException('Say whether others may promote your posts.');
+    if (!await this.isOwner(this.db, account)) throw new ForbiddenException('Only the account owner can change this.');
+    await this.db.query('UPDATE accounts SET allow_promotion=$2 WHERE id=$1', [account.accountId, body.allowOthers]);
+    await audit(this.db, account.identityId, account.accountId, 'promotion.permission', account.accountId, { allowOthers: body.allowOthers });
+    return { allowOthers: body.allowOthers };
+  }
+
+  /** Who may be promoted and with which enquiry beneficiaries, for the post chooser. */
+  async postOptions(account: ActingAccount, postValue: unknown) {
+    const postId = uuid(postValue, 'Post');
+    const check = await this.eligibility(this.db, account.accountId, postId);
+    const beneficiaries = check.post ? await this.beneficiaries(this.db, postId, check.post.account_id) : [];
+    return {
+      post: check.post ? { id: postId, title: title(check.post.caption), creator: { id: check.post.account_id, displayName: check.post.display_name }, place: check.post.place_name, own: check.post.account_id === account.accountId } : null,
+      allowed: check.reason === null, reason: check.reason,
+      beneficiaries, defaultBeneficiary: beneficiaries.find((b) => b.own)?.offeringId ?? null,
+    };
+  }
+
+  /** Only public, live, unmoderated posts; others' posts need the creator's permission and no block either way. */
+  private async eligibility(client: Pick<SqlClient, 'query'>, payerId: string, postId: string) {
+    const found = await client.query<{ account_id: string; caption: string; status: string; visibility: string; flagged_at: Date | string | null; profile_status: string; allow_promotion: boolean; display_name: string; place_name: string; blocked: boolean }>(
+      `SELECT p.account_id,p.caption,p.status,p.visibility,p.flagged_at,a.profile_status,a.allow_promotion,a.display_name,l.name AS place_name,
+         EXISTS (SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=$2 AND b.blocked_account_id=p.account_id) OR (b.blocker_account_id=p.account_id AND b.blocked_account_id=$2)) AS blocked
+       FROM posts p JOIN accounts a ON a.id=p.account_id JOIN places l ON l.id=p.place_id WHERE p.id=$1`, [postId, payerId]);
+    const post = found.rows[0];
+    if (!post || post.status !== 'published' || post.visibility !== 'public' || post.flagged_at || post.profile_status !== 'visible') return { post: null, reason: 'Only public, published posts can be promoted.' };
+    if (post.account_id !== payerId) {
+      if (post.blocked) return { post: null, reason: 'This post cannot be promoted from your account.' };
+      if (!post.allow_promotion) return { post, reason: 'The person who shared this post has turned off promotion by others.' };
+    }
+    return { post, reason: null as string | null };
+  }
+
+  private async beneficiaries(client: Pick<SqlClient, 'query'>, postId: string, creatorId: string) {
+    const rows = await client.query<{ offering_id: string; provider_account_id: string; display_name: string; name: string; kind: string }>(
+      `SELECT pa.offering_id,pa.provider_account_id,a.display_name,o.name,o.kind FROM post_attachments pa
+       JOIN content_offerings o ON o.id=pa.offering_id JOIN accounts a ON a.id=pa.provider_account_id
+       WHERE pa.post_id=$1 AND pa.status='active' AND o.status='active'
+         AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=$2 AND b.blocked_account_id=pa.provider_account_id) OR (b.blocker_account_id=pa.provider_account_id AND b.blocked_account_id=$2))
+       ORDER BY (pa.provider_account_id=$2) DESC, pa.created_at LIMIT 20`, [postId, creatorId]);
+    return rows.rows.map((row) => ({ offeringId: row.offering_id, accountId: row.provider_account_id, displayName: row.display_name, offeringName: row.name, kind: row.kind, own: row.provider_account_id === creatorId }));
+  }
+
+  /** Measured audience: distinct searchers in the target over the last 7 days, and their viewer-days. */
+  private async audience(client: Pick<SqlClient, 'query'>, country: string, placeName: string | null) {
+    const since = this.day(this.now() - 7 * DAY);
+    const found = await client.query<{ viewers: string; viewer_days: string }>(
+      `SELECT count(DISTINCT viewer_key)::text AS viewers, count(*)::text AS viewer_days FROM promotion_audience
+       WHERE country=$1 AND area=$2 AND day>$3`, [country, placeName ? placeName.toLowerCase() : '', since]);
+    return { viewers: Number(found.rows[0]?.viewers ?? 0), viewerDays: Number(found.rows[0]?.viewer_days ?? 0) };
+  }
+
+  /** Validates a campaign request and prices it, without saving anything. */
+  private async prepare(client: Pick<SqlClient, 'query'>, account: ActingAccount, value: unknown, settings: PromotionSettings) {
+    const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    const postId = uuid(body.postId, 'Post');
+    const country = typeof body.country === 'string' ? body.country.trim().toUpperCase() : '';
+    if (!settings.countries[country]) throw new BadRequestException('Choose an audience country.');
+    let place: { id: string; name: string } | null = null;
+    if (body.placeId !== undefined && body.placeId !== null && body.placeId !== '') {
+      const found = await client.query<{ id: string; name: string }>("SELECT id,name FROM places WHERE id=$1 AND status='approved' AND country_code=$2", [uuid(body.placeId, 'Place'), country]);
+      if (!found.rows[0]) throw new BadRequestException('Choose a town or area in the audience country.');
+      place = found.rows[0];
+    }
+    const budget = parseMoneyMinor(body.budget);
+    if (budget === null) throw new BadRequestException(`Enter a budget in ${settings.currency} with at most two decimals.`);
+    if (budget < settings.minimumBudgetMinor) throw new BadRequestException(`The minimum budget is ${settings.currency} ${formatMinor(settings.minimumBudgetMinor)}.`);
+    if (budget > settings.maximumBudgetMinor) throw new BadRequestException(`The maximum budget is ${settings.currency} ${formatMinor(settings.maximumBudgetMinor)}.`);
+    const check = await this.eligibility(client, account.accountId, postId);
+    if (!check.post || check.reason) throw new ForbiddenException(check.reason ?? 'This post cannot be promoted.');
+    let beneficiary: { offeringId: string; accountId: string; displayName: string; offeringName: string } | null = null;
+    if (body.beneficiaryOfferingId !== undefined && body.beneficiaryOfferingId !== null && body.beneficiaryOfferingId !== '') {
+      const offeringId = uuid(body.beneficiaryOfferingId, 'Beneficiary');
+      const choice = (await this.beneficiaries(client, postId, check.post.account_id)).find((b) => b.offeringId === offeringId);
+      if (!choice) throw new BadRequestException('The enquiry beneficiary must be the creator or a provider whose offering is attached to this post.');
+      beneficiary = choice;
+    }
+    const multipliers = { clickMultiplier: settings.clickMultiplier, enquiryMultiplier: settings.enquiryMultiplier };
+    const mult = maxMultiple(Boolean(beneficiary), multipliers);
+    const guaranteed = guaranteedImpressions(budget, settings.baseImpressionMicros, mult);
+    const measured = await this.audience(client, country, place?.name ?? null);
+    let audienceProblem: string | null = null;
+    if (settings.requireMeasuredAudience) {
+      // A viewer counts at most once a campaign a day, so last week's viewer-days bound a week's delivery.
+      if (measured.viewers < settings.minimumWeeklyViewers) audienceProblem = `Too few people explored ${place ? place.name : settings.countries[country]} on Matlao in the last 7 days (${measured.viewers}) to promise delivery. Try the whole country or a later date.`;
+      else if (guaranteed > measured.viewerDays * Math.max(1, Math.round(settings.deliveryDays / 7))) audienceProblem = `This budget promises ${guaranteed.toLocaleString('en-GB')} impressions, more than this audience can see in ${settings.deliveryDays} days. Lower the budget or widen the area.`;
+    }
+    return {
+      postId, creatorId: check.post.account_id, country, place, budget, beneficiary, guaranteed, mult, multipliers,
+      audience: { ...measured, measured: settings.requireMeasuredAudience, problem: audienceProblem },
+    };
+  }
+
+  async quote(account: ActingAccount, value: unknown) {
+    const { settings } = await loadPromotionSettings(this.db);
+    const q = await this.prepare(this.db, account, value, settings);
+    return {
+      currency: settings.currency, budgetMinor: q.budget, baseImpressionMicros: settings.baseImpressionMicros, maxMultiple: q.mult,
+      guaranteedImpressions: q.guaranteed, audience: q.audience, beneficiary: q.beneficiary, checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated() },
+    };
+  }
+
+  /** Saves a draft with the current terms. The review step then pays for it. */
+  async create(account: ActingAccount, value: unknown) {
+    const { settings } = await loadPromotionSettings(this.db);
+    const id = await this.db.transaction(async (client) => {
+      const acc = await client.query<{ managed: boolean }>('SELECT coalesce(managed,false) AS managed FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      if (acc.rows[0]?.managed) throw new ForbiddenException('Curated accounts do not buy promotions.');
+      if (!await this.isOwner(client, account)) throw new ForbiddenException('Only the account owner can buy promotions.');
+      const q = await this.prepare(client, account, value, settings);
+      if (q.audience.problem) throw new ConflictException(q.audience.problem);
+      const drafts = await client.query<{ n: string }>("SELECT count(*)::text AS n FROM promotion_campaigns WHERE payer_account_id=$1 AND status='draft'", [account.accountId]);
+      if (Number(drafts.rows[0]?.n ?? 0) >= 10) throw new ConflictException('You have 10 unpaid drafts. Pay for or cancel one first.');
+      const id = randomUUID();
+      await client.query(`INSERT INTO promotion_campaigns(id,payer_account_id,payer_identity_id,post_id,creator_account_id,beneficiary_account_id,beneficiary_offering_id,country,place_id,currency,
+          budget_minor,base_micros,click_multiplier,enquiry_multiplier,guaranteed_impressions,delivery_days,attribution_hours,extensions_allowed,audience_viewers,audience_measured,status)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'draft')`,
+        [id, account.accountId, account.identityId, q.postId, q.creatorId, q.beneficiary?.accountId ?? null, q.beneficiary?.offeringId ?? null, q.country, q.place?.id ?? null, settings.currency,
+          q.budget, settings.baseImpressionMicros, settings.clickMultiplier, settings.enquiryMultiplier, q.guaranteed, settings.deliveryDays, settings.attributionHours, settings.extensionsAllowed,
+          q.audience.viewers, q.audience.measured]);
+      await audit(client, account.identityId, account.accountId, 'promotion.draft', id, { post: q.postId, budgetMinor: q.budget, country: q.country, place: q.place?.id ?? null, beneficiary: q.beneficiary?.offeringId ?? null });
+      return id;
+    });
+    return this.campaign(account, id);
+  }
+
+  async campaign(account: ActingAccount, idValue: unknown) {
+    const id = uuid(idValue, 'Campaign');
+    const found = await this.db.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1 AND payer_account_id=$2', [id, account.accountId]);
+    if (!found.rows[0]) throw new NotFoundException('Campaign not found.');
+    return (await this.views(found.rows))[0];
+  }
+
+  /**
+   * Pays for a draft: a labelled simulated payment on staging, otherwise a WooCommerce order.
+   * The write limit is counted in the transaction that makes the payable order (M-065).
+   */
+  async checkout(account: ActingAccount, idValue: unknown) {
+    const id = uuid(idValue, 'Campaign');
+    const { settings } = await loadPromotionSettings(this.db);
+    const closed = this.checkoutClosed(settings);
+    if (closed) throw new ServiceUnavailableException(closed);
+    const simulated = this.simulated();
+    const prepared = await this.db.transaction(async (client) => {
+      const found = await client.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1 AND payer_account_id=$2 FOR UPDATE', [id, account.accountId]);
+      const row = found.rows[0];
+      if (!row) throw new NotFoundException('Campaign not found.');
+      if (row.status !== 'draft') throw new ConflictException('This campaign has already moved on.');
+      if (!await this.isOwner(client, account)) throw new ForbiddenException('Only the account owner can buy promotions.');
+      const check = await this.eligibility(client, account.accountId, row.post_id);
+      if (check.reason) throw new ForbiddenException(check.reason);
+      // Terms may have changed since the draft was priced: the member reviews them again.
+      if (Number(row.base_micros) !== settings.baseImpressionMicros || row.click_multiplier !== settings.clickMultiplier || row.enquiry_multiplier !== settings.enquiryMultiplier || row.currency !== settings.currency) {
+        throw new ConflictException('Campaign prices changed since this draft. Cancel it and start a new one.');
+      }
+      await enforceWriteLimit(client, account, 'checkout');
+      await client.query("UPDATE promotion_campaigns SET status='awaiting_payment',simulated=$2,version=version+1,updated_at=now() WHERE id=$1", [id, simulated]);
+      await audit(client, account.identityId, account.accountId, 'promotion.checkout', id, { budgetMinor: Number(row.budget_minor), currency: row.currency, simulated });
+      const email = await client.query<{ email: string | null }>('SELECT email FROM identities WHERE id=$1', [account.identityId]);
+      return { row, email: email.rows[0]?.email ?? null };
+    });
+    if (simulated) return this.campaign(account, id);
+    const woo = this.woo()!;
+    try {
+      const order = await woo.createCampaignOrder({
+        campaignId: id, accountId: account.accountId, environment: this.environment(), currency: prepared.row.currency,
+        label: `Matlao promotion ${id.slice(0, 8)}`, amount: formatMinor(Number(prepared.row.budget_minor)), email: prepared.email, name: account.displayName,
+      });
+      await this.db.query('UPDATE promotion_campaigns SET woo_order_id=$2,payment_url=$3,updated_at=now() WHERE id=$1', [id, order.id, woo.paymentUrl(order)]);
+    } catch {
+      await this.db.query("UPDATE promotion_campaigns SET status='draft',updated_at=now() WHERE id=$1 AND status='awaiting_payment' AND woo_order_id IS NULL", [id]);
+      throw new ServiceUnavailableException('The payment service did not answer. Nothing was charged; try again shortly.');
+    }
+    return this.campaign(account, id);
+  }
+
+  /** Staging only: v10's labelled simulated payment, recorded on the server (M-056). */
+  async simulatePayment(account: ActingAccount, idValue: unknown) {
+    if (this.mode() !== 'simulate') throw new ForbiddenException('Simulated payments are only available on staging.');
+    const id = uuid(idValue, 'Campaign');
+    const moved = await this.db.query("UPDATE promotion_campaigns SET status='in_review',paid_at=$3,version=version+1,updated_at=now() WHERE id=$1 AND payer_account_id=$2 AND simulated=true AND status='awaiting_payment' RETURNING id",
+      [id, account.accountId, this.nowDate().toISOString()]);
+    if (!moved.rows[0]) throw new ConflictException('This payment can no longer be simulated.');
+    await audit(this.db, account.identityId, account.accountId, 'promotion.paid', id, { simulated: true });
+    await notify(this.db, account.accountId, `promotion:paid:${id}`, 'Campaign submitted for review', 'Simulated payment recorded (staging, no money moved). Staff will review your campaign.');
+    return this.campaign(account, id);
+  }
+
+  async cancel(account: ActingAccount, idValue: unknown) {
+    const id = uuid(idValue, 'Campaign');
+    const moved = await this.db.query<{ woo_order_id: string | null }>("UPDATE promotion_campaigns SET status='cancelled',version=version+1,updated_at=now() WHERE id=$1 AND payer_account_id=$2 AND status IN ('draft','awaiting_payment') RETURNING woo_order_id", [id, account.accountId]);
+    if (!moved.rows[0]) throw new ConflictException('Only unpaid campaigns can be cancelled. Paid campaigns are refunded through review or settlement.');
+    await audit(this.db, account.identityId, account.accountId, 'promotion.cancelled', id, {});
+    if (moved.rows[0].woo_order_id) await this.woo()?.cancelOrder(Number(moved.rows[0].woo_order_id)).catch(() => undefined);
+    return this.campaign(account, id);
+  }
+
+  /** One extension, instead of a refund: delivery continues for the set days at the same budget. */
+  async extend(account: ActingAccount, idValue: unknown) {
+    const id = uuid(idValue, 'Campaign');
+    const now = this.now();
+    await this.db.transaction(async (client) => {
+      const found = await client.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1 AND payer_account_id=$2 FOR UPDATE', [id, account.accountId]);
+      const row = found.rows[0];
+      if (!row) throw new NotFoundException('Campaign not found.');
+      if (row.status !== 'ended' || !row.ends_at || now >= new Date(row.ends_at).getTime() + row.attribution_hours * HOUR) throw new ConflictException('The extension window has closed.');
+      if (row.extensions_used >= row.extensions_allowed) throw new ConflictException('This campaign has already been extended.');
+      const check = await this.eligibility(client, row.payer_account_id, row.post_id);
+      if (check.reason) throw new ForbiddenException(check.reason);
+      await client.query("UPDATE promotion_campaigns SET status='active',ends_at=$2,ended_at=NULL,extensions_used=extensions_used+1,version=version+1,updated_at=now() WHERE id=$1",
+        [id, new Date(now + row.delivery_days * DAY).toISOString()]);
+      await audit(client, account.identityId, account.accountId, 'promotion.extended', id, { days: row.delivery_days });
+    });
+    return this.campaign(account, id);
+  }
+
+  private async views(rows: CampaignRow[]) {
+    if (!rows.length) return [];
+    const stats = await this.stats(this.db, rows.map((row) => row.id));
+    const extra = await this.db.query<{ id: string; caption: string; creator_name: string; place_name: string | null; beneficiary_name: string | null; offering_name: string | null }>(
+      `SELECT c.id,p.caption,creator.display_name AS creator_name,tp.name AS place_name,b.display_name AS beneficiary_name,o.name AS offering_name
+       FROM promotion_campaigns c JOIN posts p ON p.id=c.post_id JOIN accounts creator ON creator.id=c.creator_account_id
+       LEFT JOIN places tp ON tp.id=c.place_id LEFT JOIN accounts b ON b.id=c.beneficiary_account_id LEFT JOIN content_offerings o ON o.id=c.beneficiary_offering_id
+       WHERE c.id = ANY($1::uuid[])`, [rows.map((row) => row.id)]);
+    const names = new Map(extra.rows.map((row) => [row.id, row]));
+    const now = this.now();
+    return rows.map((row) => {
+      const s = stats.get(row.id)!;
+      const n = names.get(row.id);
+      const base = Number(row.base_micros);
+      const mult = maxMultiple(Boolean(row.beneficiary_offering_id), { clickMultiplier: row.click_multiplier, enquiryMultiplier: row.enquiry_multiplier });
+      const b = balance(Number(row.budget_minor), s.spent, s.openImpressions, s.openCharged, base, mult);
+      const endsAt = row.ends_at ? new Date(row.ends_at).getTime() : null;
+      return {
+        id: row.id, status: row.status, statusLabel: STATUS_LABEL[row.status], simulated: row.simulated,
+        post: { id: row.post_id, title: title(n?.caption ?? ''), creator: { id: row.creator_account_id, displayName: n?.creator_name ?? '' } },
+        country: row.country, place: row.place_id ? { id: row.place_id, name: n?.place_name ?? '' } : null,
+        beneficiary: row.beneficiary_offering_id ? { accountId: row.beneficiary_account_id, displayName: n?.beneficiary_name ?? '', offeringId: row.beneficiary_offering_id, offeringName: n?.offering_name ?? '' } : null,
+        currency: row.currency, budgetMinor: Number(row.budget_minor), baseImpressionMicros: base, clickMultiplier: row.click_multiplier, enquiryMultiplier: row.enquiry_multiplier,
+        maxMultiple: mult, guaranteedImpressions: row.guaranteed_impressions, audienceViewers: row.audience_viewers, audienceMeasured: row.audience_measured,
+        deliveryDays: row.delivery_days, attributionHours: row.attribution_hours,
+        paymentUrl: row.status === 'awaiting_payment' ? row.payment_url : null, paidAt: iso(row.paid_at), startsAt: iso(row.starts_at), endsAt: iso(row.ends_at),
+        settlesAt: endsAt === null ? null : new Date(endsAt + row.attribution_hours * HOUR).toISOString(),
+        canExtend: row.status === 'ended' && row.extensions_used < row.extensions_allowed && endsAt !== null && now < endsAt + row.attribution_hours * HOUR,
+        extensionsUsed: row.extensions_used,
+        decisionReason: row.decision_reason, note: row.note,
+        delivery: { impressions: s.impressions, clicks: s.clicks, enquiries: s.enquiries, spentMicros: s.spent, reservedMicros: b.reserved, availableMicros: Math.max(0, b.available) },
+        settlement: row.settled_at || row.refund_status !== 'none' ? {
+          settledAt: iso(row.settled_at), refundMinor: num(row.refund_minor), refundReason: row.refund_reason, refundStatus: row.refund_status, refundedAt: iso(row.refunded_at),
+          deliveredImpressions: row.delivered_impressions, spentMicros: num(row.spent_micros),
+        } : null,
+        createdAt: iso(row.created_at), wooOrderId: num(row.woo_order_id),
+      };
+    });
+  }
+
+  // ---------- WooCommerce ----------
+
+  /** The shared, signature-checked webhook calls this for orders that are not plan invoices. */
+  async reconcileWooOrder(orderId: number): Promise<string | null> {
+    const found = await this.db.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE woo_order_id=$1', [orderId]);
+    const row = found.rows[0];
+    if (!row) return null;
+    const woo = this.woo();
+    if (!woo) return 'not_connected';
+    let order: WooOrder;
+    try { order = await woo.getOrder(orderId); } catch { return 'unavailable'; }
+    if (metaValue(order, '_matlao_campaign') !== row.id) return this.needsReview(row, 'The WooCommerce order does not carry this campaign.');
+    if (row.refund_status === 'due') {
+      const refunded = (order.refunds ?? []).reduce((sum, r) => sum + Math.round(Math.abs(Number(r.total)) * 100), 0);
+      if (order.status === 'refunded' || (row.refund_minor !== null && refunded >= Number(row.refund_minor))) {
+        await this.db.query("UPDATE promotion_campaigns SET refund_status='refunded',refunded_at=now(),updated_at=now() WHERE id=$1 AND refund_status='due'", [row.id]);
+        await audit(this.db, null, row.payer_account_id, 'promotion.refunded', row.id, { order: orderId, refundMinor: num(row.refund_minor) });
+        await notify(this.db, row.payer_account_id, `promotion:refunded:${row.id}`, 'Campaign refund sent', `Your refund of ${row.currency} ${formatMinor(Number(row.refund_minor ?? 0))} has been made.`);
+        return 'refunded';
+      }
+      return 'refund_pending';
+    }
+    if (row.status === 'awaiting_payment') {
+      if (DEAD_STATUSES.has(order.status)) {
+        await this.db.query("UPDATE promotion_campaigns SET status='cancelled',note=$2,updated_at=now() WHERE id=$1 AND status='awaiting_payment'", [row.id, `WooCommerce order ${order.status}.`]);
+        return order.status;
+      }
+      if (!PAID_STATUSES.has(order.status)) return order.status;
+      const total = Math.round(Number(order.total) * 100);
+      if (order.currency !== row.currency || total !== Number(row.budget_minor)) return this.needsReview(row, `Paid ${order.currency} ${order.total} does not match the campaign budget ${row.currency} ${formatMinor(Number(row.budget_minor))}. Refund it in WooCommerce.`);
+      const moved = await this.db.query("UPDATE promotion_campaigns SET status='in_review',paid_at=now(),version=version+1,updated_at=now() WHERE id=$1 AND status='awaiting_payment' RETURNING id", [row.id]);
+      if (moved.rows[0]) {
+        await audit(this.db, null, row.payer_account_id, 'promotion.paid', row.id, { order: orderId, amount: order.total, currency: order.currency, method: order.payment_method_title ?? null });
+        await notify(this.db, row.payer_account_id, `promotion:paid:${row.id}`, 'Campaign submitted for review', 'Payment received. Staff will review your campaign; delivery starts when it is approved.');
+      }
+      return 'paid';
+    }
+    if (PAID_STATUSES.has(order.status) && !row.paid_at && row.status === 'cancelled') return this.needsReview(row, 'Paid after the campaign was cancelled. Refund it in WooCommerce.');
+    return 'already_handled';
+  }
+
+  private async needsReview(row: CampaignRow, note: string) {
+    await this.db.query("UPDATE promotion_campaigns SET status='needs_review',note=$2,updated_at=now() WHERE id=$1 AND status IN ('awaiting_payment','cancelled')", [row.id, note]);
+    return 'needs_review';
+  }
+
+  /**
+   * Worker, every few minutes: ends delivery at its deadline, settles once the last
+   * attribution window has closed, reads back waiting payments and refunds, and prunes
+   * the audience table.
+   */
+  async tick(limit = 20) {
+    const now = this.nowDate().toISOString();
+    await this.db.query("UPDATE promotion_campaigns SET status='ended',ended_at=ends_at,version=version+1,updated_at=now() WHERE status='active' AND ends_at<=$1", [now]);
+    const due = await this.db.query<{ id: string }>("SELECT id FROM promotion_campaigns WHERE status='ended' AND ends_at + make_interval(hours => attribution_hours) <= $1 LIMIT $2", [now, limit]);
+    let settled = 0;
+    for (const row of due.rows) { if (await this.settleCampaign(row.id, null, 'automatic').catch(() => false)) settled++; }
+    if (this.woo()) {
+      const waiting = await this.db.query<{ woo_order_id: string }>(
+        `SELECT woo_order_id FROM promotion_campaigns WHERE woo_order_id IS NOT NULL AND (status='awaiting_payment' OR refund_status='due') AND updated_at < $1::timestamptz - interval '2 minutes' LIMIT $2`, [now, limit]);
+      for (const row of waiting.rows) {
+        const outcome = await this.reconcileWooOrder(Number(row.woo_order_id)).catch(() => 'error');
+        if (outcome !== 'paid' && outcome !== 'refunded') await this.db.query('UPDATE promotion_campaigns SET updated_at=now() WHERE woo_order_id=$1', [Number(row.woo_order_id)]);
+      }
+    }
+    await this.db.query('DELETE FROM promotion_audience WHERE day < $1', [this.day(this.now() - 14 * DAY)]);
+    return { settled };
+  }
+
+  /** Settlement: full refund below the guarantee, otherwise the unspent budget. */
+  private async settleCampaign(id: string, actor: ActingAccount | null, source: string): Promise<boolean> {
+    return this.db.transaction(async (client) => {
+      const found = await client.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1 FOR UPDATE', [id]);
+      const row = found.rows[0];
+      if (!row || !['ended', 'suspended'].includes(row.status)) return false;
+      const s = (await this.stats(client, [id])).get(id)!;
+      const result = settle(Number(row.budget_minor), s.spent, s.impressions, row.guaranteed_impressions);
+      const refundStatus = result.refundMinor > 0 ? (row.simulated ? 'simulated' : 'due') : 'none';
+      await client.query(`UPDATE promotion_campaigns SET status='settled',settled_at=now(),ended_at=coalesce(ended_at,now()),spent_micros=$2,delivered_impressions=$3,refund_minor=$4,refund_reason=$5,refund_status=$6,
+          refunded_at=CASE WHEN $6='simulated' THEN now() ELSE NULL END,version=version+1,updated_at=now() WHERE id=$1`,
+        [id, s.spent, s.impressions, result.refundMinor, result.reason, refundStatus]);
+      await audit(client, actor?.identityId ?? null, row.payer_account_id, 'promotion.settled', id, { source, delivered: s.impressions, guaranteed: row.guaranteed_impressions, spentMicros: s.spent, refundMinor: result.refundMinor, reason: result.reason, simulated: row.simulated });
+      const money = `${row.currency} ${formatMinor(result.refundMinor)}`;
+      await notify(client, row.payer_account_id, `promotion:settled:${id}`, 'Campaign settled',
+        result.reason === 'under_guarantee' ? `Delivery fell short of the ${row.guaranteed_impressions.toLocaleString('en-GB')} guaranteed impressions, so the full payment (${money}) is refunded${row.simulated ? ' (simulated, no money moved)' : ''}.`
+          : result.refundMinor > 0 ? `${s.impressions.toLocaleString('en-GB')} impressions delivered. The unspent ${money} is refunded${row.simulated ? ' (simulated, no money moved)' : ''}.`
+          : `${s.impressions.toLocaleString('en-GB')} impressions delivered. The whole budget was used.`);
+      return true;
+    });
+  }
+
+  // ---------- Staff ----------
+
+  private async requireStaff(client: Pick<SqlClient, 'query'>, account: ActingAccount, admin = false) {
+    const role = await client.query(`SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role ${admin ? "='admin'" : "IN ('admin','moderator')"}`, [account.identityId]);
+    if (!role.rows.length) throw new ForbiddenException(admin ? 'An operator-assigned Matlao admin role is required.' : 'An operator-assigned Matlao review role is required.');
+  }
+
+  async adminView(account: ActingAccount) {
+    await this.requireStaff(this.db, account);
+    const { settings, updated } = await loadPromotionSettings(this.db);
+    const rows = await this.db.query<CampaignRow & { payer_name: string }>(
+      `SELECT c.*,a.display_name AS payer_name FROM promotion_campaigns c JOIN accounts a ON a.id=c.payer_account_id
+       WHERE c.status<>'draft' ORDER BY (c.status IN ('in_review','needs_review') OR c.refund_status='due') DESC, c.updated_at DESC LIMIT 200`);
+    const views = await this.views(rows.rows);
+    const invalid = await this.db.query<{ campaign_id: string; reason: string; n: string }>(
+      'SELECT campaign_id,reason,sum(count)::text AS n FROM promotion_invalid_traffic WHERE campaign_id = ANY($1::uuid[]) GROUP BY campaign_id,reason', [rows.rows.map((r) => r.id)]);
+    const revenue = await this.db.query<{ currency: string; simulated: boolean; paid: string; refunded: string; refund_due: string; campaigns: string }>(
+      `SELECT currency,simulated,coalesce(sum(budget_minor) FILTER (WHERE paid_at IS NOT NULL),0)::text AS paid,
+         coalesce(sum(refund_minor) FILTER (WHERE refund_status IN ('refunded','simulated')),0)::text AS refunded,
+         coalesce(sum(refund_minor) FILTER (WHERE refund_status='due'),0)::text AS refund_due,
+         count(*) FILTER (WHERE paid_at IS NOT NULL)::text AS campaigns
+       FROM promotion_campaigns GROUP BY currency,simulated ORDER BY simulated,currency`);
+    return {
+      settings, updated, defaults: DEFAULT_PROMOTION_SETTINGS,
+      payments: { mode: this.mode(), simulated: this.simulated(), woocommerce: wooConfig(this.env)?.baseUrl ?? null, checkoutClosed: this.checkoutClosed(settings), tokenSecretConfigured: Boolean(this.env.PROMOTION_TOKEN_SECRET && this.env.PROMOTION_TOKEN_SECRET.length >= 32) },
+      campaigns: views.map((view, index) => ({
+        ...view, payer: { id: rows.rows[index].payer_account_id, displayName: rows.rows[index].payer_name },
+        invalidTraffic: Object.fromEntries(invalid.rows.filter((r) => r.campaign_id === view.id).map((r) => [r.reason, Number(r.n)])),
+      })),
+      revenue: revenue.rows.map((row) => ({
+        currency: row.currency, simulated: row.simulated, campaigns: Number(row.campaigns), paidMinor: Number(row.paid), refundedMinor: Number(row.refunded),
+        refundDueMinor: Number(row.refund_due), netMinor: Number(row.paid) - Number(row.refunded),
+      })),
+    };
+  }
+
+  async ledger(account: ActingAccount, idValue: unknown) {
+    await this.requireStaff(this.db, account);
+    const id = uuid(idValue, 'Campaign');
+    const rows = await this.db.query<{ id: string; kind: string; amount_micros: string; impression_id: string; enquiry_id: string | null; at: Date | string }>(
+      'SELECT id,kind,amount_micros::text,impression_id,enquiry_id,at FROM promotion_ledger WHERE campaign_id=$1 ORDER BY at DESC,id LIMIT 500', [id]);
+    const invalid = await this.db.query<{ day: string; reason: string; count: number }>("SELECT to_char(day,'YYYY-MM-DD') AS day,reason,count FROM promotion_invalid_traffic WHERE campaign_id=$1 ORDER BY day DESC,reason", [id]);
+    return {
+      entries: rows.rows.map((row) => ({ id: row.id, kind: row.kind, amountMicros: Number(row.amount_micros), impressionId: row.impression_id, enquiryId: row.enquiry_id, at: iso(row.at) })),
+      invalidTraffic: invalid.rows,
+    };
+  }
+
+  async updateSettings(account: ActingAccount, value: unknown) {
+    await this.requireStaff(this.db, account, true);
+    const next = parsePromotionSettings(value);
+    const { settings } = await loadPromotionSettings(this.db);
+    await this.db.query(`INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('promotion',$1::jsonb,$2,now())
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_by=excluded.updated_by,updated_at=now()`, [JSON.stringify(next), account.identityId]);
+    await audit(this.db, account.identityId, account.accountId, 'admin.promotion_settings_changed', null, { before: settings, after: next });
+    return { settings: next };
+  }
+
+  /** Staff steps: approve, decline (full refund), suspend, settle, check a refund. */
+  async staffAct(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = uuid(idValue, 'Campaign');
+    const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    const action = typeof body.action === 'string' ? body.action : '';
+    const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
+    const now = this.now();
+    if (action === 'settle' || action === 'check-refund') await this.requireStaff(this.db, account, true);
+    else await this.requireStaff(this.db, account);
+    if (action === 'settle') {
+      if (!await this.settleCampaign(id, account, 'staff')) throw new ConflictException('Only ended or suspended campaigns can be settled.');
+      return this.staffCampaign(id);
+    }
+    if (action === 'check-refund') {
+      const row = (await this.db.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1', [id])).rows[0];
+      if (!row || row.refund_status !== 'due' || !row.woo_order_id) throw new ConflictException('No WooCommerce refund is waiting for this campaign.');
+      const outcome = await this.reconcileWooOrder(Number(row.woo_order_id));
+      if (outcome === 'unavailable') throw new ServiceUnavailableException('WooCommerce could not be reached. Try again shortly.');
+      return this.staffCampaign(id);
+    }
+    await this.db.transaction(async (client) => {
+      const found = await client.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1 FOR UPDATE', [id]);
+      const row = found.rows[0];
+      if (!row) throw new NotFoundException('Campaign not found.');
+      const record = async (to: CampaignStatus) => audit(client, account.identityId, row.payer_account_id, 'promotion.staff_' + action, id, { from: row.status, to, reason });
+      switch (action) {
+        case 'approve': {
+          if (row.status !== 'in_review') throw new ConflictException('Only campaigns in review can be approved.');
+          const check = await this.eligibility(client, row.payer_account_id, row.post_id);
+          if (check.reason) throw new ConflictException(`${check.reason} Decline it instead, which refunds the payment.`);
+          const starts = new Date(now);
+          await client.query("UPDATE promotion_campaigns SET status='active',starts_at=$2,ends_at=$3,reviewed_by=$4,reviewed_at=$2,decision_reason=$5,version=version+1,updated_at=now() WHERE id=$1",
+            [id, starts.toISOString(), new Date(now + row.delivery_days * DAY).toISOString(), account.identityId, reason || null]);
+          await record('active');
+          await notify(client, row.payer_account_id, `promotion:approved:${id}`, 'Campaign approved', `Your campaign is live for ${row.delivery_days} days.`);
+          break;
+        }
+        case 'decline': {
+          if (!['in_review', 'needs_review'].includes(row.status)) throw new ConflictException('Only campaigns in review can be declined.');
+          if (reason.length < 3) throw new BadRequestException('Give the reason the member will see.');
+          const paid = Boolean(row.paid_at);
+          const refundStatus = row.simulated && paid ? 'simulated' : paid || row.woo_order_id ? 'due' : 'none';
+          await client.query(`UPDATE promotion_campaigns SET status='declined',reviewed_by=$2,reviewed_at=now(),decision_reason=$3,refund_minor=$4,refund_reason='declined',refund_status=$5,
+              refunded_at=CASE WHEN $5='simulated' THEN now() ELSE NULL END,version=version+1,updated_at=now() WHERE id=$1`,
+            [id, account.identityId, reason, paid ? Number(row.budget_minor) : null, refundStatus]);
+          await record('declined');
+          await notify(client, row.payer_account_id, `promotion:declined:${id}`, 'Campaign declined', `Reason: ${reason}. ${paid ? `Your full payment of ${row.currency} ${formatMinor(Number(row.budget_minor))} is refunded${row.simulated ? ' (simulated, no money moved)' : ''}.` : 'Any amount you paid is refunded.'}`);
+          break;
+        }
+        case 'suspend': {
+          if (row.status !== 'active') throw new ConflictException('Only active campaigns can be suspended.');
+          if (reason.length < 3) throw new BadRequestException('Give a reason for the suspension.');
+          await client.query("UPDATE promotion_campaigns SET status='suspended',decision_reason=$2,version=version+1,updated_at=now() WHERE id=$1", [id, reason]);
+          await record('suspended');
+          await notify(client, row.payer_account_id, `promotion:suspended:${id}`, 'Campaign paused by staff', `Reason: ${reason}. It will be settled under the normal refund rules.`);
+          break;
+        }
+        default: throw new BadRequestException('Choose a campaign step.');
+      }
+    });
+    return this.staffCampaign(id);
+  }
+
+  private async staffCampaign(id: string) {
+    const rows = await this.db.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1', [id]);
+    return (await this.views(rows.rows))[0];
+  }
+}
+
+function title(caption: string) {
+  const first = caption.split('\n')[0].trim();
+  return (first || 'Post').slice(0, 120);
+}
+async function audit(client: Pick<SqlClient, 'query'>, actor: string | null, accountId: string, action: string, resourceId: string | null, metadata: unknown) {
+  await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+    [randomUUID(), actor, accountId, action, resourceId, JSON.stringify(metadata)]);
+}
+async function notify(client: Pick<SqlClient, 'query'>, accountId: string, key: string, title: string, body: string) {
+  await client.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,$3,'promotion',$4,$5) ON CONFLICT (event_key) DO NOTHING",
+    [randomUUID(), accountId, key, title, body]);
+}
+export { MICROS_PER_MINOR };

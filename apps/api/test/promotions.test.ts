@@ -1,0 +1,393 @@
+import 'reflect-metadata';
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { createHmac, randomUUID } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+import { unlimitedWrites } from '../dist/content/write-limits.js';
+import { ContentService } from '../dist/content/content.service.js';
+import { BillingService } from '../dist/billing/billing.service.js';
+import { PromotionService } from '../dist/promotions/promotion.service.js';
+import { DEFAULT_PROMOTION_SETTINGS } from '../dist/promotions/promotion-settings.js';
+import {
+  balance, canAdmit, guaranteedImpressions, issueToken, maxMultiple, parseMoneyMinor, readToken, settle, spendMicros, tokenSecret, upgradeCharge, viewerTag,
+} from '../dist/promotions/promotion-math.js';
+
+// M-058: Promote, paid post promotion. Owner rules M-017 and M-050; payments M-052/M-056.
+const pg = new PGlite();
+function client(connection: any) {
+  return { query: async (statement: string, params: unknown[] = []) => {
+    const result = await connection.query(statement, params);
+    return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length };
+  } };
+}
+const sql = client(pg);
+const database = { ...sql, transaction: (fn: any) => pg.transaction((tx) => fn(client(tx))) };
+let clock = Date.parse('2026-12-14T10:00:00Z');
+const now = () => clock;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+const SECRET = 'promo-webhook-secret';
+const orders = new Map<number, any>();
+let nextOrder = 900;
+const fetcher = async (url: string, init: any) => {
+  const path = new URL(url).pathname.replace('/wp-json/wc/v3', '');
+  if (init.method === 'POST' && path === '/orders') {
+    const body = JSON.parse(init.body);
+    const order = { id: nextOrder++, status: 'pending', currency: body.currency, total: body.fee_lines[0].total, order_key: 'wc_order_p' + nextOrder, meta_data: body.meta_data, refunds: [] };
+    orders.set(order.id, order);
+    return Response.json(order, { status: 201 });
+  }
+  const match = /^\/orders\/(\d+)$/.exec(path);
+  if (match && orders.has(Number(match[1]))) {
+    const order = orders.get(Number(match[1]));
+    if (init.method === 'PUT') Object.assign(order, JSON.parse(init.body));
+    return Response.json(order);
+  }
+  return new Response('missing', { status: 404 });
+};
+const wooEnv = { MATLAO_BILLING_MODE: 'test', WOOCOMMERCE_URL: 'https://shop.example.test', WOOCOMMERCE_CONSUMER_KEY: 'ck', WOOCOMMERCE_CONSUMER_SECRET: 'cs', WOOCOMMERCE_WEBHOOK_SECRET: SECRET, APP_ORIGIN: 'https://staging.example.test' };
+const simEnv = { MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://staging.example.test' };
+const content = new ContentService(database as any);
+const billing = new BillingService(database as any, { env: wooEnv, fetcher: fetcher as any });
+const promo = new PromotionService(database as any, null, content, { env: simEnv, now });
+const wooPromo = new PromotionService(database as any, billing, null, { env: wooEnv, fetcher: fetcher as any, now });
+const prodPromo = new PromotionService(database as any, null, null, { env: { MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://www.matlao.com' }, now });
+async function deliver(orderId: number) {
+  const body = JSON.stringify({ id: orderId });
+  return billing.webhook(Buffer.from(body), { 'x-wc-webhook-signature': createHmac('sha256', SECRET).update(body).digest('base64'), 'x-wc-webhook-delivery-id': randomUUID() });
+}
+
+const actor = (displayName: string, plan = 'Free') => ({ identityId: randomUUID(), accountId: randomUUID(), plan, displayName });
+const creator = actor('Esi Creator', 'Pro');
+const payer = actor('Kofi Payer');
+const viewer = actor('Ama Viewer');
+const viewer2 = actor('Yaa Viewer');
+const viewer3 = actor('Efua Viewer');
+const staff = actor('Promo staff');
+const curated = actor('Curated account');
+const other = actor('Other creator', 'Pro');
+const osu = randomUUID();
+const ctx = { userAgent: 'Mozilla/5.0 test', address: '203.0.113.9', edgeCountry: 'GH' };
+const as = (a: { accountId: string }) => ({ accountId: a.accountId, context: ctx });
+
+async function setSettings(patch: Record<string, unknown>) {
+  const current = (await sql.query("SELECT value FROM commercial_settings WHERE key='promotion'")).rows[0].value;
+  await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='promotion'", [JSON.stringify({ ...current, ...patch })]);
+}
+async function readyAsset(owner: { accountId: string }, kind: string) {
+  const id = randomUUID();
+  await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,derivative_key,content_type,byte_length,duration_seconds,upload_expires_at)
+    VALUES($1,$2,$3,'ready',$4,$5,$6,$7,$8,500,$9,now()+interval '1 hour')`,
+  [id, owner.accountId, kind, `fixture-${id}`, `original/${id}`, `upload/${id}`, `review/${id}`, kind === 'audio' ? 'audio/mp4' : 'image/webp', kind === 'audio' ? 61 : null]);
+  return id;
+}
+async function publishedPost(owner: typeof creator, caption: string) {
+  const collection = (await content.createCollection(owner, { name: `Promo fixture ${randomUUID()}` })).collection;
+  const { post } = await content.createPost(owner, {
+    clientRequestId: randomUUID(), collectionId: collection.id, domainId: 'hair', placeId: osu,
+    mediaIds: [await readyAsset(owner, 'image')], narrationId: await readyAsset(owner, 'audio'),
+    narrationVisibility: 'public', caption, privateContext: '', rightsConfirmed: true,
+  });
+  await sql.query("UPDATE posts SET status='published',published_at=now() WHERE id=$1", [post.id]);
+  return post.id as string;
+}
+async function ownOffering(owner: typeof creator, postId: string) {
+  const id = randomUUID();
+  await sql.query("INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id) VALUES($1,$2,$3,'x','product','Braiding kit','A kit.',$4)", [id, owner.accountId, randomUUID(), osu]);
+  await sql.query("INSERT INTO post_attachments(id,post_id,offering_id,provider_account_id,kind,status) VALUES($1,$2,$3,$4,'own','active')", [randomUUID(), postId, id, owner.accountId]);
+  return id;
+}
+/** Draft → simulated payment → staff approval → active. */
+async function activeCampaign(by: typeof payer, input: Record<string, unknown>) {
+  const draft: any = await promo.create(by, { country: 'GH', budget: '15', ...input });
+  await promo.checkout(by, draft.id);
+  await promo.simulatePayment(by, draft.id);
+  return promo.staffAct(staff, draft.id, { action: 'approve' }) as Promise<any>;
+}
+const search = (who: { accountId: string } | null, q: string, extra: Record<string, unknown> = {}) => content.searchPublic({ q, ...extra }, who?.accountId, ctx) as Promise<any>;
+
+let crownPost: string; let crownOffering: string;
+before(async () => {
+  const dir = new URL('../migrations/', import.meta.url);
+  for (const name of (await readdir(dir)).filter((n) => /^\d+.*\.sql$/.test(n)).sort()) {
+    await pg.exec(await readFile(new URL(name, dir), 'utf8'));
+  }
+  await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
+  for (const account of [creator, payer, viewer, viewer2, viewer3, staff, curated, other]) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [account.accountId, account.displayName, account.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [account.identityId, 'https://promo.example.test', account.identityId, account.accountId, account.displayName, `${account.identityId.slice(0, 8)}@example.test`]);
+    await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [account.identityId, account.accountId]);
+  }
+  await sql.query("UPDATE accounts SET managed=true WHERE id=$1", [curated.accountId]);
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'admin')", [staff.identityId]);
+  await sql.query(`INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source) VALUES($1,'Osu','Accra','GH','neighbourhood',true,'approved','test-fixture')`, [osu]);
+  await setSettings({ requireMeasuredAudience: false });
+  crownPost = await publishedPost(creator, 'Braided crown for weddings #braids');
+  crownOffering = await ownOffering(creator, crownPost);
+});
+after(async () => { await pg.close(); });
+
+const m = { clickMultiplier: 4, enquiryMultiplier: 6 };
+const b = 15000;
+
+test('pricing: impression b, click 4b, enquiry 6b, and an enquiry after a click adds only 2b', () => {
+  assert.equal(upgradeCharge(null, 'impression', b, m), b);
+  assert.equal(upgradeCharge('impression', 'click', b, m), 3 * b);
+  assert.equal(upgradeCharge('impression', 'enquiry', b, m), 5 * b);
+  assert.equal(upgradeCharge('click', 'enquiry', b, m), 2 * b);
+  assert.equal(b + 3 * b + 2 * b, 6 * b, 'impression → click → enquiry totals 6b, never 9b');
+  assert.equal(upgradeCharge('enquiry', 'click', b, m), null);
+  assert.equal(upgradeCharge('click', 'click', b, m), null);
+  assert.equal(spendMicros(b, 10, 2, 1, m), b * (10 + 3 * 2 + 5 * 1));
+  assert.throws(() => spendMicros(b, 1, 1, 1, m), /one highest outcome/);
+  assert.equal(maxMultiple(true, m), 6);
+  assert.equal(maxMultiple(false, m), 4);
+  // GHS 15 at GHS 0.015: floor(15,000,000 / 90,000) = 166 with a beneficiary, 250 without.
+  assert.equal(guaranteedImpressions(1500, b, 6), 166);
+  assert.equal(guaranteedImpressions(1500, b, 4), 250);
+  assert.equal(parseMoneyMinor('12.5'), 1250);
+  assert.equal(parseMoneyMinor(15), 1500);
+  assert.equal(parseMoneyMinor('1.234'), null);
+  assert.equal(parseMoneyMinor('-1'), null);
+});
+
+test('reservation keeps the hard cap: an impression is refused when available is below its maximum outcome', () => {
+  const full = balance(1500, 0, 0, 0, 2_500_000, 6);
+  assert.equal(full.available, 15_000_000);
+  assert.equal(canAdmit(full, 2_500_000, 6), true);
+  const after = balance(1500, 2_500_000, 1, 2_500_000, 2_500_000, 6);
+  assert.equal(after.reserved, 12_500_000);
+  assert.equal(after.available, 0);
+  assert.equal(canAdmit(after, 2_500_000, 6), false);
+  // Once the window closes the reservation is released.
+  assert.equal(balance(1500, 2_500_000, 0, 0, 2_500_000, 6).available, 12_500_000);
+});
+
+test('settlement: full refund below the guarantee, otherwise the unspent budget', () => {
+  assert.deepEqual(settle(1500, 5_000_000, 100, 166), { refundMinor: 1500, chargedMinor: 0, reason: 'under_guarantee' });
+  assert.deepEqual(settle(1500, 5_000_000, 200, 166), { refundMinor: 1000, chargedMinor: 500, reason: 'unspent' });
+  assert.deepEqual(settle(1500, 15_000_000, 200, 166), { refundMinor: 0, chargedMinor: 1500, reason: 'fully_spent' });
+  assert.equal(settle(1500, 5_009_999, 200, 166).refundMinor, 1000 - 0, 'a part pesewa is not charged');
+});
+
+test('signed tokens: forgery and tampering are rejected', () => {
+  const secret = tokenSecret({});
+  const token = issueToken(secret, { campaignId: randomUUID(), serveId: randomUUID(), issuedAt: clock, viewer: viewerTag(secret, 'a:x') });
+  assert.ok(readToken(secret, token));
+  assert.equal(readToken('another-secret-of-sufficient-length!!', token), null);
+  const parts = token.split('.');
+  parts[1] = randomUUID();
+  assert.equal(readToken(secret, parts.join('.')), null);
+  assert.equal(readToken(secret, 'v1.garbage'), null);
+});
+
+test('simulated payment is refused on the production origin; real checkout waits for an approved price', async () => {
+  const draft: any = await prodPromo.create(payer, { postId: crownPost, country: 'GH', budget: '15' });
+  await assert.rejects(prodPromo.checkout(payer, draft.id), /not switched on/);
+  await assert.rejects(prodPromo.simulatePayment(payer, draft.id), /only available on staging/);
+  await assert.rejects(wooPromo.checkout(payer, draft.id), /owner’s approval/);
+  await promo.cancel(payer, draft.id);
+});
+
+test('curated accounts and non-owners cannot buy; products are never promoted, only public posts', async () => {
+  await assert.rejects(promo.create(curated, { postId: crownPost, country: 'GH', budget: '15' }), /Curated accounts/);
+  await assert.rejects(promo.create(payer, { postId: crownOffering, country: 'GH', budget: '15' }), /Only public, published posts/);
+  await assert.rejects(promo.create(payer, { postId: crownPost, country: 'ZZ', budget: '15' }), /audience country/);
+  await assert.rejects(promo.create(payer, { postId: crownPost, country: 'GH', budget: '14.99' }), /minimum budget/);
+  await assert.rejects(promo.create(payer, { postId: crownPost, country: 'GH', budget: '15', beneficiaryOfferingId: randomUUID() }), /beneficiary must be/);
+});
+
+test('a measured audience is required when the setting is on', async () => {
+  await setSettings({ requireMeasuredAudience: true, minimumWeeklyViewers: 2 });
+  await assert.rejects(promo.create(payer, { postId: crownPost, country: 'GH', budget: '15' }), /Too few people explored/);
+  await search(viewer, 'anything');
+  await search(viewer2, 'anything');
+  await assert.rejects(promo.create(payer, { postId: crownPost, country: 'GH', budget: '15' }), /more than this audience can see/);
+  const quote: any = await promo.quote(payer, { postId: crownPost, country: 'GH', budget: '15' });
+  assert.equal(quote.audience.viewers, 2);
+  await setSettings({ requireMeasuredAudience: false });
+});
+
+test('a full simulated campaign: review, relevant sponsored slot with organic dedupe, measurement and exclusions', async () => {
+  const campaign = await activeCampaign(payer, { postId: crownPost, beneficiaryOfferingId: crownOffering });
+  assert.equal(campaign.status, 'active');
+  assert.equal(campaign.guaranteedImpressions, 166);
+
+  const unrelated = await search(viewer, 'pixie cut');
+  assert.equal(unrelated.sponsored.length, 0, 'buying does not make a post relevant to every query');
+  const unfiltered = await content.searchPublic({}, viewer.accountId, ctx) as any;
+  assert.equal(unfiltered.sponsored.length, 0);
+  const page: any = await search(viewer, 'braids');
+  assert.equal(page.sponsored.length, 1);
+  assert.equal(page.sponsored[0].post.id, crownPost);
+  assert.deepEqual(page.sponsored[0].promotedBy, { id: payer.accountId, displayName: payer.displayName });
+  assert.equal(page.items.some((post: any) => post.id === crownPost), false, 'the organic copy is removed');
+  const token = page.sponsored[0].token;
+
+  assert.deepEqual(await promo.recordImpression(as(viewer), { token, visible: false }), { counted: false, reason: 'hidden_tab' });
+  assert.deepEqual(await promo.recordImpression(as(viewer2), { token, visible: true }), { counted: false, reason: 'viewer_mismatch' });
+  assert.deepEqual(await promo.recordImpression(as(viewer), { token, visible: true }), { counted: true });
+  assert.deepEqual(await promo.recordImpression(as(viewer), { token, visible: true }), { counted: false, reason: 'replayed_token' });
+  const again = (await search(viewer, 'braids')).sponsored[0].token;
+  assert.deepEqual(await promo.recordImpression(as(viewer), { token: again, visible: true }), { counted: false, reason: 'duplicate_viewer_day' });
+  assert.deepEqual(await promo.recordImpression(as(viewer), { token: token.slice(0, -2) + 'xx', visible: true }), { counted: false, reason: 'invalid_token' });
+
+  for (const excluded of [payer, creator, staff]) {
+    const slot = (await search(excluded, 'braids')).sponsored[0];
+    assert.deepEqual(await promo.recordImpression(as(excluded), { token: slot.token, visible: true }), { counted: false, reason: 'excluded_viewer' }, excluded.displayName);
+  }
+  assert.equal((await content.searchPublic({ q: 'braids' }, undefined, { ...ctx, userAgent: null }) as any).sponsored.length, 0, 'signed-out without a user agent gets no slot');
+  const guest = (await content.searchPublic({ q: 'braids' }, undefined, ctx) as any).sponsored[0];
+  assert.deepEqual(await promo.recordImpression({ accountId: null, context: { ...ctx, userAgent: null } }, { token: guest.token, visible: true }), { counted: false, reason: 'no_user_agent' });
+
+  // Click, then an enquiry to the declared beneficiary: 1b + 3b + 2b = 6b in total.
+  assert.deepEqual(await promo.recordClick(as(viewer), { token }), { counted: true });
+  assert.deepEqual(await promo.recordClick(as(viewer), { token }), { counted: false, reason: 'already_counted' });
+  await content.createEnquiry(viewer, { clientRequestId: randomUUID(), offeringId: crownOffering, message: 'Is this available for Saturday?' });
+  const ledger: any = await promo.ledger(staff, campaign.id);
+  assert.deepEqual(ledger.entries.map((e: any) => e.kind).sort(), ['click', 'enquiry', 'impression']);
+  assert.equal(ledger.entries.reduce((sum: number, e: any) => sum + e.amountMicros, 0), 6 * b);
+  const view: any = await promo.campaign(payer, campaign.id);
+  assert.equal(view.delivery.impressions, 1);
+  assert.equal(view.delivery.spentMicros, 6 * b);
+  assert.equal(view.delivery.reservedMicros, 0, 'the impression already reached its highest outcome');
+  const admin: any = await promo.adminView(staff);
+  const row = admin.campaigns.find((c: any) => c.id === campaign.id);
+  assert.ok(row.invalidTraffic.replayed_token >= 1 && row.invalidTraffic.excluded_viewer === 3 && row.invalidTraffic.duplicate_viewer_day === 1);
+
+  // A clicked-through enquiry to a different offering is not charged.
+  const otherOffering = await ownOffering(other, await publishedPost(other, 'Twist out'));
+  const slot2 = (await search(viewer2, 'braids')).sponsored[0];
+  assert.deepEqual(await promo.recordImpression(as(viewer2), { token: slot2.token, visible: true }), { counted: true });
+  await content.createEnquiry(viewer2, { clientRequestId: randomUUID(), offeringId: otherOffering, message: 'Hello there' });
+  assert.equal((await promo.ledger(staff, campaign.id) as any).entries.filter((e: any) => e.kind === 'enquiry').length, 1);
+
+  // Settlement after the window: 2 impressions < 166 guaranteed, so the full payment comes back.
+  clock += 7 * DAY;
+  await promo.tick();
+  assert.equal((await promo.campaign(payer, campaign.id) as any).status, 'ended');
+  assert.equal((await promo.campaign(payer, campaign.id) as any).canExtend, true);
+  clock += 25 * HOUR;
+  await promo.tick();
+  const settled: any = await promo.campaign(payer, campaign.id);
+  assert.equal(settled.status, 'settled');
+  assert.deepEqual([settled.settlement.refundMinor, settled.settlement.refundReason, settled.settlement.refundStatus], [1500, 'under_guarantee', 'simulated']);
+});
+
+test('the hard cap refuses impressions it cannot fund, and a met guarantee refunds only what is unspent', async () => {
+  await setSettings({ baseImpressionMicros: 2_500_000 });
+  const post = await publishedPost(creator, 'Cornrow lines #cornrows');
+  const offering = await ownOffering(creator, post);
+  const campaign = await activeCampaign(payer, { postId: post, beneficiaryOfferingId: offering });
+  assert.equal(campaign.guaranteedImpressions, 1);
+  const first = (await search(viewer, 'cornrows')).sponsored[0];
+  const second = (await search(viewer2, 'cornrows')).sponsored[0];
+  assert.deepEqual(await promo.recordImpression(as(viewer), { token: first.token, visible: true }), { counted: true });
+  assert.deepEqual(await promo.recordImpression(as(viewer2), { token: second.token, visible: true }), { counted: false, reason: 'budget_exhausted' });
+  assert.equal((await search(viewer3, 'cornrows')).sponsored.length, 0, 'an unfundable campaign is not served');
+  clock += 7 * DAY + 25 * HOUR;
+  await promo.tick();
+  const settled: any = await promo.campaign(payer, campaign.id);
+  assert.deepEqual([settled.settlement.deliveredImpressions, settled.settlement.refundMinor, settled.settlement.refundReason], [1, 1250, 'unspent']);
+  await setSettings({ baseImpressionMicros: 15000 });
+});
+
+test('at most three sponsored slots, one per post', async () => {
+  const posts = [];
+  for (let i = 0; i < 4; i++) posts.push(await publishedPost(creator, `Knotless set ${i} #knotless`));
+  for (const post of posts) await activeCampaign(payer, { postId: post });
+  await activeCampaign(creator, { postId: posts[0] });
+  const page: any = await search(viewer, 'knotless');
+  assert.equal(page.sponsored.length, 3);
+  assert.equal(new Set(page.sponsored.map((s: any) => s.post.id)).size, 3);
+  assert.equal(page.items.filter((p: any) => page.sponsored.some((s: any) => s.post.id === p.id)).length, 0);
+  // The creator's own campaign has no "Promoted by" line.
+  const own = await search(viewer, 'Knotless set 0');
+  assert.ok(own.sponsored.every((s: any) => s.post.id !== posts[0] || s.promotedBy === null || s.promotedBy.id === payer.accountId));
+});
+
+test('opted-out or blocked creators cannot be promoted by others, and their campaigns stop serving', async () => {
+  const post = await publishedPost(other, 'Silk press #silkpress');
+  const campaign = await activeCampaign(payer, { postId: post });
+  assert.equal((await search(viewer, 'silkpress')).sponsored.length, 1);
+  await promo.setPermission(other, { allowOthers: false });
+  assert.equal((await search(viewer, 'silkpress')).sponsored.length, 0);
+  await assert.rejects(promo.create(payer, { postId: post, country: 'GH', budget: '15' }), /turned off promotion/);
+  const options: any = await promo.postOptions(payer, post);
+  assert.equal(options.allowed, false);
+  // The creator can still promote their own post.
+  const own: any = await promo.create(other, { postId: post, country: 'GH', budget: '15' });
+  assert.equal(own.status, 'draft');
+  await promo.setPermission(other, { allowOthers: true });
+  await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [other.accountId, payer.accountId]);
+  assert.equal((await search(viewer, 'silkpress')).sponsored.length, 0);
+  await assert.rejects(promo.create(payer, { postId: post, country: 'GH', budget: '15' }), /cannot be promoted from your account/);
+  await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1', [other.accountId]);
+  await promo.staffAct(staff, campaign.id, { action: 'suspend', reason: 'Checking traffic' });
+  assert.equal((await search(viewer, 'silkpress')).sponsored.length, 0);
+  const settled: any = await promo.staffAct(staff, campaign.id, { action: 'settle' });
+  assert.equal(settled.settlement.refundReason, 'under_guarantee');
+});
+
+test('staff decline refunds in full; a WooCommerce payment is read back and checked before review', async () => {
+  const declined: any = await promo.create(payer, { postId: crownPost, country: 'GH', budget: '20' });
+  await promo.checkout(payer, declined.id);
+  await promo.simulatePayment(payer, declined.id);
+  await assert.rejects(promo.staffAct(staff, declined.id, { action: 'decline' }), /reason/);
+  const after: any = await promo.staffAct(staff, declined.id, { action: 'decline', reason: 'Image is unclear' });
+  assert.deepEqual([after.status, after.settlement.refundMinor, after.settlement.refundStatus], ['declined', 2000, 'simulated']);
+
+  await setSettings({ basePriceApproved: true });
+  const wrong: any = await wooPromo.create(payer, { postId: crownPost, country: 'GH', budget: '15' });
+  const paying: any = await wooPromo.checkout(payer, wrong.id);
+  assert.ok(paying.paymentUrl?.startsWith('https://shop.example.test/'));
+  const order = orders.get(paying.wooOrderId);
+  assert.equal(order.meta_data.find((e: any) => e.key === '_matlao_campaign').value, wrong.id);
+  assert.equal(order.total, '15.00');
+  Object.assign(order, { status: 'processing', total: '1.00' });
+  await deliver(order.id);
+  assert.equal((await wooPromo.campaign(payer, wrong.id) as any).status, 'needs_review');
+
+  const badMeta: any = await wooPromo.create(payer, { postId: crownPost, country: 'GH', budget: '15' });
+  const badOrder = orders.get((await wooPromo.checkout(payer, badMeta.id) as any).wooOrderId);
+  Object.assign(badOrder, { status: 'processing', meta_data: [{ key: '_matlao_campaign', value: randomUUID() }] });
+  await deliver(badOrder.id);
+  assert.equal((await wooPromo.campaign(payer, badMeta.id) as any).status, 'needs_review');
+
+  const good: any = await wooPromo.create(payer, { postId: crownPost, country: 'GH', budget: '15' });
+  const goodOrder = orders.get((await wooPromo.checkout(payer, good.id) as any).wooOrderId);
+  Object.assign(goodOrder, { status: 'on-hold' });
+  await deliver(goodOrder.id);
+  assert.equal((await wooPromo.campaign(payer, good.id) as any).status, 'awaiting_payment', 'manual MoMo on hold is not paid');
+  Object.assign(goodOrder, { status: 'completed' });
+  await deliver(goodOrder.id);
+  assert.equal((await wooPromo.campaign(payer, good.id) as any).status, 'in_review');
+  await assert.rejects(wooPromo.simulatePayment(payer, good.id), /only available on staging/);
+
+  // Declining a real payment records a refund obligation, closed only when WooCommerce reads back refunded.
+  const refund: any = await wooPromo.staffAct(staff, good.id, { action: 'decline', reason: 'Not suitable' });
+  assert.equal(refund.settlement.refundStatus, 'due');
+  await assert.rejects(wooPromo.staffAct(viewer, good.id, { action: 'check-refund' }), /admin role/);
+  await wooPromo.staffAct(staff, good.id, { action: 'check-refund' });
+  assert.equal((await wooPromo.campaign(payer, good.id) as any).settlement.refundStatus, 'due');
+  Object.assign(goodOrder, { status: 'refunded' });
+  await deliver(goodOrder.id);
+  assert.equal((await wooPromo.campaign(payer, good.id) as any).settlement.refundStatus, 'refunded');
+  const admin: any = await wooPromo.adminView(staff);
+  const real = admin.revenue.find((r: any) => !r.simulated && r.currency === 'GHS');
+  assert.deepEqual([real.paidMinor, real.refundedMinor, real.netMinor], [1500, 1500, 0]);
+  assert.ok(admin.revenue.some((r: any) => r.simulated));
+  await setSettings({ basePriceApproved: false });
+});
+
+test('settings: admin only, validated, audited', async () => {
+  await assert.rejects(promo.updateSettings(viewer, DEFAULT_PROMOTION_SETTINGS), /admin role/);
+  await assert.rejects(promo.updateSettings(staff, { ...DEFAULT_PROMOTION_SETTINGS, enquiryMultiplier: 3 }), /at least as much as a click/);
+  await assert.rejects(promo.updateSettings(staff, { ...DEFAULT_PROMOTION_SETTINGS, maxSponsoredSlots: 4 }), /0 to 3/);
+  const saved: any = await promo.updateSettings(staff, { ...DEFAULT_PROMOTION_SETTINGS, requireMeasuredAudience: false });
+  assert.equal(saved.settings.basePriceApproved, false);
+  const audit = await sql.query("SELECT 1 FROM audit_events WHERE action='admin.promotion_settings_changed'");
+  assert.equal(audit.rows.length, 1);
+});
