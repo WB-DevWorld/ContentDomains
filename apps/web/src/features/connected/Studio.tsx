@@ -9,6 +9,7 @@ import { draftAbsenceChoice, draftLoadChoice, draftSaveAcknowledged } from "./dr
 import type { Collection, MediaItem, Page, Place, Post } from "./contracts";
 import { UploadPanel, mediaStatus } from "./Library";
 import { isUsableUpload, postPath } from "./mode";
+import { sharedParam, takeSharedFiles } from "./shared-files";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { sessionWorkEpoch } from "./session-recovery";
@@ -75,6 +76,19 @@ function StudioContent() {
   const [originalDate, setOriginalDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
+  // Share to Matlao from another app (M-078): the shared files wait in the upload panel.
+  const [shared, setShared] = useState<File[] | undefined>(undefined);
+  const [sharedNote, setSharedNote] = useState("");
+  useEffect(() => {
+    const stamp = sharedParam(window.location.search);
+    if (!stamp) return;
+    window.history.replaceState(null, "", "/studio/");
+    if (stamp === "none") { setSharedNote("Matlao takes photos, clips and audio. Share one of those, or choose a file below."); return; }
+    void takeSharedFiles(stamp).then(files => {
+      if (files.length) { setShared(files); setSharedNote(files.length === 1 ? "Your shared file is ready to upload." : `${files.length} shared files are ready to upload, one after another.`); }
+      else setSharedNote("The shared files were no longer available. Share them again, or choose them below.");
+    }).catch(() => setSharedNote("The shared files could not be opened. Choose them below."));
+  }, []);
   const request = useRef<{ payload: string; id: string } | null>(null);
   const operations = useRef(new Set<AbortController>());
   const [draftVersion, setDraftVersion] = useState(0);
@@ -342,7 +356,8 @@ function StudioContent() {
     <form onSubmit={event => void submit(event)}><fieldset className="ct-form-fields" disabled={status !== "authenticated" || busy || !session!.capabilities.publishing}>
       <nav className="st-steps" aria-label="Publishing steps">{STEPS.map((label, index) => <button key={label} type="button" aria-current={index === step ? "step" : undefined} disabled={index > step && !complete.slice(0, index).every(Boolean)} onClick={() => go(index)}><span aria-hidden="true">{complete[index] ? "✓" : index + 1}</span>{label}{complete[index] ? <span className="ct-sr"> (done)</span> : null}</button>)}</nav>
       <section className="ct-form-section" hidden={step !== 0}><div className="ct-step-heading"><span>01</span><div><h2 id="studio-step-0" tabIndex={-1}>Start with the visual</h2><p>Choose photos or clips from your library.</p></div></div>
-        <UploadPanel onUploaded={library.reload} camera />
+        {sharedNote && <p className="ct-info" role="status">{sharedNote}</p>}
+        <UploadPanel onUploaded={library.reload} camera incoming={shared} />
         {library.loading && !library.data ? <Loading text="Opening your media…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : <>
           <div className="ct-select-heading"><span>Your photos & clips</span><button type="button" className="ct-text-button" onClick={library.reload}>Refresh library</button></div>
           {visuals.length > 0 && <p className="ct-field-note" role="status">{mediaIds.length} of {mediaLimit} chosen.{mediaIds.length >= mediaLimit ? " Clear one to choose another." : ""}</p>}{!visuals.length ? <p className="ct-muted">Upload a photo or video above. Files appear here after their upload is confirmed.</p> : <div className="ct-asset-choices">{visuals.map(item => <label className={"ct-asset-choice" + (mediaIds.includes(item.id) ? " selected" : "")} key={item.id}><input type="checkbox" checked={mediaIds.includes(item.id)} disabled={!mediaIds.includes(item.id) && mediaIds.length >= mediaLimit} onChange={event => setMediaIds(ids => event.target.checked ? (ids.length >= mediaLimit ? ids : [...ids, item.id]) : ids.filter(id => id !== item.id))} />{item.kind === "image" && item.url ? <img src={item.url} alt="" loading="lazy" /> : <span className="ct-asset-kind" aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}<span><strong>{item.fileName || "Your " + item.kind}</strong><small>{mediaStatus(item.status)}</small></span></label>)}</div>}

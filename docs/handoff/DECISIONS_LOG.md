@@ -684,3 +684,10 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Alternatives considered:** one bag line per parent with options in a separate column (rejected: needs a new table and the bag key would no longer name what is bought); expanding each variation into its own catalogue card (rejected: floods the shelf and the feed group); reading variations only on the product page (rejected: the card's "From" price, the price sort and checkout would then rely on the parent's price).
 - **Owner decisions needed:** whether "From" should be hidden when all variations cost the same; whether variable products above the 40-product limit are expected.
 
+## M-078 · 13 December 2026 · Share to Matlao from other apps
+
+**Owner instruction, 13 December 2026 (15:08 Accra):** start the follow-ups that do not need the owner and merge them. Share to Matlao was listed as not built in M-053's install plan.
+
+- The installed app accepts photos, clips and audio from the phone's share sheet. Shared text or links alone are not used; Studio says Matlao takes photos, clips and audio.
+- The app worker hands the files to Studio through a short-lived on-device handoff: at most 10 files, removed when Studio reads them or after an hour. This is the only media the worker ever holds, and only the member's own shared files. Nothing is uploaded until the member presses Upload in Studio.
+- **Agent choices, open to change:** the 10-file and one-hour limits; files are uploaded one at a time through the existing upload panel (Data Saver shrink and resumable uploads apply).

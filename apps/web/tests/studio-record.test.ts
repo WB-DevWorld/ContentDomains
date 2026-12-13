@@ -19,7 +19,7 @@ test("Studio offers recording and camera capture", () => {
   const studio = readFileSync(new URL("../src/features/connected/Studio.tsx", import.meta.url), "utf8");
   const library = readFileSync(new URL("../src/features/connected/Library.tsx", import.meta.url), "utf8");
   assert.match(studio, /<NarrationRecorder minimum=\{minimum\} onUploaded=\{item => \{ library\.reload\(\); changeNarration\(item\.id\); \}\} \/>/);
-  assert.match(studio, /<UploadPanel onUploaded=\{library\.reload\} camera \/>/);
+  assert.match(studio, /<UploadPanel onUploaded=\{library\.reload\} camera incoming=\{shared\} \/>/);
   assert.match(library, /capture="environment"/);
   const config = readFileSync(new URL("../next.config.ts", import.meta.url), "utf8");
   assert.match(config, /microphone=\(self\)/);
