@@ -1,6 +1,6 @@
 # Matlao legal and help pages (drafts)
 
-These are the sources for four pages in the Matlao app (decision M-066):
+These are the sources for four pages in the Matlao app (decision M-069):
 
 | File | App page | Status |
 | --- | --- | --- |

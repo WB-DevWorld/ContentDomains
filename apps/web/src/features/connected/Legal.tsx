@@ -5,7 +5,7 @@ import { legalSources, type LegalKey } from "./legal-sources";
 import { LegalLinks } from "./legal-links";
 
 /**
- * Terms, privacy notice, community rules and help (M-066). The text comes from
+ * Terms, privacy notice, community rules and help (M-069). The text comes from
  * docs/legal/matlao through legal-sources.ts; every page says it is a draft until a
  * lawyer has reviewed it and the owner has filled the placeholders.
  */

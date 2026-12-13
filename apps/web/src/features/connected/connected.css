@@ -494,7 +494,7 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .ct-button-danger { background: #9b1c3a; border-color: #9b1c3a; color: white; }
 @media (max-width: 600px) { .ct-data-row { flex-direction: column; align-items: flex-start; } }
 
-/* Help, rules, terms and privacy (M-066). Reading pages use the reading width and semantic tokens. */
+/* Help, rules, terms and privacy (M-069). Reading pages use the reading width and semantic tokens. */
 .ct-problem-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
 .ct-problem-actions .ct-text-link { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .ct-legal { max-width: var(--reading-max); color: var(--color-text-primary); }
@@ -534,3 +534,4 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .mn-context-panel .mn-menu-policies a { width: auto; padding: 6px 10px; font-size: .8rem; color: var(--color-text-secondary); }
 /* The longer menu must stay usable on short phone screens. */
 .mn-context-panel { max-height: calc(100dvh - var(--mast-height, 64px) - 16px); overflow-y: auto; }
+.ct-account-more { display: flex; flex-wrap: wrap; gap: 6px 20px; }

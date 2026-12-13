@@ -1,5 +1,5 @@
 /**
- * A small reader for the legal and help drafts in docs/legal/matlao (M-066). It understands
+ * A small reader for the legal and help drafts in docs/legal/matlao (M-069). It understands
  * only what those files use: ## and ### headings, paragraphs, - and 1. lists, tables, block
  * quotes, **bold**, `code` and links. Anything else is shown as plain text, never as HTML.
  */

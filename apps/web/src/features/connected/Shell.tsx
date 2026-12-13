@@ -191,6 +191,6 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
 
 export function initials(name: string) { return name.trim().split(/\s+/).slice(0, 2).map(part => part[0] ?? "").join("").toUpperCase() || "M"; }
 export function Loading({ text = "Loading…" }: { text?: string }) { return <p className="ct-loading" role="status"><span className="ct-loader" aria-hidden="true" />{text}</p>; }
-/** Every problem offers a way to get help (M-066), as well as Try again when it can be retried. */
+/** Every problem offers a way to get help (M-069), as well as Try again when it can be retried. */
 export function Problem({ message, retry }: { message: string; retry?: () => void }) { return <div className="ct-problem" role="alert"><p>{message}</p><div className="ct-problem-actions">{retry && <button className="ct-button ct-button-soft" onClick={retry}>Try again</button>}<Link className="ct-text-link" href="/help/">Get help</Link></div></div>; }
 export function Empty({ title, children }: { title: string; children: ReactNode }) { return <div className="ct-empty ct-empty-card"><BrandMark /><h2>{title}</h2>{children}</div>; }

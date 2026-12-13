@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { LegalKey } from "./legal-sources";
 
-// Links to help and the policies (M-066). Kept apart from Legal.tsx so the shell and the
+// Links to help and the policies (M-069). Kept apart from Legal.tsx so the shell and the
 // sign-up prompts do not carry the full text of every policy in their scripts.
 export const LEGAL_PAGES: { key: LegalKey; href: string; label: string }[] = [
   { key: "help", href: "/help/", label: "Help and contact" },
