@@ -5,6 +5,7 @@ import { collectionPath, postPath } from "./mode";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { Problem } from "./Shell";
+import { PlanHint } from "./plan-hint";
 
 // Who can see a collection, a post or a library file (M-037, share lists). Each has its own
 // setting, public by default. A collection's setting reaches its posts and their files only
@@ -79,7 +80,7 @@ function PeoplePicker({ people, onChange }: { people: SharedPerson[]; onChange(n
       {results.filter(person => !chosen.has(person.id)).map(person => <li key={person.id}><button type="button" className="ct-text-button" disabled={people.length >= 100} onClick={() => { onChange([...people, person]); setQuery(""); }}>Add {person.displayName}{person.handle ? " · @" + person.handle : ""}</button></li>)}
       {!results.length && !issue && <li className="ct-field-note">No one found yet. Try another name.</li>}
     </ul>}
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
     {people.length ? <ul className="ct-share-chips" aria-label="Shared with">
       {people.map(person => <li key={person.id}><span>{person.displayName}{person.handle ? " · @" + person.handle : ""}</span><button type="button" aria-label={"Remove " + person.displayName} onClick={() => onChange(people.filter(other => other.id !== person.id))}>Remove</button></li>)}
     </ul> : <p className="ct-field-note">No one added yet.</p>}
@@ -168,7 +169,7 @@ export function CollectionRemoval({ collectionId, postCount }: { collectionId: s
         ? <p>This collection still has posts. Move them to another collection or delete them first; deleting a collection never deletes posts.</p>
         : <p>Delete this collection? It leaves your profile and its link stops working. Its name becomes free to use again. This cannot be undone.</p>}
         <div className="ct-actions">{postCount === 0 && <button className="ct-button" type="button" disabled={busy} onClick={() => void remove()}>{busy ? "Deleting…" : "Delete"}</button>}<button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => setConfirming(false)}>Keep</button></div></div>}
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
   </div>;
 }
 

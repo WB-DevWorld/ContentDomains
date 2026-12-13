@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
+import { PlanHint } from "./plan-hint";
 
 // Organisation accounts (M-027, M-028). Organisations and roles come from AccessLobby and
 // are rechecked live. The owner states the organisation's kind and what it does. Kinds are
@@ -68,14 +69,14 @@ export function OrganizationsPanel() {
   const items = list.data?.organizations ?? [];
   return <section className="ct-form-section"><h2>Your organisations</h2>
     <p className="ct-field-note">Organisations you belong to in AccessLobby. Open one to post and act for it in Matlao. Your role comes from AccessLobby.</p>
-    {list.loading && !list.data ? <p className="ct-muted">Checking AccessLobby…</p> : list.error ? <p className="ct-error-text" role="alert">{list.error}</p> : !items.length ? <p className="ct-muted">You are not a member of any organisation in AccessLobby.</p> :
+    {list.loading && !list.data ? <p className="ct-muted">Checking AccessLobby…</p> : list.error ? <p className="ct-error-text" role="alert">{list.error}<PlanHint message={list.error} /></p> : !items.length ? <p className="ct-muted">You are not a member of any organisation in AccessLobby.</p> :
       <ul className="ct-moderation-list">{items.map(item => <li key={item.id}>
         <strong>{item.name}</strong>{item.type && <> <OrganizationTypeBadge type={item.type} /></>}
         <p className="ct-field-note">{ROLE[item.role]}{!item.accountId ? " · not on Matlao yet" : ""}</p>
         {item.canOpen ? <button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void open(item.id)}>{busy === item.id ? "Opening…" : item.accountId ? "Act for this organisation" : "Bring this organisation to Matlao"}</button>
           : <small className="ct-field-note">An owner or administrator must bring it to Matlao first.</small>}
       </li>)}</ul>}
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
   </section>;
 }
 
@@ -105,6 +106,6 @@ function OrganizationTypeForm() {
     <label>What it does <input value={category} maxLength={80} placeholder="For example, hair salon" onChange={event => setCategory(event.target.value)} /></label>
     <p><button className="ct-button" type="button" disabled={busy || !valid} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button></p>
     {receipt && <p className="ct-field-note" role="status">{receipt}</p>}
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
   </section>;
 }

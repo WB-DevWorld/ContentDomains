@@ -22,6 +22,7 @@ import { ReportMember } from "./Discussion";
 import { ProfileOfferings } from "./Offerings";
 import { BlockAccount, setBlocked } from "./Safety";
 import { SellerReviews } from "./Reviews";
+import { PlanHint } from "./plan-hint";
 
 function useSocialRefresh(reload: () => void) {
   const { session } = useSession();
@@ -142,7 +143,7 @@ function ProfileEditor({ profile, onSaved }: { profile: PublicProfile; onSaved: 
         {photos.map((photo) => <button type="button" key={photo.id} aria-pressed={portraitAssetId === photo.id} onClick={() => setPortrait(photo.id)}><img src={photo.url} alt={photo.fileName || "Library photo"} /></button>)}
       </div> : <p>Your library has no ready photo yet. <Link href="/library/">Open your media library</Link></p>}
     </fieldset>
-    {issue && <p role="alert">{issue}</p>}
+    {issue && <p role="alert">{issue}<PlanHint message={issue} /></p>}
     <div className="ct-profile-actions">
       <button className="ct-button" type="submit" disabled={busy || (canWriteBio && count > limit)}>{busy ? "Saving…" : canWriteBio ? "Save profile" : "Save handle and portrait"}</button>
       {!canWriteBio && editable.bio ? <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => void save({ bio: "" })}>Remove saved bio</button> : null}
@@ -234,6 +235,8 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
           <Link href="/activity/"><Icon name="activity" size={19} /> Activity and enquiries</Link>
           <Link href="/library/"><Icon name="collection" size={19} /> Your library</Link>
           <Link href="/saved/"><Icon name="saved" size={19} /> Saved posts</Link>
+          {session && !session.account.managed && <Link href="/plans/"><Icon name="user" size={19} /> {session.account.plan === "Free" ? "Upgrade" : "Manage membership"}</Link>}
+          {session && <Link href="/promote/"><Icon name="discover" size={19} /> Promote a post</Link>}
           <Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>
         </nav>}
         {own && editing && profile.editable && <ProfileEditor profile={profile} onSaved={() => { setEditing(false); result.reload(); }} />}

@@ -124,6 +124,8 @@ before(async () => {
   await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'admin')", [staff.identityId]);
   await sql.query(`INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source) VALUES($1,'Osu','Accra','GH','neighbourhood',true,'approved','test-fixture')`, [osu]);
   await setSettings({ requireMeasuredAudience: false });
+  // M-091: off by default; these creators opt in so others can promote their posts.
+  for (const who of [creator, other]) await sql.query('UPDATE accounts SET allow_promotion=true WHERE id=$1', [who.accountId]);
   crownPost = await publishedPost(creator, 'Braided crown for weddings #braids');
   crownOffering = await ownOffering(creator, crownPost);
 });
@@ -191,8 +193,23 @@ test('simulated payment is refused on the production origin; real checkout waits
   await promo.cancel(payer, draft.id);
 });
 
-test('curated accounts and non-owners cannot buy; products are never promoted, only public posts', async () => {
-  await assert.rejects(promo.create(curated, { postId: crownPost, country: 'GH', budget: '15' }), /Curated accounts/);
+test('letting others promote is off by default (M-091)', async () => {
+  const fresh = randomUUID();
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal','Fresh','Free')", [fresh]);
+  assert.deepEqual((await sql.query('SELECT allow_promotion FROM accounts WHERE id=$1', [fresh])).rows[0], { allow_promotion: false });
+  assert.equal((await promo.mine(payer)).allowOthers, false);
+  assert.equal((await promo.mine(creator)).allowOthers, true);
+});
+
+test('any member can promote (any plan, staff and curated too); viewers of an account cannot; products are never promoted, only public posts', async () => {
+  for (const who of [payer, staff, curated, other]) assert.equal((await promo.mine(who)).canBuy, true);
+  const reader = { ...other, identityId: randomUUID(), accountId: creator.accountId };
+  const readerHome = randomUUID();
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal','Reader','Free')", [readerHome]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [reader.identityId, 'https://promo.example.test', reader.identityId, readerHome, 'Reader', 'reader@example.test']);
+  await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'viewer')", [reader.identityId, creator.accountId]);
+  assert.equal((await promo.mine(reader)).canBuy, false);
+  await assert.rejects(promo.create(reader, { postId: crownPost, country: 'GH', budget: '15' }), /Only people who can post for this account/);
   await assert.rejects(promo.create(payer, { postId: crownOffering, country: 'GH', budget: '15' }), /Only public, published posts/);
   await assert.rejects(promo.create(payer, { postId: crownPost, country: 'ZZ', budget: '15' }), /audience country/);
   await assert.rejects(promo.create(payer, { postId: crownPost, country: 'GH', budget: '14.99' }), /minimum budget/);
@@ -314,7 +331,7 @@ test('opted-out or blocked creators cannot be promoted by others, and their camp
   assert.equal((await search(viewer, 'silkpress')).sponsored.length, 1);
   await promo.setPermission(other, { allowOthers: false });
   assert.equal((await search(viewer, 'silkpress')).sponsored.length, 0);
-  await assert.rejects(promo.create(payer, { postId: post, country: 'GH', budget: '15' }), /turned off promotion/);
+  await assert.rejects(promo.create(payer, { postId: post, country: 'GH', budget: '15' }), /not allowed others to promote/);
   const options: any = await promo.postOptions(payer, post);
   assert.equal(options.allowed, false);
   // The creator can still promote their own post.

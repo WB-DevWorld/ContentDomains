@@ -6,6 +6,7 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
+import "./v10-promote.css";
 
 // Membership (M-052): the v10 plans page with real terms. Prices, allowances and
 // renewal rules come from the server, where admins set them. Payment happens on
@@ -13,10 +14,12 @@ import { Loading, Problem } from "./Shell";
 // MoMo, confirmed by staff); the plan changes here only once WooCommerce confirms.
 type Interval = "monthly" | "quarterly" | "annual";
 type PlanName = "Free" | "Basic" | "Plus" | "Pro" | "Max" | "Ultra";
+const PLAN_ORDER: PlanName[] = ["Free", "Basic", "Plus", "Pro", "Max", "Ultra"];
 type PlanEntry = { plan: PlanName; prices: Record<Interval, number>; summary: string; allowances: Record<string, number> };
 type Invoice = { id: string; kind: string; plan: PlanName; interval: Interval; amount: number; currency: string; periodEnd: string; status: string; paymentUrl: string | null; paymentMethod: string | null; createdAt: string; paidAt: string | null; simulated?: boolean };
 type View = {
   currency: string; intervals: Interval[]; allowances: { key: string; label: string }[]; plans: PlanEntry[];
+  features?: { key: string; label: string; from: PlanName | null }[];
   reminderDays: number[]; graceDays: number; cleanupDays: number;
   checkout: { available: boolean; reason: string | null; testPayments: boolean; simulated?: boolean };
   plan: PlanName; canManage: boolean; manageReason: string | null;
@@ -116,6 +119,7 @@ function MembershipContent() {
 
   return <div className="ct-page mb-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Membership</span><h1>{data.plan === "Free" ? "Upgrade" : "Manage membership"}</h1><p>Find a plan for the way you create. You are on <strong>{data.plan}</strong>.</p></div></header>
+    <nav aria-label="Post tools" className="pr-links"><Link href="/plans/" aria-current="page">Membership</Link><Link href="/promote/">Promotions</Link><Link href="/account/">Account</Link></nav>
     {data.checkout.simulated && <p className="mb-test" role="note">Staging preview: payments here are simulated and recorded on the server. No money moves, and production never offers this.</p>}
     {data.checkout.testPayments && <p className="mb-test" role="note">Test payments: this server uses WooCommerce’s test settings. No real money moves.</p>}
 
@@ -155,6 +159,7 @@ function MembershipContent() {
       {!data.canManage ? <p className="ct-muted">{data.manageReason}</p>
         : quote?.action === "pay" && !data.checkout.available ? <p className="ct-muted">{data.checkout.reason}</p>
         : action ? <>
+          {quote?.action === "pay" && !term && data.plan !== "Free" && PLAN_ORDER.indexOf(plan as PlanName) < PLAN_ORDER.indexOf(data.plan as PlanName) && <p className="mb-test" role="note">Your {data.plan} plan was set by Matlao, not bought, so it has no paid period. Paying for {plan} replaces {data.plan} straight away.</p>}
           {quote?.action === "pay" && <p>{quote.kind === "upgrade" ? `The difference for the rest of this period. ${plan} starts as soon as the payment is confirmed.` : quote.kind === "reactivation" ? `The rest of the current period, through ${date(quote.periodEnd)}. No missed periods are charged.` : `Access through ${date(quote.periodEnd)}.`}</p>}
           {quote?.action === "schedule" && term && <p>No charge today. The change applies on {date(term.paidThrough)}.</p>}
           <button type="button" className="ct-button" onClick={() => void choose()} disabled={busy}>{busy ? "Working…" : action}</button>
@@ -163,6 +168,22 @@ function MembershipContent() {
         : <p className="ct-muted">{quote?.action === "none" ? quote.message : "Checking the price…"}</p>}
       {issue && <p className="ct-error-text" role="alert">{issue}</p>}
       {notice && <p className="mb-notice" role="status">{notice}</p>}
+    </section>
+
+    <section className="mb-card mb-compare" aria-labelledby="mb-compare-title">
+      <h2 id="mb-compare-title">Compare plans</h2>
+      <p className="ct-muted">Prices are {INTERVAL_LABEL[interval].toLowerCase()}. Choose a column to see that plan above.</p>
+      <div className="ct-table-scroll"><table>
+        <thead><tr><th scope="col"><span className="sf-sr">Allowance</span></th>{data.plans.map(item => <th key={item.plan} scope="col" aria-current={item.plan === data.plan ? "true" : undefined} className={item.plan === plan ? "mb-compare-selected" : undefined}>
+          {item.plan === "Free" && data.plan !== "Free" ? item.plan : <button type="button" className="mb-compare-plan" onClick={() => setSelection(item.plan)}>{item.plan}</button>}
+          {item.plan === data.plan && <small>Your plan</small>}
+        </th>)}</tr></thead>
+        <tbody>
+          <tr><th scope="row">Price</th>{data.plans.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{money(data.currency, item.prices[interval])}</td>)}</tr>
+          {data.allowances.map(row => <tr key={row.key}><th scope="row">{row.label}</th>{data.plans.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{(item.allowances[row.key] ?? 0) === 0 ? <span aria-label="Not included">–</span> : (item.allowances[row.key] ?? 0).toLocaleString()}</td>)}</tr>)}
+          {(data.features ?? []).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{data.plans.map(item => { const has = row.from !== null && PLAN_ORDER.indexOf(item.plan) >= PLAN_ORDER.indexOf(row.from); return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{has ? <span aria-label="Included">✓</span> : <span aria-label="Not included">–</span>}</td>; })}</tr>)}
+        </tbody>
+      </table></div>
     </section>
 
     <details className="mb-card">

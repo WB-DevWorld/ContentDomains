@@ -26,6 +26,7 @@ import { initials, Loading, Problem } from "./Shell";
 import { CuratedBadge } from "./Curated";
 import { PostShopSuggestions } from "./ShopRails";
 import "./v10-post-detail.css";
+import { PlanHint } from "./plan-hint";
 
 type PostTab = "comments" | "services";
 
@@ -121,6 +122,9 @@ export default function ConnectedPost() {
   const result = useResource<{ post: Post }>(id ? "/api/posts/" + encodeURIComponent(id) + (key ? "?key=" + encodeURIComponent(key) : "") : null, scope);
   const post = result.data?.post;
   const owner = Boolean(post && session?.account.id === post.accountId);
+  // M-091: someone else's public post can be promoted only when its creator opted in, so ask first.
+  const promotable = useResource<{ allowed: boolean }>(session && post && !owner && post.status === "published" && !post.visibility ? "/api/promotions/posts/" + encodeURIComponent(post.id) : null, scope);
+  const canPromote = owner || promotable.data?.allowed === true;
   const [copied, setCopied] = useState("");
   const visualCount = post ? visualMedia(post.media).length : 0;
   const [photo, setPhoto] = useState(0);
@@ -180,6 +184,7 @@ export default function ConnectedPost() {
             {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" {...narrationPlaybackProps} />{post.narration?.transcript && <details><summary>Your source transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}</section>}
             {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}
             {owner && post.status === "published" && <FeaturePost postId={post.id} />}
+            {post.status === "published" && !post.visibility && canPromote && <p className="ld-promote-owner"><Link className="ct-button ct-button-soft" href={"/promote/?post=" + encodeURIComponent(post.id)}>Promote this post</Link></p>}
             {post.article && <PostArticle post={post} owner={owner} onSaved={result.reload} />}
             {!post.article && post.articlePending && <details className="ld-post-notes ct-article"><summary>Read the full explanation</summary><p className="ct-muted">{owner ? "Your article is on its way, from the AI writer or the Matlao team. We’ll let you know when it’s ready to check." : "The article for this post is on its way."}</p></details>}
             <details className="ld-post-notes">
@@ -191,7 +196,7 @@ export default function ConnectedPost() {
                 {post.visibility && <div><dt>Who can see it</dt><dd>{VISIBILITY_LABEL[post.visibility]}</dd></div>}
               </dl>
               {post.status === "published" && <button className="ct-text-button" type="button" onClick={() => void copy()}>Copy link</button>}
-              {post.status === "published" && !post.visibility && <Link className="ct-text-button" href={"/promote/?post=" + encodeURIComponent(post.id)}>Promote this post</Link>}
+              {post.status === "published" && !post.visibility && canPromote && <Link className="ct-text-button" href={"/promote/?post=" + encodeURIComponent(post.id)}>Promote this post</Link>}
               {copied && <p className="ct-success-text" role="status">{copied}</p>}
               {owner && post.status === "published" && <PostPrivacy postId={post.id} current={post.privacy ?? { visibility: "public" }} onChanged={result.reload} />}
               {owner && <DeletePost postId={post.id} />}
@@ -227,7 +232,7 @@ function DeletePost({ postId }: { postId: string }) {
   }
   return <section className="ct-delete-post" aria-label="Delete this post">
     {!confirming ? <button className="ct-text-button" type="button" onClick={() => setConfirming(true)}>Delete post</button> : <div className="ct-info" role="alert"><strong>Delete this post?</strong><p>It leaves Matlao straight away and cannot be restored. Its narration stays in your Library, where you can delete it. A narration is never reused on another post.</p><div className="ct-actions"><button className="ct-button" type="button" disabled={busy} onClick={() => void remove()}>{busy ? "Deleting…" : "Delete post"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => setConfirming(false)}>Keep post</button></div></div>}
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
   </section>;
 }
 
@@ -287,12 +292,12 @@ function PostArticle({ post, owner, onSaved }: { post: Post; owner: boolean; onS
       {editable && <div className="ct-actions"><button className="ct-text-button" type="button" onClick={() => { setText(post.article ?? ""); setEditing(true); }}>Edit article</button>{!post.articleApprovedAt && <button className="ct-text-button" type="button" disabled={busy} onClick={() => void approve()}>Approve article</button>}</div>}
       {owner && post.articleApprovedAt && <p className="ct-field-note">You approved this article. The AI writer can no longer change it.</p>}
       {editable && !post.articleApprovedAt && <p className="ct-field-note">Until you approve or edit it, the AI writer may improve this article and its search keywords.</p>}
-      {!editing && issue && <p className="ct-error-text" role="alert">{issue}</p>}
+      {!editing && issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
     </> : <form className="ct-article-editor" onSubmit={event => { event.preventDefault(); void save(); }}>
       <label htmlFor="article-text" className="ct-field-note">Plain text, at least 300 words, from what you said and know. Do not add facts you are unsure of.</label>
       <textarea id="article-text" value={text} onChange={event => setText(event.target.value)} maxLength={50000} />
       <p className="ct-field-note" role="status">{words} {words === 1 ? "word" : "words"}{words < 300 ? ", " + (300 - words) + " more needed" : ""}</p>
-      {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+      {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
       <div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || words < 300}>{busy ? "Saving…" : "Save article"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => { setEditing(false); setIssue(""); }}>Cancel</button></div>
     </form>}
   </details>;
