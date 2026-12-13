@@ -203,7 +203,7 @@ export class TestDataService {
         await c.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)',
           [identity, TEST_ISSUER, `${a.key}-${identity}`, id, a.name, `${WAITLIST_PREFIX}${a.key}@example.com`]);
         await c.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [identity, id]);
-        for (const role of a.staff ?? []) await c.query('INSERT INTO staff_roles(identity_id,role,granted_by) VALUES($1,$2,$3)', [identity, role, caller.identityId]);
+        // No staff roles: the API's database login cannot write staff_roles (ops/migrate-and-grant.mjs).
       }
     }
     for (const [org, person, role] of MEMBERSHIPS) await c.query('INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,$3)', [need(identities.get(person), person), who(org), role]);
@@ -599,7 +599,6 @@ export class TestDataService {
     await run('DELETE FROM invite_codes WHERE inviter_identity_id=ANY($1::uuid[]) OR used_by=ANY($1::uuid[])', [I]);
     await run('DELETE FROM ranking_lists WHERE topic=$1 OR created_by=ANY($2::uuid[]) OR updated_by=ANY($2::uuid[])', [RANKING_TOPIC, I]);
     await run('DELETE FROM keyword_batches WHERE recorded_by=ANY($1::uuid[])', [I]);
-    await run('DELETE FROM staff_roles WHERE identity_id=ANY($1::uuid[])', [I]);
     await run('DELETE FROM account_memberships WHERE identity_id=ANY($1::uuid[]) OR account_id=ANY($2::uuid[])', [I, T]);
     await run('DELETE FROM identities WHERE id=ANY($1::uuid[])', [I]);
     await run('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [T]);
