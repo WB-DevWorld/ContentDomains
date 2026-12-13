@@ -545,3 +545,12 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Alerts, off unless set.** `MATLAO_ALERT_WEBHOOK_URL` (https, no credentials in it) receives `{text, content}` JSON (Slack, Mattermost and Discord), or plain text for an `ntfy` host, for API 5xx, permanently failed jobs and a worker crash. At most one alert per key (route and status, or job kind and category) per 10 minutes, with a count of the ones held back; sent without awaiting in the request, 3-second timeout, failures only logged. Alerts carry route patterns, job kinds and ids, never personal data.
 - **Alternatives not taken:** a hosted error tracker (Sentry and similar) needs an account and sends request data to a third party; a logging library adds a dependency for what a small function covers.
 - **Agent choices, open to change:** the 5-second slow threshold, the 10-minute window, alerting on every 5xx route rather than a rate, and no alert for blocked jobs (they resume by themselves). An external uptime monitor on `/api/health/ready` still needs the owner to create an account; none was created.
+## M-066 · 13 December 2026 · Invite codes and a waitlist, switched off until the owner opens production
+
+**Status:** built ahead of the owner's answer to "Build invite codes and scheduled release days for an invite-only pilot?" (asked 13 December, 00:10 Accra; recommended "Build both, switched off"). Nothing changes for anyone until `MATLAO_SIGNUP_MODE=invite` is set, and production stays closed under M-039 until AccessLobby production is live.
+
+- New people need an unused invite code when invite-only; existing members, including after a fresh start (M-064), never do. A code is spent when the account is created, in the same transaction.
+- Each member gets `MATLAO_INVITES_PER_MEMBER` codes (default 3), made the first time they open "Invite friends" on their account page; codes are 10 characters without look-alikes.
+- `/join/` takes a code or a waitlist email. The waitlist gives the same answer for new and known emails. Admins list it and make a code per entry, which they send themselves; Matlao sends no email.
+- **Agent choices, open to change:** a server environment switch rather than an admin setting, so turning sign-up mode on is an operator step; three codes per person for life, not per month; plain stored codes (they are single-use invitations, shown only to their owner and admins); a global cap of 500 waitlist sign-ups an hour.
+- Scheduled release days with feature switches are not built yet.

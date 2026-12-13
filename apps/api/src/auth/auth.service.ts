@@ -43,13 +43,23 @@ interface SessionRow {
   staff: boolean;
 }
 interface FlowRow {
-  nonce: string; verifier_ciphertext: string; return_to: string; intent: string; issuer: string; client_id: string;
+  nonce: string; verifier_ciphertext: string; return_to: string; intent: string; issuer: string; client_id: string; invite_code?: string | null;
 }
 /** A staff sign-in whose last password entry is too old is sent through a password check (M-045). */
 export class PasswordCheckNeeded extends Error {
   constructor(readonly returnTo: string) { super('A password check is needed'); }
 }
 /** A quiet return (prompt=none) that AccessLobby could not complete without showing a page (M-051). */
+/** A new person tried to join while Matlao is invite-only, without a usable code (M-066). */
+export class InviteNeeded extends Error {}
+
+/** Invite codes are 10 characters without look-alikes (no I, O, 0 or 1). */
+export function inviteCode(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const code = value.trim().toUpperCase().replace(/[\s-]/g, '');
+  return /^[A-HJ-NP-Z2-9]{10}$/.test(code) ? code : null;
+}
+
 export class QuietReturnDeclined extends Error {
   constructor(readonly returnTo: string, readonly cookies: string[]) { super('A quiet return was not possible'); }
 }
@@ -127,7 +137,7 @@ export class AuthService {
     }
   }
 
-  async start(req: AuthRequest, returnTo: unknown, signup: boolean, reauth = false, silent = false): Promise<{ url: string; setCookie: string }> {
+  async start(req: AuthRequest, returnTo: unknown, signup: boolean, reauth = false, silent = false, invite?: unknown): Promise<{ url: string; setCookie: string }> {
     const { config, client } = this.provider();
     // A quiet return is only for a browser whose own Matlao session just ran out (M-051).
     if (silent && (signup || reauth || !await this.quietReturnPossible(req))) silent = false;
@@ -150,10 +160,11 @@ export class AuthService {
     try { url = await client.authorizationUrl(state, nonce, verifier, signup, reauth && !signup, askPassword, silent && !askPassword); }
     catch (e) { this.convertProviderError(e); }
     await this.db.query(
-      'INSERT INTO auth_oidc_states(state_hash,binding_hash,nonce,verifier_ciphertext,return_to,intent,issuer,client_id,expires_at) ' +
-      'VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval \'10 minutes\')',
+      'INSERT INTO auth_oidc_states(state_hash,binding_hash,nonce,verifier_ciphertext,return_to,intent,issuer,client_id,expires_at,invite_code) ' +
+      'VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval \'10 minutes\',$9)',
       [hash(state), hash(binding), nonce, seal(verifier, config.encryptionKey, 'oidc-verifier'),
-        safeReturnTo(returnTo), signup ? 'signup' : reauth ? 'reauth' : silent ? 'silent' : 'login', config.issuer, config.clientId]);
+        safeReturnTo(returnTo), signup ? 'signup' : reauth ? 'reauth' : silent ? 'silent' : 'login', config.issuer, config.clientId,
+        inviteCode(invite)]);
     // Only expired short-lived flow/budget records, never identities or sessions.
     await this.db.query('DELETE FROM auth_oidc_states WHERE expires_at < now()');
     await this.db.query('DELETE FROM auth_login_limits WHERE expires_at < now()');
@@ -244,6 +255,10 @@ export class AuthService {
             accountId = fresh;
           }
         } else {
+          // M-066: while Matlao is invite-only, a new person needs an unused invite code.
+          const invite = config.inviteOnly ? (await tx.query<{ id: string }>(
+            'SELECT id FROM invite_codes WHERE code=$1 AND used_at IS NULL AND revoked_at IS NULL FOR UPDATE', [flow.invite_code ?? ''])).rows[0] : undefined;
+          if (config.inviteOnly && !invite) throw new InviteNeeded();
           identityId = randomUUID();
           accountId = randomUUID();
           await tx.query('INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,\'personal\',$2,\'Free\')', [accountId, login!.displayName]);
@@ -251,6 +266,7 @@ export class AuthService {
             'INSERT INTO identities(id,issuer,subject,account_id,display_name,email,accesslobby_person_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
             [identityId, config.issuer, login!.subject, accountId, login!.displayName, login!.email ?? null, person!.personId]);
           await tx.query('INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,\'owner\')', [identityId, accountId]);
+          if (invite) await tx.query('UPDATE invite_codes SET used_by=$2,used_at=now() WHERE id=$1', [invite.id, identityId]);
         }
         if (Date.now() >= expiresAt.getTime() || Date.now() < startedAt.getTime()) throw new UnauthorizedException('Authentication expired before completion');
         const membership = await tx.query<{ role: string }>(
@@ -477,6 +493,12 @@ export class AuthService {
   private context(row: SessionRow): AccountContext {
     return { identityId: row.identity_id, accountId: row.active_account_id, plan: row.plan, displayName: row.account_display_name };
   }
+  /** Invite-only switch (M-066). Signing up is open when sign-in is not configured. */
+  signupSettings(): { inviteOnly: boolean; invitesPerMember: number } {
+    try { const { config } = this.provider(); return { inviteOnly: config.inviteOnly, invitesPerMember: config.invitesPerMember }; }
+    catch { return { inviteOnly: false, invitesPerMember: 0 }; }
+  }
+
   async requireAccount(req: AuthRequest): Promise<AccountContext> {
     return this.context((await this.authenticate(req, false)).session);
   }
