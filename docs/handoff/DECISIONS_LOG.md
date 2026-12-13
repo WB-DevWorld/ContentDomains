@@ -957,3 +957,10 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - Admin › Invites lists the waitlist (newest 500) with each invite's status, **Send now** (`POST /api/admin/waitlist/:id/send-now`) and **Make code** (unchanged). Worker writes `platform_settings.mailer` `{ ready }` so the page can warn when mail is not set up.
 - Wording: Join headline "Matlao is invite only for now."; the account invite panel says "Matlao is invite only at the moment…" and uses the admin's monthly number (`invitePanelText`). Admin help text notes invite-only can be switched on and off, for example several times a year. Privacy notice draft adds the waitlist email row (provider to confirm).
 
+
+### Addendum to M-102 (13 December 2026, 23:50 UTC): the import no longer copies our own places, and a one-click cleanup
+
+**Found on staging, 13 December 2026:** the new "Possible duplicates" list showed that the first import (M-092) added GeoNames copies of places already on Matlao's own list (for example Abraka and Agbor in Nigeria; at least 40 in Nigeria and about 10 in Ghana). Cause: a place without a map position could be matched by only one source record, so when GeoNames listed the same place twice, the second record was added as a new place.
+
+- **Import fix:** a place that a record already matched in this run takes that record's position, and any other record of the same name within 8 km joins it (as another source mapping) instead of becoming a new place. Two records of a new place within 8 km of each other also become one place.
+- **Cleanup:** Admin › Places › Possible duplicates has "Merge every imported copy of our own places" (`POST /admin/places/duplicates/merge-imported {countryCode}`, admin role, audited `places.merge_imported_copies`). It merges each GeoNames or CountryStateCity copy listed against a place Matlao reviewed into ours. Pairs of two imported places stay for staff to judge. No migration.

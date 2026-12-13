@@ -89,6 +89,7 @@ function PlacesBody({ data, reload }: { data: Page; reload: () => void }) {
 }
 
 type DuplicatePlace = { id: string; name: string; parentName: string | null; regionName: string | null; source: string | null; latitude: number | null; longitude: number | null; posts: number };
+const IMPORTED = new Set(["geonames", "countrystatecity"]);
 const SOURCE: Record<string, string> = { "matlao-catalogue": "Matlao list", staff_review: "Added by staff", member_request: "Added by a member", "matlao-test-data": "Test data", geonames: "GeoNames", countrystatecity: "CountryStateCity" };
 
 /**
@@ -105,7 +106,10 @@ function Duplicates({ countries }: { countries: string[] }) {
   async function act(key: string, path: string, body: unknown, message: string) {
     if (!session || busy) return;
     setBusy(key); setIssue(""); setDone("");
-    try { await api(path, { method: "POST", csrfToken: session.csrfToken, body }); setDone(message); list.reload(); }
+    try {
+      const result = await api<{ merged?: number }>(path, { method: "POST", csrfToken: session.csrfToken, body });
+      setDone(message || `Merged ${result.merged ?? 0} imported ${result.merged === 1 ? "copy" : "copies"} into our own places.`); list.reload();
+    }
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(""); }
   }
@@ -113,6 +117,10 @@ function Duplicates({ countries }: { countries: string[] }) {
   return <section className="ct-form-section" aria-label="Possible duplicate places"><h2>Possible duplicates</h2>
     <p className="ct-field-note">Places with the same name that are close together or under the same town. Keep one: its posts, drafts, products and promotions move to it, and the other name still finds it in search.</p>
     {countries.length > 1 && <label className="ct-field">Country<select value={country} onChange={event => { setCountry(event.target.value); setDone(""); setIssue(""); }}>{countries.map(code => <option key={code} value={code}>{regionNames.of(code) ?? code}</option>)}</select></label>}
+    {pairs.some(pair => pair.places.some(place => IMPORTED.has(place.source ?? "")) && pair.places.some(place => !IMPORTED.has(place.source ?? ""))) && <div className="ct-actions">
+      <button type="button" className="ct-button ct-button-soft" disabled={Boolean(busy)} onClick={() => void act("copies", "/api/admin/places/duplicates/merge-imported", { countryCode: country }, "")}>{busy === "copies" ? "Merging…" : "Merge every imported copy of our own places"}</button>
+      <small className="ct-field-note">GeoNames or CountryStateCity copies of places on Matlao’s own list are merged into ours. Pairs of two imported places are left for you.</small>
+    </div>}
     {list.loading && !list.data ? <Loading text="Looking for duplicates…" /> : list.error ? <Problem message={list.error} retry={list.reload} />
       : pairs.length ? <ul className="ct-duplicate-list">{pairs.map(pair => {
         const [a, b] = pair.places;
