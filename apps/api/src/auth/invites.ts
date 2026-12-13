@@ -105,7 +105,10 @@ export class InvitesController {
 
   @Post('waitlist')
   @HttpCode(202)
-  async join(@Body() body: unknown) { return this.invites.joinWaitlist(body); }
+  async join(@Req() request: Request, @Body() body: unknown) {
+    await this.auth.spendSignInBudget(request, 'Too many tries. Please wait a minute and try again.');
+    return this.invites.joinWaitlist(body);
+  }
 
   @Get('admin/waitlist')
   async list(@Req() request: Request) { return this.invites.waitlist((await this.auth.requireAccount(request)).identityId); }

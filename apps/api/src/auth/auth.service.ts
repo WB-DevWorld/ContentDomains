@@ -143,14 +143,7 @@ export class AuthService {
     if (silent && (signup || reauth || !await this.quietReturnPossible(req))) silent = false;
     // Per-client budget plus a global backstop. A forwarding header is used only when the
     // deployment explicitly trusts Cloudflare's CF-Connecting-IP; see login-budget.ts.
-    const minute = Math.floor(Date.now() / 60000);
-    for (const budget of loginBudgets(req, config.trustCloudflareClientIp, minute)) {
-      const bucket = createHmac('sha256', config.encryptionKey).update(budget.key).digest('hex');
-      const limited = await this.db.query<{ hits: number }>(
-        'INSERT INTO auth_login_limits(bucket_key,hits,expires_at) VALUES($1,1,now()+interval \'2 minutes\') ' +
-        'ON CONFLICT(bucket_key) DO UPDATE SET hits=auth_login_limits.hits+1 RETURNING hits', [bucket]);
-      if ((limited.rows[0]?.hits ?? budget.limit + 1) > budget.limit) throw new HttpException('Too many sign-in attempts. Try again shortly.', 429);
-    }
+    await this.spendSignInBudget(req);
     const state = randomToken();
     const binding = randomToken();
     const nonce = randomToken();
@@ -493,6 +486,22 @@ export class AuthService {
   private context(row: SessionRow): AccountContext {
     return { identityId: row.identity_id, accountId: row.active_account_id, plan: row.plan, displayName: row.account_display_name };
   }
+  /**
+   * Per-client budget plus a global backstop, shared by sign-in starts and the public
+   * waitlist (M-066), so neither can be used to flood the other's table.
+   */
+  async spendSignInBudget(req: AuthRequest, message = 'Too many sign-in attempts. Try again shortly.'): Promise<void> {
+    const { config } = this.provider();
+    const minute = Math.floor(Date.now() / 60000);
+    for (const budget of loginBudgets(req, config.trustCloudflareClientIp, minute)) {
+      const bucket = createHmac('sha256', config.encryptionKey).update(budget.key).digest('hex');
+      const limited = await this.db.query<{ hits: number }>(
+        'INSERT INTO auth_login_limits(bucket_key,hits,expires_at) VALUES($1,1,now()+interval \'2 minutes\') ' +
+        'ON CONFLICT(bucket_key) DO UPDATE SET hits=auth_login_limits.hits+1 RETURNING hits', [bucket]);
+      if ((limited.rows[0]?.hits ?? budget.limit + 1) > budget.limit) throw new HttpException(message, 429);
+    }
+  }
+
   /** Invite-only switch (M-066). Signing up is open when sign-in is not configured. */
   signupSettings(): { inviteOnly: boolean; invitesPerMember: number } {
     try { const { config } = this.provider(); return { inviteOnly: config.inviteOnly, invitesPerMember: config.invitesPerMember }; }

@@ -109,6 +109,8 @@ services:
     environment:
       <<: *runtime-env
       WORKER_POLL_MS: ${WORKER_POLL_MS:-2000}
+      # Lets worker logs and alerts name the release they came from.
+      APP_REVISION: ${APP_REVISION:-unreleased}
       # Optional alerts on permanently failed jobs and crashes (M-067).
       MATLAO_ALERT_WEBHOOK_URL: ${MATLAO_ALERT_WEBHOOK_URL:-}
       # Reads AI keys that admins saved in Matlao (M-046); must match the API's value.
