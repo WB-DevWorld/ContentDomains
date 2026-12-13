@@ -477,11 +477,18 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.deepEqual({ ...invitedSource }, { via: 'invite', referrer_account_id: memberCtx.accountId, utm_source: 'whatsapp', utm_campaign: 'pilot', landing_path: '/post/' });
     assert.equal(member.cookies.some(x => x.startsWith('matlao_src=')), false, 'an existing member signing in leaves the cookie alone');
     assert.equal((await invites.mine(memberCtx.identityId, gated.signupSettings())).codes[0]!.status, 'used');
+    // M-090 (owner, 13 Dec): 3 new invites each month. Last month's unused codes stay; its used one drops off the list.
+    await db.query("UPDATE invite_codes SET created_at=created_at-interval '40 days' WHERE inviter_identity_id=$1", [memberCtx.identityId]);
+    const nextMonth = await invites.mine(memberCtx.identityId, gated.signupSettings());
+    assert.equal(nextMonth.codes.filter((c: any) => c.status === 'available').length, 5, 'two left from last month plus three new');
+    assert.equal(nextMonth.codes.some((c: any) => c.code === code), false);
+    assert.ok(Date.parse(nextMonth.nextInvitesAt!) > Date.now());
+    assert.equal((await invites.mine(memberCtx.identityId, gated.signupSettings())).codes.length, 5, 'no more this month');
     subject = 'person-f';
     personId = 'f1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
     await assert.rejects(join(code), (e: Error) => e.constructor.name === 'InviteNeeded', 'a used code cannot be reused');
     // Open mode lists no codes; the waitlist answers the same way twice.
-    assert.deepEqual(await invites.mine(memberCtx.identityId, { inviteOnly: false, invitesPerMember: 3 }), { inviteOnly: false, codes: [] });
+    assert.deepEqual(await invites.mine(memberCtx.identityId, { inviteOnly: false, invitesPerMember: 3 }), { inviteOnly: false, codes: [], perMonth: 3, nextInvitesAt: null });
     assert.deepEqual(await invites.joinWaitlist({ email: 'new@example.com' }), { listed: true });
     assert.deepEqual(await invites.joinWaitlist({ email: 'NEW@example.com' }), { listed: true });
     assert.equal((await db.query<{ count: number }>('SELECT count(*)::int AS count FROM waitlist_entries')).rows[0]!.count, 1);
@@ -523,7 +530,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     const report = await referrals.report(memberCtx.identityId, 30);
     assert.deepEqual({ ...report.totals, direct: report.totals.direct >= 1 }, { invite: 1, memberLink: 1, campaign: 1, direct: true }, 'earlier tests also created direct sign-ups');
     const me = report.inviters.find((r: any) => r.accountId === memberCtx.accountId)!;
-    assert.deepEqual({ codes: me.codes, codesUsed: me.codesUsed, brought: me.brought, viaLink: me.viaLink }, { codes: 3, codesUsed: 1, brought: 2, viaLink: 1 });
+    assert.deepEqual({ codes: me.codes, codesUsed: me.codesUsed, brought: me.brought, viaLink: me.viaLink }, { codes: 6, codesUsed: 1, brought: 2, viaLink: 1 });
     assert.ok(report.campaigns.some((c: any) => c.source === 'facebook' && c.campaign === 'launch week' && c.joined === 1));
     assert.ok(report.recent.some((r: any) => r.via === 'member_link' && r.source === 'instagram'));
     await db.query("DELETE FROM staff_roles WHERE identity_id=$1 AND role='admin'", [memberCtx.identityId]);

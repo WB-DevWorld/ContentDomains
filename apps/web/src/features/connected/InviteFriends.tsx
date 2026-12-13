@@ -12,7 +12,9 @@ import { hideNudge, inviteMessage, joinLink, nudgeHidden, postInviteMessage, set
  * While Matlao is invite-only (M-066) each code lets one person join; when sign-up is open,
  * the member's own link is the invite.
  */
-export type Invites = { inviteOnly: boolean; codes: { code: string; status: "available" | "used" | "revoked" }[]; referralKey: string | null; brought: number };
+export type Invites = { inviteOnly: boolean; codes: { code: string; status: "available" | "used" | "revoked" }[]; referralKey: string | null; brought: number; perMonth?: number; nextInvitesAt?: string | null };
+
+const dayMonth = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", timeZone: "UTC" });
 
 // One shared copy per signed-in account, so the header, menu and cards make a single request.
 const store: { scope: string; data: Invites | null; loading: boolean; listeners: Set<() => void> } = { scope: "", data: null, loading: false, listeners: new Set() };
@@ -103,14 +105,14 @@ export function InvitePanel() {
       <div>
         <span className="ct-eyebrow">Invite friends</span>
         <h2 id="invite-heading">Bring the people whose style you love</h2>
-        <p>{data.inviteOnly ? "Matlao is opening by invitation. Each invite lets one person join." : "Send your invite link. Everyone who joins with it is counted here."}</p>
+        <p>{data.inviteOnly ? `Matlao is opening by invitation. Each invite lets one person join, and you get ${data.perMonth ?? 3} new invites every month.` : "Send your invite link. Everyone who joins with it is counted here."}</p>
       </div>
     </div>
     <dl className="ct-invite-stats">
       {left !== null && <div><dt>Invites left</dt><dd>{left}</dd></div>}
       <div><dt>Joined from your invites</dt><dd>{data.brought}</dd></div>
     </dl>
-    {next ? <SendButtons link={next.link} message={inviteMessage(next.link, next.single)} label="Send an invite" primary /> : <p className="ct-muted">You have used all your invites. Thank you for bringing people in.</p>}
+    {next ? <SendButtons link={next.link} message={inviteMessage(next.link, next.single)} label="Send an invite" primary /> : <p className="ct-muted">You have used all your invites for now. Thank you for bringing people in.{data.nextInvitesAt ? ` New invites arrive on ${dayMonth(data.nextInvitesAt)}.` : ""}</p>}
     {data.inviteOnly && data.codes.length > 0 && <ul className="ct-invite-codes" aria-label="Your invite codes">
       {data.codes.map(item => {
         const link = joinLink(origin, { code: item.code });
