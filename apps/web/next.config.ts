@@ -6,13 +6,14 @@ if (!["http:", "https:"].includes(apiOrigin.protocol) || apiOrigin.username || a
 // Enforced since M-085 (it was report-only before). Media and uploads use signed Backblaze B2
 // URLs; shop product photos come from the headless WooCommerce site on a matlao.com subdomain.
 // Browsers post any violation to /api/csp-report, which logs one csp_violation line.
+// Cloudflare injects its Web Analytics beacon on the site; it is allowed so it keeps working.
 const contentSecurityPolicy = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://*.backblazeb2.com https://*.matlao.com",
   "media-src 'self' blob: https://*.backblazeb2.com",
-  "connect-src 'self' https://*.backblazeb2.com",
+  "connect-src 'self' https://*.backblazeb2.com https://cloudflareinsights.com",
   "font-src 'self' data:",
   "object-src 'none'",
   "base-uri 'self'",
