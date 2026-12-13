@@ -5,6 +5,7 @@ import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
+import { Loading, Problem } from "./Shell";
 import "./v10-shop.css";
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
@@ -64,6 +65,7 @@ export function flairocHref(id: string, src: "shop" | "feed" | "explore" | "post
 
 function OrderReceipt({ order, act, busy }: { order: Order; act(order: Order, action: string): void; busy: boolean }) {
   const stage = order.stage;
+  const [confirmDecline, setConfirmDecline] = useState(false);
   const paid = order.goods + (order.deliveryPaidAt && order.quote ? order.quote : 0);
   return <article className="ms-receipt">
     <header><small>{order.simulated ? "Simulated order" : "Order"} · {order.id.slice(0, 8).toUpperCase()}</small><h3>{stages[stage]}</h3></header>
@@ -80,7 +82,13 @@ function OrderReceipt({ order, act, busy }: { order: Order; act(order: Order, ac
     {stage === "delivery-due" && (order.simulated
       ? <button disabled={busy} className="ms-primary" onClick={() => act(order, "pay-delivery")}>Simulate delivery payment · {money(order.quote ?? 0)}</button>
       : order.deliveryPaymentUrl && <a className="ms-primary ms-pay" href={order.deliveryPaymentUrl} target="_blank" rel="noopener">Pay delivery · {money(order.quote ?? 0)}</a>)}
-    {(stage === "quote-ready" || stage === "delivery-due") && <button disabled={busy} onClick={() => act(order, "decline-quote")}>Decline, cancel and refund goods</button>}
+    {(stage === "quote-ready" || stage === "delivery-due") && (confirmDecline
+      ? <div role="group" aria-label="Confirm cancelling the order">
+          <p>Cancel this order and refund {money(order.goods)} for the goods? This can’t be undone.</p>
+          <button disabled={busy} onClick={() => { setConfirmDecline(false); act(order, "decline-quote"); }}>Yes, cancel and refund</button>
+          <button disabled={busy} onClick={() => setConfirmDecline(false)}>Keep my order</button>
+        </div>
+      : <button disabled={busy} onClick={() => setConfirmDecline(true)}>Decline, cancel and refund goods</button>)}
     {["awaiting-quote", "quote-ready", "delivery-due"].includes(stage) && <button disabled={busy} onClick={() => act(order, "switch-pickup")}>Switch to pickup</button>}
     {stage === "refund-pending" && order.simulated && <button disabled={busy} onClick={() => act(order, "confirm-refund")}>Simulate refund confirmation</button>}
     {stage === "refund-pending" && !order.simulated && <p>The shop refunds the full amount to how you paid. You’ll get a notification when it’s done.</p>}
@@ -108,6 +116,14 @@ export default function Shop() {
   const [area, setArea] = useState("");
   const [accept, setAccept] = useState(false);
   useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
+  // Real payments are confirmed by WooCommerce, so check open orders every 20 seconds.
+  const waitingOrder = bag?.orders.some(o => !o.simulated && ["awaiting-payment", "delivery-due", "needs-review", "refund-pending"].includes(o.stage)) ?? false;
+  const reloadBag = bagResource.reload;
+  useEffect(() => {
+    if (!waitingOrder) return;
+    const timer = window.setInterval(() => reloadBag(), 20000);
+    return () => window.clearInterval(timer);
+  }, [waitingOrder, reloadBag]);
   useEffect(() => {
     const value = new URLSearchParams(location.search).get("category");
     if (value) setCategory(value);
@@ -145,22 +161,27 @@ export default function Shop() {
   async function checkout() {
     if (needSignIn()) return;
     await run(async () => {
-      const order = await api<Order>("/api/shop/checkout", { method: "POST", csrfToken: session!.csrfToken, body: { method, market, country: destination, area, accept, bagSnapshot: JSON.stringify(lines.map(l => [l.productId, l.quantity, l.unitPrice])) } });
+      await api<Order>("/api/shop/checkout", { method: "POST", csrfToken: session!.csrfToken, body: { method, market, country: destination, area, accept, bagSnapshot: JSON.stringify(lines.map(l => [l.productId, l.quantity, l.unitPrice])) } });
       setAccept(false);
       bagResource.reload();
-      if (order.goodsPaymentUrl) window.open(order.goodsPaymentUrl, "_blank", "noopener");
       requestAnimationFrame(() => document.getElementById("ms-orders")?.scrollIntoView({ behavior: "instant" }));
-    }, simulated ? "Simulated payment recorded. No money moved." : "Checkout opened in a new tab. Your order updates here once the payment is confirmed.");
+    }, simulated ? "Simulated payment recorded. No money moved." : "Your order is ready. Choose Pay on checkout in Your orders. It updates here once the payment is confirmed.");
   }
   function act(order: Order, action: string) {
     void run(async () => {
       const next = await api<Order>(`/api/shop/orders/${encodeURIComponent(order.id)}/steps`, { method: "POST", csrfToken: session!.csrfToken, body: { action } });
-      if (next.deliveryPaymentUrl && action === "accept-quote") window.open(next.deliveryPaymentUrl, "_blank", "noopener");
       bagResource.reload();
-    });
+      return next;
+    }, action === "accept-quote" && !order.simulated ? "Quote accepted. Choose Pay delivery on your order." : "");
   }
 
-  return <main className="ms-shop">
+  if (catalog.error) return <div className="ms-shop"><Problem message={catalog.error} retry={catalog.reload} /></div>;
+  if (!data) return <div className="ms-shop"><Loading text="Opening the shop…" /></div>;
+  const bagProblem = session && bagResource.error ? <Problem message={bagResource.error} retry={bagResource.reload} /> : null;
+  const bagLoading = session && !bagResource.error && !bag;
+
+  // The shell already provides the page's <main>.
+  return <div className="ms-shop">
     <header className="ms-hero">
       <div><small>MATLAO SHOP</small><h1>The styling shelf</h1><p>Tools and finishing touches for your next look.</p></div>
       <label>Shopping country
@@ -205,7 +226,7 @@ export default function Shop() {
     {data && !hasStore && !hasExternal && <p className="ms-preview">The shop hasn’t opened in {countries[market] ?? market}. You can still review previous orders below.</p>}
     {products.length > 0 && <section id="ms-bag" className="ms-bag">
       <div className="ms-heading"><h2>Your bag</h2><small>{qty} {qty === 1 ? "item" : "items"}</small></div>
-      {!session ? <p><Link href="/account/">Sign in</Link> to use your bag.</p> : !lines.length ? <p>Your bag is empty.</p> : <>
+      {!session ? <p><Link href="/account/">Sign in</Link> to use your bag.</p> : bagProblem ?? (bagLoading ? <Loading text="Opening your bag…" /> : !lines.length ? <p>Your bag is empty.</p> : <>
         <ul>{lines.map(l => <li key={l.productId}>
           <span><strong>{l.title}</strong><small>{money(l.unitPrice)} each</small></span>
           <div className="ms-stepper">
@@ -243,12 +264,12 @@ export default function Shop() {
             {simulated ? "Simulate goods payment" : "Pay for goods"} · {money(total)}
           </button>
         </form>
-      </>}
+      </>)}
     </section>}
     <div role="status" aria-live="polite" className={status ? "ms-toast" : ""}>{status}</div>
     {session && <section id="ms-orders">
       <div className="ms-heading"><h2>Your orders</h2><small>{session.account.displayName}</small></div>
-      {bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} />) : <p>No orders yet.</p>}
+      {bagProblem ?? (bagLoading ? <Loading text="Opening your orders…" /> : bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} />) : <p>No orders yet.</p>)}
     </section>}
-  </main>;
+  </div>;
 }

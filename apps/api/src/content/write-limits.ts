@@ -10,7 +10,7 @@ import { DatabaseService, type SqlClient } from '../database.js';
 // fixed code 'rate_limited' and one calm message.
 
 export const WRITE_ACTIONS = ['post', 'comment', 'report', 'enquiry', 'reply', 'follow', 'upload', 'offering', 'reaction',
-  'place_request', 'collection', 'draft', 'review', 'push_device'] as const;
+  'place_request', 'collection', 'draft', 'review', 'push_device', 'checkout'] as const;
 export type WriteAction = typeof WRITE_ACTIONS[number];
 export const WRITE_PERIODS = ['minute', 'hour', 'day'] as const;
 export type WritePeriod = typeof WRITE_PERIODS[number];
@@ -41,11 +41,14 @@ export const DEFAULT_WRITE_LIMITS: WriteLimitSettings = {
     post: w(null, null, 20), comment: w(10, null, 200), report: w(null, null, 20), enquiry: w(null, null, 20),
     reply: w(10, null, 200), follow: w(null, 60, 300), upload: w(null, 60, 300), offering: w(null, null, 20), reaction: w(120, null, 2000),
     place_request: w(null, null, 10), collection: w(null, null, 50), draft: w(60, null, 3000), review: w(null, null, 20), push_device: w(null, 10, 20),
+    // Plan and shop checkout each create a real WooCommerce order (billing, M-052/M-057).
+    checkout: w(5, 30, 60),
   },
   newAccount: {
     post: w(null, null, 5), comment: w(5, null, 50), report: w(null, null, 10), enquiry: w(null, null, 5),
     reply: w(5, null, 50), follow: w(null, 30, 100), upload: w(null, 30, 100), offering: w(null, null, 3), reaction: w(60, null, 500),
     place_request: w(null, null, 3), collection: w(null, null, 10), draft: w(60, null, 1500), review: w(null, null, 5), push_device: w(null, 5, 10),
+    checkout: w(3, 15, 30),
   },
 };
 

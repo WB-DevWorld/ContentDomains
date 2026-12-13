@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
+import { enforceWriteLimit } from '../content/write-limits.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { BillingService } from '../billing/billing.service.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooConfig, type Fetcher, type WooOrder, type WooProduct } from '../billing/woocommerce.js';
@@ -170,6 +171,7 @@ export class ShopService {
       if (typeof body.bagSnapshot === 'string' && body.bagSnapshot !== JSON.stringify(lines.map((l) => [l.productId, l.quantity, l.unitPrice]))) {
         throw new ConflictException('Your bag changed. Review it before checking out.');
       }
+      await enforceWriteLimit(client, account, 'checkout');
       const id = randomUUID();
       const goods = round(lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0));
       const stage: Stage = simulated ? (method === 'pickup' ? 'pickup' : 'awaiting-quote') : 'awaiting-payment';
@@ -229,6 +231,7 @@ export class ShopService {
     if (staff) await requireAdmin(this.db, account);
     const { settings } = await loadShopSettings(this.db);
     let deliveryOrder: { amount: number; goodsOrderId: number; email: string | null; name: string } | null = null;
+    let cancelDelivery: number | null = null;
     const result = await this.db.transaction(async (client) => {
       const found = await client.query<OrderRow>(`SELECT * FROM shop_orders WHERE id=$1 ${staff ? '' : 'AND account_id=$2'} FOR UPDATE`, staff ? [id] : [id, account.accountId]);
       const row = found.rows[0];
@@ -266,11 +269,13 @@ export class ShopService {
         case 'decline-quote': {
           if (!['quote-ready', 'delivery-due'].includes(row.stage)) throw new ConflictException('The order has already moved to another stage.');
           const paid = goods + (row.delivery_paid_at ? Number(row.delivery_quote ?? 0) : 0);
+          if (row.delivery_woo_order_id && !row.delivery_paid_at) cancelDelivery = Number(row.delivery_woo_order_id);
           await set('refund-pending', ',refund_amount=$3', [paid]);
           break;
         }
         case 'switch-pickup': {
           if (!['awaiting-quote', 'quote-ready', 'delivery-due'].includes(row.stage) || !settings.pickupEnabled) throw new ConflictException('Pickup is unavailable at this stage.');
+          if (row.delivery_woo_order_id && !row.delivery_paid_at) cancelDelivery = Number(row.delivery_woo_order_id);
           await set('pickup', ",method='pickup',area=$3,country='GH',delivery_quote=NULL", [settings.pickupDesk]);
           break;
         }
@@ -296,6 +301,8 @@ export class ShopService {
       }
       return row.id;
     });
+    // An unpaid delivery order is closed when the member declines or switches to pickup.
+    if (cancelDelivery !== null) await this.woo()?.cancelOrder(cancelDelivery).catch(() => undefined);
     if (deliveryOrder) {
       const d = deliveryOrder as { amount: number; goodsOrderId: number; email: string | null; name: string };
       const woo = this.woo();
@@ -329,14 +336,36 @@ export class ShopService {
       if (order.status === 'refunded') { await this.stage(row, ['refund-pending', 'pickup', 'awaiting-quote', 'quote-ready', 'delivery-due', 'ready-to-dispatch'], 'refunded'); return 'refunded'; }
       if (DEAD_STATUSES.has(order.status)) { await this.stage(row, ['awaiting-payment'], 'cancelled'); return order.status; }
       if (!PAID_STATUSES.has(order.status)) return order.status;
+      if (row.goods_paid_at) return 'already_handled';
+      if (row.stage !== 'awaiting-payment') return this.review(row.id, `Goods were paid after the order became ${row.stage}. Refund or restore it.`);
       if (Math.round(Number(order.total) * 100) !== Math.round(Number(row.goods_total) * 100) || order.currency !== row.currency) return this.review(row.id, `Paid ${order.currency} ${order.total} does not match the order.`);
       await this.stage(row, ['awaiting-payment'], row.method === 'pickup' ? 'pickup' : 'awaiting-quote', ',goods_paid_at=now()');
       return 'paid';
     }
     if (DEAD_STATUSES.has(order.status) || !PAID_STATUSES.has(order.status)) return order.status;
+    if (row.delivery_paid_at) return 'already_handled';
+    // Money for delivery after the member declined or switched to pickup is never lost: staff refund it.
+    if (row.stage !== 'delivery-due') return this.review(row.id, `Delivery was paid after the order became ${row.stage}. Refund the delivery payment.`);
     if (Math.round(Number(order.total) * 100) !== Math.round(Number(row.delivery_quote) * 100)) return this.review(row.id, `Delivery paid ${order.total} does not match the quote.`);
     await this.stage(row, ['delivery-due'], 'ready-to-dispatch', ',delivery_paid_at=now()');
     return 'paid';
+  }
+
+  /** Worker: reads back orders still waiting for payment, in case a webhook was missed. */
+  async poll(limit = 20) {
+    if (!this.woo()) return 0;
+    const waiting = await this.db.query<{ order_id: string }>(
+      `SELECT goods_woo_order_id AS order_id FROM shop_orders WHERE stage='awaiting-payment' AND goods_woo_order_id IS NOT NULL AND updated_at < now() - interval '2 minutes'
+       UNION ALL
+       SELECT delivery_woo_order_id FROM shop_orders WHERE stage='delivery-due' AND delivery_woo_order_id IS NOT NULL AND updated_at < now() - interval '2 minutes'
+       LIMIT $1`, [limit]);
+    let paid = 0;
+    for (const row of waiting.rows) {
+      const outcome = await this.reconcileWooOrder(Number(row.order_id)).catch(() => 'error');
+      if (outcome === 'paid') paid++;
+      else await this.db.query('UPDATE shop_orders SET updated_at=now() WHERE goods_woo_order_id=$1 OR delivery_woo_order_id=$1', [Number(row.order_id)]);
+    }
+    return paid;
   }
 
   private async stage(row: OrderRow, from: Stage[], to: Stage, extra = '') {

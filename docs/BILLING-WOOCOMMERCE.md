@@ -48,3 +48,10 @@ Automatic deletion at the cleanup day (needs the itemised retention review), enf
 ## Account deletion (M-062)
 
 An open deletion request stops renewal reminders and new paid plans, but keeps the paid period in case the member changes their mind. When the deletion completes, the worker ends the subscription, voids unpaid invoices and cancels their WooCommerce orders. Nothing is refunded automatically.
+
+## Renewing and retries (13 Dec)
+
+- Members can pay the next period of their current plan from the first reminder day (7 days before the due date by default). A renewal invoice paid during grace or after the move to Free is still applied: status changes do not change the term version.
+- If the API cannot read an order back when a webhook arrives, it answers 503 and forgets that delivery, so WooCommerce's retry is processed. The worker also re-reads unpaid plan invoices and shop orders every 5 minutes.
+- Simulation works only when APP_ORIGIN's host starts with `staging`, is localhost, or ends in `.test`, `.local` or `.localhost`.
+- Plan and shop checkout count against the `checkout` write limit in Admin > Limits.
