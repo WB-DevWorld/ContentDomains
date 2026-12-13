@@ -57,6 +57,14 @@
 /* Connected additions: the featured post link and profile link inside the open member. */
 .mb-placement .mb-circles button { min-width: 64px; max-width: 88px; text-align: center; overflow-wrap: anywhere; }
 .mb-placement .mb-circles button[aria-expanded="true"] .mb-circle { outline: 3px solid var(--plum-dark); outline-offset: 2px; }
+/* Phones: one row that scrolls sideways (M-093). It lives here, after the v10 port, so the
+   port's flex-wrap: wrap can't win on stylesheet order. The rule once sat in connected.css,
+   which loads first, and the 4th circle wrapped. */
+@media (max-width: 640px) {
+  .mb-placement .mb-circles { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-inline: contain; scroll-snap-type: x proximity; padding-bottom: 4px; }
+  .mb-placement .mb-circles::-webkit-scrollbar { display: none; }
+  .mb-placement .mb-circles > * { flex: 0 0 auto; scroll-snap-align: start; }
+}
 .mb-model { display: grid; gap: 8px; }
 .mb-feature-post { display: flex; align-items: center; gap: 12px; color: var(--ink); font-weight: 600; }
 .mb-feature-post img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; flex: none; }
