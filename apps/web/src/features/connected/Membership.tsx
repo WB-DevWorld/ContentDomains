@@ -39,6 +39,8 @@ function MembershipContent() {
   const [interval, setInterval] = useState<Interval>("monthly");
   const [selection, setSelection] = useState<PlanName | "">("");
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [quoteIssue, setQuoteIssue] = useState("");
+  const [quoteTry, setQuoteTry] = useState(0);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
@@ -50,12 +52,14 @@ function MembershipContent() {
   const plan = (choices.find(entry => entry.plan === selection) ?? choices.find(entry => entry.plan !== data?.plan && entry.plan !== "Free") ?? choices[0])?.plan;
 
   useEffect(() => {
-    if (!session || !plan || !data?.canManage) { setQuote(null); return; }
+    if (!session || !plan || !data?.canManage) { setQuote(null); setQuoteIssue(""); return; }
     let live = true;
+    setQuote(null); setQuoteIssue("");
     api<Quote>("/api/billing/quote", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval } })
-      .then(result => { if (live) setQuote(result); }).catch(() => { if (live) setQuote(null); });
+      .then(result => { if (live) setQuote(result); })
+      .catch(error => { if (live) { setQuote(null); setQuoteIssue(errorText(error)); } });
     return () => { live = false; };
-  }, [session, plan, interval, data?.canManage, data?.term?.paidThrough, data?.term?.scheduledPlan]);
+  }, [session, plan, interval, data?.canManage, data?.term?.paidThrough, data?.term?.scheduledPlan, quoteTry]);
 
   // While a payment is open, check with the server every 15 seconds.
   useEffect(() => {
@@ -69,7 +73,8 @@ function MembershipContent() {
   }, [waiting?.id, session, view.reload, refresh]);
 
   if (view.error) return <div className="ct-page"><Problem message={view.error} retry={view.reload} /></div>;
-  if (!data || !session || !plan) return <div className="ct-page"><Loading text="Opening membership…" /></div>;
+  if (!data || !session) return <div className="ct-page"><Loading text="Opening membership…" /></div>;
+  if (!plan) return <div className="ct-page"><Problem message="No plans are offered right now. Please check again later." retry={view.reload} /></div>;
   const entry = data.plans.find(item => item.plan === plan)!;
   const intervals = data.intervals.length ? data.intervals : (["monthly"] as Interval[]);
 
@@ -81,8 +86,8 @@ function MembershipContent() {
       if (result.action === "pay" && result.simulated) {
         setNotice("Review the simulated payment below.");
       } else if (result.action === "pay" && result.paymentUrl) {
-        window.open(result.paymentUrl, "_blank", "noopener");
-        setNotice("Checkout opened in a new tab. This page updates once the payment is confirmed. Mobile money sent by hand is confirmed by staff, which can take a few hours.");
+        // A new tab opened after a network wait is often blocked, so the member opens it.
+        setNotice("Your checkout is ready. Choose Open checkout below. This page updates once the payment is confirmed. Mobile money sent by hand is confirmed by staff, which can take a few hours.");
       } else setNotice(result.message ?? "Saved.");
       view.reload();
     } catch (error) { setIssue(errorText(error)); }
@@ -106,7 +111,7 @@ function MembershipContent() {
   }
 
   const term = data.term;
-  const action = quote?.action === "pay" ? `Pay ${money(data.currency, quote.amount)}${quote.kind === "upgrade" ? " for the upgrade" : ""}`
+  const action = quote?.action === "pay" ? `${quote.kind === "renewal" && plan === data.plan ? "Renew for" : "Pay"} ${money(data.currency, quote.amount)}${quote.kind === "upgrade" ? " for the upgrade" : ""}`
     : quote?.action === "schedule" ? (plan === "Free" ? "Don’t renew" : quote.message.startsWith("Scheduled change cancelled") ? "Keep my current plan" : `Switch to ${plan} at period end`) : null;
 
   return <div className="ct-page mb-page">
@@ -154,7 +159,8 @@ function MembershipContent() {
           {quote?.action === "schedule" && term && <p>No charge today. The change applies on {date(term.paidThrough)}.</p>}
           <button type="button" className="ct-button" onClick={() => void choose()} disabled={busy}>{busy ? "Working…" : action}</button>
           {quote?.action === "pay" && <small className="mb-fine">{data.checkout.simulated ? "On staging the next step simulates the payment, as in the v10 prototype." : "You pay on Matlao’s secure checkout by card or mobile money. If you send mobile money by hand, staff confirm it and the plan starts then."}</small>}
-        </> : <p className="ct-muted">{quote?.action === "none" ? quote.message : "Checking the price…"}</p>}
+        </> : quoteIssue ? <p className="ct-error-text" role="alert">{quoteIssue} <button type="button" className="ct-button ct-button-soft" onClick={() => setQuoteTry(value => value + 1)}>Try again</button></p>
+        : <p className="ct-muted">{quote?.action === "none" ? quote.message : "Checking the price…"}</p>}
       {issue && <p className="ct-error-text" role="alert">{issue}</p>}
       {notice && <p className="mb-notice" role="status">{notice}</p>}
     </section>
