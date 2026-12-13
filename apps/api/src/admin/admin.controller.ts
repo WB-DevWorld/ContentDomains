@@ -48,6 +48,9 @@ export class AdminController {
   @Post('admin/place-requests/:id/approve')
   async approvePlace(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.approvePlace(await this.auth.assertMutation(request), id, body); }
 
+  @Post('admin/place-requests/:id/reject')
+  async rejectPlace(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.rejectPlace(await this.auth.assertMutation(request), id, body); }
+
   @Get('admin/moderation/reasons')
   async moderationReasons(@Req() request: Request) { await this.auth.requireFreshAccount(request); return this.admin.moderationReasons(); }
 

@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { Activity, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import RichText, { RichView } from "@/features/studio/RichText";
 import { api, ApiError, errorText } from "./api";
-import type { ReviewPost, ReviewQueueData } from "./contracts";
+import type { Place, PlaceSearch, ReviewPost, ReviewQueueData } from "./contracts";
 import { MediaTile } from "./Library";
 import { narrationPlaybackProps } from "./audio-guard";
 import { postPath, safeMediaUrl } from "./mode";
@@ -159,19 +159,63 @@ function ReportDecision({ report, ready, onChanged }: { report: ReviewQueueData[
     <Link className="ct-text-link" href={"/review-queue/?post=" + encodeURIComponent(report.postId)}>Open reported post{report.postTitle ? ": " + report.postTitle : ""}</Link><label className="ct-field">Review note<textarea rows={3} value={note} onChange={event => setNote(event.target.value)} maxLength={3000} disabled={busy || !ready} /></label><div className="ct-actions">{attachment?.status === "active" && <button className="ct-button ct-button-soft" type="button" disabled={busy || !ready || !note.trim()} onClick={() => void removeService()}>Remove the service from the post</button>}<button className="ct-button ct-button-soft" type="button" disabled={busy || !ready || !note.trim()} onClick={() => void resolve("resolved")}>Mark resolved</button><button className="ct-text-button" type="button" disabled={busy || !ready || !note.trim()} onClick={() => void resolve("dismissed")}>Dismiss report</button></div>{issue && <Problem message={issue} />}</article>;
 }
 
+/**
+ * A member-added place (M-088). Members may already be posting with it, so staff approve it as it
+ * is (posts keep it), say it is the same as a place we have (posts move there) or turn it down.
+ */
 function PlaceDecision({ place, ready, onChanged }: { place: ReviewQueueData["placeRequests"][number]; ready: boolean; onChanged(): void }) {
   const [kind, setKind] = useState("locality");
   const [evidence, setEvidence] = useState("");
   const [source, setSource] = useState("");
   const [confirmed, setConfirmed] = useState(false);
+  const [sameQuery, setSameQuery] = useState("");
+  const [same, setSame] = useState<Place[]>([]);
+  const [note, setNote] = useState("");
   const { busy, issue, clearIssue, run } = useReviewAction(ready, onChanged);
+  const evidenceBody = () => ({ confirmedFine: true, kind, evidence: evidence.trim(), ...(source.trim() ? { sourceUrl: source.trim() } : {}) });
   async function approve(event: FormEvent) {
     event.preventDefault();
     if (busy || !confirmed || evidence.trim().length < 20) return;
     clearIssue();
-    await run((signal, csrfToken) => api("/api/admin/place-requests/" + encodeURIComponent(place.id) + "/approve", { method: "POST", csrfToken, signal, body: { confirmedFine: true, kind, evidence: evidence.trim(), ...(source.trim() ? { sourceUrl: source.trim() } : {}) } }), onChanged);
+    await run((signal, csrfToken) => api("/api/admin/place-requests/" + encodeURIComponent(place.id) + "/approve", { method: "POST", csrfToken, signal, body: evidenceBody() }), onChanged);
   }
-  return <details className="ct-context"><summary>{place.name} · {place.parentName} · {place.countryCode}</summary><form onSubmit={event => void approve(event)}><fieldset className="ct-form-fields" disabled={busy || !ready}><label className="ct-field">Locality type<select value={kind} onChange={event => setKind(event.target.value)}>{["town", "village", "hamlet", "suburb", "neighbourhood", "locality"].map(value => <option key={value} value={value}>{value}</option>)}</select></label><label className="ct-field">Evidence used to verify this place<textarea value={evidence} onChange={event => setEvidence(event.target.value)} rows={4} minLength={20} maxLength={3000} required /></label><label className="ct-field">Source URL <span className="ct-optional">Optional · HTTPS</span><input type="url" pattern="https://.*" value={source} onChange={event => setSource(event.target.value)} /></label><label className="ct-check"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} required /><span>I verified this is a genuine fine locality, not a country, region or broad city.</span></label><button className="ct-button ct-button-soft" type="submit" disabled={busy || !ready || !confirmed || evidence.trim().length < 20}>{busy ? "Approving…" : "Approve place"}</button>{issue && <Problem message={issue} />}</fieldset></form></details>;
+  async function findSame() {
+    if (sameQuery.trim().length < 2) return;
+    try { setSame((await api<PlaceSearch>("/api/places?q=" + encodeURIComponent(sameQuery.trim()) + "&countryCode=" + encodeURIComponent(place.countryCode))).items); } catch { setSame([]); }
+  }
+  async function merge(target: Place) {
+    if (busy) return;
+    clearIssue();
+    await run((signal, csrfToken) => api("/api/admin/place-requests/" + encodeURIComponent(place.id) + "/approve", { method: "POST", csrfToken, signal, body: { ...evidenceBody(), confirmedFine: true, evidence: evidence.trim().length >= 20 ? evidence.trim() : `Same place as ${target.name}, ${target.parentName ?? target.countryCode}.`, existingPlaceId: target.id } }), onChanged);
+  }
+  async function reject() {
+    if (busy || note.trim().length < 5) return;
+    clearIssue();
+    await run((signal, csrfToken) => api("/api/admin/place-requests/" + encodeURIComponent(place.id) + "/reject", { method: "POST", csrfToken, signal, body: { note: note.trim() } }), onChanged);
+  }
+  const used = place.posts ?? 0;
+  return <details className="ct-context"><summary>{place.name} · {place.parentName} · {place.countryCode}{used ? ` · on ${used} post${used === 1 ? "" : "s"}` : ""}</summary>
+    <form onSubmit={event => void approve(event)}><fieldset className="ct-form-fields" disabled={busy || !ready}>
+      <h3 className="ct-small-heading">Add it as a new place</h3>
+      <label className="ct-field">Locality type<select value={kind} onChange={event => setKind(event.target.value)}>{["town", "village", "hamlet", "suburb", "neighbourhood", "locality"].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+      <label className="ct-field">Evidence used to verify this place<textarea value={evidence} onChange={event => setEvidence(event.target.value)} rows={4} minLength={20} maxLength={3000} required /></label>
+      <label className="ct-field">Source URL <span className="ct-optional">Optional · HTTPS</span><input type="url" pattern="https://.*" value={source} onChange={event => setSource(event.target.value)} /></label>
+      <label className="ct-check"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} required /><span>I verified this is a genuine fine locality, not a country, region or broad city.</span></label>
+      <button className="ct-button ct-button-soft" type="submit" disabled={busy || !ready || !confirmed || evidence.trim().length < 20}>{busy ? "Saving…" : "Approve place"}</button>
+    </fieldset></form>
+    <fieldset className="ct-form-fields" disabled={busy || !ready}>
+      <h3 className="ct-small-heading">Same as a place we have</h3>
+      <div className="ct-actions"><label className="ct-field">Find the place<input type="search" value={sameQuery} onChange={event => setSameQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void findSame(); } }} /></label><button type="button" className="ct-button ct-button-soft" onClick={() => void findSame()}>Find</button></div>
+      {same.length > 0 && <ul className="ct-place-results" aria-label="Places to merge into">{same.slice(0, 8).map(target => <li key={target.id}><button type="button" onClick={() => void merge(target)}><strong>Use {target.name}</strong><span>{[target.parentName, target.regionName].filter(Boolean).join(" · ")}{used ? ` · moves ${used} post${used === 1 ? "" : "s"}` : ""}</span></button></li>)}</ul>}
+    </fieldset>
+    <fieldset className="ct-form-fields" disabled={busy || !ready}>
+      <h3 className="ct-small-heading">Turn it down</h3>
+      <label className="ct-field">Reason<input value={note} maxLength={500} onChange={event => setNote(event.target.value)} placeholder="For example: this is a whole city" /></label>
+      <button type="button" className="ct-button ct-button-soft" disabled={note.trim().length < 5} onClick={() => void reject()}>Turn down</button>
+      <p className="ct-field-note">Nobody can choose it again. Posts already using it keep the name.</p>
+    </fieldset>
+    {issue && <Problem message={issue} />}
+  </details>;
 }
 
 function ServiceDecision({ item, ready, onChanged }: { item: NonNullable<ReviewQueueData["serviceAttachments"]>[number]; ready: boolean; onChanged(): void }) {

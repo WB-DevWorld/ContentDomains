@@ -1,0 +1,200 @@
+{
+  "_about": "Matlao's hand-reviewed place list (M-088). Names after | are aliases. 'broad' places (regions, states and large cities) narrow a search but cannot be chosen for a post. Run apps/api/scripts/build-places-seed.mjs after editing, and add the result as a NEW migration: an applied migration must never change.",
+  "GH": {
+    "regions": [
+      "Greater Accra", "Ashanti", "Western", "Western North", "Central", "Eastern", "Volta", "Oti",
+      "Northern", "Savannah", "North East", "Upper East", "Upper West", "Bono", "Bono East", "Ahafo"
+    ],
+    "broad": [
+      { "name": "Accra", "region": "Greater Accra", "aliases": ["Nkran", "Accra Metropolis", "Greater Accra Metropolitan Area", "GAMA"] },
+      { "name": "Kumasi", "region": "Ashanti", "aliases": ["Kumase", "Coomassie", "Kumasi Metropolis", "Garden City"] },
+      { "name": "Tema", "region": "Greater Accra", "aliases": ["Tema Metropolis"] },
+      { "name": "Sekondi-Takoradi", "region": "Western", "aliases": ["Sekondi Takoradi", "Takoradi", "Taadi", "Twin City"] },
+      { "name": "Tamale", "region": "Northern", "aliases": ["Tamale Metropolis"] },
+      { "name": "Ghana", "region": "", "aliases": ["Gold Coast"] }
+    ],
+    "areas": [
+      { "parent": "Accra", "region": "Greater Accra", "kind": "neighbourhood", "names": [
+        "Osu|Oxford Street", "La|Labadi", "Labone", "Cantonments|Canto", "Airport Residential Area|Airport Residential|Airport Res",
+        "Airport City", "East Airport", "Burma Camp", "Trade Fair|La Trade Fair", "East Legon", "West Legon", "Legon", "East Legon Hills",
+        "Adjiringanor|Adjirigannor", "Trasacco Valley|Trasacco", "Okponglo", "Shiashie", "Bawaleshie", "American House", "Lakeside Estate|Lakeside",
+        "Ashale Botwe", "Ogbojo", "Madina|Medina|Medina Estates", "Adenta", "Oyarifa", "Ayimensah", "Dzorwulu", "Roman Ridge", "Ridge", "North Ridge",
+        "West Ridge", "Asylum Down", "Adabraka", "Kokomlemle", "Nima", "Mamobi", "Kanda", "Kotobabi", "Pig Farm", "Alajo", "Abelemkpe",
+        "Achimota", "Dome", "Taifa", "Kwabenya", "Atomic|Atomic Junction", "Haatso", "Ashongman|Ashongman Estates", "Agbogba", "Abokobi", "Pantang",
+        "Pokuase", "Ofankor", "Amasaman", "Kisseman", "Christian Village", "Westlands", "Tesano", "Abeka", "Lapaz|Abeka Lapaz", "Darkuman",
+        "Akweteyman", "Kaneshie", "North Kaneshie", "Mataheko", "Dansoman", "Mamprobi", "Korle Bu", "Korle Gonno", "Chorkor",
+        "James Town|Jamestown|Ngleshie", "Ussher Town|Usshertown", "Bukom", "Tudu", "Makola", "Okaishie", "Accra Central|Central Accra|CBD",
+        "Kwame Nkrumah Circle|Circle|Nkrumah Circle", "Kantamanto", "Avenor", "Abossey Okai", "Bubuashie", "Sukura", "Odorkor", "Sakaman",
+        "Mallam", "McCarthy Hill", "Ablekuma", "Awoshie", "Anyaa", "Santa Maria", "Sowutuom", "Kwashieman", "Gbawe", "Weija",
+        "Tetegu", "Kokrobite", "Accra New Town|New Town", "Fadama", "Kpehe", "Teshie|Teshi", "Teshie Old Town|Teshi Old Town", "Nungua",
+        "Teshie-Nungua Estates|Tsnungua Estates", "Spintex|Spintex Road", "Baatsona|Batsonaa", "Manet|Manet Cottage", "Tse Addo", "Klagon",
+        "Frafraha", "Danfa", "Mile 7", "Kpeshie", "Kawukudi", "Opeibea"
+      ] },
+      { "parent": "Tema", "region": "Greater Accra", "kind": "neighbourhood", "names": [
+        "Community 1|Comm 1", "Community 2|Comm 2", "Community 3|Comm 3", "Community 4|Comm 4", "Community 5|Comm 5", "Community 6|Comm 6",
+        "Community 7|Comm 7", "Community 8|Comm 8", "Community 9|Comm 9", "Community 10|Comm 10", "Community 11|Comm 11", "Community 12|Comm 12",
+        "Community 18|Comm 18", "Community 19|Comm 19", "Community 20|Comm 20", "Community 22|Comm 22", "Community 25|Comm 25|Devtraco",
+        "Tema New Town", "Tema Manhean|Manhean", "Sakumono|Sakumona", "Lashibi", "Tema Industrial Area", "Golf City"
+      ] },
+      { "parent": "Kumasi", "region": "Ashanti", "kind": "neighbourhood", "names": [
+        "Adum", "Asafo", "Kejetia|Kejetia Market", "Bantama", "Asokwa", "Ahodwo", "Nhyiaeso", "Danyame", "Patasi", "Santasi", "Kwadaso",
+        "Tafo", "Suame", "Asawase", "Aboabo", "Manhyia", "Ayigya", "Ayeduase", "Bomso", "Kotei", "Ahinsan", "Atonsu", "Kaase", "Abuakwa",
+        "Atasomanso", "Breman", "Dichemso", "Krofrom", "Oforikrom", "Kentinkrono", "Amakom", "Fante New Town", "Sofoline", "Abrepo",
+        "Buokrom", "Moshie Zongo", "Ash Town|Ashtown", "North Suntreso", "South Suntreso", "Bohyen", "Atafoa", "Daban", "KNUST|Tech|Kwame Nkrumah University",
+        "Kwamo", "Kronum", "Old Tafo", "New Tafo", "Pankrono", "Afrancho", "Anloga Junction", "Ahenema Kokoben", "Sepe", "Feyiase"
+      ] },
+      { "parent": "Sekondi-Takoradi", "region": "Western", "kind": "neighbourhood", "names": [
+        "Takoradi Market Circle|Market Circle", "Anaji", "Effia", "Kwesimintsim", "Fijai", "Airport Ridge", "New Takoradi", "Kojokrom",
+        "Essikado", "Ketan", "Adiembra", "Apremdo", "Tanokrom", "Effiakuma", "Assakae", "Sekondi", "Takoradi Harbour|Harbour", "Windy Bay",
+        "European Town", "Inchaban", "West Tanokrom", "Bakaekyir"
+      ] },
+      { "parent": "Tamale", "region": "Northern", "kind": "neighbourhood", "names": [
+        "Lamashegu", "Kalpohin", "Vittin", "Sakasaka", "Choggu", "Gumani", "Kukuo", "Nyohini", "Jisonaayili", "Kaladan", "Aboabo Tamale",
+        "Tamale Central|Central Tamale", "Kanvili", "Gurugu", "Tishigu", "Dungu", "Fuo", "Changli", "Bulpela", "Sognayili"
+      ] },
+      { "parent": "Cape Coast", "region": "Central", "kind": "neighbourhood", "names": [
+        "Abura", "Pedu", "Kotokuraba", "OLA", "Amamoma", "Kwaprow", "Ankaful", "Bakaano", "Siwdu", "Adisadel", "Kakumdo", "Apewosika", "Duakor"
+      ] },
+      { "parent": "Ho", "region": "Volta", "kind": "neighbourhood", "names": [
+        "Ho Bankoe|Bankoe", "Ho Dome", "Ho Heve|Heve", "Ho Ahoe|Ahoe", "Ho Housing", "Godokpoe"
+      ] },
+      { "parent": "Koforidua", "region": "Eastern", "kind": "neighbourhood", "names": [
+        "Adweso", "Effiduase Koforidua", "Old Estate", "New Juaben", "Betom", "Srodae", "Oyoko Koforidua", "Galloway", "Densuano", "Zongo Koforidua"
+      ] },
+      { "parent": "Sunyani", "region": "Bono", "kind": "neighbourhood", "names": [
+        "Penkwase", "Abesim", "Nkwabeng", "Estate Sunyani", "Fiapre", "Odumase Sunyani", "New Dormaa", "Area 3 Sunyani"
+      ] }
+    ],
+    "towns": [
+      { "region": "Greater Accra", "names": [
+        "Ashaiman", "Kpone", "Prampram", "Dawhenya", "Afienya", "Dodowa", "Oyibi", "Ada Foah|Ada", "Big Ada", "Sege", "Amasaman", "Bortianor",
+        "Ningo", "Old Ningo", "Katamanso", "Kasseh"
+      ] },
+      { "region": "Central", "names": [
+        "Kasoa", "Buduburam", "Winneba", "Agona Swedru|Swedru", "Mankessim|Mankesim", "Saltpond", "Elmina", "Cape Coast|Oguaa", "Apam", "Anomabo",
+        "Assin Fosu|Fosu", "Dunkwa-on-Offin|Dunkwa", "Twifo Praso|Twifu Praso", "Ajumako", "Breman Asikuma", "Senya Beraku", "Gomoa Fetteh",
+        "Abura Dunkwa", "Mumford", "Nyanyano", "Awutu", "Bawjiase", "Diaso", "Assin Bereku"
+      ] },
+      { "region": "Eastern", "names": [
+        "Koforidua", "Aburi", "Akropong|Akropong Akuapem", "Mampong Akuapem", "Nsawam", "Suhum", "Akosombo", "Atimpoku", "Somanya", "Odumase Krobo",
+        "Nkawkaw", "Mpraeso", "Kibi|Kyebi", "Kade", "Akim Oda|Oda", "Asamankese", "Begoro", "Akim Swedru", "Donkorkrom", "Abetifi", "Kwahu Tafo",
+        "Asesewa", "Akwatia", "Kukurantumi", "Adukrom", "Larteh", "Coaltar", "Akim Achiase"
+      ] },
+      { "region": "Volta", "names": [
+        "Ho", "Hohoe", "Kpando|Kpandu", "Aflao", "Keta", "Anloga", "Sogakope", "Akatsi", "Denu", "Dzodze", "Battor", "Juapong", "Kpeve",
+        "Peki", "Adidome", "Abor", "Anyako", "Kpetoe", "Ave Dakpa"
+      ] },
+      { "region": "Oti", "names": ["Dambai", "Nkwanta", "Kete Krachi", "Jasikan", "Kadjebi", "Chinderi", "Kpassa"] },
+      { "region": "Ashanti", "names": [
+        "Obuasi|Obuase", "Ejisu", "Konongo", "Bekwai", "Mampong|Mampong Ashanti", "Offinso", "Ejura", "Agogo", "Juaso", "Effiduase", "Kumawu",
+        "Tepa", "Nkawie", "Kuntanase", "Mankranso", "Asante Akim Agogo", "Nyinahin", "Foase", "Jacobu", "Kokofu", "Barekese", "Ahwiaa",
+        "Abofour", "Bompata", "Juabeng|Juaben", "Fumesua", "Kokoben"
+      ] },
+      { "region": "Western", "names": [
+        "Tarkwa", "Prestea", "Axim", "Half Assini", "Elubo", "Shama", "Agona Nkwanta", "Daboase", "Bogoso", "Nsuaem", "Dixcove", "Busua",
+        "Mpohor", "Esiama", "Aboso", "Wassa Akropong|Wassa-Akropong", "Huni Valley"
+      ] },
+      { "region": "Western North", "names": ["Sefwi Wiawso", "Bibiani", "Juaboso", "Enchi", "Sefwi Bekwai", "Essam", "Akontombra", "Asawinso", "Dadieso"] },
+      { "region": "Bono", "names": ["Sunyani", "Berekum", "Dormaa Ahenkro|Domaa-Ahenkro", "Wenchi", "Drobo", "Sampa", "Japekrom", "Nsoatre", "Odumase", "Chiraa", "Banda Ahenkro"] },
+      { "region": "Bono East", "names": ["Techiman", "Kintampo", "Nkoranza", "Atebubu", "Yeji", "Kwame Danso", "Prang", "Jema", "Tuobodom", "Tanoso"] },
+      { "region": "Ahafo", "names": ["Goaso", "Bechem", "Duayaw Nkwanta|Duayaw-Nkwanta", "Hwidiem", "Kenyasi", "Mim", "Kukuom"] },
+      { "region": "Northern", "names": ["Yendi", "Savelugu", "Bimbila", "Tolon", "Kumbungu", "Gushegu", "Karaga", "Zabzugu", "Saboba", "Wulensi", "Kpandai|Kpandae", "Sang", "Nanton"] },
+      { "region": "Savannah", "names": ["Damongo", "Bole", "Salaga", "Sawla", "Buipe", "Daboya", "Larabanga", "Mpaha"] },
+      { "region": "North East", "names": ["Nalerigu", "Walewale", "Gambaga", "Chereponi", "Bunkpurugu", "Yunyoo"] },
+      { "region": "Upper East", "names": ["Bolgatanga|Bolga", "Navrongo", "Bawku", "Zebilla", "Paga", "Sandema", "Garu", "Tongo", "Bongo", "Zuarungu", "Chiana", "Pusiga"] },
+      { "region": "Upper West", "names": ["Wa", "Lawra", "Tumu", "Jirapa", "Nandom", "Nadowli", "Gwollu", "Funsi", "Hamile", "Lambussie"] }
+    ]
+  },
+  "NG": {
+    "regions": [],
+    "broad": [
+      { "name": "Lagos", "region": "Lagos", "aliases": ["Eko", "Lagos State", "Lagos Island"] },
+      { "name": "Abuja", "region": "FCT", "aliases": ["FCT", "Federal Capital Territory", "Abuja Municipal"] },
+      { "name": "Ibadan", "region": "Oyo State", "aliases": [] },
+      { "name": "Kano", "region": "Kano State", "aliases": [] },
+      { "name": "Port Harcourt", "region": "Rivers State", "aliases": ["PH", "Port-Harcourt"] },
+      { "name": "Benin City", "region": "Edo State", "aliases": ["Benin"] },
+      { "name": "Kaduna", "region": "Kaduna State", "aliases": [] },
+      { "name": "Nigeria", "region": "", "aliases": ["Naija"] }
+    ],
+    "areas": [
+      { "parent": "Lagos", "region": "Lagos", "kind": "neighbourhood", "names": [
+        "Yaba", "Surulere", "Ikeja", "Ikeja GRA", "Allen Avenue|Allen", "Opebi", "Lekki", "Lekki Phase 1|Lekki Phase One", "Chevron", "Ikate",
+        "Victoria Island|VI", "Ikoyi", "Obalende", "Ajah", "Sangotedo", "Abraham Adesanya", "Badore", "Festac Town|Festac", "Amuwo Odofin",
+        "Ojota", "Maryland", "Gbagada", "Magodo", "Ogba", "Agege", "Oshodi", "Mushin", "Isale Eko", "Idumota", "Balogun", "Apapa", "Ebute Metta",
+        "Ojuelegba", "Ilupeju", "Anthony Village", "Ketu", "Mile 12", "Ogudu", "Ojodu", "Berger", "Isolo", "Ejigbo", "Ikotun", "Igando",
+        "Egbeda", "Idimu", "Ipaja", "Ayobo", "Alimosho", "Akoka", "Bariga", "Somolu|Shomolu", "Onipanu", "Palmgrove", "Ojo", "Satellite Town",
+        "Ajegunle", "Orile", "Iganmu", "Alaba", "Agboyi Ketu", "Ogombo", "Osapa London", "Agungi", "Jakande", "Oniru", "Eko Atlantic", "Dolphin Estate",
+        "Parkview Estate", "Banana Island", "Magodo GRA", "Omole Phase 1", "Omole Phase 2", "Ikorodu", "Epe", "Badagry", "Ibeju-Lekki|Ibeju Lekki"
+      ] },
+      { "parent": "Abuja", "region": "FCT", "kind": "neighbourhood", "names": [
+        "Wuse", "Wuse 2|Wuse II", "Maitama", "Asokoro", "Garki", "Garki 2|Garki II", "Gwarinpa", "Jabi", "Utako", "Kubwa", "Lugbe", "Wuye",
+        "Lokogoma", "Life Camp", "Katampe", "Jahi", "Durumi", "Apo", "Gudu", "Kado", "Mabushi", "Dawaki", "Dutse", "Karu", "Nyanya",
+        "Gwagwalada", "Kuje", "Central Business District Abuja|CBD Abuja", "Guzape", "Galadimawa", "Idu", "Kaura", "Karmo", "Mpape", "Bwari"
+      ] },
+      { "parent": "Port Harcourt", "region": "Rivers State", "kind": "neighbourhood", "names": [
+        "GRA Port Harcourt|Old GRA|New GRA", "Trans Amadi", "Rumuokoro", "Rumuola", "Rumuomasi", "Rumuibekwe", "Rumuodara", "Choba", "Ada George",
+        "Woji", "Elelenwo", "Eliozu", "Diobu|Mile 1", "D-Line|D Line", "Borokiri", "Rumuigbo", "Rukpokwu", "Eneka", "Oyigbo"
+      ] },
+      { "parent": "Ibadan", "region": "Oyo State", "kind": "neighbourhood", "names": [
+        "Bodija", "Ring Road Ibadan", "Dugbe", "Challenge", "Mokola", "Agodi", "Iwo Road", "Sango Ibadan", "Ojoo", "Akobo", "Oluyole",
+        "Jericho", "Samonda", "Agbowo", "Apata", "Eleyele", "Molete", "Oke Ado", "Iyaganku", "Felele"
+      ] }
+    ],
+    "towns": []
+  },
+  "US": {
+    "regions": [],
+    "broad": [
+      { "name": "New York City", "region": "New York", "aliases": ["New York", "NYC", "NY"] },
+      { "name": "Los Angeles", "region": "California", "aliases": ["LA", "L.A."] },
+      { "name": "Chicago", "region": "Illinois", "aliases": [] },
+      { "name": "Houston", "region": "Texas", "aliases": [] },
+      { "name": "Atlanta", "region": "Georgia", "aliases": ["ATL"] },
+      { "name": "Washington, D.C.", "region": "District of Columbia", "aliases": ["Washington DC", "DC", "D.C.", "Washington"] },
+      { "name": "Philadelphia", "region": "Pennsylvania", "aliases": ["Philly"] },
+      { "name": "Dallas", "region": "Texas", "aliases": [] },
+      { "name": "Phoenix", "region": "Arizona", "aliases": [] },
+      { "name": "San Antonio", "region": "Texas", "aliases": [] },
+      { "name": "San Diego", "region": "California", "aliases": [] },
+      { "name": "San Jose", "region": "California", "aliases": [] },
+      { "name": "Detroit", "region": "Michigan", "aliases": [] },
+      { "name": "Baltimore", "region": "Maryland", "aliases": [] },
+      { "name": "Boston", "region": "Massachusetts", "aliases": [] },
+      { "name": "Miami", "region": "Florida", "aliases": [] },
+      { "name": "Brooklyn", "region": "New York", "aliases": [] },
+      { "name": "The Bronx", "region": "New York", "aliases": ["Bronx"] },
+      { "name": "Queens", "region": "New York", "aliases": [] },
+      { "name": "Manhattan", "region": "New York", "aliases": [] },
+      { "name": "United States", "region": "", "aliases": ["USA", "US", "America", "United States of America"] }
+    ],
+    "areas": [
+      { "parent": "New York City", "region": "New York", "kind": "neighbourhood", "names": [
+        "Harlem", "East Harlem|Spanish Harlem", "Washington Heights", "Inwood", "Upper West Side", "Upper East Side", "Midtown", "Chelsea",
+        "Greenwich Village", "East Village", "Lower East Side", "SoHo", "Tribeca", "Financial District", "Bedford-Stuyvesant|Bed-Stuy|Bed Stuy",
+        "Crown Heights", "Flatbush", "East Flatbush", "Brownsville", "East New York", "Canarsie", "Bushwick", "Williamsburg", "Fort Greene",
+        "Clinton Hill", "Prospect Heights", "Park Slope", "Sunset Park", "Bay Ridge", "Coney Island", "Jamaica", "Flushing", "Astoria",
+        "Long Island City", "Jackson Heights", "Corona", "St. Albans|Saint Albans", "Cambria Heights", "South Bronx", "Fordham", "Mott Haven",
+        "Parkchester", "Co-op City", "Riverdale", "Staten Island"
+      ] },
+      { "parent": "Atlanta", "region": "Georgia", "kind": "neighbourhood", "names": [
+        "Buckhead", "Midtown Atlanta", "Downtown Atlanta", "West End", "Old Fourth Ward", "Little Five Points", "Inman Park", "Kirkwood",
+        "Cascade Heights", "Adamsville", "Southwest Atlanta|SWATS", "Grant Park", "Virginia-Highland|Virginia Highland", "Vine City", "Westview"
+      ] },
+      { "parent": "Houston", "region": "Texas", "kind": "neighbourhood", "names": [
+        "Third Ward", "Fifth Ward", "Montrose", "The Heights|Houston Heights", "Midtown Houston", "Alief", "Sharpstown", "Acres Homes", "Sunnyside"
+      ] },
+      { "parent": "Washington, D.C.", "region": "District of Columbia", "kind": "neighbourhood", "names": [
+        "Anacostia", "Shaw", "U Street", "Columbia Heights", "Petworth", "Navy Yard", "Capitol Hill", "Georgetown", "Adams Morgan", "Brookland", "Congress Heights"
+      ] },
+      { "parent": "Chicago", "region": "Illinois", "kind": "neighbourhood", "names": [
+        "Bronzeville", "Hyde Park", "South Shore", "Chatham", "Englewood", "Austin Chicago", "Pilsen", "Logan Square", "Wicker Park", "The Loop|Loop", "Lincoln Park", "Woodlawn"
+      ] },
+      { "parent": "Los Angeles", "region": "California", "kind": "neighbourhood", "names": [
+        "Crenshaw", "Leimert Park", "Baldwin Hills", "Hyde Park Los Angeles", "Watts", "South Los Angeles|South LA|South Central", "Hollywood",
+        "Koreatown", "Downtown Los Angeles|DTLA", "View Park-Windsor Hills|View Park", "Echo Park", "Silver Lake"
+      ] }
+    ],
+    "towns": []
+  }
+}
