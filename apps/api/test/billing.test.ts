@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHmac, randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
+import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { BillingService } from '../dist/billing/billing.service.js';
 import { DEFAULT_PLAN_SETTINGS, parseBillingSettings, parsePlanSettings } from '../dist/billing/plan-settings.js';
 import { changeOutcome, dueAt, effectivePlan } from '../dist/billing/terms.js';
+import { billingMode } from '../dist/billing/woocommerce.js';
 
 // M-052: plans, prices and WooCommerce billing, including manual MoMo via WooCommerce.
 const DAY = 86_400_000;
@@ -67,6 +69,8 @@ before(async () => {
   for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0043_write_limits.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
+  // Checkout write limits (M-065) are tested in write-limits.test.ts.
+  await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
   for (const [index, account] of [admin, ama, kofi, curated].entries()) {
     await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [account.accountId, account.displayName]);
     await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [account.identityId, 'https://users.example.test', account.identityId, account.accountId, account.displayName, `person${index}@example.test`]);
@@ -292,4 +296,48 @@ test('an account being deleted gets no renewal reminders or new plans, and billi
   assert.equal((await sql.query('SELECT status FROM account_subscriptions WHERE account_id=$1', [esi.accountId])).rows[0].status, 'ended');
   assert.equal((await billing.runCycle() as any).deleted, 0);
   await sql.query('DROP TABLE account_deletions');
+});
+
+test('readiness fixes: early renewal, a renewal paid after the due date, webhook retries and the staging guard', async () => {
+  await sql.query("UPDATE commercial_settings SET value=jsonb_set(value::jsonb,'{checkoutEnabled}','true'::jsonb) WHERE key='billing'");
+  const yaw = actor('Yaw Asante');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [yaw.accountId, yaw.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [yaw.identityId, 'https://users.example.test', yaw.identityId, yaw.accountId, yaw.displayName]);
+  await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [yaw.identityId, yaw.accountId]);
+  clock = Date.UTC(2027, 5, 10, 9);
+  const first: any = await billing.choose(yaw, { plan: 'Pro', interval: 'monthly' });
+  orders.get([...orders.keys()].at(-1)!).status = 'processing';
+  await deliver([...orders.keys()].at(-1)!);
+  assert.equal(await plan(yaw), 'Pro');
+  assert.ok(first.invoice);
+  // Before the reminder window the current plan has nothing to pay; inside it, it renews early.
+  assert.equal((await billing.quote(yaw, { plan: 'Pro', interval: 'monthly' }) as any).action, 'none');
+  clock = Date.UTC(2027, 6, 5, 9);
+  const renewal: any = await billing.choose(yaw, { plan: 'Pro', interval: 'monthly' });
+  assert.equal(renewal.action, 'pay');
+  const renewalOrder = [...orders.keys()].at(-1)!;
+  // The due date passes and the member lapses before staff confirm the manual MoMo transfer.
+  clock = Date.UTC(2027, 6, 10, 12);
+  await billing.runCycle();
+  assert.equal((await sql.query('SELECT status FROM account_subscriptions WHERE account_id=$1', [yaw.accountId])).rows[0].status, 'grace');
+  clock = Date.UTC(2027, 6, 18, 12);
+  await billing.runCycle();
+  assert.equal(await plan(yaw), 'Free');
+  // WooCommerce is briefly unreachable: the delivery is answered 503 and forgotten, so its retry counts.
+  orders.get(renewalOrder).status = 'processing';
+  const delivery = randomUUID();
+  wooDown = true;
+  await assert.rejects(deliver(renewalOrder, delivery), /retry/);
+  wooDown = false;
+  await deliver(renewalOrder, delivery);
+  const sub = (await sql.query('SELECT * FROM account_subscriptions WHERE account_id=$1', [yaw.accountId])).rows[0];
+  assert.equal(sub.status, 'active');
+  assert.equal(new Date(sub.paid_through).toISOString().slice(0, 10), '2027-08-10');
+  assert.equal(await plan(yaw), 'Pro');
+  assert.equal((await sql.query("SELECT status FROM billing_invoices WHERE id=$1", [renewal.invoice])).rows[0].status, 'paid');
+  // Simulation needs a plainly non-production origin.
+  assert.equal(billingMode({ MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://staging.matlao.com' }), 'simulate');
+  assert.equal(billingMode({ MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://matlao.app' }), 'off');
+  assert.equal(billingMode({ MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://www.matlao.com' }), 'off');
+  assert.equal(billingMode({ MATLAO_BILLING_MODE: 'simulate' }), 'off');
 });
