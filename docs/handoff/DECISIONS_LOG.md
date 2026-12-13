@@ -784,3 +784,13 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Staff review:** approve keeps the same place id, so posts keep it; "Same as a place we have" moves posts, drafts and offerings to the existing place and marks the provisional one merged; "Turn down" (new `POST /admin/place-requests/:id/reject`, reason required) retires it so nobody can choose it again, and posts already on it keep the typed name. The queue shows how many posts use each request.
 - **Staging sample data (M-082):** test places that duplicate a catalogue place are merged into it by the migration, and the next load reuses catalogue places.
 - **Agent choices, open to change:** US GeoNames towns (17,000 rows) were left out; Ghana is the launch market and missing places can be added. A turned-down place stays on posts already using it, and the member is not yet told; a notification and a "change place" action on published posts are follow-ups. Provisional places appear in Explore's place filter when used by a public post.
+
+## M-093 · 13 December 2026 · Header Feed · Explore · Shop · Rankings; phone bar scrolls under a fixed More; feed photos open the post
+
+**Authority:** the owner in the project thread, 13 December 2026 19:02 UTC (audit brief, sections 7 and 8) and 19:05 UTC (how to open a post from the feed).
+
+- **Header:** exactly Feed, Explore, Shop, Rankings, in that order. This replaces the 15:57 request (Rankings and Saved). Saved stays reachable from the account menu, the member's own profile links and the bookmark in the phone masthead. Community stays in Explore's links and the account menu.
+- **Phone bottom bar (agent choice, open to change):** a hybrid. Feed, Explore, Create, Shop and Rankings fit a 390 px screen; Activity, Saved and Profile scroll in from the right under a More button that stays fixed with a higher z-index. More opens Community, Collections, People, Fields of inspiration, Media library, Your products and services, Account and settings, and Help in place above the bar. It closes on a tap outside, Escape or navigation. The current destination scrolls into view.
+- **Alternatives considered:** a fixed five-item bar with More (rejected: Shop and Rankings, now primary, would sit behind More); a scrolling bar alone (rejected: no reliable way to everything else).
+- **Feed into the post page:** tapping the photo or the caption opens the post page at the photo shown. The comment icon already opened the post's comments. Photo arrows, like, save, share and ••• keep their own actions. On the post page a photo tap still opens the full-photo viewer. No new button.
+

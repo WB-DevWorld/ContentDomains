@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import Icon from "@/components/Icon";
 import { SignupConsent } from "./legal-links";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -96,7 +97,7 @@ export function ConnectedSaved() {
   return <div className="ct-page ct-explore ct-saved">
     <header className="ct-saved-header">
       <h1>Saved</h1>
-      <Link href="/explore/" className="ct-saved-explore">Explore</Link>
+      <Link href="/explore/" className="ct-saved-explore"><Icon name="discover" size={18} />Explore posts</Link>
     </header>
     <p className="ct-saved-private">Private to {session ? session.account.displayName : "your account"}. Only you can see what you save.</p>
     {status === "loading" ? <Loading text="Opening your account…" />

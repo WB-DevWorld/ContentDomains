@@ -46,6 +46,46 @@ function NavItem({ item, active }: { item: Destination; active: boolean }) {
   </Link>;
 }
 
+const moreLinks = [
+  { href: "/community/", label: "Community", icon: "makers" },
+  { href: "/collections/", label: "Collections", icon: "collection" },
+  { href: "/makers/", label: "People", icon: "user" },
+  { href: "/domains/", label: "Fields of inspiration", icon: "grid" },
+  { href: "/library/", label: "Media library", icon: "studio" },
+  { href: "/listings/", label: "Your products and services", icon: "bag" },
+  { href: "/account/", label: "Account and settings", icon: "filter" },
+  { href: "/help/", label: "Help and contact", icon: "info" },
+] as const;
+
+/** Phone navigation (M-093): the main destinations scroll sideways under a More button that stays put
+ *  and opens every other destination in place above the bar. */
+function BottomBar({ items, isActive, pathname }: { items: Destination[]; isActive: (item: Destination) => boolean; pathname: string }) {
+  const [open, setOpen] = useState(false);
+  const bar = useRef<HTMLElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  useEffect(() => { setOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: PointerEvent) => { if (bar.current && !bar.current.contains(event.target as Node)) setOpen(false); };
+    const key = (event: KeyboardEvent) => { if (event.key === "Escape") { setOpen(false); more.current?.focus(); } };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", key); };
+  }, [open]);
+  // Keep the current destination in view when it is one that scrolls in.
+  useEffect(() => { bar.current?.querySelector<HTMLElement>(".ct-bottom-scroll .current")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [pathname]);
+  return <nav ref={bar} className="mn-mobile-nav ct-bottom-bar" aria-label="Mobile navigation">
+    <div className="ct-bottom-scroll">{items.map(item => <NavItem key={item.href} item={item} active={isActive(item)} />)}</div>
+    <button ref={more} type="button" className={"mn-nav-item ct-bottom-more" + (open ? " current" : "")} aria-expanded={open} aria-controls="ct-bottom-sheet" onClick={() => setOpen(value => !value)}>
+      <span className="mn-nav-glyph"><Icon name={open ? "x" : "menu"} size={23} /></span><span>More</span>
+    </button>
+    {open && <div id="ct-bottom-sheet" className="ct-bottom-sheet">
+      <strong>More in Matlao</strong>
+      <div>{moreLinks.map(link => <Link key={link.href} href={link.href} aria-current={pathname.startsWith(link.href) ? "page" : undefined}><Icon name={link.icon as IconName} size={20} />{link.label}</Link>)}</div>
+    </div>}
+  </nav>;
+}
+
 function GuestLinks({ here }: { here: string }) {
   const destination = safeReturnTo(here);
   return <>
@@ -63,8 +103,11 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { session, status, reauthenticating, reauthenticate, refresh } = useSession();
   const recovering = status === "expired" || status === "error" || reauthenticating;
-  // Owner, 13 Dec: Rankings takes Saved's place in the header and Saved takes Community's.
-  const desktopItems = [destinations[0], destinations[1], extraDestinations[0], extraDestinations[1]];
+  // Owner, 13 Dec 19:02: the header's primary navigation is exactly Feed, Explore, Shop, Rankings.
+  // Saved stays in the profile links, the account menu and the masthead bookmark on phones.
+  const desktopItems = [destinations[0], destinations[1], extraDestinations[3], extraDestinations[0]];
+  // Phones: the first five fit a 390 px screen; the rest scroll in under a fixed More (M-093).
+  const mobileItems = [destinations[0], destinations[1], destinations[2], extraDestinations[3], extraDestinations[0], destinations[3], extraDestinations[1], destinations[4]];
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const dataSaver = useDataSaver();
   const search = useRef<HTMLInputElement>(null);
@@ -143,6 +186,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         <div className="mn-session"><strong>{session ? session.account.displayName : status === "loading" ? "Account" : "Guest"}</strong><small>{session ? kind + " · " + session.account.plan : status === "loading" ? "Opening your account…" : "Browsing as a guest"}</small></div>
         {session ? null : status !== "loading" && <Suspense fallback={<GuestLinks here={pathname} />}><GuestRouteLinks pathname={pathname} /></Suspense>}
         <Link href="/me/"><Icon name="user" size={19} />Profile</Link>
+        <Link href="/saved/"><Icon name="saved" size={19} />Saved posts</Link>
         {session && <Link href="/account/"><Icon name="filter" size={19} />Account and settings</Link>}
         <Link href="/library/"><Icon name="collection" size={19} />Media library</Link>
         <Link href="/shop/"><Icon name="bag" size={19} />Shop</Link>
@@ -187,7 +231,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     <OrganizationSessionBanner />
     <InstallOffer />
     <main className="mn-main" id="content" tabIndex={-1}>{isAdminPath(pathname) && <AdminNav />}<PasswordCheckNotice /><SignInExpiredNotice />{children}</main>
-    <nav className="mn-mobile-nav" aria-label="Mobile navigation">{destinations.map(item => <NavItem key={item.href} item={item} active={isActive(item)} />)}</nav>
+    <BottomBar items={mobileItems} isActive={isActive} pathname={pathname} />
   </div>;
 }
 

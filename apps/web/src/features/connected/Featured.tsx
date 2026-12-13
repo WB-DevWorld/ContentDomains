@@ -46,7 +46,6 @@ export function FeaturedMembers({ country, area }: { country?: string; area?: st
   }
   return <aside className="mb-placement" aria-labelledby="featured-members-title">
     <h2 id="featured-members-title">Featured members</h2>
-    <small>A Max and Ultra benefit · 24-hour rotation</small>
     <div className="mb-circles">
       {items.map(item => <FeaturedCircle key={item.id} item={item} selected={opened === item.id} onClick={() => choose(item)} />)}
     </div>

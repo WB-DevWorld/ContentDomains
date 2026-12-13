@@ -55,7 +55,7 @@ export function PublicNarration({ post }: { post: Post }) {
 function FeedMedia({ post, index, setIndex, priority }: { post: Post; index: number; setIndex: (value: number) => void; priority: boolean }) {
   const visual = visualMedia(post.media);
   if (!visual.length) return null;
-  return <MediaCarousel items={visual} index={index} onIndex={setIndex} authorName={post.author.displayName} title={post.caption.split(/\n/u)[0].trim() || "this post"} priority={priority} />;
+  return <MediaCarousel items={visual} index={index} onIndex={setIndex} authorName={post.author.displayName} title={post.caption.split(/\n/u)[0].trim() || "this post"} priority={priority} openHref={postPhotoPath(post.id, index)} />;
 }
 
 /**
@@ -167,7 +167,7 @@ export function ConnectedPostCard({ post, priority = false }: { post: Post; prio
     </div>
     <div className="sf-post-copy">
       <PostActions post={post} photoIndex={photo} more={<PostSafety compact postId={post.id} author={post.author} title={post.caption || "this post"} onBlocked={() => setBlockedCard(true)} />} />
-      {post.caption && <p className="sf-caption"><Link href={profilePath(post.author.id)}>{post.author.displayName}</Link> {post.caption}</p>}
+      {post.caption && <p className="sf-caption"><Link href={profilePath(post.author.id)}>{post.author.displayName}</Link> <Link className="ct-caption-open" href={postPhotoPath(post.id, photo)}>{post.caption}</Link></p>}
       <div className="sf-post-links">
         {post.collection && <Link className="sf-collection" href={collectionPath(post.collection.id)}><Icon name="collection" size={15} />{post.collection.name}</Link>}
         {tag && <Link className="sf-hashtag" href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>}
