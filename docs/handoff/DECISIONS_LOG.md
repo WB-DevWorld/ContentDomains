@@ -589,3 +589,11 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **AI cap:** automatic AI articles are capped per account and UTC day (default 5, admin-editable, empty for no cap). Over the cap the post still goes live (M-023) and shows the usual "writing" state; the write-article job waits until the next UTC day without using an attempt. One reservation per job, so a retry after a provider error does not use another. Staff-requested articles, curated accounts and accounts with a staff identity are exempt.
 - **Agent defaults, open to change** (established / new account): posts 20 a day / 5; comments 10 a minute and 200 a day / 5 and 50; reports 20 a day / 10; new enquiries 20 a day / 5; enquiry messages 10 a minute and 200 a day / 5 and 50; follows 60 an hour and 300 a day / 30 and 100; uploads 60 an hour and 300 a day / 30 and 100; new offerings 20 a day / 3; likes and saves 120 a minute and 2,000 a day / 60 and 500.
 - **Not changed:** the monthly AI budget stays null (no limit). The owner should set it in Admin > AI and costs before launch.
+
+## M-072 · 13 December 2026 · Write limits also cover area requests, collections, draft saves, reviews and notification devices
+
+- **Context:** a production-readiness audit found writes that M-065 left open: one account could flood the staff queue with area requests, or create collections, Studio draft saves, reviews, review replies and push devices without limit.
+- **Decision:** add five kinds to the M-065 limits, same windows, staff exemption and 429 `rate_limited` response: `place_request`, `collection`, `draft`, `review` (writing or changing a review and the seller's reply) and `push_device`.
+- **Agent defaults, open to change** (established / new account): area requests 10 a day / 3; new collections 50 a day / 10; draft saves 60 a minute and 3,000 a day / 60 and 1,500 (Studio saves 0.4 s after typing stops); reviews 20 a day / 5; notification devices 10 an hour and 20 a day / 5 and 10.
+- **Compatibility:** no migration. A `limits` setting saved before this falls back to these defaults for the new kinds.
+- **Not covered here:** billing checkout (billing thread).

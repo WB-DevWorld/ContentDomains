@@ -164,6 +164,28 @@ test('follows, likes, saves and reports each count against their own kind', asyn
   await assert.rejects(engagement.report(member, post, { clientRequestId: randomUUID(), reason: 'spam' }), RateLimitedException);
 });
 
+test('area requests and new collections have their own limits, and stored settings from 0043 gain the later kinds', async () => {
+  // A limits row saved before these kinds existed falls back to their defaults.
+  const legacy = structuredClone(DEFAULT_WRITE_LIMITS) as any;
+  for (const table of [legacy.standard, legacy.newAccount]) for (const key of ['place_request', 'collection', 'draft', 'review', 'push_device']) delete table[key];
+  assert.deepEqual(parseWriteLimits(legacy), DEFAULT_WRITE_LIMITS);
+  assert.equal(DEFAULT_WRITE_LIMITS.newAccount.place_request.day, 3);
+  const settings = unlimitedWrites();
+  settings.standard.place_request = { minute: null, hour: null, day: 1 };
+  settings.standard.collection = { minute: null, hour: null, day: 1 };
+  await setLimits(settings);
+  const member = await person('Area requester');
+  await content.requestPlace(member, { name: 'Akweley Close', parentName: 'Dansoman', countryCode: 'GH' });
+  await assert.rejects(content.requestPlace(member, { name: 'Second Close', parentName: 'Dansoman', countryCode: 'GH' }), RateLimitedException);
+  const queued = (await sql.query('SELECT count(*)::int AS n FROM place_requests WHERE account_id=$1', [member.accountId])).rows[0] as any;
+  assert.equal(queued.n, 1, 'the refused request never reaches the staff queue');
+  await content.createCollection(member, { name: 'Braids' });
+  await assert.rejects(content.createCollection(member, { name: 'Locs' }), RateLimitedException);
+  const staff = await person('Staff curator', 72, 'moderator');
+  await content.requestPlace(staff, { name: 'Staff Close', parentName: 'Dansoman', countryCode: 'GH' });
+  await content.requestPlace(staff, { name: 'Staff Lane', parentName: 'Dansoman', countryCode: 'GH' });
+});
+
 test('admins change the limits after a password check, staff read them, and expired counts are pruned', async () => {
   await setLimits(DEFAULT_WRITE_LIMITS);
   const moderator = await person('Limits moderator', 72, 'moderator');
