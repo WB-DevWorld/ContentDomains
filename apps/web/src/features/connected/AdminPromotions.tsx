@@ -40,7 +40,7 @@ const NUMBERS: [keyof Settings, string, string?][] = [
   ["enquiryMultiplier", "Enquiry total (× b)", "6 means an impression with an enquiry costs 6b in all"],
   ["deliveryDays", "Delivery days"], ["attributionHours", "Attribution window (hours)"], ["settleWithinHours", "Settle within (hours after the window)"],
   ["viewabilityPercent", "Visible share for an impression (%)"], ["viewabilityMs", "Visible time for an impression (ms)"],
-  ["extensionsAllowed", "Extensions allowed"], ["maxSponsoredSlots", "Sponsored slots per search (0–3)"], ["minimumWeeklyViewers", "Minimum searchers in 7 days"],
+  ["extensionsAllowed", "Extensions per campaign (0–104)"], ["maxSponsoredSlots", "Sponsored slots per search (0–3)"], ["minimumWeeklyViewers", "Minimum searchers in 7 days"],
 ];
 
 export default function AdminPromotions() {
@@ -110,7 +110,7 @@ function AdminPromotionsContent() {
 
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Promotions</h1>
-      <p>Paid post promotion (M-058). Review campaigns before delivery, suspend suspicious ones, settle and refund. Refunds are made in WooCommerce; settings changes need the admin role and a recent password and are recorded under your name.</p></div>
+      <p>Paid post promotion (M-058). Review campaigns before delivery, suspend suspicious ones and settle. Only declined campaigns are refunded (M-099), in WooCommerce; settings changes need the admin role and a recent password and are recorded under your name.</p></div>
       <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
     {receipt && <p className="mb-notice" role="status">{receipt}</p>}

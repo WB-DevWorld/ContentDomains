@@ -16,7 +16,9 @@ import {
 // permission, anyone's). Staff review it; delivery runs for the set days from approval in up
 // to three labelled "Sponsored" slots at the top of matching Explore searches. Impressions,
 // clicks and enquiries are charged from an append-only ledger under a hard prepaid cap,
-// and settlement refunds the whole payment below the guarantee, otherwise what is unspent.
+// and settlement never refunds (owner, M-099): any unspent budget stays on the campaign and
+// the payer is asked to extend it until the budget is used. A campaign staff decline before
+// delivery is still refunded in full, because nothing was delivered.
 // Payment is a WooCommerce order read back before anything changes; on staging,
 // MATLAO_BILLING_MODE=simulate records a labelled simulated payment instead (M-056).
 
@@ -464,7 +466,7 @@ export class PromotionService {
           budget_minor,base_micros,click_multiplier,enquiry_multiplier,guaranteed_impressions,delivery_days,attribution_hours,extensions_allowed,audience_viewers,audience_measured,status)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'draft')`,
         [id, account.accountId, account.identityId, q.postId, q.creatorId, q.beneficiary?.accountId ?? null, q.beneficiary?.offeringId ?? null, q.country, q.place?.id ?? null, settings.currency,
-          q.budget, settings.baseImpressionMicros, settings.clickMultiplier, settings.enquiryMultiplier, q.guaranteed, settings.deliveryDays, settings.attributionHours, settings.extensionsAllowed,
+          q.budget, settings.baseImpressionMicros, settings.clickMultiplier, settings.enquiryMultiplier, q.guaranteed, settings.deliveryDays, settings.attributionHours, Math.min(settings.extensionsAllowed, 3),
           q.audience.viewers, q.audience.measured]);
       await audit(client, account.identityId, account.accountId, 'promotion.draft', id, { post: q.postId, budgetMinor: q.budget, country: q.country, place: q.place?.id ?? null, beneficiary: q.beneficiary?.offeringId ?? null });
       return id;
@@ -537,27 +539,36 @@ export class PromotionService {
   async cancel(account: ActingAccount, idValue: unknown) {
     const id = uuid(idValue, 'Campaign');
     const moved = await this.db.query<{ woo_order_id: string | null }>("UPDATE promotion_campaigns SET status='cancelled',version=version+1,updated_at=now() WHERE id=$1 AND payer_account_id=$2 AND status IN ('draft','awaiting_payment') RETURNING woo_order_id", [id, account.accountId]);
-    if (!moved.rows[0]) throw new ConflictException('Only unpaid campaigns can be cancelled. Paid campaigns are refunded through review or settlement.');
+    if (!moved.rows[0]) throw new ConflictException('Only unpaid campaigns can be cancelled. A paid campaign runs until its budget is used; extend it if delivery ends with budget left.');
     await audit(this.db, account.identityId, account.accountId, 'promotion.cancelled', id, {});
     if (moved.rows[0].woo_order_id) await this.woo()?.cancelOrder(Number(moved.rows[0].woo_order_id)).catch(() => undefined);
     return this.campaign(account, id);
   }
 
-  /** One extension, instead of a refund: delivery continues for the set days at the same budget. */
+  /**
+   * Extension, instead of a refund (owner, M-099): when delivery ends with budget left, the
+   * payer runs the campaign for another set of days at the same budget, until it is used.
+   * The cap is the current admin setting (the per-campaign column predates M-099 and stops at 3).
+   */
   async extend(account: ActingAccount, idValue: unknown) {
     const id = uuid(idValue, 'Campaign');
     const now = this.now();
+    const { settings } = await loadPromotionSettings(this.db);
     await this.db.transaction(async (client) => {
       const found = await client.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1 AND payer_account_id=$2 FOR UPDATE', [id, account.accountId]);
       const row = found.rows[0];
       if (!row) throw new NotFoundException('Campaign not found.');
-      if (row.status !== 'ended' || !row.ends_at || now >= new Date(row.ends_at).getTime() + row.attribution_hours * HOUR) throw new ConflictException('The extension window has closed.');
-      if (row.extensions_used >= row.extensions_allowed) throw new ConflictException('This campaign has already been extended.');
+      if (!['ended', 'settled'].includes(row.status) || row.refund_reason === 'suspended') throw new ConflictException('Only a campaign whose delivery has ended can be extended.');
+      if (row.extensions_used >= Math.max(settings.extensionsAllowed, row.extensions_allowed)) throw new ConflictException('This campaign has used all its extensions. Contact Matlao support about the rest of the budget.');
+      const s = (await this.stats(client, [id])).get(id)!;
+      const mult = maxMultiple(Boolean(row.beneficiary_offering_id), { clickMultiplier: row.click_multiplier, enquiryMultiplier: row.enquiry_multiplier });
+      if (!canAdmit(balance(Number(row.budget_minor), s.spent, s.openImpressions, s.openCharged, Number(row.base_micros), mult), Number(row.base_micros), mult)) throw new ConflictException('The whole budget has been used, so there is nothing left to extend.');
       const check = await this.eligibility(client, row.payer_account_id, row.post_id);
       if (check.reason) throw new ForbiddenException(check.reason);
-      await client.query("UPDATE promotion_campaigns SET status='active',ends_at=$2,ended_at=NULL,extensions_used=extensions_used+1,version=version+1,updated_at=now() WHERE id=$1",
+      await client.query(`UPDATE promotion_campaigns SET status='active',ends_at=$2,ended_at=NULL,settled_at=NULL,refund_minor=NULL,refund_reason=NULL,refund_status='none',
+          extensions_used=extensions_used+1,version=version+1,updated_at=now() WHERE id=$1`,
         [id, new Date(now + row.delivery_days * DAY).toISOString()]);
-      await audit(client, account.identityId, account.accountId, 'promotion.extended', id, { days: row.delivery_days });
+      await audit(client, account.identityId, account.accountId, 'promotion.extended', id, { days: row.delivery_days, unspentMicros: Number(row.budget_minor) * MICROS_PER_MINOR - s.spent });
     });
     return this.campaign(account, id);
   }
@@ -571,7 +582,7 @@ export class PromotionService {
        LEFT JOIN places tp ON tp.id=c.place_id LEFT JOIN accounts b ON b.id=c.beneficiary_account_id LEFT JOIN content_offerings o ON o.id=c.beneficiary_offering_id
        WHERE c.id = ANY($1::uuid[])`, [rows.map((row) => row.id)]);
     const names = new Map(extra.rows.map((row) => [row.id, row]));
-    const now = this.now();
+    const extensionCap = (await loadPromotionSettings(this.db)).settings.extensionsAllowed;
     return rows.map((row) => {
       const s = stats.get(row.id)!;
       const n = names.get(row.id);
@@ -589,7 +600,8 @@ export class PromotionService {
         deliveryDays: row.delivery_days, attributionHours: row.attribution_hours,
         paymentUrl: row.status === 'awaiting_payment' ? row.payment_url : null, paidAt: iso(row.paid_at), startsAt: iso(row.starts_at), endsAt: iso(row.ends_at),
         settlesAt: endsAt === null ? null : new Date(endsAt + row.attribution_hours * HOUR).toISOString(),
-        canExtend: row.status === 'ended' && row.extensions_used < row.extensions_allowed && endsAt !== null && now < endsAt + row.attribution_hours * HOUR,
+        canExtend: (row.status === 'ended' || row.status === 'settled') && row.refund_reason !== 'suspended' && row.extensions_used < Math.max(extensionCap, row.extensions_allowed) && canAdmit(b, base, mult),
+        unspentMinor: Math.max(0, Number(row.budget_minor) - Math.floor(s.spent / MICROS_PER_MINOR)),
         extensionsUsed: row.extensions_used,
         decisionReason: row.decision_reason, note: row.note,
         delivery: { impressions: s.impressions, clicks: s.clicks, enquiries: s.enquiries, spentMicros: s.spent, reservedMicros: b.reserved, availableMicros: Math.max(0, b.available) },
@@ -671,24 +683,29 @@ export class PromotionService {
     return { settled };
   }
 
-  /** Settlement: full refund below the guarantee, otherwise the unspent budget. */
+  /**
+   * Settlement: records what was delivered and charged. Nothing is refunded (owner, M-099);
+   * budget left over stays on the campaign and the payer is asked to extend it. A campaign
+   * staff suspended is settled without that offer.
+   */
   private async settleCampaign(id: string, actor: ActingAccount | null, source: string): Promise<boolean> {
     return this.db.transaction(async (client) => {
       const found = await client.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1 FOR UPDATE', [id]);
       const row = found.rows[0];
       if (!row || !['ended', 'suspended'].includes(row.status)) return false;
       const s = (await this.stats(client, [id])).get(id)!;
-      const result = settle(Number(row.budget_minor), s.spent, s.impressions, row.guaranteed_impressions);
-      const refundStatus = result.refundMinor > 0 ? (row.simulated ? 'simulated' : 'due') : 'none';
-      await client.query(`UPDATE promotion_campaigns SET status='settled',settled_at=now(),ended_at=coalesce(ended_at,now()),spent_micros=$2,delivered_impressions=$3,refund_minor=$4,refund_reason=$5,refund_status=$6,
-          refunded_at=CASE WHEN $6='simulated' THEN now() ELSE NULL END,version=version+1,updated_at=now() WHERE id=$1`,
-        [id, s.spent, s.impressions, result.refundMinor, result.reason, refundStatus]);
-      await audit(client, actor?.identityId ?? null, row.payer_account_id, 'promotion.settled', id, { source, delivered: s.impressions, guaranteed: row.guaranteed_impressions, spentMicros: s.spent, refundMinor: result.refundMinor, reason: result.reason, simulated: row.simulated });
-      const money = `${row.currency} ${formatMinor(result.refundMinor)}`;
-      await notify(client, row.payer_account_id, `promotion:settled:${id}`, 'Campaign settled',
-        result.reason === 'under_guarantee' ? `Delivery fell short of the ${row.guaranteed_impressions.toLocaleString('en-GB')} guaranteed impressions, so the full payment (${money}) is refunded${row.simulated ? ' (simulated, no money moved)' : ''}.`
-          : result.refundMinor > 0 ? `${s.impressions.toLocaleString('en-GB')} impressions delivered. The unspent ${money} is refunded${row.simulated ? ' (simulated, no money moved)' : ''}.`
-          : `${s.impressions.toLocaleString('en-GB')} impressions delivered. The whole budget was used.`);
+      const result = settle(Number(row.budget_minor), s.spent);
+      const reason = row.status === 'suspended' ? 'suspended' : result.reason;
+      await client.query(`UPDATE promotion_campaigns SET status='settled',settled_at=now(),ended_at=coalesce(ended_at,now()),spent_micros=$2,delivered_impressions=$3,refund_minor=0,refund_reason=$4,refund_status='none',
+          refunded_at=NULL,version=version+1,updated_at=now() WHERE id=$1`,
+        [id, s.spent, s.impressions, reason]);
+      await audit(client, actor?.identityId ?? null, row.payer_account_id, 'promotion.settled', id, { source, delivered: s.impressions, expected: row.guaranteed_impressions, spentMicros: s.spent, unspentMinor: result.unspentMinor, reason, simulated: row.simulated });
+      const delivered = `${s.impressions.toLocaleString('en-GB')} impressions delivered.`;
+      const left = `${row.currency} ${formatMinor(result.unspentMinor)}`;
+      await notify(client, row.payer_account_id, `promotion:settled:${id}:${row.extensions_used}`, result.unspentMinor > 0 && reason !== 'suspended' ? 'Extend your campaign' : 'Campaign finished',
+        reason === 'suspended' ? `${delivered} Staff stopped this campaign.`
+          : result.unspentMinor > 0 ? `${delivered} ${left} of your budget is still unspent. Open Promotions and extend the campaign for another ${row.delivery_days} days to use it.`
+          : `${delivered} The whole budget was used.`);
       return true;
     });
   }
@@ -805,7 +822,7 @@ export class PromotionService {
           if (reason.length < 3) throw new BadRequestException('Give a reason for the suspension.');
           await client.query("UPDATE promotion_campaigns SET status='suspended',decision_reason=$2,version=version+1,updated_at=now() WHERE id=$1", [id, reason]);
           await record('suspended');
-          await notify(client, row.payer_account_id, `promotion:suspended:${id}`, 'Campaign paused by staff', `Reason: ${reason}. It will be settled under the normal refund rules.`);
+          await notify(client, row.payer_account_id, `promotion:suspended:${id}`, 'Campaign paused by staff', `Reason: ${reason}. It has stopped showing and will be settled with what it delivered.`);
           break;
         }
         default: throw new BadRequestException('Choose a campaign step.');

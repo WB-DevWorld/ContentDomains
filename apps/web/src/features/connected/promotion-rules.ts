@@ -62,10 +62,10 @@ export const STATUS_HELP: Record<string, string> = {
   in_review: "Paid. Staff check every campaign before it runs.",
   active: "Showing in matching searches.",
   ended: "Delivery has ended. Clicks and enquiries can still count until settlement.",
-  settled: "Finished and settled.",
+  settled: "Delivery finished. If budget is left, you can extend it.",
   declined: "Declined by staff. The full payment is refunded.",
   cancelled: "Cancelled before payment. Nothing was charged.",
-  suspended: "Paused by staff. It will be settled under the refund rules.",
+  suspended: "Stopped by staff. It will be settled with what it delivered.",
   needs_review: "Staff are checking the payment.",
 };
 
