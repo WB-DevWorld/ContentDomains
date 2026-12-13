@@ -1313,3 +1313,24 @@ test('plan allowances from Admin > Plans limit active products, relisting and bi
     await set('bioCharacters', 0);
   }
 });
+
+test('a service attachment that staff removed cannot be attached again by its provider (M-071)', async () => {
+  const previous = process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+  process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = '30';
+  try {
+    const { post } = await publishedPost();
+    const remote = await offering(provider, 'service');
+    const placement = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'Reviewed source examples relate to this reference.' });
+    await sql.query("UPDATE post_attachments SET status='inactive',reviewed_by=$2,reviewed_at=now() WHERE id=$1", [placement.attachment.id, creator.identityId]);
+    await assert.rejects(engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'Trying again after staff removed it.' }), /cannot be attached here again/);
+    assert.equal((await sql.query('SELECT status FROM post_attachments WHERE id=$1', [placement.attachment.id])).rows[0].status, 'inactive');
+    // The provider's own removal is not a staff decision, so attaching again still works.
+    const other = await publishedPost();
+    await engagement.attachOffering(provider, other.post.id, { offeringId: remote.id, relevanceNote: 'Reviewed source examples relate to this reference.' });
+    await engagement.removeAttachment(provider, other.post.id);
+    assert.ok((await engagement.attachOffering(provider, other.post.id, { offeringId: remote.id, relevanceNote: 'Back again.' })).attachment.id);
+  } finally {
+    if (previous === undefined) delete process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
+    else process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = previous;
+  }
+});

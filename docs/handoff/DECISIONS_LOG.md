@@ -609,3 +609,17 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Agent defaults, open to change** (established / new account): area requests 10 a day / 3; new collections 50 a day / 10; draft saves 60 a minute and 3,000 a day / 60 and 1,500 (Studio saves 0.4 s after typing stops); reviews 20 a day / 5; notification devices 10 an hour and 20 a day / 5 and 10.
 - **Compatibility:** no migration. A `limits` setting saved before this falls back to these defaults for the new kinds.
 - **Not covered here:** billing checkout (billing thread).
+
+## M-071 · 13 December 2026 · API reliability: bounded ranked feed, worker lease renewal, retried storage deletes
+
+**Requested by the owner, 13 December 2026:** a production-readiness audit of every layer, fixing what needs no owner input.
+
+- **Ranked feed:** ranks the newest 1,500 public posts (by publication time, served by `posts_public_published` from M-070) instead of every public post on every request. Older posts stay reachable through profiles, collections, places and search. Places and tags for the feed filters are shared by everyone and computed at most once a minute per API process.
+- **Worker leases:** a running job renews its 6-minute lease every minute until it settles. Before, AI article writing could outlast the lease and run (and be paid for) twice.
+- **Storage deletes:** a delete that fails is recorded in `storage_deletions` and retried by the worker (1 minute, doubling, at most a day), so deleted private files do not stay in the bucket.
+- **Push delivery:** oldest waiting account first; a claim left by a stopped worker is released after 10 minutes.
+- **Jobs table:** completed jobs older than 30 days are pruned hourly, except media processing history, which upload recovery reads.
+- **Moderation:** a service attachment staff removed cannot be re-attached by its provider; the provider's own removal can still be undone by them.
+- **Database pool:** 20 connections per process by default (`DATABASE_POOL_MAX`, 2–50) and `idle_in_transaction_session_timeout` 60 s.
+- **Agent choices, open to change:** the 1,500 candidate window and the one-minute facet cache.
+
