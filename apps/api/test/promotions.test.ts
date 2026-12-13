@@ -124,7 +124,7 @@ before(async () => {
   await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'admin')", [staff.identityId]);
   await sql.query(`INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source) VALUES($1,'Osu','Accra','GH','neighbourhood',true,'approved','test-fixture')`, [osu]);
   await setSettings({ requireMeasuredAudience: false });
-  // M-090: off by default; these creators opt in so others can promote their posts.
+  // M-091: off by default; these creators opt in so others can promote their posts.
   for (const who of [creator, other]) await sql.query('UPDATE accounts SET allow_promotion=true WHERE id=$1', [who.accountId]);
   crownPost = await publishedPost(creator, 'Braided crown for weddings #braids');
   crownOffering = await ownOffering(creator, crownPost);
@@ -193,7 +193,7 @@ test('simulated payment is refused on the production origin; real checkout waits
   await promo.cancel(payer, draft.id);
 });
 
-test('letting others promote is off by default (M-090)', async () => {
+test('letting others promote is off by default (M-091)', async () => {
   const fresh = randomUUID();
   await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal','Fresh','Free')", [fresh]);
   assert.deepEqual((await sql.query('SELECT allow_promotion FROM accounts WHERE id=$1', [fresh])).rows[0], { allow_promotion: false });

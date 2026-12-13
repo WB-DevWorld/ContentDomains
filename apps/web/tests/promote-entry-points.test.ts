@@ -10,6 +10,6 @@ test("Promote can be found from the account menu, settings, membership and every
   assert.match(read("Membership.tsx"), /aria-label="Post tools"[^\n]*href="\/promote\/">Promotions/);
   const post = read("Post.tsx");
   assert.match(post, /\{post\.status === "published" && !post\.visibility && canPromote && <p className="ld-promote-owner">/);
-  assert.match(post, /"\/api\/promotions\/posts\/" \+ encodeURIComponent\(post\.id\)/, "asks whether the creator opted in (M-090)");
+  assert.match(post, /"\/api\/promotions\/posts\/" \+ encodeURIComponent\(post\.id\)/, "asks whether the creator opted in (M-091)");
   assert.match(post, /<summary>Post details<\/summary>[\s\S]*Promote this post/, "v10 link inside Post details stays");
 });
