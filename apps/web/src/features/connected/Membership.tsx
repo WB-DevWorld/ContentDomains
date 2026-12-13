@@ -29,6 +29,13 @@ type View = {
 type Quote = { action: "pay"; kind: string; amount: number; currency: string; periodEnd: string } | { action: "schedule" | "none"; message: string; effectiveAt?: string | null };
 
 const INTERVAL_LABEL: Record<Interval, string> = { monthly: "Monthly", quarterly: "Quarterly", annual: "Annual" };
+const MONTHS: Record<Interval, number> = { monthly: 1, quarterly: 3, annual: 12 };
+/** Whole-percent saving of a longer interval against paying monthly, from the admin prices (M-098). */
+export function intervalSaving(prices: Record<Interval, number>, interval: Interval): number {
+  const monthly = prices.monthly * MONTHS[interval];
+  if (interval === "monthly" || !monthly || !prices[interval]) return 0;
+  return Math.max(0, Math.floor((1 - prices[interval] / monthly) * 100));
+}
 const date = (value: string) => new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 const money = (currency: string, amount: number) => `${currency} ${amount.toLocaleString(undefined, { minimumFractionDigits: amount % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
@@ -149,6 +156,7 @@ function MembershipContent() {
         {choices.map(item => <button key={item.plan} type="button" role="radio" aria-checked={item.plan === plan} className="mb-plan" onClick={() => setSelection(item.plan)}>
           <strong>{item.plan}{item.plan === data.plan ? " · current" : item.plan === "Free" ? " · downgrade" : ""}</strong>
           <span>{money(data.currency, item.prices[interval])}<small> {item.plan === "Free" ? "" : INTERVAL_LABEL[interval].toLowerCase()}</small></span>
+          {intervalSaving(item.prices, interval) > 0 && <small className="mb-saving">Save {intervalSaving(item.prices, interval)}%</small>}
         </button>)}
       </div>
       <h3>{plan} · {money(data.currency, entry.prices[interval])} {plan === "Free" ? "" : INTERVAL_LABEL[interval].toLowerCase()}</h3>
@@ -172,7 +180,7 @@ function MembershipContent() {
 
     <section className="mb-card mb-compare" aria-labelledby="mb-compare-title">
       <h2 id="mb-compare-title">Compare plans</h2>
-      <p className="ct-muted">Prices are {INTERVAL_LABEL[interval].toLowerCase()}. Choose a column to see that plan above.</p>
+      <p className="ct-muted">Prices are {INTERVAL_LABEL[interval].toLowerCase()}. Choose a column to see that plan above.<span className="mb-compare-swipe"> Swipe the table to see every plan.</span></p>
       <div className="ct-table-scroll"><table>
         <thead><tr><th scope="col"><span className="sf-sr">Allowance</span></th>{data.plans.map(item => <th key={item.plan} scope="col" aria-current={item.plan === data.plan ? "true" : undefined} className={item.plan === plan ? "mb-compare-selected" : undefined}>
           {item.plan === "Free" && data.plan !== "Free" ? item.plan : <button type="button" className="mb-compare-plan" onClick={() => setSelection(item.plan)}>{item.plan}</button>}
