@@ -17,13 +17,13 @@ type Batch = { id: string; source: KeywordSource; sourceDetail: string; countryC
 type KeywordPage = { items: Keyword[]; nextCursor: string | null; batches?: Batch[] };
 type WriterKeywords = { items: { keyword: string; countryCode: string; posts: number; lastPublishedAt: string | null }[] };
 type Source = { name: string; url?: string; retrievedOn: string; note?: string };
-type ListSummary = { id: string; audience: "female" | "male"; countryCode: string; year: number; method: string; status: "draft" | "published" | "withdrawn"; version: number;
+type ListSummary = { id: string; audience: "female" | "male" | "everyone"; countryCode: string; year: number; method: string; status: "draft" | "published" | "withdrawn"; version: number;
   updatedAt: string; publishedAt: string | null; withdrawnReason: string | null; entries: number };
 type RankingList = Omit<ListSummary, "entries"> & { sources: Source[]; methodology: string; entries: { position: number; styleName: string; evidence: string }[] };
 
 const SOURCE_LABEL: Record<KeywordSource, string> = { dataforseo: "DataForSEO", search_trends: "Search trends" };
 const STATUS_LABEL = { draft: "Draft", published: "Published", withdrawn: "Withdrawn" };
-const AUDIENCE_LABEL = { female: "Female hairstyles", male: "Male hairstyles" };
+const AUDIENCE_LABEL = { female: "Female hairstyles", male: "Male hairstyles", everyone: "Hairstyles for everyone" };
 const shown = (value: number | null, format: (value: number) => string = String) => value === null ? "—" : format(value);
 const today = () => new Date().toISOString().slice(0, 10);
 
