@@ -8,6 +8,7 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 import { initials } from "./Shell";
 import "./v10-featured.css";
+import { PlanHint } from "./plan-hint";
 
 // Featured members (M-050): a Max and Ultra benefit. A new published post activates a
 // 24-hour place in a fair rotation; staff can also feature members. Numbers come from
@@ -138,6 +139,6 @@ export function FeaturePost({ postId }: { postId: string }) {
       {s.remainingToday <= 0 && <p className="ct-muted">You’ve used today’s activations. Try again tomorrow.</p>}
     </>}
     {done && <p role="status">{done}</p>}
-    {issue && <p role="alert">{issue}</p>}
+    {issue && <p role="alert">{issue}<PlanHint message={issue} /></p>}
   </section>;
 }

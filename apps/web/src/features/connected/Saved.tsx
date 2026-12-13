@@ -14,6 +14,7 @@ import { socialEventDetail, viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import "./v10-explore.css";
 import "./v10-saved.css";
+import { FeedShopRail } from "./ShopRails";
 
 type SavedPage = Page<Post> & { total?: number; query?: string };
 
@@ -89,6 +90,8 @@ function SavedList({ session }: { session: Session }) {
       : q ? <section className="ct-saved-empty"><h2>No saved posts match</h2><p>The search looks at captions, names, collections, places and hashtags.</p><button type="button" className="ct-button" onClick={() => { setDraft(""); apply(""); }}>Show all saved posts</button></section>
       : <p className="ct-saved-note">{saved.nextCursor ? "You removed every post on this page. More saved posts are below." : "You removed the last saved post on this page."}</p>}
     <MorePosts nextCursor={saved.nextCursor} more={saved.more} busy={saved.loading || saved.moreBusy} error={saved.moreError} count={items.length} label="Show more saved posts" />
+    {/* M-095: shop items that share a word with what this person saved; nothing shows without 5 matches' worth of eligible items. */}
+    {items.length > 0 && !q && <FeedShopRail context={[...new Set(items.flatMap(post => post.hashtags ?? []))]} />}
   </>;
 }
 

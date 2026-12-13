@@ -126,6 +126,17 @@ export class MediaService {
    uploadRecovery:new Date(a.upload_expires_at).getTime()<=Date.now()?'expired':'pending',uploadExpiresAt:new Date(a.upload_expires_at).toISOString()
   }:{})}))};
  }
+ /** Storage used against the plan's allowance (M-095), for the library's meter and its "Get more space" link. */
+ async usage(req:Request) {
+  const actor=await this.auth.requireAccount(req);
+  const ceilingValue=process.env.MEDIA_STORAGE_QUOTA_BYTES?Number(process.env.MEDIA_STORAGE_QUOTA_BYTES):Infinity;
+  const ceiling=Number.isSafeInteger(ceilingValue)&&ceilingValue>0?ceilingValue:Infinity;
+  const owner=await this.db.query<{plan:string;managed:boolean}>('SELECT plan,coalesce(managed,false) AS managed FROM accounts WHERE id=$1',[actor.accountId]);
+  const plan=owner.rows[0]?.plan??'Free';
+  const allowanceBytes=Math.min(ceiling,allowance((await loadSettings(this.db)).plans,plan,'storageGb')*1024**3);
+  const used=await this.db.query<{total:string}>('SELECT coalesce(sum(byte_length),0)::text AS total FROM media_assets WHERE account_id=$1',[actor.accountId]);
+  return {plan,managed:owner.rows[0]?.managed===true,usedBytes:Number(used.rows[0]?.total??0),allowanceBytes:Number.isFinite(allowanceBytes)?allowanceBytes:null};
+ }
  async begin(req:Request,body:unknown) {
   const actor=await this.auth.assertMutation(req);
   let input:ReturnType<typeof validateUpload>;try{input=validateUpload(body);}catch(e){throw new BadRequestException((e as Error).message);}
@@ -325,6 +336,7 @@ export class MediaService {
 class MediaController {
  constructor(private readonly media:MediaService){}
  @Get() list(@Req() req:Request,@Query() query:Record<string,unknown>){return this.media.list(req,typeof query.cursor==='string'?query.cursor:undefined,query);}
+ @Get('usage') usage(@Req() req:Request){return this.media.usage(req);}
  @Post('uploads') begin(@Req() req:Request,@Body() body:unknown){return this.media.begin(req,body);}
  @Post(':id/resume') resume(@Req() req:Request,@Param('id') id:string){return this.media.resume(req,id);}
  @Post(':id/complete') complete(@Req() req:Request,@Param('id') id:string){return this.media.complete(req,id);}
