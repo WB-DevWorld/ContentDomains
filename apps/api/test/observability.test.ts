@@ -107,7 +107,7 @@ test('API: request ids on every response, a reference on 5xx, one safe log line 
   t.after(() => app.close());
   const base = await app.getUrl();
 
-  const failed = await fetch(base + '/api/probe/boom/42?email=jane@example.com&token=abc', { headers: { 'X-Request-Id': 'support-ref-0001' } });
+  const failed = await fetch(base + '/api/probe/boom/pathvalueqz?email=jane@example.com&token=abc', { headers: { 'X-Request-Id': 'support-ref-0001' } });
   assert.equal(failed.status, 500);
   assert.equal(failed.headers.get('x-request-id'), 'support-ref-0001');
   assert.deepEqual(await failed.json(), { error: 'temporarily_unavailable', message: 'Please try again shortly.', reference: 'support-ref-0001' });
@@ -121,7 +121,7 @@ test('API: request ids on every response, a reference on 5xx, one safe log line 
   assert.equal(line.error, 'Error');
   assert.ok(typeof line.revision === 'string');
   const serialized = JSON.stringify(logs);
-  assert.ok(!serialized.includes('jane') && !serialized.includes('token=') && !serialized.includes('42'), serialized);
+  assert.ok(!serialized.includes('jane') && !serialized.includes('token=') && !serialized.includes('pathvalueqz'), serialized);
 
   // An unsafe incoming id is replaced, and the reference matches the header.
   const second = await fetch(base + '/api/probe/boom/7', { headers: { 'X-Request-Id': 'bad id; drop' } });
