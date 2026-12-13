@@ -821,3 +821,11 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Pictures (agent choice, open to change):** a ranking entry has no photo, and none is invented. The API borrows the first image of a public, published post in the list's domain whose caption or hashtags clearly name the style (`apps/api/src/admin/ranking-images.ts`: whole name in the caption, the name as one hashtag, or every meaningful word present; bracketed alternatives count). The most liked match wins and a photo is used once per list. Without a match the place shows a lettered tile. The method box says pictures come from Matlao posts and are not the source's data. Positions and evidence are unchanged.
 - **API:** `GET /rankings` adds `domainId`, `topic` and `leaders` (top three names) and accepts `audience=everyone`; `GET /rankings/:id` adds `postCount` and, when matched, `image {url, smallUrl?, width?, height?, postId}` per entry. No migration (0062 was offered and not used).
 - **Follow-ups not built:** staff choosing a photo for an entry (would need a column on `ranking_entries` and a picker in Admin › Research); movement since last year (needs two published years of the same list).
+
+### Amendment to M-096 · 13 December 2026 · "Similar look" photos
+
+**Reason:** the staging retest (19:53 UTC) found only 2 of 10 places in the Ghana women's test list with a photo; the owner asked for images on ranked items. Agent choice, open to change.
+
+- When no public post names a style, a post of the same style family may lend its photo, marked "Similar look" on the card and in the image description (families in `ranking-images.ts`: braids, cornrows, locs, twists, fade, wig, weave, afro, cut, waves, knots, threading). One shared ordinary word ("Ghana") never counts, and #afrocomb is not an afro.
+- Exact matches choose photos first; similar looks take what is left, and no photo repeats within a list. The post count still counts only posts that name the style. The API marks such pictures `image.match = "similar"`.
+- With the staging test data this covers about 7 of 10 places per list (was 2 to 5). #1's photo now loads with high priority over a coloured card background.
