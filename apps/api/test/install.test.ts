@@ -70,3 +70,22 @@ test('only admins change the switches, within 1 to 30 days, and the change is au
   assert.equal(audit.metadata.before.moments, true);
   assert.equal(audit.metadata.after.moments, false);
 });
+
+test('the install budget keys on the socket unless Cloudflare is trusted, never X-Forwarded-For', async () => {
+  const { installSourceKey } = await import('../dist/content/install.controller.js');
+  const request = (headers: Record<string, string>) => ({ headers, socket: { remoteAddress: '10.0.0.5' } }) as any;
+  const plain = installSourceKey(request({}), {});
+  // A spoofed X-Forwarded-For does not create a new budget.
+  assert.equal(installSourceKey(request({ 'x-forwarded-for': '203.0.113.9' }), {}), plain);
+  assert.equal(installSourceKey(request({ 'x-forwarded-for': '198.51.100.1, 10.0.0.1' }), {}), plain);
+  // CF-Connecting-IP is ignored unless the deployment opts in.
+  assert.equal(installSourceKey(request({ 'cf-connecting-ip': '203.0.113.9' }), {}), plain);
+  assert.equal(installSourceKey(request({ 'cf-connecting-ip': '203.0.113.9' }), { AUTH_TRUST_CF_CONNECTING_IP: 'false' }), plain);
+  const trusted = { AUTH_TRUST_CF_CONNECTING_IP: 'true' };
+  const first = installSourceKey(request({ 'cf-connecting-ip': '203.0.113.9' }), trusted);
+  assert.notEqual(first, plain);
+  assert.notEqual(installSourceKey(request({ 'cf-connecting-ip': '203.0.113.10' }), trusted), first);
+  // With trust on, X-Forwarded-For still does not matter and a malformed edge value falls back to the socket.
+  assert.equal(installSourceKey(request({ 'cf-connecting-ip': '203.0.113.9', 'x-forwarded-for': '1.2.3.4' }), trusted), first);
+  assert.equal(installSourceKey(request({ 'cf-connecting-ip': 'not-an-address' }), trusted), plain);
+});
