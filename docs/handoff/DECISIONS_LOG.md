@@ -713,3 +713,10 @@ _Numbered M-037 because M-036 was taken by the moderation-boundary proposal (PR 
 - **Services tab:** v10's layout with real offerings. Offerings have no price or duration fields, so the card shows the description and photo instead of v10's From / Approx. time. The area filter uses the offerings' own place and service areas.
 - **Alternatives considered:** a bottom sheet for feed comments (rejected: still a popup); sending feed comment taps straight to the post page (rejected: loses quick replies in the feed).
 
+## M-084 · 13 December 2026 · Closing an in-place panel returns focus to its button; review decisions are announced
+
+**Requested by the owner, 13 December 2026:** start and merge the follow-ups that do not need the owner.
+
+- **Focus return (agent choice):** report, enquiry, comment and reply panels open in place under a button and are removed when closed. Without help, focus fell to the top of the page, so keyboard and screen reader users lost their place. `useFocusReturn` closes the panel and focuses the button that opened it. A sent report focuses its receipt instead. Native `<dialog>` elements keep the browser's own focus return.
+- **Review decisions:** a resolved report, service or place request leaves the list. The page now says what was recorded and moves focus to that message.
+- **Alternative considered:** turning every panel into a modal dialog. Rejected: v10 opens these in place, and a modal would cover the post being reported.

@@ -13,6 +13,7 @@ import { Empty, Loading, Problem } from "./Shell";
 import { PlacePicker } from "./Studio";
 import { ArchiveControl, OfferingReviews } from "./Reviews";
 import "./v10-account.css";
+import { useFocusReturn } from "./focus-return";
 
 export default function ConnectedOfferings() { return <AccountRequired><OwnOfferings /></AccountRequired>; }
 
@@ -202,6 +203,7 @@ function EnquiryButton({ offering, postId }: { offering: Offering; postId: strin
   const { session } = useSession();
   const fieldId = useId();
   const [open, setOpen] = useState(false);
+  const { trigger: enquire, close: closeEnquiry } = useFocusReturn(setOpen);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
@@ -226,15 +228,15 @@ function EnquiryButton({ offering, postId }: { offering: Offering; postId: strin
   if (!session.capabilities.enquiries) return <span className="ct-field-note">Enquiries are temporarily unavailable.</span>;
   if (sent) return <p className="ac-inquire-sent" role="status">Enquiry sent to {offering.owner.displayName}. <Link className="ac-text" href={"/activity/?thread=" + encodeURIComponent(sent)}>Open enquiry</Link></p>;
   return <div className="ac-inquire">
-    {open ? <form onSubmit={event => void send(event)} onKeyDown={event => { if (event.key === "Escape" && !busy) setOpen(false); }}>
+    {open ? <form onSubmit={event => void send(event)} onKeyDown={event => { if (event.key === "Escape" && !busy) closeEnquiry(); }}>
       <label htmlFor={fieldId}>Message to {offering.owner.displayName}</label>
       <textarea id={fieldId} autoFocus required rows={3} maxLength={5000} value={message} onChange={event => setMessage(event.target.value)} disabled={busy} placeholder={"Ask about " + offering.name} />
       <small>Your enquiry goes to {offering.owner.displayName}. Their reply arrives in Activity.</small>
       <div className="ac-chips">
         <button className="ac-button" type="submit" disabled={busy || !message.trim()}>{busy ? "Sending…" : "Send enquiry"}</button>
-        <button type="button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+        <button type="button" disabled={busy} onClick={closeEnquiry}>Cancel</button>
       </div>
       {issue && <Problem message={issue} />}
-    </form> : <button type="button" className="ac-button" onClick={() => { setIssue(""); setOpen(true); }}>Enquire</button>}
+    </form> : <button ref={enquire} type="button" className="ac-button" onClick={() => { setIssue(""); setOpen(true); }}>Enquire</button>}
   </div>;
 }
