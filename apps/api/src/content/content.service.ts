@@ -102,6 +102,8 @@ function dateString(value: Date | string): string { return new Date(value).toISO
 /** The ranked feed ranks the newest public posts only, so a request never reads the whole table (M-071). */
 const FEED_CANDIDATE_LIMIT = 1500;
 
+type CoverImage = { url: string; postId: string; width?: number; height?: number };
+
 @Injectable()
 
 export class ContentService {
@@ -1461,10 +1463,12 @@ export class ContentService {
     );
     const more = rows.rows.length > 40 && offset + 40 <= MAX_LIST_OFFSET;
     rows.rows = rows.rows.slice(0, 40);
+    const covers = await this.latestCovers('collection_id', rows.rows.map((row) => row.id), 4);
     return {
       items: rows.rows.map((row) => ({
         id: row.id, name: row.name, publishedCount: Number(row.published_count),
         owner: { id: row.account_id, displayName: row.display_name },
+        covers: covers.get(row.id) ?? [],
       })),
       nextCursor: more ? encodeOffsetCursor(offset + 40) : null,
     };
@@ -1611,12 +1615,14 @@ export class ContentService {
     }
   }
 
-  async listPeople(query: Record<string, unknown>, viewerAccountId?: string) {
+  async listPeople(query: Record<string, unknown>, viewerAccountId?: string, options: { covers?: boolean } = {}) {
     const q = textInput(query.q, 'Search', 120, false).trim();
     const escaped = q.replace(/[\\%_]/g, '\\$&');
     const offset = parseOffsetCursor(query.cursor);
-    const rows = await this.db.query<{ id: string; display_name: string; published_count: string; kind: string; managed: boolean; followed: boolean; collections: string[] | null }>(
+    const rows = await this.db.query<{ id: string; display_name: string; published_count: string; kind: string; managed: boolean; followed: boolean; collections: string[] | null; portrait_asset_id: string | null; profile_status: string | null; follower_count: string }>(
       `SELECT a.id, a.display_name, count(p.id)::text AS published_count, a.kind, coalesce(a.managed, false) AS managed,
+         a.portrait_asset_id, a.profile_status,
+         (SELECT count(*) FROM account_follows ff WHERE ff.followee_account_id=a.id)::text AS follower_count,
          ($2::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM account_follows f WHERE f.follower_account_id=$2 AND f.followee_account_id=a.id)) AS followed,
          (SELECT array_agg(n ORDER BY n) FROM (SELECT DISTINCT c.name AS n FROM posts cp JOIN collections c ON c.id=cp.collection_id
             WHERE cp.account_id=a.id AND cp.status='published' AND cp.visibility='public' AND c.visibility='public' AND c.deleted_at IS NULL
@@ -1628,14 +1634,57 @@ export class ContentService {
            SELECT 1 FROM account_blocks b
            WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$2)
               OR (b.blocker_account_id=$2 AND b.blocked_account_id=a.id)))
-       GROUP BY a.id, a.display_name, a.kind, a.managed
+       GROUP BY a.id, a.display_name, a.kind, a.managed, a.portrait_asset_id, a.profile_status
        ORDER BY max(p.published_at) DESC NULLS LAST, a.id
        LIMIT 41 OFFSET $3`,
       [q ? `%${escaped}%` : null, viewerAccountId ?? null, offset],
     );
     const more = rows.rows.length > 40 && offset + 40 <= MAX_LIST_OFFSET;
-    return { items: rows.rows.slice(0, 40).map((row) => ({ id: row.id, displayName: row.display_name, publishedCount: Number(row.published_count), kind: row.kind, curated: row.managed, followedByViewer: row.followed, collections: row.collections ?? [] })),
+    const page = rows.rows.slice(0, 40);
+    // Community cards lead with the person's latest public photos (M-094).
+    const covers = options.covers ? await this.latestCovers('account_id', page.map((row) => row.id), 3) : new Map<string, CoverImage[]>();
+    return { items: page.map((row) => ({ id: row.id, displayName: row.display_name, publishedCount: Number(row.published_count), kind: row.kind, curated: row.managed, followedByViewer: row.followed, collections: row.collections ?? [],
+        followerCount: Number(row.follower_count),
+        ...(row.portrait_asset_id && row.profile_status !== 'hidden' ? { portraitUrl: `/api/media/${row.portrait_asset_id}/content` } : {}),
+        ...(options.covers ? { covers: covers.get(row.id) ?? [] } : {}) })),
       nextCursor: more ? encodeOffsetCursor(offset + 40) : null };
+  }
+
+  /**
+   * The first photo of each of the latest public posts, grouped by account or collection.
+   * Only published public posts and media any visitor may see; small renditions when they exist.
+   */
+  private async latestCovers(column: 'account_id' | 'collection_id', ids: string[], per: number) {
+    const byOwner = new Map<string, CoverImage[]>();
+    if (!ids.length) return byOwner;
+    const rows = await this.db.query<{ owner_id: string; post_id: string; asset_id: string; width: number | null; height: number | null; has_small: boolean; small_width: number | null; small_height: number | null }>(
+      `SELECT owner_id, post_id, asset_id, width, height, has_small, small_width, small_height FROM (
+         SELECT p.${column} AS owner_id, p.id AS post_id, m.id AS asset_id, m.width, m.height, m.small_key IS NOT NULL AS has_small, m.small_width, m.small_height,
+                row_number() OVER (PARTITION BY p.${column} ORDER BY p.published_at DESC NULLS LAST, p.id DESC) AS ordinal
+         FROM posts p
+         JOIN LATERAL (
+           SELECT m.* FROM post_media pm JOIN media_assets m ON m.id=pm.asset_id AND m.kind='image' AND m.status='ready'
+             AND ${assetSeenSql('NULL::uuid')}
+           WHERE pm.post_id=p.id ORDER BY pm.position, m.id LIMIT 1
+         ) m ON true
+         WHERE p.${column} = ANY($1::uuid[]) AND p.status='published' AND p.visibility='public'
+       ) ranked
+       WHERE ordinal <= $2
+       ORDER BY owner_id, ordinal`, [ids, per],
+    );
+    for (const row of rows.rows) {
+      const width = Number(row.width);
+      const height = Number(row.height);
+      const list = byOwner.get(row.owner_id) ?? [];
+      list.push({
+        url: `/api/media/${row.asset_id}/content?postId=${encodeURIComponent(row.post_id)}${row.has_small ? '&size=small' : ''}`,
+        postId: row.post_id,
+        ...(row.has_small && row.small_width && row.small_height ? { width: Number(row.small_width), height: Number(row.small_height) }
+          : Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0 ? { width, height } : {}),
+      });
+      byOwner.set(row.owner_id, list);
+    }
+    return byOwner;
   }
 
   private async followingAccounts(viewerAccountId?: string) {

@@ -60,7 +60,7 @@ test("header shows Feed, Explore, Rankings and Saved; profile and Community link
   assert.ok(extras.indexOf('href: "/saved/"') < extras.indexOf('href: "/community/"'));
   assert.ok(shell.includes("const desktopItems = [destinations[0], destinations[1], extraDestinations[0], extraDestinations[1]];"));
   assert.ok(read("features/connected/ProfilePortfolio.tsx").includes('<Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>'));
-  assert.ok(read("features/connected/Destinations.tsx").includes('href="/rankings/">Rankings →</Link>'));
+  assert.ok(read("features/connected/Destinations.tsx").includes('href="/rankings/">Rankings</Link>'));
 });
 
 test("staging click-through fixes: blocked profile, ••• after report, photo counter, badge wrap", () => {

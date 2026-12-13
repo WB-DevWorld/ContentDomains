@@ -1,15 +1,16 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { PublicCollection, PublicPerson, Session } from "./contracts";
-import { collectionPath, profilePath } from "./mode";
+import { profilePath } from "./mode";
 import { CollectionPostGrid } from "./ProfilePortfolio";
 import { CollectionPrivacy, CollectionRemoval, VISIBILITY_LABEL } from "./CollectionPrivacy";
 import { MorePosts, usePages, usePostPages } from "./post-pages";
 import { useSession } from "./session";
 import { socialEventDetail, viewerScope } from "./social-scope";
-import { initials, Loading, Problem } from "./Shell";
+import { Loading, Problem } from "./Shell";
+import { CardSkeletons, CollectionCard, PersonCard, type CollectionSummary } from "./community-cards";
 
 export { ConnectedExplore } from "./ExploreGrid";
 export { ConnectedSaved } from "./Saved";
@@ -29,23 +30,31 @@ function useSocialRefresh(session: Session | null, reload: () => void) {
 
 export function ConnectedCommunity() {
   const { session } = useSession();
-  const people = usePages<PublicPerson>("/api/people", viewerScope(session));
+  const [draft, setDraft] = useState("");
+  const [query, setQuery] = useState("");
+  useEffect(() => { const timer = setTimeout(() => setQuery(draft.trim()), 300); return () => clearTimeout(timer); }, [draft]);
+  const people = usePages<PublicPerson>("/api/people" + (query ? "?q=" + encodeURIComponent(query) : ""), viewerScope(session));
   useSocialRefresh(session, people.reload);
-  return <div className="ct-page">
-    <header className="ct-heading ct-type-editorial"><div><span className="ct-eyebrow">Community</span><h1>People with published posts</h1><p className="ct-community-links"><Link className="ct-text-link" href="/discover-people/">Find more people →</Link><Link className="ct-text-link" href="/rankings/">Rankings →</Link></p></div></header>
-    {people.loading && !people.data ? <Loading text="Opening the community…" /> : people.error ? <Problem message={people.error} retry={people.reload} /> : people.items.length ? <><div className="ct-profile-links">{people.items.map(person => <Link key={person.id} href={profilePath(person.id)}><span className="ct-avatar" aria-hidden="true">{initials(person.displayName)}</span><strong>{person.displayName}</strong><span>{person.publishedCount} published</span></Link>)}</div>
-      <MorePosts nextCursor={people.nextCursor} more={people.more} busy={people.loading || people.moreBusy} error={people.moreError} count={people.items.length} label="Show more people" noun={["person", "people"]} /></> : <p>No published accounts yet.</p>}
+  return <div className="ct-page cc-page">
+    <header className="ct-heading cc-head ct-type-editorial"><div><span className="ct-eyebrow">Community</span><h1>The people behind the looks</h1><p>Stylists, studios and hair lovers sharing their work on Matlao. Open a profile to see their collections, or follow them for their new posts.</p></div>
+      <nav className="cc-head-actions" aria-label="More ways to browse"><Link className="cc-pill is-primary" href="/discover-people/">Find your people</Link><Link className="cc-pill" href="/collections/">Collections</Link><Link className="cc-pill" href="/rankings/">Rankings</Link></nav></header>
+    <div className="cc-toolbar"><label className="cc-search"><span className="sf-sr">Search people</span><input type="search" placeholder="Search people by name" value={draft} onChange={event => setDraft(event.target.value)} /></label></div>
+    {people.loading && !people.data ? <><Loading text="Opening the community…" /><CardSkeletons /></> : people.error ? <Problem message={people.error} retry={people.reload} /> : people.items.length ? <><div className="cc-grid">{people.items.map(person => <PersonCard key={person.id} person={person} />)}</div>
+      <div className="cc-more"><MorePosts nextCursor={people.nextCursor} more={people.more} busy={people.loading || people.moreBusy} error={people.moreError} count={people.items.length} label="Show more people" noun={["person", "people"]} /></div></>
+      : <div className="cc-empty">{query ? <><strong>No one matches “{query}”.</strong>Try another name, or browse <Link href="/collections/">collections</Link>.</> : <><strong>No published accounts yet.</strong>People appear here once they publish a post.</>}</div>}
   </div>;
 }
 
 export function ConnectedCollections() {
   const { session } = useSession();
-  const collections = usePages<{ id: string; name: string; publishedCount: number; owner: { id: string; displayName: string } }>("/api/collections/public", viewerScope(session));
+  const collections = usePages<CollectionSummary>("/api/collections/public", viewerScope(session));
   useSocialRefresh(session, collections.reload);
-  return <div className="ct-page">
-    <header className="ct-heading ct-type-editorial"><div><span className="ct-eyebrow">Collections</span><h1>Published collections</h1><p>Drafts and private library material stay with their owner.</p></div></header>
-    {collections.loading && !collections.data ? <Loading text="Opening collections…" /> : collections.error ? <Problem message={collections.error} retry={collections.reload} /> : collections.items.length ? <><div className="ct-profile-links">{collections.items.map(collection => <Link key={collection.id} href={collectionPath(collection.id)}><strong>{collection.name}</strong><span>{collection.owner.displayName} · {collection.publishedCount} published</span></Link>)}</div>
-      <MorePosts nextCursor={collections.nextCursor} more={collections.more} busy={collections.loading || collections.moreBusy} error={collections.moreError} count={collections.items.length} label="Show more collections" noun={["collection", "collections"]} /></> : <p>No published collections yet.</p>}
+  return <div className="ct-page cc-page">
+    <header className="ct-heading cc-head ct-type-editorial"><div><span className="ct-eyebrow">Collections</span><h1>Looks, gathered</h1><p>Collections members have published, newest first. Drafts and private library material stay with their owner.</p></div>
+      <nav className="cc-head-actions" aria-label="More ways to browse"><Link className="cc-pill" href="/community/">Community</Link><Link className="cc-pill" href="/explore/">Explore</Link></nav></header>
+    {collections.loading && !collections.data ? <><Loading text="Opening collections…" /><CardSkeletons /></> : collections.error ? <Problem message={collections.error} retry={collections.reload} /> : collections.items.length ? <><div className="cc-grid">{collections.items.map(collection => <CollectionCard key={collection.id} collection={collection} />)}</div>
+      <div className="cc-more"><MorePosts nextCursor={collections.nextCursor} more={collections.more} busy={collections.loading || collections.moreBusy} error={collections.moreError} count={collections.items.length} label="Show more collections" noun={["collection", "collections"]} /></div></>
+      : <div className="cc-empty"><strong>No published collections yet.</strong>A collection appears here once its first post is published.</div>}
   </div>;
 }
 
