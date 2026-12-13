@@ -20,5 +20,5 @@ test("Studio shows a live camera preview, with the camera app as the fallback", 
 
 test("the site's Permissions-Policy lets Matlao's own pages use the camera, and no one else's", () => {
   const config = readFileSync(new URL("../next.config.ts", import.meta.url), "utf8");
-  assert.match(config, /"Permissions-Policy", value: "camera=\(self\), geolocation=\(\), microphone=\(self\)"/);
+  assert.match(config, /"Permissions-Policy", value: "camera=\(self\), geolocation=\(self\), microphone=\(self\)"/);
 });

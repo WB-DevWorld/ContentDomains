@@ -152,6 +152,18 @@ body.ct-app {
 .ct-place-suggest { display: grid; gap: 8px; }
 .ct-place-suggest > .ct-text-button { justify-self: start; }
 .ct-place-add-open { justify-self: start; }
+/* Use my location and the optional pin (M-092). */
+.ct-location-assist { display: grid; gap: 8px; }
+.ct-location-assist > .ct-button { justify-self: start; }
+.ct-location-assist p { margin: 0; }
+.ct-location-found { display: grid; gap: 10px; }
+.ct-location-found > .ct-text-button, .ct-place-pin > .ct-text-button { justify-self: start; }
+.ct-place-pin { display: grid; gap: 8px; }
+.ct-location-map { width: 100%; height: 260px; border-radius: 7px; overflow: hidden; border: 1px solid var(--color-border); background: var(--color-bg-subtle); }
+@media (min-width: 720px) { .ct-location-map { height: 320px; } }
+.ct-map-device { display: block; width: 16px; height: 16px; border-radius: 50%; background: #2f6fde; border: 3px solid #fff; box-shadow: 0 0 0 6px rgb(47 111 222 / .22); }
+.ct-map-place { font: inherit; font-size: .75rem; font-weight: 600; color: var(--color-text-primary); background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: 999px; padding: 4px 10px; min-height: 28px; box-shadow: 0 1px 4px rgb(0 0 0 / .15); cursor: pointer; }
+.ct-map-place:hover, .ct-map-place:focus-visible { border-color: var(--color-accent); color: var(--color-accent); }
 .ct-post-page { max-width: 860px; }
 .ct-post-page > .ct-text-link { display: inline-block; margin-bottom: 25px; }
 .ct-post-page article > .ct-post-byline { padding-inline: 0; }

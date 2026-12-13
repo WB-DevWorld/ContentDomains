@@ -40,7 +40,7 @@ Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is neede
 | Photos and video clips you upload, and your media library | To show your posts and let you reuse files. We make smaller copies so pages load faster. |
 | Voice narration (your spoken explanation of a post) and its transcript | To play your story with your post. A public narration shows its transcript to everyone. A private narration and its transcript are never shown to others. |
 | Captions, hashtags, private notes and extra context | To describe your post and to help write its article. Private notes and extra context are never shown to others. |
-| Places and neighbourhoods | Each post has a place, such as a neighbourhood. It is shown with the post and used to find nearby ideas, products and services. We do not track your device's location. |
+| Places and neighbourhoods | Each post has a place, such as a neighbourhood. It is shown with the post and used to find nearby ideas, products and services. We do not track your device's location. If you choose **Use my location**, your device's position is sent once to find the nearest places and is not stored. A map pin you add to a new place is kept, rounded to about 100 metres, for our team to check it. Maps load from OpenFreeMap, which sees the map area you view but not who you are. |
 | Collections, saves, likes, follows and share lists | To organise your posts, keep posts for later and decide who sees what. Your saves are private to you. |
 | Comments | To hold conversations under posts. |
 | Enquiries and messages | To let you ask about a product or service and get a reply. |
