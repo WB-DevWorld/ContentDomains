@@ -228,6 +228,21 @@ export class AuthService {
           }
           identityId = existing.id;
           accountId = existing.account_id;
+          // M-064: once a deletion of this person's own Matlao account has completed, the
+          // next sign-in starts a fresh, empty Matlao profile. The "Deleted account" row
+          // stays, unlinked, for the records others rely on; AccessLobby is untouched.
+          const deleted = await tx.query(
+            'SELECT 1 FROM account_deletions WHERE account_id=$1 AND completed_at IS NOT NULL LIMIT 1', [accountId]);
+          if (deleted.rows[0]) {
+            const fresh = randomUUID();
+            await tx.query('INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,\'personal\',$2,\'Free\')', [fresh, login!.displayName]);
+            await tx.query('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [identityId, accountId]);
+            await tx.query('UPDATE identities SET account_id=$2 WHERE id=$1', [identityId, fresh]);
+            await tx.query('INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,\'owner\')', [identityId, fresh]);
+            await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+              [randomUUID(), identityId, fresh, 'account.fresh_start_after_deletion', fresh, JSON.stringify({ previous: accountId })]);
+            accountId = fresh;
+          }
         } else {
           identityId = randomUUID();
           accountId = randomUUID();
