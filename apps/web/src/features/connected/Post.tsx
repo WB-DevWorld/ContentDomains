@@ -199,7 +199,7 @@ export default function ConnectedPost() {
                 {post.collection && <div><dt>Collection</dt><dd>{post.collection.name}</dd></div>}
                 {post.styleCategory && <div><dt>Style</dt><dd>{post.styleCategory}</dd></div>}
                 {post.stylingCredit && <div><dt>Credit</dt><dd>{post.stylingCredit}</dd></div>}
-                {post.publishedAt && <div><dt>Published</dt><dd>{publishedOn(post.publishedAt)}</dd></div>}
+                {post.publishedAt && <div><dt>{post.status === "published" ? "Published" : "Submitted"}</dt><dd>{publishedOn(post.publishedAt)}</dd></div>}
                 {post.visibility && <div><dt>Who can see it</dt><dd>{VISIBILITY_LABEL[post.visibility]}</dd></div>}
               </dl>
               {post.status === "published" && <button className="ct-text-button" type="button" onClick={() => void copy()}>Copy link</button>}
