@@ -437,3 +437,69 @@ test('a campaign can be paid from the wallet (M-100); a short balance is refused
   await assert.rejects(promo.payFromWallet(payer, draft.id), /already moved on/);
   assert.ok(Number(before) >= 0);
 });
+
+test('several posts and places at once from the wallet (M-108): quoted per campaign, paid all or nothing', async () => {
+  const second = await publishedPost(payer, 'Short twists for school #twists');
+  await sql.query("DELETE FROM wallet_entries WHERE account_id=$1", [payer.accountId]);
+  const request = { postIds: [crownPost, second], targets: [{ country: 'GH' }, { country: 'GH', placeId: osu }], budget: '15' };
+  const quote: any = await promo.bundleQuote(payer, request);
+  assert.equal(quote.items.length, 4);
+  assert.equal(quote.campaigns, 4);
+  assert.equal(quote.totalMinor, 6000);
+  assert.equal(quote.walletMinor, 0);
+  await assert.rejects(promo.payBundleFromWallet(payer, request), /cost GHS 60.00; your wallet has GHS 0.00/);
+  await sql.query("INSERT INTO wallet_entries(id,account_id,kind,amount_minor,currency,reference_type,reference_id,simulated) VALUES($1,$2,'top_up',7000,'GHS','wallet_topup',$3,true)", [randomUUID(), payer.accountId, randomUUID()]);
+  const before = (await sql.query<{ n: number }>("SELECT count(*)::int AS n FROM promotion_campaigns WHERE payer_account_id=$1", [payer.accountId])).rows[0].n;
+  const paid: any = await promo.payBundleFromWallet(payer, request);
+  assert.deepEqual([paid.campaigns, paid.totalMinor, paid.walletMinor], [4, 6000, 1000]);
+  const rows = (await sql.query<{ status: string; paid_from_wallet: boolean }>("SELECT status,paid_from_wallet FROM promotion_campaigns WHERE payer_account_id=$1 ORDER BY created_at DESC LIMIT 4", [payer.accountId])).rows;
+  assert.ok(rows.every((row) => row.status === 'in_review' && row.paid_from_wallet));
+  assert.equal((await sql.query<{ n: number }>("SELECT count(*)::int AS n FROM promotion_campaigns WHERE payer_account_id=$1", [payer.accountId])).rows[0].n, before + 4);
+  // A post that can't be promoted fails the whole bundle, and nothing is spent.
+  await assert.rejects(promo.payBundleFromWallet(payer, { postIds: [crownPost, randomUUID()], targets: [{ country: 'GH' }], budget: '5' }), /public, published posts|minimum budget/);
+  assert.equal((await walletLeft(payer)), 1000);
+  await assert.rejects(promo.bundleQuote(payer, { postIds: Array.from({ length: 11 }, () => randomUUID()), targets: [{ country: 'GH' }], budget: '15' }), /at most 10 posts/);
+  await assert.rejects(promo.bundleQuote(payer, { postIds: Array.from({ length: 10 }, () => randomUUID()), targets: [{ country: 'GH' }, { country: 'NG' }, { country: 'US' }], budget: '15' }), /makes 30 campaigns; the most at once is 20/);
+});
+
+async function walletLeft(who: { accountId: string }) {
+  return Number((await sql.query<{ n: string }>('SELECT coalesce(sum(amount_minor),0)::text AS n FROM wallet_entries WHERE account_id=$1', [who.accountId])).rows[0].n);
+}
+
+test('several at once by card or mobile money: one prepaid order, campaigns wait until it is paid (M-108)', async () => {
+  const second = await publishedPost(payer, 'Knotless braids for holidays #braids');
+  const request = { postIds: [crownPost, second], targets: [{ country: 'GH' }], budget: '15' };
+  // Staging: a labelled simulated payment for the whole bundle.
+  const sim: any = await promo.buyBundle(payer, request, 'checkout');
+  assert.deepEqual([sim.status, sim.campaigns, sim.totalMinor, sim.simulated, sim.paymentUrl], ['awaiting_payment', 2, 3000, true, null]);
+  const waiting = (await sql.query<{ id: string; status: string }>("SELECT id,status FROM promotion_campaigns WHERE bundle_id=$1", [sim.bundleId])).rows;
+  assert.ok(waiting.every((row) => row.status === 'awaiting_payment'), 'nothing runs before payment');
+  await assert.rejects(wooPromo.simulateBundle(payer, sim.bundleId), /only available on staging/);
+  await promo.simulatePayment(payer, waiting[0].id);
+  assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [sim.bundleId])).rows.every((row) => row.status === 'in_review'), 'one simulated payment pays the whole bundle');
+
+  // WooCommerce: one order for the total, read back before anything moves.
+  await setSettings({ basePriceApproved: true });
+  const real: any = await wooPromo.buyBundle(payer, request, 'checkout');
+  assert.ok(real.paymentUrl?.startsWith('https://shop.example.test/'));
+  const bundleOrder = [...orders.values()].find((o: any) => o.meta_data.some((m: any) => m.key === '_matlao_promotion_bundle' && m.value === real.bundleId));
+  assert.equal(bundleOrder.total, '30.00');
+  Object.assign(bundleOrder, { status: 'on-hold' });
+  await deliver(bundleOrder.id);
+  assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [real.bundleId])).rows.every((row) => row.status === 'awaiting_payment'), 'manual MoMo on hold is not paid');
+  Object.assign(bundleOrder, { status: 'processing' });
+  await deliver(bundleOrder.id);
+  assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [real.bundleId])).rows.every((row) => row.status === 'in_review'));
+
+  // A short payment is never accepted; cancelling one unpaid campaign cancels the bundle.
+  const short: any = await wooPromo.buyBundle(payer, request, 'checkout');
+  const shortOrder = [...orders.values()].find((o: any) => o.meta_data.some((m: any) => m.value === short.bundleId));
+  Object.assign(shortOrder, { status: 'processing', total: '15.00' });
+  await deliver(shortOrder.id);
+  assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [short.bundleId])).rows.every((row) => row.status === 'needs_review'));
+  const cancel: any = await wooPromo.buyBundle(payer, request, 'checkout');
+  const one = (await sql.query<{ id: string }>("SELECT id FROM promotion_campaigns WHERE bundle_id=$1 LIMIT 1", [cancel.bundleId])).rows[0].id;
+  await wooPromo.cancel(payer, one);
+  assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [cancel.bundleId])).rows.every((row) => row.status === 'cancelled'));
+  await setSettings({ basePriceApproved: false });
+});

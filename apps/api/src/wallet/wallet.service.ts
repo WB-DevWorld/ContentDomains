@@ -35,7 +35,7 @@ export const WALLET_RULES = [
   'Your wallet pays for Matlao plans and promotions.',
   'Money in your wallet cannot be withdrawn, sent to other members or spent in the shop, and it is not refunded.',
   'When Matlao owes you money for a promotion (for example a campaign staff decline), it is added to your wallet.',
-  'An account with money in its wallet can’t be deleted. It can be deactivated instead: hidden from everyone, while you can still sign in, contact support and use the balance to promote other members’ posts.',
+  'An account with money in its wallet can’t be deleted until the balance is spent to zero. It can be deactivated instead: hidden from everyone, while you can still sign in, contact support and use the balance to promote your own or other members’ posts.',
 ];
 
 /** Parses "20", "20.5" or 20 as major units into minor units. */
