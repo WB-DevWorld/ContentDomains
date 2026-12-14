@@ -1051,3 +1051,14 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - `/admin/content-domains/` (Content group) reads and writes the `content_domains` table from migration 0031. Moderators and admins read it; only admins switch, after a recent password check, and each change is audited.
 - A domain is open for posts only when it is switched on and ready. Ready means it has its own style categories and rankings; the code list `READY_DOMAINS` holds only `hair`. Not-ready domains cannot be switched on, and the last open domain cannot be switched off.
 - Studio offers the open domains from `GET /api/content-domains`: one is shown as fixed, several as a choice. The server refuses posts in any other domain. Posts already in a domain stay up if it is switched off.
+
+## M-103 · 13 December 2026 · Rankings scale to many countries
+
+**Owner, 13 December 2026 (22:44 and 22:46 UTC):** asked whether Rankings works with 120 countries, then "yes build it" to the proposal below.
+
+- The page shows one country at a time. It opens on the country named in the link; otherwise the visitor's last choice on Rankings, their shopping country if set, the Cloudflare edge country, the browser language's region, Ghana, then the country with most lists (first that has a ranking wins). Tabs hold only that country's lists (audience, plus topic and year when they differ).
+- The Country dropdown is replaced by a searchable picker (name, word, code and everyday names such as UK or Ivory Coast), recent choices first, then grouped by region with the current region first.
+- `?country=all` is an overview of every country with a ranking, grouped by region, with a search box. Below a ranking, "More in <region>" shows up to six nearby countries and links to the overview.
+- New GET /api/rankings/countries; the page no longer loads every ranking. The unfiltered GET /api/rankings cap rises from 200 to 500 (it silently cut lists before).
+- Regions follow the UN geoscheme with the Caribbean and Middle East split out (agent choice). Country badges use the two-letter code, not flag emoji, because Windows does not draw flag emoji.
+

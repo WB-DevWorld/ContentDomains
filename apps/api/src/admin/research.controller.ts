@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req } from '@ne
 import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { ResearchService } from './research.service.js';
+import { searchContext } from '../content/content.controller.js';
 
 /** Keyword research records and hairstyle rankings (M-034). */
 @Controller()
@@ -40,6 +41,9 @@ export class ResearchController {
 
   @Get('rankings')
   async publicRankings(@Query() query: Record<string, unknown>) { return this.research.publicRankings(query); }
+
+  @Get('rankings/countries')
+  async publicRankingCountries(@Req() request: Request) { return this.research.publicRankingCountries(searchContext(request).edgeCountry); }
 
   @Get('rankings/:id')
   async publicRanking(@Param('id') id: string) { return this.research.publicRanking(id); }

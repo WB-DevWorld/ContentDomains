@@ -315,8 +315,29 @@ export class ResearchService {
     const rows = await this.db.query<ListRow>(`SELECT l.*,(SELECT count(*)::int FROM ranking_entries e WHERE e.list_id=l.id) AS entries,
         ARRAY(SELECT e.style_name FROM ranking_entries e WHERE e.list_id=l.id ORDER BY e.position LIMIT 3) AS leaders FROM ranking_lists l
       WHERE l.status='published' AND ($1::text IS NULL OR l.country_code=$1) AND ($2::int IS NULL OR l.year=$2) AND ($3::text IS NULL OR l.audience=$3)
-      ORDER BY l.year DESC,l.country_code,l.topic,l.audience,l.method LIMIT 200`, [countryCode, year, audience]);
+      ORDER BY l.year DESC,l.country_code,l.topic,l.audience,l.method LIMIT 500`, [countryCode, year, audience]);
     return { items: rows.rows.map((row) => this.publicView(row)) };
+  }
+
+  /**
+   * Countries that have a published ranking, for the Rankings country picker and the
+   * all-countries overview. One row per country with its list count, years and the
+   * latest list's top three, so the page never has to load every ranking at once.
+   * `suggested` is the visitor's edge country (trusted Cloudflare only) when it has one.
+   */
+  async publicRankingCountries(edgeCountry: string | null = null) {
+    const rows = await this.db.query<{ country_code: string; lists: number; years: number[]; id: string; topic: string; audience: string; year: number; leaders: string[] }>(
+      `SELECT c.country_code, c.lists, c.years, top.id, top.topic, top.audience, top.year,
+              ARRAY(SELECT e.style_name FROM ranking_entries e WHERE e.list_id=top.id ORDER BY e.position LIMIT 3) AS leaders
+       FROM (SELECT country_code, count(*)::int AS lists, array_agg(DISTINCT year ORDER BY year DESC) AS years
+             FROM ranking_lists WHERE status='published' GROUP BY country_code) c
+       JOIN LATERAL (SELECT l.id, l.topic, l.audience, l.year FROM ranking_lists l WHERE l.status='published' AND l.country_code=c.country_code
+                     ORDER BY l.year DESC, l.published_at DESC NULLS LAST, l.audience, l.topic LIMIT 1) top ON true
+       ORDER BY c.country_code`);
+    const countries = rows.rows.map((row) => ({ countryCode: row.country_code, lists: Number(row.lists), years: (row.years ?? []).map(Number),
+      latest: { id: row.id, topic: row.topic, audience: row.audience, year: Number(row.year), leaders: row.leaders ?? [] } }));
+    const suggested = edgeCountry && countries.some((item) => item.countryCode === edgeCountry) ? edgeCountry : null;
+    return { countries, suggested };
   }
 
   async publicRanking(id: string) {
