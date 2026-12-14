@@ -111,6 +111,10 @@ test('the list of connected stores is read safely; a bad entry is named and skip
   assert.equal(read.problems.length, 4);
   assert.match(read.problems.join(' '), /listed twice/);
   assert.match(read.problems.join(' '), /redirect mode for now/);
+  // A plain-http WooCommerce store on this machine is accepted only outside production (local testing).
+  const local = JSON.stringify([{ key: 'local', kind: 'woocommerce', mode: 'redirect', url: 'http://localhost:8088' }]);
+  assert.deepEqual(connectedStores({ MATLAO_SHOP_STORES: local, NODE_ENV: 'development' } as any).stores.map((s) => s.key), ['local']);
+  assert.deepEqual(connectedStores({ MATLAO_SHOP_STORES: local, NODE_ENV: 'production' } as any).stores, []);
   // The original WooCommerce store stays connected as "woo".
   const legacy = connectedStores({ WOOCOMMERCE_URL: 'https://shop.example.test', WOOCOMMERCE_CONSUMER_KEY: 'ck', WOOCOMMERCE_CONSUMER_SECRET: 'cs', WOOCOMMERCE_WEBHOOK_SECRET: 's' } as any);
   assert.deepEqual(legacy.stores.map((s) => s.key), ['woo']);

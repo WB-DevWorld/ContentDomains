@@ -88,7 +88,8 @@ export function connectedStores(env: NodeJS.ProcessEnv = process.env): { stores:
       add(store);
     } else if (row.kind === 'woocommerce') {
       if (mode === 'sell') { problems.push(`${name} (${key}): a second WooCommerce store can be connected in redirect mode for now; selling through it comes next.`); continue; }
-      const url = serviceUrl(row.url, false);
+      // A plain-http store on this machine is allowed outside production, for local testing.
+      const url = serviceUrl(row.url, env.NODE_ENV !== 'production');
       if (!url) { problems.push(`${name} (${key}): a WooCommerce store needs an https url.`); continue; }
       add({ key, kind: 'woocommerce', mode, label: label(row.label, key.toUpperCase()), wooStoreUrl: url });
     } else {
@@ -139,7 +140,8 @@ export function productFromWooStore(item: WooStoreProduct, store: ConnectedStore
   if (!item || !Number.isSafeInteger(item.id) || item.id <= 0 || item.is_purchasable === false || !store.wooStoreUrl) return null;
   let out: URL;
   try { out = new URL(String(item.permalink ?? '')); } catch { return null; }
-  if (out.protocol !== 'https:' || out.hostname !== new URL(store.wooStoreUrl).hostname) return null;
+  const home = new URL(store.wooStoreUrl);
+  if (out.protocol !== home.protocol || out.host !== home.host) return null;
   const minor = Number(item.prices?.currency_minor_unit ?? 2);
   const price = Number(item.prices?.price) / 10 ** (Number.isInteger(minor) && minor >= 0 && minor <= 4 ? minor : 2);
   const currency = typeof item.prices?.currency_code === 'string' && /^[A-Z]{3}$/.test(item.prices.currency_code) ? item.prices.currency_code : '';
