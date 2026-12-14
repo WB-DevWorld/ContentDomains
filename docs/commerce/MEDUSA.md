@@ -101,6 +101,56 @@ When a Medusa store is connected to Matlao in `redirect` mode and pays commissio
 
 Network errors and 5xx are tried three times; other refusals are logged as a warning. Tested on 14 Dec 2026 with a local Medusa and Matlao API: an order after a Matlao click was reported (GHS 900 tax-inclusive, GHS 750 goods, fixed GHS 15 commission charged from the owner wallet), and cancelling it credited the commission back. The same run placed a Matlao sell-here checkout as a real Medusa order (simulate mode, manual provider) and charged the 10% sale commission.
 
+## On staging
+
+Agreed with the staging-server thread on 14 Dec 2026. Staging only and simulate mode only; nothing here touches production.
+
+- **Own project.** `ops/compose.commerce.yml` is compose project `matlao-commerce`. It has its own Postgres and Redis, with their own volumes (`commerce_postgres`, `commerce_redis`). It never uses the `matlao` project's database or volumes.
+- **Memory limits.** Medusa 1 GB, Postgres 512 MB, Redis 256 MB (Redis capped at 200 MB inside). Measured locally after start: Medusa about 270 MB, Postgres about 60 MB, Redis about 6 MB.
+- **Not reachable from outside.** No published port and no tunnel route. Medusa joins `matlao_internal` (the `matlao` project's network) as `commerce`, so the API reaches it at `http://commerce:9000`. The admin UI stays internal; reach it through an SSH tunnel only if needed.
+- **Secrets** live only in `/etc/matlao/commerce.env` (root-only, `chmod 600`), never in git.
+- **Disk.** The image is about 1.3 GB, and Postgres and Redis about 0.6 GB. Run `df -h /` before pulling, and stop if fewer than 10 GB would be left afterwards.
+
+### Steps (run as root on the staging server, from the repo checkout)
+
+```
+df -h /                                   # stop if less than about 12 GB free
+install -m 600 /dev/null /etc/matlao/commerce.env
+# Fill it in: COMMERCE_IMAGE, POSTGRES_PASSWORD, JWT_SECRET, COOKIE_SECRET (each secret from
+# openssl rand -hex 32) and DATABASE_URL=postgres://medusa:<POSTGRES_PASSWORD>@commerce-postgres:5432/matlao_commerce?sslmode=disable
+# Optional: COMMERCE_TRACKING_*.
+docker build -f ops/Dockerfile.commerce -t matlao-commerce:$(git rev-parse --short HEAD) .
+#   and put that tag in COMMERCE_IMAGE
+C="docker compose -p matlao-commerce --env-file /etc/matlao/commerce.env -f ops/compose.commerce.yml"
+$C up -d commerce-postgres commerce-redis
+$C run --rm commerce-migrate
+$C run --rm commerce-seed                 # prints the "Matlao API" pk_ key; safe to run again
+$C up -d commerce                         # waits for health on /health
+$C exec commerce /srv/node_modules/.bin/medusa user -e <admin email> -p <admin password>
+$C exec -e MEDUSA_ADMIN_EMAIL=... -e MEDUSA_ADMIN_PASSWORD=... -e MEDUSA_ALLOW_SAMPLES=true commerce node /srv/scripts/add-sample-products.mjs
+$C exec -e MEDUSA_ADMIN_EMAIL=... -e MEDUSA_ADMIN_PASSWORD=... -e MEDUSA_PUBLISHABLE_KEY=pk_... commerce node /srv/scripts/smoke-checkout.mjs
+```
+
+The seed is run with `NODE_ENV=staging`, so the manual "pay later" provider is set up. Matlao's simulated checkout uses that provider. The running server itself uses `NODE_ENV=production`, so it refuses weak secrets.
+
+Then connect Matlao. Keep a backup first (`cp /etc/matlao/staging.env /etc/matlao/staging.env.pre-commerce`), add the line below to `/etc/matlao/staging.env`, and recreate only the `api` service:
+
+```
+MATLAO_SHOP_STORES=[{"key":"cetech","kind":"medusa","mode":"sell","label":"CETECH","url":"http://commerce:9000","publishableKey":"pk_<the Matlao API key the seed printed>"}]
+```
+
+Plain `http` is accepted only for the internal names `commerce`, `medusa`, `localhost` and `127.0.0.1`. To undo, put `staging.env.pre-commerce` back, recreate `api`, then run `$C down`. Add `-v` to `$C down` to delete the shop's data as well.
+
+Tested locally on 14 Dec 2026, with the same compose file and a local `matlao_internal` network:
+
+- The image built.
+- Migrate and seed ran, and the seed ran twice.
+- An admin user was made.
+- The sample products were added. Run again, the script left them alone. With `NODE_ENV=production` and no flag, it refused.
+- The smoke checkout passed: order placed, 3 units reserved, released again on cancel.
+- A container on `matlao_internal` listed both sample products from `http://commerce:9000`.
+- No port was published.
+
 ## Still waiting for the owner
 
 The real warehouse and cost centre names of each company, live Paystack keys and account, real delivery zones and prices, the CETECH store's address,

@@ -23,3 +23,5 @@
 backups
 references/prototypes
 
+**/.medusa
+**/dump.rdb
