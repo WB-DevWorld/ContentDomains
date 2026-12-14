@@ -63,7 +63,7 @@ function UserRow({ item, plans, onChanged }: { item: Item; plans: string[]; onCh
     try {
       const result = await api<{ pending?: boolean }>(`/api/admin/users/${encodeURIComponent(item.id)}/plan`, { method: "PUT", csrfToken: session.csrfToken, body: { plan, reason: reason.trim() } });
       setReason("");
-      // M-108: a real member's plan change waits for a second admin in Admin > Requests.
+      // M-109: a real member's plan change waits for a second admin in Admin > Requests.
       setDone(result.pending ? `Asked to change to ${plan}. Another admin approves it in Requests.` : `Changed to ${plan}.`);
       if (result.pending) setPlan(item.plan);
       onChanged();
@@ -94,7 +94,7 @@ function UserRow({ item, plans, onChanged }: { item: Item; plans: string[]; onCh
 }
 
 /**
- * M-108: staff rename an account or clear its handle, with a reason the member sees. Changes are
+ * M-109: staff rename an account or clear its handle, with a reason the member sees. Changes are
  * logged; a cleared handle stays unavailable to everyone for 30 days.
  */
 export function NameControls({ item, onChanged }: { item: { id: string; displayName: string; handle: string | null }; onChanged(): void }) {

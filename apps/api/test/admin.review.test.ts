@@ -372,7 +372,7 @@ test('account managers run curated accounts that post without narration, keep ba
   await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [manager.identityId, 'https://review.example.test', manager.identityId, manager.accountId, manager.displayName]);
   await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [manager.identityId]);
   await assert.rejects(admin.createManagedAccount(moderator, { displayName: 'Not allowed' }), /account manager role/);
-  // M-108: an account manager's new curated account waits for an admin's approval.
+  // M-109: an account manager's new curated account waits for an admin's approval.
   const requests = new StaffRequestsService(database as any);
   const asked: any = await admin.createManagedAccount(manager, { displayName: 'Curated Osu Braids', plan: 'Pro' });
   assert.equal(asked.pending, true);
@@ -382,7 +382,7 @@ test('account managers run curated accounts that post without narration, keep ba
   assert.deepEqual((await sql.query('SELECT plan,managed,managed_by FROM accounts WHERE id=$1', [curated.accountId])).rows[0], { plan: 'Pro', managed: true, managed_by: manager.identityId });
   assert.ok((await admin.managedAccounts(manager) as any).items.some((item: any) => item.id === curated.accountId));
   await assert.rejects(admin.managedAccounts(moderator), /account manager role/);
-  // M-108: curated accounts start on Basic. An admin's own change applies at once; an account manager's waits.
+  // M-109: curated accounts start on Basic. An admin's own change applies at once; an account manager's waits.
   const defaulted: any = await admin.createManagedAccount(administrator, { displayName: 'Curated default plan' });
   assert.equal(defaulted.account.plan, 'Basic');
   const planAsk: any = await admin.setManagedAccountPlan(manager, defaulted.account.id, { plan: 'Max' });

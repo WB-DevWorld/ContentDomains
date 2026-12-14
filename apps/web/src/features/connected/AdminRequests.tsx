@@ -6,7 +6,7 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { Loading, Problem } from "./Shell";
 
-// Staff approvals (M-108): a real member's plan (a second admin approves; a lone admin confirms
+// Staff approvals (M-109): a real member's plan (a second admin approves; a lone admin confirms
 // twice) and an account manager's curated account, curated plan, rename or handle clear.
 type Request = {
   id: string; kind: "member_plan" | "curated_create" | "curated_plan" | "rename" | "clear_handle"; status: string; reason: string;

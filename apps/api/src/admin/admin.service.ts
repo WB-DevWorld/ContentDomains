@@ -567,7 +567,7 @@ export class AdminService {
   }
 
   /**
-   * M-108: an admin creates a curated account at once; an account manager's new account waits
+   * M-109: an admin creates a curated account at once; an account manager's new account waits
    * for an admin's approval, and only while "Staff can create curated accounts" is on. New
    * curated accounts start on Basic (supersedes M-024's Ultra); an admin can raise it.
    */
@@ -590,7 +590,7 @@ export class AdminService {
     });
   }
 
-  /** M-108: an admin changes a curated account's plan at once; an account manager's change waits for an admin. */
+  /** M-109: an admin changes a curated account's plan at once; an account manager's change waits for an admin. */
   async setManagedAccountPlan(account: ActingAccount, idValue: unknown, value: unknown) {
     const id = reviewId(idValue, 'Account');
     const body = record(value);

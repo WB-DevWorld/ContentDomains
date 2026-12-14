@@ -51,7 +51,7 @@ test('only admins list users, with sign-ins, plans and staff roles, and can sear
   await assert.rejects(users.list(member, {}), /admin role/);
 });
 
-test('a real member’s plan change waits for a second admin; one admin confirms twice (M-040, M-108)', async () => {
+test('a real member’s plan change waits for a second admin; one admin confirms twice (M-040, M-109)', async () => {
   await assert.rejects(users.setPlan(moderator, member.accountId, { plan: 'Ultra', reason: 'Testing access' }), /admin role/);
   await assert.rejects(users.setPlan(administrator, member.accountId, { plan: 'Gold', reason: 'Testing access' }), /Choose a plan/);
   await assert.rejects(users.setPlan(administrator, member.accountId, { plan: 'Ultra' }), /Reason/);
@@ -86,7 +86,7 @@ test('a real member’s plan change waits for a second admin; one admin confirms
   assert.equal(typeof (users as any).grantRole, 'undefined');
 });
 
-test('staff rename an account and clear a handle; the handle stays held 30 days (M-108)', async () => {
+test('staff rename an account and clear a handle; the handle stays held 30 days (M-109)', async () => {
   await sql.query("UPDATE accounts SET handle='rude_handle' WHERE id=$1", [member.accountId]);
   await assert.rejects(requests.rename(member, member.accountId, { displayName: 'New name', reason: 'Abuse' }), /admin or moderator/);
   await assert.rejects(requests.rename(moderator, member.accountId, { displayName: 'Matlao Support', reason: 'Abuse' }), /kept for Matlao/);

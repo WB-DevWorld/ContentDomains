@@ -28,7 +28,7 @@ export class AdminController {
   @Put('admin/users/:id/plan')
   async setUserPlan(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.users.setPlan(await this.auth.assertRecentPassword(request), id, body); }
 
-  // M-108: staff rename an account or clear its handle; approvals for plans and curated accounts.
+  // M-109: staff rename an account or clear its handle; approvals for plans and curated accounts.
   @Put('admin/users/:id/name')
   async renameAccount(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.requests.rename(await this.auth.assertMutation(request), id, body); }
 

@@ -83,7 +83,7 @@ function Portal() {
   </div>;
 }
 
-/** M-108: admins choose whether account managers may ask for new curated accounts. */
+/** M-109: admins choose whether account managers may ask for new curated accounts. */
 function CreationSwitch({ on, onChanged }: { on: boolean; onChanged(): void }) {
   const { session } = useSession();
   const [busy, setBusy] = useState(false);

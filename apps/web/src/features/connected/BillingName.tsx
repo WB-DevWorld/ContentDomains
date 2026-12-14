@@ -6,7 +6,7 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 
 /**
- * The name on receipts (M-108). Asked at checkout instead of splitting the display name into
+ * The name on receipts (M-109). Asked at checkout instead of splitting the display name into
  * first and last names. Prefilled with the last one used, or the display name.
  */
 export function useBillingName() {

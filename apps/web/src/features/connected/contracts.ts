@@ -140,7 +140,7 @@ export type PublicProfile = {
     bioHidden: boolean;
     /** Matlao hid the photo and bio from others after review. */
     hiddenByMatlao?: boolean;
-    /** M-108: personal members set their Matlao name here, once every 14 days. */
+    /** M-109: personal members set their Matlao name here, once every 14 days. */
     displayName?: string;
     nameEditable?: boolean;
     nameChangeAvailableAt?: string;

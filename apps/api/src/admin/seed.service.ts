@@ -30,7 +30,7 @@ export class SeedService {
     if (!Array.isArray(rows) || !rows.length || rows.length > 100) throw new BadRequestException('Send between 1 and 100 accounts.');
     return this.db.transaction(async (client) => {
       await this.requireAccountManager(client, account);
-      // M-108: bulk-creating curated accounts skips the approval queue, so only admins import them.
+      // M-109: bulk-creating curated accounts skips the approval queue, so only admins import them.
       const admin = await client.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin'", [account.identityId]);
       if (!admin.rows.length) throw new ForbiddenException('Only an admin imports curated accounts. Ask an admin, or create them one at a time for approval.');
       const results: { importKey: string; id?: string; created?: boolean; error?: string }[] = [];

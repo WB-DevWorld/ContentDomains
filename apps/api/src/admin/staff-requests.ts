@@ -8,7 +8,7 @@ import { holdHandle } from '../content/handle-holds.js';
 import { record, reviewId, reviewText } from './admin.policy.js';
 
 /**
- * Staff approvals (M-108, owner 14 December 2026).
+ * Staff approvals (M-109, owner 14 December 2026).
  *
  * - A real member's plan: an admin asks with a reason; a second admin approves. When Matlao has
  *   only one admin, that admin confirms a second time instead.

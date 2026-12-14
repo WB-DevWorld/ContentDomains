@@ -1,4 +1,4 @@
--- Member names, handles and staff approvals (M-108, owner 14 December 2026).
+-- Member names, handles and staff approvals (M-109, owner 14 December 2026).
 --
 -- Display name: members set their own Matlao name in Edit profile. display_name_source says
 -- where the current name came from: 'accesslobby' (copied at sign-in, the default for every

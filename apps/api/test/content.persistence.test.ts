@@ -1018,7 +1018,7 @@ test('a studio draft stays with its owner, conflicts by generation, and discard 
   await content.discardDraft(outsider, { expectedGeneration: created[0].value.draft.generation, expectedVersion: created[0].value.draft.version });
 });
 
-test('members name themselves once every 14 days, and a freed handle is held 30 days (M-108)', async () => {
+test('members name themselves once every 14 days, and a freed handle is held 30 days (M-109)', async () => {
   const owner = actor('Free', 'Kwame From AccessLobby');
   const other = actor('Free', 'Handle hunter');
   for (const account of [owner, other]) {

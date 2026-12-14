@@ -58,7 +58,7 @@ export class UsersService {
   }
 
   /**
-   * M-108: an admin asks to change a real member's plan, with a reason; a second admin approves
+   * M-109: an admin asks to change a real member's plan, with a reason; a second admin approves
    * it (Admin > Requests). A curated account's plan changes at once when an admin sets it.
    */
   async setPlan(account: ActingAccount, idValue: unknown, value: unknown) {

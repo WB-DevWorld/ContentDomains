@@ -526,7 +526,7 @@ export function parseRankCursor(value: unknown): RankCursor | null {
   }
 }
 
-// M-108: more reserved words, and nothing starting with "matlao" except on curated accounts.
+// M-109: more reserved words, and nothing starting with "matlao" except on curated accounts.
 const reservedHandles = new Set(['account', 'admin', 'admins', 'administrator', 'api', 'explore', 'help', 'helpdesk', 'matlao', 'me', 'moderator',
   'moderators', 'official', 'root', 'security', 'staff', 'support', 'system', 'team']);
 
@@ -588,7 +588,7 @@ export function parseHandle(value: unknown, options: { curated?: boolean } = {})
   return handle;
 }
 
-/** Display name limits (M-108): 2–60 characters, one line, no control characters. */
+/** Display name limits (M-109): 2–60 characters, one line, no control characters. */
 export const DISPLAY_NAME_MAX = 60;
 export const DISPLAY_NAME_DAYS = 14;
 export function parseDisplayName(value: unknown, options: { curated?: boolean } = {}): string {

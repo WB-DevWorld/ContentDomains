@@ -519,7 +519,7 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   plan,createdAt,managedBy,posts,published}]}. POST /admin/managed-accounts with
   {displayName,plan?,reason?} creates a curated account at once for an admin, or opens a
   request for an account manager ({pending:true,request}; 403 when the admin switch is off);
-  the plan defaults to Basic (M-108, was Ultra under M-024). PUT /admin/managed-accounts/:id/plan
+  the plan defaults to Basic (M-109, was Ultra under M-024). PUT /admin/managed-accounts/:id/plan
   with {plan,reason?} changes it at once for an admin, or opens a request. Account managers may
   also edit and regenerate the article and keywords of any curated post, even
   after a manager has locked it.
@@ -549,11 +549,11 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   total,nextOffset,plans}. q matches account name, username, sign-in name or email;
   50 per page (M-040). PUT /admin/users/:id/plan with {plan,reason}: for a curated
   account it changes the plan at once; for any other account it opens a request
-  (M-108) -> {pending:true,request:{id,kind,status}}, 409 when one is already open.
+  (M-109) -> {pending:true,request:{id,kind,status}}, 409 when one is already open.
   Approval records admin.plan_changed with {from,to,reason,paid:false,request,requestedBy,approvedBy}.
   There is no API that grants or removes staff roles; the runtime database role
   cannot write staff_roles.
-- M-108 staff approvals and names. GET /admin/requests (any staff role; admins see all,
+- M-109 staff approvals and names. GET /admin/requests (any staff role; admins see all,
   others their own) -> {canDecide,onlyAdmin,me,staffCanCreate,pending:[...],decided:[...]},
   each {id,kind:member_plan|curated_create|curated_plan|rename|clear_handle,status,reason,
   requestedAt,requestedBy,requestedById,account,change:{plan?,from?,displayName?},decidedAt,decidedBy,note}.

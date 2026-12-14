@@ -26,7 +26,7 @@ export class AccountDataController {
   @Post('deactivation')
   async deactivate(@Req() request: Request) { return this.data.deactivate(await this.auth.assertMutation(request)); }
 
-  // M-108: the name on receipts, asked at checkout instead of splitting the display name.
+  // M-109: the name on receipts, asked at checkout instead of splitting the display name.
   @Get('billing-name')
   async billingName(@Req() request: Request) { return this.data.billingName(await this.auth.requireAccount(request)); }
 

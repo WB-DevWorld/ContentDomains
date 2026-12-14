@@ -2,7 +2,7 @@ import type { SqlClient } from '../database.js';
 import { ContentValidationError } from './content.policy.js';
 
 /**
- * A freed @handle stays unavailable for 30 days (M-108), so nobody can take a known handle the
+ * A freed @handle stays unavailable for 30 days (M-109), so nobody can take a known handle the
  * moment its owner changes it or their account is deleted. In that time only the account, or
  * the person, that held it may take it back. A handle staff cleared is held for nobody.
  */

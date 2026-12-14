@@ -1447,7 +1447,7 @@ export class ContentService {
         editable: {
           bio: storedBio,
           handle: account.handle,
-          // M-108: a personal member names themselves here, once every 14 days.
+          // M-109: a personal member names themselves here, once every 14 days.
           displayName: account.display_name,
           nameEditable: account.kind === 'personal' && !account.managed,
           ...(account.display_name_source === 'member' && account.display_name_changed_at
@@ -1480,7 +1480,7 @@ export class ContentService {
       let displayName = row.display_name;
       let renamed = false;
       if ('displayName' in patch && patch.displayName !== row.display_name) {
-        // M-108: members name themselves in Matlao. Organisation names come from AccessLobby,
+        // M-109: members name themselves in Matlao. Organisation names come from AccessLobby,
         // and a curated account is renamed from Admin (approved when an account manager asks).
         if (row.managed) throw new ContentValidationError('Rename a curated account from Admin > Curated accounts.');
         if (row.kind !== 'personal') throw new ContentValidationError('An organisation’s name is set in AccessLobby.');
