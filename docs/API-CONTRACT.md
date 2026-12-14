@@ -914,15 +914,27 @@ account in fixed UTC windows in `write_limit_counts`; the worker prunes passed w
 
 ## Content domains (M-110)
 
-- GET /content-domains (public): `{ domains: [{ id, name }] }`, the domains Studio may offer:
-  switched on in `content_domains` (migration 0031) and ready (own style categories and
-  rankings; today only `hair`). POST /posts refuses any other domain with
-  "This content domain is not available yet." (unknown id) or "This content domain is not open for posts.".
-- GET /admin/content-domains (moderator or admin): `{ domains: [{ id, name, active, ready,
-  open, posts, changedAt, changedBy }] }` for all 20 reference domains; `posts` counts published posts.
-- PUT /admin/content-domains/:id (admin, recent password, CSRF): `{ active: boolean }`. A
-  not-ready domain cannot be switched on, and the last open domain cannot be switched off.
-  Audited as `admin.content_domain` with `{ domain, before, after }`; a no-op is not audited.
+Staff manage domains in Admin › Content domains with no code (migration 0066 adds `name`,
+`position`, `style_categories`, `created_by`, `created_at` to `content_domains`). A domain is
+**ready** when it has at least one style category and a published ranking (Hair, the launch
+domain, needs only its categories). It is **open** when ready and switched on.
+
+- GET /content-domains (public): `{ domains: [{ id, name, styleCategories }] }`, the open domains
+  in staff order. Studio offers these; POST /posts refuses any other domain ("This content domain
+  is not open for posts.") and a `styleCategory` not on that domain's list.
+- GET /admin/content-domains (moderator or admin): `{ domains: [{ id, name, active, ready, open,
+  styleCategories, keywordImports, rankings, posts, changedAt, changedBy }] }`.
+- POST /admin/content-domains (admin, recent password, CSRF): `{ name, styleCategories? }`. The id
+  is made from the name (e.g. "Lashes & Brows" → `lashes-brows`); a new domain starts off.
+- PUT /admin/content-domains/:id (admin, recent password, CSRF): any of `{ active, name,
+  styleCategories }`. A not-ready domain cannot be switched on, an open domain keeps at least one
+  category, and the last open domain cannot be switched off. Audited as `admin.content_domain`;
+  a no-op is not audited.
+- POST /admin/keywords/import and POST /admin/rankings accept `domain` (any existing domain,
+  default `hair`). POST /admin/rankings also accepts `topic` (2–80 characters; default
+  `hairstyles` for Hair, else the domain name) and audience `everyone` outside Hair.
+- Feed and search `domain` filters accept any well-formed domain id; an unknown one returns nothing.
+
 ## Link previews (M-068)
 
 Anonymous reads for the web server's Open Graph tags. They never read the session

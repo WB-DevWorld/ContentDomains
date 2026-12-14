@@ -408,7 +408,7 @@ export class ContentService {
         'SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL FOR SHARE', [input.collectionId, account.accountId],
       );
       if (!collection.rows[0]) throw new ContentValidationError('Choose a collection owned by your current account.');
-      await assertOpenDomain(client, input.domainId);
+      await assertOpenDomain(client, input.domainId, input.details.styleCategory);
       await this.requireUsablePostPlace(client, account.accountId, input.placeId);
       const assets = await this.ownedAssets(client, account.accountId, input.narrationId ? [...input.mediaIds, input.narrationId] : input.mediaIds);
       validatePostAssets(input, plan, assets);

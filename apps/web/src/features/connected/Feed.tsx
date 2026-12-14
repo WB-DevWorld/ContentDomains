@@ -6,7 +6,8 @@ import Icon from "@/components/Icon";
 import { api, errorText } from "./api";
 import { dedupeById } from "./feed-page";
 import type { FeedPage, Place, Post, PublicPerson } from "./contracts";
-import { feedDomains, styleClassificationAvailable, topicStyles, topicTags } from "./domains";
+import { styleClassificationAvailable, topicStyles, topicTags } from "./domains";
+import { useFilterDomains } from "./domain-choices";
 import { postPhotoPath, slideGesture, slideIndex, tileImageUrl, visualCountLabel, visualItemLabel, visualMedia } from "./media-selection";
 import { collectionPath, feedRequest, postPath, profilePath, safeMediaUrl } from "./mode";
 import { NarrationPlayer } from "./NarrationPlayer";
@@ -284,10 +285,11 @@ function FeedContent() {
   const [placeId, setPlaceId] = useState("");
   const [tag, setTag] = useState("");
   const [domain, setDomain] = useState("Hair");
+  const filterDomains = useFilterDomains();
   const [knownPeople, setKnownPeople] = useState<PublicPerson[]>([]);
   const [knownPlaces, setKnownPlaces] = useState<Place[]>([]);
   const [knownTags, setKnownTags] = useState<string[]>([]);
-  const domainId = domain === "Hair" ? "hair" : domain === "All domains" ? "all" : feedDomains.find(item => item.name === domain)?.id;
+  const domainId = domain === "Hair" ? "hair" : domain === "All domains" ? "all" : filterDomains.find(item => item.name === domain)?.id;
   const request = feedRequest({
     mode, seed: mode === "surprise" ? surprise : undefined, authorId: authorId || undefined,
     placeId: placeId || undefined, tag: tag || undefined, domainId,
@@ -379,7 +381,7 @@ function FeedContent() {
         <div className="dialog-pad">
           <button type="button" className="close-dialog" aria-label="Close feed filters" onClick={() => filterDialog.current?.close()}><Icon name="x" /></button>
           <h2 id="home-filter-title">Filter your feed</h2>
-          <label>Domain <select value={domain} onChange={event => setDomain(event.target.value)}>{[...feedDomains.map(item => item.name), "All domains"].map(name => <option key={name}>{name}</option>)}</select></label>
+          <label>Domain <select value={domain} onChange={event => setDomain(event.target.value)}>{[...filterDomains.map(item => item.name), "All domains"].map(name => <option key={name}>{name}</option>)}</select></label>
           <label>Person or account<select value={authorId} onChange={event => setAuthorId(event.target.value)}><option value="">Everyone</option>{people.map(person => <option key={person.id} value={person.id}>{person.displayName}</option>)}</select></label>
           <nav className="sf-topic-rail" aria-label="Quick topic filters"><div id="quick-chips">
             {styleClassificationAvailable && topicStyles.map(name => <button type="button" key={name} aria-pressed={name === allStyles} disabled={name !== allStyles} title={name === allStyles ? undefined : "Style classification is not available yet"}>{name}</button>)}

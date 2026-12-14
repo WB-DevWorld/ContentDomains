@@ -7,6 +7,7 @@ import { MAX_LIST_OFFSET, encodeOffsetCursor, parseOffsetCursor } from '../conte
 import { record } from './admin.policy.js';
 import { assetSeenSql } from '../content/privacy.js';
 import { pickRankingImages } from './ranking-images.js';
+import { domainExists } from '../content/content-domains.js';
 
 /**
  * Keyword research records and hairstyle rankings (M-022, M-034). Nothing here
@@ -165,7 +166,6 @@ export class ResearchService {
     const locality = plain(body.locality, 160) || null;
     if (locality && locality.length > 160) throw new BadRequestException('Keep the locality under 160 characters.');
     const domain = body.domain === undefined ? 'hair' : body.domain;
-    if (domain !== 'hair') throw new BadRequestException('Only the Hair domain is open.');
     const observedOn = day(body.observedOn, 'date the data was read', true)!;
     const periodStart = day(body.periodStart, 'period start', false);
     const periodEnd = day(body.periodEnd, 'period end', false);
@@ -185,6 +185,8 @@ export class ResearchService {
     if (!parsed.length) throw new BadRequestException({ message: 'No row could be imported.', skipped: skipped.slice(0, 50) });
     return this.db.transaction(async (client) => {
       await this.requireStaff(client, account);
+      // Any domain staff have added, open or not, so its rankings can be built before it opens (M-110).
+      if (!(await domainExists(client, domain))) throw new BadRequestException('Choose a content domain from Admin › Content domains.');
       const batchId = randomUUID();
       await client.query(`INSERT INTO keyword_batches(id,source,source_detail,domain_id,country_code,locality,language,observed_on,period_start,period_end,row_count,recorded_by)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [batchId, source, sourceDetail, domain, countryCode, locality, language, observedOn, periodStart, periodEnd, parsed.length, account.identityId]);
@@ -233,17 +235,25 @@ export class ResearchService {
   /** Starts an empty draft for one country, year and audience from external sources. */
   async createRanking(account: ActingAccount, value: unknown) {
     const body = record(value);
-    const audience = body.audience as typeof AUDIENCES[number];
-    if (!AUDIENCES.includes(audience)) throw new BadRequestException('Choose female or male.');
+    const domain = body.domain === undefined ? 'hair' : body.domain;
+    const audience = body.audience as string;
+    // Hair lists are by audience (M-034); other domains may also rank for everyone (M-110).
+    const audiences: readonly string[] = domain === 'hair' ? AUDIENCES : [...AUDIENCES, 'everyone'];
+    if (!audiences.includes(audience)) throw new BadRequestException(domain === 'hair' ? 'Choose female or male.' : 'Choose female, male or everyone.');
     const countryCode = country(body.countryCode);
     const year = Number(body.year);
     if (!Number.isInteger(year) || year < 2020 || year > new Date().getUTCFullYear()) throw new BadRequestException(`Choose a year from 2020 to ${new Date().getUTCFullYear()}.`);
+    const topicInput = typeof body.topic === 'string' ? body.topic.replace(/\s+/g, ' ').trim() : '';
+    if (topicInput && (topicInput.length < 2 || topicInput.length > 80)) throw new BadRequestException('Name the topic in 2 to 80 characters, such as “nail designs”.');
     return this.db.transaction(async (client) => {
       await this.requireStaff(client, account);
-      const created = await client.query<{ id: string }>(`INSERT INTO ranking_lists(audience,country_code,year,method,created_by,updated_by) VALUES($1,$2,$3,'external',$4,$4)
-        ON CONFLICT (domain_id,topic,audience,country_code,year,method) DO NOTHING RETURNING id`, [audience, countryCode, year, account.identityId]);
+      if (!(await domainExists(client, domain))) throw new BadRequestException('Choose a content domain from Admin › Content domains.');
+      const domainName = (await client.query<{ name: string }>('SELECT name FROM content_domains WHERE id=$1', [domain])).rows[0]?.name ?? '';
+      const topic = topicInput || (domain === 'hair' ? 'hairstyles' : domainName.toLowerCase().slice(0, 80));
+      const created = await client.query<{ id: string }>(`INSERT INTO ranking_lists(domain_id,topic,audience,country_code,year,method,created_by,updated_by) VALUES($1,$2,$3,$4,$5,'external',$6,$6)
+        ON CONFLICT (domain_id,topic,audience,country_code,year,method) DO NOTHING RETURNING id`, [domain, topic, audience, countryCode, year, account.identityId]);
       if (!created.rows.length) throw new ConflictException('That ranking already exists. Open it from the list.');
-      await this.audit(client, account, 'research.ranking_created', created.rows[0].id, { audience, countryCode, year });
+      await this.audit(client, account, 'research.ranking_created', created.rows[0].id, { domain, topic, audience, countryCode, year });
       return { list: await this.loadList(client, created.rows[0].id) };
     });
   }

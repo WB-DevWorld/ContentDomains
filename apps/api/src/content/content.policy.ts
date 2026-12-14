@@ -155,7 +155,7 @@ export function countryCodeInput(value: unknown): string {
 export function parsePostInput(value: unknown, options: { managed?: boolean; now?: Date } = {}): PostInput {
   const body = objectInput(value);
   const domainId = body.domainId ?? 'hair';
-  if (typeof domainId !== 'string' || !feedDomainIds.has(domainId)) throw new ContentValidationError('This content domain is not available yet.');
+  if (typeof domainId !== 'string' || !/^[a-z][a-z-]{1,39}$/.test(domainId)) throw new ContentValidationError('This content domain is not available yet.');
   const narrationVisibility = body.narrationVisibility ?? 'public';
   if (narrationVisibility !== 'public' && narrationVisibility !== 'private') {
     throw new ContentValidationError('Choose public or private narration.');
@@ -459,11 +459,11 @@ const feedDomainIds = new Set([
   'experiences', 'technology',
 ]);
 
-/** Feed filtering can name a reference domain. Publishing those domains stays closed. */
+/** Feed filtering can name a reference domain or one staff added (M-110); an empty domain shows nothing. */
 export function parseFeedDomain(value: unknown): string {
   if (value === undefined || value === '' || value === 'hair') return 'hair';
   if (value === 'all') return 'all';
-  if (typeof value === 'string' && feedDomainIds.has(value)) return value;
+  if (typeof value === 'string' && (feedDomainIds.has(value) || /^[a-z][a-z-]{1,39}$/.test(value))) return value;
   throw new ContentValidationError('This content domain is not available yet.');
 }
 
@@ -607,6 +607,7 @@ export function parseProfilePatch(value: unknown): { handle?: string | null; bio
 }
 
 /** v10 Studio fields (M-105). Every one is optional. */
+/** Hair's v10 categories (M-105). Since M-110 each domain's list lives in content_domains. */
 export const STYLE_CATEGORIES = ['Braids', 'Natural', 'Cuts', 'Locs', 'Silk press', 'Colour', 'Wigs', 'Hair care'] as const;
 export type StylingCredit = { kind: 'self' } | { kind: 'other'; name: string };
 export type PostDetails = { title: string | null; styleCategory: string | null; stylingCredit: StylingCredit | null; transcript: string | null };
@@ -619,7 +620,6 @@ function optionalText(value: unknown, label: string, max: number) {
 
 export function postDetailsInput(body: Record<string, unknown>): PostDetails {
   const styleCategory = optionalText(body.styleCategory, 'Style category', 40);
-  if (styleCategory && !(STYLE_CATEGORIES as readonly string[]).includes(styleCategory)) throw new ContentValidationError('Choose a style category from the list.');
   let stylingCredit: StylingCredit | null = null;
   if (body.stylingCredit !== undefined && body.stylingCredit !== null) {
     const credit = objectInput(body.stylingCredit);

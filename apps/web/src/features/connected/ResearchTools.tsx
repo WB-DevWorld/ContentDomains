@@ -17,13 +17,25 @@ type Batch = { id: string; source: KeywordSource; sourceDetail: string; countryC
 type KeywordPage = { items: Keyword[]; nextCursor: string | null; batches?: Batch[] };
 type WriterKeywords = { items: { keyword: string; countryCode: string; posts: number; lastPublishedAt: string | null }[] };
 type Source = { name: string; url?: string; retrievedOn: string; note?: string };
-type ListSummary = { id: string; audience: "female" | "male" | "everyone"; countryCode: string; year: number; method: string; status: "draft" | "published" | "withdrawn"; version: number;
+type ListSummary = { id: string; domainId?: string; topic?: string; audience: "female" | "male" | "everyone"; countryCode: string; year: number; method: string; status: "draft" | "published" | "withdrawn"; version: number;
   updatedAt: string; publishedAt: string | null; withdrawnReason: string | null; entries: number };
 type RankingList = Omit<ListSummary, "entries"> & { sources: Source[]; methodology: string; entries: { position: number; styleName: string; evidence: string }[] };
 
 const SOURCE_LABEL: Record<KeywordSource, string> = { dataforseo: "DataForSEO", search_trends: "Search trends" };
 const STATUS_LABEL = { draft: "Draft", published: "Published", withdrawn: "Withdrawn" };
 const AUDIENCE_LABEL = { female: "Female hairstyles", male: "Male hairstyles", everyone: "Hairstyles for everyone" };
+/** A ranking's title: Hair keeps "Female hairstyles"; other domains name their topic (M-110). */
+function rankingTitle(list: Pick<ListSummary, "domainId" | "topic" | "audience" | "countryCode" | "year">) {
+  const who = !list.domainId || list.domainId === "hair" ? AUDIENCE_LABEL[list.audience]
+    : `${list.topic ? list.topic.charAt(0).toUpperCase() + list.topic.slice(1) : list.domainId}${list.audience === "everyone" ? "" : list.audience === "female" ? " · female" : " · male"}`;
+  return `${who} · ${list.countryCode} · ${list.year}`;
+}
+/** Every domain staff have added, for the import and ranking forms (Admin › Content domains). */
+function useDomainChoices() {
+  const { session } = useSession();
+  const domains = useResource<{ domains: { id: string; name: string }[] }>("/api/admin/content-domains", viewerScope(session));
+  return domains.data?.domains.length ? domains.data.domains : [{ id: "hair", name: "Hair" }];
+}
 const shown = (value: number | null, format: (value: number) => string = String) => value === null ? "—" : format(value);
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -54,7 +66,8 @@ function KeywordSection() {
   const [busy, setBusy] = useState("");
   const [issue, setIssue] = useState("");
   const [receipt, setReceipt] = useState("");
-  const [form, setForm] = useState({ source: "dataforseo" as KeywordSource, sourceDetail: "", countryCode: "GH", language: "en", locality: "", observedOn: today(), periodStart: "", periodEnd: "", rows: "" });
+  const domainChoices = useDomainChoices();
+  const [form, setForm] = useState({ domain: "hair", source: "dataforseo" as KeywordSource, sourceDetail: "", countryCode: "GH", language: "en", locality: "", observedOn: today(), periodStart: "", periodEnd: "", rows: "" });
   const [skipped, setSkipped] = useState<{ row: number; keyword?: string; error: string }[]>([]);
   const pasted = parsePastedKeywords(form.rows, form.source);
 
@@ -64,7 +77,7 @@ function KeywordSection() {
     setBusy("import"); setIssue(""); setReceipt(""); setSkipped([]);
     try {
       const result = await api<{ imported: number; skipped: { row: number; keyword?: string; error: string }[] }>("/api/admin/keywords/import", { method: "POST", csrfToken: session.csrfToken, body: {
-        source: form.source, sourceDetail: form.sourceDetail, countryCode: form.countryCode, language: form.language, locality: form.locality || undefined,
+        domain: form.domain, source: form.source, sourceDetail: form.sourceDetail, countryCode: form.countryCode, language: form.language, locality: form.locality || undefined,
         observedOn: form.observedOn, periodStart: form.periodStart || undefined, periodEnd: form.periodEnd || undefined, rows: pasted,
       } });
       setReceipt(`Imported ${result.imported} keyword${result.imported === 1 ? "" : "s"}.`);
@@ -86,6 +99,7 @@ function KeywordSection() {
     <form className="ct-form" onSubmit={event => { event.preventDefault(); void importRows(); }}>
       <fieldset className="ct-form-section"><legend><h2>Import keywords</h2></legend>
         <div className="ct-inline-fields">
+          <label>Content domain <select value={form.domain} onChange={event => setForm({ ...form, domain: event.target.value })}>{domainChoices.map(domain => <option key={domain.id} value={domain.id}>{domain.name}</option>)}</select></label>
           <label>Source <select value={form.source} onChange={event => setForm({ ...form, source: event.target.value as KeywordSource })}><option value="dataforseo">DataForSEO</option><option value="search_trends">Search trends</option></select></label>
           <label>Country code <input value={form.countryCode} maxLength={2} onChange={event => setForm({ ...form, countryCode: event.target.value.toUpperCase() })} /></label>
           <label>Language <input value={form.language} maxLength={20} onChange={event => setForm({ ...form, language: event.target.value })} /></label>
@@ -142,28 +156,31 @@ function RankingSection() {
   const { session } = useSession();
   const lists = useResource<{ canPublish: boolean; items: ListSummary[] }>("/api/admin/rankings", viewerScope(session));
   const [openId, setOpenId] = useState<string | null>(null);
-  const [create, setCreate] = useState({ audience: "female", countryCode: "GH", year: String(new Date().getUTCFullYear() - 1) });
+  const domainChoices = useDomainChoices();
+  const [create, setCreate] = useState({ domain: "hair", topic: "", audience: "female", countryCode: "GH", year: String(new Date().getUTCFullYear() - 1) });
   const [busy, setBusy] = useState("");
   const [issue, setIssue] = useState("");
 
   async function createList() {
     if (!session) return;
     setBusy("create"); setIssue("");
-    try { const result = await api<{ list: RankingList }>("/api/admin/rankings", { method: "POST", csrfToken: session.csrfToken, body: { ...create, year: Number(create.year) } }); lists.reload(); setOpenId(result.list.id); }
+    try { const result = await api<{ list: RankingList }>("/api/admin/rankings", { method: "POST", csrfToken: session.csrfToken, body: { ...create, topic: create.topic.trim() || undefined, year: Number(create.year) } }); lists.reload(); setOpenId(result.list.id); }
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(""); }
   }
 
-  return <section className="ct-form-section"><h2>Hairstyle rankings</h2>
-    <p className="ct-field-note">Top hairstyles per country and year, from search trends, surveys and similar sources. Every place needs evidence from a named source; a list can be shorter than 100 when the sources rank fewer. An admin publishes.</p>
+  return <section className="ct-form-section"><h2>Rankings</h2>
+    <p className="ct-field-note">Hairstyle rankings, and rankings for each domain added in <Link href="/admin/content-domains/">Content domains</Link>. A new domain needs one published ranking before it can open for posts. Top styles per country and year, from search trends, surveys and similar sources. Every place needs evidence from a named source; a list can be shorter than 100 when the sources rank fewer. An admin publishes.</p>
     {lists.error ? <Problem message={lists.error} retry={lists.reload} /> : !lists.data ? <Loading text="Opening rankings…" /> : <>
       {!lists.data.items.length ? <p className="ct-muted">No rankings yet.</p> :
         <div className="ct-table-scroll"><table className="ct-settings-prices"><thead><tr><th scope="col">Ranking</th><th scope="col">Entries</th><th scope="col">Status</th><th scope="col"></th></tr></thead><tbody>
-          {lists.data.items.map(list => <tr key={list.id}><th scope="row">{AUDIENCE_LABEL[list.audience]} · {list.countryCode} · {list.year}</th><td>{list.entries}</td><td>{STATUS_LABEL[list.status]}</td>
+          {lists.data.items.map(list => <tr key={list.id}><th scope="row">{rankingTitle(list)}</th><td>{list.entries}</td><td>{STATUS_LABEL[list.status]}</td>
             <td><button className="ct-button ct-button-soft" type="button" onClick={() => setOpenId(list.id)}>Open</button></td></tr>)}
         </tbody></table></div>}
       <form className="ct-inline-fields" onSubmit={event => { event.preventDefault(); void createList(); }}>
-        <label>Audience <select value={create.audience} onChange={event => setCreate({ ...create, audience: event.target.value })}><option value="female">Female</option><option value="male">Male</option></select></label>
+        <label>Content domain <select value={create.domain} onChange={event => setCreate({ ...create, domain: event.target.value, audience: event.target.value === "hair" && create.audience === "everyone" ? "female" : create.audience })}>{domainChoices.map(domain => <option key={domain.id} value={domain.id}>{domain.name}</option>)}</select></label>
+        {create.domain !== "hair" && <label>Topic <input value={create.topic} maxLength={80} placeholder={(domainChoices.find(domain => domain.id === create.domain)?.name ?? "").toLowerCase()} onChange={event => setCreate({ ...create, topic: event.target.value })} /></label>}
+        <label>Audience <select value={create.audience} onChange={event => setCreate({ ...create, audience: event.target.value })}><option value="female">Female</option><option value="male">Male</option>{create.domain !== "hair" && <option value="everyone">Everyone</option>}</select></label>
         <label>Country code <input value={create.countryCode} maxLength={2} onChange={event => setCreate({ ...create, countryCode: event.target.value.toUpperCase() })} /></label>
         <label>Year <input type="number" min="2020" max={new Date().getUTCFullYear()} value={create.year} onChange={event => setCreate({ ...create, year: event.target.value })} /></label>
         <button className="ct-button" type="submit" disabled={!!busy}>{busy === "create" ? "Starting…" : "Start a ranking"}</button>
@@ -198,7 +215,7 @@ function RankingEditor({ id, canPublish, changed }: { id: string; canPublish: bo
   }
   const base = `/api/admin/rankings/${encodeURIComponent(list.id)}`;
   return <form className="ct-form" onSubmit={event => { event.preventDefault(); void act("save", base, "PUT", { version: list.version, sources: parseSourceLines(draft.sources), methodology: draft.methodology, entries }, "Saved as a draft."); }}>
-    <h3>{AUDIENCE_LABEL[list.audience]} · {list.countryCode} · {list.year} <small>· {STATUS_LABEL[list.status]}</small></h3>
+    <h3>{rankingTitle(list)} <small>· {STATUS_LABEL[list.status]}</small></h3>
     {list.status === "withdrawn" && list.withdrawnReason && <p className="ct-field-note">Withdrawn: {list.withdrawnReason}</p>}
     <label>Sources, one per line: name | link | date read (YYYY-MM-DD) | note <textarea rows={3} value={draft.sources} disabled={locked} onChange={event => setDraft({ ...draft, sources: event.target.value })} /></label>
     <label>How the order was set <textarea rows={3} value={draft.methodology} maxLength={2000} disabled={locked} onChange={event => setDraft({ ...draft, methodology: event.target.value })} /></label>

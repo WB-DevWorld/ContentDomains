@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { MediaItem, Page, Post, PublicPerson } from "./contracts";
 import { feedDomains, styleClassificationAvailable, topicStyles } from "./domains";
+import { useFilterDomains } from "./domain-choices";
 import { collectionPath, postPath, profilePath, routeReturnTo, safeMediaUrl } from "./mode";
 import { MorePosts, usePostPages } from "./post-pages";
 import { tileImageUrl } from "./media-selection";
@@ -32,8 +33,8 @@ function domainIdFromQuery(value: string | null) {
   return value;
 }
 
-function domainName(id: string) {
-  return feedDomains.find(domain => domain.id === id)?.name ?? id;
+function domainName(id: string, list: readonly { id: string; name: string }[] = feedDomains) {
+  return list.find(domain => domain.id === id)?.name ?? id;
 }
 
 function exploreHref(next: { q: string; area: string; domain: string }) {
@@ -127,6 +128,7 @@ function SponsoredTile({ slot, returnTo, areaHref }: { slot: SponsoredSlot; retu
 
 export function ConnectedExplore() {
   const router = useRouter();
+  const filterDomains = useFilterDomains();
   const search = useSearchParams();
   const { session, status } = useSession();
   const q = search.get("q") ?? "";
@@ -187,7 +189,7 @@ export function ConnectedExplore() {
     </>}
     {style && result.data?.styleAvailable === false && <p role="status">Posts are not classified by style yet.</p>}
     {filtered && <div className="ct-ex-results">
-      <span role="status">{result.loading && !result.data ? "Searching…" : (count + sponsored.length) + (count + sponsored.length === 1 ? " post" : " posts")}{domain !== "hair" ? " · " + (domain === "all" ? "All domains" : domainName(domain)) : ""}{q ? " matching “" + q + "”" : ""}{area ? " in " + area : ""}</span>
+      <span role="status">{result.loading && !result.data ? "Searching…" : (count + sponsored.length) + (count + sponsored.length === 1 ? " post" : " posts")}{domain !== "hair" ? " · " + (domain === "all" ? "All domains" : domainName(domain, filterDomains)) : ""}{q ? " matching “" + q + "”" : ""}{area ? " in " + area : ""}</span>
       <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair" })}>Clear search and filters</button>
     </div>}
     {!q && <FeaturedMembers area={area} />}
@@ -204,7 +206,7 @@ export function ConnectedExplore() {
       <div className="dialog-pad">
         <button type="button" className="close-dialog" aria-label="Close filters" onClick={() => dialog.current?.close()}><Icon name="x" /></button>
         <h2 id="explore-filter-title">Filter posts</h2>
-        <label className="select-label">Content domain<select value={draftDomain} onChange={event => setDraftDomain(event.target.value)}>{feedDomains.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}<option value="all">All domains</option></select></label>
+        <label className="select-label">Content domain<select value={draftDomain} onChange={event => setDraftDomain(event.target.value)}>{filterDomains.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}<option value="all">All domains</option></select></label>
         <label className="select-label">Post location<select value={draftArea} onChange={event => setDraftArea(event.target.value)}><option value="">All locations</option>{placeOptions.map(place => <option key={place.id} value={place.name}>{place.parentName ? place.name + " · " + place.parentName : place.name}</option>)}</select></label>
         <button type="button" className="solid-control" onClick={() => { apply({ q: draftQ.trim(), area: draftArea, domain: draftDomain }); dialog.current?.close(); }}>Apply filters</button>
       </div>

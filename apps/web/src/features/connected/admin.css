@@ -77,6 +77,7 @@
 .ct-admin-directory a span { font-size: .76rem; line-height: 1.45; color: var(--color-text-secondary); }
 @media (prefers-reduced-motion: reduce) { .ct-admin-attention a { transition: none; } }
 
+.ct-admin-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .ct-admin-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 10px; }
 .ct-admin-toolbar .ct-field, .ct-shell[data-admin="true"] .ct-admin-toolbar .ct-field { margin: 0; min-width: 260px; }
 .ct-admin-table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 9px; }
