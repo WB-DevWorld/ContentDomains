@@ -9,12 +9,13 @@ import { SURFACES, type Surface } from './flairoc.js';
 // signed-in account, or for guests a hash of address and browser with a daily salt that
 // exists only in this process's memory (compare the install tally, M-060).
 
-export const EVENT_KINDS = ['flairoc_outbound', 'product_view', 'product_impression', 'bag_add', 'checkout_start'] as const;
+export const EVENT_KINDS = ['flairoc_outbound', 'product_view', 'product_impression', 'bag_add', 'checkout_start', 'store_outbound'] as const;
 export type EventKind = typeof EVENT_KINDS[number];
 /** The only kinds a browser may report; the others are recorded by the server itself. */
 export const PUBLIC_KINDS: readonly EventKind[] = ['product_impression', 'product_view'];
 // M-077: woo-<parent>-<variation> for a variation of a variable product (migration 0049).
-export const PRODUCT_REF = /^(woo-[0-9]{1,18}(-[0-9]{1,18})?|sample-[a-z0-9-]{1,40}|flairoc:[a-z0-9-]{1,60})$/;
+// M-117: med-<store>-… (connected Medusa store) and wcs-<store>-<id> (WooCommerce store in redirect mode), migration 0068.
+export const PRODUCT_REF = /^(woo-[0-9]{1,18}(-[0-9]{1,18})?|sample-[a-z0-9-]{1,40}|flairoc:[a-z0-9-]{1,60}|med-[a-z0-9]{1,16}-(prod_[0-9A-Z]{20,32}(-variant_[0-9A-Z]{20,32})?|variant_[0-9A-Z]{20,32})|wcs-[a-z0-9]{1,16}-[0-9]{1,18})$/;
 export const DEDUP_MINUTES = 30;
 /** A browser batch (M-079): impressions are gathered for a moment and sent together. */
 export const BATCH_MAX = 20;

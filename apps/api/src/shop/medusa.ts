@@ -1,0 +1,195 @@
+import type { Fetcher } from '../billing/woocommerce.js';
+import type { Product, ProductAttribute, ProductVariation } from './shop.service.js';
+
+// CETECH's Medusa commerce core as the Matlao shop's catalogue, cart and payment authority
+// (M-117). Matlao talks to Medusa's Store API only, with the Matlao channel's publishable
+// key, so it sees exactly the products of the companies that channel sells. Matlao keeps
+// the member's bag and the v10 order stages; Medusa prices the basket and delivery before
+// payment, reserves stock when an order is placed, and Paystack verifies every payment.
+
+export type MedusaConfig = { baseUrl: string; publishableKey: string; paymentProvider: string; manualPayment: boolean };
+
+// Medusa ids are a prefix and a 26-character ULID.
+const ULID = '[0-9A-Z]{20,32}';
+/**
+ * med-<store>-variant_… (a product with one variant), med-<store>-prod_… (a product with
+ * options) or med-<store>-prod_…-variant_…, where <store> is the connected store's key.
+ */
+export const MEDUSA_PRODUCT_ID = new RegExp(`^med-([a-z0-9]{1,16})-(prod_${ULID}(-variant_${ULID})?|variant_${ULID})$`);
+
+/** The connected store a Medusa bag id belongs to. */
+export function medusaStoreKey(productId: string): string | null {
+  return MEDUSA_PRODUCT_ID.exec(productId)?.[1] ?? null;
+}
+
+/** The Medusa variant behind a bag id, or null for a product page id that needs options. */
+export function medusaVariantId(productId: string): string | null {
+  const match = new RegExp(`(variant_${ULID})$`).exec(productId);
+  return match && MEDUSA_PRODUCT_ID.test(productId) ? match[1] : null;
+}
+
+type MedusaVariant = {
+  id: string; title?: string | null; sku?: string | null; manage_inventory?: boolean; allow_backorder?: boolean; inventory_quantity?: number | null;
+  calculated_price?: { calculated_amount?: number | null; currency_code?: string } | null; options?: { value?: string; option_id?: string; option?: { title?: string } | null }[] | null;
+  thumbnail?: string | null;
+};
+export type MedusaProduct = {
+  id: string; title: string; subtitle?: string | null; description?: string | null; handle?: string; status?: string; thumbnail?: string | null; created_at?: string;
+  images?: { url?: string }[] | null; categories?: { name?: string }[] | null; options?: { id: string; title?: string; values?: { value?: string }[] }[] | null;
+  variants?: MedusaVariant[] | null; metadata?: Record<string, unknown> | null;
+};
+
+const text = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+const httpsUrl = (value: unknown) => (typeof value === 'string' && /^https:\/\//.test(value) ? value : null);
+/** Stock Medusa may sell: its own count when it manages stock, otherwise 99, as for WooCommerce. */
+function variantStock(v: MedusaVariant) {
+  if (v.manage_inventory === false || v.allow_backorder === true) return 99;
+  return typeof v.inventory_quantity === 'number' && Number.isFinite(v.inventory_quantity) ? Math.max(0, Math.floor(v.inventory_quantity)) : 0;
+}
+function variantPrice(v: MedusaVariant) {
+  const amount = Number(v.calculated_price?.calculated_amount);
+  return Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : null;
+}
+
+/** The company a product belongs to, set by the Commerce Bridge, and how members see it. */
+export function productCompany(product: Pick<MedusaProduct, 'metadata'>): { code: string; name: string } | null {
+  const code = text(product.metadata?.company, 40).toLowerCase();
+  if (!code || !/^[a-z0-9-]+$/.test(code)) return null;
+  return { code, name: text(product.metadata?.company_name, 80) || code.toUpperCase() };
+}
+
+/**
+ * A Medusa product as an official product. One variant: a simple product whose id names
+ * the variant. Several: a variable product whose variations are Medusa's variants with a
+ * price in the region. A product without a price or a company is left out, not guessed.
+ */
+export function productFromMedusa(product: MedusaProduct, store: { key: string; label: string; mode: 'sell' | 'redirect'; productUrl?: string }): Product | null {
+  if (!product?.id || (product.status && product.status !== 'published')) return null;
+  const company = productCompany(product);
+  if (!company) return null;
+  const variants = (product.variants ?? []).filter((v) => v?.id && variantPrice(v) !== null).slice(0, 300);
+  if (!variants.length) return null;
+  const images = [...(product.images ?? []).map((i) => httpsUrl(i?.url)), httpsUrl(product.thumbnail)].filter((u, i, all): u is string => Boolean(u) && all.indexOf(u) === i).slice(0, 12);
+  const categories = (product.categories ?? []).map((c) => text(c?.name, 80)).filter(Boolean).slice(0, 10);
+  const base = {
+    title: text(product.title, 200), description: text(product.subtitle || product.description, 220), category: categories[0] ?? 'Shop', currency: 'GHS',
+    image: images[0] ?? null, pickup: product.metadata?.no_pickup !== true, sample: false,
+    images: images.map((src) => ({ src, alt: text(product.title, 200) })), details: text(product.description, 4000), attributes: [] as ProductAttribute[], categories,
+    createdAt: product.created_at && Number.isFinite(Date.parse(product.created_at)) ? new Date(product.created_at).toISOString() : null,
+    company: company.code, companyName: company.name,
+    store: { key: store.key, label: store.label, mode: store.mode },
+    ...(store.mode === 'redirect' && store.productUrl && product.handle && /^[a-z0-9-]{1,200}$/.test(product.handle) ? { outUrl: store.productUrl.replace('{handle}', product.handle) } : {}),
+  };
+  if (store.mode === 'redirect' && !base.outUrl) return null;
+  const prefix = `med-${store.key}-`;
+  if (!base.title) return null;
+  if (variants.length === 1 && !(product.options ?? []).some((o) => (o.values ?? []).length > 1)) {
+    const v = variants[0];
+    return { ...base, id: `${prefix}${v.id}`, price: variantPrice(v)!, stock: variantStock(v), sku: text(v.sku, 60) || null };
+  }
+  const optionTitles = new Map((product.options ?? []).map((o) => [o.id, text(o.title, 60)]));
+  const variations: ProductVariation[] = variants.map((v) => {
+    const attributes: Record<string, string> = {};
+    for (const chosen of v.options ?? []) {
+      const name = text(chosen.option?.title, 60) || optionTitles.get(chosen.option_id ?? '') || '';
+      const value = text(chosen.value, 80);
+      if (name && value) attributes[name] = value;
+    }
+    if (!Object.keys(attributes).length && v.title) attributes.Option = text(v.title, 80);
+    return { id: `${prefix}${product.id}-${v.id}`, attributes, price: variantPrice(v)!, stock: variantStock(v), image: httpsUrl(v.thumbnail), sku: text(v.sku, 60) || null };
+  });
+  const names = [...new Set(variations.flatMap((v) => Object.keys(v.attributes)))].slice(0, 8);
+  const variationAttributes = names.map((name) => ({ name, options: [...new Set(variations.map((v) => v.attributes[name]).filter(Boolean))].slice(0, 40) }));
+  const inStock = variations.filter((v) => v.stock > 0);
+  return {
+    ...base, id: `${prefix}${product.id}`, sku: null, attributes: variationAttributes,
+    price: Math.min(...(inStock.length ? inStock : variations).map((v) => v.price)),
+    stock: variations.reduce((sum, v) => sum + v.stock, 0),
+    variable: true, variationAttributes, variations,
+  };
+}
+
+export type MedusaCart = { id: string; total?: number; shipping_total?: number; currency_code?: string; region_id?: string };
+export type MedusaOrder = { id: string; display_id?: number; total?: number; currency_code?: string };
+export type ShippingOption = { id: string; name: string; amount: number; code: string };
+/** Shop orders the bridge can read back: cart, then order once paid. */
+export class MedusaError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+/** A small Store API client. Every call carries the publishable key; nothing uses an admin key. */
+export class MedusaClient {
+  constructor(private readonly config: MedusaConfig, private readonly fetcher: Fetcher = fetch) {}
+
+  private async call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+    const response = await this.fetcher(this.config.baseUrl + path, {
+      method: init.method ?? 'GET',
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-publishable-api-key': this.config.publishableKey },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const raw = await response.text();
+    let parsed: unknown = null;
+    try { parsed = raw ? JSON.parse(raw) : null; } catch { /* not JSON */ }
+    if (!response.ok) throw new MedusaError(text((parsed as { message?: string } | null)?.message, 300) || `Medusa answered ${response.status}`, response.status);
+    return parsed as T;
+  }
+
+  async region(): Promise<{ id: string; currency_code: string }> {
+    const { regions } = await this.call<{ regions: { id: string; currency_code: string }[] }>('/store/regions?limit=20');
+    const ghana = regions.find((r) => r.currency_code === 'ghs');
+    if (!ghana) throw new MedusaError('Medusa has no region in cedis.', 503);
+    return ghana;
+  }
+
+  /** Published products of the Matlao channel with region prices and sellable stock, at most `cap`. */
+  async listProducts(regionId: string, cap = 1000): Promise<MedusaProduct[]> {
+    const fields = encodeURIComponent('*variants.calculated_price,+variants.inventory_quantity,*variants.options,*options,*options.values,*images,*categories,+metadata');
+    const products: MedusaProduct[] = [];
+    for (let offset = 0; offset < cap; offset += 100) {
+      const page = await this.call<{ products: MedusaProduct[]; count: number }>(`/store/products?region_id=${encodeURIComponent(regionId)}&limit=100&offset=${offset}&fields=${fields}`);
+      products.push(...page.products);
+      if (page.products.length < 100 || products.length >= page.count) break;
+    }
+    return products.slice(0, cap);
+  }
+
+  async createCart(input: { regionId: string; email: string; items: { variantId: string; quantity: number }[]; address: { firstName: string; address: string; city: string }; metadata: Record<string, string> }): Promise<MedusaCart> {
+    const { cart } = await this.call<{ cart: MedusaCart }>('/store/carts', { method: 'POST', body: {
+      region_id: input.regionId, email: input.email, metadata: input.metadata,
+      items: input.items.map((item) => ({ variant_id: item.variantId, quantity: item.quantity })),
+      shipping_address: { first_name: input.address.firstName, address_1: input.address.address, city: input.address.city, country_code: 'gh' },
+    } });
+    return cart;
+  }
+
+  async shippingOptions(cartId: string): Promise<ShippingOption[]> {
+    const { shipping_options } = await this.call<{ shipping_options: { id: string; name: string; amount?: number; calculated_price?: { calculated_amount?: number }; type?: { code?: string } }[] }>(`/store/shipping-options?cart_id=${encodeURIComponent(cartId)}`);
+    return shipping_options.map((o) => ({ id: o.id, name: o.name, amount: Number(o.amount ?? o.calculated_price?.calculated_amount ?? NaN), code: o.type?.code ?? '' }));
+  }
+
+  async addShippingMethod(cartId: string, optionId: string): Promise<MedusaCart> {
+    const { cart } = await this.call<{ cart: MedusaCart }>(`/store/carts/${encodeURIComponent(cartId)}/shipping-methods`, { method: 'POST', body: { option_id: optionId } });
+    return cart;
+  }
+
+  /** Starts payment and returns Paystack's hosted page, or null for the manual provider. */
+  async startPayment(cartId: string, providerId: string, email: string): Promise<{ url: string | null }> {
+    const { payment_collection } = await this.call<{ payment_collection: { id: string } }>('/store/payment-collections', { method: 'POST', body: { cart_id: cartId } });
+    const { payment_collection: withSession } = await this.call<{ payment_collection: { payment_sessions?: { provider_id: string; data?: Record<string, unknown> }[] } }>(
+      `/store/payment-collections/${encodeURIComponent(payment_collection.id)}/payment-sessions`, { method: 'POST', body: { provider_id: providerId, data: { email } } });
+    const session = withSession.payment_sessions?.find((s) => s.provider_id === providerId);
+    return { url: httpsUrl(session?.data?.paystackTxAuthorizationUrl) };
+  }
+
+  /** Completes a cart. Medusa asks the provider (Paystack verifies) before it makes an order. */
+  async complete(cartId: string): Promise<{ order: MedusaOrder | null; error: string | null }> {
+    try {
+      const result = await this.call<{ type: 'order' | 'cart'; order?: MedusaOrder; error?: { message?: string } }>(`/store/carts/${encodeURIComponent(cartId)}/complete`, { method: 'POST', body: {} });
+      return result.type === 'order' && result.order ? { order: result.order, error: null } : { order: null, error: text(result.error?.message, 300) || 'Payment not confirmed yet.' };
+    } catch (error) {
+      if (error instanceof MedusaError && error.status < 500) return { order: null, error: error.message };
+      throw error;
+    }
+  }
+}

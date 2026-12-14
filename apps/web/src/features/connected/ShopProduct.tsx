@@ -7,7 +7,7 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
-import { money, productPrice, useMarket, type Bag, type Product, revealToast } from "./Shop";
+import { money, productPrice, sellerName, storeHref, useMarket, type Bag, type Product, revealToast } from "./Shop";
 import { addable, choiceReason, chosenVariation, initialChoice, optionState, productPath, sendProductView, type Choice } from "./shop-helpers";
 import "./v10-shop.css";
 
@@ -121,7 +121,7 @@ export default function ShopProduct() {
         </div>}
       </section>
       <section className="ms-product-info" aria-labelledby="ms-product-title">
-        <small>Matlao{product.sample ? " · Sample" : ""} · {product.category}</small>
+        <small>{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""} · {product.category}</small>
         <h1 id="ms-product-title">{product.title}</h1>
         <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price) : productPrice(product)}</strong></p>
         {product.description && <p>{product.description}</p>}
@@ -141,7 +141,9 @@ export default function ShopProduct() {
           </fieldset>)}
           {Object.keys(choice).length > 0 && attributes.some(a => a.options.length > 1) && <button type="button" className="ms-linkish" onClick={() => { setChoice(initialChoice(attributes, variations, null)); setStatus(""); }}>Clear choices</button>}
         </div>}
-        {product.stock <= 0
+        {product.store?.mode === "redirect"
+          ? <div className="ms-buy-row"><a className="ms-primary" href={storeHref(product.id, "shop")} target="_blank" rel="noopener noreferrer">Buy on {product.store.label} <span aria-hidden="true">↗</span><span className="ms-sr"> (opens in a new tab)</span></a></div>
+          : product.stock <= 0
           ? <p className="ms-stock ms-stock-out" role="status">Out of stock. It can’t be added to the bag right now.</p>
           : !sellsHere
             ? <p className="ms-stock" role="status">The official shop doesn’t sell in {countryName}. Change your shopping country on the <Link href="/shop/">shop page</Link>.</p>

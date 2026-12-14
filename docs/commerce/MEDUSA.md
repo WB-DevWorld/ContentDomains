@@ -80,6 +80,19 @@ pnpm dev                         # http://localhost:9000/app is the admin
 MEDUSA_PUBLISHABLE_KEY=pk_... MEDUSA_ADMIN_EMAIL=... MEDUSA_ADMIN_PASSWORD=... node scripts/smoke-checkout.mjs
 ```
 
+## Connecting Matlao to it
+
+Matlao reads Medusa as one of its connected stores (`MATLAO_SHOP_STORES` in the API's
+environment, see `docs/API-CONTRACT.md`, "Connected stores"). Example:
+
+```
+MATLAO_SHOP_STORES='[{"key":"cetech","kind":"medusa","mode":"sell","label":"CETECH","url":"https://commerce.example","publishableKey":"pk_..."}]'
+```
+
+`mode: "redirect"` lists the products and sends buyers to `productUrl` (with `{handle}`).
+Any number of Medusa and WooCommerce stores can be connected at once; WooCommerce stays
+connected as store `woo` until switched off.
+
 ## Still waiting for the owner
 
 The real warehouse and cost centre names of each company, live Paystack keys and account, real delivery zones and prices, the CETECH store's address,

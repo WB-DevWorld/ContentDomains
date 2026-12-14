@@ -8,6 +8,8 @@ import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooCon
 import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-settings.js';
 import { FlairocCatalog, stampProducts } from '../commerce/flairoc.js';
 import type { CommerceEvents } from '../commerce/commerce-events.js';
+import { MEDUSA_PRODUCT_ID, MedusaClient, medusaStoreKey, medusaVariantId, productFromMedusa } from './medusa.js';
+import { WOO_STORE_PRODUCT_ID, connectedStores, listWooStoreProducts, productFromWooStore, sellerGroup, type ConnectedStore } from './stores.js';
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
 // stock come from WooCommerce; Matlao keeps the bag and the v10 order stages, and creates
@@ -36,10 +38,18 @@ export type Product = {
    * and variations every published, purchasable variation with a positive price.
    */
   variable?: boolean; variationAttributes?: ProductAttribute[]; variations?: ProductVariation[];
+  /** M-117: the ERPNext company whose goods these are (Medusa products only), and its name. */
+  company?: string; companyName?: string;
+  /**
+   * M-117: the connected store a product comes from (absent for the original WooCommerce
+   * store and samples). In redirect mode "Buy" leaves Matlao through /api/out/store/:id
+   * for outUrl, which is never sent to members as such.
+   */
+  store?: { key: string; label: string; mode: 'sell' | 'redirect' }; outUrl?: string;
 };
 /** Fields of a WooCommerce product the shop reads beyond billing's WooProduct type. */
 type WooShopProduct = WooProduct & { sku?: string; date_created_gmt?: string; attributes?: { name?: string; options?: unknown[]; visible?: boolean; variation?: boolean }[] };
-type Line = { productId: string; title: string; quantity: number; unitPrice: number; options?: string };
+type Line = { productId: string; title: string; quantity: number; unitPrice: number; options?: string; company?: string; companyName?: string };
 type OrderRow = {
   id: string; account_id: string; stage: Stage; method: 'pickup' | 'delivery'; country: string; area: string; lines: unknown;
   goods_total: string | number; currency: string; simulated: boolean; goods_woo_order_id: string | number | null; goods_payment_url: string | null;
@@ -47,6 +57,8 @@ type OrderRow = {
   delivery_paid_at: Date | string | null; refund_amount: string | number | null; note: string | null; version: number; created_at: Date | string; updated_at: Date | string;
   /** M-087 (migration 0054). */
   quote_expires_at?: Date | string | null; woo_synced_stage?: string | null;
+  /** M-117 (migration 0068). */
+  backend?: 'woocommerce' | 'medusa'; store?: string | null; medusa_cart_id?: string | null; medusa_order_id?: string | null; company?: string | null;
 };
 export type Stage = 'awaiting-payment' | 'awaiting-quote' | 'quote-ready' | 'delivery-due' | 'quote-expired' | 'ready-to-dispatch' | 'dispatched' | 'pickup' | 'collected' | 'refund-pending' | 'refunded' | 'cancelled' | 'needs-review';
 
@@ -189,7 +201,17 @@ export function productFromWoo(input: WooProduct, currency: string, variationLis
 }
 
 // M-077: woo-<parent>-<variation> names one variation of a variable product (migration 0049).
-const PRODUCT_ID = /^(woo-[0-9]{1,18}(-[0-9]{1,18})?|sample-[a-z0-9-]{1,40})$/;
+const WOO_OR_SAMPLE_ID = /^(woo-[0-9]{1,18}(-[0-9]{1,18})?|sample-[a-z0-9-]{1,40})$/;
+// M-117: med-<store>-… names a product or variant of a connected Medusa store and
+// wcs-<store>-<id> a product of a WooCommerce store connected in redirect mode (migration 0068).
+const PRODUCT_ID = { test: (value: string) => WOO_OR_SAMPLE_ID.test(value) || MEDUSA_PRODUCT_ID.test(value) || WOO_STORE_PRODUCT_ID.test(value) };
+
+/** What members see of a product: everything but the stored outbound address. */
+export function forMembers(product: Product): Product {
+  if (product.outUrl === undefined) return product;
+  const { outUrl: _out, ...rest } = product;
+  return rest;
+}
 
 /** Something the bag can hold: a simple product, or one variation of a variable product. */
 export type Purchasable = { id: string; product: Product; variation: ProductVariation | null; title: string; price: number; stock: number; pickup: boolean; options: string };
@@ -213,6 +235,17 @@ export function findPurchasable(products: Product[], id: string): Purchasable | 
     }
   }
   return null;
+}
+
+/**
+ * M-117: who sells a bag item. The original WooCommerce store and samples are "woo"
+ * (Matlao); a connected Medusa store's item is "<store>:<company>", because one order
+ * covers one ERPNext company. An item no longer offered stays with its store.
+ */
+export function sellerOf(product: Product | null, productId: string): { group: string; label: string } {
+  if (product?.store) return { group: sellerGroup(product.store.key, product.company), label: product.companyName ?? product.store.label };
+  const key = medusaStoreKey(productId);
+  return key ? { group: `${key}:unknown`, label: 'items no longer offered' } : { group: 'woo', label: 'Matlao' };
 }
 
 /** WooCommerce ids for an order line: woo-<parent> or woo-<parent>-<variation>. */
@@ -275,6 +308,8 @@ export class ShopService {
   private readonly env: NodeJS.ProcessEnv;
   private readonly fetcher?: Fetcher;
   private cache: { at: number; products: Product[] } | null = null;
+  /** M-117: each connected store's last good product list; one store's failure never blocks the rest. */
+  private readonly storeCache = new Map<string, { at: number; products: Product[] }>();
   // M-073/M-074: the FLAIROC source and commerce events, shared with the commerce module.
   private readonly flairoc: FlairocCatalog;
   private readonly events: CommerceEvents | null;
@@ -290,9 +325,49 @@ export class ShopService {
   private woo(): WooClient | null { const config = wooConfig(this.env); return config ? new WooClient(config, this.fetcher) : null; }
   private environment() { try { return new URL(this.env.APP_ORIGIN ?? '').host || 'unknown'; } catch { return 'unknown'; } }
   private simulated() { return this.mode() === 'simulate' && !this.woo(); }
+  /** M-117: the connected stores other than the original WooCommerce store. */
+  private stores(): ConnectedStore[] { return connectedStores(this.env).stores.filter((s) => !s.legacy); }
+  private store(key: string | null | undefined) { return key ? this.stores().find((s) => s.key === key) ?? null : null; }
+  private medusaFor(store: ConnectedStore | null): MedusaClient | null { return store?.medusa ? new MedusaClient(store.medusa, this.fetcher) : null; }
 
-  /** Products from WooCommerce, cached for a minute; v10's samples in simulate mode. */
-  async products(): Promise<{ products: Product[]; source: 'woocommerce' | 'sample' | 'none'; reason: string | null }> {
+  /**
+   * M-117: one catalogue from every connected store. The original WooCommerce store (or
+   * v10's samples in simulate mode) comes first, then each connected store in list order.
+   * All stores are read in parallel; a store that fails keeps its last good list.
+   */
+  async products(): Promise<{ products: Product[]; source: 'woocommerce' | 'stores' | 'sample' | 'none'; reason: string | null }> {
+    const stores = this.stores();
+    const [own, ...others] = await Promise.all([this.ownProducts(), ...stores.map((store) => this.storeProducts(store))]);
+    if (!stores.length) return own;
+    const products = [...own.products, ...others.flatMap((o) => o.products)];
+    const answered = others.some((o) => o.ok);
+    if (!products.length) return { products, source: 'none', reason: answered || own.source !== 'none' ? 'Matlao products appear here once the shop is connected.' : 'The shop could not be reached just now.' };
+    return { products, source: own.source === 'sample' ? 'sample' : 'stores', reason: others.every((o) => o.ok) ? own.reason : 'Some shops could not be reached just now.' };
+  }
+
+  /** M-117: one connected store's products, cached for a minute. Sell stores list nothing while payments are off. */
+  private async storeProducts(store: ConnectedStore): Promise<{ products: Product[]; ok: boolean }> {
+    if (store.mode === 'sell' && this.mode() === 'off') return { products: [], ok: true };
+    const cached = this.storeCache.get(store.key);
+    if (cached && Date.now() - cached.at < 60_000) return { products: cached.products, ok: true };
+    try {
+      let products: Product[];
+      if (store.kind === 'medusa') {
+        const medusa = this.medusaFor(store)!;
+        const region = await medusa.region();
+        products = (await medusa.listProducts(region.id)).map((p) => productFromMedusa(p, store)).filter((p): p is Product => p !== null);
+      } else {
+        products = (await listWooStoreProducts(store.wooStoreUrl!, this.fetcher)).map((p) => productFromWooStore(p, store)).filter((p): p is Product => p !== null);
+      }
+      this.storeCache.set(store.key, { at: Date.now(), products });
+      return { products, ok: true };
+    } catch {
+      return { products: cached?.products ?? [], ok: false };
+    }
+  }
+
+  /** Products from the original WooCommerce store, cached for a minute; v10's samples in simulate mode. */
+  private async ownProducts(): Promise<{ products: Product[]; source: 'woocommerce' | 'sample' | 'none'; reason: string | null }> {
     if (this.simulated()) return { products: SAMPLE_PRODUCTS, source: 'sample', reason: null };
     const woo = this.woo();
     if (!woo || this.mode() === 'off') return { products: [], source: 'none', reason: 'Matlao products appear here once the shop is connected.' };
@@ -322,7 +397,7 @@ export class ShopService {
     const products = await this.products();
     return {
       settings: { ...settings, externalProducts: await this.flairoc.listed(settings) },
-      products: settings.officialEnabled ? products.products.filter((p) => p.stock > 0) : [],
+      products: settings.officialEnabled ? products.products.filter((p) => p.stock > 0).map(forMembers) : [],
       source: products.source, reason: settings.officialEnabled ? products.reason : 'The official shop is closed.',
       payments: { simulated: this.simulated(), mode: this.mode() },
     };
@@ -336,7 +411,7 @@ export class ShopService {
   async discover(query: Record<string, unknown> = {}) {
     const options = parseDiscovery(query);
     const base = await this.catalog();
-    const official = options.stock === 'any' && base.settings.officialEnabled ? (await this.products()).products : base.products;
+    const official = options.stock === 'any' && base.settings.officialEnabled ? (await this.products()).products.map(forMembers) : base.products;
     const found = discoverProducts(official, base.settings.externalProducts, options);
     return { ...base, settings: { ...base.settings, externalProducts: found.external }, products: found.products, categories: found.categories, query: options };
   }
@@ -357,7 +432,7 @@ export class ShopService {
     const related = listed.products.filter((p) => p.id !== product.id && p.stock > 0 && p.categories.some((c) => product.categories.includes(c))).slice(0, 6);
     const { officialEnabled, officialCountries, deliveryCountries, pickupEnabled, pickupDesk, domains, countries } = settings;
     return {
-      product, related, selected: item?.variation?.id ?? null,
+      product: forMembers(product), related: related.map(forMembers), selected: item?.variation?.id ?? null,
       settings: { officialEnabled, officialCountries, deliveryCountries, pickupEnabled, pickupDesk, domains, countries },
       payments: { simulated: this.simulated(), mode: this.mode() },
     };
@@ -374,6 +449,8 @@ export class ShopService {
         productId: row.product_id, quantity: Number(row.quantity), title: item?.title ?? 'No longer offered', unitPrice: item?.price ?? 0, available: Boolean(item && item.stock >= Number(row.quantity)), stock: item?.stock ?? 0, pickup: item?.pickup ?? false,
         // M-077: the chosen options of a variation, and the page it belongs to.
         options: item?.options ?? '', pageId: item?.product.id ?? null,
+        // M-117: who sells it. One checkout covers one seller.
+        seller: sellerOf(item?.product ?? null, row.product_id),
       };
     });
     const orders = await this.db.query<OrderRow>('SELECT * FROM shop_orders WHERE account_id=$1 ORDER BY created_at DESC LIMIT 30', [account.accountId]);
@@ -397,6 +474,7 @@ export class ShopService {
       if (products.some((p) => p.id === productId && p.variable)) throw new BadRequestException('Choose the options for this product first.');
       throw new ConflictException('This item is no longer offered.');
     }
+    if (product.product.store?.mode === 'redirect') throw new BadRequestException(`Buy this on ${product.product.store.label}.`);
     if (quantity > product.stock) throw new ConflictException(product.stock > 0 ? `Only ${product.stock} left${product.options ? ` in ${product.options}` : ''}.` : `${product.options || 'This item'} is out of stock.`);
     await this.db.query(`INSERT INTO shop_bag_items(account_id,product_id,quantity) VALUES($1,$2,$3)
       ON CONFLICT (account_id,product_id) DO UPDATE SET quantity=excluded.quantity,updated_at=now()`, [account.accountId, productId, quantity]);
@@ -417,11 +495,21 @@ export class ShopService {
     const market = typeof body.market === 'string' ? body.market : '';
     const country = typeof body.country === 'string' ? body.country : '';
     const area = typeof body.area === 'string' ? body.area.trim().slice(0, 120) : '';
-    if (body.accept !== true) throw new BadRequestException(method === 'delivery' ? 'Confirm that you understand the separate delivery quote.' : 'Confirm that you will collect at the pickup desk.');
+    // M-117: a bag may hold items from several sellers; one checkout covers one of them.
+    const { products: catalogue } = await this.products();
+    const bagRows = await this.db.query<{ product_id: string }>('SELECT product_id FROM shop_bag_items WHERE account_id=$1', [account.accountId]);
+    const sellers = new Map<string, string>();
+    for (const row of bagRows.rows) { const seller = sellerOf(findPurchasable(catalogue, row.product_id)?.product ?? null, row.product_id); sellers.set(seller.group, seller.label); }
+    const group = typeof body.seller === 'string' && sellers.has(body.seller) ? body.seller : sellers.size === 1 ? [...sellers.keys()][0] : null;
+    if (!group && sellers.size > 1) throw new ConflictException(`Your bag has items from ${[...sellers.values()].join(' and ')}. Check out one seller at a time.`);
+    const storeKey = group && group !== 'woo' ? group.split(':')[0] : null;
+    const medusaShop = storeKey !== null;
+    if (body.accept !== true) throw new BadRequestException(method === 'delivery' ? (medusaShop ? 'Confirm the delivery address and price.' : 'Confirm that you understand the separate delivery quote.') : 'Confirm that you will collect at the pickup desk.');
     const { settings } = await loadShopSettings(this.db);
     if (!settings.officialEnabled || !settings.officialCountries.includes(market)) throw new ConflictException('The official shop is unavailable in your shopping country.');
     if (method === 'delivery' && (!settings.deliveryCountries.includes(country) || area.length < 2)) throw new BadRequestException('Choose an eligible delivery country and enter your area.');
     if (method === 'pickup' && !settings.pickupEnabled) throw new ConflictException('Pickup is not offered right now.');
+    if (medusaShop) return this.checkoutMedusa(account, body, group!, method, country, area, settings, catalogue);
     const simulated = this.simulated();
     const woo = this.woo();
     if (!simulated && (this.mode() === 'off' || !woo)) throw new ServiceUnavailableException('Payments are not switched on for this server yet.');
@@ -430,7 +518,9 @@ export class ShopService {
     const prepared = await this.db.transaction(async (client) => {
       const acc = await client.query<{ managed: boolean; display_name: string }>('SELECT managed,coalesce(billing_name,display_name) AS display_name FROM accounts WHERE id=$1', [account.accountId]);
       if (acc.rows[0]?.managed) throw new ForbiddenException('Curated accounts do not buy from the shop.');
-      const rows = await client.query<{ product_id: string; quantity: number }>('SELECT product_id,quantity FROM shop_bag_items WHERE account_id=$1 FOR UPDATE', [account.accountId]);
+      const locked = await client.query<{ product_id: string; quantity: number }>('SELECT product_id,quantity FROM shop_bag_items WHERE account_id=$1 FOR UPDATE', [account.accountId]);
+      // M-117: only the original store's items; another seller's items stay in the bag.
+      const rows = { rows: locked.rows.filter((row) => sellerOf(findPurchasable(products, row.product_id)?.product ?? null, row.product_id).group === 'woo') };
       if (!rows.rows.length) throw new ConflictException('Your bag is empty.');
       const lines: Line[] = rows.rows.map((row) => {
         const product = findPurchasable(products, row.product_id);
@@ -450,7 +540,7 @@ export class ShopService {
       await client.query(`INSERT INTO shop_orders(id,account_id,stage,method,country,area,lines,goods_total,currency,simulated,goods_paid_at)
         VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,'GHS',$9,$10)`,
         [id, account.accountId, stage, method, method === 'pickup' ? 'GH' : country, method === 'pickup' ? settings.pickupDesk : area, JSON.stringify(lines), goods, simulated, simulated ? new Date().toISOString() : null]);
-      await client.query('DELETE FROM shop_bag_items WHERE account_id=$1', [account.accountId]);
+      await client.query('DELETE FROM shop_bag_items WHERE account_id=$1 AND product_id = ANY($2::text[])', [account.accountId, rows.rows.map((row) => row.product_id)]);
       await audit(client, account.identityId, account.accountId, 'shop.order_created', { order: id, goods, method, simulated });
       const email = await client.query<{ email: string | null }>('SELECT email FROM identities WHERE id=$1', [account.identityId]);
       return { id, lines, name: acc.rows[0]?.display_name ?? '', email: email.rows[0]?.email ?? null, goods };
@@ -476,6 +566,142 @@ export class ShopService {
     return this.order(account, prepared.id);
   }
 
+  /**
+   * M-117: checkout with a connected Medusa store, for one seller (one store and one
+   * ERPNext company). Medusa prices the goods and the delivery before payment; the member
+   * pays both together on Paystack's page, and the order is placed in Medusa (which
+   * reserves the stock) only once Paystack confirms. In simulate mode on staging the
+   * manual provider stands in for Paystack and the order is placed at once.
+   */
+  private async checkoutMedusa(account: ActingAccount, body: Record<string, unknown>, group: string, method: 'pickup' | 'delivery', country: string, area: string, settings: ShopSettings, products: Product[]) {
+    const [storeKey, company] = group.split(':');
+    const store = this.store(storeKey);
+    const medusa = this.medusaFor(store);
+    if (!store || !medusa || store.mode !== 'sell' || company === 'unknown') throw new ConflictException('An item is no longer offered. Remove it from the bag to continue.');
+    const simulated = this.mode() === 'simulate';
+    if (this.mode() === 'off') throw new ServiceUnavailableException('Payments are not switched on for this server yet.');
+    if (method === 'delivery' && country !== 'GH') throw new BadRequestException(`${store.label} delivers in Ghana only.`);
+    await this.events?.record({ kind: 'checkout_start', surface: 'shop', product: null }, { accountId: account.accountId, visitorHash: null });
+    const prepared = await this.db.transaction(async (client) => {
+      const acc = await client.query<{ managed: boolean; display_name: string }>('SELECT managed,coalesce(billing_name,display_name) AS display_name FROM accounts WHERE id=$1', [account.accountId]);
+      if (acc.rows[0]?.managed) throw new ForbiddenException('Curated accounts do not buy from the shop.');
+      const email = (await client.query<{ email: string | null }>('SELECT email FROM identities WHERE id=$1', [account.identityId])).rows[0]?.email ?? null;
+      if (!email) throw new BadRequestException('Add an email address to your account first: the payment page sends your receipt there.');
+      const locked = await client.query<{ product_id: string; quantity: number }>('SELECT product_id,quantity FROM shop_bag_items WHERE account_id=$1 FOR UPDATE', [account.accountId]);
+      const rows = locked.rows.filter((row) => sellerOf(findPurchasable(products, row.product_id)?.product ?? null, row.product_id).group === group);
+      if (!rows.length) throw new ConflictException('Your bag is empty.');
+      const lines: Line[] = rows.map((row) => {
+        const item = findPurchasable(products, row.product_id);
+        if (!item) throw new ConflictException('An item is no longer offered. Remove it from the bag to continue.');
+        const name = item.options ? `${item.title} (${item.options})` : item.title;
+        if (Number(row.quantity) > item.stock) throw new ConflictException(`Stock changed for ${name}. Update your bag.`);
+        if (method === 'pickup' && !item.pickup) throw new ConflictException(`Pickup is unavailable for ${name}.`);
+        return { productId: item.id, title: item.title, quantity: Number(row.quantity), unitPrice: item.price, ...(item.options ? { options: item.options } : {}), company, ...(item.product.companyName ? { companyName: item.product.companyName } : {}) };
+      });
+      if (typeof body.bagSnapshot === 'string' && body.bagSnapshot !== JSON.stringify(lines.map((l) => [l.productId, l.quantity, l.unitPrice]))) {
+        throw new ConflictException('Your bag changed. Review it before checking out.');
+      }
+      await enforceWriteLimit(client, account, 'checkout');
+      const id = randomUUID();
+      const goods = round(lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0));
+      await client.query(`INSERT INTO shop_orders(id,account_id,stage,method,country,area,lines,goods_total,currency,simulated,backend,store,company)
+        VALUES($1,$2,'awaiting-payment',$3,$4,$5,$6::jsonb,$7,'GHS',$8,'medusa',$9,$10)`,
+        [id, account.accountId, method, method === 'pickup' ? 'GH' : country, method === 'pickup' ? settings.pickupDesk : area, JSON.stringify(lines), goods, simulated, store.key, company]);
+      await client.query('DELETE FROM shop_bag_items WHERE account_id=$1 AND product_id = ANY($2::text[])', [account.accountId, rows.map((row) => row.product_id)]);
+      await audit(client, account.identityId, account.accountId, 'shop.order_created', { order: id, goods, method, simulated, store: store.key, company });
+      return { id, lines, email, name: acc.rows[0]?.display_name ?? account.displayName };
+    });
+    const fail = async (note: string, message: string) => {
+      await this.db.query("UPDATE shop_orders SET stage='cancelled',note=$2,updated_at=now() WHERE id=$1 AND stage='awaiting-payment'", [prepared.id, note]);
+      throw new ServiceUnavailableException(message);
+    };
+    let cartId: string | null = null;
+    try {
+      const region = await medusa.region();
+      const cart = await medusa.createCart({
+        regionId: region.id, email: prepared.email,
+        items: prepared.lines.map((line) => ({ variantId: medusaVariantId(line.productId)!, quantity: line.quantity })),
+        address: { firstName: prepared.name.slice(0, 80) || 'Matlao member', address: method === 'pickup' ? settings.pickupDesk : area, city: method === 'pickup' ? settings.pickupDesk : area },
+        metadata: { matlao_order: prepared.id, matlao_environment: this.environment(), company },
+      });
+      cartId = cart.id;
+      await this.db.query('UPDATE shop_orders SET medusa_cart_id=$2,updated_at=now() WHERE id=$1', [prepared.id, cart.id]);
+      const option = (await medusa.shippingOptions(cart.id)).find((o) => o.code === `${company}-${method}`);
+      if (!option) return await fail(`${store.label} offers no ${method} for ${company}.`, method === 'pickup' ? 'Pickup is not offered for these items. Nothing was charged; add the items again and choose delivery.' : 'Delivery is not offered for these items. Nothing was charged; add the items again and choose pickup.');
+      const priced = await medusa.addShippingMethod(cart.id, option.id);
+      const total = Number(priced.total);
+      const shipping = Number(priced.shipping_total ?? option.amount);
+      if (!Number.isFinite(total) || !Number.isFinite(shipping) || total <= 0) return await fail('Medusa did not price the basket.', 'The shop did not answer. Nothing was charged. Your bag was cleared; please add the items again.');
+      const { url } = await medusa.startPayment(cart.id, simulated ? 'pp_system_default' : store.medusa!.paymentProvider, prepared.email);
+      if (!simulated && !url) return await fail('Paystack did not open a payment page.', 'The payment page did not open. Nothing was charged. Your bag was cleared; please add the items again.');
+      // Medusa's prices win and are shown before payment, never hidden.
+      await this.db.query('UPDATE shop_orders SET goods_total=$2,delivery_quote=$3,goods_payment_url=$4,updated_at=now() WHERE id=$1',
+        [prepared.id, round(total - shipping), round(shipping), url]);
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) throw error;
+      await fail(`The commerce service could not create the order${cartId ? ` (cart ${cartId})` : ''}.`, 'The shop did not answer. Nothing was charged. Your bag was cleared; please add the items again.');
+    }
+    if (simulated) await this.completeMedusa(prepared.id);
+    return this.order(account, prepared.id);
+  }
+
+  /**
+   * M-117: asks Medusa to place the order for a cart waiting for payment. Medusa asks
+   * Paystack first, so an order exists only once the payment is verified. The total must
+   * equal what the member was shown, in cedis; anything else goes to staff review.
+   */
+  async completeMedusa(id: string): Promise<'paid' | 'waiting' | 'needs_review' | 'not_found' | 'unavailable'> {
+    const found = await this.db.query<OrderRow>("SELECT * FROM shop_orders WHERE id=$1 AND backend='medusa'", [id]);
+    const row = found.rows[0];
+    if (!row || !row.medusa_cart_id) return 'not_found';
+    if (row.stage !== 'awaiting-payment') return row.goods_paid_at ? 'paid' : 'waiting';
+    const medusa = this.medusaFor(this.store(row.store));
+    if (!medusa) return 'unavailable';
+    let result: Awaited<ReturnType<MedusaClient['complete']>>;
+    try { result = await medusa.complete(row.medusa_cart_id); } catch { return 'unavailable'; }
+    if (!result.order) { await this.db.query('UPDATE shop_orders SET updated_at=now() WHERE id=$1', [row.id]); return 'waiting'; }
+    const expected = Math.round((Number(row.goods_total) + Number(row.delivery_quote ?? 0)) * 100);
+    if ((result.order.currency_code ?? 'ghs').toLowerCase() !== 'ghs' || Math.round(Number(result.order.total) * 100) !== expected) {
+      await this.db.query('UPDATE shop_orders SET medusa_order_id=$2,updated_at=now() WHERE id=$1', [row.id, result.order.id]);
+      return this.review(row.id, `Medusa order ${result.order.display_id ?? result.order.id} totals ${result.order.currency_code} ${result.order.total}, not the GHS ${(expected / 100).toFixed(2)} shown.`) as Promise<'needs_review'>;
+    }
+    const to: Stage = row.method === 'pickup' ? 'pickup' : 'ready-to-dispatch';
+    const done = await this.db.query(`UPDATE shop_orders SET stage=$2,medusa_order_id=$3,goods_paid_at=now()${to === 'ready-to-dispatch' ? ',delivery_paid_at=now()' : ''},version=version+1,updated_at=now()
+      WHERE id=$1 AND stage='awaiting-payment' RETURNING id`, [row.id, to, result.order.id]);
+    if (done.rows.length) {
+      await audit(this.db, null, row.account_id, 'shop.order_stage', { order: row.id, from: row.stage, to, source: 'medusa', medusaOrder: result.order.id });
+      await notify(this.db, row.account_id, `shop:paid:${row.id}`, 'Payment received', to === 'pickup' ? `Your order is paid and will be ready at ${row.area}.` : 'Your order and its delivery are paid. The shop will dispatch it.');
+    }
+    return 'paid';
+  }
+
+  /** M-117: worker step for connected Medusa stores. Reads back carts waiting for payment; closes them after a day. */
+  async pollMedusa(limit = 20) {
+    if (!this.stores().some((s) => s.kind === 'medusa' && s.mode === 'sell')) return 0;
+    const waiting = await this.db.query<{ id: string; old: boolean }>(
+      `SELECT id, created_at < now() - interval '24 hours' AS old FROM shop_orders WHERE backend='medusa' AND stage='awaiting-payment' AND medusa_cart_id IS NOT NULL
+         AND updated_at < now() - interval '1 minute' ORDER BY updated_at LIMIT $1`, [limit]);
+    let paid = 0;
+    for (const row of waiting.rows) {
+      const outcome = await this.completeMedusa(row.id).catch(() => 'unavailable');
+      if (outcome === 'paid') paid++;
+      else if (outcome === 'waiting' && row.old) await this.db.query("UPDATE shop_orders SET stage='cancelled',note='Not paid within a day.',version=version+1,updated_at=now() WHERE id=$1 AND stage='awaiting-payment'", [row.id]);
+    }
+    return paid;
+  }
+
+  /**
+   * M-117: GET /api/out/store/:id. The stored page of a product from a store connected in
+   * redirect mode; anything else is null, so no other address can be named.
+   */
+  async outbound(idValue: unknown): Promise<string | null> {
+    if (typeof idValue !== 'string' || !PRODUCT_ID.test(idValue)) return null;
+    const { settings } = await loadShopSettings(this.db);
+    if (!settings.officialEnabled) return null;
+    const product = (await this.products()).products.find((p) => p.id === idValue);
+    return product?.store?.mode === 'redirect' && product.outUrl ? product.outUrl : null;
+  }
+
   async order(account: ActingAccount, id: string) {
     const found = await this.db.query<OrderRow>('SELECT * FROM shop_orders WHERE id=$1 AND account_id=$2', [id, account.accountId]);
     if (!found.rows[0]) throw new NotFoundException('Order not found.');
@@ -492,6 +718,9 @@ export class ShopService {
       quoteExpiresAt: row.quote_expires_at ? iso(row.quote_expires_at) : null,
       deliveryPaidAt: iso(row.delivery_paid_at), refund: row.refund_amount === null ? null : Number(row.refund_amount), note: row.note,
       wooOrderId: row.goods_woo_order_id === null ? null : Number(row.goods_woo_order_id), createdAt: iso(row.created_at), version: Number(row.version),
+      // M-117: a connected Medusa store prices delivery before payment; both are paid together.
+      backend: row.backend ?? 'woocommerce', store: row.store ?? null, company: row.company ?? null,
+      amountDue: row.backend === 'medusa' ? round(Number(row.goods_total) + Number(row.delivery_quote ?? 0)) : Number(row.goods_total),
     };
   }
 
@@ -520,7 +749,14 @@ export class ShopService {
         await audit(client, account.identityId, row.account_id, 'shop.order_stage', { order: row.id, from: row.stage, to: stage, action, staff, simulated: row.simulated });
       };
       const goods = Number(row.goods_total);
+      // M-117: a connected Medusa store's order has no quote steps; delivery was priced and paid at checkout.
+      if (row.backend === 'medusa' && !['dispatch', 'collected', 'check-payment'].includes(action)) throw new ConflictException('This order was priced and paid in one step; ask the shop for help with it.');
       switch (action) {
+        case 'check-payment': {
+          if (row.backend !== 'medusa') throw new BadRequestException('Choose an order step.');
+          if (row.stage !== 'awaiting-payment') throw new ConflictException('The order has already moved to another stage.');
+          break;
+        }
         case 'issue-quote': {
           if (!shopPart) throw new ForbiddenException('Staff issue delivery quotes.');
           // M-087: an expired quote can be replaced by a new one.
@@ -592,6 +828,11 @@ export class ShopService {
       }
       return row.id;
     });
+    if (action === 'check-payment') {
+      await this.completeMedusa(result);
+      const fresh = await this.db.query<OrderRow>('SELECT * FROM shop_orders WHERE id=$1', [result]);
+      return this.orderView(fresh.rows[0]);
+    }
     // An unpaid delivery order is closed when the member declines or switches to pickup.
     if (cancelDelivery !== null) await this.woo()?.cancelOrder(cancelDelivery).catch(() => undefined);
     if (deliveryOrder) {
@@ -725,7 +966,7 @@ export class ShopService {
   /** M-087: the shop's five-minute worker step: expire quotes, read back payments, write holds. */
   async tick() {
     const expired = await this.expireQuotes();
-    const paid = await this.poll();
+    const paid = await this.poll() + await this.pollMedusa();
     const synced = await this.syncPending();
     return { expired, paid, synced };
   }
@@ -774,6 +1015,8 @@ export class ShopService {
     return {
       settings, updated, products: products.products, source: products.source, reason: products.reason,
       payments: { mode: this.mode(), simulated: this.simulated(), woocommerce: wooConfig(this.env)?.baseUrl ?? null },
+      // M-117: the connected stores and any entry of MATLAO_SHOP_STORES that could not be read.
+      stores: { list: this.stores().map((s) => ({ key: s.key, kind: s.kind, mode: s.mode, label: s.label })), problems: connectedStores(this.env).problems },
       orders: orders.rows.map((row) => ({ ...this.orderView(row), accountId: row.account_id, displayName: row.display_name })),
     };
   }

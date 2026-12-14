@@ -21,19 +21,32 @@ export type Product = {
   images?: { src: string; alt: string }[]; details?: string; sku?: string | null; attributes?: { name: string; options: string[] }[]; categories?: string[]; createdAt?: string | null;
   /** M-077: a variable product; price is then its lowest buyable price, shown as "From". */
   variable?: boolean; variationAttributes?: ShopOption[]; variations?: ShopVariation[];
+  /**
+   * M-117: the connected store it comes from and, for a Medusa store, the ERPNext company
+   * whose goods these are. In redirect mode it is bought on the store's own site.
+   */
+  store?: { key: string; label: string; mode: "sell" | "redirect" }; company?: string; companyName?: string;
 };
+/** M-117: who sells a product, for the card label; empty for Matlao's own shop. */
+export const sellerName = (product: Pick<Product, "store" | "companyName">) => product.companyName ?? product.store?.label ?? "";
+/** M-117: "Buy on …" goes through Matlao's counted redirect to the product's stored page. */
+export function storeHref(id: string, src: "shop" | "feed" | "explore" | "post") {
+  return `/api/out/store/${encodeURIComponent(id)}?src=${src}`;
+}
 export type External = { id: string; category: string; title: string; url: string };
 export type Catalog = {
   settings: { officialEnabled: boolean; officialCountries: string[]; deliveryCountries: string[]; pickupEnabled: boolean; pickupDesk: string; externalEnabled: boolean; externalCountries: string[]; externalCategories: string[]; externalProducts: External[]; domains: string[]; countries: Record<string, string>;
     /** M-087: delivery quote validity in hours, and the feed group's spacing in posts (0 = off). */
     quoteValidityHours?: number; feedGroupEvery?: number };
-  products: Product[]; source: "woocommerce" | "sample" | "none"; reason: string | null; payments: { simulated: boolean; mode: string };
+  products: Product[]; source: "woocommerce" | "stores" | "sample" | "none"; reason: string | null; payments: { simulated: boolean; mode: string };
   /** M-075: every category on offer, unfiltered, so the chips stay put while filtering. */
   categories?: string[];
 };
-type Line = { productId: string; title: string; quantity: number; unitPrice: number; available: boolean; stock: number; pickup: boolean; options?: string; pageId?: string | null };
+type Line = { productId: string; title: string; quantity: number; unitPrice: number; available: boolean; stock: number; pickup: boolean; options?: string; pageId?: string | null; seller?: { group: string; label: string } };
 type Stage = "awaiting-payment" | "awaiting-quote" | "quote-ready" | "delivery-due" | "quote-expired" | "ready-to-dispatch" | "dispatched" | "pickup" | "collected" | "refund-pending" | "refunded" | "cancelled" | "needs-review";
-type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; country: string; area: string; lines: { title: string; quantity: number; unitPrice: number; options?: string }[]; goods: number; currency: string; simulated: boolean; goodsPaymentUrl: string | null; quote: number | null; quoteExpiresAt?: string | null; deliveryPaymentUrl: string | null; deliveryPaidAt: string | null; refund: number | null; note: string | null; createdAt: string };
+type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; country: string; area: string; lines: { title: string; quantity: number; unitPrice: number; options?: string }[]; goods: number; currency: string; simulated: boolean; goodsPaymentUrl: string | null; quote: number | null; quoteExpiresAt?: string | null; deliveryPaymentUrl: string | null; deliveryPaidAt: string | null; refund: number | null; note: string | null; createdAt: string;
+  /** M-117: a connected Medusa store prices delivery before payment; goods and delivery are paid together. */
+  backend?: "woocommerce" | "medusa"; amountDue?: number };
 export type Bag = { lines: Line[]; total: number; orders: Order[] };
 
 const stages: Record<Stage, string> = {
@@ -125,10 +138,15 @@ function OrderReceipt({ order, act, busy }: { order: Order; act(order: Order, ac
     <small>{order.area}</small>
     <dl>
       <div><dt>{stage === "awaiting-payment" ? "Goods to pay" : "Goods paid"}</dt><dd>{money(order.goods)}</dd></div>
-      {order.quote !== null && <div><dt>{order.deliveryPaidAt ? "Delivery paid" : "Delivery quote"}</dt><dd>{money(order.quote)}</dd></div>}
+      {order.quote !== null && <div><dt>{order.deliveryPaidAt ? "Delivery paid" : order.backend === "medusa" ? (order.method === "pickup" ? "Pickup" : "Delivery") : "Delivery quote"}</dt><dd>{money(order.quote)}</dd></div>}
       {(stage === "refund-pending" || stage === "refunded") && order.refund !== null && <div><dt>{stage === "refunded" ? "Full refund confirmed" : "Full refund initiated"}</dt><dd>{money(order.refund)}</dd></div>}
     </dl>
-    {stage === "awaiting-payment" && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl} target="_blank" rel="noopener">Pay {money(order.goods)} on checkout</a>}
+    {stage === "awaiting-payment" && order.backend === "medusa" && <>
+      {order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl}>Pay {money(order.amountDue ?? order.goods)} on Paystack</a>}
+      <p className="ms-fine">Goods and delivery are paid together. Your order is placed once Paystack confirms the payment.</p>
+      <button disabled={busy} onClick={() => act(order, "check-payment")}>I’ve paid, check now</button>
+    </>}
+    {stage === "awaiting-payment" && order.backend !== "medusa" && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl} target="_blank" rel="noopener">Pay {money(order.goods)} on checkout</a>}
     {stage === "awaiting-quote" && <>{order.simulated ? <><p>Goods payment recorded. Simulate the shop issuing a quote to continue.</p><button disabled={busy} onClick={() => act(order, "issue-quote")}>Simulate delivery quote</button></> : <p>Goods paid. The shop will send your delivery quote.</p>}</>}
     {(stage === "quote-ready" || stage === "delivery-due") && order.quoteExpiresAt && <p className="ms-fine">This quote is valid until {new Date(order.quoteExpiresAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short" })}.</p>}
     {stage === "quote-expired" && <><p>The delivery quote expired before it was paid. Ask for a new quote, switch to pickup, or cancel for a full refund of your goods.</p><button disabled={busy} className="ms-primary" onClick={() => act(order, "request-quote")}>Ask for a new quote</button></>}
@@ -178,6 +196,8 @@ export default function Shop() {
   const [area, setArea] = useState("");
   const [accept, setAccept] = useState(false);
   const billing = useBillingName();
+  // M-117: a bag can hold items from several sellers; one checkout covers one of them.
+  const [seller, setSeller] = useState("");
   useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
   // Real payments are confirmed by WooCommerce, so check open orders every 20 seconds.
   const waitingOrder = bag?.orders.some(o => !o.simulated && ["awaiting-payment", "delivery-due", "needs-review", "refund-pending"].includes(o.stage)) ?? false;
@@ -214,9 +234,14 @@ export default function Shop() {
   const hasExternal = external.length > 0;
   const lines = bag?.lines ?? [];
   const qty = lines.reduce((sum, l) => sum + l.quantity, 0);
-  const total = bag?.total ?? 0;
+  const sellers = Array.from(new Map(lines.map(l => [l.seller?.group ?? "woo", l.seller?.label ?? "Matlao"])).entries());
+  const sellerGroup = sellers.some(([group]) => group === seller) ? seller : sellers[0]?.[0] ?? "woo";
+  const checkoutLines = sellers.length > 1 ? lines.filter(l => (l.seller?.group ?? "woo") === sellerGroup) : lines;
+  const total = sellers.length > 1 ? checkoutLines.reduce((sum, l) => sum + l.quantity * l.unitPrice, 0) : bag?.total ?? 0;
+  // A connected store (Medusa) prices delivery before payment, so there is no separate quote.
+  const pricedNow = sellerGroup !== "woo";
   // Filters narrow the shelf, so the bag is checked against its own answer and the market.
-  const unavailableLines = lines.some(l => !l.available) || (lines.length > 0 && !marketOpen);
+  const unavailableLines = checkoutLines.some(l => !l.available) || (lines.length > 0 && !marketOpen);
   const countries = settings?.countries ?? { GH: "Ghana" };
   const simulated = data?.payments.simulated === true;
 
@@ -240,19 +265,28 @@ export default function Shop() {
     if (needSignIn()) return;
     await run(async () => {
       if (!simulated) await billing.save();
-      await api<Order>("/api/shop/checkout", { method: "POST", csrfToken: session!.csrfToken, body: { method, market, country: destination, area, accept, bagSnapshot: JSON.stringify(lines.map(l => [l.productId, l.quantity, l.unitPrice])) } });
+      await api<Order>("/api/shop/checkout", { method: "POST", csrfToken: session!.csrfToken, body: { method, market, country: destination, area, accept, seller: sellerGroup, bagSnapshot: JSON.stringify(checkoutLines.map(l => [l.productId, l.quantity, l.unitPrice])) } });
       setAccept(false);
       bagResource.reload();
       requestAnimationFrame(() => document.getElementById("ms-orders")?.scrollIntoView({ behavior: "instant" }));
-    }, simulated ? "Simulated payment recorded. No money moved." : "Your order is ready. Choose Pay on checkout in Your orders. It updates here once the payment is confirmed.");
+    }, simulated ? "Simulated payment recorded. No money moved." : pricedNow ? "Your order is priced. Check the total in Your orders, then pay it on Paystack." : "Your order is ready. Choose Pay on checkout in Your orders. It updates here once the payment is confirmed.");
   }
   function act(order: Order, action: string) {
     void run(async () => {
       const next = await api<Order>(`/api/shop/orders/${encodeURIComponent(order.id)}/steps`, { method: "POST", csrfToken: session!.csrfToken, body: { action } });
       bagResource.reload();
       return next;
-    }, action === "accept-quote" && !order.simulated ? "Quote accepted. Choose Pay delivery on your order." : "");
+    }, action === "accept-quote" && !order.simulated ? "Quote accepted. Choose Pay delivery on your order." : action === "check-payment" ? "Checked. If the payment went through, your order shows it now." : "");
   }
+  // M-117: back from Paystack (it adds ?reference=…), ask once whether a waiting order is paid.
+  const returnChecked = useRef(false);
+  useEffect(() => {
+    if (returnChecked.current || !session || !bag || !/[?&](reference|trxref)=/.test(location.search)) return;
+    returnChecked.current = true;
+    const waiting = bag.orders.filter(o => o.backend === "medusa" && o.stage === "awaiting-payment");
+    void Promise.all(waiting.map(o => api<Order>(`/api/shop/orders/${encodeURIComponent(o.id)}/steps`, { method: "POST", csrfToken: session.csrfToken, body: { action: "check-payment" } }).catch(() => null)))
+      .then(() => bagResource.reload());
+  }, [session, bag, bagResource]);
 
   if (catalog.error && !data) return <div className="ms-shop"><Problem message={catalog.error} retry={catalog.reload} /></div>;
   if (!data) return <div className="ms-shop"><Loading text="Opening the shop…" /></div>;
@@ -306,12 +340,14 @@ export default function Shop() {
               {p.image ? <img src={p.image} alt={p.title} width={400} height={400} loading="lazy" /> : <div className="ms-noimage" aria-hidden="true" />}
             </Link>
             <div>
-              <small>{p.category}</small>
+              <small>{p.category}{sellerName(p) && <> · {p.store?.mode === "redirect" ? "On " : "From "}{sellerName(p)}</>}</small>
               <h3><Link href={productPath(p.id)} className="ms-card-link">{p.title}</Link></h3>
               <p>{p.description}</p>
               <div className="ms-buy">
                 <strong>{productPrice(p)}</strong>
-                {p.stock > 0 && p.variable
+                {p.store?.mode === "redirect"
+                  ? <a className="ms-choose" href={storeHref(p.id, "shop")} target="_blank" rel="noopener noreferrer">Buy on {p.store.label} <span aria-hidden="true">↗</span><span className="ms-sr"> (opens in a new tab)</span></a>
+                  : p.stock > 0 && p.variable
                   ? <Link className="ms-choose" href={productPath(p.id)} aria-label={"Choose options for " + p.title}>Options <span aria-hidden="true">›</span></Link>
                   : p.stock > 0
                   ? <button disabled={busy || inBag >= p.stock} aria-label={"Add " + p.title + " to bag"} onClick={() => { if (!needSignIn()) void setQuantity(p.id, inBag + 1, "Added " + p.title + " to your bag."); }}>Add <span aria-hidden="true">+</span></button>
@@ -335,7 +371,7 @@ export default function Shop() {
       <div className="ms-heading"><h2>Your bag</h2><small>{qty} {qty === 1 ? "item" : "items"}</small></div>
       {!session ? <p><Link href="/account/">Sign in</Link> to use your bag.</p> : bagProblem ?? (bagLoading ? <Loading text="Opening your bag…" /> : !lines.length ? <p>Your bag is empty.</p> : <>
         <ul>{lines.map(l => <li key={l.productId}>
-          <span><strong>{l.pageId ? <Link href={productPath(l.productId)} className="ms-card-link">{l.title}</Link> : l.title}</strong>{l.options && <small className="ms-line-options">{l.options}</small>}<small>{money(l.unitPrice)} each</small></span>
+          <span><strong>{l.pageId ? <Link href={productPath(l.productId)} className="ms-card-link">{l.title}</Link> : l.title}</strong>{l.options && <small className="ms-line-options">{l.options}</small>}<small>{money(l.unitPrice)} each{sellers.length > 1 && l.seller ? ` · ${l.seller.label}` : ""}</small></span>
           <div className="ms-stepper">
             <button disabled={busy} aria-label={"Remove one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity - 1)}>−</button>
             <span>{l.quantity}</span>
@@ -345,9 +381,15 @@ export default function Shop() {
         </li>)}</ul>
         {unavailableLines && <p role="status">An item is no longer offered in this market. Remove it from the bag to continue.</p>}
         <form onSubmit={event => { event.preventDefault(); void checkout(); }}>
+          {sellers.length > 1 && <label>Check out items from
+            <select value={sellerGroup} onChange={event => { setSeller(event.target.value); setAccept(false); }}>
+              {sellers.map(([group, label]) => <option key={group} value={group}>{label}</option>)}
+            </select>
+            <small className="ms-fine">Each seller is paid separately. The other items stay in your bag.</small>
+          </label>}
           <label>Receive your order
             <select value={method} onChange={event => { setMethod(event.target.value as typeof method); setAccept(false); }}>
-              <option value="delivery">Prepaid delivery · quote follows</option>
+              <option value="delivery">{pricedNow ? "Prepaid delivery · priced before you pay" : "Prepaid delivery · quote follows"}</option>
               {settings?.pickupEnabled && <option value="pickup">Pickup · {settings.pickupDesk}</option>}
             </select>
           </label>
@@ -364,12 +406,14 @@ export default function Shop() {
             </div>
             {!settings?.deliveryCountries.includes(destination)
               ? <p role="status">Delivery to this destination is unavailable. Choose an eligible destination or pickup.</p>
+              : pricedNow
+              ? <p>The delivery price is added to your order before you pay. You pay goods and delivery together, then the order is dispatched.</p>
               : <p>Today covers the goods. Delivery is quoted separately. Declining cancels the order and starts a full goods refund. Dispatch waits for both payments.</p>}
           </>}
           {!simulated && <BillingNameField billing={billing} disabled={busy} />}
-          <label className="ms-consent"><input type="checkbox" checked={accept} onChange={event => setAccept(event.target.checked)} required /> {method === "delivery" ? "I understand the separate delivery quote." : `I’ll collect at the ${settings?.pickupDesk ?? "pickup desk"}.`}</label>
+          <label className="ms-consent"><input type="checkbox" checked={accept} onChange={event => setAccept(event.target.checked)} required /> {method === "delivery" ? (pricedNow ? "I’ll check the delivery price before I pay." : "I understand the separate delivery quote.") : `I’ll collect at the ${settings?.pickupDesk ?? "pickup desk"}.`}</label>
           <button className="ms-primary" disabled={busy || unavailableLines || !accept || (!simulated && !billing.valid) || (method === "delivery" && (area.trim().length < 2 || !settings?.deliveryCountries.includes(destination)))}>
-            {simulated ? "Simulate goods payment" : "Pay for goods"} · {money(total)}
+            {simulated ? "Simulate goods payment" : pricedNow ? "Continue to payment" : "Pay for goods"} · {money(total)}{pricedNow && method === "delivery" ? " + delivery" : ""}
           </button>
         </form>
       </>)}

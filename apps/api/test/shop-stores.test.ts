@@ -1,0 +1,219 @@
+import 'reflect-metadata';
+import test, { before } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+import { unlimitedWrites } from '../dist/content/write-limits.js';
+import { ShopService } from '../dist/shop/shop.service.js';
+import { connectedStores } from '../dist/shop/stores.js';
+import { productFromMedusa } from '../dist/shop/medusa.js';
+
+// M-117: connected stores. Matlao sells from several Medusa and WooCommerce stores at once,
+// one catalogue; a store is either "sell" (checkout in Matlao) or "redirect" (FLAIROC-style).
+const pg = new PGlite();
+function client(connection: any) {
+  return { query: async (statement: string, params: unknown[] = []) => {
+    const result = await connection.query(statement, params);
+    return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length };
+  } };
+}
+const sql = client(pg);
+const database = { ...sql, transaction: (fn: any) => pg.transaction((tx) => fn(client(tx))) };
+const actor = (displayName: string) => ({ identityId: randomUUID(), accountId: randomUUID(), plan: 'Free', displayName });
+const ama = actor('Ama Mensah');
+const kofi = actor('Kofi Asare');
+
+const U = (n: number) => String(n).padStart(26, '0').replace(/^0/, 'A');
+const P1 = `prod_${U(1)}`; const V1 = `variant_${U(11)}`;
+const P2 = `prod_${U(2)}`; const V2a = `variant_${U(21)}`; const V2b = `variant_${U(22)}`;
+const P3 = `prod_${U(3)}`; const V3 = `variant_${U(31)}`;
+const price = (amount: number) => ({ calculated_amount: amount, currency_code: 'ghs' });
+const medusaProducts = [
+  // CETECH: one variant, so a simple product.
+  { id: P1, title: 'Cordless drill 18 V', status: 'published', handle: 'cordless-drill', metadata: { company: 'cetech', company_name: 'CETECH' }, options: [{ id: 'o1', title: 'Default', values: [{ value: 'Default' }] }],
+    variants: [{ id: V1, manage_inventory: true, inventory_quantity: 4, calculated_price: price(450), options: [{ value: 'Default', option: { title: 'Default' } }] }], categories: [{ name: 'Tools' }] },
+  // Consolidated Businesses: two sizes.
+  { id: P2, title: 'Paint', status: 'published', handle: 'paint', metadata: { company: 'consolidated', company_name: 'Consolidated Businesses' }, options: [{ id: 'o2', title: 'Volume', values: [{ value: '4 l' }, { value: '10 l' }] }],
+    variants: [
+      { id: V2a, manage_inventory: true, inventory_quantity: 3, calculated_price: price(120), options: [{ value: '4 l', option: { title: 'Volume' } }] },
+      { id: V2b, manage_inventory: false, calculated_price: price(260), options: [{ value: '10 l', option: { title: 'Volume' } }] },
+    ] },
+  // No company: left out, never guessed.
+  { id: P3, title: 'Unlabelled', status: 'published', metadata: {}, variants: [{ id: V3, calculated_price: price(10) }] },
+];
+const wooStoreProducts = [
+  { id: 7, name: 'Lace wig', permalink: 'https://wigs.example.test/product/lace-wig/', is_in_stock: true, prices: { price: '125000', currency_code: 'GHS', currency_minor_unit: 2 }, images: [{ src: 'https://wigs.example.test/w.jpg', alt: '' }], categories: [{ name: 'Wigs' }] },
+  // A page on another host is never followed.
+  { id: 8, name: 'Elsewhere', permalink: 'https://evil.example.test/x', is_in_stock: true, prices: { price: '100', currency_code: 'GHS', currency_minor_unit: 2 } },
+];
+
+const calls: string[] = [];
+let cartTotal = 480; let shippingTotal = 30;
+let completeAnswer: any = { type: 'cart', error: { message: 'Payment not yet confirmed.' } };
+let failProducts = false;
+let cartNo = 0;
+const fetcher = async (url: string, init: any = {}) => {
+  const parsed = new URL(url);
+  const method = init.method ?? 'GET';
+  calls.push(`${method} ${parsed.host}${parsed.pathname}`);
+  if (parsed.host === 'cetech.example.test') {
+    assert.equal(init.headers['x-publishable-api-key'], 'pk_0123456789abcdef0123');
+    if (parsed.pathname === '/store/regions') return Response.json({ regions: [{ id: 'reg_gh', currency_code: 'ghs' }] });
+    if (parsed.pathname === '/store/products') return failProducts ? new Response('down', { status: 502 }) : Response.json({ products: medusaProducts, count: medusaProducts.length });
+    if (parsed.pathname === '/store/carts' && method === 'POST') return Response.json({ cart: { id: `cart_${++cartNo}`, total: 0 } });
+    if (parsed.pathname === '/store/shipping-options') return Response.json({ shipping_options: [
+      { id: 'so_cd', name: 'Delivery from CETECH', amount: 30, type: { code: 'cetech-delivery' } },
+      { id: 'so_cp', name: 'Pick up at the CETECH store', amount: 0, type: { code: 'cetech-pickup' } },
+      { id: 'so_bd', name: 'Delivery from Consolidated Businesses', amount: 30, type: { code: 'consolidated-delivery' } },
+    ] });
+    if (/^\/store\/carts\/cart_\d+\/shipping-methods$/.test(parsed.pathname)) return Response.json({ cart: { id: parsed.pathname.split('/')[3], total: cartTotal, shipping_total: shippingTotal } });
+    if (parsed.pathname === '/store/payment-collections') return Response.json({ payment_collection: { id: 'pay_1' } });
+    if (parsed.pathname === '/store/payment-collections/pay_1/payment-sessions') {
+      const body = JSON.parse(init.body);
+      return Response.json({ payment_collection: { payment_sessions: [{ provider_id: body.provider_id, data: body.provider_id === 'pp_system_default' ? {} : { paystackTxAuthorizationUrl: 'https://checkout.paystack.com/abc' } }] } });
+    }
+    if (/^\/store\/carts\/cart_\d+\/complete$/.test(parsed.pathname)) return Response.json(completeAnswer);
+  }
+  if (parsed.host === 'wigs.example.test' && parsed.pathname === '/wp-json/wc/store/v1/products') return Response.json(wooStoreProducts);
+  return new Response('missing', { status: 404 });
+};
+const stores = JSON.stringify([
+  { key: 'cetech', kind: 'medusa', mode: 'sell', label: 'CETECH', url: 'https://cetech.example.test', publishableKey: 'pk_0123456789abcdef0123' },
+  { key: 'wigs', kind: 'woocommerce', mode: 'redirect', label: 'Wig House', url: 'https://wigs.example.test' },
+]);
+const env = { MATLAO_BILLING_MODE: 'test', APP_ORIGIN: 'https://staging.example.test', MATLAO_SHOP_STORES: stores };
+const fresh = (extra: Record<string, string> = {}) => new ShopService(database as any, null, { env: { ...env, ...extra }, fetcher: fetcher as any });
+
+before(async () => {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0036_shop.sql', '0054_shop_quote_expiry.sql', '0043_write_limits.sql', '0047_commerce_events.sql', '0049_shop_variations.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0068_shop_medusa.sql', '0068_shop_medusa.sql']) {
+    await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
+  }
+  await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
+  for (const [index, account] of [ama, kofi].entries()) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [account.accountId, account.displayName]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [account.identityId, 'https://users.example.test', account.identityId, account.accountId, account.displayName, `stores${index}@example.test`]);
+    await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [account.identityId, account.accountId]);
+  }
+});
+
+test('the list of connected stores is read safely; a bad entry is named and skipped', () => {
+  const read = connectedStores({ MATLAO_SHOP_STORES: JSON.stringify([
+    { key: 'cetech', kind: 'medusa', mode: 'sell', url: 'https://c.example.test', publishableKey: 'pk_0123456789abcdef0123' },
+    { key: 'cetech', kind: 'medusa', mode: 'sell', url: 'https://d.example.test', publishableKey: 'pk_0123456789abcdef0123' },
+    { key: 'Bad Key', kind: 'medusa', mode: 'sell' },
+    { key: 'plain', kind: 'medusa', mode: 'sell', url: 'http://plain.example.test', publishableKey: 'pk_0123456789abcdef0123' },
+    { key: 'wsell', kind: 'woocommerce', mode: 'sell', url: 'https://w.example.test' },
+    { key: 'mred', kind: 'medusa', mode: 'redirect', url: 'https://m.example.test', publishableKey: 'pk_0123456789abcdef0123', productUrl: 'https://shop.example.test/products/{handle}' },
+  ]) } as any);
+  assert.deepEqual(read.stores.map((s) => `${s.key}:${s.kind}:${s.mode}`), ['cetech:medusa:sell', 'mred:medusa:redirect']);
+  assert.equal(read.problems.length, 4);
+  assert.match(read.problems.join(' '), /listed twice/);
+  assert.match(read.problems.join(' '), /redirect mode for now/);
+  // The original WooCommerce store stays connected as "woo".
+  const legacy = connectedStores({ WOOCOMMERCE_URL: 'https://shop.example.test', WOOCOMMERCE_CONSUMER_KEY: 'ck', WOOCOMMERCE_CONSUMER_SECRET: 'cs', WOOCOMMERCE_WEBHOOK_SECRET: 's' } as any);
+  assert.deepEqual(legacy.stores.map((s) => s.key), ['woo']);
+});
+
+test('one catalogue: sell products from Medusa (company kept) and redirect products from WooCommerce', async () => {
+  const catalog: any = await fresh().catalog();
+  assert.equal(catalog.source, 'stores');
+  const ids = catalog.products.map((p: any) => p.id);
+  assert.deepEqual(ids, [`med-cetech-${V1}`, `med-cetech-${P2}`, 'wcs-wigs-7']);
+  const drill = catalog.products[0];
+  assert.equal(drill.company, 'cetech');
+  assert.deepEqual(drill.store, { key: 'cetech', label: 'CETECH', mode: 'sell' });
+  const paint = catalog.products[1];
+  assert.equal(paint.price, 120);
+  assert.deepEqual(paint.variations.map((v: any) => v.id), [`med-cetech-${P2}-${V2a}`, `med-cetech-${P2}-${V2b}`]);
+  const wig = catalog.products[2];
+  assert.equal(wig.price, 1250);
+  assert.equal(wig.store.mode, 'redirect');
+  // The outbound address is never sent to members; they leave through /api/out/store/:id.
+  assert.equal(wig.outUrl, undefined);
+  assert.equal(await fresh().outbound('wcs-wigs-7'), 'https://wigs.example.test/product/lace-wig/');
+  assert.equal(await fresh().outbound(`med-cetech-${V1}`), null);
+  assert.equal(await fresh().outbound('wcs-wigs-8'), null);
+});
+
+test('a store that cannot be reached does not take the others down', async () => {
+  failProducts = true;
+  try {
+    const catalog: any = await fresh().catalog();
+    assert.deepEqual(catalog.products.map((p: any) => p.id), ['wcs-wigs-7']);
+    assert.match(catalog.reason, /Some shops could not be reached/);
+  } finally { failProducts = false; }
+});
+
+test('a redirect product never enters the bag', async () => {
+  await assert.rejects(fresh().setQuantity(kofi, 'wcs-wigs-7', { quantity: 1 }), /Buy this on Wig House/);
+});
+
+test('one checkout covers one seller; Medusa prices delivery before payment and Paystack confirms it', async () => {
+  const shop = fresh();
+  await shop.setQuantity(ama, `med-cetech-${V1}`, { quantity: 1 });
+  await shop.setQuantity(ama, `med-cetech-${P2}-${V2a}`, { quantity: 1 });
+  const bag: any = await shop.bag(ama);
+  assert.deepEqual(bag.lines.map((l: any) => l.seller.group), ['cetech:cetech', 'cetech:consolidated']);
+  await assert.rejects(shop.checkout(ama, { method: 'delivery', market: 'GH', country: 'GH', area: 'Osu', accept: true }), /items from CETECH and Consolidated Businesses\. Check out one seller at a time/);
+
+  calls.length = 0;
+  const order: any = await shop.checkout(ama, { seller: 'cetech:cetech', method: 'delivery', market: 'GH', country: 'GH', area: 'Osu', accept: true, bagSnapshot: JSON.stringify([[`med-cetech-${V1}`, 1, 450]]) });
+  assert.equal(order.stage, 'awaiting-payment');
+  assert.equal(order.backend, 'medusa');
+  assert.equal(order.store, 'cetech');
+  assert.equal(order.company, 'cetech');
+  assert.equal(order.goods, 450);
+  assert.equal(order.quote, 30);
+  assert.equal(order.amountDue, 480);
+  assert.equal(order.goodsPaymentUrl, 'https://checkout.paystack.com/abc');
+  // The CETECH delivery option was chosen, never another company's.
+  assert.ok(calls.some((c) => /^POST cetech\.example\.test\/store\/carts\/cart_\d+\/shipping-methods$/.test(c)));
+  // The other seller's item stays in the bag.
+  const left: any = await shop.bag(ama);
+  assert.deepEqual(left.lines.map((l: any) => l.productId), [`med-cetech-${P2}-${V2a}`]);
+
+  // Before Paystack confirms, checking changes nothing.
+  const waiting: any = await shop.act(ama, order.id, { action: 'check-payment' });
+  assert.equal(waiting.stage, 'awaiting-payment');
+  // Quote steps do not apply to an order priced and paid in one step.
+  await assert.rejects(shop.act(ama, order.id, { action: 'accept-quote' }), /priced and paid in one step/);
+
+  completeAnswer = { type: 'order', order: { id: 'order_1', display_id: 7, total: 480, currency_code: 'ghs' } };
+  const paid: any = await shop.act(ama, order.id, { action: 'check-payment' });
+  assert.equal(paid.stage, 'ready-to-dispatch');
+  assert.ok(paid.goodsPaidAt && paid.deliveryPaidAt);
+  const row = (await sql.query('SELECT medusa_order_id FROM shop_orders WHERE id=$1', [order.id])).rows[0] as any;
+  assert.equal(row.medusa_order_id, 'order_1');
+});
+
+test('a Medusa total that differs from what the member saw goes to staff review', async () => {
+  completeAnswer = { type: 'cart', error: { message: 'not yet' } };
+  const shop = fresh();
+  await shop.setQuantity(kofi, `med-cetech-${V1}`, { quantity: 1 });
+  const order: any = await shop.checkout(kofi, { method: 'pickup', market: 'GH', accept: true });
+  completeAnswer = { type: 'order', order: { id: 'order_2', total: 999, currency_code: 'ghs' } };
+  assert.equal(await shop.completeMedusa(order.id), 'needs_review');
+  const fresh2: any = await shop.order(kofi, order.id);
+  assert.equal(fresh2.stage, 'needs-review');
+});
+
+test('in simulate mode on staging the manual provider stands in and the order is placed at once', async () => {
+  const shop = fresh({ MATLAO_BILLING_MODE: 'simulate' });
+  await shop.setQuantity(kofi, `med-cetech-${V1}`, { quantity: 1 });
+  completeAnswer = { type: 'order', order: { id: 'order_3', total: 450, currency_code: 'ghs' } };
+  cartTotal = 450; shippingTotal = 0;
+  try {
+    const order: any = await shop.checkout(kofi, { method: 'pickup', market: 'GH', accept: true });
+    assert.equal(order.simulated, true);
+    assert.equal(order.stage, 'pickup');
+  } finally { cartTotal = 480; shippingTotal = 30; }
+});
+
+test('a redirect Medusa product needs a storefront page; ids carry the store key', () => {
+  const store = { key: 'two', label: 'Two', mode: 'redirect' as const, productUrl: 'https://two.example.test/products/{handle}' };
+  const p: any = productFromMedusa(medusaProducts[0] as any, store);
+  assert.equal(p.id, `med-two-${V1}`);
+  assert.equal(p.outUrl, 'https://two.example.test/products/cordless-drill');
+  assert.equal(productFromMedusa({ ...medusaProducts[0], handle: undefined } as any, store), null);
+});
