@@ -995,3 +995,13 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 .sf-ad-label a { color: inherit; text-underline-offset: 3px; display: inline-block; min-height: 24px; line-height: 24px; }
 .sf-ad-house .sf-ad-label a { color: var(--plum); font-weight: 600; }
 @media (max-width: 900px) { .sf-ads { display: none; } }
+
+/* Promote several at once (M-108) */
+.pr-several-posts, .pr-several-places { display: grid; gap: 8px; margin: 0 0 16px; padding: 0; border: 0; }
+.pr-several-posts legend, .pr-several-places legend { font-weight: 650; margin-bottom: 6px; }
+.pr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pr-chips li { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: var(--text-sm, .875rem); }
+.pr-chips button { min-width: 32px; min-height: 32px; border: 0; border-radius: 999px; background: transparent; cursor: pointer; font-size: 1.1rem; color: var(--muted); }
+.pr-chips button:hover { color: var(--plum); background: var(--color-bg-subtle, #f4eef1); }
+.pr-several-places .pr-inline { flex-wrap: wrap; }
+.pr-several-posts .ct-check { margin: 0; }

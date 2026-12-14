@@ -5,7 +5,7 @@ import { enforceWriteLimit } from '../content/write-limits.js';
 import type { ActingAccount, ContentService, CreatedEnquiry, SearchContext, SponsoredRef, SponsoredRequest } from '../content/content.service.js';
 import type { BillingService } from '../billing/billing.service.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooConfig, type Fetcher, type WooOrder } from '../billing/woocommerce.js';
-import { loadWalletSettings, walletCredit, walletDebit } from '../wallet/wallet-ledger.js';
+import { loadWalletSettings, walletBalance, walletCredit, walletDebit } from '../wallet/wallet-ledger.js';
 import { DEFAULT_PROMOTION_SETTINGS, loadPromotionSettings, parsePromotionSettings, type PromotionSettings } from './promotion-settings.js';
 import {
   MICROS_PER_MINOR, balance, canAdmit, formatMinor, guaranteedImpressions, issueToken, maxMultiple, parseMoneyMinor, readToken, settle,
@@ -23,6 +23,11 @@ import {
 // delivery is still refunded in full, because nothing was delivered.
 // Payment is a WooCommerce order read back before anything changes; on staging,
 // MATLAO_BILLING_MODE=simulate records a labelled simulated payment instead (M-056).
+
+/** Several at once (M-108): at most this many posts, places and campaigns in one bundle. */
+const BUNDLE_POSTS = 10;
+const BUNDLE_TARGETS = 5;
+const BUNDLE_MAX = 20;
 
 export type CampaignStatus = 'draft' | 'awaiting_payment' | 'in_review' | 'active' | 'ended' | 'settled' | 'declined' | 'cancelled' | 'suspended' | 'needs_review';
 type CampaignRow = {
@@ -570,10 +575,207 @@ export class PromotionService {
     return this.campaign(account, id);
   }
 
+  // ---------- Several at once (M-108) ----------
+
+  /** Several posts × several places, one campaign each with the same budget. */
+  private bundleRequest(value: unknown) {
+    const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    if (!Array.isArray(body.postIds) || !body.postIds.length) throw new BadRequestException('Choose at least one post.');
+    const postIds = Array.from(new Set(body.postIds.map((id) => uuid(id, 'Post'))));
+    if (postIds.length > BUNDLE_POSTS) throw new BadRequestException(`Choose at most ${BUNDLE_POSTS} posts at once.`);
+    if (!Array.isArray(body.targets) || !body.targets.length) throw new BadRequestException('Choose at least one place.');
+    const seen = new Set<string>();
+    const targets: { country: string; placeId: string | null }[] = [];
+    for (const raw of body.targets) {
+      const t = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+      const country = typeof t.country === 'string' ? t.country.trim().toUpperCase() : '';
+      const placeId = t.placeId === undefined || t.placeId === null || t.placeId === '' ? null : uuid(t.placeId, 'Place');
+      const key = country + '|' + (placeId ?? '');
+      if (!seen.has(key)) { seen.add(key); targets.push({ country, placeId }); }
+    }
+    if (targets.length > BUNDLE_TARGETS) throw new BadRequestException(`Choose at most ${BUNDLE_TARGETS} places at once.`);
+    if (postIds.length * targets.length > BUNDLE_MAX) throw new BadRequestException(`That makes ${postIds.length * targets.length} campaigns; the most at once is ${BUNDLE_MAX}.`);
+    return { postIds, targets, budget: body.budget };
+  }
+
+  /**
+   * Prices every campaign of a bundle without saving anything, with the reason any one of
+   * them can't run, so the member can drop it before paying.
+   */
+  async bundleQuote(account: ActingAccount, value: unknown) {
+    const { settings } = await loadPromotionSettings(this.db);
+    const request = this.bundleRequest(value);
+    const items = [];
+    for (const postId of request.postIds) {
+      for (const target of request.targets) {
+        try {
+          const q = await this.prepare(this.db, account, { postId, country: target.country, placeId: target.placeId, budget: request.budget }, settings);
+          items.push({ postId, country: q.country, place: q.place, budgetMinor: q.budget, guaranteedImpressions: q.guaranteed, problem: q.audience.problem });
+        } catch (error) {
+          items.push({ postId, country: target.country, place: null, budgetMinor: 0, guaranteedImpressions: 0, problem: error instanceof Error ? error.message : 'This campaign cannot run.' });
+        }
+      }
+    }
+    const ok = items.filter((item) => !item.problem);
+    const wallet = await walletBalance(this.db, account.accountId);
+    return { currency: settings.currency, items, campaigns: ok.length, totalMinor: ok.reduce((sum, item) => sum + item.budgetMinor, 0), walletMinor: wallet.balanceMinor,
+      checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated() } };
+  }
+
+  /**
+   * Buys every campaign of a bundle in one payment (M-108), all or nothing. Everything is
+   * prepaid (owner, 14 Dec): from the wallet the campaigns go straight to review; by card or
+   * mobile money they wait, like a single campaign, until the one WooCommerce order is read
+   * back as paid (or, on staging, a labelled simulated payment). Each is a normal campaign.
+   */
+  async buyBundle(account: ActingAccount, value: unknown, method: 'wallet' | 'checkout') {
+    const { settings } = await loadPromotionSettings(this.db);
+    if (method === 'wallet') {
+      const { settings: wallet } = await loadWalletSettings(this.db);
+      if (!settings.enabled) throw new ServiceUnavailableException('Promotions are paused by an admin.');
+      if (!(wallet.enabled && wallet.payPromotions)) throw new ServiceUnavailableException('Paying for promotions from the wallet is paused by an admin.');
+      if (!settings.basePriceApproved && this.mode() !== 'simulate') throw new ServiceUnavailableException('Campaign prices are waiting for the owner’s approval. Nothing can be bought yet.');
+      if (wallet.currency !== settings.currency) throw new ConflictException('The wallet and campaign prices use different currencies.');
+    } else {
+      const closed = this.checkoutClosed(settings);
+      if (closed) throw new ServiceUnavailableException(closed);
+    }
+    const request = this.bundleRequest(value);
+    const simulatedCheckout = method === 'checkout' && this.simulated();
+    const done = await this.db.transaction(async (client) => {
+      await client.query('SELECT 1 FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      if (!await this.isOwner(client, account)) throw new ForbiddenException('Only people who can post for this account can promote with it.');
+      const prepared = [];
+      for (const postId of request.postIds) {
+        for (const target of request.targets) {
+          const q = await this.prepare(client, account, { postId, country: target.country, placeId: target.placeId, budget: request.budget }, settings);
+          if (q.audience.problem) throw new ConflictException(`${target.placeId ? q.place?.name : settings.countries[q.country]}: ${q.audience.problem} Remove it and try again.`);
+          prepared.push(q);
+        }
+      }
+      const total = prepared.reduce((sum, q) => sum + q.budget, 0);
+      if (method === 'wallet') {
+        const held = await walletBalance(client, account.accountId);
+        if (held.balanceMinor < total) throw new ConflictException(`These ${prepared.length} campaigns cost ${settings.currency} ${formatMinor(total)}; your wallet has ${settings.currency} ${formatMinor(held.balanceMinor)}. Lower the budget or choose fewer.`);
+      }
+      await enforceWriteLimit(client, account, 'checkout');
+      const bundleId = randomUUID();
+      const at = this.nowDate().toISOString();
+      await client.query(`INSERT INTO promotion_bundles(id,payer_account_id,currency,total_minor,campaigns,method,status,simulated)
+        VALUES($1,$2,$3,$4,$5,$6,'awaiting_payment',$7)`, [bundleId, account.accountId, settings.currency, total, prepared.length, method, simulatedCheckout]);
+      let simulated = simulatedCheckout;
+      for (const q of prepared) {
+        const id = randomUUID();
+        await client.query(`INSERT INTO promotion_campaigns(id,payer_account_id,payer_identity_id,post_id,creator_account_id,beneficiary_account_id,beneficiary_offering_id,country,place_id,currency,
+            budget_minor,base_micros,click_multiplier,enquiry_multiplier,guaranteed_impressions,delivery_days,attribution_hours,extensions_allowed,audience_viewers,audience_measured,status,note,bundle_id,simulated)
+          VALUES($1,$2,$3,$4,$5,NULL,NULL,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+          [id, account.accountId, account.identityId, q.postId, q.creatorId, q.country, q.place?.id ?? null, settings.currency,
+            q.budget, settings.baseImpressionMicros, settings.clickMultiplier, settings.enquiryMultiplier, q.guaranteed, settings.deliveryDays, settings.attributionHours, Math.min(settings.extensionsAllowed, 3),
+            q.audience.viewers, q.audience.measured, method === 'wallet' ? 'draft' : 'awaiting_payment',
+            `One of ${prepared.length} campaigns bought together (${bundleId.slice(0, 8)}).`, bundleId, simulatedCheckout]);
+        if (method === 'wallet') {
+          const paid = await walletDebit(client, { accountId: account.accountId, kind: 'promotion', amountMinor: q.budget, currency: settings.currency, referenceType: 'promotion_campaign', referenceId: id, createdBy: account.identityId });
+          simulated ||= paid.simulated;
+          await client.query("UPDATE promotion_campaigns SET status='in_review',paid_at=$2,simulated=$3,paid_from_wallet=true,version=version+1,updated_at=now() WHERE id=$1", [id, at, paid.simulated]);
+          await audit(client, account.identityId, account.accountId, 'promotion.paid', id, { wallet: true, simulated: paid.simulated, budgetMinor: q.budget, bundle: bundleId });
+        }
+      }
+      if (method === 'wallet') {
+        await client.query("UPDATE promotion_bundles SET status='paid',paid_at=$2,simulated=$3,updated_at=now() WHERE id=$1", [bundleId, at, simulated]);
+        await notify(client, account.accountId, `promotion:bundle:${bundleId}`, `${prepared.length} campaigns submitted for review`, `Paid ${settings.currency} ${formatMinor(total)} from your wallet for ${prepared.length} campaign${prepared.length === 1 ? '' : 's'}. Staff will review each one.`);
+      } else {
+        await audit(client, account.identityId, account.accountId, 'promotion.bundle_checkout', bundleId, { campaigns: prepared.length, totalMinor: total, simulated: simulatedCheckout });
+      }
+      const email = await client.query<{ email: string | null }>('SELECT email FROM identities WHERE id=$1', [account.identityId]);
+      return { bundleId, campaigns: prepared.length, totalMinor: total, currency: settings.currency, simulated, email: email.rows[0]?.email ?? null };
+    });
+    let paymentUrl: string | null = null;
+    if (method === 'checkout' && !simulatedCheckout) {
+      const woo = this.woo()!;
+      try {
+        const order = await woo.createBundleOrder({
+          bundleId: done.bundleId, accountId: account.accountId, environment: this.environment(), currency: done.currency,
+          label: `Matlao promotions: ${done.campaigns} campaign${done.campaigns === 1 ? '' : 's'} (${done.bundleId.slice(0, 8)})`, amount: formatMinor(done.totalMinor), email: done.email, name: account.displayName,
+        });
+        paymentUrl = woo.paymentUrl(order);
+        await this.db.query('UPDATE promotion_bundles SET woo_order_id=$2,payment_url=$3,updated_at=now() WHERE id=$1', [done.bundleId, order.id, paymentUrl]);
+        await this.db.query('UPDATE promotion_campaigns SET payment_url=$2,updated_at=now() WHERE bundle_id=$1', [done.bundleId, paymentUrl]);
+      } catch {
+        await this.db.query("UPDATE promotion_bundles SET status='cancelled',note='The payment service did not answer.',updated_at=now() WHERE id=$1", [done.bundleId]);
+        await this.db.query("UPDATE promotion_campaigns SET status='cancelled',updated_at=now() WHERE bundle_id=$1 AND status='awaiting_payment'", [done.bundleId]);
+        throw new ServiceUnavailableException('The payment service did not answer. Nothing was charged; try again shortly.');
+      }
+    }
+    const left = await walletBalance(this.db, account.accountId);
+    return { bundleId: done.bundleId, method, campaigns: done.campaigns, totalMinor: done.totalMinor, currency: done.currency, simulated: done.simulated, paymentUrl, walletMinor: left.balanceMinor,
+      status: method === 'wallet' ? 'paid' : 'awaiting_payment' };
+  }
+
+  /** Kept for callers of the wallet route. */
+  payBundleFromWallet(account: ActingAccount, value: unknown) { return this.buyBundle(account, value, 'wallet'); }
+
+  /** Staging only: the labelled simulated payment for a whole checkout bundle (M-056, M-108). */
+  async simulateBundle(account: ActingAccount, idValue: unknown) {
+    if (this.mode() !== 'simulate') throw new ForbiddenException('Simulated payments are only available on staging.');
+    const id = uuid(idValue, 'Bundle');
+    const at = this.nowDate().toISOString();
+    const count = await this.db.transaction(async (client) => {
+      const moved = await client.query("UPDATE promotion_bundles SET status='paid',paid_at=$3,updated_at=now() WHERE id=$1 AND payer_account_id=$2 AND simulated=true AND status='awaiting_payment' RETURNING campaigns",
+        [id, account.accountId, at]);
+      if (!moved.rows[0]) throw new ConflictException('This payment can no longer be simulated.');
+      const campaigns = await client.query<{ id: string }>("UPDATE promotion_campaigns SET status='in_review',paid_at=$2,version=version+1,updated_at=now() WHERE bundle_id=$1 AND status='awaiting_payment' RETURNING id", [id, at]);
+      for (const row of campaigns.rows) await audit(client, account.identityId, account.accountId, 'promotion.paid', row.id, { simulated: true, bundle: id });
+      await notify(client, account.accountId, `promotion:bundle:${id}`, `${campaigns.rows.length} campaigns submitted for review`, 'Simulated payment recorded (staging, no money moved). Staff will review each campaign.');
+      return campaigns.rows.length;
+    });
+    return { bundleId: id, status: 'paid', campaigns: count };
+  }
+
+  /** Reads back a checkout bundle's one WooCommerce order: paid moves every campaign to review together. */
+  private async reconcileBundleOrder(orderId: number): Promise<string | null> {
+    const found = await this.db.query<{ id: string; payer_account_id: string; currency: string; total_minor: string; campaigns: number; status: string; paid_at: Date | string | null }>(
+      'SELECT id,payer_account_id,currency,total_minor::text,campaigns,status,paid_at FROM promotion_bundles WHERE woo_order_id=$1', [orderId]);
+    const bundle = found.rows[0];
+    if (!bundle) return null;
+    const woo = this.woo();
+    if (!woo) return 'not_connected';
+    let order: WooOrder;
+    try { order = await woo.getOrder(orderId); } catch { return 'unavailable'; }
+    const review = async (note: string) => {
+      await this.db.query("UPDATE promotion_bundles SET status='needs_review',note=$2,updated_at=now() WHERE id=$1 AND status IN ('awaiting_payment','cancelled')", [bundle.id, note]);
+      await this.db.query("UPDATE promotion_campaigns SET status='needs_review',note=$2,updated_at=now() WHERE bundle_id=$1 AND status IN ('awaiting_payment','cancelled')", [bundle.id, note]);
+      return 'needs_review';
+    };
+    if (metaValue(order, '_matlao_promotion_bundle') !== bundle.id) return review('The WooCommerce order does not carry this bundle.');
+    if (bundle.status === 'awaiting_payment') {
+      if (DEAD_STATUSES.has(order.status)) {
+        await this.db.query("UPDATE promotion_bundles SET status='cancelled',note=$2,updated_at=now() WHERE id=$1 AND status='awaiting_payment'", [bundle.id, `WooCommerce order ${order.status}.`]);
+        await this.db.query("UPDATE promotion_campaigns SET status='cancelled',note=$2,updated_at=now() WHERE bundle_id=$1 AND status='awaiting_payment'", [bundle.id, `WooCommerce order ${order.status}.`]);
+        return order.status;
+      }
+      if (!PAID_STATUSES.has(order.status)) return order.status;
+      const total = Math.round(Number(order.total) * 100);
+      if (order.currency !== bundle.currency || total !== Number(bundle.total_minor)) return review(`Paid ${order.currency} ${order.total} does not match the ${bundle.campaigns} campaigns' total ${bundle.currency} ${formatMinor(Number(bundle.total_minor))}. Refund it in WooCommerce.`);
+      const moved = await this.db.transaction(async (client) => {
+        const paid = await client.query("UPDATE promotion_bundles SET status='paid',paid_at=now(),updated_at=now() WHERE id=$1 AND status='awaiting_payment' RETURNING id", [bundle.id]);
+        if (!paid.rows[0]) return 0;
+        const rows = await client.query<{ id: string }>("UPDATE promotion_campaigns SET status='in_review',paid_at=now(),version=version+1,updated_at=now() WHERE bundle_id=$1 AND status='awaiting_payment' RETURNING id", [bundle.id]);
+        for (const row of rows.rows) await audit(client, null, bundle.payer_account_id, 'promotion.paid', row.id, { order: orderId, bundle: bundle.id, method: order.payment_method_title ?? null });
+        await notify(client, bundle.payer_account_id, `promotion:bundle:${bundle.id}`, `${rows.rows.length} campaigns submitted for review`, 'Payment received. Staff will review each campaign; delivery starts when it is approved.');
+        return rows.rows.length;
+      });
+      return moved ? 'paid' : 'already_handled';
+    }
+    if (PAID_STATUSES.has(order.status) && !bundle.paid_at && bundle.status === 'cancelled') return review('Paid after the campaigns were cancelled. Refund it in WooCommerce.');
+    return 'already_handled';
+  }
+
   /** Staging only: v10's labelled simulated payment, recorded on the server (M-056). */
   async simulatePayment(account: ActingAccount, idValue: unknown) {
     if (this.mode() !== 'simulate') throw new ForbiddenException('Simulated payments are only available on staging.');
     const id = uuid(idValue, 'Campaign');
+    const bundled = await this.db.query<{ bundle_id: string | null }>('SELECT bundle_id FROM promotion_campaigns WHERE id=$1 AND payer_account_id=$2', [id, account.accountId]);
+    if (bundled.rows[0]?.bundle_id) { await this.simulateBundle(account, bundled.rows[0].bundle_id); return this.campaign(account, id); }
     const moved = await this.db.query("UPDATE promotion_campaigns SET status='in_review',paid_at=$3,version=version+1,updated_at=now() WHERE id=$1 AND payer_account_id=$2 AND simulated=true AND status='awaiting_payment' RETURNING id",
       [id, account.accountId, this.nowDate().toISOString()]);
     if (!moved.rows[0]) throw new ConflictException('This payment can no longer be simulated.');
@@ -584,6 +786,16 @@ export class PromotionService {
 
   async cancel(account: ActingAccount, idValue: unknown) {
     const id = uuid(idValue, 'Campaign');
+    // Campaigns bought together share one payment: cancelling one unpaid campaign cancels them all (M-108).
+    const bundled = await this.db.query<{ bundle_id: string | null; status: string }>('SELECT bundle_id,status FROM promotion_campaigns WHERE id=$1 AND payer_account_id=$2', [id, account.accountId]);
+    if (bundled.rows[0]?.bundle_id && bundled.rows[0].status === 'awaiting_payment') {
+      const bundleId = bundled.rows[0].bundle_id;
+      const order = await this.db.query<{ woo_order_id: string | null }>("UPDATE promotion_bundles SET status='cancelled',updated_at=now() WHERE id=$1 AND status='awaiting_payment' RETURNING woo_order_id", [bundleId]);
+      await this.db.query("UPDATE promotion_campaigns SET status='cancelled',version=version+1,updated_at=now() WHERE bundle_id=$1 AND status='awaiting_payment'", [bundleId]);
+      await audit(this.db, account.identityId, account.accountId, 'promotion.bundle_cancelled', bundleId, { from: id });
+      if (order.rows[0]?.woo_order_id) await this.woo()?.cancelOrder(Number(order.rows[0].woo_order_id)).catch(() => undefined);
+      return this.campaign(account, id);
+    }
     const moved = await this.db.query<{ woo_order_id: string | null }>("UPDATE promotion_campaigns SET status='cancelled',version=version+1,updated_at=now() WHERE id=$1 AND payer_account_id=$2 AND status IN ('draft','awaiting_payment') RETURNING woo_order_id", [id, account.accountId]);
     if (!moved.rows[0]) throw new ConflictException('Only unpaid campaigns can be cancelled. A paid campaign runs until its budget is used; extend it if delivery ends with budget left.');
     await audit(this.db, account.identityId, account.accountId, 'promotion.cancelled', id, {});
@@ -666,7 +878,7 @@ export class PromotionService {
   async reconcileWooOrder(orderId: number): Promise<string | null> {
     const found = await this.db.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE woo_order_id=$1', [orderId]);
     const row = found.rows[0];
-    if (!row) return null;
+    if (!row) return this.reconcileBundleOrder(orderId);
     const woo = this.woo();
     if (!woo) return 'not_connected';
     let order: WooOrder;
@@ -723,6 +935,14 @@ export class PromotionService {
       for (const row of waiting.rows) {
         const outcome = await this.reconcileWooOrder(Number(row.woo_order_id)).catch(() => 'error');
         if (outcome !== 'paid' && outcome !== 'refunded') await this.db.query('UPDATE promotion_campaigns SET updated_at=now() WHERE woo_order_id=$1', [Number(row.woo_order_id)]);
+      }
+    }
+    if (this.woo()) {
+      const bundles = await this.db.query<{ woo_order_id: string }>(
+        `SELECT woo_order_id FROM promotion_bundles WHERE woo_order_id IS NOT NULL AND status='awaiting_payment' AND updated_at < $1::timestamptz - interval '2 minutes' LIMIT $2`, [now, limit]);
+      for (const row of bundles.rows) {
+        const outcome = await this.reconcileBundleOrder(Number(row.woo_order_id)).catch(() => 'error');
+        if (outcome !== 'paid') await this.db.query('UPDATE promotion_bundles SET updated_at=now() WHERE woo_order_id=$1', [Number(row.woo_order_id)]);
       }
     }
     await this.db.query('DELETE FROM promotion_audience WHERE day < $1', [this.day(this.now() - 14 * DAY)]);

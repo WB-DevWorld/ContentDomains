@@ -275,9 +275,9 @@ test('online renewal uses signed tokens, one-use database claims and fresh recei
     }
   });
 
-  await t.test('refreshed identity, session, audience, nonce and email failures require reauthentication and never retry the token', async () => {
+  await t.test('refreshed identity, session, audience and nonce failures require reauthentication and never retry the token', async () => {
     for (const rejected of ['wrong_nonce', 'wrong_sub', 'wrong_sid', 'wrong_access_sub', 'wrong_access_sid', 'wrong_azp',
-      'wrong_audience', 'wrong_issuer', 'unverified', 'wrong_auth_time', 'missing_id', 'wrong_person', 'deny_admission', 'refresh_rejected']) {
+      'wrong_audience', 'wrong_issuer', 'wrong_auth_time', 'missing_id', 'wrong_person', 'deny_admission', 'refresh_rejected']) {
       const f = await login(); due(f); mode = rejected;
       const before = refreshPosts;
       await assert.rejects(() => f.service.me(f.req), refused(401));

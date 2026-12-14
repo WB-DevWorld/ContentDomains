@@ -25,3 +25,7 @@ The owner asked on 13 December 2026 to "build the wallet now and activate it ful
 ## Open legal points
 - Bank of Ghana: whether a closed wallet used only for Matlao's own services needs an e-money licence.
 - Consumer law (Ghana's Electronic Transactions Act, Act 772): whether "not refundable" credit is enforceable. A lawyer must review before production top-ups.
+
+## Spending a balance down (M-108)
+
+An account with a balance can't be deleted (M-100). The member is told why and how to reach zero: pay for a plan, or promote posts. **Promote several at once** (Promote page, any member) pays for up to 20 campaigns in one payment, from the wallet or by card or mobile money in one WooCommerce checkout: up to 10 posts (own or other members' where allowed) in up to 5 places, one budget each, all or nothing.
