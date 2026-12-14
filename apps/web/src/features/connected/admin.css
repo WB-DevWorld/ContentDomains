@@ -101,3 +101,13 @@
 .ct-shell[data-admin="true"] .ct-form-section label > input:not([type="checkbox"]):not([type="radio"]),
 .ct-shell[data-admin="true"] fieldset.ct-form-section label > select { width: 100%; max-width: 360px; min-width: 0; background: #fff; color: var(--ink); padding: 7px 9px; border: 1px solid var(--color-border-field); border-radius: 6px; font-size: .82rem; font-weight: 400; }
 .ct-shell[data-admin="true"] .ct-inline-fields { display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* Combined admin pages (AdminHub.tsx, M-101): one title, a tab per part, each tab its own URL. */
+.ct-admin-hub-tabs { --scroll-row-bg: var(--color-bg-page); margin: 0 0 16px; border-bottom: 1px solid var(--line); }
+.ct-admin-hub-tabs > .scroll-row-viewport { gap: 4px; }
+.ct-admin-hub-tabs a { flex: none; padding: 9px 12px; font-size: .84rem; font-weight: 600; color: var(--color-text-secondary); text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.ct-admin-hub-tabs a:hover { color: var(--color-text-primary); }
+.ct-admin-hub-tabs a[aria-current="page"] { color: var(--plum); border-bottom-color: var(--plum); font-weight: 680; }
+.ct-shell[data-admin="true"] .ct-admin-hub-body .ct-page { width: 100%; padding: 0; margin: 0; }
+.ct-admin-hub-intro { display: flex; gap: 16px; align-items: start; justify-content: space-between; margin: 0 0 14px; }
+.ct-admin-hub-intro > p { margin: 0; max-width: 760px; font-size: .8rem; line-height: 1.5; color: var(--color-text-secondary); }

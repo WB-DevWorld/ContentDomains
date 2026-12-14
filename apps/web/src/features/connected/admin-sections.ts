@@ -17,6 +17,8 @@ export type AdminPage = {
   /** One sentence for the Overview directory: what you can do there. */
   text: string;
   show: (ctx: Ctx) => boolean;
+  /** Other paths that belong to this entry: the tabs of a combined page (AdminHub.tsx). */
+  also?: string[];
   /** Which attention count (from /api/admin/summary) belongs on this page's link. */
   count?: "review" | "moderation";
 };
@@ -66,20 +68,14 @@ export const ADMIN_GROUPS: AdminGroup[] = [
       text: "Matlao’s list of towns and neighbourhoods, and the weekly import to check." },
   ] },
   { id: "app", label: "App", pages: [
-    { href: "/admin/install/", label: "App install", show: staffOrAdmin,
-      text: "How often the install offer is shown and used." },
-    { href: "/admin/notifications/", label: "Notifications", show: staffOrAdmin,
-      text: "When Matlao sends notifications to members’ phones and computers." },
+    { href: "/admin/install/", also: ["/admin/notifications/"], label: "Install and notifications", show: staffOrAdmin,
+      text: "How Matlao reaches members’ phones and computers: the install offer and notifications." },
     { href: "/admin/limits/", label: "Limits", show: staffOrAdmin,
       text: "How often one account may post, comment, report, follow and more." },
   ] },
   { id: "system", label: "AI and system", pages: [
-    { href: "/admin/settings/ai/", label: "AI and costs", show: admin,
-      text: "Turn each AI feature on or off, set a monthly budget, and check or update prices." },
-    { href: "/admin/settings/articles/", label: "Article writer", show: admin,
-      text: "AI writers and models, prices and costs, worker and queue health." },
-    { href: "/admin/settings/keys/", label: "Keys", show: admin,
-      text: "AI providers’ keys, and whether the AI writer adds articles to new posts." },
+    { href: "/admin/settings/ai/", also: ["/admin/settings/articles/", "/admin/settings/keys/"], label: "AI", show: admin,
+      text: "AI features and the monthly budget, the automatic article writer, and providers’ keys." },
     { href: "/admin/test-data/", label: "Test data", show: admin,
       text: "Load or remove sample accounts, posts and activity on staging." },
   ] },
@@ -110,7 +106,8 @@ export function visibleGroups(session: Session | null | undefined): AdminGroup[]
 export function currentPage(pathname: string, groups: AdminGroup[]): { group?: AdminGroup; page: AdminPage } | null {
   const here = pathname.endsWith("/") ? pathname : pathname + "/";
   let best: { group?: AdminGroup; page: AdminPage } | null = here === ADMIN_HOME.href ? { page: ADMIN_HOME } : null;
-  for (const group of groups) for (const page of group.pages)
-    if (here.startsWith(page.href) && (!best || page.href.length > best.page.href.length)) best = { group, page };
+  let length = best ? ADMIN_HOME.href.length : 0;
+  for (const group of groups) for (const page of group.pages) for (const href of [page.href, ...(page.also ?? [])])
+    if (here.startsWith(href) && href.length > length) { best = { group, page }; length = href.length; }
   return best;
 }

@@ -21,7 +21,7 @@ The admin is the back office of a social product for real people in Ghana. A mod
 1. **Start from the job, not from the database.** Pages are named after what staff do, such as "Editorial review", "Plans" or "Limits", not after tables or modules. Group pages by job. (GOV.UK admin principle 2, "start with needs".)
 2. **Lead with work.** The Overview opens with what is waiting for a decision, with counts that link straight to each queue. Queue links in the navigation carry the same counts. When nothing is waiting, say "All clear" in plain words.
 3. **One list of pages.** Every admin page is declared once in `apps/web/src/features/connected/admin-sections.ts`, with its group, label, one-sentence description and the roles that can see it. The navigation and the Overview both read that list. Never hand-write a second list of links.
-4. **Few groups, short labels.** Use no more than seven groups, and a group needs at least two pages to justify itself. Labels are nouns of at most 22 characters (Shopify and NN/g both advise seven or fewer top-level items and short noun labels). Descriptions are one sentence that ends in a full stop.
+4. **Few groups, short labels.** Use no more than seven groups, and a group needs at least two pages to justify itself. Labels are short nouns, at most 26 characters (Shopify and NN/g both advise seven or fewer top-level items and short noun labels). Descriptions are one sentence that ends in a full stop.
 5. **Show the whole map on wide screens.** At 1100 px and wider, a sticky sidebar shows every group at once. Narrower screens show where you are, the pages next to it, and an "All admin pages" panel one tap away. Do not go back to one long sideways row.
 6. **More than one thing per page, but one purpose per page.** Put related settings, history and actions on one page so staff don't have to hop between pages. Don't mix two jobs on one page. Give a new job its own page in the right group instead of adding another tab.
 7. **Consolidate by merging pages, not by hiding them.** Before you add a page, check whether it belongs as a section of an existing one. Merge pages only when they serve the same person doing the same job. Moving content must never break an existing URL: redirect the old one.
@@ -41,8 +41,8 @@ The admin is the back office of a social product for real people in Ghana. A mod
 | People | Users, Invites, Curated accounts | Admins; account managers see Curated accounts |
 | Money | Plans, Shop, Wallet, Promotions, Revenue | Admins; moderators see Promotions |
 | Content | Articles, Keywords and rankings, Featured members, Content domains, Places | Moderators and admins |
-| App | App install, Notifications, Limits | Moderators read, admins change |
-| AI and system | AI and costs, Article writer, Keys, Test data | Admins |
+| App | Install and notifications (tabs: App install, Notifications), Limits | Moderators read, admins change |
+| AI and system | AI (tabs: Features and costs, Automatic articles, Keys), Test data | Admins |
 
 Overview sits above the groups. Its counts come from `GET /api/admin/summary`, which is staff only and returns counts, never content.
 
@@ -57,12 +57,13 @@ Overview sits above the groups. Its counts come from `GET /api/admin/summary`, w
 - [ ] It works at 390, 834 and 1440 px.
 - [ ] `IMPLEMENTATION_STATUS.md` is updated. A new rule gets a decision entry.
 
-## Consolidation candidates (next steps, not yet done)
+## Combined pages
 
-These merges look right, but each touches pages that other work owns. Do them one at a time with the page owner.
+A combined page (`AdminHub.tsx`) has one title and a tab for each part. Each tab keeps its own URL, so links and bookmarks still work. The part pages render with `embedded`, which replaces their page title with their one-paragraph explanation. To add a tab, add it to `ADMIN_HUBS`, wrap the route in `<AdminHub>`, and list the path under `also` in `admin-sections.ts`.
 
-- **AI and costs + Article writer + Keys → one "AI" page** with three sections. All three are admin-only AI settings, and Keys already says "Keys and automatic articles".
-- **App install + Notifications → one "Reach" page.** Both are about how Matlao reaches members' devices.
-- **Plans + Featured members settings.** Featured is a plan benefit (M-050), so its allowance settings could live with plan allowances. The list of members staff choose to feature stays in Content.
+- **AI** (14 December 2026): Features and costs, Automatic articles and Keys. The automatic-articles switch moved from Keys to Automatic articles (`AutoArticlesSwitch.tsx`), next to the writer it controls.
+- **Install and notifications** (14 December 2026): App install and Notifications. Both are about how Matlao reaches members' devices.
+
+Next candidate, not done: **Plans + Featured members settings.** Featured is a plan benefit (M-050), so its allowance settings could live with plan allowances. The list of members staff choose to feature would stay in Content. Check with the owners of those pages first.
 
 Sources consulted: GOV.UK "Design principles for admin interfaces" (2015), Nielsen Norman Group's 10 usability heuristics applied to complex applications, Shopify app navigation guidelines (seven or fewer items, noun labels, one purpose per page), and Retool's guidance on admin portals (role-limited access, audit logs, workflow-shaped pages).
