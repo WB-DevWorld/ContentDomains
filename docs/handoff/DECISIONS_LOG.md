@@ -1032,6 +1032,17 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - **Install and notifications:** App install and Notifications are one page with two tabs at their old URLs.
 - The admin navigation drops from 22 entries to 19. Every old URL still opens its part. Shared pattern: `AdminHub.tsx`, with `embedded` part pages and `also` paths in `admin-sections.ts`.
 
+## M-109 · 14 December 2026 · Member names, handles and staff approvals
+
+**Authority:** the owner, 14 December 2026, 00:13 UTC, choosing from the agent's proposals: display name "editable in Matlao"; re-copy email and organisation names at sign-in (sign-in thread, PR 164); staff Rename and Clear handle, logged; a freed handle held 30 days and more reserved words; a billing name at checkout, no legal name for now; real members' plans by approval; curated accounts "approval for both" (creation and plan); a switch "Staff can create curated accounts", on, with approval; Rename and Clear handle through the same queue when an account manager asks.
+
+- Members set their Matlao name in Edit profile: 2–60 characters, one line, at least one letter or number, nothing containing "Matlao" except on curated accounts, once every 14 days. Organisation names come from AccessLobby; curated names change from Admin. `accounts.display_name_source` (accesslobby/member/staff): a sign-in refresh may only overwrite `accesslobby`.
+- A freed @handle (changed, account deleted, cleared by staff) is held 30 days. Only the account or person that held it may take it back; a handle staff cleared is held for nobody. Reserved: account, admin(s), administrator, api, explore, help, helpdesk, matlao, me, moderator(s), official, root, security, staff, support, system, team; handles starting with "matlao" only on curated accounts.
+- Staff rename an account or clear its handle with a reason the member sees, audited (`staff.account_renamed`, `staff.handle_cleared`). Admins and moderators act at once; account managers only on curated accounts, through approval.
+- Admin › Requests: a real member's plan change is asked by an admin and approved by a different admin; with one admin, that admin confirms twice. Still not a payment (M-040). An account manager's new curated account, curated plan change, rename or handle clear waits for any admin; an admin's own applies at once. Declining needs a note.
+- "Staff can create curated accounts" (`commercial_settings` key `curated`, default on). Off: account managers cannot ask for new curated accounts; admins still can.
+- Agent choices: new curated accounts start on Basic (supersedes M-024's Ultra default); bulk import of curated accounts is admin-only because it would skip approval; a pending curated account is not created until approved, so it cannot post.
+- Receipts use a billing name the member gives at plan, shop and Promote checkout (`accounts.billing_name`), prefilled with the last one or the display name, sent to WooCommerce as first and last name. No legal or official name is collected.
 
 ## M-103 · 13 December 2026 · Rankings scale to many countries
 

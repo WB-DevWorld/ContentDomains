@@ -35,7 +35,8 @@ test("roles see only their pages; empty groups disappear", () => {
   assert.ok(moderator.includes("review"));
   assert.ok(!moderator.includes("system"));
   const manager = visibleGroups(session({ accountManagement: true }));
-  assert.deepEqual(manager.flatMap(group => group.pages.map(page => page.href)), ["/curated-accounts/", "/admin/articles/"]);
+  // M-109: account managers follow their own requests for curated accounts.
+  assert.deepEqual(manager.flatMap(group => group.pages.map(page => page.href)), ["/admin/requests/", "/curated-accounts/", "/admin/articles/"]);
   // Inside a curated account, Curated accounts is hidden.
   assert.ok(!visibleGroups(session({ accountManagement: true }, true)).some(group => group.pages.some(page => page.href === "/curated-accounts/")));
 });

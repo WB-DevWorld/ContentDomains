@@ -140,6 +140,10 @@ export type PublicProfile = {
     bioHidden: boolean;
     /** Matlao hid the photo and bio from others after review. */
     hiddenByMatlao?: boolean;
+    /** M-109: personal members set their Matlao name here, once every 14 days. */
+    displayName?: string;
+    nameEditable?: boolean;
+    nameChangeAvailableAt?: string;
   };
 };
 export type PublicCollection = { collection: { id: string; name: string; visibility?: "public" | "private" | "person" | "link"; owner: { id: string; displayName: string } }; items: Post[]; nextCursor?: string | null };

@@ -428,7 +428,7 @@ export class ShopService {
     const { products } = await this.products();
     await this.events?.record({ kind: 'checkout_start', surface: 'shop', product: null }, { accountId: account.accountId, visitorHash: null });
     const prepared = await this.db.transaction(async (client) => {
-      const acc = await client.query<{ managed: boolean; display_name: string }>('SELECT managed,display_name FROM accounts WHERE id=$1', [account.accountId]);
+      const acc = await client.query<{ managed: boolean; display_name: string }>('SELECT managed,coalesce(billing_name,display_name) AS display_name FROM accounts WHERE id=$1', [account.accountId]);
       if (acc.rows[0]?.managed) throw new ForbiddenException('Curated accounts do not buy from the shop.');
       const rows = await client.query<{ product_id: string; quantity: number }>('SELECT product_id,quantity FROM shop_bag_items WHERE account_id=$1 FOR UPDATE', [account.accountId]);
       if (!rows.rows.length) throw new ConflictException('Your bag is empty.');
@@ -542,7 +542,8 @@ export class ShopService {
           if (row.quote_expires_at && new Date(row.quote_expires_at).getTime() <= Date.now()) throw new ConflictException('This delivery quote has expired. Ask for a new quote, switch to pickup, or cancel for a full refund.');
           if (!row.simulated) {
             const email = await client.query<{ email: string | null }>('SELECT i.email FROM identities i WHERE i.id=$1', [account.identityId]);
-            deliveryOrder = { amount: Number(row.delivery_quote), goodsOrderId: Number(row.goods_woo_order_id), email: email.rows[0]?.email ?? null, name: account.displayName };
+            const payer = await client.query<{ name: string }>('SELECT coalesce(billing_name,display_name) AS name FROM accounts WHERE id=$1', [row.account_id]);
+            deliveryOrder = { amount: Number(row.delivery_quote), goodsOrderId: Number(row.goods_woo_order_id), email: email.rows[0]?.email ?? null, name: payer.rows[0]?.name ?? account.displayName };
           }
           await set('delivery-due');
           break;

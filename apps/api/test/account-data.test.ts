@@ -89,6 +89,9 @@ test('deleting waits 30 days, can be cancelled, then removes the member and noth
   assert.deepEqual(done.map((d) => d.accountId), [member.accountId]);
   assert.deepEqual(done[0].keys.map((k) => k.Key).sort(), ['original/' + ownAsset, 'upload/' + ownAsset]);
   assert.deepEqual((await sql.query('SELECT display_name,handle,bio FROM accounts WHERE id=$1', [member.accountId])).rows[0], { display_name: DELETED_NAME, handle: null, bio: '' });
+  // M-109: the freed handle is held 30 days for the person who left.
+  const hold: any = (await sql.query("SELECT account_id,identity_id,reason,held_until>now()+interval '29 days' AS long FROM handle_holds WHERE handle='leaving_member'")).rows[0];
+  assert.deepEqual([hold.account_id, hold.identity_id, hold.reason, hold.long], [member.accountId, member.identityId, 'deleted', true]);
   assert.deepEqual((await sql.query('SELECT status,private_context,caption FROM posts WHERE id=$1', [ownPost])).rows[0], { status: 'deleted', private_context: '', caption: '' });
   assert.equal((await sql.query('SELECT status FROM media_assets WHERE id=$1', [ownAsset])).rows[0].status, 'deleted');
   const count = async (q: string) => (await sql.query(q, [member.accountId])).rows[0].n;

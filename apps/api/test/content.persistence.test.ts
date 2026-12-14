@@ -36,7 +36,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   // Write limits (M-065) have their own tests; these fixtures write far more than one member would.
@@ -1016,6 +1016,46 @@ test('a studio draft stays with its owner, conflicts by generation, and discard 
   assert.equal(Number((await sql.query<{ count: string }>('SELECT count(*)::text AS count FROM media_assets')).rows[0].count), before);
   await content.discardDraft(viewer, { expectedGeneration: viewerDraft.draft.generation, expectedVersion: viewerDraft.draft.version });
   await content.discardDraft(outsider, { expectedGeneration: created[0].value.draft.generation, expectedVersion: created[0].value.draft.version });
+});
+
+test('members name themselves once every 14 days, and a freed handle is held 30 days (M-109)', async () => {
+  const owner = actor('Free', 'Kwame From AccessLobby');
+  const other = actor('Free', 'Handle hunter');
+  for (const account of [owner, other]) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [account.accountId, account.displayName, account.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [account.identityId, 'https://identity.example.test', account.identityId, account.accountId, account.displayName]);
+    await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [account.identityId, account.accountId]);
+  }
+  await publishedPost(owner, { caption: 'Name test post' });
+  const before = await content.publicProfile(owner.accountId, owner.accountId);
+  assert.deepEqual([before.editable?.displayName, before.editable?.nameEditable, before.editable?.nameChangeAvailableAt], ['Kwame From AccessLobby', true, undefined]);
+  await assert.rejects(() => content.updateProfile(owner, { displayName: 'K' }), /2–60/);
+  await assert.rejects(() => content.updateProfile(owner, { displayName: 'x'.repeat(61) }), /2–60/);
+  await assert.rejects(() => content.updateProfile(owner, { displayName: 'Mat-lao Support' }), /kept for Matlao/);
+  const named = await content.updateProfile(owner, { displayName: '  Kwame   Locs\u0007 ' });
+  assert.equal(named.account.displayName, 'Kwame Locs');
+  assert.ok(named.editable?.nameChangeAvailableAt);
+  const stored: any = (await sql.query('SELECT display_name_source FROM accounts WHERE id=$1', [owner.accountId])).rows[0];
+  assert.equal(stored.display_name_source, 'member');
+  await assert.rejects(() => content.updateProfile(owner, { displayName: 'Kwame Again' }), /change your name again on/);
+  await sql.query("UPDATE accounts SET display_name_changed_at=now()-interval '15 days' WHERE id=$1", [owner.accountId]);
+  assert.equal((await content.updateProfile(owner, { displayName: 'Kwame Again' })).account.displayName, 'Kwame Again');
+
+  // Reserved words and the matlao prefix.
+  for (const handle of ['staff', 'official', 'help', 'matlao_help']) await assert.rejects(() => content.updateProfile(owner, { handle }), /3–30|kept for Matlao/);
+  const first = 'kwame' + owner.accountId.replaceAll('-', '').slice(0, 8);
+  await content.updateProfile(owner, { handle: first });
+  await content.updateProfile(owner, { handle: first + '_x' });
+  await assert.rejects(() => content.updateProfile(other, { handle: first }), /freed recently and stays unavailable until/);
+  // The owner takes it back, which ends the hold.
+  assert.equal((await content.updateProfile(owner, { handle: first })).account.handle, first);
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM handle_holds WHERE handle=$1', [first])).rows[0].n, 0);
+  // An expired hold no longer blocks anyone.
+  await content.updateProfile(owner, { handle: null });
+  await sql.query("UPDATE handle_holds SET released_at=now()-interval '31 days', held_until=now()-interval '1 day' WHERE handle=$1", [first]);
+  assert.equal((await content.updateProfile(other, { handle: first })).account.handle, first);
+  const actions = (await sql.query("SELECT action FROM audit_events WHERE account_id=$1 AND action LIKE 'profile.%' ORDER BY created_at", [owner.accountId])).rows.map((r: any) => r.action);
+  assert.deepEqual(actions.slice(0, 2), ['profile.display_name_changed', 'profile.display_name_changed']);
 });
 
 test('a profile keeps its handle, portrait and plan-limited biography on the acting account', async () => {

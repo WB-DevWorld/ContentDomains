@@ -5,6 +5,7 @@ import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
+import { BillingNameField, useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
 import { useProductImpressions } from "./product-impressions";
 import { DEFAULT_FILTERS, SHOP_SORTS, filtersFromSearch, productPath, shopQuery, type ShopFilters, type ShopOption, type ShopVariation } from "./shop-helpers";
@@ -176,6 +177,7 @@ export default function Shop() {
   const [destination, setDestination] = useState("GH");
   const [area, setArea] = useState("");
   const [accept, setAccept] = useState(false);
+  const billing = useBillingName();
   useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
   // Real payments are confirmed by WooCommerce, so check open orders every 20 seconds.
   const waitingOrder = bag?.orders.some(o => !o.simulated && ["awaiting-payment", "delivery-due", "needs-review", "refund-pending"].includes(o.stage)) ?? false;
@@ -237,6 +239,7 @@ export default function Shop() {
   async function checkout() {
     if (needSignIn()) return;
     await run(async () => {
+      if (!simulated) await billing.save();
       await api<Order>("/api/shop/checkout", { method: "POST", csrfToken: session!.csrfToken, body: { method, market, country: destination, area, accept, bagSnapshot: JSON.stringify(lines.map(l => [l.productId, l.quantity, l.unitPrice])) } });
       setAccept(false);
       bagResource.reload();
@@ -363,8 +366,9 @@ export default function Shop() {
               ? <p role="status">Delivery to this destination is unavailable. Choose an eligible destination or pickup.</p>
               : <p>Today covers the goods. Delivery is quoted separately. Declining cancels the order and starts a full goods refund. Dispatch waits for both payments.</p>}
           </>}
+          {!simulated && <BillingNameField billing={billing} disabled={busy} />}
           <label className="ms-consent"><input type="checkbox" checked={accept} onChange={event => setAccept(event.target.checked)} required /> {method === "delivery" ? "I understand the separate delivery quote." : `I’ll collect at the ${settings?.pickupDesk ?? "pickup desk"}.`}</label>
-          <button className="ms-primary" disabled={busy || unavailableLines || !accept || (method === "delivery" && (area.trim().length < 2 || !settings?.deliveryCountries.includes(destination)))}>
+          <button className="ms-primary" disabled={busy || unavailableLines || !accept || (!simulated && !billing.valid) || (method === "delivery" && (area.trim().length < 2 || !settings?.deliveryCountries.includes(destination)))}>
             {simulated ? "Simulate goods payment" : "Pay for goods"} · {money(total)}
           </button>
         </form>

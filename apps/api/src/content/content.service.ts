@@ -11,7 +11,7 @@ import { distanceMeters } from '../places/places-import.js';
 import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed-rank.js';
 import {
   biographyParts, ContentValidationError, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
-  MAX_LIST_OFFSET, encodeOffsetCursor, parseOffsetCursor, parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput, parseProfilePatch,
+  MAX_LIST_OFFSET, encodeOffsetCursor, parseOffsetCursor, parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput, parseProfilePatch, DISPLAY_NAME_DAYS,
   parseOptionalTag, parsePostInput, parseRankCursor, hashtagsInput, publicBiography, textInput, uuidInput, validateOfferingAssets, validatePostAssets,
 } from './content.policy.js';
 import type { FeedModeName } from './content.policy.js';
@@ -20,6 +20,7 @@ import { requireDifferentServiceAreas } from './content.attachment-policy.js';
 import { requireOfferingRoom } from './content.reviews.js';
 import { MODERATION_REASONS } from '../admin/moderation.policy.js';
 import { enforceWriteLimit } from './write-limits.js';
+import { claimHandle, holdHandle } from './handle-holds.js';
 import {
   assetSeenSql, checkSharedPeople, collectionSeenSql, linkKey, newLinkToken, parseSharedIds, parseVisibility,
   postSeenSql, privacyView, replaceShares, requirePlanFor, sharedPeople,
@@ -1322,8 +1323,9 @@ export class ContentService {
     const id = uuidInput(idValue, 'Account');
     const accounts = await this.db.query<{
       id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean; profile_status?: string; organization_type?: string | null; organization_business_category?: string | null;
+      display_name_source?: string; display_name_changed_at?: Date | string | null;
     }>(
-      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed, profile_status, organization_type, organization_business_category FROM accounts WHERE id=$1', [id],
+      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed, profile_status, organization_type, organization_business_category, display_name_source, display_name_changed_at FROM accounts WHERE id=$1', [id],
     );
     const account = accounts.rows[0];
     if (!account) throw new NotFoundException('Account not found.');
@@ -1447,6 +1449,12 @@ export class ContentService {
         editable: {
           bio: storedBio,
           handle: account.handle,
+          // M-109: a personal member names themselves here, once every 14 days.
+          displayName: account.display_name,
+          nameEditable: account.kind === 'personal' && !account.managed,
+          ...(account.display_name_source === 'member' && account.display_name_changed_at
+            && new Date(account.display_name_changed_at).getTime() + DISPLAY_NAME_DAYS * 86_400_000 > Date.now()
+            ? { nameChangeAvailableAt: new Date(new Date(account.display_name_changed_at).getTime() + DISPLAY_NAME_DAYS * 86_400_000).toISOString() } : {}),
           portraitAssetId: account.portrait_asset_id,
           bioLimit,
           linksAllowed: linksAllowed(account.plan),
@@ -1458,16 +1466,35 @@ export class ContentService {
   }
 
   async updateProfile(account: ActingAccount, body: unknown) {
-    const patch = parseProfilePatch(body);
     await this.db.transaction(async (client) => {
-      const current = await client.query<{ handle: string | null; bio: string; portrait_asset_id: string | null; plan: string }>(
-        'SELECT handle, bio, portrait_asset_id, plan FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId],
+      const current = await client.query<{ handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; kind: string; managed: boolean; display_name: string; display_name_source: string; display_name_changed_at: Date | string | null }>(
+        'SELECT handle, bio, portrait_asset_id, plan, kind, managed, display_name, display_name_source, display_name_changed_at FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId],
       );
       const row = current.rows[0];
       if (!row) throw new NotFoundException('Account not found.');
+      const patch = parseProfilePatch(body, { curated: row.managed });
+      // A personal member's own handle hold names them, so they can take it back from a fresh
+      // account after deletion. Organisation and curated holds name only the account.
+      const holder = { accountId: account.accountId, identityId: row.kind === 'personal' && !row.managed ? account.identityId : null };
       let handle = row.handle;
       let bio = row.bio ?? '';
       let portrait = row.portrait_asset_id;
+      let displayName = row.display_name;
+      let renamed = false;
+      if ('displayName' in patch && patch.displayName !== row.display_name) {
+        // M-109: members name themselves in Matlao. Organisation names come from AccessLobby,
+        // and a curated account is renamed from Admin (approved when an account manager asks).
+        if (row.managed) throw new ContentValidationError('Rename a curated account from Admin > Curated accounts.');
+        if (row.kind !== 'personal') throw new ContentValidationError('An organisation’s name is set in AccessLobby.');
+        if (row.display_name_source === 'member' && row.display_name_changed_at) {
+          const next = new Date(row.display_name_changed_at).getTime() + DISPLAY_NAME_DAYS * 86_400_000;
+          if (Date.now() < next) {
+            throw new ContentValidationError(`You can change your name again on ${new Date(next).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}.`);
+          }
+        }
+        displayName = patch.displayName!;
+        renamed = true;
+      }
       if ('handle' in patch) handle = patch.handle ?? null;
       if ('bio' in patch) {
         const limit = allowance((await loadSettings(client)).plans, row.plan, 'bioCharacters');
@@ -1487,11 +1514,23 @@ export class ContentService {
           portrait = patch.portraitAssetId;
         }
       }
+      const handleChanged = (handle ?? null) !== (row.handle ?? null);
+      if (handleChanged && handle) await claimHandle(client, handle, holder);
       try {
         await client.query('UPDATE accounts SET handle=$2, bio=$3, portrait_asset_id=$4 WHERE id=$1', [account.accountId, handle, bio, portrait]);
       } catch (error) {
         if (uniqueViolation(error)) throw new ContentValidationError('That handle is already in use.');
         throw error;
+      }
+      if (handleChanged && row.handle) await holdHandle(client, row.handle, holder, 'changed');
+      if (renamed) {
+        await client.query("UPDATE accounts SET display_name=$2, display_name_source='member', display_name_changed_at=now() WHERE id=$1", [account.accountId, displayName]);
+        await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+          [randomUUID(), account.identityId, account.accountId, 'profile.display_name_changed', account.accountId, JSON.stringify({ from: row.display_name, to: displayName })]);
+      }
+      if (handleChanged) {
+        await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+          [randomUUID(), account.identityId, account.accountId, 'profile.handle_changed', account.accountId, JSON.stringify({ from: row.handle, to: handle })]);
       }
     });
     return this.publicProfile(account.accountId, account.accountId);

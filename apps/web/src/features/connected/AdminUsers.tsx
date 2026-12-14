@@ -28,7 +28,7 @@ function Users() {
   if (!allowed) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
   function submit(event: FormEvent) { event.preventDefault(); setOffset(0); setQuery(search.trim()); }
   return <div className="ct-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Users</h1><p>Every account, who signs in to it, its plan and staff roles. Plan changes need a reason, are recorded under your name and are not payments. Staff roles are granted on the server only.</p></div><button className="ct-button ct-button-soft" type="button" onClick={list.reload} disabled={list.loading}>Refresh</button></header>
+    <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Users</h1><p>Every account, who signs in to it, its plan and staff roles. Plan changes need a reason and are not payments. A real member’s plan change waits for a second admin in Requests; a curated account’s changes at once. Staff roles are granted on the server only.</p></div><button className="ct-button ct-button-soft" type="button" onClick={list.reload} disabled={list.loading}>Refresh</button></header>
     <form className="ct-admin-toolbar" role="search" onSubmit={submit}>
       <label className="ct-field">Find a user<input value={search} onChange={event => setSearch(event.target.value)} maxLength={80} placeholder="Name, username or email" /></label>
       <button className="ct-button" type="submit">Search</button>
@@ -61,8 +61,12 @@ function UserRow({ item, plans, onChanged }: { item: Item; plans: string[]; onCh
     if (!session || busy || !dirty || !reason.trim()) return;
     setBusy(true); setIssue(""); setDone("");
     try {
-      await api(`/api/admin/users/${encodeURIComponent(item.id)}/plan`, { method: "PUT", csrfToken: session.csrfToken, body: { plan, reason: reason.trim() } });
-      setReason(""); setDone(`Changed to ${plan}.`); onChanged();
+      const result = await api<{ pending?: boolean }>(`/api/admin/users/${encodeURIComponent(item.id)}/plan`, { method: "PUT", csrfToken: session.csrfToken, body: { plan, reason: reason.trim() } });
+      setReason("");
+      // M-109: a real member's plan change waits for a second admin in Admin > Requests.
+      setDone(result.pending ? `Asked to change to ${plan}. Another admin approves it in Requests.` : `Changed to ${plan}.`);
+      if (result.pending) setPlan(item.plan);
+      onChanged();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -83,9 +87,51 @@ function UserRow({ item, plans, onChanged }: { item: Item; plans: string[]; onCh
       {dirty && <small>{planNote(item.plan, plan)}</small>}
       {done && <small role="status">{done}</small>}
       {issue && <small role="alert">{issue}</small>}
+      <NameControls item={item} onChanged={onChanged} />
       <Deactivation item={item} onChanged={onChanged} />
     </td>
   </tr>;
+}
+
+/**
+ * M-109: staff rename an account or clear its handle, with a reason the member sees. Changes are
+ * logged; a cleared handle stays unavailable to everyone for 30 days.
+ */
+export function NameControls({ item, onChanged }: { item: { id: string; displayName: string; handle: string | null }; onChanged(): void }) {
+  const { session } = useSession();
+  const [mode, setMode] = useState<"" | "rename" | "handle">("");
+  const [name, setName] = useState(item.displayName);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const [done, setDone] = useState("");
+  async function act(event: FormEvent) {
+    event.preventDefault();
+    if (!session || busy || !reason.trim()) return;
+    setBusy(true); setIssue(""); setDone("");
+    try {
+      const result = mode === "rename"
+        ? await api<{ applied: boolean }>(`/api/admin/users/${encodeURIComponent(item.id)}/name`, { method: "PUT", csrfToken: session.csrfToken, body: { displayName: name.trim(), reason: reason.trim() } })
+        : await api<{ applied: boolean }>(`/api/admin/users/${encodeURIComponent(item.id)}/handle`, { method: "DELETE", csrfToken: session.csrfToken, body: { reason: reason.trim() } });
+      setDone(result.applied ? (mode === "rename" ? "Renamed." : "Handle cleared.") : "Sent to an admin for approval.");
+      setMode(""); setReason(""); onChanged();
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  return <div className="ct-admin-deactivation">
+    {!mode ? <div className="ct-admin-toolbar">
+      <button className="ct-button ct-button-soft" type="button" onClick={() => { setMode("rename"); setName(item.displayName); setDone(""); }}>Rename</button>
+      {item.handle && <button className="ct-button ct-button-soft" type="button" onClick={() => { setMode("handle"); setDone(""); }}>Clear handle</button>}
+    </div> : <form onSubmit={event => void act(event)}>
+      {mode === "rename" && <input aria-label="New name" value={name} onChange={event => setName(event.target.value)} maxLength={60} required placeholder="New name" />}
+      {mode === "handle" && <small>Removes @{item.handle}. Nobody can take it for 30 days.</small>}
+      <input aria-label="Reason the member will see" value={reason} onChange={event => setReason(event.target.value)} maxLength={500} required placeholder="Reason the member will see" />
+      <button className="ct-button" type="submit" disabled={busy || !reason.trim() || (mode === "rename" && name.trim().length < 2)}>{busy ? "Saving…" : mode === "rename" ? "Rename" : "Clear handle"}</button>
+      <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => { setMode(""); setReason(""); }}>Cancel</button>
+    </form>}
+    {done && <small role="status">{done}</small>}
+    {issue && <small role="alert">{issue}</small>}
+  </div>;
 }
 
 /** M-100: staff deactivate an account that broke the community rules, or restore it after review. */
