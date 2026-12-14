@@ -975,6 +975,26 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - **Import fix:** a place that a record already matched in this run takes that record's position, and any other record of the same name within 8 km joins it (as another source mapping) instead of becoming a new place. Two records of a new place within 8 km of each other also become one place.
 - **Cleanup:** Admin › Places › Possible duplicates has "Merge every imported copy of our own places" (`POST /admin/places/duplicates/merge-imported {countryCode}`, admin role, audited `places.merge_imported_copies`). It merges each GeoNames or CountryStateCity copy listed against a place Matlao reviewed into ours. Pairs of two imported places stay for staff to judge. No migration.
 
+## M-105 · 13 December 2026 · v10 Studio details on posts; only the name is bold on feed cards
+
+**Authority:** the owner, 13 December 2026, 23:35 UTC: "on the feed's post card, only the name should be bold, not the title" and "some of the studio text fields and their uses and behaviors in posts on the v10 prototype are not present in staging". The details below are agent choices, open to change.
+
+- Studio gains v10's optional fields: post title (up to 100 characters), style category (v10's eight categories), credit (this account or a named person, public), transcript ("Add or correct the transcript", up to 16,000 characters) and a description for each photo or clip. All are optional. Descriptions were limited to curated accounts before and are now open to every member. The caption moves to the Details step, as in v10. The content domain shows Hair as fixed.
+- On posts: the title becomes the post heading and the tile title. The caption stays as written. "Credit · Name" sits under the caption; the post still says "Posted by" the account. Style and Credit appear in Post details. A description becomes that photo's text alternative.
+- A creator's transcript is shown with a public recording in place of the automatic transcript (M-018 still holds: public audio has a transcript). The article writer still works from the audio.
+- "Use my location" already exists on main (PR 134) and is not repeated. v10's separate "transcript edition" is not built.
+- The feed card's caption link uses normal weight; only the account name is bold.
+
+
+## M-106 · 13 December 2026 · Invite allowance per day, week, month or year; waitlist range in any unit
+
+**Owner, 13 December 2026 (23:26 and 23:28 UTC):** "allow the invite duration to be set by admin too: day, week, month"; asked what the account page shows with 5, 10, 30 or more codes; for the waitlist range, 2 and 72 hours stay the default but "admin should be able to change the figures and duration: day, week, month, year."
+
+- Admin › Invites "Who can join" adds **How often**: each day, week (Monday start), month or year, in UTC (`commercial_settings.invites.period`, default month). `perMonth` keeps its name for compatibility but now counts per period. `GET /api/invites` returns `period`.
+- Supersedes M-090's carry-over rule (agent choice, so daily or large allowances can't pile up): each period a member gets new codes up to the allowance, but never holds more unused codes than the allowance. Unused codes stay valid and count towards it.
+- Account invite panel: codes are listed unused first and only the first 3 are shown, with "Show all N codes" / "Show fewer codes". The text follows the period ("every week").
+- Waitlist range: earliest and latest each take a number and a unit (hours, days, weeks, months of 30 days, years of 365 days), up to 1 year. Still kept as hours (`minHours`, `maxHours`), plus `minUnit`/`maxUnit` for display. No migration.
+
 ## M-107 · 14 December 2026 · Sponsored cards in the Feed's right-hand column
 
 **Owner, 13 December 2026 (23:39 UTC):** "in the feed, the space under here in the image should be used for promotions and ads. i think similar to how youtube does it." The image showed the empty column under "More to explore". **14 December 2026 (00:04 UTC):** "yes" to one or two "Sponsored" cards there from Promote campaigns, with Matlao's own offers when none is running.

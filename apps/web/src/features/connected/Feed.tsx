@@ -187,7 +187,8 @@ export function ConnectedPostCard({ post, priority = false }: { post: Post; prio
     </div>
     <div className="sf-post-copy">
       <PostActions post={post} photoIndex={photo} more={<PostSafety compact postId={post.id} author={post.author} title={post.caption || "this post"} onBlocked={() => setBlockedCard(true)} />} />
-      {post.caption && <p className="sf-caption"><Link href={profilePath(post.author.id)}>{post.author.displayName}</Link> <Link className="ct-caption-open" href={postPhotoPath(post.id, photo)}>{post.caption}</Link></p>}
+      {(post.title || post.caption) && <p className="sf-caption"><Link href={profilePath(post.author.id)}>{post.author.displayName}</Link> <Link className="ct-caption-open" href={postPhotoPath(post.id, photo)}>{post.title ? post.title + (post.caption ? " · " + post.caption : "") : post.caption}</Link></p>}
+      {post.stylingCredit && <p className="sf-credit">Credit · <strong>{post.stylingCredit}</strong></p>}
       <div className="sf-post-links">
         {post.collection && <Link className="sf-collection" href={collectionPath(post.collection.id)}><Icon name="collection" size={15} />{post.collection.name}</Link>}
         {tag && <Link className="sf-hashtag" href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>}

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { inviteMessage, invitePanelText, joinLink, nudgeHidden, postInviteMessage, sourceFromUrl, whatsAppUrl, withReferral } from "../src/features/connected/referral.ts";
+import { CODES_SHOWN, inviteMessage, invitePanelText, joinLink, orderedCodes, nudgeHidden, postInviteMessage, sourceFromUrl, whatsAppUrl, withReferral } from "../src/features/connected/referral.ts";
 import { inviteMetadata, inviteToken } from "../src/features/connected/link-preview.ts";
 
 const read = (path: string) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
@@ -68,7 +68,7 @@ test("M-090: Admin › Invites sets who can join and the monthly allowance", () 
   assert.match(admin, /\/api\/admin\/invite-settings/);
   assert.match(admin, /method: "PUT"/);
   assert.match(admin, /Open to everyone/);
-  assert.match(admin, /Invites per member each month/);
+  assert.match(admin, /Invites per member</);
 });
 
 test("M-104: the Join page wording and waitlist invites by email in Admin › Invites", () => {
@@ -90,4 +90,23 @@ test("owner, 13 Dec: the invite panel says invite only at the moment and follows
   assert.match(invitePanelText(true, 0), /No new invites are being added this month\.$/);
   assert.match(invitePanelText(false, 3), /^Anyone can join Matlao right now\./);
   assert.doesNotMatch(read("src/features/connected/InviteFriends.tsx"), /opening by invitation/);
+});
+
+test("M-106: invites renew each day, week or month, and long code lists start short", () => {
+  assert.equal(invitePanelText(true, 2, "week"), "Matlao is invite only at the moment, so an invite from you is the way in. Each one lets one friend join. You get 2 new invites every week.");
+  assert.match(invitePanelText(true, 0, "day"), /No new invites are being added today\.$/);
+  const codes = [{ code: "A", status: "used" }, { code: "B", status: "available" }, { code: "C", status: "revoked" }, { code: "D", status: "available" }];
+  assert.deepEqual(orderedCodes(codes).map(c => c.code), ["B", "D", "A", "C"]);
+  assert.equal(CODES_SHOWN, 3);
+  const panel = read("src/features/connected/InviteFriends.tsx");
+  assert.match(panel, /Show all \$\{data\.codes\.length\} codes/);
+  assert.match(read("src/features/connected/AdminInvites.tsx"), /How often<select/);
+});
+
+test("owner, 13 Dec: the waitlist range and invite period take days, weeks, months and years", () => {
+  assert.match(invitePanelText(true, 5, "year"), /You get 5 new invites every year\.$/);
+  const admin = read("src/features/connected/AdminInvites.tsx");
+  assert.match(admin, /\{ value: "year", label: "Each year" \}/);
+  assert.match(admin, /\{ value: "year", label: "years" \}/);
+  assert.match(admin, /minUnit, maxUnit \}/);
 });

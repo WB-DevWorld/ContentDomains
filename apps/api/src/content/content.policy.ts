@@ -27,6 +27,7 @@ export interface PostInput {
   /** What each photo or video shows, keyed by media id. Writer input (M-020). */
   mediaDescriptions: Record<string, string>;
   hashtags: string[];
+  details: PostDetails;
   /** Managed accounts only: the original publication date of seeded content. */
   publishedAt: string | null;
 }
@@ -176,6 +177,7 @@ export function parsePostInput(value: unknown, options: { managed?: boolean; now
     rightsConfirmed: true,
     mediaDescriptions: mediaDescriptionsInput(body.mediaDescriptions, mediaIds),
     hashtags: hashtagsInput(body.hashtags),
+    details: postDetailsInput(body),
     publishedAt: publishedAtInput(body.publishedAt, Boolean(options.managed), options.now ?? new Date()),
   };
 }
@@ -235,6 +237,7 @@ export interface DraftInput {
   narrationVisibility: NarrationVisibility;
   collectionId: string | null;
   placeId: string | null;
+  details: DraftDetails;
 }
 
 export interface DraftRevision {
@@ -270,6 +273,7 @@ export function parseDraftInput(value: unknown, options: { managed?: boolean } =
     narrationVisibility,
     collectionId: body.collectionId ? uuidInput(body.collectionId, 'Collection') : null,
     placeId: body.placeId ? uuidInput(body.placeId, 'Locality') : null,
+    details: draftDetailsInput(body, mediaIds),
   };
 }
 
@@ -599,4 +603,48 @@ export function parseProfilePatch(value: unknown): { handle?: string | null; bio
     throw new ContentValidationError('Choose a profile detail to save.');
   }
   return patch;
+}
+
+/** v10 Studio fields (M-105). Every one is optional. */
+export const STYLE_CATEGORIES = ['Braids', 'Natural', 'Cuts', 'Locs', 'Silk press', 'Colour', 'Wigs', 'Hair care'] as const;
+export type StylingCredit = { kind: 'self' } | { kind: 'other'; name: string };
+export type PostDetails = { title: string | null; styleCategory: string | null; stylingCredit: StylingCredit | null; transcript: string | null };
+export type DraftDetails = PostDetails & { mediaDescriptions: Record<string, string> };
+
+function optionalText(value: unknown, label: string, max: number) {
+  if (value === undefined || value === null) return null;
+  return textInput(value, label, max, false) || null;
+}
+
+export function postDetailsInput(body: Record<string, unknown>): PostDetails {
+  const styleCategory = optionalText(body.styleCategory, 'Style category', 40);
+  if (styleCategory && !(STYLE_CATEGORIES as readonly string[]).includes(styleCategory)) throw new ContentValidationError('Choose a style category from the list.');
+  let stylingCredit: StylingCredit | null = null;
+  if (body.stylingCredit !== undefined && body.stylingCredit !== null) {
+    const credit = objectInput(body.stylingCredit);
+    if (credit.kind === 'self') stylingCredit = { kind: 'self' };
+    else if (credit.kind === 'other') {
+      const name = optionalText(credit.name, 'Name to credit', 100);
+      if (!name) throw new ContentValidationError('Enter a name for the credit or choose No credit.');
+      stylingCredit = { kind: 'other', name };
+    } else throw new ContentValidationError('Choose who to credit.');
+  }
+  return { title: optionalText(body.title, 'Post title', 100), styleCategory, stylingCredit, transcript: optionalText(body.transcript, 'Transcript', 16000) };
+}
+
+/** A draft keeps unfinished details: an unnamed "someone else" credit stays as typed. */
+function draftDetailsInput(body: Record<string, unknown>, mediaIds: string[]): DraftDetails {
+  const credit = body.stylingCredit === undefined || body.stylingCredit === null ? null : objectInput(body.stylingCredit);
+  const loose = credit?.kind === 'other' ? { ...body, stylingCredit: null } : body;
+  const details = postDetailsInput(loose);
+  if (credit?.kind === 'other') details.stylingCredit = { kind: 'other', name: textInput(credit.name ?? '', 'Name to credit', 100, false) };
+  const descriptions: Record<string, string> = {};
+  if (body.mediaDescriptions !== undefined && body.mediaDescriptions !== null) {
+    for (const [id, text] of Object.entries(objectInput(body.mediaDescriptions))) {
+      if (!mediaIds.includes(id)) continue;
+      const value = textInput(text, 'Media description', 1000, false);
+      if (value) descriptions[id] = value;
+    }
+  }
+  return { ...details, mediaDescriptions: descriptions };
 }

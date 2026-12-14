@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Icon from "@/components/Icon";
 import { api } from "./api";
 import { useSession } from "./session";
-import { hideNudge, invitePanelText, inviteMessage, joinLink, nudgeHidden, postInviteMessage, setReferralKey, whatsAppUrl, withReferral } from "./referral";
+import { CODES_SHOWN, hideNudge, invitePanelText, orderedCodes, type InvitePeriod, inviteMessage, joinLink, nudgeHidden, postInviteMessage, setReferralKey, whatsAppUrl, withReferral } from "./referral";
 
 /**
  * Invites made easy to find and send (M-090). The same data drives the account page panel,
@@ -12,7 +12,7 @@ import { hideNudge, invitePanelText, inviteMessage, joinLink, nudgeHidden, postI
  * While Matlao is invite-only (M-066) each code lets one person join; when sign-up is open,
  * the member's own link is the invite.
  */
-export type Invites = { inviteOnly: boolean; codes: { code: string; status: "available" | "used" | "revoked" }[]; referralKey: string | null; brought: number; perMonth?: number; nextInvitesAt?: string | null };
+export type Invites = { inviteOnly: boolean; codes: { code: string; status: "available" | "used" | "revoked" }[]; referralKey: string | null; brought: number; perMonth?: number; period?: InvitePeriod; nextInvitesAt?: string | null };
 
 const dayMonth = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", timeZone: "UTC" });
 
@@ -95,6 +95,7 @@ export function InvitePanel() {
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(location.origin), []);
   const { copied, manual, copy } = useCopy();
+  const [allCodes, setAllCodes] = useState(false);
   const data = invites.data;
   if (!data || !origin) return null;
   const next = nextInvite(data, origin);
@@ -105,16 +106,16 @@ export function InvitePanel() {
       <div>
         <span className="ct-eyebrow">Invite friends</span>
         <h2 id="invite-heading">Bring the people whose style you love</h2>
-        <p>{invitePanelText(data.inviteOnly, data.perMonth ?? 3)}</p>
+        <p>{invitePanelText(data.inviteOnly, data.perMonth ?? 3, data.period)}</p>
       </div>
     </div>
     <dl className="ct-invite-stats">
       {left !== null && <div><dt>Invites left</dt><dd>{left}</dd></div>}
       <div><dt>Joined from your invites</dt><dd>{data.brought}</dd></div>
     </dl>
-    {next ? <SendButtons link={next.link} message={inviteMessage(next.link, next.single)} label="Send an invite" primary /> : <p className="ct-muted">You have used all your invites for now. Thank you for bringing people in.{data.nextInvitesAt ? ` New invites arrive on ${dayMonth(data.nextInvitesAt)}.` : ""}</p>}
-    {data.inviteOnly && data.codes.length > 0 && <ul className="ct-invite-codes" aria-label="Your invite codes">
-      {data.codes.map(item => {
+    {next ? <SendButtons link={next.link} message={inviteMessage(next.link, next.single)} label="Send an invite" primary /> : <p className="ct-muted">You have used all your invites for now. Thank you for bringing people in.{data.nextInvitesAt ? ` New invites arrive ${data.period === "day" ? "tomorrow" : "on " + dayMonth(data.nextInvitesAt)}.` : ""}</p>}
+    {data.inviteOnly && data.codes.length > 0 && <ul className="ct-invite-codes" id="invite-codes" aria-label="Your invite codes">
+      {(allCodes ? orderedCodes(data.codes) : orderedCodes(data.codes).slice(0, CODES_SHOWN)).map(item => {
         const link = joinLink(origin, { code: item.code });
         return <li key={item.code} data-status={item.status}>
           <code>{item.code}</code>
@@ -126,6 +127,8 @@ export function InvitePanel() {
         </li>;
       })}
     </ul>}
+    {data.inviteOnly && data.codes.length > CODES_SHOWN && <button type="button" className="ct-text-button ct-invite-more" aria-expanded={allCodes} aria-controls="invite-codes" onClick={() => setAllCodes(value => !value)}>
+      {allCodes ? "Show fewer codes" : `Show all ${data.codes.length} codes`}</button>}
     {manual && <label className="ct-field ct-invite-manual">Copying is blocked here. Select the link to copy it<input readOnly value={manual} onFocus={event => event.target.select()} /></label>}
     <p className="ct-field-note">Your link only tells Matlao that a new member came from you. Their account is their own.</p>
   </section>;
