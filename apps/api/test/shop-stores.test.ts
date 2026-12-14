@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
@@ -86,9 +86,10 @@ const env = { MATLAO_BILLING_MODE: 'test', APP_ORIGIN: 'https://staging.example.
 const fresh = (extra: Record<string, string> = {}) => new ShopService(database as any, null, { env: { ...env, ...extra }, fetcher: fetcher as any });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0036_shop.sql', '0054_shop_quote_expiry.sql', '0043_write_limits.sql', '0047_commerce_events.sql', '0049_shop_variations.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0068_shop_medusa.sql', '0068_shop_medusa.sql']) {
-    await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
-  }
+  const dir = new URL('../migrations/', import.meta.url);
+  const all = (await readdir(dir)).filter((n) => /^\d+.*\.sql$/.test(n)).sort();
+  // Every migration, then this feature's again: they must be safe to run twice.
+  for (const name of [...all, '0068_shop_medusa.sql', '0069_store_fees.sql', '0070_store_sales_tracking.sql']) await pg.exec(await readFile(new URL(name, dir), 'utf8'));
   await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
   for (const [index, account] of [ama, kofi].entries()) {
     await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [account.accountId, account.displayName]);
@@ -110,6 +111,10 @@ test('the list of connected stores is read safely; a bad entry is named and skip
   assert.equal(read.problems.length, 4);
   assert.match(read.problems.join(' '), /listed twice/);
   assert.match(read.problems.join(' '), /redirect mode for now/);
+  // A plain-http WooCommerce store on this machine is accepted only outside production (local testing).
+  const local = JSON.stringify([{ key: 'local', kind: 'woocommerce', mode: 'redirect', url: 'http://localhost:8088' }]);
+  assert.deepEqual(connectedStores({ MATLAO_SHOP_STORES: local, NODE_ENV: 'development' } as any).stores.map((s) => s.key), ['local']);
+  assert.deepEqual(connectedStores({ MATLAO_SHOP_STORES: local, NODE_ENV: 'production' } as any).stores, []);
   // The original WooCommerce store stays connected as "woo".
   const legacy = connectedStores({ WOOCOMMERCE_URL: 'https://shop.example.test', WOOCOMMERCE_CONSUMER_KEY: 'ck', WOOCOMMERCE_CONSUMER_SECRET: 'cs', WOOCOMMERCE_WEBHOOK_SECRET: 's' } as any);
   assert.deepEqual(legacy.stores.map((s) => s.key), ['woo']);
@@ -131,7 +136,7 @@ test('one catalogue: sell products from Medusa (company kept) and redirect produ
   assert.equal(wig.store.mode, 'redirect');
   // The outbound address is never sent to members; they leave through /api/out/store/:id.
   assert.equal(wig.outUrl, undefined);
-  assert.equal(await fresh().outbound('wcs-wigs-7'), 'https://wigs.example.test/product/lace-wig/');
+  assert.equal((await fresh().outbound('wcs-wigs-7'))?.url, 'https://wigs.example.test/product/lace-wig/');
   assert.equal(await fresh().outbound(`med-cetech-${V1}`), null);
   assert.equal(await fresh().outbound('wcs-wigs-8'), null);
 });

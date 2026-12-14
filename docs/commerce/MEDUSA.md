@@ -93,6 +93,14 @@ MATLAO_SHOP_STORES='[{"key":"cetech","kind":"medusa","mode":"sell","label":"CETE
 Any number of Medusa and WooCommerce stores can be connected at once; WooCommerce stays
 connected as store `woo` until switched off.
 
+## Telling Matlao about sales it sent (M-117 addendum)
+
+When a Medusa store is connected to Matlao in `redirect` mode and pays commission on tracked sales, Matlao's "Buy on" link carries `?matlao_click=<id>`. The storefront keeps that id (a 30-day cookie) and puts it in the cart's metadata when it makes the cart: `metadata: { matlao_click: "<id>" }`. `src/subscribers/matlao-tracking.ts` then reports to Matlao: `order.placed` as paid, `order.canceled` or a payment refunded in full as refunded, with the goods after discounts, without delivery or tax. It is off unless these are set:
+
+- `MATLAO_TRACKING_URL` (https, or http on localhost for testing), `MATLAO_TRACKING_STORE_KEY` (the store's key in Matlao), `MATLAO_TRACKING_TOKEN` (`mts_…`, made in Matlao › Admin › Shop › Connected stores).
+
+Network errors and 5xx are tried three times; other refusals are logged as a warning. Tested on 14 Dec 2026 with a local Medusa and Matlao API: an order after a Matlao click was reported (GHS 900 tax-inclusive, GHS 750 goods, fixed GHS 15 commission charged from the owner wallet), and cancelling it credited the commission back. The same run placed a Matlao sell-here checkout as a real Medusa order (simulate mode, manual provider) and charged the 10% sale commission.
+
 ## Still waiting for the owner
 
 The real warehouse and cost centre names of each company, live Paystack keys and account, real delivery zones and prices, the CETECH store's address,
