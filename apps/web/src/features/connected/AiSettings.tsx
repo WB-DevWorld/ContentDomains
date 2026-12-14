@@ -6,6 +6,7 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
+import { AdminHeading } from "./AdminHub";
 
 // Switches, prices and a monthly budget for every AI feature that costs money (M-032).
 // Admins only. The operator's server keys still decide whether a feature can run at all.
@@ -29,11 +30,11 @@ const money = (value: number) => "$" + (value < 0.01 && value > 0 ? value.toFixe
 const FIELD: Record<string, string> = { inputPerMillion: "input", outputPerMillion: "output", perMinute: "per minute", textInputPerMillion: "text input", imageOutputPerMillion: "image output" };
 const prices = (value: Record<string, number> | null) => value ? Object.entries(value).map(([field, amount]) => `${FIELD[field] ?? field} ${money(amount)}`).join(", ") : "not found";
 
-export default function AiSettings() {
-  return <AccountRequired><AiSettingsContent /></AccountRequired>;
+export default function AiSettings({ embedded = false }: { embedded?: boolean } = {}) {
+  return <AccountRequired><AiSettingsContent embedded={embedded} /></AccountRequired>;
 }
 
-function AiSettingsContent() {
+function AiSettingsContent({ embedded }: { embedded: boolean }) {
   const { session } = useSession();
   const allowed = session?.capabilities.platformSettings === true;
   const result = useResource<View>(allowed ? "/api/admin/settings/ai" : null, viewerScope(session));
@@ -72,13 +73,13 @@ function AiSettingsContent() {
   const missing = view.priceCheck?.items.filter(item => !item.published) ?? [];
   const price = draft.imagePrices[draft.imageModel] ?? { textInputPerMillion: 0, imageOutputPerMillion: 0 };
   return <div className="ct-page ct-settings-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>AI features and costs</h1><p>Turn each AI feature on or off, set a monthly spending limit and keep prices up to date. Costs are estimates from the prices below; your providers’ bills are the real charge.</p></div></header>
+    <AdminHeading embedded={embedded} eyebrow="Admin settings" title="AI features and costs">Turn each AI feature on or off, set a monthly spending limit and keep prices up to date. Costs are estimates from the prices below; your providers’ bills are the real charge.</AdminHeading>
 
     <section className={"ct-info" + (view.spend.budgetReached ? " is-warning" : "")} role="status">
       <strong>{money(view.spend.totalUsd)} spent this month{view.spend.budgetUsd !== null ? ` of ${money(view.spend.budgetUsd)}` : ""}.</strong>
       {view.spend.budgetReached ? <p>The monthly budget is reached. AI work waits and resumes by itself when you raise the budget or the new month starts. Posts still go live.</p>
         : view.spend.remainingUsd !== null ? <p>{money(view.spend.remainingUsd)} left this month.</p> : <p>No monthly limit is set.</p>}
-      {view.operator && <p className="ct-field-note">Keys in use: OpenAI {view.operator.openai ? "set" : "missing"} · Anthropic {view.operator.anthropic ? "set" : "missing"} · automatic articles {view.operator.autoArticles ? "on" : "off"}. Change these in <Link className="ct-text-link" href="/admin/settings/keys/">Keys and automatic articles</Link>; switches here can only turn features off.</p>}
+      {view.operator && <p className="ct-field-note">Keys in use: OpenAI {view.operator.openai ? "set" : "missing"} · Anthropic {view.operator.anthropic ? "set" : "missing"} · automatic articles {view.operator.autoArticles ? "on" : "off"}. Change keys in <Link className="ct-text-link" href="/admin/settings/keys/">Keys</Link> and automatic articles in <Link className="ct-text-link" href="/admin/settings/articles/">Automatic articles</Link>; switches here can only turn features off.</p>}
     </section>
 
     <form className="ct-form" onSubmit={event => { event.preventDefault(); save(); }}>
