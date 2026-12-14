@@ -900,6 +900,16 @@ The shop reads any number of connected stores at once, set in `MATLAO_SHOP_STORE
 - `POST /api/shop/orders/:id/steps` `{action: "check-payment"}` asks Medusa to finish a paid order; a Medusa order allows only `check-payment` (member) and `dispatch`/`collected` (admin). Unpaid Medusa orders are checked by the worker and cancelled after 24 hours; a paid total that differs from what the member saw goes to `needs-review`.
 - `GET /api/admin/shop` adds `stores {list, problems}`.
 
+### What connected stores pay (M-117 addendum, migrations 0069 and 0070)
+
+A store with terms pays from its owner's Matlao wallet, in advance. Rates are `{kind: "percent"|"fixed", value}`: percent in basis points (100 = 1%), fixed in pesewas. A store that owes, has no owner while it has charges, has its monthly fee unpaid, or cannot pay its next click is left out of the catalogue.
+
+- `GET /api/admin/shop/stores` (admin, fresh account): `{stores: [{key, kind, mode, label, terms|null, standing {listed, reason, owedMinor, balanceMinor}, last30Days {clicks, trackedSales}, collectedMinor, owedMinor, charges[]}]}`. `terms`: `{ownerAccountId, ownerName, currency, monthlyFeeMinor, paidUntil, saleRate, outModel: "none"|"click"|"tracked"|"both", clickRate, trackedRate, hasTrackingToken}`.
+- `PUT /api/admin/shop/stores/:key` (admin, recent password): `{ownerAccountId|null, monthlyFeeMinor, saleRate, outModel, clickRate, trackedRate}`; audited as `admin.shop_store_terms`; tries the monthly fee at once. 404 when the store is not connected.
+- `POST /api/admin/shop/stores/:key/steps` (admin): `{action: "renew"|"settle"|"token"}`. `token` returns `{token}` (`mts_…`) once; the old token stops working.
+- `GET /api/out/store/:id` charges the click fee when the store pays per click, and adds `matlao_click=<id>` to the address when it tracks sales.
+- `POST /api/shop/stores/:key/conversions` (the store, `Authorization: Bearer mts_…`): `{orderId, clickId, status: "paid"|"refunded", currency: "GHS", totalMinor}`. 200 `{recorded, reason, commissionMinor, status}`: a repeat report, a click older than 30 days or a refund never reported paid answers `recorded: false` with the reason (safe to resend). 401 without or with a wrong token; 404 for a click that did not come from Matlao to this store; 400 for a bad body or another currency. A refund credits the commission back to the wallet, or waives it while owed.
+
 ## FLAIROC, commerce events and revenue (M-073, M-074)
 
 | Route | Who | What |

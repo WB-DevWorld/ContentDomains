@@ -9,6 +9,7 @@ import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-s
 import { FlairocCatalog, stampProducts } from '../commerce/flairoc.js';
 import type { CommerceEvents } from '../commerce/commerce-events.js';
 import { MEDUSA_PRODUCT_ID, MedusaClient, medusaStoreKey, medusaVariantId, productFromMedusa } from './medusa.js';
+import { StoreBilling } from './store-billing.js';
 import { WOO_STORE_PRODUCT_ID, connectedStores, listWooStoreProducts, productFromWooStore, sellerGroup, type ConnectedStore } from './stores.js';
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
@@ -313,11 +314,14 @@ export class ShopService {
   // M-073/M-074: the FLAIROC source and commerce events, shared with the commerce module.
   private readonly flairoc: FlairocCatalog;
   private readonly events: CommerceEvents | null;
+  /** M-117 addendum: what connected stores pay Matlao. */
+  readonly storeBilling: StoreBilling;
   constructor(private readonly db: DatabaseService, billing: BillingService | null, options?: ShopOptions) {
     this.env = options?.env ?? process.env;
     this.fetcher = options?.fetcher;
     this.flairoc = options?.flairoc ?? new FlairocCatalog({ env: this.env });
     this.events = options?.events ?? null;
+    this.storeBilling = new StoreBilling(db, options?.now);
     billing?.onOtherOrder((orderId) => this.reconcileWooOrder(orderId));
   }
 
@@ -336,7 +340,9 @@ export class ShopService {
    * All stores are read in parallel; a store that fails keeps its last good list.
    */
   async products(): Promise<{ products: Product[]; source: 'woocommerce' | 'stores' | 'sample' | 'none'; reason: string | null }> {
-    const stores = this.stores();
+    // M-117 addendum: a store that has not paid its fees, or owes commission, is not listed.
+    const standing = await this.storeBilling.standings();
+    const stores = this.stores().filter((s) => standing.get(s.key)?.listed !== false);
     const [own, ...others] = await Promise.all([this.ownProducts(), ...stores.map((store) => this.storeProducts(store))]);
     if (!stores.length) return own;
     const products = [...own.products, ...others.flatMap((o) => o.products)];
@@ -671,6 +677,8 @@ export class ShopService {
     if (done.rows.length) {
       await audit(this.db, null, row.account_id, 'shop.order_stage', { order: row.id, from: row.stage, to, source: 'medusa', medusaOrder: result.order.id });
       await notify(this.db, row.account_id, `shop:paid:${row.id}`, 'Payment received', to === 'pickup' ? `Your order is paid and will be ready at ${row.area}.` : 'Your order and its delivery are paid. The shop will dispatch it.');
+      // M-117 addendum: Matlao's commission on the goods, charged to the store's owner.
+      if (row.store) await this.storeBilling.saleCommission(row.store, row.id, Math.round(Number(row.goods_total) * 100)).catch(() => null);
     }
     return 'paid';
   }
@@ -694,12 +702,13 @@ export class ShopService {
    * M-117: GET /api/out/store/:id. The stored page of a product from a store connected in
    * redirect mode; anything else is null, so no other address can be named.
    */
-  async outbound(idValue: unknown): Promise<string | null> {
+  async outbound(idValue: unknown): Promise<{ url: string; storeKey: string; productId: string; priceMinor: number | null } | null> {
     if (typeof idValue !== 'string' || !PRODUCT_ID.test(idValue)) return null;
     const { settings } = await loadShopSettings(this.db);
     if (!settings.officialEnabled) return null;
     const product = (await this.products()).products.find((p) => p.id === idValue);
-    return product?.store?.mode === 'redirect' && product.outUrl ? product.outUrl : null;
+    if (product?.store?.mode !== 'redirect' || !product.outUrl) return null;
+    return { url: product.outUrl, storeKey: product.store.key, productId: product.id, priceMinor: Number.isFinite(product.price) ? Math.round(product.price * 100) : null };
   }
 
   async order(account: ActingAccount, id: string) {
@@ -968,7 +977,8 @@ export class ShopService {
     const expired = await this.expireQuotes();
     const paid = await this.poll() + await this.pollMedusa();
     const synced = await this.syncPending();
-    return { expired, paid, synced };
+    const renewed = await this.storeBilling.renewDue().catch(() => 0);
+    return { expired, paid, synced, renewed };
   }
 
   /** Worker: reads back orders still waiting for payment, in case a webhook was missed. */
@@ -1019,6 +1029,29 @@ export class ShopService {
       stores: { list: this.stores().map((s) => ({ key: s.key, kind: s.kind, mode: s.mode, label: s.label })), problems: connectedStores(this.env).problems },
       orders: orders.rows.map((row) => ({ ...this.orderView(row), accountId: row.account_id, displayName: row.display_name })),
     };
+  }
+
+  /** M-117 addendum: every connected store with its terms, standing and recent charges. */
+  async adminStores(account: ActingAccount) {
+    await requireAdmin(this.db, account);
+    return { stores: await this.storeBilling.adminList(this.stores().map((s) => ({ key: s.key, kind: s.kind, mode: s.mode, label: s.label }))) };
+  }
+
+  async saveStoreTerms(account: ActingAccount, key: string, value: unknown) {
+    await requireAdmin(this.db, account);
+    if (!this.store(key)) throw new NotFoundException('That store is not connected.');
+    return this.storeBilling.saveTerms(account, key, value);
+  }
+
+  /** M-117 addendum: renew (prepay this month), settle (pay what is owed) or token (new tracking token, shown once). */
+  async storeStep(account: ActingAccount, key: string, value: unknown) {
+    await requireAdmin(this.db, account);
+    if (!this.store(key)) throw new NotFoundException('That store is not connected.');
+    const action = value && typeof value === 'object' ? (value as Record<string, unknown>).action : null;
+    if (action === 'renew') return { renewed: await this.storeBilling.renewDue(key), standing: await this.storeBilling.standing(key) };
+    if (action === 'settle') return { ...(await this.storeBilling.settle(key)), standing: await this.storeBilling.standing(key) };
+    if (action === 'token') return this.storeBilling.newToken(account, key);
+    throw new BadRequestException('action must be renew, settle or token.');
   }
 
   async updateSettings(account: ActingAccount, value: unknown) {

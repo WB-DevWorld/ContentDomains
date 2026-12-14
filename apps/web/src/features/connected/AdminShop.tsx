@@ -7,6 +7,7 @@ import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import type { Catalog, Product } from "./Shop";
+import { AdminStoreFees } from "./AdminStoreFees";
 
 // Admin > Shop (M-057): where the official shop sells, delivery and pickup, FLAIROC
 // links, and the orders that need a staff step (delivery quotes, dispatch, pickup).
@@ -115,6 +116,11 @@ function AdminShopContent() {
           </div></td>
         </tr>)}</tbody>
       </table></div>}
+    </section>
+
+    <section className="ap-section" aria-labelledby="as-stores"><h2 id="as-stores">Connected stores</h2>
+      <p className="ap-hint">Each WooCommerce or Medusa store connected to Matlao, what it pays (monthly fee, sale commission, per click or tracked sales) and whether it is listed. All fees are prepaid from the owner’s wallet.</p>
+      <AdminStoreFees session={session} />
     </section>
 
     <section className="ap-section"><h2>Where the shop sells</h2>
