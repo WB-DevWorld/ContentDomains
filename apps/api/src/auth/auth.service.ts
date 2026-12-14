@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID, createHmac } from 'node:crypto';
 import { DatabaseService } from '../database.js';
+import { isInvitePeriod, type InvitePeriod } from './invite-period.js';
 import type { SqlClient } from '../database.js';
 import { readAuthConfig, AuthConfigurationError, type AuthConfig } from './auth.config.js';
 import { loginBudgets } from './login-budget.js';
@@ -546,14 +547,16 @@ export class AuthService {
    * back to MATLAO_SIGNUP_MODE / MATLAO_INVITES_PER_MEMBER. With sign-in unconfigured, sign-up is
    * open and nobody gets codes.
    */
-  async currentSignupSettings(client: { query: SqlClient['query'] } = this.db): Promise<{ inviteOnly: boolean; invitesPerMember: number; fromAdmin: { inviteOnly: boolean; perMonth: boolean } }> {
+  async currentSignupSettings(client: { query: SqlClient['query'] } = this.db): Promise<{ inviteOnly: boolean; invitesPerMember: number; period: InvitePeriod; fromAdmin: { inviteOnly: boolean; perMonth: boolean } }> {
     const env = this.signupSettings();
-    const row = (await client.query<{ value: { inviteOnly?: unknown; perMonth?: unknown } }>("SELECT value FROM commercial_settings WHERE key='invites'")).rows[0]?.value ?? {};
+    const row = (await client.query<{ value: { inviteOnly?: unknown; perMonth?: unknown; period?: unknown } }>("SELECT value FROM commercial_settings WHERE key='invites'")).rows[0]?.value ?? {};
     const adminMode = typeof row.inviteOnly === 'boolean';
     const adminCount = Number.isInteger(row.perMonth) && (row.perMonth as number) >= 0 && (row.perMonth as number) <= 50;
     return {
       inviteOnly: adminMode ? row.inviteOnly as boolean : env.inviteOnly,
       invitesPerMember: adminCount ? row.perMonth as number : env.invitesPerMember,
+      // M-106: how often the allowance renews. perMonth keeps its name but counts per period.
+      period: isInvitePeriod(row.period) ? row.period : 'month',
       fromAdmin: { inviteOnly: adminMode, perMonth: adminCount },
     };
   }
