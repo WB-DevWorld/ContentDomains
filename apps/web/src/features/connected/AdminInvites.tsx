@@ -54,9 +54,19 @@ function LinkBuilder() {
   </section>;
 }
 
-type WaitlistSettings = { autoInvite: boolean; minHours: number; maxHours: number };
-type Settings = { inviteOnly: boolean; perMonth: number; fromAdmin: { inviteOnly: boolean; perMonth: boolean }; updatedAt: string | null; waitlist: WaitlistSettings; mailReady: boolean; mailCheckedAt: string | null };
-const hoursText = (value: string) => /^\d{1,3}$/.test(value) && Number(value) <= 720;
+type Unit = "hour" | "day" | "week" | "month" | "year";
+const UNIT_HOURS: Record<Unit, number> = { hour: 1, day: 24, week: 168, month: 720, year: 8760 };
+const UNITS: { value: Unit; label: string }[] = [{ value: "hour", label: "hours" }, { value: "day", label: "days" }, { value: "week", label: "weeks" }, { value: "month", label: "months" }, { value: "year", label: "years" }];
+type WaitlistSettings = { autoInvite: boolean; minHours: number; maxHours: number; minUnit?: Unit; maxUnit?: Unit };
+/** Shows stored hours in the admin's chosen unit, falling back to hours when it doesn't divide evenly. */
+export function inUnit(hours: number, unit: Unit | undefined): { amount: string; unit: Unit } {
+  const u = unit ?? "hour";
+  return hours % UNIT_HOURS[u] === 0 ? { amount: String(hours / UNIT_HOURS[u]), unit: u } : { amount: String(hours), unit: "hour" };
+}
+type Period = "day" | "week" | "month" | "year";
+const PERIODS: { value: Period; label: string }[] = [{ value: "day", label: "Each day" }, { value: "week", label: "Each week" }, { value: "month", label: "Each month" }, { value: "year", label: "Each year" }];
+type Settings = { inviteOnly: boolean; perMonth: number; period?: Period; fromAdmin: { inviteOnly: boolean; perMonth: boolean }; updatedAt: string | null; waitlist: WaitlistSettings; mailReady: boolean; mailCheckedAt: string | null };
+const amountText = (value: string, unit: Unit) => /^\d{1,4}$/.test(value) && Number(value) * UNIT_HOURS[unit] <= 8760;
 
 /** Who can join and how many invites each member gets a month (owner, 13 December 2026). */
 function InviteSettings() {
@@ -64,31 +74,38 @@ function InviteSettings() {
   const result = useResource<Settings>("/api/admin/invite-settings", viewerScope(session));
   const [inviteOnly, setInviteOnly] = useState<boolean | null>(null);
   const [perMonth, setPerMonth] = useState("");
+  const [period, setPeriod] = useState<Period>("month");
   const [autoInvite, setAutoInvite] = useState(true);
   const [minHours, setMinHours] = useState("");
   const [maxHours, setMaxHours] = useState("");
+  const [minUnit, setMinUnit] = useState<Unit>("hour");
+  const [maxUnit, setMaxUnit] = useState<Unit>("hour");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [done, setDone] = useState("");
   const data = result.data;
   useEffect(() => {
     if (!data) return;
-    setInviteOnly(data.inviteOnly); setPerMonth(String(data.perMonth));
-    setAutoInvite(data.waitlist.autoInvite); setMinHours(String(data.waitlist.minHours)); setMaxHours(String(data.waitlist.maxHours));
+    setInviteOnly(data.inviteOnly); setPerMonth(String(data.perMonth)); setPeriod(data.period ?? "month");
+    setAutoInvite(data.waitlist.autoInvite);
+    const lo = inUnit(data.waitlist.minHours, data.waitlist.minUnit), hi = inUnit(data.waitlist.maxHours, data.waitlist.maxUnit);
+    setMinHours(lo.amount); setMinUnit(lo.unit); setMaxHours(hi.amount); setMaxUnit(hi.unit);
   }, [data]);
   if (result.error) return <Problem message={result.error} retry={result.reload} />;
   if (!data || inviteOnly === null) return <Loading text="Opening invite settings…" />;
   const count = Number(perMonth);
-  const hoursValid = hoursText(minHours) && hoursText(maxHours) && Number(minHours) <= Number(maxHours);
+  const loHours = Number(minHours) * UNIT_HOURS[minUnit], hiHours = Number(maxHours) * UNIT_HOURS[maxUnit];
+  const hoursValid = amountText(minHours, minUnit) && amountText(maxHours, maxUnit) && loHours <= hiHours;
   const valid = /^\d{1,2}$/.test(perMonth) && count <= 50 && hoursValid;
-  const waitlist = { autoInvite, minHours: Number(minHours), maxHours: Number(maxHours) };
-  const dirty = inviteOnly !== data.inviteOnly || count !== data.perMonth
-    || autoInvite !== data.waitlist.autoInvite || waitlist.minHours !== data.waitlist.minHours || waitlist.maxHours !== data.waitlist.maxHours;
+  const waitlist = { autoInvite, minHours: loHours, maxHours: hiHours, minUnit, maxUnit };
+  const dirty = inviteOnly !== data.inviteOnly || count !== data.perMonth || period !== (data.period ?? "month")
+    || autoInvite !== data.waitlist.autoInvite || waitlist.minHours !== data.waitlist.minHours || waitlist.maxHours !== data.waitlist.maxHours
+    || minUnit !== (data.waitlist.minUnit ?? "hour") || maxUnit !== (data.waitlist.maxUnit ?? "hour");
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!session || busy || !dirty || !valid) return;
     setBusy(true); setIssue(""); setDone("");
-    try { await api("/api/admin/invite-settings", { method: "PUT", csrfToken: session.csrfToken, body: { inviteOnly, perMonth: count, waitlist } }); setDone(inviteOnly ? "Saved. New people now need an invite code." : "Saved. Anyone can now create an account."); result.reload(); }
+    try { await api("/api/admin/invite-settings", { method: "PUT", csrfToken: session.csrfToken, body: { inviteOnly, perMonth: count, period, waitlist } }); setDone(inviteOnly ? "Saved. New people now need an invite code." : "Saved. Anyone can now create an account."); result.reload(); }
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -101,13 +118,19 @@ function InviteSettings() {
       <fieldset><legend>Waitlist invites by email</legend>
         <label className="ct-check"><input type="checkbox" checked={autoInvite} onChange={event => setAutoInvite(event.target.checked)} /> <span><strong>Email each person an invite code automatically</strong><small>Each person gets their own random time in the range below, counted from when they joined the waitlist. Turning this on gives everyone already waiting a time too.</small></span></label>
         <div className="ct-invite-hours">
-          <label className="ct-field">Earliest, in hours<input type="number" inputMode="numeric" min={0} max={720} value={minHours} onChange={event => setMinHours(event.target.value)} aria-invalid={!hoursText(minHours)} disabled={!autoInvite} /></label>
-          <label className="ct-field">Latest, in hours<input type="number" inputMode="numeric" min={0} max={720} value={maxHours} onChange={event => setMaxHours(event.target.value)} aria-invalid={!hoursText(maxHours) || Number(minHours) > Number(maxHours)} disabled={!autoInvite} /></label>
+          <label className="ct-field">Earliest<input type="number" inputMode="numeric" min={0} value={minHours} onChange={event => setMinHours(event.target.value)} aria-invalid={!amountText(minHours, minUnit)} disabled={!autoInvite} /></label>
+          <label className="ct-field"><span className="ct-invite-sr">Earliest, unit</span><select value={minUnit} onChange={event => setMinUnit(event.target.value as Unit)} disabled={!autoInvite}>{UNITS.map(u => <option key={u.value} value={u.value}>{u.label}</option>)}</select></label>
+          <label className="ct-field">Latest<input type="number" inputMode="numeric" min={0} value={maxHours} onChange={event => setMaxHours(event.target.value)} aria-invalid={!amountText(maxHours, maxUnit) || loHours > hiHours} disabled={!autoInvite} /></label>
+          <label className="ct-field"><span className="ct-invite-sr">Latest, unit</span><select value={maxUnit} onChange={event => setMaxUnit(event.target.value as Unit)} disabled={!autoInvite}>{UNITS.map(u => <option key={u.value} value={u.value}>{u.label}</option>)}</select></label>
         </div>
-        <small className="ct-field-note">0 to 720 hours (30 days). Changing the range applies to people who join from now on.</small>
+        <small className="ct-field-note">After the person joins the list. Up to 1 year; a month counts as 30 days. Changing the range applies to people who join from now on.</small>
         {!data.mailReady && <p className="ct-invite-warning" role="note">Email isn’t set up on the server yet, so invites are held until it is. They go out at each person’s time once it’s working; anyone whose time has passed gets theirs within a minute. You can still make a code below and send it yourself.</p>}
       </fieldset>
-      <label className="ct-field">Invites per member each month<input type="number" inputMode="numeric" min={0} max={50} value={perMonth} onChange={event => setPerMonth(event.target.value)} aria-invalid={!valid} /><small className="ct-field-note">0 to 50. New codes are added at the start of each month (UTC); unused ones carry over. Only used while sign-up is by invitation.</small></label>
+      <div className="ct-invite-hours">
+        <label className="ct-field">Invites per member<input type="number" inputMode="numeric" min={0} max={50} value={perMonth} onChange={event => setPerMonth(event.target.value)} aria-invalid={!/^\d{1,2}$/.test(perMonth) || count > 50} /></label>
+        <label className="ct-field">How often<select value={period} onChange={event => setPeriod(event.target.value as Period)}>{PERIODS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}</select></label>
+      </div>
+      <small className="ct-field-note">0 to 50. New codes arrive at the start of each day, week (Monday), month or year, in UTC. Unused codes stay valid and count towards the number, so they never pile up. Only used while sign-up is by invitation.</small>
       <div className="ap-save"><button className="ct-button" type="submit" disabled={busy || !dirty || !valid}>{busy ? "Saving…" : "Save"}</button></div>
       <p className="ct-admin-meta">Members who already have an account are never affected. Saving asks for your password again if you haven’t entered it recently, and is recorded under your name.{!data.fromAdmin.inviteOnly ? " Until you save here, the server default applies." : data.updatedAt ? ` Last changed ${new Date(data.updatedAt).toLocaleString()}.` : ""}</p>
       {issue && <Problem message={issue} />}

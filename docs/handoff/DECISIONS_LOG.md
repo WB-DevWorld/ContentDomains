@@ -985,3 +985,13 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - "Use my location" already exists on main (PR 134) and is not repeated. v10's separate "transcript edition" is not built.
 - The feed card's caption link uses normal weight; only the account name is bold.
 
+
+## M-106 · 13 December 2026 · Invite allowance per day, week, month or year; waitlist range in any unit
+
+**Owner, 13 December 2026 (23:26 and 23:28 UTC):** "allow the invite duration to be set by admin too: day, week, month"; asked what the account page shows with 5, 10, 30 or more codes; for the waitlist range, 2 and 72 hours stay the default but "admin should be able to change the figures and duration: day, week, month, year."
+
+- Admin › Invites "Who can join" adds **How often**: each day, week (Monday start), month or year, in UTC (`commercial_settings.invites.period`, default month). `perMonth` keeps its name for compatibility but now counts per period. `GET /api/invites` returns `period`.
+- Supersedes M-090's carry-over rule (agent choice, so daily or large allowances can't pile up): each period a member gets new codes up to the allowance, but never holds more unused codes than the allowance. Unused codes stay valid and count towards it.
+- Account invite panel: codes are listed unused first and only the first 3 are shown, with "Show all N codes" / "Show fewer codes". The text follows the period ("every week").
+- Waitlist range: earliest and latest each take a number and a unit (hours, days, weeks, months of 30 days, years of 365 days), up to 1 year. Still kept as hours (`minHours`, `maxHours`), plus `minUnit`/`maxUnit` for display. No migration.
+

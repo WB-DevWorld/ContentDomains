@@ -488,18 +488,18 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.deepEqual({ ...invitedSource }, { via: 'invite', referrer_account_id: memberCtx.accountId, utm_source: 'whatsapp', utm_campaign: 'pilot', landing_path: '/post/' });
     assert.equal(member.cookies.some(x => x.startsWith('matlao_src=')), false, 'an existing member signing in leaves the cookie alone');
     assert.equal((await invites.mine(memberCtx.identityId, gated.signupSettings())).codes[0]!.status, 'used');
-    // M-090 (owner, 13 Dec): 3 new invites each month. Last month's unused codes stay; its used one drops off the list.
+    // M-090/M-106: a new allowance each month. Last month's unused codes stay valid and count towards it, so they never pile up; its used one drops off the list.
     await db.query("UPDATE invite_codes SET created_at=created_at-interval '40 days' WHERE inviter_identity_id=$1", [memberCtx.identityId]);
     const nextMonth = await invites.mine(memberCtx.identityId, gated.signupSettings());
-    assert.equal(nextMonth.codes.filter((c: any) => c.status === 'available').length, 5, 'two left from last month plus three new');
+    assert.equal(nextMonth.codes.filter((c: any) => c.status === 'available').length, 3, 'two left from last month plus one new');
     assert.equal(nextMonth.codes.some((c: any) => c.code === code), false);
     assert.ok(Date.parse(nextMonth.nextInvitesAt!) > Date.now());
-    assert.equal((await invites.mine(memberCtx.identityId, gated.signupSettings())).codes.length, 5, 'no more this month');
+    assert.equal((await invites.mine(memberCtx.identityId, gated.signupSettings())).codes.length, 3, 'no more this month');
     subject = 'person-f';
     personId = 'f1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
     await assert.rejects(join(code), (e: Error) => e.constructor.name === 'InviteNeeded', 'a used code cannot be reused');
     // Open mode lists no codes; the waitlist answers the same way twice.
-    assert.deepEqual(await invites.mine(memberCtx.identityId, { inviteOnly: false, invitesPerMember: 3 }), { inviteOnly: false, codes: [], perMonth: 3, nextInvitesAt: null });
+    assert.deepEqual(await invites.mine(memberCtx.identityId, { inviteOnly: false, invitesPerMember: 3 }), { inviteOnly: false, codes: [], perMonth: 3, period: 'month', nextInvitesAt: null });
     assert.deepEqual(await invites.joinWaitlist({ email: 'new@example.com' }), { listed: true });
     assert.deepEqual(await invites.joinWaitlist({ email: 'NEW@example.com' }), { listed: true });
     assert.equal((await db.query<{ count: number }>('SELECT count(*)::int AS count FROM waitlist_entries')).rows[0]!.count, 1);
@@ -541,7 +541,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     const report = await referrals.report(memberCtx.identityId, 30);
     assert.deepEqual({ ...report.totals, direct: report.totals.direct >= 1 }, { invite: 1, memberLink: 1, campaign: 1, direct: true }, 'earlier tests also created direct sign-ups');
     const me = report.inviters.find((r: any) => r.accountId === memberCtx.accountId)!;
-    assert.deepEqual({ codes: me.codes, codesUsed: me.codesUsed, brought: me.brought, viaLink: me.viaLink }, { codes: 6, codesUsed: 1, brought: 2, viaLink: 1 });
+    assert.deepEqual({ codes: me.codes, codesUsed: me.codesUsed, brought: me.brought, viaLink: me.viaLink }, { codes: 4, codesUsed: 1, brought: 2, viaLink: 1 });
     assert.ok(report.campaigns.some((c: any) => c.source === 'facebook' && c.campaign === 'launch week' && c.joined === 1));
     assert.ok(report.recent.some((r: any) => r.via === 'member_link' && r.source === 'instagram'));
 
@@ -549,16 +549,33 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.deepEqual((await invites.settings(memberCtx.identityId, await open.currentSignupSettings())).fromAdmin, { inviteOnly: false, perMonth: false });
     await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: 'yes', perMonth: 3 }), status(400));
     await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 51 }), status(400));
-    assert.deepEqual(await invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 7 }), { inviteOnly: true, perMonth: 7 });
+    await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 7, period: 'decade' }), status(400));
+    assert.deepEqual(await invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 7 }), { inviteOnly: true, perMonth: 7, period: 'month' });
     const adminSet = await open.currentSignupSettings();
     assert.deepEqual({ inviteOnly: adminSet.inviteOnly, perMonth: adminSet.invitesPerMember }, { inviteOnly: true, perMonth: 7 }, 'the admin setting wins over MATLAO_SIGNUP_MODE=open');
-    assert.equal((await invites.mine(memberCtx.identityId, adminSet)).codes.filter((c: any) => c.status === 'available').length, 9, 'topped up to 7 made this month');
+    assert.equal((await invites.mine(memberCtx.identityId, adminSet)).codes.filter((c: any) => c.status === 'available').length, 7, 'topped up to 7 in hand');
+    // M-106 (owner, 13 Dec): the allowance can renew each day or week instead.
+    await invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 2, period: 'day' });
+    const daily = await open.currentSignupSettings();
+    assert.equal(daily.period, 'day');
+    const today = await invites.mine(memberCtx.identityId, daily);
+    assert.equal(today.period, 'day');
+    assert.equal(today.codes.filter((c: any) => c.status === 'available').length, 7, 'codes already held stay valid; none added above the allowance');
+    assert.ok(Date.parse(today.nextInvitesAt!) - Date.now() <= 86400000);
+    await db.query("UPDATE invite_codes SET used_at=now(), used_by=$1 WHERE inviter_identity_id=$1 AND used_at IS NULL", [memberCtx.identityId]);
+    await db.query("UPDATE invite_codes SET created_at=created_at-interval '2 days' WHERE inviter_identity_id=$1", [memberCtx.identityId]);
+    assert.equal((await invites.mine(memberCtx.identityId, daily)).codes.filter((c: any) => c.status === 'available').length, 2, 'a new day brings 2 new codes');
+    await invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 2, period: 'year' });
+    assert.equal(new Date((await invites.mine(memberCtx.identityId, await open.currentSignupSettings())).nextInvitesAt!).getUTCMonth(), 0, 'a new year starts in January');
+    await invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 2, period: 'week' });
+    const weekly = await invites.mine(memberCtx.identityId, await open.currentSignupSettings());
+    assert.equal(new Date(weekly.nextInvitesAt!).getUTCDay(), 1, 'weeks start on Monday');
     subject = 'person-j';
     personId = '3a4b5c6d-7e8f-4a9b-8c1d-2e3f4a5b6c70';
     await assert.rejects(join(undefined, undefined, open), (e: Error) => e.constructor.name === 'InviteNeeded', 'invite-only from the admin page applies at sign-up');
     await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3 });
     await join(undefined, undefined, open);
-    assert.equal((await db.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.invite_settings'")).rows[0]!.n, 2);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.invite_settings'")).rows[0]!.n, 5);
 
     // M-104 (owner, 13 Dec): waitlist invites go out by email at a random time 2-72 hours after joining.
     const hoursAhead = async (email: string) => (await db.query<{ h: number }>(
@@ -569,12 +586,15 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     await invites.joinWaitlist({ email: 'later@example.com' });
     assert.equal(await hoursAhead('later@example.com'), null, 'switch off: no time given');
     await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: true, minHours: 10, maxHours: 5 } }), status(400));
-    await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: true, minHours: 1, maxHours: 721 } }), status(400));
+    await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: true, minHours: 1, maxHours: 8761 } }), status(400));
+    await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: true, minHours: 1, maxHours: 2, maxUnit: 'decade' } }), status(400));
+    // Admins can give the range in days, weeks, months or years; it is kept in hours.
+    assert.deepEqual((await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: false, minHours: 48, maxHours: 8760, minUnit: 'day', maxUnit: 'year' } })).waitlist, { autoInvite: false, minHours: 48, maxHours: 8760, minUnit: 'day', maxUnit: 'year' });
     await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: true, minHours: 3, maxHours: 4 } });
     const later = await hoursAhead('later@example.com');
     assert.ok(later !== null, 'turning the switch on schedules people already waiting');
     const settingsNow = await invites.settings(memberCtx.identityId, await open.currentSignupSettings());
-    assert.deepEqual({ waitlist: settingsNow.waitlist, mailReady: settingsNow.mailReady }, { waitlist: { autoInvite: true, minHours: 3, maxHours: 4 }, mailReady: false });
+    assert.deepEqual({ waitlist: settingsNow.waitlist, mailReady: settingsNow.mailReady }, { waitlist: { autoInvite: true, minHours: 3, maxHours: 4, minUnit: 'hour', maxUnit: 'hour' }, mailReady: false });
     // Nothing is sent without mail settings, before the time, or with the switch off.
     const outbox: { to: string; subject: string; text: string }[] = [];
     const send = async (m: any) => { outbox.push(m); };
@@ -606,7 +626,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       "SELECT last_error,send_attempts,invite_due_at>now() AS due FROM waitlist_entries WHERE email='new@example.com'")).rows[0]!;
     assert.deepEqual({ ...failed }, { last_error: 'Mailbox unavailable', send_attempts: 1, due: true });
     assert.equal(waitlistInviteMail('https://x.test', 'ABCDEFGHJK').html.includes('<script'), false);
-    assert.equal((await db.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.waitlist_settings'")).rows[0]!.n, 4);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.waitlist_settings'")).rows[0]!.n, 5);
     await db.query("DELETE FROM commercial_settings WHERE key='waitlist'");
     await db.query("DELETE FROM commercial_settings WHERE key='invites'");
     await db.query("DELETE FROM staff_roles WHERE identity_id=$1 AND role='admin'", [memberCtx.identityId]);

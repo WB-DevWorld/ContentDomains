@@ -9,9 +9,13 @@ import { insertCode } from './invites.js';
  * Each entry gets its own time when it joins (or when an admin turns the switch on); changing the
  * range later does not move times already given. The worker sends due invites once a minute.
  */
-export type WaitlistSettings = { autoInvite: boolean; minHours: number; maxHours: number };
-export const WAITLIST_DEFAULTS: WaitlistSettings = { autoInvite: true, minHours: 2, maxHours: 72 };
-const MAX_HOURS = 720;
+/** Units only shape how the admin page shows the range; times are kept in hours. A month is 30 days, a year 365. */
+export type DelayUnit = 'hour' | 'day' | 'week' | 'month' | 'year';
+export const DELAY_UNIT_HOURS: Record<DelayUnit, number> = { hour: 1, day: 24, week: 168, month: 720, year: 8760 };
+export type WaitlistSettings = { autoInvite: boolean; minHours: number; maxHours: number; minUnit: DelayUnit; maxUnit: DelayUnit };
+export const WAITLIST_DEFAULTS: WaitlistSettings = { autoInvite: true, minHours: 2, maxHours: 72, minUnit: 'hour', maxUnit: 'hour' };
+const MAX_HOURS = 8760;
+const isUnit = (value: unknown): value is DelayUnit => typeof value === 'string' && Object.hasOwn(DELAY_UNIT_HOURS, value);
 const MAX_ATTEMPTS = 5;
 const BATCH = 50;
 
@@ -21,9 +25,11 @@ export function validWaitlistSettings(value: unknown): WaitlistSettings {
   const body = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   if (typeof body.autoInvite !== 'boolean') throw new BadRequestException('Choose whether the waitlist gets invites by email.');
   const whole = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= MAX_HOURS;
-  if (!whole(body.minHours) || !whole(body.maxHours)) throw new BadRequestException(`Hours must be whole numbers from 0 to ${MAX_HOURS}.`);
+  if (!whole(body.minHours) || !whole(body.maxHours)) throw new BadRequestException('The earliest and latest times must be from 0 hours to 1 year.');
   if ((body.minHours as number) > (body.maxHours as number)) throw new BadRequestException('The earliest time must not be after the latest.');
-  return { autoInvite: body.autoInvite, minHours: body.minHours as number, maxHours: body.maxHours as number };
+  if ((body.minUnit !== undefined && !isUnit(body.minUnit)) || (body.maxUnit !== undefined && !isUnit(body.maxUnit))) throw new BadRequestException('Choose hours, days, weeks, months or years.');
+  return { autoInvite: body.autoInvite, minHours: body.minHours as number, maxHours: body.maxHours as number,
+    minUnit: (body.minUnit ?? 'hour') as DelayUnit, maxUnit: (body.maxUnit ?? 'hour') as DelayUnit };
 }
 
 export async function readWaitlistSettings(client: Queryable): Promise<WaitlistSettings> {
