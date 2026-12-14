@@ -133,3 +133,10 @@ test("useResource keeps the session-loading read, shares identical reads and tak
   assert.match(resource, /A reload always asks afresh/);
   assert.match(resource, /uncarried\.current === carried \? fresh : carried/, "a failed early read is asked again");
 });
+
+test("the Feed is not rebuilt when the session is confirmed on page load (M-111)", () => {
+  const feed = source("Feed.tsx");
+  assert.match(feed, /<FeedContent key=\{useCarriedScope\(viewerScope\(session\)\)\} \/>/);
+  assert.ok(!/<FeedContent key=\{viewerScope\(session\)\} \/>/.test(feed), "keying by the raw viewer scope repeated every Feed read");
+  assert.match(source("resource.ts"), /export function useCarriedScope/);
+});
