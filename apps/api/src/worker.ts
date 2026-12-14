@@ -587,6 +587,53 @@ async function importPlaces(db:DatabaseService,job:Job){
  catch(error){throw new PermanentProcessingFailure(`Place import failed: ${error instanceof Error?error.message:'unknown error'}`.slice(0,300));}
 }
 
+/** Job kinds that wait on an AI service, often for minutes (M-116). */
+export const AI_JOB_KINDS=['write-article','regenerate-article','generate-image'];
+export type WorkerLane={name:'ai'|'media';kinds:string[]|null;excluded:string[]|null;size:number};
+/**
+ * Worker lanes (M-116): AI jobs in one, everything else (media, publishing, imports) in the
+ * other. WORKER_AI_CONCURRENCY and WORKER_MEDIA_CONCURRENCY set how many jobs of each run at once.
+ * Media work runs ffmpeg with two threads per job, so its default stays at one per two CPUs.
+ */
+export function workerLanes(env:NodeJS.ProcessEnv=process.env):WorkerLane[]{
+ const size=(value:string|undefined,fallback:number,max:number)=>{const n=Number(value);return Number.isSafeInteger(n)&&n>=1?Math.min(n,max):fallback;};
+ return [
+  {name:'ai',kinds:AI_JOB_KINDS,excluded:null,size:size(env.WORKER_AI_CONCURRENCY,4,32)},
+  {name:'media',kinds:null,excluded:AI_JOB_KINDS,size:size(env.WORKER_MEDIA_CONCURRENCY,1,16)},
+ ];
+}
+/** Claims and runs one job of the lane. False when none was due. */
+export async function runNextJob(db:DatabaseService,lane:Pick<WorkerLane,'kinds'|'excluded'>):Promise<boolean>{
+ const lease=randomUUID();
+ const claimed=await db.query<Job>(`UPDATE jobs SET status='running',attempts=attempts+1,lease_token=$1,locked_until=now()+interval '6 minutes',updated_at=now()
+ WHERE id=(SELECT id FROM jobs WHERE ((status='pending' AND available_at<=now()) OR (status='running' AND locked_until<now()))
+  AND ($2::text[] IS NULL OR kind=ANY($2::text[])) AND ($3::text[] IS NULL OR NOT kind=ANY($3::text[]))
+  ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1)
+ RETURNING *`,[lease,lane.kinds,lane.excluded]);
+ const job=claimed.rows[0];
+ if(!job)return false;
+ // Keep the lease while a long job runs (AI writing can take several minutes), so it is
+ // never reclaimed and paid for twice (M-071). Stops as soon as the job settles.
+ const heartbeat=setInterval(()=>{db.query("UPDATE jobs SET locked_until=now()+interval '6 minutes' WHERE id=$1 AND lease_token=$2 AND status='running'",[job.id,job.lease_token]).catch(()=>{});},60000);
+ try {
+  if(job.attempts>3)throw new PermanentProcessingFailure('Processing stopped after repeated interrupted attempts. Please contact support with the job reference.');
+  if(job.kind==='process-media')await processMedia(db,job);
+  else if(job.kind==='publish-post')await publishPost(db,job);
+  else if(job.kind==='write-article')await writeLiveArticle(db,job);
+  else if(job.kind==='regenerate-article')await regenerateArticle(db,job);
+  else if(job.kind==='generate-image')await generateImage(db,job);
+  else if(job.kind==='small-rendition')await makeSmallRendition(db,job);
+  else if(job.kind==='share-rendition')await makeShareRendition(db,job);
+  else if(job.kind==='waveform')await makeWaveform(db,job);
+  else if(job.kind==='places-import')await importPlaces(db,job);
+  else throw new NeedsConfiguration('This job kind has no configured handler.');
+  await withJobLease(db,job,client=>client.query("UPDATE jobs SET status='completed',locked_until=NULL,last_error=NULL,updated_at=now() WHERE id=$1",[job.id]));
+ }catch(error){
+  await failJob(db,job,error).catch(()=>process.stderr.write('Job outcome could not be persisted; its lease will expire.\n'));
+ }finally{clearInterval(heartbeat);}
+ return true;
+}
+
 async function runWorker() {
  const app=await NestFactory.createApplicationContext(WorkerModule,{logger:['error','warn']});
  const db=app.get(DatabaseService);
@@ -601,6 +648,14 @@ async function runWorker() {
  process.on('SIGTERM',stop);process.on('SIGINT',stop);
  const requestedPoll=Number(process.env.WORKER_POLL_MS||2000);
  const poll=Number.isSafeInteger(requestedPoll)?Math.max(250,Math.min(10000,requestedPoll)):2000;
+ // M-116: jobs run in lanes, so a slow AI article never holds up photos and recordings,
+ // and each lane can work on several jobs at once. Sweeps and pushes stay on this loop.
+ const laneRuns=workerLanes().flatMap(lane=>Array.from({length:lane.size},()=>(async()=>{
+  while(!stopping){
+   const ran=await runNextJob(db,lane).catch(()=>{process.stderr.write('A job could not be claimed.\n');return false;});
+   if(!ran)await new Promise(resolve=>setTimeout(resolve,poll));
+  }
+ })()));
  try {while(!stopping) {
  if(Date.now()>=nextSweep){
   await expirePendingUploads(db).catch(()=>process.stderr.write('Pending-upload expiry sweep failed.\n'));
@@ -636,32 +691,10 @@ async function runWorker() {
   await deliverPushes(db).catch(()=>process.stderr.write('Push notifications could not be sent.\n'));
   nextPush=Date.now()+15000;
  }
- const lease=randomUUID();
- const claimed=await db.query<Job>(`UPDATE jobs SET status='running',attempts=attempts+1,lease_token=$1,locked_until=now()+interval '6 minutes',updated_at=now()
- WHERE id=(SELECT id FROM jobs WHERE (status='pending' AND available_at<=now()) OR (status='running' AND locked_until<now()) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1)
- RETURNING *`,[lease]).catch(()=>({rows:[] as Job[],rowCount:0}));
- const job=claimed.rows[0];
- if(!job){await new Promise(resolve=>setTimeout(resolve,poll));continue;}
- // Keep the lease while a long job runs (AI writing can take several minutes), so it is
- // never reclaimed and paid for twice (M-071). Stops as soon as the job settles.
- const heartbeat=setInterval(()=>{db.query("UPDATE jobs SET locked_until=now()+interval '6 minutes' WHERE id=$1 AND lease_token=$2 AND status='running'",[job.id,job.lease_token]).catch(()=>{});},60000);
- try {
-  if(job.attempts>3)throw new PermanentProcessingFailure('Processing stopped after repeated interrupted attempts. Please contact support with the job reference.');
-  if(job.kind==='process-media')await processMedia(db,job);
-  else if(job.kind==='publish-post')await publishPost(db,job);
-  else if(job.kind==='write-article')await writeLiveArticle(db,job);
-  else if(job.kind==='regenerate-article')await regenerateArticle(db,job);
-  else if(job.kind==='generate-image')await generateImage(db,job);
-  else if(job.kind==='small-rendition')await makeSmallRendition(db,job);
-  else if(job.kind==='share-rendition')await makeShareRendition(db,job);
-  else if(job.kind==='waveform')await makeWaveform(db,job);
-  else if(job.kind==='places-import')await importPlaces(db,job);
-  else throw new NeedsConfiguration('This job kind has no configured handler.');
-  await withJobLease(db,job,client=>client.query("UPDATE jobs SET status='completed',locked_until=NULL,last_error=NULL,updated_at=now() WHERE id=$1",[job.id]));
- }catch(error){
-  await failJob(db,job,error).catch(()=>process.stderr.write('Job outcome could not be persisted; its lease will expire.\n'));
- }finally{clearInterval(heartbeat);}
- }}finally{process.off('SIGTERM',stop);process.off('SIGINT',stop);await app.close();}
+ await new Promise(resolve=>setTimeout(resolve,Math.min(poll,1000)));
+ }
+ await Promise.all(laneRuns);
+ }finally{stopping=true;await Promise.allSettled(laneRuns);process.off('SIGTERM',stop);process.off('SIGINT',stop);await app.close();}
 }
 /** Logs and alerts when the worker loop itself stops on an error, then lets it exit (Compose restarts it). */
 export async function reportWorkerCrash(error:unknown,observe:JobObserver={}){

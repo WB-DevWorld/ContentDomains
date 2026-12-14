@@ -62,6 +62,8 @@ services:
     environment:
       <<: *runtime-env
       PORT: "3001"
+      # API processes on this server (M-116): one per CPU the API may use. Raise the memory limit with it.
+      API_PROCESSES: ${API_PROCESSES:-1}
       APP_ORIGIN: ${APP_ORIGIN:?Set the public HTTPS application origin}
       APP_REVISION: ${APP_REVISION:-unreleased}
       AUTH_MODE: accesslobby
@@ -117,6 +119,9 @@ services:
     environment:
       <<: *runtime-env
       WORKER_POLL_MS: ${WORKER_POLL_MS:-2000}
+      # Jobs at once (M-116): AI articles and images wait on the AI service; media jobs run ffmpeg.
+      WORKER_AI_CONCURRENCY: ${WORKER_AI_CONCURRENCY:-4}
+      WORKER_MEDIA_CONCURRENCY: ${WORKER_MEDIA_CONCURRENCY:-1}
       # Lets worker logs and alerts name the release they came from.
       APP_REVISION: ${APP_REVISION:-unreleased}
       # Optional alerts on permanently failed jobs and crashes (M-067).
