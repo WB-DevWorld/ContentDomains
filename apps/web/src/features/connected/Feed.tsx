@@ -13,7 +13,7 @@ import { NarrationPlayer } from "./NarrationPlayer";
 import { FollowControl, PostActions, signInHere } from "./PostActions";
 import { MediaCarousel } from "./PostMedia";
 import { setDataSaver, useDataSaver } from "./data-saver";
-import { useResource } from "./resource";
+import { useCarriedScope, useResource } from "./resource";
 import { useSession } from "./session";
 import { isCurrentSocialScope, socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
@@ -413,5 +413,6 @@ function FeedContent() {
 
 export default function ConnectedFeed() {
   const { session } = useSession();
-  return <FeedContent key={viewerScope(session)} />;
+  // A new viewer starts a fresh Feed; the session being confirmed on page load does not (M-111).
+  return <FeedContent key={useCarriedScope(viewerScope(session))} />;
 }

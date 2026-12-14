@@ -14,6 +14,18 @@ const primer = createPrimer();
  */
 export function primeResource(path: string, data: unknown) { primer.prime(path, data, sessionRequestEpoch()); }
 
+/**
+ * The scope to key a viewer-bound subtree by (`key={...}`), carried across the moment the
+ * session is confirmed the same way useResource carries its reads (M-111). Keying a subtree
+ * by the raw viewer scope remounted it, and so repeated all its reads, on every page load.
+ */
+export function useCarriedScope(scope: string) {
+  const { status } = useSession();
+  const carry = useRef<ReturnType<typeof createScopeCarry> | null>(null);
+  carry.current ??= createScopeCarry();
+  return carry.current.next(status === "loading", scope);
+}
+
 type ResourceOptions<T> = { onLoad?: (data: T) => void };
 
 export function useResource<T>(path: string | null, scope = "public", options: ResourceOptions<T> = {}) {

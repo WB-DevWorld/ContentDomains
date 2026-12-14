@@ -241,6 +241,10 @@ On 12 December 2026 the owner asked for every pull request to be merged. PRs 1 t
 
 In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-independent-person-check-safely) once the tester and operator are ready. Keep the public release gate open until a reviewed deployment verifies these changes.
 
+## Session handoff · 14 December 2026 · Staging re-measure and Feed remount fix (M-111)
+
+Measured on staging after PRs 175–178 (signed in, data reads, one load each): post page 14 reads / 4 rounds → 6 / 2 (done at ~740 ms instead of ~1270 ms; the combined answer is 6.6 kB); profile 7 / 3 → 6 / 2; Explore 11 → 6 (Featured counting 4 POSTs → 1); Rankings 6 / 3 rounds → 5 / 2. The Feed still read twice (13 reads), because `ConnectedFeed` keyed `FeedContent` by the raw viewer scope and rebuilt it when the session was confirmed. New `useCarriedScope` in `resource.ts` keys it the way useResource carries its reads. Test in `apps/web/tests/page-loads.test.ts`. Next action: after release, re-measure the Feed; pass when no Feed read repeats on load.
+
 ## Session handoff · 14 December 2026 · Post page parts have a time budget (M-111)
 
 Owner (15:53 UTC) asked that combined answers never slow the app. GET /api/posts/:id/page now leaves out any part (comments, attachments, related) that fails or takes over 1.5 s (`withinBudget`, `POST_PAGE_PART_BUDGET_MS` in `apps/api/src/content/content.engagement.ts`); the page then asks for that part on its own. Test in `apps/api/test/content.persistence.test.ts`. Next action: on staging, compare request counts and kilobytes before and after M-111.
