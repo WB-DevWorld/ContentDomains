@@ -37,6 +37,14 @@ This repository belongs to Eco MVP of Peers Apps. Matlao is an inclusive, social
 - Record what was run and what remains unverified. Never mark a deployment or login accepted from an unreachable provider or skipped CI step.
 - Do not bypass existing AccessLobby deployment/restore gates.
 
+## API requests (M-111)
+The owner asked on 14 December 2026 that the API always be handled well. Members use slow mobile data, so:
+- The API stays REST only, with no GraphQL. A page that needs many requests gets one combined REST endpoint.
+- Page data goes through `useResource` (`apps/web/src/features/connected/resource.ts`), never a raw fetch in an effect. It keeps reads made while sign-in loads, shares identical in-flight GETs and takes primed parts. Do not hold reads until sign-in is known: that adds a round trip.
+- A page's first screen needs about five reads at most, in one or two rounds after `/api/auth/me`. No read waits on another unless it needs that answer. Otherwise add `GET /api/<thing>/page`, as `GET /api/posts/:id/page` does. It returns exactly what each part's own endpoint returns. Hand the parts over with `primeResource` and keep their addresses in `page-paths.ts`.
+- Never load every item at once: lists are paged and capped. Counting beacons are batched into one request.
+- For a new or changed page, count its `/api` reads and rounds on staging before and after. Give the counts in the pull request.
+
 ## Task-specific reading
 
 After the mandatory files, use the [project handoff](docs/handoff/PROJECT_HANDOFF.md) for acceptance scenarios, the [engineering guide](docs/handoff/IMPLEMENTATION_GUIDE.md) for code paths and the [operating guide](docs/handoff/OPERATING_GUIDE.md) for procedures. [Cursor’s 11 December audit](cursor-handoff/README.md) is historical. Its instructions to maintain a parallel tracker or decision log are retired. Preserve the audit and update only the living memory in `docs/handoff/`.
