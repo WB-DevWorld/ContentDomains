@@ -1,5 +1,7 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import cluster from 'node:cluster';
+import { randomBytes } from 'node:crypto';
 import { json, raw } from 'express';
 import { AppModule } from './module.js';
 import { SafeErrorFilter } from './errors.js';
@@ -8,24 +10,49 @@ import { Alerts, alertWebhookUrl, cspReport, logEvent, requestContext } from './
 if(!process.env.APP_ORIGIN) throw new Error('APP_ORIGIN is required');
 const origin=new URL(process.env.APP_ORIGIN);
 if(process.env.NODE_ENV==='production' && origin.protocol!=='https:') throw new Error('Production APP_ORIGIN must be HTTPS');
-const app = await NestFactory.create(AppModule,{bodyParser:false,logger:['error','warn']});
-app.setGlobalPrefix('api');
-// M-067: request ids first, so even a rejected body or a slow upload has one.
-app.use(requestContext());
-if(process.env.MATLAO_ALERT_WEBHOOK_URL?.trim() && !alertWebhookUrl()) logEvent({level:'warn',event:'alert_webhook_ignored',reason:'MATLAO_ALERT_WEBHOOK_URL must be an https address'});
-const alerts=new Alerts();
-// WooCommerce signs the exact bytes it sends, so its webhook keeps the raw body (M-052).
-app.use('/api/billing/woocommerce/webhook',raw({limit:'512kb',type:()=>true}));
-// Browsers post security-policy violations here (M-085). Small bodies only, logged without detail.
-app.use('/api/csp-report',json({limit:'16kb',type:()=>true}),cspReport());
-app.use(json({limit:'128kb',type:'application/json'}));
-app.use((req:any,res:any,next:any)=>{
-  res.setHeader('X-Content-Type-Options','nosniff');
-  res.setHeader('Cache-Control','no-store');
-  res.setHeader('Referrer-Policy','same-origin');
-  next();
-});
-app.useGlobalFilters(new SafeErrorFilter({alerts}));
-app.enableShutdownHooks();
-await app.listen(Number(process.env.PORT || 3001),'0.0.0.0');
 
+/**
+ * API_PROCESSES (M-116): one Node process uses one CPU, so a bigger server runs several API
+ * processes on the same port. Default 1, at most 16. The first process only starts the others
+ * and restarts any that stop. Everything shared lives in Postgres; caches are per process.
+ */
+export function apiProcesses(value: string | undefined): number {
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n >= 1 ? Math.min(n, 16) : 1;
+}
+const processes = apiProcesses(process.env.API_PROCESSES);
+if (cluster.isPrimary && processes > 1) {
+  // Promote's impression tokens must verify in every process; without a configured secret,
+  // one generated here is shared with all of them (still lost on restart, as before).
+  if (!process.env.PROMOTION_TOKEN_SECRET?.trim()) process.env.PROMOTION_TOKEN_SECRET = randomBytes(32).toString('base64url');
+  let stopping = false;
+  for (let i = 0; i < processes; i++) cluster.fork();
+  cluster.on('exit', () => { if (!stopping) setTimeout(() => cluster.fork(), 1000); });
+  const stop = (signal: NodeJS.Signals) => {
+    stopping = true;
+    for (const child of Object.values(cluster.workers ?? {})) child?.process.kill(signal);
+  };
+  process.on('SIGTERM', () => stop('SIGTERM'));
+  process.on('SIGINT', () => stop('SIGINT'));
+} else {
+  const app = await NestFactory.create(AppModule,{bodyParser:false,logger:['error','warn']});
+  app.setGlobalPrefix('api');
+  // M-067: request ids first, so even a rejected body or a slow upload has one.
+  app.use(requestContext());
+  if(process.env.MATLAO_ALERT_WEBHOOK_URL?.trim() && !alertWebhookUrl()) logEvent({level:'warn',event:'alert_webhook_ignored',reason:'MATLAO_ALERT_WEBHOOK_URL must be an https address'});
+  const alerts=new Alerts();
+  // WooCommerce signs the exact bytes it sends, so its webhook keeps the raw body (M-052).
+  app.use('/api/billing/woocommerce/webhook',raw({limit:'512kb',type:()=>true}));
+  // Browsers post security-policy violations here (M-085). Small bodies only, logged without detail.
+  app.use('/api/csp-report',json({limit:'16kb',type:()=>true}),cspReport());
+  app.use(json({limit:'128kb',type:'application/json'}));
+  app.use((req:any,res:any,next:any)=>{
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('Referrer-Policy','same-origin');
+    next();
+  });
+  app.useGlobalFilters(new SafeErrorFilter({alerts}));
+  app.enableShutdownHooks();
+  await app.listen(Number(process.env.PORT || 3001),'0.0.0.0');
+}

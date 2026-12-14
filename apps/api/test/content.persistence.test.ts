@@ -1473,3 +1473,39 @@ test('v10 Studio details are stored on the post and the draft, and shown publicl
   assert.deepEqual(details.mediaDescriptions, { [draftPhoto]: 'Front view' });
   assert.equal(((await content.readDraft(viewer)).draft as any).details.title, 'Half done');
 });
+
+test('search matches words, their start, collection, place and author names, and never a private transcript (M-116)', async () => {
+  const words = await publishedPost(creator, { caption: 'Zebrawave knotless bob for wash day' });
+  await sql.query("UPDATE posts SET narration_transcript='Public quillfeather transcript words' WHERE id=$1", [words.post.id]);
+  const secret = await publishedPost(creator, { caption: 'A post with a private narration', narrationVisibility: 'private' });
+  await sql.query("UPDATE posts SET narration_transcript='Hidden marmalade transcript' WHERE id=$1", [secret.post.id]);
+  const ids = async (q: string, extra: Record<string, unknown> = {}) =>
+    (await content.searchPublic({ q, limit: '50', ...extra }, outsider.accountId)).posts.map((post: { id: string }) => post.id);
+  assert.deepEqual(await ids('zebrawave'), [words.post.id]);
+  assert.deepEqual(await ids('ZEBRA'), [words.post.id], 'the start of a word matches, any case');
+  assert.deepEqual(await ids('zebrawave wash'), [words.post.id], 'every word must match');
+  assert.deepEqual(await ids('zebrawave marmalade'), []);
+  assert.deepEqual(await ids('quillfeather'), [words.post.id], 'a public transcript is searched');
+  assert.deepEqual(await ids('marmalade'), [], 'a private transcript never is');
+  assert.ok((await ids('Test collection')).includes(words.post.id), 'collection names match');
+  assert.ok((await ids('neighbourhood A')).includes(words.post.id), 'place names match');
+  assert.ok((await ids('Test creator')).includes(words.post.id), 'author names match');
+  assert.ok((await ids('zebrawave', { area: 'Test city' })).includes(words.post.id), 'an area narrows by place or parent');
+  assert.deepEqual(await ids('zebrawave', { area: 'Nowhere at all' }), []);
+  assert.deepEqual(await ids('%_'), [], 'punctuation alone matches nothing');
+});
+
+test('people and public collections keep their newest-post order when read from recent posts (M-116)', async () => {
+  const before = await content.listPeople({}, outsider.accountId);
+  const fresh = await publishedPost(provider, { caption: 'Freshest post for ordering' });
+  await sql.query("UPDATE posts SET published_at='2100-01-01T00:00:00Z' WHERE id=$1", [fresh.post.id]);
+  const after = await content.listPeople({}, outsider.accountId);
+  assert.equal(after.items[0].id, provider.accountId);
+  assert.equal(after.items.length, Math.min(40, new Set([provider.accountId, ...before.items.map((item: { id: string }) => item.id)]).size));
+  const collections = await content.listPublicCollections(outsider.accountId);
+  assert.equal(collections.items[0].id, fresh.input.collectionId);
+  // A block removes the person, as before.
+  await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [outsider.accountId, provider.accountId]);
+  assert.equal((await content.listPeople({}, outsider.accountId)).items.some((item: { id: string }) => item.id === provider.accountId), false);
+  await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [outsider.accountId, provider.accountId]);
+});
