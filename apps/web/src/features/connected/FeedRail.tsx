@@ -45,7 +45,11 @@ function SponsoredCard({ slot }: { slot: SponsoredSlot }) {
   const ref = useViewabilityBeacon<HTMLElement>(slot.token, slot.viewability);
   const { post } = slot;
   const title = postExploreTitle(post);
-  const image = safeMediaUrl(tileImageUrl(visualMedia(post.media).find(item => item.kind === "image")));
+  // A photo, or a clip's still frame, as in Explore.
+  const visual = visualMedia(post.media);
+  const photo = visual.find(item => item.kind === "image");
+  const clip = visual.find(item => item.kind === "video" && item.posterUrl);
+  const image = photo ? safeMediaUrl(tileImageUrl(photo)) : clip ? safeMediaUrl(clip.posterUrl) : "";
   return <article ref={ref} className="sf-ad" aria-label={"Sponsored: " + title + " by " + post.author.displayName}>
     <Link href={postPath(post.id)} className="sf-ad-link" onClick={() => promotionEvent("click", { token: slot.token })}>
       {image ? <img src={image} alt="" width={300} height={200} loading="lazy" decoding="async" /> : <span className="sf-ad-noimage" aria-hidden="true" />}
