@@ -8,6 +8,7 @@ import type { InstallSettings } from "./install-rules";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { Loading, Problem } from "./Shell";
+import { AdminHeading } from "./AdminHub";
 
 // App install (M-053, M-060): the switches for the install offer and the anonymous
 // daily counts of install steps. Staff see the counts; admins change the switches.
@@ -17,11 +18,11 @@ type Page = { days: number; settings: InstallSettings; totals: Total[]; weekly: 
 const EVENTS: [string, string][] = [["shown", "Offer shown"], ["tapped", "Install tapped"], ["guide", "Steps opened"], ["accepted", "Accepted in the browser"], ["declined", "Declined in the browser"], ["installed", "Installed"], ["hidden", "Hidden"], ["launched", "Opened as an app"], ["phone_code", "Phone code shown"]];
 const ROUTES: Record<string, string> = { prompt: "One-tap install (Chrome, Edge)", "browser-menu": "Browser menu", "ios-safari": "iPhone and iPad Safari", "ios-browser": "Other iPhone browsers", "in-app-android": "In-app browser, Android", "in-app-ios": "In-app browser, iPhone", samsung: "Samsung Internet", "firefox-android": "Firefox, Android", "firefox-windows": "Firefox, Windows", "mac-safari": "Safari on Mac" };
 
-export default function InstallAdmin() {
-  return <AccountRequired><Install /></AccountRequired>;
+export default function InstallAdmin({ embedded = false }: { embedded?: boolean } = {}) {
+  return <AccountRequired><Install embedded={embedded} /></AccountRequired>;
 }
 
-function Install() {
+function Install({ embedded }: { embedded: boolean }) {
   const { session } = useSession();
   const allowed = session?.capabilities.editorialReview === true || session?.capabilities.platformSettings === true;
   const [days, setDays] = useState("28");
@@ -31,7 +32,7 @@ function Install() {
   const sum = (event: string, route?: string) => totals.filter(row => row.event === event && (!route || row.route === route)).reduce((a, row) => a + row.count, 0);
   const routes = [...new Set(totals.map(row => row.route))].sort((a, b) => sum("shown", b) - sum("shown", a));
   return <div className="ct-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>App install</h1><p>How often the install offer is shown and used. Counts are anonymous daily totals: no account, device or address is stored. A device counts “shown” at most once a day per place.</p></div></header>
+    <AdminHeading embedded={embedded} eyebrow="Admin" title="App install">How often the install offer is shown and used. Counts are anonymous daily totals: no account, device or address is stored. A device counts “shown” at most once a day per place.</AdminHeading>
     <div className="ct-admin-toolbar">
       <label className="ct-field">Period<select style={{ width: "auto" }} value={days} onChange={event => setDays(event.target.value)}>{[7, 28, 90, 365].map(n => <option key={n} value={n}>Last {n} days</option>)}</select></label>
     </div>

@@ -6,6 +6,8 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
+import { AdminHeading } from "./AdminHub";
+import { AutoArticlesSwitch } from "./AutoArticlesSwitch";
 
 // Admin settings for automatic articles (M-019). An admin chooses ChatGPT or Claude,
 // the model, and confirms the prices used for cost estimates. Keys stay on the server.
@@ -30,11 +32,11 @@ const money = (value: number) => "$" + (value < 0.01 ? value.toFixed(4) : value.
 
 const JOB_LABELS: Record<string, string> = { "publish-post": "Publish a post", "write-article": "Write an article", "regenerate-article": "Rewrite an article" };
 
-export default function ArticleSettings() {
-  return <AccountRequired><ArticleSettingsContent /></AccountRequired>;
+export default function ArticleSettings({ embedded = false }: { embedded?: boolean } = {}) {
+  return <AccountRequired><ArticleSettingsContent embedded={embedded} /></AccountRequired>;
 }
 
-function ArticleSettingsContent() {
+function ArticleSettingsContent({ embedded }: { embedded: boolean }) {
   const { session } = useSession();
   const allowed = session?.capabilities.platformSettings === true;
   const result = useResource<SettingsView>(allowed ? "/api/admin/settings/articles" : null, viewerScope(session));
@@ -68,16 +70,18 @@ function ArticleSettingsContent() {
   const totalSpend = view.lastThirtyDays.reduce((sum, row) => sum + row.estimatedCostUsd, 0);
   const totalRuns = view.lastThirtyDays.reduce((sum, row) => sum + row.runs, 0);
   return <div className="ct-page ct-settings-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Automatic articles</h1><p>Choose who writes the article for each post, and see what it costs. Narrations are always transcribed by {view.transcription.label} from OpenAI, because Claude does not accept audio.</p></div></header>
+    <AdminHeading embedded={embedded} eyebrow="Admin settings" title="Automatic articles">Choose who writes the article for each post, and see what it costs. Narrations are always transcribed by {view.transcription.label} from OpenAI, because Claude does not accept audio.</AdminHeading>
 
     <section className="ct-info" role="status">
       {!worker ? <p>The worker has not reported yet. Automatic articles stay off until it does.</p> : <>
         <strong>{worker.autoArticles ? "Automatic articles are on." : "Automatic articles are off. Posts still go live; Matlao staff write their articles."}</strong>
         <p>Server keys: OpenAI {worker.writers.openai ? "set" : "missing"} · Anthropic {worker.writers.anthropic ? "set" : "missing"}. Reported {new Date(worker.reportedAt).toLocaleString()}.</p>
         {Date.now() - new Date(worker.reportedAt).getTime() > 5 * 60_000 && <p className="ct-error-text">The worker has not checked in for over five minutes. Posts may not be processed until the operator restarts it.</p>}
-        <p className="ct-field-note">Admins turn this on and add the keys in <Link className="ct-text-link" href="/admin/settings/keys/">Keys and automatic articles</Link>.</p>
+        <p className="ct-field-note">Turn it on or off below. Add the providers’ keys in <Link className="ct-text-link" href="/admin/settings/keys/">Keys</Link>.</p>
       </>}
     </section>
+
+    <AutoArticlesSwitch />
 
     {view.health && <section className="ct-form-section"><h2>Health</h2>
       {!!view.health.suggestions?.length && <><h3>What to do</h3><ul className="ct-health-suggestions">{view.health.suggestions.map(item => <li key={item.text} className={item.level === "action" ? "is-action" : undefined}>{item.text}{item.link && <> <Link className="ct-text-link" href={item.link}>Open</Link></>}</li>)}</ul></>}
