@@ -25,6 +25,8 @@ export type PromotionSettings = {
   viewabilityMs: number;
   extensionsAllowed: number;
   maxSponsoredSlots: number;
+  /** Sponsored cards in the Feed's right-hand column on wide screens (owner, 14 Dec). 0 turns them off. */
+  feedRailSlots: number;
   requireMeasuredAudience: boolean;
   minimumWeeklyViewers: number;
   /** Used when neither the network edge nor the searched place gives the viewer's country. '' for none. */
@@ -48,6 +50,7 @@ export const DEFAULT_PROMOTION_SETTINGS: PromotionSettings = {
   viewabilityMs: 1000,
   extensionsAllowed: 52,
   maxSponsoredSlots: 3,
+  feedRailSlots: 2,
   requireMeasuredAudience: true,
   minimumWeeklyViewers: 20,
   fallbackCountry: 'GH',
@@ -99,6 +102,8 @@ export function parsePromotionSettings(value: unknown): PromotionSettings {
     viewabilityMs: int(body, 'viewabilityMs', 100, 10_000),
     extensionsAllowed: int(body, 'extensionsAllowed', 0, 104),
     maxSponsoredSlots: int(body, 'maxSponsoredSlots', 0, 3),
+    // Settings saved before the Feed column existed have no value: they keep the default.
+    feedRailSlots: body.feedRailSlots === undefined ? DEFAULT_PROMOTION_SETTINGS.feedRailSlots : int(body, 'feedRailSlots', 0, 2),
     requireMeasuredAudience: bool(body, 'requireMeasuredAudience'),
     minimumWeeklyViewers: int(body, 'minimumWeeklyViewers', 0, 10_000_000),
     fallbackCountry: fallback,

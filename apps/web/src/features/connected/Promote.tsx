@@ -17,7 +17,7 @@ import "./v10-promote.css";
 type Terms = {
   currency: string; baseImpressionMicros: number; clickMultiplier: number; enquiryMultiplier: number; basePriceApproved: boolean;
   minimumBudgetMinor: number; maximumBudgetMinor: number; deliveryDays: number; attributionHours: number; settleWithinHours: number;
-  viewabilityPercent: number; viewabilityMs: number; extensionsAllowed: number; maxSponsoredSlots: number; requireMeasuredAudience: boolean;
+  viewabilityPercent: number; viewabilityMs: number; extensionsAllowed: number; maxSponsoredSlots: number; feedRailSlots?: number; requireMeasuredAudience: boolean;
   minimumWeeklyViewers: number; countries: Record<string, string>;
 };
 type Campaign = {

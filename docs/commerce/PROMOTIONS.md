@@ -1,6 +1,6 @@
 # Promote: paid post promotion (M-058)
 
-Promote lets a member pay for a post to appear, labelled **Sponsored**, at the top of matching Explore searches. It follows the owner's 8 December rules (M-017) and the 12 December approval of the AI suggestions with every number admin-configurable (M-050). Payments go through WooCommerce like plans and the shop (M-052, M-057); staging can simulate them (M-056). **Real charging stays off until the owner approves the GHS price and real payments pass end to end on staging.**
+Promote lets a member pay for a post to appear, labelled **Sponsored**, at the top of matching Explore searches and, since 14 December (M-107), in up to two cards in the Feed's right-hand column on wide screens. It follows the owner's 8 December rules (M-017) and the 12 December approval of the AI suggestions with every number admin-configurable (M-050). Payments go through WooCommerce like plans and the shop (M-052, M-057); staging can simulate them (M-056). **Real charging stays off until the owner approves the GHS price and real payments pass end to end on staging.**
 
 Code: [service](../../apps/api/src/promotions/promotion.service.ts), [money and token rules](../../apps/api/src/promotions/promotion-math.ts), [settings](../../apps/api/src/promotions/promotion-settings.ts), [routes](../../apps/api/src/promotions/promotion.controller.ts), migration [`0037_promotions.sql`](../../apps/api/migrations/0037_promotions.sql), [tests](../../apps/api/test/promotions.test.ts). Web: [`/promote/`](../../apps/web/src/features/connected/Promote.tsx), [sponsored slots](../../apps/web/src/features/connected/ExploreGrid.tsx), [Admin › Promotions](../../apps/web/src/features/connected/AdminPromotions.tsx).
 
@@ -83,8 +83,12 @@ Changes need the admin role and a recent password, and are audited with the prev
 
 ## Not built in v1
 
-Member pause; sponsored slots on the home feed, profile or hashtag feed views (only Explore search and its filters); campaign data in Download my data; automatic WooCommerce refunds; per-viewer locality other than the searched place; Admin › Revenue campaign totals (waiting for PR #98; totals are on Admin › Promotions meanwhile).
+Member pause; sponsored slots inside the feed's list of posts, on profiles or hashtag views (Explore search, its filters and the Feed's right-hand column only); campaign data in Download my data; automatic WooCommerce refunds; per-viewer locality other than the searched place; Admin › Revenue campaign totals (waiting for PR #98; totals are on Admin › Promotions meanwhile).
 
 ## See also
 
 [Commerce audit](COMMERCE-AUDIT.md) · [order lifecycle](ORDER-LIFECYCLE.md) · [research](RESEARCH-2026-12.md) · [headless WordPress security](HEADLESS-WORDPRESS-SECURITY.md) · [peer reuse](PEER-REUSE.md) · [experiments](EXPERIMENTS.md)
+
+## Feed column (M-107)
+
+The owner asked (14 December) for the empty space under "More to explore" in the Feed's right-hand column to carry ads, like YouTube's side column. Up to `feedRailSlots` (default 2, 0 turns it off; Admin › Promotions) running campaigns that target the viewer's country show there as "Sponsored" cards that stay in view while the feed scrolls. They use the same signed tokens, viewability rule, charges, exclusions and blocks as Explore slots, but no search match is needed, and Feed views do not count as searchers for the audience check. The column is hidden below 900 px and phones never request it (`GET /api/feed/sponsored`). When no campaign is running, Matlao's own offers fill the column, labelled "From Matlao": an invite, a shop pick, Promote, plans.

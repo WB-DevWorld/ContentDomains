@@ -1005,6 +1005,15 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - **Prepaid check (agent, 14 December):** no Matlao flow bills after delivery. Plans are paid before the period starts (M-052; MoMo renewals are paid by the member before renewal, card auto-renew is not built). Promote budgets are paid before review and spend never exceeds them (M-058, M-099). Shop delivery that is quoted after checkout is paid before dispatch (M-087). The wallet is prepaid credit (M-100).
 - Agent choices, open to change: the same budget for every campaign of a bundle; the limits 10 / 5 / 20.
 
+## M-107 · 14 December 2026 · Sponsored cards in the Feed's right-hand column
+
+**Owner, 13 December 2026 (23:39 UTC):** "in the feed, the space under here in the image should be used for promotions and ads. i think similar to how youtube does it." The image showed the empty column under "More to explore". **14 December 2026 (00:04 UTC):** "yes" to one or two "Sponsored" cards there from Promote campaigns, with Matlao's own offers when none is running.
+
+- Up to `feedRailSlots` cards (Admin › Promotions, default 2, 0 to 2; 0 turns them off) under "More to explore", sticky while the feed scrolls, hidden below 900 px. Phones never request them.
+- `GET /api/feed/sponsored` serves running campaigns that target the viewer's country, with the same signed tokens, viewability rule, charges, blocks and exclusions as Explore slots (M-058), and no search match. Feed views are not counted as searchers for the audience check.
+- When no campaign is running, the column shows Matlao's own offers labelled "From Matlao" (agent choice of order): an invite if the member has one, a shop pick, Promote, plans.
+- Agent choices, open to change: sponsored cards take the whole column when present (no mix with house offers); a campaign bought before this change can also show here.
+
 ## M-109 · 14 December 2026 · Member names, handles and staff approvals
 
 **Authority:** the owner, 14 December 2026, 00:13 UTC, choosing from the agent's proposals: display name "editable in Matlao"; re-copy email and organisation names at sign-in (sign-in thread, PR 164); staff Rename and Clear handle, logged; a freed handle held 30 days and more reserved words; a billing name at checkout, no legal name for now; real members' plans by approval; curated accounts "approval for both" (creation and plan); a switch "Staff can create curated accounts", on, with approval; Rename and Clear handle through the same queue when an account manager asks.

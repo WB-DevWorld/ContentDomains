@@ -20,7 +20,9 @@
 .ct-shell[data-admin="true"] .ct-empty h1 { font-size: 1.4rem; }
 
 .ct-admin-nav { position: sticky; top: var(--mast-height, 64px); z-index: 5; background: var(--color-bg-subtle); border-bottom: 1px solid var(--line); }
-.ct-admin-nav > div { width: min(100% - 32px, 1240px); margin: 0 auto; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.ct-admin-nav > div { width: min(100% - 32px, 1240px); margin: 0 auto; display: flex; align-items: stretch; }
+.ct-admin-nav .ct-admin-links { --scroll-row-bg: var(--color-bg-subtle); flex: 1; }
+.ct-admin-nav .ct-admin-links > .scroll-row-viewport { gap: 4px; height: 100%; }
 .ct-admin-nav a { flex: none; padding: 9px 11px; font-size: .78rem; font-weight: 620; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
 .ct-admin-nav a:hover { color: var(--plum); }
 .ct-admin-nav a[aria-current="page"] { color: var(--plum); border-bottom-color: var(--plum); }
