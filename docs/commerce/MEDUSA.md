@@ -141,7 +141,9 @@ Then connect Matlao. Keep a backup first (`cp /etc/matlao/staging.env /etc/matla
 MATLAO_SHOP_STORES=[{"key":"cetech","kind":"medusa","mode":"sell","label":"CETECH","url":"http://commerce:9000","publishableKey":"pk_<the Matlao API key the seed printed>"}]
 ```
 
-Plain `http` is accepted only for the internal names `commerce`, `medusa`, `localhost` and `127.0.0.1`. To undo, put `staging.env.pre-commerce` back, recreate `api` and `worker`, then run `$C down`. Add `-v` to `$C down` to delete the shop's data as well.
+On the shop page each product shows its company ("From Consolidated Businesses"), taken from the product's `company_name`. The store's `label` appears only on "Buy on …" buttons for redirect stores, so a single label for a store that sells for several companies is fine.
+
+Plain `http` is accepted only for the internal names `commerce`, `medusa`, `localhost` and `127.0.0.1`. To undo, remove only the `MATLAO_SHOP_STORES` line from `/etc/matlao/staging.env`, recreate `api` and `worker`, then run `$C down`. Don't put `staging.env.pre-commerce` back: it names the release that was running when it was made, and releases have moved on since. Add `-v` to `$C down` to delete the shop's data as well.
 
 Tested locally on 14 Dec 2026, with the same compose file and a local `matlao_internal` network:
 
