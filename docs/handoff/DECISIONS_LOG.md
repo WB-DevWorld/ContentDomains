@@ -1062,3 +1062,14 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - New GET /api/rankings/countries; the page no longer loads every ranking. The unfiltered GET /api/rankings cap rises from 200 to 500 (it silently cut lists before).
 - Regions follow the UN geoscheme with the Caribbean and Middle East split out (agent choice). Country badges use the two-letter code, not flag emoji, because Windows does not draw flag emoji.
 
+## M-111 · 14 December 2026 · Pages load with fewer, earlier API requests
+
+**Authority:** the owner, 14 December 2026, 15:16 UTC, answered "yes" to checking the API for pages that need many round trips, after agreeing to stay with REST and not add GraphQL. The measures below are agent choices.
+
+- Matlao's API stays REST only. When a page needs many requests, it gets one combined REST endpoint or parallel requests, not GraphQL.
+- Measured on staging (signed in, 14 Dec 15:20 UTC, data reads only, photos not counted): Feed 15 reads in 3 rounds, post page 14 in 4 rounds, profile 7 in 3, Explore 7 in 2 plus 4 Featured counting posts, Rankings 6 with 3 in a chain. Shop 6, Studio 6 and Admin 4 were fine.
+- Main cause: every viewer-keyed read ran twice, once while /api/auth/me was answering and again when the viewer was known. Those first reads already carry the session cookie, so `useResource` now keeps them once auth/me confirms the session (`createScopeCarry` in resource-cache.ts). A read that failed during that moment is asked again. Sign-out or another account still loads afresh.
+- Identical reads in flight together share one request (the Feed asked for /api/shop from several rails). A reload always asks afresh.
+- GET /api/posts/:id/page brings the post, its first 50 comments, attachments and related posts in one request; each part is handed to its component (`primeResource`, used once, same session generation, 15 s). The post page reloads that combined answer after a like or follow, a little more server work than reloading the post alone.
+- GET /api/rankings?country=&open= adds one list's detail, so Rankings needs two requests in a row instead of three.
+- Featured circles seen together are counted in one POST (up to 20 ids) instead of one per circle.

@@ -19,7 +19,8 @@ import { postPhotoPath, selectedVisualIndex, tileImageUrl, visualMedia } from ".
 import { collectionPath, postPath, profilePath, publicationMessage, safeMediaUrl } from "./mode";
 import { FollowControl, PostActions, postExploreTitle } from "./PostActions";
 import { PostMedia } from "./PostMedia";
-import { useResource } from "./resource";
+import { primeResource, useResource } from "./resource";
+import { postPagePath, postPageParts, postRelatedPath } from "./page-paths";
 import { useSession } from "./session";
 import { JustPublished } from "./InviteFriends";
 import { socialEventDetail, viewerScope } from "./social-scope";
@@ -99,7 +100,7 @@ function relatedCover(post: Post) {
 /** More from this creator, more like this and something different (GET /posts/:id/related). */
 function RelatedPosts({ postId }: { postId: string }) {
   const { session } = useSession();
-  const related = useResource<{ groups: { kind: string; title: string; items: Post[] }[] }>("/api/posts/" + encodeURIComponent(postId) + "/related", viewerScope(session));
+  const related = useResource<{ groups: { kind: string; title: string; items: Post[] }[] }>(postRelatedPath(postId), viewerScope(session));
   if (!related.data?.groups.length) return null;
   return <div className="ld-related">
     {related.data.groups.map(group => <section key={group.kind} aria-label={group.title}>
@@ -122,7 +123,10 @@ export default function ConnectedPost() {
   const query = search.toString();
   const { session } = useSession();
   const scope = viewerScope(session);
-  const result = useResource<{ post: Post }>(id ? "/api/posts/" + encodeURIComponent(id) + (key ? "?key=" + encodeURIComponent(key) : "") : null, scope);
+  // One request brings the post with its comments, attachments and related posts (M-111).
+  const result = useResource<{ post: Post }>(id ? postPagePath(id, key) : null, scope, {
+    onLoad: page => { for (const [path, data] of postPageParts(page, key)) primeResource(path, data); },
+  });
   const post = result.data?.post;
   const owner = Boolean(post && session?.account.id === post.accountId);
   // M-091: someone else's public post can be promoted only when its creator opted in, so ask first.

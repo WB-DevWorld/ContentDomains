@@ -306,6 +306,22 @@ test('a block in either direction hides that person\'s comments from the viewer,
   await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.id]);
 });
 
+test('the post page answer holds exactly what the post, comments, attachments and related endpoints answer (M-111)', async () => {
+  const { post } = await publishedPost(creator);
+  await engagement.createComment(creator, post.id, { message: 'A comment the post page brings along.', clientRequestId: randomUUID() });
+  for (const viewer of [undefined, creator.accountId]) {
+    const page: any = await engagement.postPage(post.id, viewer);
+    assert.deepEqual(page.post, (await content.getPost(post.id, viewer)).post);
+    assert.deepEqual(page.comments, await engagement.comments(post.id, { limit: '50' }, viewer));
+    assert.deepEqual(page.attachments, await engagement.attachments(post.id, viewer));
+    assert.deepEqual(page.related, await content.relatedPosts(post.id, viewer));
+    assert.equal(page.comments.items.length, 1);
+  }
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.id]);
+  await assert.rejects(engagement.postPage(post.id), /not found/i, 'a post the viewer may not see is refused as before');
+  await assert.rejects(engagement.postPage('not-a-post'), /Post/);
+});
+
 test('member offerings remain separate from the feed and require permitted media and tiers', async () => {
   const beforeCount = (await sql.query('SELECT count(*) AS count FROM posts')).rows[0].count;
   const freeProduct = await offering(viewer);

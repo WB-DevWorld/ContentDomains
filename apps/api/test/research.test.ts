@@ -122,6 +122,13 @@ test('rankings publish only with sources, a method and evidence for every entry'
   assert.equal(open.items[0].topic, 'hairstyles');
   assert.deepEqual(open.items[0].leaders, ['Knotless braids', 'Cornrows']);
   assert.equal((await research.publicRankings({ audience: 'everyone' })).items.length, 0);
+  // M-111: the lists can bring one list's detail, so the page needs one request, not two in a row.
+  const withFirst: any = await research.publicRankings({ country: 'GH', open: 'first' });
+  assert.deepEqual(withFirst.opened, shown, 'the opened list is exactly what GET /rankings/:id answers');
+  assert.equal(((await research.publicRankings({ country: 'GH', open: list.id })) as any).opened.id, list.id);
+  assert.equal(((await research.publicRankings({ country: 'GH', open: randomUUID() })) as any).opened, null, 'only a returned list opens');
+  assert.equal(((await research.publicRankings({ country: 'NG', open: list.id })) as any).opened, null, 'never a list from another country');
+  assert.ok(!('opened' in (await research.publicRankings({ country: 'GH' }))), 'without open the answer is unchanged');
   const countries = await research.publicRankingCountries('GH');
   assert.deepEqual(countries.countries.map((item: any) => [item.countryCode, item.lists, item.years, item.latest.id, item.latest.leaders]),
     [['GH', 1, [2024], list.id, ['Knotless braids', 'Cornrows']]], 'one row per country with its latest list (many-country picker)');

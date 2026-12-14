@@ -4,7 +4,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import Icon from "../../components/Icon";
 import { useDataSaver } from "./data-saver";
-import { useResource } from "./resource";
+import { primeResource, useResource } from "./resource";
+import { rankingListsPath, rankingPath } from "./page-paths";
 import { Problem } from "./Shell";
 import "./rankings.css";
 import { ScrollRow } from "../../components/ScrollRow";
@@ -60,7 +61,12 @@ export default function PublicRankings() {
   const country = overview ? "" : countryParam || linkedCountry || (directory.data && hints && !waitingForLink
     ? preferredCountry(countries, [hints.last, hints.shopping, directory.data.suggested, hints.locale]) : "");
 
-  const lists = useResource<{ items: Summary[] }>(country ? "/api/rankings?country=" + encodeURIComponent(country) : null);
+  // The lists come with one list's detail (M-111): the one the address names when the page
+  // opened, else the first. Later tab changes keep this address, so the lists do not reload.
+  const [opening] = useState(requested);
+  const lists = useResource<{ items: Summary[]; opened?: Detail | null }>(country ? rankingListsPath(country, opening) : null, "public", {
+    onLoad: data => { if (data.opened) primeResource(rankingPath(data.opened.id), { list: data.opened }); },
+  });
   const all = useMemo(() => lists.data?.items ?? [], [lists.data]);
   const years = useMemo(() => [...new Set(all.map(list => list.year))].sort((a, b) => b - a), [all]);
   const shown = all.filter(list => !year || String(list.year) === year);
@@ -137,7 +143,7 @@ function RankingTabs({ lists, selectedId, showYear, showTopic, onSelect }: { lis
 }
 
 function RankingDetail({ summary }: { summary: Summary }) {
-  const result = useResource<{ list: Detail }>("/api/rankings/" + encodeURIComponent(summary.id));
+  const result = useResource<{ list: Detail }>(rankingPath(summary.id));
   const dataSaver = useDataSaver();
   if (result.error) return /not found/i.test(result.error) ? <div className="rk-empty rk-empty-inline"><p>This ranking is no longer published.</p></div> : <Problem message={result.error} retry={result.reload} />;
   const list = result.data?.list;
