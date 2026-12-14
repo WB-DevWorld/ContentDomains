@@ -64,6 +64,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
       text: "Keyword data from search trends and DataForSEO, AI writer keywords and sourced hairstyle rankings." },
     { href: "/admin/featured/", label: "Featured members", show: staff,
       text: "Max and Ultra allowances, and members staff choose to feature." },
+    { href: "/admin/content-domains/", label: "Content domains", show: staffOrAdmin,
+      text: "Which domains Studio offers, once a domain has its own style categories and rankings." },
     { href: "/admin/places/", label: "Places", show: admin,
       text: "Matlao’s list of towns and neighbourhoods, and the weekly import to check." },
   ] },

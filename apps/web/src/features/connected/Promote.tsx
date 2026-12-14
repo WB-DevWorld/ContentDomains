@@ -255,7 +255,7 @@ function settlementText(c: Campaign): string {
   return `${delivered} The whole budget was used.`;
 }
 
-type BundleQuote = { checkout: { reason: string | null; simulated: boolean }; currency: string; items: { postId: string; country: string; place: { id: string; name: string } | null; budgetMinor: number; guaranteedImpressions: number; problem: string | null }[]; campaigns: number; totalMinor: number; walletMinor: number };
+type BundleQuote = { checkout: { reason: string | null; simulated: boolean }; currency: string; items: { postId: string; country: string; placeId?: string | null; place: { id: string; name: string } | null; budgetMinor: number; guaranteedImpressions: number; problem: string | null }[]; campaigns: number; totalMinor: number; walletMinor: number };
 type Target = { country: string; placeId: string | null; label: string };
 
 /** A post id from a pasted Matlao post link, or a bare id. */
@@ -281,6 +281,7 @@ function SeveralAtOnce({ terms, walletCan, posts, extra, walletMinor, csrfToken,
   const [country, setCountry] = useState("GH");
   const [placeQuery, setPlaceQuery] = useState("");
   const [places, setPlaces] = useState<Place[]>([]);
+  const [pick, setPick] = useState("");
   const [budget, setBudget] = useState(String(terms.minimumBudgetMinor / 100));
   const [quote, setQuote] = useState<BundleQuote | null>(null);
   const [busy, setBusy] = useState(false);
@@ -299,16 +300,22 @@ function SeveralAtOnce({ terms, walletCan, posts, extra, walletMinor, csrfToken,
     setBusy(true); setIssue(""); setNotice("");
     try { await fn(); } catch (error) { setIssue(errorText(error)); } finally { setBusy(false); }
   }
-  function addLink() {
+  const addLink = () => act(async () => {
     const id = postIdFrom(link);
-    if (!id) { setIssue("Paste a Matlao post link, for example one copied from a post’s Share button."); return; }
-    setAdded(list => list.some(item => item.id === id) ? list : [...list, { id, title: "Post from link " + id.slice(0, 8) }]);
+    if (!id) throw new Error("Paste a Matlao post link, for example one copied from a post’s Share button.");
+    const found = await api<PostOptions>(`/api/promotions/posts/${encodeURIComponent(id)}`);
+    if (!found.post) throw new Error(found.reason ?? "This post can’t be promoted.");
+    if (!found.allowed) throw new Error(`“${found.post.title}” by ${found.post.creator.displayName}: ${found.reason ?? "this post can’t be promoted."}`);
+    const title = `${found.post.title} · ${found.post.creator.displayName}`;
+    setAdded(list => list.some(item => item.id === id) ? list : [...list, { id, title }]);
     setChosen(list => list.includes(id) ? list : [...list, id]);
-    setLink(""); setIssue("");
-  }
+    setLink("");
+  });
   const findPlaces = () => act(async () => {
     if (placeQuery.trim().length < 2) return;
-    setPlaces((await api<{ items: Place[] }>(`/api/places?q=${encodeURIComponent(placeQuery.trim())}&countryCode=${encodeURIComponent(country)}`)).items);
+    const found = (await api<{ items: Place[] }>(`/api/places?q=${encodeURIComponent(placeQuery.trim())}&countryCode=${encodeURIComponent(country)}`)).items;
+    setPlaces(found); setPick(found[0]?.id ?? "");
+    if (!found.length) throw new Error(`No place in ${terms.countries[country] ?? country} matches “${placeQuery.trim()}”.`);
   });
   const review = () => act(async () => { setQuote(await api<BundleQuote>("/api/promotions/bundle/quote", { method: "POST", csrfToken, body })); });
   const pay = () => act(async () => {
@@ -334,7 +341,7 @@ function SeveralAtOnce({ terms, walletCan, posts, extra, walletMinor, csrfToken,
     <p>Promote several posts, yours or other members’ public posts, in several places at the same time. Each post and place becomes its own campaign with the budget below, and staff review each one. You pay for all of them in advance, in one payment{walletCan ? <>: from your wallet ({formatMinor(terms.currency, walletMinor)}) or by card or mobile money</> : " by card or mobile money"}.</p>
     <fieldset className="pr-several-posts"><legend>Posts</legend>
       {options.length ? options.map(item => <label key={item.id} className="ct-check"><input type="checkbox" checked={chosen.includes(item.id)} onChange={() => toggle(item.id)} /> {item.title}</label>) : <p className="ct-muted">No posts yet. Add one by link below.</p>}
-      <span className="pr-inline"><input value={link} aria-label="Post link" placeholder="Paste a post link to add another member’s post" onChange={event => setLink(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); addLink(); } }} /><button type="button" className="ct-button ct-button-soft" onClick={addLink}>Add</button></span>
+      <span className="pr-inline"><input value={link} aria-label="Post link" placeholder="Paste a post link to add another member’s post" onChange={event => setLink(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void addLink(); } }} /><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void addLink()}>Add</button></span>
       <small className="ap-hint">Other members’ posts can be promoted only when their creator allows it. Open a post and choose “Promote this post”, or paste its link here.</small>
     </fieldset>
     <fieldset className="pr-several-places"><legend>Places</legend>
@@ -347,10 +354,13 @@ function SeveralAtOnce({ terms, walletCan, posts, extra, walletMinor, csrfToken,
           <span className="pr-inline"><input value={placeQuery} placeholder="For example Osu" onChange={event => setPlaceQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void findPlaces(); } }} /><button type="button" className="ct-button ct-button-soft" onClick={() => void findPlaces()}>Find</button></span>
         </label>
       </div>
-      <div className="pr-inline">
-        <button type="button" className="ct-button ct-button-soft" onClick={() => addTarget({ country, placeId: null, label: terms.countries[country] ?? country })}>Add the whole of {terms.countries[country] ?? country}</button>
-        {places.map(place => <button key={place.id} type="button" className="ct-button ct-button-soft" onClick={() => addTarget({ country, placeId: place.id, label: place.parentName ? `${place.name} · ${place.parentName}` : place.name })}>Add {place.name}</button>)}
-      </div>
+      {places.length > 0 && <div className="pr-inline">
+        <label className="ct-field">Matching places
+          <select value={pick} onChange={event => setPick(event.target.value)}>{places.map(place => <option key={place.id} value={place.id}>{place.parentName ? `${place.name} · ${place.parentName}` : place.name}</option>)}</select>
+        </label>
+        <button type="button" className="ct-button ct-button-soft" onClick={() => { const place = places.find(item => item.id === (pick || places[0]?.id)); if (place) addTarget({ country, placeId: place.id, label: place.parentName ? `${place.name} · ${place.parentName}` : place.name }); }}>Add this place</button>
+      </div>}
+      <button type="button" className="ct-button ct-button-soft pr-whole" onClick={() => addTarget({ country, placeId: null, label: terms.countries[country] ?? country })}>Add the whole of {terms.countries[country] ?? country}</button>
     </fieldset>
     <label className="ct-field">Budget for each campaign ({terms.currency})
       <input inputMode="decimal" value={budget} onChange={event => setBudget(event.target.value)} />
@@ -361,7 +371,7 @@ function SeveralAtOnce({ terms, walletCan, posts, extra, walletMinor, csrfToken,
       <h3>Review</h3>
       <div className="ct-table-scroll"><table className="pr-table">
         <thead><tr><th scope="col">Post</th><th scope="col">Place</th><th scope="col">Expected impressions</th></tr></thead>
-        <tbody>{quote.items.map(item => <tr key={item.postId + item.country + (item.place?.id ?? "")}><td>{titleOf(item.postId)}</td><td>{item.place?.name ?? terms.countries[item.country] ?? item.country}</td><td>{item.problem ? <span className="ct-error-text">{item.problem}</span> : "At least " + item.guaranteedImpressions.toLocaleString("en-GB")}</td></tr>)}</tbody>
+        <tbody>{quote.items.map(item => <tr key={item.postId + item.country + (item.place?.id ?? "")}><td>{titleOf(item.postId)}</td><td>{item.place?.name ?? targets.find(t => t.country === item.country && t.placeId === (item.placeId ?? null))?.label ?? terms.countries[item.country] ?? item.country}</td><td>{item.problem ? <span className="ct-error-text">{item.problem}</span> : "At least " + item.guaranteedImpressions.toLocaleString("en-GB")}</td></tr>)}</tbody>
       </table></div>
       {problems.length ? <p className="ct-error-text" role="alert">Remove the {problems.length === 1 ? "post or place" : "posts or places"} that can’t run, then review again. Nothing is paid until every campaign can run.</p>
         : <>

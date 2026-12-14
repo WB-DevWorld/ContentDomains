@@ -612,9 +612,9 @@ export class PromotionService {
       for (const target of request.targets) {
         try {
           const q = await this.prepare(this.db, account, { postId, country: target.country, placeId: target.placeId, budget: request.budget }, settings);
-          items.push({ postId, country: q.country, place: q.place, budgetMinor: q.budget, guaranteedImpressions: q.guaranteed, problem: q.audience.problem });
+          items.push({ postId, country: q.country, placeId: target.placeId, place: q.place, budgetMinor: q.budget, guaranteedImpressions: q.guaranteed, problem: q.audience.problem });
         } catch (error) {
-          items.push({ postId, country: target.country, place: null, budgetMinor: 0, guaranteedImpressions: 0, problem: error instanceof Error ? error.message : 'This campaign cannot run.' });
+          items.push({ postId, country: target.country, placeId: target.placeId, place: null, budgetMinor: 0, guaranteedImpressions: 0, problem: error instanceof Error ? error.message : 'This campaign cannot run.' });
         }
       }
     }
