@@ -242,6 +242,30 @@ On 12 December 2026 the owner asked for every pull request to be merged. PRs 1 t
 
 In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-independent-person-check-safely) once the tester and operator are ready. Keep the public release gate open until a reviewed deployment verifies these changes.
 
+## Session handoff · 14 December 2026 · CETECH's Medusa shop on staging (M-117)
+
+Branch `feat/commerce-on-staging` from `main` `01156bf` (PR 183 merged). This branch adds:
+
+- `ops/Dockerfile.commerce`: the image for `services/commerce`. It runs the built server; the scripts are kept in `/srv/scripts`.
+- `ops/compose.commerce.yml`: compose project `matlao-commerce` with its own Postgres and Redis and memory limits. No port is published. It joins `matlao_internal` as `commerce`. One-off `commerce-migrate` and `commerce-seed` services; the seed runs with `NODE_ENV=staging` so the manual provider is set up.
+- `services/commerce/scripts/add-sample-products.mjs`: adds labelled samples, one for each company. Safe to run again. It refuses when `NODE_ENV=production` unless `MEDUSA_ALLOW_SAMPLES=true`.
+- A new `image` job in `.github/workflows/commerce.yml`: reads the compose file and builds the image.
+- `docs/commerce/MEDUSA.md`: new section "On staging", with the steps and the rules agreed with the staging-server thread.
+
+Found along the way: Medusa turns on TLS for any database host that is not localhost. The internal address therefore carries `?sslmode=disable`; without it, migrations time out after 10 s.
+
+Local evidence:
+
+- The image built (1.3 GB).
+- Migrate and seed ran.
+- An admin user was made.
+- The samples were added. A second run left them alone. With `NODE_ENV=production` and no flag, the script refused.
+- `smoke-checkout.mjs` passed inside the container.
+- A container on `matlao_internal` read both samples from `http://commerce:9000`.
+- Memory after start: Medusa 270 MB, Postgres 60 MB, Redis 6 MB.
+
+Not verified: the run on the staging server itself, and Matlao's own API calling `commerce` on staging. The staging-server thread runs these after merge, through the owner's PC. Next action: that thread follows MEDUSA.md "On staging" and sets `MATLAO_SHOP_STORES`.
+
 ## Session handoff · 14 December 2026 · What connected stores pay (M-117 addendum)
 
 Branch `feat/store-fees-commission` from `main` `27388b4` (PR 182 merged). Migrations `0069_store_fees.sql` (`shop_store_terms`, `shop_store_charges`, wallet kinds `store_fee`/`store_fee_refund`) and `0070_store_sales_tracking.sql` (`shop_store_clicks`, `shop_store_conversions`). New `apps/api/src/shop/store-billing.ts` (terms, standing, wallet charges, monthly renewal in the worker tick, click charge, sell-here commission when a Medusa order is paid, tracked sales by token, refunds); `shop.service.ts` hides stores not in good standing; `shop.controller.ts` adds `POST /api/shop/stores/:key/conversions` and `GET/PUT /api/admin/shop/stores[/:key]`, `POST …/steps`. Web: `AdminStoreFees.tsx` in Admin › Shop (Connected stores). Tests: new `apps/api/test/store-fees.test.ts` 6/6; full API suite 354/354; web typecheck. WooCommerce plugin `integrations/woocommerce/matlao-tracking` (click id kept in a cookie, written on the order, reported on processing/completed and refunded, retried by Action Scheduler; settings under WooCommerce › Settings › Advanced › Matlao) run end to end on a local WordPress + WooCommerce 11.3.2 in Docker against this API (`test-local.sh`): monthly fee and clicks charged, paid order reported and commission charged, refund credited back, an order without a Matlao click not reported. `stores.ts`: a plain-http WooCommerce store on localhost is accepted outside production, and a product page must match the store's own protocol and host. Medusa: `services/commerce/src/subscribers/matlao-tracking.ts` with `src/lib/matlao-tracking.ts` (tests 4/4) reports placed, cancelled and fully refunded orders whose cart carries `matlao_click`; run against a local Medusa 2.24 and this API: reported, commission charged, cancel credited back. Same local run: a Matlao sell-here checkout (simulate mode, manual provider) became a real Medusa order and the 10% sale commission was charged. Not verified: Paystack split to subaccounts (needs real subaccounts); a real storefront keeping `matlao_click` (storefront snippet described in docs/commerce/MEDUSA.md). Next action: Commerce Bridge `medusa/` adapter; FLAIROC as a connected store.

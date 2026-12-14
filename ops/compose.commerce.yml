@@ -1,0 +1,108 @@
+# CETECH's Medusa shop (M-117) on staging: a compose project of its own, next to `matlao`.
+# Run: docker compose -p matlao-commerce --env-file /etc/matlao/commerce.env -f ops/compose.commerce.yml up -d
+# Rules (agreed with the staging-server thread, 14 Dec 2026): own Postgres and Redis volumes,
+# memory limits, no published port and no tunnel route, joined only to matlao_internal under
+# the alias `commerce`, secrets only in the root-only env file, simulate mode only.
+# Never point this at the `matlao` project's database or volumes.
+name: matlao-commerce
+x-medusa: &medusa
+  image: ${COMMERCE_IMAGE:?Set the commerce image, built from ops/Dockerfile.commerce}
+  init: true
+  security_opt: [no-new-privileges:true]
+  environment: &medusa-env
+    NODE_ENV: production
+    DATABASE_URL: postgres://medusa:${COMMERCE_DB_PASSWORD:?Set COMMERCE_DB_PASSWORD}@commerce-postgres:5432/matlao_commerce?sslmode=disable
+    REDIS_URL: redis://commerce-redis:6379
+    JWT_SECRET: ${COMMERCE_JWT_SECRET:?Set COMMERCE_JWT_SECRET}
+    COOKIE_SECRET: ${COMMERCE_COOKIE_SECRET:?Set COMMERCE_COOKIE_SECRET}
+    # Matlao's API calls Medusa from the server, so these only matter for the admin UI,
+    # which stays internal (reach it through an SSH tunnel if needed).
+    STORE_CORS: ${COMMERCE_STORE_CORS:-http://localhost:3000}
+    ADMIN_CORS: ${COMMERCE_ADMIN_CORS:-http://localhost:9000}
+    AUTH_CORS: ${COMMERCE_AUTH_CORS:-http://localhost:9000}
+    MEDUSA_BACKEND_URL: ${COMMERCE_BACKEND_URL:-http://localhost:9000}
+    MEDUSA_DISABLE_TELEMETRY: "true"
+    # Test keys only. Left empty, Paystack is not offered.
+    PAYSTACK_SECRET_KEY: ${COMMERCE_PAYSTACK_SECRET_KEY:-}
+    PAYSTACK_CALLBACK_URL: ${COMMERCE_PAYSTACK_CALLBACK_URL:-}
+    MATLAO_TRACKING_URL: ${COMMERCE_TRACKING_URL:-}
+    MATLAO_TRACKING_STORE_KEY: ${COMMERCE_TRACKING_STORE_KEY:-}
+    MATLAO_TRACKING_TOKEN: ${COMMERCE_TRACKING_TOKEN:-}
+  networks: [commerce]
+services:
+  commerce-postgres:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: medusa
+      POSTGRES_DB: matlao_commerce
+      POSTGRES_PASSWORD: ${COMMERCE_DB_PASSWORD:?Set COMMERCE_DB_PASSWORD}
+    volumes: [commerce_postgres:/var/lib/postgresql/data]
+    networks: [commerce]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medusa -d matlao_commerce"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  commerce-redis:
+    image: redis:7-bookworm
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "200mb", "--maxmemory-policy", "noeviction"]
+    volumes: [commerce_redis:/data]
+    networks: [commerce]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  # One-off: docker compose ... run --rm commerce-migrate
+  commerce-migrate:
+    <<: *medusa
+    restart: "no"
+    profiles: [setup]
+    command: ["/srv/node_modules/.bin/medusa", "db:migrate"]
+    mem_limit: 1g
+    depends_on:
+      commerce-postgres: {condition: service_healthy}
+      commerce-redis: {condition: service_healthy}
+  # One-off: docker compose ... run --rm commerce-seed   (safe to run again; prints the pk_ key)
+  # The manual "pay later" provider is seeded only here, because NODE_ENV is not production.
+  commerce-seed:
+    <<: *medusa
+    restart: "no"
+    profiles: [setup]
+    environment:
+      <<: *medusa-env
+      NODE_ENV: staging
+      MEDUSA_ALLOW_MANUAL_PAYMENT: "true"
+    command: ["/srv/node_modules/.bin/medusa", "exec", "./src/scripts/seed.js"]
+    mem_limit: 1g
+    depends_on:
+      commerce-postgres: {condition: service_healthy}
+      commerce-redis: {condition: service_healthy}
+  commerce:
+    <<: *medusa
+    restart: unless-stopped
+    networks:
+      commerce:
+      matlao_internal:
+        aliases: [commerce]
+    mem_limit: 1g
+    depends_on:
+      commerce-postgres: {condition: service_healthy}
+      commerce-redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      start_period: 90s
+      timeout: 6s
+networks:
+  commerce:
+  # The `matlao` project's own network (compose project `matlao`, network `internal`).
+  matlao_internal:
+    external: true
+volumes:
+  commerce_postgres:
+  commerce_redis:
