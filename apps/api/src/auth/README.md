@@ -142,3 +142,5 @@ actual signup and verified-email completion, an existing-person login, local and
 shared logout, denial/revocation, cookie handling through the deployed proxy,
 database persistence after restart, and approved AccessLobby operational status.
 The live staging discovery/API checks alone do not establish these outcomes.
+
+Waitlist invites by email (M-104): `waitlist.ts` gives each waitlist entry a random due time (admin range, default 2–72 hours) and the worker emails due codes through `../mailer.ts` when `MATLAO_SMTP_URL` and `MATLAO_MAIL_FROM` are set on the worker. Without them invites are held, not skipped.

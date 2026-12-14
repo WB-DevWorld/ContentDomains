@@ -27,6 +27,9 @@ export class AdminController {
   @Put('admin/users/:id/plan')
   async setUserPlan(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.users.setPlan(await this.auth.assertRecentPassword(request), id, body); }
 
+  @Put('admin/users/:id/deactivation')
+  async setUserDeactivation(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.users.setDeactivation(await this.auth.assertRecentPassword(request), id, body); }
+
   @Get('admin/summary')
   async summary(@Req() request: Request) { return this.admin.attentionSummary(await this.auth.requireFreshAccount(request)); }
 

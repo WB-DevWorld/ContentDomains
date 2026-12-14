@@ -36,7 +36,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   // Write limits (M-065) have their own tests; these fixtures write far more than one member would.
@@ -1381,4 +1381,30 @@ test('a service attachment that staff removed cannot be attached again by its pr
     if (previous === undefined) delete process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
     else process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = previous;
   }
+});
+
+test('v10 Studio details are stored on the post and the draft, and shown publicly (M-105)', async () => {
+  const input = await postInput(creator, { title: 'Copper twists', styleCategory: 'Natural', stylingCredit: { kind: 'other', name: 'Ama B.' }, transcript: 'My own words.' });
+  const photo = input.mediaIds[0]!;
+  const { post } = await publishedPost(creator, { ...input, mediaDescriptions: { [photo]: 'Twists from the side' } });
+  const guest = (await content.getPost(post.id)).post as any;
+  assert.equal(guest.title, 'Copper twists');
+  assert.equal(guest.styleCategory, 'Natural');
+  assert.equal(guest.stylingCredit, 'Ama B.');
+  assert.equal(guest.media[0].description, 'Twists from the side');
+  const stored = (await sql.query('SELECT creator_transcript FROM posts WHERE id=$1', [post.id])).rows[0] as { creator_transcript: string };
+  assert.equal(stored.creator_transcript, 'My own words.');
+  await assert.rejects(content.createPost(creator, await postInput(creator, { styleCategory: 'Mohawks' })), /style category/);
+  await assert.rejects(content.createPost(creator, await postInput(creator, { stylingCredit: { kind: 'other', name: ' ' } })), /name for the credit/);
+  const self = await publishedPost(creator, { stylingCredit: { kind: 'self' } });
+  assert.equal(((await content.getPost(self.post.id)).post as any).stylingCredit, 'Test creator');
+
+  const draftPhoto = await media(viewer);
+  const saved = await content.saveDraft(viewer, { expectedGeneration: null, expectedVersion: 0, mediaIds: [draftPhoto], caption: '', privateContext: '',
+    title: 'Half done', stylingCredit: { kind: 'other', name: '' }, mediaDescriptions: { [draftPhoto]: 'Front view', [randomUUID()]: 'dropped' } });
+  const details = (saved.draft as any).details;
+  assert.equal(details.title, 'Half done');
+  assert.deepEqual(details.stylingCredit, { kind: 'other', name: '' });
+  assert.deepEqual(details.mediaDescriptions, { [draftPhoto]: 'Front view' });
+  assert.equal(((await content.readDraft(viewer)).draft as any).details.title, 'Half done');
 });

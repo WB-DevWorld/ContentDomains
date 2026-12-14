@@ -69,10 +69,11 @@ function AccountSettings({ managed, plan }: { managed: boolean; plan: string }) 
     <div className="ct-section-heading"><h2 id="settings-heading">Settings</h2></div>
     <ul className="ct-settings-list">
       <li><div><strong id="setting-data-saver">Data saver</strong><small>{dataSaver ? "On for this device: smaller photos where one is ready, and videos wait until you press play." : "Off for this device. Turn on to load smaller photos and save mobile data."}</small></div><button type="button" role="switch" className="ct-switch" aria-checked={dataSaver} aria-labelledby="setting-data-saver" onClick={() => setDataSaver(!dataSaver)}><span aria-hidden="true" /></button></li>
-      {security && <li><div><strong>Sign-in and security</strong><small>Your name, email and password are kept by AccessLobby, which signs you in to Matlao.</small></div><a className="ct-text-link" href={security} target="_blank" rel="noopener noreferrer">Manage<span className="sf-sr"> (opens AccessLobby)</span></a></li>}
+      {security && <li><div><strong>Sign-in and security</strong><small>Your email and password are kept by AccessLobby, which signs you in to Matlao. After you change your email there, confirm the new address and sign in again; until then Matlao keeps using your old one.</small></div><a className="ct-text-link" href={security} target="_blank" rel="noopener noreferrer">Manage<span className="sf-sr"> (opens AccessLobby)</span></a></li>}
       <li><div><strong>Profile</strong><small>Your photo, @handle and About you.</small></div><Link className="ct-text-link" href="/me/">Edit profile</Link></li>
       {!managed && <li><div><strong>Membership</strong><small>You are on {plan}.</small></div><Link className="ct-text-link" href="/plans/">{plan === "Free" ? "See plans" : "Manage membership"}</Link></li>}
-      <li><div><strong>Promotions</strong><small>Pay to show a public post in matching Explore searches, labelled Sponsored, and follow your campaigns.</small></div><Link className="ct-text-link" href="/promote/">Promote a post</Link></li>
+      <li><div><strong>Wallet</strong><small>Credit for plans and promotions. It can’t be withdrawn or refunded.</small></div><Link className="ct-text-link" href="/wallet/">Open wallet</Link></li>
+      <li><div><strong>Promotions</strong><small>Pay to show a public post in matching Explore searches and beside the Feed, labelled Sponsored, and follow your campaigns.</small></div><Link className="ct-text-link" href="/promote/">Promote a post</Link></li>
       <li><div><strong>Privacy</strong><small>Choose who sees each collection and post. Open a collection or post to change it.</small></div><Link className="ct-text-link" href="/me/">Your collections</Link></li>
       <li><div><strong>Notifications</strong><small>Choose what reaches you. Safety, moderation and billing notices always do.</small></div><Link className="ct-text-link" href="/activity/#notification-settings">Choose</Link></li>
       <li><div><strong>Your data</strong><small>Download a copy of everything you added, or delete your account.</small></div><a className="ct-text-link" href="#your-data">Open</a></li>
@@ -92,14 +93,25 @@ const longDate = (value: string) => new Date(value).toLocaleDateString(undefined
  */
 function YourData() {
   const { session } = useSession();
-  const status = useResource<{ deletion: Deletion }>(session ? "/api/me/deletion" : null, session?.account.id ?? "guest");
-  const [busy, setBusy] = useState<"" | "export" | "delete" | "cancel">("");
+  const status = useResource<{ deletion: Deletion; deactivatedAt?: string | null; deactivatedBy?: string | null; deactivationReason?: string | null; wallet?: { balanceMinor: number; currency: string } | null }>(session ? "/api/me/deletion" : null, session?.account.id ?? "guest");
+  const [busy, setBusy] = useState<"" | "export" | "delete" | "cancel" | "deactivate">("");
   const [issue, setIssue] = useState("");
   const [note, setNote] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState("");
   if (!session) return null;
   const deletion = status.data?.deletion ?? null;
+  // M-100: an account holding wallet money can't be deleted; it can be deactivated.
+  const deactivatedAt = status.data?.deactivatedAt ?? null;
+  const byStaff = status.data?.deactivatedBy === "moderation";
+  const held = status.data?.wallet && status.data.wallet.balanceMinor > 0 ? status.data.wallet : null;
+  async function toggleActive(on: boolean) {
+    if (!session || busy) return;
+    setBusy("deactivate"); setIssue(""); setNote("");
+    try { await api("/api/me/deactivation", { method: on ? "POST" : "DELETE", csrfToken: session.csrfToken }); setNote(on ? "Your account is deactivated and hidden from everyone." : "Your account is active again. Posts you had made public are public again."); status.reload(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(""); }
+  }
   async function download() {
     if (!session || busy) return;
     setBusy("export"); setIssue(""); setNote("");
@@ -133,8 +145,16 @@ function YourData() {
     <div className="ct-data-row"><div><strong>Download my data</strong><small>Your profile, collections, posts with their private notes, comments, likes, saves, follows, blocks, products and services, enquiry messages, reports, notifications, shop orders, the Promote campaigns you paid for, how you joined and how many people joined from your invites, as one JSON file. Photos, videos and recordings are listed; open them in your library to save copies.</small></div><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void download()}>{busy === "export" ? "Preparing…" : "Download"}</button></div>
     {status.loading && !status.data ? <Loading text="Checking your account…" /> : status.error ? <Problem message={status.error} retry={status.reload} /> : deletion
       ? <div className="ct-deletion-pending" role="status"><strong>Your account will be deleted on {longDate(deletion.dueAt)}.</strong><p>Until then everything stays as it is and you can change your mind. After that, your posts, photos, videos, recordings, comments, collections, follows and profile are removed, and your name shows as “Deleted account” on enquiries you took part in. Your Matlao sessions end. Your AccessLobby account and other apps are not affected, and signing in again starts a new Matlao profile.</p><button className="ct-button" type="button" disabled={Boolean(busy)} onClick={() => void cancel()}>{busy === "cancel" ? "Cancelling…" : "Keep my account"}</button></div>
+      : held ? <div className="ct-data-row ct-data-danger"><div><strong>Delete my account</strong><small>Your wallet holds {held.currency} {(held.balanceMinor / 100).toFixed(2)}, so this account can’t be deleted yet. Wallet money can’t be withdrawn or refunded, so deleting would lose it.</small>
+        <small><strong>To delete, spend the balance to {held.currency} 0.00:</strong> <Link href="/plans/">pay for a plan</Link>, or <Link href="/promote/#several">promote several posts at once</Link>, your own or other members’ public posts, in several places. Then come back here.</small>
+        <small>Or deactivate the account below: it is hidden from everyone, and you can still sign in, contact support and spend the balance.</small></div><Link className="ct-text-link" href="/wallet/">Open wallet</Link></div>
       : <div className="ct-data-row ct-data-danger"><div><strong>Delete my account</strong><small>You get 30 days to change your mind. Then your Matlao posts, media and profile are removed and cannot be restored. Your AccessLobby account and other apps are not affected.</small></div>{!confirming && <button className="ct-button ct-button-soft" type="button" onClick={() => setConfirming(true)}>Delete account</button>}</div>}
-    {confirming && !deletion && <form className="ct-confirm" onSubmit={event => { event.preventDefault(); void remove(); }}>
+    {!deletion && byStaff && <div className="ct-data-row ct-data-danger"><div><strong>Matlao deactivated your account</strong><small>{`For breaking the community rules${status.data?.deactivationReason ? `: ${status.data.deactivationReason}` : ""}. Your profile and posts are hidden from everyone. You can still sign in, use your wallet and contact support to ask for a review.`}</small></div><Link className="ct-button ct-button-soft" href="/help/">Contact support</Link></div>}
+    {!deletion && !byStaff && <div className="ct-data-row"><div><strong>{deactivatedAt ? "Your account is deactivated" : "Deactivate my account"}</strong><small>{deactivatedAt
+        ? `Since ${longDate(deactivatedAt)} your profile is hidden and your public posts are private. You can still sign in, contact support and use your wallet to promote other members’ posts.`
+        : "Hide your profile and make your public posts private, without deleting anything. You can still sign in, contact support and use your wallet. Undo it here at any time."}</small></div>
+      <button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void toggleActive(!deactivatedAt)}>{busy === "deactivate" ? "Working…" : deactivatedAt ? "Reactivate" : "Deactivate"}</button></div>}
+    {confirming && !deletion && !held && <form className="ct-confirm" onSubmit={event => { event.preventDefault(); void remove(); }}>
       <p>Your Matlao posts and media will be removed. Your AccessLobby account and other apps are not affected. Signing in again starts a new Matlao profile.</p><p>This happens in 30 days; until then you can cancel here. After that it cannot be undone, so download your data first if you want a copy. To remove Matlao from your AccessLobby account too, disconnect it in AccessLobby’s connected apps.</p>
       <label className="ct-field">Type DELETE to confirm<input value={typed} onChange={event => setTyped(event.target.value)} autoComplete="off" spellCheck={false} disabled={Boolean(busy)} /></label>
       <p className="ct-field-note">You may be asked for your password again.</p>

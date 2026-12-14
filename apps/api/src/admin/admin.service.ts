@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
+import { mergePlaceInto } from '../places/place-merge.js';
 import { placeKey } from '../content/place-key.js';
 import type { SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
@@ -789,7 +790,7 @@ export class AdminService {
         if (!place.rows.length) throw new BadRequestException('Choose an approved fine locality in the requested country.');
         requestStatus = 'merged';
         // Everything on the provisional place moves to the existing one (M-088).
-        if (provisional) await movePlace(client, provisional, placeId);
+        if (provisional) await mergePlaceInto(client, provisional, placeId);
       } else {
         if (typeof body.kind !== 'string' || !FINE_KINDS.has(body.kind)) throw new BadRequestException('Choose town, village, hamlet, suburb, neighbourhood or locality.');
         const name = reviewText(body.name ?? request.name, 'Locality name', 160);
@@ -1077,11 +1078,3 @@ const TARGETS: Record<ModerationTarget, { table: string; owner: string; status: 
 };
 
 /** Moves every reference from one place to another and marks the first as merged into it (M-088). */
-async function movePlace(client: SqlClient, from: string, to: string) {
-  await client.query('UPDATE posts SET place_id=$2 WHERE place_id=$1', [from, to]);
-  await client.query('UPDATE post_drafts SET place_id=$2 WHERE place_id=$1', [from, to]);
-  await client.query('UPDATE content_offerings SET place_id=$2 WHERE place_id=$1', [from, to]);
-  await client.query('DELETE FROM offering_areas a WHERE a.place_id=$1 AND EXISTS (SELECT 1 FROM offering_areas b WHERE b.offering_id=a.offering_id AND b.place_id=$2)', [from, to]);
-  await client.query('UPDATE offering_areas SET place_id=$2 WHERE place_id=$1', [from, to]);
-  await client.query("UPDATE places SET status='merged',replaced_by_id=$2,updated_at=now() WHERE id=$1", [from, to]);
-}

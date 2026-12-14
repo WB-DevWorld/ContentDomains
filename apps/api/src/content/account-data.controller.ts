@@ -3,7 +3,7 @@ import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { AccountDataService } from './account-data.js';
 
-/** Download my data and delete my account (M-063). */
+/** Download my data, delete my account (M-063) and deactivate it (M-100). */
 @Controller('me')
 export class AccountDataController {
   constructor(private readonly data: AccountDataService, private readonly auth: AuthService) {}
@@ -13,7 +13,7 @@ export class AccountDataController {
   async export(@Req() request: Request) { return this.data.exportData(await this.auth.requireAccount(request)); }
 
   @Get('deletion')
-  async deletion(@Req() request: Request) { return { deletion: await this.data.deletion(await this.auth.requireAccount(request)) }; }
+  async deletion(@Req() request: Request) { return this.data.accountState(await this.auth.requireAccount(request)); }
 
   // Deleting needs the password entered recently, like deleting library files.
   @Post('deletion')
@@ -21,4 +21,11 @@ export class AccountDataController {
 
   @Delete('deletion')
   async cancelDeletion(@Req() request: Request) { return this.data.cancelDeletion(await this.auth.assertMutation(request)); }
+
+  // M-100: deactivation hides the account from the public and can be undone at any time.
+  @Post('deactivation')
+  async deactivate(@Req() request: Request) { return this.data.deactivate(await this.auth.assertMutation(request)); }
+
+  @Delete('deactivation')
+  async reactivate(@Req() request: Request) { return this.data.reactivate(await this.auth.assertMutation(request)); }
 }

@@ -39,7 +39,7 @@ The admin is the back office of a social product for real people in Ghana. A mod
 | --- | --- | --- |
 | Review and safety | Editorial review, Moderation | Moderators and admins |
 | People | Users, Invites, Curated accounts | Admins; account managers see Curated accounts |
-| Money | Plans, Shop, Promotions, Revenue | Admins; moderators see Promotions |
+| Money | Plans, Shop, Wallet, Promotions, Revenue | Admins; moderators see Promotions |
 | Content | Articles, Keywords and rankings, Featured members, Places | Moderators and admins |
 | App | App install, Notifications, Limits | Moderators read, admins change |
 | AI and system | AI and costs, Article writer, Keys, Test data | Admins |

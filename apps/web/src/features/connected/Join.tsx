@@ -32,13 +32,13 @@ export default function JoinMatlao() {
       const response = await fetch("/api/waitlist", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ email }), credentials: "same-origin" });
       if (response.status === 400) { setIssue("Enter a valid email address."); return; }
       if (!response.ok) { setIssue(response.status === 429 ? "The waitlist is busy. Try again later." : "Couldn't add you just now. Try again."); return; }
-      setNote("You're on the list. We'll email you an invite code when there's a place for you."); setEmail("");
+      setNote("You're on the list. We'll email your invite code, possibly within hours."); setEmail("");
     } catch { setIssue("Couldn't reach Matlao. Check your connection and try again."); }
     finally { setBusy(false); }
   }
   return <section className="ct-join ct-session-recovery" aria-labelledby="join-heading">
     <span className="ct-eyebrow">{name ? "You're invited" : "Join Matlao"}</span>
-    <h1 id="join-heading">{name ? `${name} invited you to Matlao.` : open ? "Join Matlao." : "Matlao is opening by invitation."}</h1>
+    <h1 id="join-heading">{name ? `${name} invited you to Matlao.` : open ? "Join Matlao." : "Matlao is invite only for now."}</h1>
     <p>Share the looks you love, keep your ideas together and follow the people behind them.</p>
     {search.has("needed") && <p role="status">To create a Matlao profile you need an invite code from a member. Your AccessLobby account is fine and nothing was changed.</p>}
     {open
@@ -49,7 +49,7 @@ export default function JoinMatlao() {
       </form>}
     <SignupConsent />
     {!open && <form className="ct-confirm" onSubmit={event => { event.preventDefault(); void listMe(); }}>
-      <p>No code yet? Leave your email and we'll send one when there's a place.</p>
+      <p>No code yet? Leave your email and we'll send one when there's a place. Can be as early as a few days or some hours from now.</p>
       <label className="ct-field">Email<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required /></label>
       <div className="ct-actions"><button className="ct-button ct-button-soft" type="submit" disabled={busy || !email}>{busy ? "Adding…" : "Join the waitlist"}</button></div>
       {note && <p role="status">{note}</p>}

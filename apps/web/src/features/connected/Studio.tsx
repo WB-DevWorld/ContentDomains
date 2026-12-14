@@ -27,10 +27,23 @@ const LocationMap = dynamic(() => import("./LocationMap"), { ssr: false, loading
 const countryCodes = "AF AL DZ AS AD AO AI AQ AG AR AM AW AU AT AZ BS BH BD BB BY BE BZ BJ BM BT BO BQ BA BW BV BR IO BN BG BF BI CV KH CM CA KY CF TD CL CN CX CC CO KM CG CD CK CR CI HR CU CW CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FK FO FJ FI FR GF PF TF GA GM GE DE GH GI GR GL GD GP GU GT GG GN GW GY HT HM VA HN HK HU IS IN ID IR IQ IE IM IL IT JM JP JE JO KZ KE KI KP KR KW KG LA LV LB LS LR LY LI LT LU MO MG MW MY MV ML MT MH MQ MR MU YT MX FM MD MC MN ME MS MA MZ MM NA NR NP NL NC NZ NI NE NG NU NF MK MP NO OM PK PW PS PA PG PY PE PH PN PL PT PR QA RE RO RU RW BL SH KN LC MF PM VC WS SM ST SA SN RS SC SL SG SX SK SI SB SO ZA GS SS ES LK SD SR SJ SE CH SY TW TJ TZ TH TL TG TK TO TT TN TR TM TC TV UG UA AE GB US UM UY UZ VU VE VN VG VI WF EH YE ZM ZW".split(" ");
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
 const countries = countryCodes.map(code => ({ code, name: regionNames.of(code) || code })).sort((a, b) => a.name.localeCompare(b.name));
-const emptyDraftFields = { caption: "", privateContext: "", mediaIds: [] as string[], narrationId: "", narrationVisibility: "public" as const, collectionId: "", placeId: "" };
+// v10 Studio details (M-105): optional title, style, credit, transcript and photo descriptions.
+type Credit = { kind: "self" } | { kind: "other"; name: string } | null;
+type Details = { title: string; styleCategory: string; stylingCredit: Credit; transcript: string; mediaDescriptions: Record<string, string> };
+const emptyDetails: Details = { title: "", styleCategory: "", stylingCredit: null, transcript: "", mediaDescriptions: {} };
+const STYLE_CATEGORIES = ["Braids", "Natural", "Cuts", "Locs", "Silk press", "Colour", "Wigs", "Hair care"] as const;
+function detailsOf(value?: Partial<Details> | null): Details {
+  const credit = value?.stylingCredit;
+  return {
+    title: value?.title ?? "", styleCategory: value?.styleCategory ?? "", transcript: value?.transcript ?? "",
+    stylingCredit: credit?.kind === "self" ? { kind: "self" } : credit?.kind === "other" ? { kind: "other", name: credit.name ?? "" } : null,
+    mediaDescriptions: { ...(value?.mediaDescriptions ?? {}) },
+  };
+}
+const emptyDraftFields = { caption: "", privateContext: "", mediaIds: [] as string[], narrationId: "", narrationVisibility: "public" as const, collectionId: "", placeId: "", details: emptyDetails };
 const emptyDraftMark = JSON.stringify(emptyDraftFields);
 
-function draftContentMark(draft: { caption?: string; privateContext?: string; mediaIds?: string[]; narrationId?: string | null; narrationVisibility?: string; collectionId?: string | null; place?: { id: string } | null } | null) {
+function draftContentMark(draft: { caption?: string; privateContext?: string; mediaIds?: string[]; narrationId?: string | null; narrationVisibility?: string; collectionId?: string | null; place?: { id: string } | null; details?: Partial<Details> | null } | null) {
   return JSON.stringify({
     caption: draft?.caption ?? "",
     privateContext: draft?.privateContext ?? "",
@@ -39,6 +52,7 @@ function draftContentMark(draft: { caption?: string; privateContext?: string; me
     narrationVisibility: draft?.narrationVisibility === "private" ? "private" : "public",
     collectionId: draft?.collectionId ?? "",
     placeId: draft?.place?.id ?? "",
+    details: detailsOf(draft?.details),
   });
 }
 
@@ -52,6 +66,7 @@ type ServerDraft = {
   narrationVisibility: "public" | "private";
   collectionId: string | null;
   place: { id: string; name: string; parentName?: string | null; countryCode: string } | null;
+  details?: Partial<Details> | null;
 };
 
 const STEPS = ["Media", "Narration", "Details", "Review"] as const;
@@ -80,7 +95,10 @@ function StudioContent() {
   const curated = account.managed === true;
   const mediaLimit = curated ? 20 : 4;
   const [hashtags, setHashtags] = useState("");
-  const [descriptions, setDescriptions] = useState<Record<string, string>>({});
+  const [details, setDetails] = useState<Details>(emptyDetails);
+  const descriptions = details.mediaDescriptions;
+  const setDescriptions = (update: (value: Record<string, string>) => Record<string, string>) => setDetails(current => ({ ...current, mediaDescriptions: update(current.mediaDescriptions) }));
+  const changeDetails = (patch: Partial<Details>) => setDetails(current => ({ ...current, ...patch }));
   const [originalDate, setOriginalDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
@@ -104,7 +122,7 @@ function StudioContent() {
   const [draftProblem, setDraftProblem] = useState<"load" | "save" | "">("");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [conflictDraft, setConflictDraft] = useState<ServerDraft | null>(null);
-  const draftFields = { caption, privateContext, mediaIds, narrationId, narrationVisibility: visibility, collectionId, placeId: place?.id ?? "" };
+  const draftFields = { caption, privateContext, mediaIds, narrationId, narrationVisibility: visibility, collectionId, placeId: place?.id ?? "", details };
   const draftMark = JSON.stringify(draftFields);
   const baseline = useRef<string | null>(null);
   const loaded = useRef(false);
@@ -130,6 +148,7 @@ function StudioContent() {
       collectionId: draft?.collectionId ?? "",
       placeId: draft?.place?.id ?? "",
     };
+    setDetails(detailsOf(draft?.details));
     setCaption(next.caption);
     setPrivateContext(next.privateContext);
     setMediaIds(next.mediaIds);
@@ -212,6 +231,8 @@ function StudioContent() {
           narrationVisibility: fields.narrationVisibility,
           collectionId: fields.collectionId || null,
           placeId: fields.placeId || null,
+          title: fields.details.title, styleCategory: fields.details.styleCategory || null, stylingCredit: fields.details.stylingCredit,
+          transcript: fields.details.transcript, mediaDescriptions: fields.details.mediaDescriptions,
         },
       });
       if (controller.signal.aborted || epoch !== sessionWorkEpoch() || ticket !== editTicket.current) return;
@@ -324,12 +345,20 @@ function StudioContent() {
     if (!mediaIds.length || (!curated && !narration) || (narrationId && !narration) || knownTooShort || !collectionId || !place || !rights) {
       setIssue(curated ? "Choose your media, a collection and an approved town or area, then confirm permission." : "Choose your media, a qualifying spoken explanation, a collection and an approved town or area, then confirm permission."); return;
     }
+    if (details.stylingCredit?.kind === "other" && !details.stylingCredit.name.trim()) { setIssue("Enter a name for the credit or choose No credit."); return; }
     const curatedFields = curated ? {
       hashtags: hashtags.split(/[\s,]+/).map(tag => tag.replace(/^#/, "")).filter(Boolean),
-      mediaDescriptions: Object.fromEntries(Object.entries(descriptions).filter(([id, text]) => mediaIds.includes(id) && text.trim()).map(([id, text]) => [id, text.trim()])),
       ...(originalDate ? { publishedAt: new Date(originalDate).toISOString() } : {}),
     } : {};
-    const body = { collectionId, domainId: "hair", placeId: place.id, mediaIds, narrationId: narrationId || null, narrationVisibility: visibility, caption: caption.trim(), privateContext: privateContext.trim(), rightsConfirmed: true, ...curatedFields };
+    // v10 details (M-105), sent for every member.
+    const detailFields = {
+      mediaDescriptions: Object.fromEntries(Object.entries(descriptions).filter(([id, text]) => mediaIds.includes(id) && text.trim()).map(([id, text]) => [id, text.trim()])),
+      ...(details.title.trim() ? { title: details.title.trim() } : {}),
+      ...(details.styleCategory ? { styleCategory: details.styleCategory } : {}),
+      ...(details.stylingCredit ? { stylingCredit: details.stylingCredit.kind === "self" ? { kind: "self" } : { kind: "other", name: details.stylingCredit.name.trim() } } : {}),
+      ...(narrationId && details.transcript.trim() ? { transcript: details.transcript.trim() } : {}),
+    };
+    const body = { collectionId, domainId: "hair", placeId: place.id, mediaIds, narrationId: narrationId || null, narrationVisibility: visibility, caption: caption.trim(), privateContext: privateContext.trim(), rightsConfirmed: true, ...curatedFields, ...detailFields };
     const encoded = JSON.stringify(body);
     if (request.current?.payload !== encoded) request.current = { payload: encoded, id: crypto.randomUUID() };
     const operation = new AbortController(); operations.current.add(operation);
@@ -382,6 +411,9 @@ function StudioContent() {
           <div className="ct-select-heading st-pick-head"><span>Your photos & clips</span>{visuals.length > 0 && <span className={"st-count" + (mediaIds.length ? " is-on" : "")} role="status">{mediaIds.length} of {mediaLimit} chosen.{mediaIds.length >= mediaLimit ? " Clear one to choose another." : ""}</span>}<button type="button" className="ct-text-button" onClick={library.reload}>Refresh</button></div>
           {!visuals.length ? <p className="ct-muted st-empty">Upload a photo or video above. Files appear here after their upload is confirmed.</p> : <div className="ct-asset-choices st-tiles">{visuals.map(item => { const order = mediaIds.indexOf(item.id); return <label className={"ct-asset-choice st-tile" + (order >= 0 ? " selected" : "")} key={item.id}><input type="checkbox" checked={mediaIds.includes(item.id)} disabled={!mediaIds.includes(item.id) && mediaIds.length >= mediaLimit} onChange={event => setMediaIds(ids => event.target.checked ? (ids.length >= mediaLimit ? ids : [...ids, item.id]) : ids.filter(id => id !== item.id))} />{item.kind === "image" && item.url ? <img src={item.url} alt="" loading="lazy" /> : <span className="ct-asset-kind" aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}<span className="st-tile-mark" aria-hidden="true">{order >= 0 ? order + 1 : ""}</span><span className="st-tile-text"><strong>{item.fileName || "Your " + item.kind}</strong><small>{mediaStatus(item.status)}</small></span></label>; })}</div>}
         </>}
+        {selectedMedia.length > 0 && <details className="ct-context st-describe" open={Object.keys(descriptions).length > 0}><summary>Describe your photos and clips <span>Optional · helps people using screen readers</span></summary>
+          {selectedMedia.map((item, index) => <label className="ct-field st-describe-row" key={item.id}>{item.kind === "image" && item.url ? <img src={item.url} alt="" /> : <span className="st-describe-kind" aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}<span>{item.kind === "video" ? "Clip" : "Photo"} {index + 1} description<textarea rows={2} maxLength={500} value={descriptions[item.id] ?? ""} onChange={event => { const text = event.target.value; setDescriptions(current => ({ ...current, [item.id]: text })); }} placeholder="Describe the shape, texture and details someone would see." /></span></label>)}
+        </details>}
       </section>
       <section className="ct-form-section st-card" hidden={step !== 1}><div className="ct-step-heading"><span>02</span><div><h2 id="studio-step-1" tabIndex={-1}>Tell the story</h2><p>{curated ? `Narration is optional for curated accounts. If you add one, it must be at least ${minimum} seconds.` : `Add a separate spoken explanation of at least ${minimum} seconds.`}</p></div></div>
         <NarrationRecorder minimum={minimum} onUploaded={item => { library.reload(); changeNarration(item.id); }} />
@@ -389,14 +421,26 @@ function StudioContent() {
         <label className="ct-field">Choose a recording from your library<select value={narrationId} onChange={event => changeNarration(event.target.value)} required={!curated}><option value="">{curated ? "No narration" : "Choose a new audio recording"}</option>{available.filter(item => item.kind === "audio" && !item.usedAsNarration).map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
         {knownTooShort && <p className="ct-error-text" role="alert">This recording is shorter than {minimum} seconds. Choose a longer explanation.</p>}
         {narration && !knownTooShort && <p className="ct-success-text st-ok" role="status">✓ {narration.fileName || "Your recording"} will narrate this post.</p>}
-        {curated && <CuratedFields mediaIds={mediaIds} media={visuals} hashtags={hashtags} setHashtags={setHashtags} descriptions={descriptions} setDescriptions={setDescriptions} originalDate={originalDate} setOriginalDate={setOriginalDate} />}
+        {curated && <CuratedFields hashtags={hashtags} setHashtags={setHashtags} originalDate={originalDate} setOriginalDate={setOriginalDate} />}
         {(privateAllowed || visibility === "private") && <label className="ct-check st-option"><input type="checkbox" checked={visibility === "private"} disabled={!privateAllowed && visibility !== "private"} onChange={event => changeVisibility(event.target.checked ? "private" : "public")} /><span>Keep playback private<small>{privateAllowed ? "The recording can still inform the article on your post." : "This plan cannot publish private narration. Turn this off to use public playback."}</small></span></label>}
         {visibility === "private" && !privateAllowed && <p className="ct-error-text" role="status">This draft keeps the recording private. It will not be changed to public unless you turn private playback off.</p>}
-        <label className="ct-field">Caption <span className="ct-optional">Optional</span><textarea rows={3} maxLength={5000} value={caption} onChange={event => setCaption(event.target.value)} placeholder="What would you like people to notice?" /></label>
         <details className="ct-context"><summary>Add more context <span>Optional · private</span></summary><p>Share details that will help explain this post. These notes are not displayed publicly.</p><RichText label="More context" value={privateContext} onChange={setPrivateContext} /></details>
+        {narrationId && <details className="ct-context" open={Boolean(details.transcript)}><summary>Add or correct the transcript <span>Optional</span></summary>
+          <label className="ct-field">Exact words of your recording<textarea rows={4} maxLength={16000} value={details.transcript} onChange={event => changeDetails({ transcript: event.target.value })} /><small className="ct-field-note">{visibility === "private" ? "Only your account sees the recording and transcript." : "When you add the exact words, they are shown with your public recording in place of the automatic transcript."}</small></label>
+        </details>}
         <p className="ct-field-note st-fine">Each recording belongs to one post only and cannot be downloaded. Public audio appears with an equivalent transcript. Your recording will be checked before the post becomes public.</p>
       </section>
       <section className="ct-form-section st-card" hidden={step !== 2}><div className="ct-step-heading"><span>03</span><div><h2 id="studio-step-2" tabIndex={-1}>Give it a place</h2><p>Keep related posts together and select the town, neighbourhood or area associated with this post.</p></div></div>
+        <div className="st-group"><h3 className="st-group-title">About this look</h3>
+          <label className="ct-field">Post title <span className="ct-optional">Optional</span><input value={details.title} maxLength={100} onChange={event => changeDetails({ title: event.target.value })} placeholder="e.g. Shoulder-length copper twists" /></label>
+        <label className="ct-field">Caption <span className="ct-optional">Optional</span><textarea rows={3} maxLength={5000} value={caption} onChange={event => setCaption(event.target.value)} placeholder="Tell people about this look. Add any #tags you use." /></label>
+          <div className="st-pair">
+            <label className="ct-field">Style category <span className="ct-optional">Optional</span><select value={details.styleCategory} onChange={event => changeDetails({ styleCategory: event.target.value })}><option value="">Choose a category</option>{STYLE_CATEGORIES.map(item => <option key={item}>{item}</option>)}</select></label>
+            <label className="ct-field">Content domain<select value="hair" disabled aria-describedby="st-domain-note"><option value="hair">Hair</option></select><small id="st-domain-note" className="ct-field-note">Hair is the only domain for now.</small></label>
+          </div>
+          <label className="ct-field">Credit <span className="ct-optional">Optional · public</span><select value={details.stylingCredit?.kind ?? ""} onChange={event => { const kind = event.target.value; changeDetails({ stylingCredit: kind === "self" ? { kind: "self" } : kind === "other" ? { kind: "other", name: "" } : null }); }}><option value="">No credit</option><option value="self">{account.displayName} (this account)</option><option value="other">Someone else</option></select></label>
+          {details.stylingCredit?.kind === "other" && <label className="ct-field">Name to credit<input value={details.stylingCredit.name} maxLength={100} required autoComplete="off" onChange={event => changeDetails({ stylingCredit: { kind: "other", name: event.target.value } })} /><small className="ct-field-note">Use the name they agree to share. The post will still say “Posted by {account.displayName}”.</small></label>}
+        </div>
         <div className="st-group"><h3 className="st-group-title">Collection</h3>
           <label className="ct-field">Collection<select required value={collectionId} onChange={event => setCollectionId(event.target.value)}><option value="">Choose a collection</option>{options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           {collections.error && <Problem message={collections.error} retry={collections.reload} />}
@@ -410,15 +454,18 @@ function StudioContent() {
         <dl className="ct-review-summary st-review">
           <div><dt>Photos and clips</dt><dd>{mediaIds.length ? mediaIds.length + " selected" : "None yet"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(0)}>Edit<span className="ct-sr"> photos and clips</span></button></dd></div>
           <div><dt>Spoken explanation</dt><dd>{narration ? (narration.fileName || "Recording") + (typeof narration.durationSeconds === "number" ? " · " + Math.round(narration.durationSeconds) + " sec" : "") + (visibility === "private" ? " · private playback" : " · public, with transcript") : curated ? "None (optional for curated accounts)" : "Missing"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(1)}>Edit<span className="ct-sr"> spoken explanation</span></button></dd></div>
-          <div><dt>Caption</dt><dd>{caption.trim() || "No caption"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(1)}>Edit<span className="ct-sr"> caption</span></button></dd></div>
+          {details.title.trim() && <div><dt>Title</dt><dd>{details.title.trim()}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> title</span></button></dd></div>}
+          <div><dt>Caption</dt><dd>{caption.trim() || "No caption"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> caption</span></button></dd></div>
           <div><dt>Collection</dt><dd>{selectedCollection?.name ?? "Missing"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> collection</span></button></dd></div>
           <div><dt>Post location</dt><dd>{place ? [place.name, place.parentName].filter(Boolean).join(", ") : "Missing"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> post location</span></button></dd></div>
+          {details.styleCategory && <div><dt>Style</dt><dd>{details.styleCategory}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> style</span></button></dd></div>}
+          {details.stylingCredit && <div><dt>Credit</dt><dd>{details.stylingCredit.kind === "self" ? account.displayName : details.stylingCredit.name.trim() || "Name missing"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> credit</span></button></dd></div>}
           <div><dt>Posted by</dt><dd>{account.displayName}</dd></div>
           <div><dt>Sharing permission</dt><dd>{rights ? "Confirmed by you" : "Missing"}</dd></div>
         </dl>
         {draftState === "failed" && <button className="ct-text-button" type="button" onClick={() => { if (draftProblem === "load") setLoadAttempt(attempt => attempt + 1); else void persistDraft(); }}>{draftProblem === "load" ? "Try opening again" : "Try saving again"}</button>}{draftState === "conflict" && <div className="ct-actions"><button className="ct-button" type="button" onClick={() => { rememberDraft(conflictDraft); setConflictDraft(null); loaded.current = true; setDraftState("saved"); }}>Use the saved draft</button><button className="ct-button ct-button-soft" type="button" onClick={() => { generationRef.current = conflictDraft?.generation ?? null; versionRef.current = conflictDraft?.version ?? 0; setDraftVersion(versionRef.current); setConflictDraft(null); baseline.current = null; loaded.current = true; setDraftState("saved"); }}>Keep this tab</button></div>}
         {issue && <Problem message={issue} />}
-        <div className="st-fine-block"><p className="ct-field-note">Posts must follow the <a href="/rules/" target="_blank" rel="noopener">community rules<span className="sf-sr"> (opens in a new tab, so your draft stays open)</span></a>: only your own or permitted media, no misleading AI images and no unsafe hair or beauty claims.</p><p className="ct-field-note">Your post goes live as soon as its media checks pass. Its article is written in the background from your narration, automatically or by a Matlao reviewer, and we let you know when it is ready to check.</p><p className="ct-field-note">Uploaded files stay in your library. Caption, private notes, selected files, collection and place are saved to this account. Permission is asked again after you reload. Discarding a draft does not delete library files. <button className="ct-text-button st-discard" type="button" onClick={() => void discardDraft()}>Discard draft</button></p></div>
+        <div className="st-fine-block"><p className="ct-field-note">Posts must follow the <a href="/rules/" target="_blank" rel="noopener">community rules<span className="sf-sr"> (opens in a new tab, so your draft stays open)</span></a>: only your own or permitted media, no misleading AI images and no unsafe hair or beauty claims.</p><p className="ct-field-note">Your post goes live as soon as its media checks pass. Its article is written in the background from your narration, and we let you know when it is ready to check.</p><p className="ct-field-note">Uploaded files stay in your library. Caption, private notes, selected files, collection and place are saved to this account. Permission is asked again after you reload. Discarding a draft does not delete library files. <button className="ct-text-button st-discard" type="button" onClick={() => void discardDraft()}>Discard draft</button></p></div>
       </section>
       {stepProblem && <p className="ct-error-text st-problem" role="alert">{stepProblem}<PlanHint message={stepProblem} /></p>}
       <div className="ct-actions ct-step-actions st-bar">
@@ -599,9 +646,7 @@ function localInput(date: Date) {
 
 /** Extra fields for a staff member posting as a curated account (M-020, M-022). */
 function CuratedFields(props: {
-  mediaIds: string[]; media: MediaItem[];
   hashtags: string; setHashtags: (value: string) => void;
-  descriptions: Record<string, string>; setDescriptions: (update: (value: Record<string, string>) => Record<string, string>) => void;
   originalDate: string; setOriginalDate: (value: string) => void;
 }) {
   const now = new Date();
@@ -609,10 +654,6 @@ function CuratedFields(props: {
   oldest.setMonth(oldest.getMonth() - 10);
   return <div className="ct-curated-fields">
     <label className="ct-field">Hashtags<input value={props.hashtags} onChange={event => props.setHashtags(event.target.value)} placeholder="#braids #accra" maxLength={1300} /><small className="ct-field-note">Separate with spaces or commas. Up to 30.</small></label>
-    {props.mediaIds.map((id, index) => {
-      const item = props.media.find(entry => entry.id === id);
-      return <label className="ct-field" key={id}>Describe {item?.kind === "video" ? "video" : "photo"} {index + 1}<textarea rows={2} maxLength={1000} value={props.descriptions[id] ?? ""} onChange={event => props.setDescriptions(current => ({ ...current, [id]: event.target.value }))} /></label>;
-    })}
-    <label className="ct-field">Original date and time<input type="datetime-local" value={props.originalDate} min={localInput(oldest)} max={localInput(now)} onChange={event => props.setOriginalDate(event.target.value)} /><small className="ct-field-note">Any time in the last 10 months, including now. Leave empty to use the time it is published.</small></label>
+        <label className="ct-field">Original date and time<input type="datetime-local" value={props.originalDate} min={localInput(oldest)} max={localInput(now)} onChange={event => props.setOriginalDate(event.target.value)} /><small className="ct-field-note">Any time in the last 10 months, including now. Leave empty to use the time it is published.</small></label>
   </div>;
 }

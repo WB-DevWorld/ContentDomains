@@ -45,6 +45,7 @@ test("Promote and Admin › Promotions are wired, and slots carry the Sponsored 
   const explore = read("src/features/connected/ExploreGrid.tsx");
   assert.match(explore, /<strong>Sponsored<\/strong>/);
   assert.match(explore, /Promoted by/);
-  assert.match(explore, /IntersectionObserver/);
+  assert.match(explore, /useViewabilityBeacon/);
+  assert.match(read("src/features/connected/promotion-beacon.ts"), /IntersectionObserver/);
   assert.match(read("src/features/connected/Post.tsx"), /Promote this post/);
 });

@@ -11,6 +11,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { InvitesService } from '../dist/auth/invites.js';
 import { ReferralsService } from '../dist/auth/referrals.js';
 import { parseSourceCookie } from '../dist/auth/signup-source.js';
+import { sendDueWaitlistInvites, waitlistInviteMail } from '../dist/auth/waitlist.js';
 import { AuthService } from '../dist/auth/auth.service.js';
 import { AccessLobbyClient, ProviderRejected, ProviderUnavailable } from '../dist/auth/accesslobby.client.js';
 import { readAuthConfig } from '../dist/auth/auth.config.js';
@@ -45,6 +46,8 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
   let organizations: { id: string; name: string; role: string }[] = [];
   // Seconds since the person last entered their password at AccessLobby (auth_time).
   let passwordAge = 0;
+  // Extra ID-token claims for the next code exchange (email change tests).
+  let idClaims: Record<string, any> = {};
   const codes = new Map<string, { nonce: string; challenge: string }>();
   const tokens = async (nonce: string, overrides: { id?: Record<string, any>; access?: Record<string, any> } = {}) => {
     const now = Math.floor(Date.now() / 1000);
@@ -83,7 +86,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
           reply(400, { error: 'invalid_grant' }); return;
         }
         codes.delete(body.get('code')!);
-        reply(200, await tokens(flow.nonce));
+        reply(200, await tokens(flow.nonce, { id: idClaims }));
       } else if (url.pathname === '/identity/v1/me') {
         reply(200, {
           contract: 'accesslobby.identity.v0.1', person: { id: personId, status: 'active' },
@@ -167,13 +170,15 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     }
     mode = 'normal';
   });
-  await t.test('signed tokens reject substitution, unverified email, wrong nonce and multiple audiences', async () => {
+  await t.test('signed tokens reject substitution, malformed email_verified, wrong nonce and multiple audiences', async () => {
     const client = new AccessLobbyClient(readAuthConfig());
     const valid = await tokens('nonce');
     assert.equal((await client.validateTokens(valid.id_token, valid.access_token, 'nonce')).subject, 'person-a');
+    const pending = await tokens('nonce', { id: { email_verified: false } });
+    assert.equal((await client.validateTokens(pending.id_token, pending.access_token, 'nonce')).emailVerified, false);
     const alterations = [
       { id: { nonce: 'other' } }, { id: { aud: ['matlao-test', 'other'], azp: 'matlao-test' } },
-      { id: { email_verified: false } }, { access: { sub: 'someone-else' } },
+      { id: { email_verified: 'yes' } }, { access: { sub: 'someone-else' } },
       { access: { sid: 'another-browser' } }, { access: { exp: Math.floor(Date.now() / 1000) - 30 } },
     ];
     for (const changes of alterations) {
@@ -291,6 +296,12 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       // A role change in AccessLobby applies at the next live check: an administrator cannot set the type.
       organizations = [{ id: farm, name: 'Green Valley Farm', role: 'administrator' }];
       await assert.rejects(() => service.setOrganizationType(csrf, { type: 'business' }), status(403));
+      // A name changed in AccessLobby is copied the next time the organisations are listed.
+      organizations = [{ id: farm, name: 'Green Valley Farms Ltd', role: 'administrator' }];
+      assert.equal((await service.organizations(first.req)).organizations[0]!.name, 'Green Valley Farms Ltd');
+      assert.equal((await service.me(first.req)).account.displayName, 'Green Valley Farms Ltd');
+      organizations = [{ id: farm, name: 'Green Valley Farm', role: 'administrator' }];
+      await service.organizations(first.req);
       // AccessLobby unavailable: writes fail closed.
       mode = 'orgOutage';
       await assert.rejects(() => service.assertMutation(csrf), status(503));
@@ -477,18 +488,18 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.deepEqual({ ...invitedSource }, { via: 'invite', referrer_account_id: memberCtx.accountId, utm_source: 'whatsapp', utm_campaign: 'pilot', landing_path: '/post/' });
     assert.equal(member.cookies.some(x => x.startsWith('matlao_src=')), false, 'an existing member signing in leaves the cookie alone');
     assert.equal((await invites.mine(memberCtx.identityId, gated.signupSettings())).codes[0]!.status, 'used');
-    // M-090 (owner, 13 Dec): 3 new invites each month. Last month's unused codes stay; its used one drops off the list.
+    // M-090/M-106: a new allowance each month. Last month's unused codes stay valid and count towards it, so they never pile up; its used one drops off the list.
     await db.query("UPDATE invite_codes SET created_at=created_at-interval '40 days' WHERE inviter_identity_id=$1", [memberCtx.identityId]);
     const nextMonth = await invites.mine(memberCtx.identityId, gated.signupSettings());
-    assert.equal(nextMonth.codes.filter((c: any) => c.status === 'available').length, 5, 'two left from last month plus three new');
+    assert.equal(nextMonth.codes.filter((c: any) => c.status === 'available').length, 3, 'two left from last month plus one new');
     assert.equal(nextMonth.codes.some((c: any) => c.code === code), false);
     assert.ok(Date.parse(nextMonth.nextInvitesAt!) > Date.now());
-    assert.equal((await invites.mine(memberCtx.identityId, gated.signupSettings())).codes.length, 5, 'no more this month');
+    assert.equal((await invites.mine(memberCtx.identityId, gated.signupSettings())).codes.length, 3, 'no more this month');
     subject = 'person-f';
     personId = 'f1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
     await assert.rejects(join(code), (e: Error) => e.constructor.name === 'InviteNeeded', 'a used code cannot be reused');
     // Open mode lists no codes; the waitlist answers the same way twice.
-    assert.deepEqual(await invites.mine(memberCtx.identityId, { inviteOnly: false, invitesPerMember: 3 }), { inviteOnly: false, codes: [], perMonth: 3, nextInvitesAt: null });
+    assert.deepEqual(await invites.mine(memberCtx.identityId, { inviteOnly: false, invitesPerMember: 3 }), { inviteOnly: false, codes: [], perMonth: 3, period: 'month', nextInvitesAt: null });
     assert.deepEqual(await invites.joinWaitlist({ email: 'new@example.com' }), { listed: true });
     assert.deepEqual(await invites.joinWaitlist({ email: 'NEW@example.com' }), { listed: true });
     assert.equal((await db.query<{ count: number }>('SELECT count(*)::int AS count FROM waitlist_entries')).rows[0]!.count, 1);
@@ -530,7 +541,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     const report = await referrals.report(memberCtx.identityId, 30);
     assert.deepEqual({ ...report.totals, direct: report.totals.direct >= 1 }, { invite: 1, memberLink: 1, campaign: 1, direct: true }, 'earlier tests also created direct sign-ups');
     const me = report.inviters.find((r: any) => r.accountId === memberCtx.accountId)!;
-    assert.deepEqual({ codes: me.codes, codesUsed: me.codesUsed, brought: me.brought, viaLink: me.viaLink }, { codes: 6, codesUsed: 1, brought: 2, viaLink: 1 });
+    assert.deepEqual({ codes: me.codes, codesUsed: me.codesUsed, brought: me.brought, viaLink: me.viaLink }, { codes: 4, codesUsed: 1, brought: 2, viaLink: 1 });
     assert.ok(report.campaigns.some((c: any) => c.source === 'facebook' && c.campaign === 'launch week' && c.joined === 1));
     assert.ok(report.recent.some((r: any) => r.via === 'member_link' && r.source === 'instagram'));
 
@@ -538,16 +549,85 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.deepEqual((await invites.settings(memberCtx.identityId, await open.currentSignupSettings())).fromAdmin, { inviteOnly: false, perMonth: false });
     await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: 'yes', perMonth: 3 }), status(400));
     await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 51 }), status(400));
-    assert.deepEqual(await invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 7 }), { inviteOnly: true, perMonth: 7 });
+    await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 7, period: 'decade' }), status(400));
+    assert.deepEqual(await invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 7 }), { inviteOnly: true, perMonth: 7, period: 'month' });
     const adminSet = await open.currentSignupSettings();
     assert.deepEqual({ inviteOnly: adminSet.inviteOnly, perMonth: adminSet.invitesPerMember }, { inviteOnly: true, perMonth: 7 }, 'the admin setting wins over MATLAO_SIGNUP_MODE=open');
-    assert.equal((await invites.mine(memberCtx.identityId, adminSet)).codes.filter((c: any) => c.status === 'available').length, 9, 'topped up to 7 made this month');
+    assert.equal((await invites.mine(memberCtx.identityId, adminSet)).codes.filter((c: any) => c.status === 'available').length, 7, 'topped up to 7 in hand');
+    // M-106 (owner, 13 Dec): the allowance can renew each day or week instead.
+    await invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 2, period: 'day' });
+    const daily = await open.currentSignupSettings();
+    assert.equal(daily.period, 'day');
+    const today = await invites.mine(memberCtx.identityId, daily);
+    assert.equal(today.period, 'day');
+    assert.equal(today.codes.filter((c: any) => c.status === 'available').length, 7, 'codes already held stay valid; none added above the allowance');
+    assert.ok(Date.parse(today.nextInvitesAt!) - Date.now() <= 86400000);
+    await db.query("UPDATE invite_codes SET used_at=now(), used_by=$1 WHERE inviter_identity_id=$1 AND used_at IS NULL", [memberCtx.identityId]);
+    await db.query("UPDATE invite_codes SET created_at=created_at-interval '2 days' WHERE inviter_identity_id=$1", [memberCtx.identityId]);
+    assert.equal((await invites.mine(memberCtx.identityId, daily)).codes.filter((c: any) => c.status === 'available').length, 2, 'a new day brings 2 new codes');
+    await invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 2, period: 'year' });
+    assert.equal(new Date((await invites.mine(memberCtx.identityId, await open.currentSignupSettings())).nextInvitesAt!).getUTCMonth(), 0, 'a new year starts in January');
+    await invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 2, period: 'week' });
+    const weekly = await invites.mine(memberCtx.identityId, await open.currentSignupSettings());
+    assert.equal(new Date(weekly.nextInvitesAt!).getUTCDay(), 1, 'weeks start on Monday');
     subject = 'person-j';
     personId = '3a4b5c6d-7e8f-4a9b-8c1d-2e3f4a5b6c70';
     await assert.rejects(join(undefined, undefined, open), (e: Error) => e.constructor.name === 'InviteNeeded', 'invite-only from the admin page applies at sign-up');
     await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3 });
     await join(undefined, undefined, open);
-    assert.equal((await db.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.invite_settings'")).rows[0]!.n, 2);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.invite_settings'")).rows[0]!.n, 5);
+
+    // M-104 (owner, 13 Dec): waitlist invites go out by email at a random time 2-72 hours after joining.
+    const hoursAhead = async (email: string) => (await db.query<{ h: number }>(
+      'SELECT extract(epoch FROM invite_due_at-created_at)/3600 AS h FROM waitlist_entries WHERE lower(email)=lower($1)', [email])).rows[0]!.h;
+    const earlier = await hoursAhead('new@example.com');
+    assert.ok(earlier >= 2 && earlier <= 72, 'joined under the default range');
+    await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: false, minHours: 2, maxHours: 72 } });
+    await invites.joinWaitlist({ email: 'later@example.com' });
+    assert.equal(await hoursAhead('later@example.com'), null, 'switch off: no time given');
+    await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: true, minHours: 10, maxHours: 5 } }), status(400));
+    await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: true, minHours: 1, maxHours: 8761 } }), status(400));
+    await assert.rejects(invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: true, minHours: 1, maxHours: 2, maxUnit: 'decade' } }), status(400));
+    // Admins can give the range in days, weeks, months or years; it is kept in hours.
+    assert.deepEqual((await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: false, minHours: 48, maxHours: 8760, minUnit: 'day', maxUnit: 'year' } })).waitlist, { autoInvite: false, minHours: 48, maxHours: 8760, minUnit: 'day', maxUnit: 'year' });
+    await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: true, minHours: 3, maxHours: 4 } });
+    const later = await hoursAhead('later@example.com');
+    assert.ok(later !== null, 'turning the switch on schedules people already waiting');
+    const settingsNow = await invites.settings(memberCtx.identityId, await open.currentSignupSettings());
+    assert.deepEqual({ waitlist: settingsNow.waitlist, mailReady: settingsNow.mailReady }, { waitlist: { autoInvite: true, minHours: 3, maxHours: 4, minUnit: 'hour', maxUnit: 'hour' }, mailReady: false });
+    // Nothing is sent without mail settings, before the time, or with the switch off.
+    const outbox: { to: string; subject: string; text: string }[] = [];
+    const send = async (m: any) => { outbox.push(m); };
+    assert.equal(await sendDueWaitlistInvites(database as any, { send: null, origin: 'https://matlao.test' }), 0);
+    assert.equal(await sendDueWaitlistInvites(database as any, { send, origin: 'https://matlao.test' }), 0, 'not due yet');
+    const entries = (await invites.waitlist(memberCtx.identityId)).entries;
+    const laterEntry = entries.find((e: any) => e.email === 'later@example.com')!;
+    assert.ok(laterEntry.dueAt && !laterEntry.sentAt);
+    await invites.sendNow(memberCtx, laterEntry.id);
+    await db.query("INSERT INTO waitlist_entries(id,email,invite_due_at) VALUES($1,'same@example.test',now())", [newId()]);
+    await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: false, minHours: 3, maxHours: 4 } });
+    assert.equal(await sendDueWaitlistInvites(database as any, { send, origin: 'https://matlao.test' }), 0, 'switch off holds due invites');
+    await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: true, minHours: 3, maxHours: 4 } });
+    assert.equal(await sendDueWaitlistInvites(database as any, { send, origin: 'https://matlao.test' }), 1);
+    assert.equal(outbox.length, 1, 'an existing member on the waitlist gets no email');
+    assert.equal(outbox[0]!.to, 'later@example.com');
+    const sentCode = (await db.query<{ code: string; inviter_identity_id: string | null }>(
+      "SELECT c.code,c.inviter_identity_id FROM waitlist_entries w JOIN invite_codes c ON c.id=w.invite_code_id WHERE w.email='later@example.com'")).rows[0]!;
+    assert.equal(sentCode.inviter_identity_id, null);
+    assert.ok(outbox[0]!.text.includes('https://matlao.test/join/?code=' + sentCode.code));
+    assert.equal(await sendDueWaitlistInvites(database as any, { send, origin: 'https://matlao.test' }), 0, 'sent once only');
+    assert.match((await db.query<{ last_error: string }>("SELECT last_error FROM waitlist_entries WHERE email='same@example.test'")).rows[0]!.last_error, /Already a member/);
+    await assert.rejects(invites.sendNow(memberCtx, laterEntry.id), status(400));
+    // A failed send keeps the code, records why and tries again later.
+    const failing = (await invites.waitlist(memberCtx.identityId)).entries.find((e: any) => e.email === 'new@example.com')!;
+    await invites.sendNow(memberCtx, failing.id);
+    assert.equal(await sendDueWaitlistInvites(database as any, { send: async () => { throw new Error('Mailbox unavailable'); }, origin: 'https://matlao.test' }), 0);
+    const failed = (await db.query<{ last_error: string; send_attempts: number; due: boolean }>(
+      "SELECT last_error,send_attempts,invite_due_at>now() AS due FROM waitlist_entries WHERE email='new@example.com'")).rows[0]!;
+    assert.deepEqual({ ...failed }, { last_error: 'Mailbox unavailable', send_attempts: 1, due: true });
+    assert.equal(waitlistInviteMail('https://x.test', 'ABCDEFGHJK').html.includes('<script'), false);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.waitlist_settings'")).rows[0]!.n, 5);
+    await db.query("DELETE FROM commercial_settings WHERE key='waitlist'");
     await db.query("DELETE FROM commercial_settings WHERE key='invites'");
     await db.query("DELETE FROM staff_roles WHERE identity_id=$1 AND role='admin'", [memberCtx.identityId]);
     await assert.rejects(invites.settings(memberCtx.identityId, await open.currentSignupSettings()), status(403));
@@ -580,6 +660,34 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     } finally {
       for (const key of ['SESSION_LIFETIME_SECONDS', 'STAFF_SESSION_LIFETIME_SECONDS', 'REAUTH_MAX_AGE_SECONDS']) delete process.env[key];
       Object.assign(process.env, base);
+    }
+  });
+  await t.test('an email change waiting for confirmation never locks a member out; names and confirmed emails are re-copied', async () => {
+    const savedSubject = subject; const savedPerson = personId;
+    try {
+      subject = 'person-email-change'; personId = '0d6c3b5e-8c1f-4d7a-9f3e-2b1a4c5d6e7f';
+      idClaims = { email: 'old@example.test', name: 'Ama Mensah' };
+      await login();
+      const stored = async () => (await db.query<{ email: string; display_name: string }>(
+        'SELECT email,display_name FROM identities WHERE subject=$1', [subject])).rows[0]!;
+      assert.deepEqual(await stored(), { email: 'old@example.test', display_name: 'Ama Mensah' });
+      // AccessLobby marks a changed address unverified at once: the member still signs in,
+      // the new name is copied, and the confirmed old address stays on file.
+      idClaims = { email: 'mistyped@example.test', email_verified: false, name: 'Ama K. Mensah' };
+      await login();
+      assert.deepEqual(await stored(), { email: 'old@example.test', display_name: 'Ama K. Mensah' });
+      // Once confirmed, the new address replaces it at the next sign-in.
+      idClaims = { email: 'new@example.test', name: 'Ama K. Mensah' };
+      await login();
+      assert.deepEqual(await stored(), { email: 'new@example.test', display_name: 'Ama K. Mensah' });
+      // A new person still needs a confirmed address before Matlao creates an account.
+      subject = 'person-unconfirmed'; personId = '7e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b';
+      idClaims = { email: 'fresh@example.test', email_verified: false };
+      const flow = await begin();
+      await assert.rejects(() => service.callback(flow.req, flow.query), status(403));
+      assert.equal((await db.query('SELECT 1 FROM identities WHERE subject=$1', [subject])).rows.length, 0);
+    } finally {
+      subject = savedSubject; personId = savedPerson; idClaims = {};
     }
   });
 });
