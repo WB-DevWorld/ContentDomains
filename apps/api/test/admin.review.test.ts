@@ -10,6 +10,7 @@ import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
 import { ContentReviewService } from '../dist/content/content.reviews.js';
 import { SeedService } from '../dist/admin/seed.service.js';
+import { oldestBackdate } from '../dist/content/content.policy.js';
 import { StaffRequestsService } from '../dist/admin/staff-requests.js';
 import { PushService } from '../dist/push/push.service.js';
 
@@ -693,7 +694,9 @@ test('account managers import curated accounts and posts through the Studio vali
       VALUES($1,$2,'image','ready',$3,$4,$5,$6,'image/webp',500,now()+interval '1 hour')`, [id, curated, `seed-${id}`, `original/${id}`, `upload/${id}`, `review/${id}`]);
     return id;
   };
-  const now = new Date('2026-12-11T12:00:00Z');
+  // The import checks dates against the real clock, so the test's clock must be the real one:
+  // a fixed past date let 1% of random backdates fall outside the real 10-month window.
+  const now = new Date();
   const posts = [
     { clientRequestId: 'seed-post-1', collection: 'Knotless braids', placeId, mediaIds: [await image()], caption: 'Waist-length knotless braids.', hashtags: ['knotless'], rightsConfirmed: true },
     { clientRequestId: 'seed-post-2', collection: 'Knotless braids', placeId, mediaIds: [await image()], publishedAt: '2026-11-30T09:00:00Z', rightsConfirmed: true },
@@ -705,7 +708,7 @@ test('account managers import curated accounts and posts through the Studio vali
   assert.match(imported.results[2].error, /permission/);
   assert.ok(imported.results[3].error);
   const natural = new Date(imported.results[0].publishedAt).getTime();
-  assert.ok(natural <= now.getTime() - 14 * 86400000 && natural >= new Date('2026-02-11T00:00:00Z').getTime(), 'a natural date between 10 months and 2 weeks ago');
+  assert.ok(natural <= now.getTime() - 14 * 86400000 && natural >= oldestBackdate(new Date()).getTime(), 'a natural date between 10 months and 2 weeks ago');
   assert.equal(imported.results[1].publishedAt, '2026-11-30T09:00:00Z');
   const saved: any = (await sql.query('SELECT account_id,narration_asset_id,hashtags FROM posts WHERE id=$1', [imported.results[0].postId])).rows[0];
   assert.deepEqual([saved.account_id, saved.narration_asset_id, saved.hashtags], [curated, null, ['knotless']]);
