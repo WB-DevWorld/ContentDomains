@@ -70,7 +70,7 @@ test("header shows Feed, Explore, Shop and Rankings; phones get a scrolling bar 
   assert.ok(feed.includes(".sf-media, .sf-movie"));
   assert.ok(feed.includes("Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10"));
   assert.ok(!feed.includes("touch-action"));
-  assert.ok(feed.includes('<Link className="ct-caption-open" href={postPhotoPath(post.id, photo)}>{post.caption}</Link>'));
+  assert.ok(feed.includes('<Link className="ct-caption-open" href={postPhotoPath(post.id, photo)}>{post.title ? post.title + (post.caption ? " · " + post.caption : "") : post.caption}</Link>'));
   assert.ok(read("features/connected/ProfilePortfolio.tsx").includes('<Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>'));
   assert.ok(read("features/connected/Destinations.tsx").includes('href="/rankings/">Rankings</Link>'));
 });
