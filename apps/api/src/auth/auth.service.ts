@@ -249,6 +249,10 @@ export class AuthService {
             'UPDATE identities SET display_name=$2, email=CASE WHEN $4 THEN $3 ELSE email END ' +
             'WHERE id=$1 AND (display_name IS DISTINCT FROM $2 OR ($4 AND email IS DISTINCT FROM $3))',
             [identityId, login!.displayName, login!.email ?? null, login!.emailVerified]);
+          // The personal Matlao name follows AccessLobby until the member or staff set one (M-109).
+          await tx.query(
+            "UPDATE accounts SET display_name=$2 WHERE id=$1 AND kind='personal' AND display_name_source='accesslobby' AND display_name IS DISTINCT FROM $2",
+            [accountId, login!.displayName]);
           // M-064: once a deletion of this person's own Matlao account has completed, the
           // next sign-in starts a fresh, empty Matlao profile. The "Deleted account" row
           // stays, unlinked, for the records others rely on; AccessLobby is untouched.
@@ -655,9 +659,11 @@ export class AuthService {
       return name && name !== row.display_name ? [{ id: row.id, name }] : [];
     });
     if (renamed.length) {
-      await this.db.query('UPDATE accounts AS a SET display_name=r.name FROM unnest($1::uuid[],$2::text[]) AS r(id,name) WHERE a.id=r.id AND a.kind=\'organization\'',
+      const updated = await this.db.query<{ id: string; display_name: string }>(
+        'UPDATE accounts AS a SET display_name=r.name FROM unnest($1::uuid[],$2::text[]) AS r(id,name) ' +
+        'WHERE a.id=r.id AND a.kind=\'organization\' AND a.display_name_source=\'accesslobby\' RETURNING a.id,a.display_name',
         [renamed.map(item => item.id), renamed.map(item => item.name)]);
-      for (const row of linked.rows) row.display_name = renamed.find(item => item.id === row.id)?.name ?? row.display_name;
+      for (const row of linked.rows) row.display_name = updated.rows.find(item => item.id === row.id)?.display_name ?? row.display_name;
     }
     return {
       enabled: true,
@@ -691,7 +697,7 @@ export class AuthService {
     return this.db.transaction(async tx => {
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['organization\n' + organizationId]);
       let account = (await tx.query<{ id: string }>('SELECT id FROM accounts WHERE accesslobby_organization_id=$1', [organizationId])).rows[0]?.id;
-      if (account) await tx.query('UPDATE accounts SET display_name=$2 WHERE id=$1 AND display_name IS DISTINCT FROM $2', [account, membership.name]);
+      if (account) await tx.query("UPDATE accounts SET display_name=$2 WHERE id=$1 AND display_name_source='accesslobby' AND display_name IS DISTINCT FROM $2", [account, membership.name]);
       if (!account) {
         if (membership.role === 'member') throw new ForbiddenException('An owner or administrator of this organisation must open it in Matlao first.');
         account = randomUUID();

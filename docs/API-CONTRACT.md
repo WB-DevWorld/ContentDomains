@@ -937,6 +937,18 @@ account in fixed UTC windows in `write_limit_counts`; the worker prunes passed w
   accounts }] }`.
 - PUT /admin/limits/settings (admin, recent password, CSRF): the settings object. Audited
   as `admin.limits_settings` with before and after.
+
+## Content domains (M-110)
+
+- GET /content-domains (public): `{ domains: [{ id, name }] }`, the domains Studio may offer:
+  switched on in `content_domains` (migration 0031) and ready (own style categories and
+  rankings; today only `hair`). POST /posts refuses any other domain with
+  "This content domain is not available yet." (unknown id) or "This content domain is not open for posts.".
+- GET /admin/content-domains (moderator or admin): `{ domains: [{ id, name, active, ready,
+  open, posts, changedAt, changedBy }] }` for all 20 reference domains; `posts` counts published posts.
+- PUT /admin/content-domains/:id (admin, recent password, CSRF): `{ active: boolean }`. A
+  not-ready domain cannot be switched on, and the last open domain cannot be switched off.
+  Audited as `admin.content_domain` with `{ domain, before, after }`; a no-op is not audited.
 ## Link previews (M-068)
 
 Anonymous reads for the web server's Open Graph tags. They never read the session
