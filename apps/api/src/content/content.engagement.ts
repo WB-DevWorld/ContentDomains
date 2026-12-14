@@ -21,6 +21,16 @@ interface CommentRow {
   display_name: string; reply_to_name: string | null; reply_to_account_id?: string | null;
 }
 
+/** A combined page answer never waits long on one slow part (M-111): the page asks for it on its own. */
+export const POST_PAGE_PART_BUDGET_MS = 1500;
+
+/** The work's answer, or null when it fails or takes longer than the budget. */
+export function withinBudget<T>(work: Promise<T>, budgetMs: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), budgetMs); });
+  return Promise.race([work.catch(() => null), late]).finally(() => clearTimeout(timer));
+}
+
 @Injectable()
 export class ContentEngagementService {
   constructor(private readonly db: DatabaseService, private readonly content: ContentService) {}
@@ -29,13 +39,13 @@ export class ContentEngagementService {
    * Everything the post page shows first, in one request (M-111): the post, its first 50
    * comments, its attachments and related posts. On slow mobile data the page used to wait
    * for the post and then ask for the other three. Each part answers exactly what its own
-   * endpoint would; a part that fails is null and the page asks for it on its own.
+   * endpoint would; a part that fails or takes over 1.5 s is null and the page asks for it on its own.
    */
   async postPage(idValue: unknown, viewerAccountId?: string, key?: unknown) {
     const { post } = await this.content.getPost(idValue, viewerAccountId, key);
     if (post.status !== 'published') return { post, comments: null, attachments: null, related: null };
     const linkKey = typeof key === 'string' && key ? key : undefined;
-    const part = <T>(work: Promise<T>) => work.catch(() => null);
+    const part = <T>(work: Promise<T>) => withinBudget(work, POST_PAGE_PART_BUDGET_MS);
     const [comments, attachments, related] = await Promise.all([
       part(this.comments(post.id, linkKey ? { limit: '50', key: linkKey } : { limit: '50' }, viewerAccountId)),
       part(this.attachments(post.id, viewerAccountId, linkKey)),

@@ -234,7 +234,7 @@ GET /posts/:id/page (guest or member, optional key; M-111) -> {post, comments, a
 related}: what the post page shows first, in one request. Each part is exactly what GET
 /posts/:id, GET /posts/:id/comments?limit=50 (with key), GET /posts/:id/attachments (with
 key) and GET /posts/:id/related (without key) answer for the same viewer. The three parts
-are null for a post that is not published, or when one part fails; the page then asks for
+are null for a post that is not published, or when one part fails or takes over 1.5 s; the page then asks for
 that part on its own. Not found when the post itself is not visible.
 GET /saved lists the caller's own saves. Saves are private to that account.
 Optional q (up to eight words, a leading # ignored) keeps saves whose caption,
