@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "./session";
+import { ScrollRow } from "../../components/ScrollRow";
 
 // Admin and operator pages share one compact navigation (M-041). Links appear only for
 // the roles that can use them; the server checks the role again on every request.
@@ -43,6 +44,8 @@ export function AdminNav() {
   const current = links.filter(link => here.startsWith(link.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
   return <nav className="ct-admin-nav" aria-label="Admin"><div>
     <span className="ct-admin-label">Admin</span>
-    {links.map(link => <Link key={link.href} href={link.href} aria-current={link.href === current ? "page" : undefined}>{link.label}</Link>)}
+    <ScrollRow className="ct-admin-links" itemsLabel="admin pages">
+      {links.map(link => <Link key={link.href} href={link.href} aria-current={link.href === current ? "page" : undefined}>{link.label}</Link>)}
+    </ScrollRow>
   </div></nav>;
 }
