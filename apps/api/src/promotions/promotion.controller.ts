@@ -28,6 +28,14 @@ export class PromotionController {
   @HttpCode(200)
   async bundleWallet(@Req() request: Request, @Body() body: unknown) { return this.promotions.payBundleFromWallet(await this.auth.assertMutation(request), body); }
 
+  @Post('promotions/bundle/checkout')
+  @HttpCode(200)
+  async bundleCheckout(@Req() request: Request, @Body() body: unknown) { return this.promotions.buyBundle(await this.auth.assertMutation(request), body, 'checkout'); }
+
+  @Post('promotions/bundle/:id/simulate')
+  @HttpCode(200)
+  async bundleSimulate(@Req() request: Request, @Param('id') id: string) { return this.promotions.simulateBundle(await this.auth.assertMutation(request), id); }
+
   @Post('promotions/quote')
   @HttpCode(200)
   async quote(@Req() request: Request, @Body() body: unknown) { return this.promotions.quote(await this.auth.requireAccount(request), body); }

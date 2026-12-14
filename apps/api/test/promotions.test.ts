@@ -465,3 +465,41 @@ test('several posts and places at once from the wallet (M-108): quoted per campa
 async function walletLeft(who: { accountId: string }) {
   return Number((await sql.query<{ n: string }>('SELECT coalesce(sum(amount_minor),0)::text AS n FROM wallet_entries WHERE account_id=$1', [who.accountId])).rows[0].n);
 }
+
+test('several at once by card or mobile money: one prepaid order, campaigns wait until it is paid (M-108)', async () => {
+  const second = await publishedPost(payer, 'Knotless braids for holidays #braids');
+  const request = { postIds: [crownPost, second], targets: [{ country: 'GH' }], budget: '15' };
+  // Staging: a labelled simulated payment for the whole bundle.
+  const sim: any = await promo.buyBundle(payer, request, 'checkout');
+  assert.deepEqual([sim.status, sim.campaigns, sim.totalMinor, sim.simulated, sim.paymentUrl], ['awaiting_payment', 2, 3000, true, null]);
+  const waiting = (await sql.query<{ id: string; status: string }>("SELECT id,status FROM promotion_campaigns WHERE bundle_id=$1", [sim.bundleId])).rows;
+  assert.ok(waiting.every((row) => row.status === 'awaiting_payment'), 'nothing runs before payment');
+  await assert.rejects(wooPromo.simulateBundle(payer, sim.bundleId), /only available on staging/);
+  await promo.simulatePayment(payer, waiting[0].id);
+  assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [sim.bundleId])).rows.every((row) => row.status === 'in_review'), 'one simulated payment pays the whole bundle');
+
+  // WooCommerce: one order for the total, read back before anything moves.
+  await setSettings({ basePriceApproved: true });
+  const real: any = await wooPromo.buyBundle(payer, request, 'checkout');
+  assert.ok(real.paymentUrl?.startsWith('https://shop.example.test/'));
+  const bundleOrder = [...orders.values()].find((o: any) => o.meta_data.some((m: any) => m.key === '_matlao_promotion_bundle' && m.value === real.bundleId));
+  assert.equal(bundleOrder.total, '30.00');
+  Object.assign(bundleOrder, { status: 'on-hold' });
+  await deliver(bundleOrder.id);
+  assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [real.bundleId])).rows.every((row) => row.status === 'awaiting_payment'), 'manual MoMo on hold is not paid');
+  Object.assign(bundleOrder, { status: 'processing' });
+  await deliver(bundleOrder.id);
+  assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [real.bundleId])).rows.every((row) => row.status === 'in_review'));
+
+  // A short payment is never accepted; cancelling one unpaid campaign cancels the bundle.
+  const short: any = await wooPromo.buyBundle(payer, request, 'checkout');
+  const shortOrder = [...orders.values()].find((o: any) => o.meta_data.some((m: any) => m.value === short.bundleId));
+  Object.assign(shortOrder, { status: 'processing', total: '15.00' });
+  await deliver(shortOrder.id);
+  assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [short.bundleId])).rows.every((row) => row.status === 'needs_review'));
+  const cancel: any = await wooPromo.buyBundle(payer, request, 'checkout');
+  const one = (await sql.query<{ id: string }>("SELECT id FROM promotion_campaigns WHERE bundle_id=$1 LIMIT 1", [cancel.bundleId])).rows[0].id;
+  await wooPromo.cancel(payer, one);
+  assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [cancel.bundleId])).rows.every((row) => row.status === 'cancelled'));
+  await setSettings({ basePriceApproved: false });
+});

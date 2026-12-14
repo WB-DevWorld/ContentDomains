@@ -194,8 +194,8 @@ function PromoteContent() {
       {notice && <p className="mb-notice" role="status">{notice}</p>}
     </section>
 
-    {data.canBuy && walletCan && wallet.data && <SeveralAtOnce terms={terms} posts={data.posts} extra={options.data?.post && !options.data.post.own && options.data.allowed ? { id: options.data.post.id, title: `${options.data.post.title} · ${options.data.post.creator.displayName}` } : null}
-      walletMinor={wallet.data.balanceMinor} csrfToken={session.csrfToken} done={() => { mine.reload(); wallet.reload(); }} />}
+    {data.canBuy && <SeveralAtOnce terms={terms} walletCan={walletCan} posts={data.posts} extra={options.data?.post && !options.data.post.own && options.data.allowed ? { id: options.data.post.id, title: `${options.data.post.title} · ${options.data.post.creator.displayName}` } : null}
+      walletMinor={wallet.data?.balanceMinor ?? 0} csrfToken={session.csrfToken} done={() => { mine.reload(); wallet.reload(); }} />}
 
     <section className="mb-card" aria-labelledby="pr-campaigns">
       <h2 id="pr-campaigns">Your campaigns</h2>
@@ -251,7 +251,7 @@ function settlementText(c: Campaign): string {
   return `${delivered} The whole budget was used.`;
 }
 
-type BundleQuote = { currency: string; items: { postId: string; country: string; place: { id: string; name: string } | null; budgetMinor: number; guaranteedImpressions: number; problem: string | null }[]; campaigns: number; totalMinor: number; walletMinor: number };
+type BundleQuote = { checkout: { reason: string | null; simulated: boolean }; currency: string; items: { postId: string; country: string; place: { id: string; name: string } | null; budgetMinor: number; guaranteedImpressions: number; problem: string | null }[]; campaigns: number; totalMinor: number; walletMinor: number };
 type Target = { country: string; placeId: string | null; label: string };
 
 /** A post id from a pasted Matlao post link, or a bare id. */
@@ -263,11 +263,12 @@ export function postIdFrom(text: string): string | null {
 }
 
 /**
- * Several posts in several places in one go, paid from the wallet (M-108): one campaign
- * for each post and place, each with the same budget and reviewed by staff as usual.
+ * Several posts in several places in one go (M-108), for any member: one campaign for each
+ * post and place, each with the same budget and reviewed by staff as usual. Paid in advance
+ * in one payment: from the wallet, or by card or mobile money in one checkout.
  */
-function SeveralAtOnce({ terms, posts, extra, walletMinor, csrfToken, done }: {
-  terms: Terms; posts: { id: string; title: string; place: string }[]; extra: { id: string; title: string } | null; walletMinor: number; csrfToken: string; done: () => void;
+function SeveralAtOnce({ terms, walletCan, posts, extra, walletMinor, csrfToken, done }: {
+  terms: Terms; walletCan: boolean; posts: { id: string; title: string; place: string }[]; extra: { id: string; title: string } | null; walletMinor: number; csrfToken: string; done: () => void;
 }) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [added, setAdded] = useState<{ id: string; title: string }[]>([]);
@@ -281,6 +282,7 @@ function SeveralAtOnce({ terms, posts, extra, walletMinor, csrfToken, done }: {
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
+  const [pending, setPending] = useState<{ bundleId: string; paymentUrl: string | null; simulated: boolean; total: string } | null>(null);
   useEffect(() => { setQuote(null); }, [chosen, targets, budget]);
   const options = [...(extra ? [extra] : []), ...added, ...posts.map(post => ({ id: post.id, title: `${post.title} · ${post.place}` }))]
     .filter((item, index, all) => all.findIndex(other => other.id === item.id) === index);
@@ -309,11 +311,21 @@ function SeveralAtOnce({ terms, posts, extra, walletMinor, csrfToken, done }: {
     setNotice(`Paid ${formatMinor(paid.currency, paid.totalMinor)} from your wallet for ${paid.campaigns} campaign${paid.campaigns === 1 ? "" : "s"}. Staff will review each one. Wallet left: ${formatMinor(paid.currency, paid.walletMinor)}.`);
     setQuote(null); setChosen([]); done();
   });
+  const checkout = () => act(async () => {
+    const started = await api<{ bundleId: string; campaigns: number; totalMinor: number; currency: string; simulated: boolean; paymentUrl: string | null }>("/api/promotions/bundle/checkout", { method: "POST", csrfToken, body });
+    setPending({ bundleId: started.bundleId, paymentUrl: started.paymentUrl, simulated: started.simulated, total: formatMinor(started.currency, started.totalMinor) });
+    setNotice(started.simulated ? `${started.campaigns} campaigns saved. Simulate the payment below to send them for review.` : `Your checkout for ${started.campaigns} campaigns is ready. They go to review once WooCommerce confirms the payment.`);
+    setQuote(null); setChosen([]); done();
+  });
+  const simulate = (bundleId: string) => act(async () => {
+    await api(`/api/promotions/bundle/${encodeURIComponent(bundleId)}/simulate`, { method: "POST", csrfToken });
+    setPending(null); setNotice("Simulated payment recorded (staging, no money moved). Staff will review each campaign."); done();
+  });
   const titleOf = (id: string) => options.find(item => item.id === id)?.title ?? "Post";
   const problems = quote?.items.filter(item => item.problem) ?? [];
   return <section className="mb-card" id="several" aria-labelledby="pr-several">
     <h2 id="pr-several">Promote several at once</h2>
-    <p>Use your wallet ({formatMinor(terms.currency, walletMinor)}) on several posts, yours or other members’ public posts, in several places at the same time. Each post and place becomes its own campaign with the budget below, and staff review each one.</p>
+    <p>Promote several posts, yours or other members’ public posts, in several places at the same time. Each post and place becomes its own campaign with the budget below, and staff review each one. You pay for all of them in advance, in one payment{walletCan ? <>: from your wallet ({formatMinor(terms.currency, walletMinor)}) or by card or mobile money</> : " by card or mobile money"}.</p>
     <fieldset className="pr-several-posts"><legend>Posts</legend>
       {options.length ? options.map(item => <label key={item.id} className="ct-check"><input type="checkbox" checked={chosen.includes(item.id)} onChange={() => toggle(item.id)} /> {item.title}</label>) : <p className="ct-muted">No posts yet. Add one by link below.</p>}
       <span className="pr-inline"><input value={link} aria-label="Post link" placeholder="Paste a post link to add another member’s post" onChange={event => setLink(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); addLink(); } }} /><button type="button" className="ct-button ct-button-soft" onClick={addLink}>Add</button></span>
@@ -346,10 +358,19 @@ function SeveralAtOnce({ terms, posts, extra, walletMinor, csrfToken, done }: {
         <tbody>{quote.items.map(item => <tr key={item.postId + item.country + (item.place?.id ?? "")}><td>{titleOf(item.postId)}</td><td>{item.place?.name ?? terms.countries[item.country] ?? item.country}</td><td>{item.problem ? <span className="ct-error-text">{item.problem}</span> : "At least " + item.guaranteedImpressions.toLocaleString("en-GB")}</td></tr>)}</tbody>
       </table></div>
       {problems.length ? <p className="ct-error-text" role="alert">Remove the {problems.length === 1 ? "post or place" : "posts or places"} that can’t run, then review again. Nothing is paid until every campaign can run.</p>
-        : <div className="pr-wallet">
-          <button type="button" className="ct-button" disabled={busy || quote.walletMinor < quote.totalMinor} onClick={() => void pay()}>Pay {formatMinor(quote.currency, quote.totalMinor)} from wallet for {quote.campaigns} campaign{quote.campaigns === 1 ? "" : "s"}</button>
-          <small className="mb-fine">Wallet balance {formatMinor(quote.currency, quote.walletMinor)}{quote.walletMinor < quote.totalMinor ? " · lower the budget or choose fewer" : ""}. If staff decline a campaign, its full amount goes back to your wallet.</small>
-        </div>}
+        : <>
+          {walletCan && <div className="pr-wallet">
+            <button type="button" className="ct-button" disabled={busy || quote.walletMinor < quote.totalMinor} onClick={() => void pay()}>Pay {formatMinor(quote.currency, quote.totalMinor)} from wallet for {quote.campaigns} campaign{quote.campaigns === 1 ? "" : "s"}</button>
+            <small className="mb-fine">Wallet balance {formatMinor(quote.currency, quote.walletMinor)}{quote.walletMinor < quote.totalMinor ? <> · <Link href="/wallet/">Top up</Link>, lower the budget or choose fewer</> : ""}.</small>
+          </div>}
+          {quote.checkout.reason ? <p className="ct-muted">{quote.checkout.reason}</p>
+            : <button type="button" className={walletCan ? "ct-button ct-button-soft" : "ct-button"} disabled={busy} onClick={() => void checkout()}>Pay {formatMinor(quote.currency, quote.totalMinor)}{quote.checkout.simulated ? " (simulated)" : " by card or mobile money"}</button>}
+          <small className="mb-fine">Paid in advance, in one payment. Staff review each campaign after payment; if they decline one, its full amount goes to your Matlao wallet.</small>
+        </>}
+    </div>}
+    {pending && <div className="pr-wallet">
+      {pending.simulated ? <button type="button" className="ct-button" disabled={busy} onClick={() => void simulate(pending.bundleId)}>Simulate payment of {pending.total}</button>
+        : pending.paymentUrl && <a className="ct-button" href={pending.paymentUrl} rel="noopener">Open checkout ({pending.total})</a>}
     </div>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
     {notice && <p className="mb-notice" role="status">{notice}</p>}
