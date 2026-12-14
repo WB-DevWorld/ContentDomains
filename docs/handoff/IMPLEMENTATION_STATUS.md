@@ -244,6 +244,9 @@ In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-i
 ## Session handoff · 14 December 2026 · Post page parts have a time budget (M-111)
 
 Owner (15:53 UTC) asked that combined answers never slow the app. GET /api/posts/:id/page now leaves out any part (comments, attachments, related) that fails or takes over 1.5 s (`withinBudget`, `POST_PAGE_PART_BUDGET_MS` in `apps/api/src/content/content.engagement.ts`); the page then asks for that part on its own. Test in `apps/api/test/content.persistence.test.ts`. Next action: on staging, compare request counts and kilobytes before and after M-111.
+## Session handoff · 14 December 2026 · Seed-import test failed about 1 run in 100
+
+`main` d260c18 went red in `apps/api/test/admin.review.test.ts` ("account managers import curated accounts…", 1 !== 2). Cause: the test fixed its clock at 11 Dec 2026 for the natural backdate, but the import checks dates against the real clock, so a random date in the first days of the 10-month window was refused (about 1% of runs, growing each day). The test now uses the real clock and compares with `oldestBackdate`. No application change. Checks: admin.review tests 26/26.
 
 ## Session handoff · 14 December 2026 · Fewer API requests per page (M-111)
 
