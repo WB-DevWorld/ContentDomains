@@ -60,7 +60,7 @@ function RulesForm({ initial, canEdit, onSaved }: { initial: PushRules; canEdit:
   return <section className="ct-featured-settings" aria-labelledby="push-rules-title">
     <h2 id="push-rules-title" className="ct-admin-subheading">Rules in effect</h2>
     <form onSubmit={event => void save(event)}>
-      <label className="ct-field"><span><input type="checkbox" checked={draft.on} disabled={off} onChange={event => set({ on: event.target.checked })} /> Send notifications to devices</span></label>
+      <label className="ct-check"><input type="checkbox" checked={draft.on} disabled={off} onChange={event => set({ on: event.target.checked })} /><span>Send notifications to devices</span></label>
       <div className="ct-admin-toolbar">
         <HourField label="Quiet from" value={draft.quietStart} disabled={off} onChange={quietStart => set({ quietStart })} />
         <HourField label="Quiet until" value={draft.quietEnd} disabled={off} onChange={quietEnd => set({ quietEnd })} />

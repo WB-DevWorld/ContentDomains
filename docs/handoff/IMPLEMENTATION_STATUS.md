@@ -243,6 +243,19 @@ In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-i
 
 Branch `feat/member-names-staff-approvals` from `main` `a63f52e`. Server: `apps/api/src/admin/staff-requests.ts` (requests, approve/decline/withdraw, rename, clear handle, curated switch), `apps/api/src/content/handle-holds.ts`, profile name editing in `ContentService.updateProfile`, holds on deletion in `account-data.ts`, billing name in billing, shop and promotion checkouts. Web: name field in Edit profile, `AdminRequests.tsx` (`/admin/requests/`), Rename/Clear handle in Users and Curated accounts, curated creation switch, `BillingName.tsx` on plan, shop and Promote checkout. Sign-in (`apps/api/src/auth`) is untouched: the sign-in thread's PR 164 refreshes identities' name and confirmed email; its follow-up must update a personal or organisation `accounts.display_name` only where `display_name_source='accesslobby'`. Next: owner review, merge, then message the sign-in thread.
 
+## Session handoff · 14 December 2026 · Admin staging check fixes (M-101)
+
+Branch `fix/admin-staging-polish` from `main` `689ffc8`. On 14 Dec ~01:10 UTC I checked staging at 1555 px with the grouped admin, the AI page and the Install and notifications page live. Fixes:
+- The Notifications "Send notifications to devices" checkbox now sits beside its label (`ct-check`).
+- The admin sidebar fills the window height.
+- Admin pages beside the sidebar use up to 1240 px.
+- Every label-wrapped field on admin pages uses the field style, with its label above. This fixes the unstyled Keywords import and filter fields.
+- `.ap-rules` aligns to the top, so Shop's Delivery countries lines up with the other fields.
+- The App install copy now says the bar is "at the bottom of the screen".
+- Articles shows "Has an article; writer not recorded" instead of "Not recorded", so the No article filter no longer looks wrong.
+
+Changed `NotificationAdmin.tsx`, `InstallAdmin.tsx`, `ArticleList.tsx` and `admin.css`. No API change. Not verified: phone widths on staging, because the Edge window would not resize. Next action: after release, open `/admin/research/` and `/admin/notifications/` on staging. It passes if the fields are styled with labels above and the checkbox sits next to its label.
+
 ## Session handoff · 14 December 2026 · Admin page merges (M-101 addendum)
 
 Branch `feat/admin-merge-ai-pages`, stacked on `feat/admin-grouped-nav` (PR 154). Owner chose "Both" on 14 Dec 00:37 UTC. New `apps/web/src/features/connected/AdminHub.tsx`, which provides a combined page with URL tabs and `AdminHeading`, and `AutoArticlesSwitch.tsx`. Changed `AiSettings`, `ArticleSettings`, `AiKeys`, `InstallAdmin` and `NotificationAdmin`: each now takes an `embedded` prop and uses `AdminHeading`. The automatic-articles switch moved from Keys to Automatic articles. The five route pages under `apps/web/src/app/admin/` now wrap the part page in `<AdminHub>`. `admin-sections.ts` merges the entries using `also` paths, and `admin.css` adds the hub styles. The doctrine gains a "Combined pages" section. No API change, no migration. Checks: web typecheck passed; web tests passed 213 of 213, including a new hub test in `admin-sections.test.ts`. Not verified: staging. Next action: after the merge and release, open `/admin/settings/keys/` on staging. It passes if the page is titled "AI" with the Keys tab selected and the sidebar highlights "AI", and Automatic articles shows the switch.

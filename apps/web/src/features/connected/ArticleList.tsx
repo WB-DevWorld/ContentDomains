@@ -22,7 +22,7 @@ const FILTERS: { value: Show; label: string }[] = [
   { value: "ai", label: "Written by the AI writer" },
   { value: "all", label: "All live posts" },
 ];
-const WRITTEN_BY: Record<string, string> = { none: "No article yet", ai: "The AI writer", staff: "Matlao staff", review: "A Matlao reviewer", creator: "The creator", unknown: "Not recorded" };
+const WRITTEN_BY: Record<string, string> = { none: "No article yet", ai: "The AI writer", staff: "Matlao staff", review: "A Matlao reviewer", creator: "The creator", unknown: "Has an article; writer not recorded" };
 
 export default function ArticleList() {
   return <AccountRequired><ListContent /></AccountRequired>;
