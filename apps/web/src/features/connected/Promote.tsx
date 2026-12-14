@@ -5,6 +5,7 @@ import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
+import { BillingNameField, useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
 import { postPath } from "./mode";
 import { budgetMinor, formatMicros, formatMinor, guaranteedImpressions, priceTable, spendFormula, STATUS_HELP } from "./promotion-rules";
@@ -49,6 +50,7 @@ function PromoteContent() {
   const mine = useResource<Mine>(session ? "/api/promotions/me" : null, viewerScope(session));
   // M-100: the Matlao wallet can pay for a campaign.
   const wallet = useResource<WalletBrief>(session ? "/api/wallet" : null, viewerScope(session));
+  const billing = useBillingName();
   const [postId, setPostId] = useState("");
   const [country, setCountry] = useState("GH");
   const [placeQuery, setPlaceQuery] = useState("");
@@ -97,6 +99,7 @@ function PromoteContent() {
     finally { setBusy(false); }
   }
   const pay = () => run(async () => {
+    if (!data.checkout.simulated) await billing.save();
     const draft = await api<Campaign>("/api/promotions", { method: "POST", csrfToken: session!.csrfToken, body: request });
     await api<Campaign>(`/api/promotions/${encodeURIComponent(draft.id)}/checkout`, { method: "POST", csrfToken: session!.csrfToken });
     setQuote(null);
@@ -187,7 +190,8 @@ function PromoteContent() {
         </div>}
         {quote.audience.problem ? <p className="ct-error-text" role="alert">{quote.audience.problem}</p>
           : quote.checkout.reason ? <p className="ct-muted">{quote.checkout.reason}</p>
-          : <><button type="button" className={walletCan ? "ct-button ct-button-soft" : "ct-button"} disabled={busy} onClick={() => void pay()}>{busy ? "Working…" : `Pay ${minor !== null ? formatMinor(terms.currency, minor) : ""}${quote.checkout.simulated ? " (simulated)" : " by card or mobile money"}`}</button>
+          : <>{!quote.checkout.simulated && <BillingNameField billing={billing} disabled={busy} />}
+            <button type="button" className={walletCan ? "ct-button ct-button-soft" : "ct-button"} disabled={busy || (!quote.checkout.simulated && !billing.valid)} onClick={() => void pay()}>{busy ? "Working…" : `Pay ${minor !== null ? formatMinor(terms.currency, minor) : ""}${quote.checkout.simulated ? " (simulated)" : " by card or mobile money"}`}</button>
             <small className="mb-fine">Staff review every campaign after payment. Delivery starts when it is approved. If staff decline it, the full amount goes to your Matlao wallet. Payments are not refunded as cash.</small></>}
       </div>}
       {issue && <p className="ct-error-text" role="alert">{issue}</p>}
@@ -283,6 +287,7 @@ function SeveralAtOnce({ terms, walletCan, posts, extra, walletMinor, csrfToken,
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState<{ bundleId: string; paymentUrl: string | null; simulated: boolean; total: string } | null>(null);
+  const billing = useBillingName();
   useEffect(() => { setQuote(null); }, [chosen, targets, budget]);
   const options = [...(extra ? [extra] : []), ...added, ...posts.map(post => ({ id: post.id, title: `${post.title} · ${post.place}` }))]
     .filter((item, index, all) => all.findIndex(other => other.id === item.id) === index);
@@ -312,6 +317,7 @@ function SeveralAtOnce({ terms, walletCan, posts, extra, walletMinor, csrfToken,
     setQuote(null); setChosen([]); done();
   });
   const checkout = () => act(async () => {
+    if (!quote?.checkout.simulated) await billing.save();
     const started = await api<{ bundleId: string; campaigns: number; totalMinor: number; currency: string; simulated: boolean; paymentUrl: string | null }>("/api/promotions/bundle/checkout", { method: "POST", csrfToken, body });
     setPending({ bundleId: started.bundleId, paymentUrl: started.paymentUrl, simulated: started.simulated, total: formatMinor(started.currency, started.totalMinor) });
     setNotice(started.simulated ? `${started.campaigns} campaigns saved. Simulate the payment below to send them for review.` : `Your checkout for ${started.campaigns} campaigns is ready. They go to review once WooCommerce confirms the payment.`);
@@ -364,7 +370,7 @@ function SeveralAtOnce({ terms, walletCan, posts, extra, walletMinor, csrfToken,
             <small className="mb-fine">Wallet balance {formatMinor(quote.currency, quote.walletMinor)}{quote.walletMinor < quote.totalMinor ? <> · <Link href="/wallet/">Top up</Link>, lower the budget or choose fewer</> : ""}.</small>
           </div>}
           {quote.checkout.reason ? <p className="ct-muted">{quote.checkout.reason}</p>
-            : <button type="button" className={walletCan ? "ct-button ct-button-soft" : "ct-button"} disabled={busy} onClick={() => void checkout()}>Pay {formatMinor(quote.currency, quote.totalMinor)}{quote.checkout.simulated ? " (simulated)" : " by card or mobile money"}</button>}
+            : <>{!quote.checkout.simulated && <BillingNameField billing={billing} disabled={busy} />}<button type="button" className={walletCan ? "ct-button ct-button-soft" : "ct-button"} disabled={busy || (!quote.checkout.simulated && !billing.valid)} onClick={() => void checkout()}>Pay {formatMinor(quote.currency, quote.totalMinor)}{quote.checkout.simulated ? " (simulated)" : " by card or mobile money"}</button></>}
           <small className="mb-fine">Paid in advance, in one payment. Staff review each campaign after payment; if they decline one, its full amount goes to your Matlao wallet.</small>
         </>}
     </div>}

@@ -173,7 +173,7 @@ export class BillingService {
     if (wallet && wallet.currency !== settings.plans.currency) throw new ConflictException('The wallet and plan prices use different currencies.');
     const prepared = await this.db.transaction(async (client) => {
       const owner = await this.isOwner(client, account);
-      const acc = await client.query<{ managed: boolean; display_name: string }>('SELECT managed,display_name FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      const acc = await client.query<{ managed: boolean; display_name: string }>('SELECT managed,coalesce(billing_name,display_name) AS display_name FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
       if (!acc.rows[0]) throw new NotFoundException('Account not found.');
       if (acc.rows[0].managed) throw new ForbiddenException('Curated accounts do not buy plans; an account manager sets them.');
       if (!owner) throw new ForbiddenException('Only the account owner can change its plan.');

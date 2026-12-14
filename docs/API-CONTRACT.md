@@ -520,8 +520,10 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   article change is kept in article_versions.
 - GET /admin/managed-accounts (account_manager role) -> {items:[{id,displayName,
   plan,createdAt,managedBy,posts,published}]}. POST /admin/managed-accounts with
-  {displayName,plan?} creates a curated account (audited); the plan defaults to
-  Ultra (M-024). PUT /admin/managed-accounts/:id/plan with {plan} changes it. Account managers may
+  {displayName,plan?,reason?} creates a curated account at once for an admin, or opens a
+  request for an account manager ({pending:true,request}; 403 when the admin switch is off);
+  the plan defaults to Basic (M-109, was Ultra under M-024). PUT /admin/managed-accounts/:id/plan
+  with {plan,reason?} changes it at once for an admin, or opens a request. Account managers may
   also edit and regenerate the article and keywords of any curated post, even
   after a manager has locked it.
 - DELETE /media/:id now deletes photos and videos as well as recordings (M-042).
@@ -548,10 +550,27 @@ Staff capability is an operator-assigned identity grant, independent of plan.
 - GET /admin/users?q=&offset= (admin role) -> {items:[{id,kind,displayName,handle,
   plan,curated,createdAt,posts (live: not deleted, removed or failed),people:[{id,displayName,email,role,staffRoles}]}],
   total,nextOffset,plans}. q matches account name, username, sign-in name or email;
-  50 per page (M-040). PUT /admin/users/:id/plan with {plan,reason} changes any
-  account's plan and records admin.plan_changed with {from,to,reason,paid:false}.
+  50 per page (M-040). PUT /admin/users/:id/plan with {plan,reason}: for a curated
+  account it changes the plan at once; for any other account it opens a request
+  (M-109) -> {pending:true,request:{id,kind,status}}, 409 when one is already open.
+  Approval records admin.plan_changed with {from,to,reason,paid:false,request,requestedBy,approvedBy}.
   There is no API that grants or removes staff roles; the runtime database role
   cannot write staff_roles.
+- M-109 staff approvals and names. GET /admin/requests (any staff role; admins see all,
+  others their own) -> {canDecide,onlyAdmin,me,staffCanCreate,pending:[...],decided:[...]},
+  each {id,kind:member_plan|curated_create|curated_plan|rename|clear_handle,status,reason,
+  requestedAt,requestedBy,requestedById,account,change:{plan?,from?,displayName?},decidedAt,decidedBy,note}.
+  POST /admin/requests/:id/approve {note?,confirmAgain?} (admin, recent password): a
+  different admin approves, or the only admin with confirmAgain:true. POST
+  /admin/requests/:id/reject {note} (admin). POST /admin/requests/:id/cancel (the requester).
+  PUT /admin/curated-settings {staffCanCreate} (admin, recent password).
+  PUT /admin/users/:id/name {displayName,reason} and DELETE /admin/users/:id/handle {reason}:
+  admins and moderators -> {applied:true,changed}; account managers on a curated account
+  -> {applied:false,request}. The member is notified; a cleared handle is held 30 days for nobody.
+  PATCH /accounts/:id/profile also takes {displayName} for a personal account (2–60
+  characters, once every 14 days); GET profile editable adds displayName, nameEditable,
+  nameChangeAvailableAt. A handle someone else freed in the last 30 days is refused.
+  GET /me/billing-name -> {billingName,suggested}; PUT /me/billing-name {billingName|null}.
 - POST /auth/switch-account with {accountId} (a curated account, account_manager
   role) or {accountId:"own"} switches this session's active account. No password
   is involved. Every switch is audited, and every write made while switched in

@@ -5,7 +5,8 @@ import { mergePlaceInto } from '../places/place-merge.js';
 import { placeKey } from '../content/place-key.js';
 import type { SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
-import { minimumNarrationSeconds, mayKeepNarrationPrivate } from '../content/content.policy.js';
+import { ContentValidationError, minimumNarrationSeconds, mayKeepNarrationPrivate, parseDisplayName } from '../content/content.policy.js';
+import { applyChange, CURATED_DEFAULT_PLAN, curatedSettings, openRequest, planInput, staffRoles } from './staff-requests.js';
 import { parseReview, record, reviewId, reviewText, reviewVersion } from './admin.policy.js';
 import { MODERATION_REASONS, MODERATION_TARGETS, OWNER_NOTICE, nextStatus, parseModeration, reasonLabel, type ModerationTarget } from './moderation.policy.js';
 import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/enrichment.js';
@@ -584,45 +585,61 @@ export class AdminService {
   /** Matlao-managed accounts (M-020 stage 3, M-022). Account managers only. */
   async managedAccounts(account: ActingAccount) {
     return this.db.transaction(async (client) => {
-      await this.requireAccountManager(client, account);
-      const rows = await client.query<{ id: string; display_name: string; plan: string; created_at: Date | string; manager: string | null; posts: string; published: string }>(
-        `SELECT a.id,a.display_name,a.plan,a.created_at,i.display_name AS manager,
+      const roles = await staffRoles(client, account);
+      if (!roles.has('account_manager') && !roles.has('admin')) throw new ForbiddenException('An operator-assigned Matlao account manager role is required.');
+      const settings = await curatedSettings(client);
+      const rows = await client.query<{ id: string; display_name: string; handle: string | null; plan: string; created_at: Date | string; manager: string | null; posts: string; published: string }>(
+        `SELECT a.id,a.display_name,a.handle,a.plan,a.created_at,i.display_name AS manager,
            (SELECT count(*) FROM posts p WHERE p.account_id=a.id AND p.status<>'deleted')::text AS posts,
            (SELECT count(*) FROM posts p WHERE p.account_id=a.id AND p.status='published')::text AS published
          FROM accounts a LEFT JOIN identities i ON i.id=a.managed_by WHERE a.managed ORDER BY a.created_at DESC,a.id LIMIT 1000`);
-      return { items: rows.rows.map(row => ({ id: row.id, displayName: row.display_name, plan: row.plan, createdAt: new Date(row.created_at).toISOString(),
+      return { isAdmin: roles.has('admin'), staffCanCreate: settings.staffCanCreate, defaultPlan: CURATED_DEFAULT_PLAN,
+        items: rows.rows.map(row => ({ id: row.id, displayName: row.display_name, handle: row.handle, plan: row.plan, createdAt: new Date(row.created_at).toISOString(),
         managedBy: row.manager ?? 'Staff member', posts: Number(row.posts), published: Number(row.published) })) };
     });
   }
 
+  /**
+   * M-109: an admin creates a curated account at once; an account manager's new account waits
+   * for an admin's approval, and only while "Staff can create curated accounts" is on. New
+   * curated accounts start on Basic (supersedes M-024's Ultra); an admin can raise it.
+   */
   async createManagedAccount(account: ActingAccount, value: unknown) {
     const body = record(value);
-    const displayName = reviewText(body.displayName, 'Display name', 160);
-    // Curated accounts start on the highest plan (owner decision, M-024); their own
-    // rules (no selling, buying or enquiries) still apply whatever the plan.
-    const plan = body.plan === undefined ? 'Ultra' : body.plan;
-    if (!['Free', 'Basic', 'Plus', 'Pro', 'Max', 'Ultra'].includes(plan as string)) throw new BadRequestException('Choose a plan.');
+    const reason = body.reason === undefined || body.reason === '' ? 'New curated account' : reviewText(body.reason, 'Reason', 500);
+    const plan = planInput(body.plan === undefined ? CURATED_DEFAULT_PLAN : body.plan);
     return this.db.transaction(async (client) => {
-      await this.requireAccountManager(client, account);
-      const id = randomUUID();
-      await client.query("INSERT INTO accounts(id,kind,display_name,plan,managed,managed_by) VALUES($1,'personal',$2,$3,true,$4)", [id, displayName, plan, account.identityId]);
-      await this.audit(client, account.identityId, id, 'managed.account_created', id, { displayName, plan });
-      return { account: { id, displayName, plan, managed: true } };
+      const roles = await staffRoles(client, account);
+      if (!roles.has('account_manager') && !roles.has('admin')) throw new ForbiddenException('An operator-assigned Matlao account manager role is required.');
+      let displayName: string;
+      try { displayName = parseDisplayName(body.displayName, { curated: true }); }
+      catch (error) { if (error instanceof ContentValidationError) throw new BadRequestException(error.message); throw error; }
+      if (roles.has('admin')) {
+        const created = await applyChange(client, account.identityId, 'curated_create', null, { displayName, plan }, reason);
+        return { account: { id: created.accountId!, displayName, plan, managed: true } };
+      }
+      if (!(await curatedSettings(client)).staffCanCreate) throw new ForbiddenException('An admin has turned off creating curated accounts.');
+      return { pending: true, ...(await openRequest(client, account, 'curated_create', null, { displayName, plan }, reason)) };
     });
   }
 
-  /** Account managers change a curated account's plan like any other setting (M-024). */
+  /** M-109: an admin changes a curated account's plan at once; an account manager's change waits for an admin. */
   async setManagedAccountPlan(account: ActingAccount, idValue: unknown, value: unknown) {
     const id = reviewId(idValue, 'Account');
-    const plan = record(value).plan;
-    if (!['Free', 'Basic', 'Plus', 'Pro', 'Max', 'Ultra'].includes(plan as string)) throw new BadRequestException('Choose a plan.');
+    const body = record(value);
+    const plan = planInput(body.plan);
+    const reason = body.reason === undefined || body.reason === '' ? 'Curated plan change' : reviewText(body.reason, 'Reason', 500);
     return this.db.transaction(async (client) => {
-      await this.requireAccountManager(client, account);
+      const roles = await staffRoles(client, account);
+      if (!roles.has('account_manager') && !roles.has('admin')) throw new ForbiddenException('An operator-assigned Matlao account manager role is required.');
       const found = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 AND managed FOR UPDATE', [id]);
       if (!found.rows[0]) throw new NotFoundException('Curated account not found.');
-      await client.query('UPDATE accounts SET plan=$2 WHERE id=$1', [id, plan]);
-      await this.audit(client, account.identityId, id, 'managed.plan_changed', id, { from: found.rows[0].plan, to: plan });
-      return { account: { id, plan } };
+      if (roles.has('admin')) {
+        await applyChange(client, account.identityId, 'curated_plan', id, { plan }, reason);
+        return { account: { id, plan } };
+      }
+      if (found.rows[0].plan === plan) return { account: { id, plan } };
+      return { account: { id, plan: found.rows[0].plan }, pending: true, ...(await openRequest(client, account, 'curated_plan', id, { plan, from: found.rows[0].plan }, reason)) };
     });
   }
 

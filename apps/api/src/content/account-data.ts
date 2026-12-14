@@ -13,7 +13,8 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import type { ActingAccount } from './content.service.js';
-import { objectInput } from './content.policy.js';
+import { ContentValidationError, objectInput } from './content.policy.js';
+import { holdHandle } from './handle-holds.js';
 
 /** Owner decision 12 December 2026 23:32: 30 days to change your mind (M-063). */
 export const DELETION_GRACE_DAYS = 30;
@@ -35,6 +36,21 @@ export type DeletionView = { requestedAt: string; dueAt: string } | null;
 @Injectable()
 export class AccountDataService {
   constructor(private readonly db: DatabaseService) {}
+
+  /** M-109: the name WooCommerce receipts use. Unset, receipts use the display name. */
+  async billingName(account: ActingAccount) {
+    const row = (await this.db.query<{ billing_name: string | null; display_name: string }>('SELECT billing_name,display_name FROM accounts WHERE id=$1', [account.accountId])).rows[0];
+    return { billingName: row?.billing_name ?? null, suggested: row?.billing_name ?? row?.display_name ?? '' };
+  }
+
+  async setBillingName(account: ActingAccount, value: unknown) {
+    const raw = objectInput(value).billingName;
+    if (raw !== null && typeof raw !== 'string') throw new ContentValidationError('Write the billing name as text.');
+    const name = typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '';
+    if (name && (Array.from(name).length < 2 || Array.from(name).length > 120)) throw new ContentValidationError('Use a billing name of 2–120 characters.');
+    await this.db.query('UPDATE accounts SET billing_name=$2 WHERE id=$1', [account.accountId, name || null]);
+    return { billingName: name || null };
+  }
 
   async exportData(account: ActingAccount) {
     const id = account.accountId;
@@ -249,6 +265,10 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       await client.query('DELETE FROM referral_keys WHERE account_id=$1', [id]);
       await client.query('UPDATE signup_sources SET landing_path=NULL WHERE account_id=$1', [id]);
       const commerce = await closeCommerce(client, id);
+      // M-109: the handle stays held for 30 days; the person can take it back from a fresh account.
+      const freed = (await client.query<{ handle: string | null; owner: string | null }>(
+        "SELECT a.handle,(SELECT i.id FROM identities i WHERE i.account_id=a.id ORDER BY i.created_at LIMIT 1) AS owner FROM accounts a WHERE a.id=$1", [id])).rows[0];
+      if (freed?.handle) await holdHandle(client, freed.handle, { accountId: id, identityId: freed.owner }, 'deleted');
       await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
       // End every Matlao session on the account; AccessLobby and other apps are not affected.
       await client.query('UPDATE auth_sessions SET revoked_at=now() WHERE active_account_id=$1 AND revoked_at IS NULL', [id]);
