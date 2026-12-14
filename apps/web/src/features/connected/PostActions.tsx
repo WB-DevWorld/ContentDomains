@@ -237,7 +237,7 @@ export function PostActions({ post, photoIndex = 0, linkKey, more }: { post: Pos
 }
 
 export function postExploreTitle(post: Post) {
-  return post.caption.trim() || "Post by " + post.author.displayName;
+  return post.title?.trim() || post.caption.trim() || "Post by " + post.author.displayName;
 }
 
 /** The discovery tile keeps one real save control. Guests get the current Explore address back after sign-in. */

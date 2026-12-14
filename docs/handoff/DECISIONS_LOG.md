@@ -974,3 +974,14 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 
 - **Import fix:** a place that a record already matched in this run takes that record's position, and any other record of the same name within 8 km joins it (as another source mapping) instead of becoming a new place. Two records of a new place within 8 km of each other also become one place.
 - **Cleanup:** Admin › Places › Possible duplicates has "Merge every imported copy of our own places" (`POST /admin/places/duplicates/merge-imported {countryCode}`, admin role, audited `places.merge_imported_copies`). It merges each GeoNames or CountryStateCity copy listed against a place Matlao reviewed into ours. Pairs of two imported places stay for staff to judge. No migration.
+
+## M-105 · 13 December 2026 · v10 Studio details on posts; only the name is bold on feed cards
+
+**Authority:** the owner, 13 December 2026, 23:35 UTC: "on the feed's post card, only the name should be bold, not the title" and "some of the studio text fields and their uses and behaviors in posts on the v10 prototype are not present in staging". The details below are agent choices, open to change.
+
+- Studio gains v10's optional fields: post title (up to 100 characters), style category (v10's eight categories), credit (this account or a named person, public), transcript ("Add or correct the transcript", up to 16,000 characters) and a description for each photo or clip. All are optional. Descriptions were limited to curated accounts before and are now open to every member. The caption moves to the Details step, as in v10. The content domain shows Hair as fixed.
+- On posts: the title becomes the post heading and the tile title. The caption stays as written. "Credit · Name" sits under the caption; the post still says "Posted by" the account. Style and Credit appear in Post details. A description becomes that photo's text alternative.
+- A creator's transcript is shown with a public recording in place of the automatic transcript (M-018 still holds: public audio has a transcript). The article writer still works from the audio.
+- "Use my location" already exists on main (PR 134) and is not repeated. v10's separate "transcript edition" is not built.
+- The feed card's caption link uses normal weight; only the account name is bold.
+

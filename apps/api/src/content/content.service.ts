@@ -51,6 +51,7 @@ interface AssetRow extends AssetEvidence {
 }
 export interface PostRow {
   author_managed?: boolean;
+  title?: string | null; style_category?: string | null; styling_credit?: string | null; styling_credit_self?: boolean;
   id: string; account_id: string; collection_id: string; domain_id: string; place_id: string;
   caption: string; private_context: string; narration_asset_id: string;
   narration_visibility: 'public' | 'private'; narration_transcript: string | null;
@@ -439,11 +440,14 @@ export class ContentService {
       const id = randomUUID();
       await client.query(
         `INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,domain_id,place_id,
-          caption,private_context,narration_asset_id,narration_visibility,rights_confirmed_by,allow_public_narration_reuse,status,hashtags,requested_published_at)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'processing',$14,$15)`,
+          caption,private_context,narration_asset_id,narration_visibility,rights_confirmed_by,allow_public_narration_reuse,status,hashtags,requested_published_at,
+          title,style_category,styling_credit,styling_credit_self,creator_transcript)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'processing',$14,$15,$16,$17,$18,$19,$20)`,
         [id, account.accountId, input.clientRequestId, requestFingerprint, input.collectionId, input.domainId,
           input.placeId, input.caption, input.privateContext, input.narrationId, input.narrationVisibility, account.identityId, false,
-          input.hashtags, input.publishedAt],
+          input.hashtags, input.publishedAt, input.details.title, input.details.styleCategory,
+          input.details.stylingCredit?.kind === 'other' ? input.details.stylingCredit.name : null, input.details.stylingCredit?.kind === 'self',
+          input.narrationId ? input.details.transcript : null],
       );
       for (const [position, assetId] of input.mediaIds.entries()) {
         await client.query('INSERT INTO post_media(post_id,asset_id,position,description) VALUES($1,$2,$3,$4)', [id, assetId, position, input.mediaDescriptions[assetId] ?? '']);
@@ -740,8 +744,8 @@ export class ContentService {
 
   private async projectPosts(client: SqlClient, posts: PostRow[], viewerAccountId?: string, engagementAccountId = viewerAccountId, key: string | null = null) {
     if (!posts.length) return [];
-    const rows = await client.query<AssetRow & { post_id: string; position: number }>(
-      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,m.source,m.small_key,m.small_width,m.small_height,pm.post_id,pm.position
+    const rows = await client.query<AssetRow & { post_id: string; position: number; description?: string | null }>(
+      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,m.source,m.small_key,m.small_width,m.small_height,pm.post_id,pm.position,pm.description
        FROM post_media pm JOIN media_assets m ON m.id=pm.asset_id
        WHERE pm.post_id=ANY($1::uuid[]) AND ${assetSeenSql('$2::uuid')} ORDER BY pm.post_id,pm.position`, [posts.map((post) => post.id), viewerAccountId ?? null],
     );
@@ -819,12 +823,16 @@ export class ContentService {
       return {
         id: post.id, accountId: post.account_id, domainId: post.domain_id, status: post.status,
         caption: post.caption, createdAt: dateString(post.created_at),
+        // v10 Studio details (M-105). The credit is public; "self" names the posting account.
+        ...(post.title ? { title: post.title } : {}),
+        ...(post.style_category ? { styleCategory: post.style_category } : {}),
+        ...(post.styling_credit_self ? { stylingCredit: post.display_name } : post.styling_credit ? { stylingCredit: post.styling_credit } : {}),
         updatedAt: dateString(post.updated_at), publishedAt: post.published_at ? dateString(post.published_at) : null,
         // Seeded staff-run accounts are always labelled for everyone (M-020).
         author: { id: post.account_id, displayName: post.display_name, ...(post.author_managed ? { curated: true } : {}) },
         collection: { id: post.collection_id, name: post.collection_name },
         place: placeDto({ ...post, id: post.place_id, name: post.place_name }),
-        media: rows.rows.filter((asset) => asset.post_id === post.id).map((asset) => this.assetDto(asset, post.id, undefined, mediaKey)),
+        media: rows.rows.filter((asset) => asset.post_id === post.id).map((asset) => ({ ...this.assetDto(asset, post.id, undefined, mediaKey), ...(asset.description?.trim() ? { description: asset.description.trim() } : {}) })),
         narrationVisibility: post.narration_visibility,
         // M-037: everyone sees that a post is limited; only the owner sees with whom and the link.
         ...(post.visibility !== 'public' ? { visibility: post.visibility } : {}),
@@ -1278,7 +1286,7 @@ export class ContentService {
     const terms = savedSearchTerms(query.q);
     // Search covers only text every viewer of the post can already see: caption, publisher,
     // collection, place and hashtags. Private narration, transcripts and context are never searched.
-    const searchable = `lower(concat_ws(' ', p.caption, a.display_name, c.name, l.name, l.parent_name, array_to_string(p.hashtags, ' ')))`;
+    const searchable = `lower(concat_ws(' ', p.caption, p.title, p.style_category, a.display_name, c.name, l.name, l.parent_name, array_to_string(p.hashtags, ' ')))`;
     const where = `s.account_id=$1 AND p.status='published' AND ${postSeenSql('$1')}
          AND NOT EXISTS (
            SELECT 1 FROM account_blocks b
@@ -1865,10 +1873,10 @@ export class ContentService {
       if (!current.rows[0]) {
         if (input.expectedGeneration !== null || input.expectedVersion !== 0) throw new DraftConflictError(null);
         const inserted = await client.query<DraftRow>(
-          `INSERT INTO post_drafts(account_id,generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id)
-           VALUES($1,$2,1,$3,$4,$5::uuid[],$6,$7,$8,$9)
-           RETURNING generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,updated_at`,
-          [account.accountId, randomUUID(), input.caption, input.privateContext, input.mediaIds, input.narrationId, input.narrationVisibility, input.collectionId, input.placeId],
+          `INSERT INTO post_drafts(account_id,generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,details)
+           VALUES($1,$2,1,$3,$4,$5::uuid[],$6,$7,$8,$9,$10::jsonb)
+           RETURNING generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,details,updated_at`,
+          [account.accountId, randomUUID(), input.caption, input.privateContext, input.mediaIds, input.narrationId, input.narrationVisibility, input.collectionId, input.placeId, JSON.stringify(input.details)],
         );
         return { draft: await this.presentDraft(client, account.accountId, inserted.rows[0]!) };
       }
@@ -1877,10 +1885,10 @@ export class ContentService {
         throw new DraftConflictError(await this.presentDraft(client, account.accountId, row));
       }
       const updated = await client.query<DraftRow>(
-        `UPDATE post_drafts SET version=version+1,caption=$2,private_context=$3,media_ids=$4::uuid[],narration_asset_id=$5,narration_visibility=$6,collection_id=$7,place_id=$8,updated_at=now()
+        `UPDATE post_drafts SET version=version+1,caption=$2,private_context=$3,media_ids=$4::uuid[],narration_asset_id=$5,narration_visibility=$6,collection_id=$7,place_id=$8,details=$11::jsonb,updated_at=now()
          WHERE account_id=$1 AND generation=$9 AND version=$10
-         RETURNING generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,updated_at`,
-        [account.accountId, input.caption, input.privateContext, input.mediaIds, input.narrationId, input.narrationVisibility, input.collectionId, input.placeId, input.expectedGeneration, input.expectedVersion],
+         RETURNING generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,details,updated_at`,
+        [account.accountId, input.caption, input.privateContext, input.mediaIds, input.narrationId, input.narrationVisibility, input.collectionId, input.placeId, input.expectedGeneration, input.expectedVersion, JSON.stringify(input.details)],
       );
       if (!updated.rows[0]) throw new DraftConflictError(null);
       return { draft: await this.presentDraft(client, account.accountId, updated.rows[0]!) };
@@ -1931,14 +1939,29 @@ export class ContentService {
       narrationVisibility: row.narration_visibility,
       collectionId: collection.rows[0]?.id ?? null,
       place: located ? { id: located.id, name: located.name, parentName: located.parent_name, countryCode: located.country_code.trim(), ...(located.status === 'pending' ? { provisional: true } : {}) } : null,
+      details: draftDetailsView(row.details, mediaIds.filter(id => owned.has(id))),
       updatedAt: dateString(row.updated_at),
     };
   }
 }
 
-const draftSelectSql = 'SELECT generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,updated_at FROM post_drafts WHERE account_id=$1';
+const draftSelectSql = 'SELECT generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,details,updated_at FROM post_drafts WHERE account_id=$1';
+
+/** Stored draft details (M-105), trimmed to the draft's current media. */
+function draftDetailsView(value: unknown, mediaIds: string[]) {
+  const details = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const text = (item: unknown) => typeof item === 'string' ? item : '';
+  const credit = details.stylingCredit as { kind?: string; name?: string } | null | undefined;
+  const descriptions = (details.mediaDescriptions && typeof details.mediaDescriptions === 'object' ? details.mediaDescriptions : {}) as Record<string, unknown>;
+  return {
+    title: text(details.title), styleCategory: text(details.styleCategory), transcript: text(details.transcript),
+    stylingCredit: credit?.kind === 'self' ? { kind: 'self' } : credit?.kind === 'other' ? { kind: 'other', name: text(credit.name) } : null,
+    mediaDescriptions: Object.fromEntries(Object.entries(descriptions).filter(([id, item]) => mediaIds.includes(id) && typeof item === 'string')),
+  };
+}
 
 type DraftRow = {
+  details?: unknown;
   generation: string;
   version: number;
   caption: string;
