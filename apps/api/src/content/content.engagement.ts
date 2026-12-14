@@ -21,7 +21,6 @@ interface CommentRow {
   display_name: string; reply_to_name: string | null; reply_to_account_id?: string | null;
 }
 
-@Injectable()
 /** A combined page answer never waits long on one slow part (M-111): the page asks for it on its own. */
 export const POST_PAGE_PART_BUDGET_MS = 1500;
 
@@ -32,6 +31,7 @@ export function withinBudget<T>(work: Promise<T>, budgetMs: number): Promise<T |
   return Promise.race([work.catch(() => null), late]).finally(() => clearTimeout(timer));
 }
 
+@Injectable()
 export class ContentEngagementService {
   constructor(private readonly db: DatabaseService, private readonly content: ContentService) {}
 
