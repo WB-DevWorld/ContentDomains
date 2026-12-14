@@ -174,12 +174,17 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     const client = new AccessLobbyClient(readAuthConfig());
     const valid = await tokens('nonce');
     assert.equal((await client.validateTokens(valid.id_token, valid.access_token, 'nonce')).subject, 'person-a');
+    // AccessLobby is moving the access token's aud from ["accesslobby-api"] to "accesslobby-api": both must pass.
+    for (const aud of ['accesslobby-api', ['accesslobby-api'], ['accesslobby-api', 'account']]) {
+      const form = await tokens('nonce', { access: { aud } });
+      assert.equal((await client.validateTokens(form.id_token, form.access_token, 'nonce')).subject, 'person-a');
+    }
     const pending = await tokens('nonce', { id: { email_verified: false } });
     assert.equal((await client.validateTokens(pending.id_token, pending.access_token, 'nonce')).emailVerified, false);
     const alterations = [
       { id: { nonce: 'other' } }, { id: { aud: ['matlao-test', 'other'], azp: 'matlao-test' } },
       { id: { email_verified: 'yes' } }, { access: { sub: 'someone-else' } },
-      { access: { sid: 'another-browser' } }, { access: { exp: Math.floor(Date.now() / 1000) - 30 } },
+      { access: { sid: 'another-browser' } }, { access: { aud: 'account' } }, { access: { aud: ['account'] } }, { access: { exp: Math.floor(Date.now() / 1000) - 30 } },
     ];
     for (const changes of alterations) {
       const altered = await tokens('nonce', changes);
