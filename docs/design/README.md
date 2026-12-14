@@ -8,6 +8,7 @@ Produced 12 December 2026 from a browser run of the v10 prototype, a signed-in r
 4. [System architecture](04-SYSTEM-ARCHITECTURE.md): how the product is built, inconsistencies, target.
 5. [Implementation log](05-IMPLEMENTATION-LOG.md): what was changed, validation, prioritised plan.
 6. [v10 parity re-check, 12 December 23:00](06-V10-PARITY-RECHECK-2026-12-12.md): 145 capabilities traced in code, staging routes and type checked; replaces the counts in Document 2.
+7. [Admin doctrine](07-ADMIN-DOCTRINE.md) (M-101, 13 December): mindset, principles, groups and checklist for every staff page.
 
 Evidence: [prototype screenshots](evidence/prototype) (routes at 1440 and 390, interaction states), [staging screenshots](evidence/staging) (950px, signed in, nothing changed), [after the fixes](evidence/after) (local build).
 

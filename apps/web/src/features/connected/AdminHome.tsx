@@ -1,30 +1,50 @@
 "use client";
 import Link from "next/link";
+import { visibleGroups } from "./admin-sections";
+import { useAdminSummary, type AdminSummary } from "./AdminNav";
 import { AccountRequired, useSession } from "./session";
 
-// One place for Matlao staff and admin tools (M-025). Each link appears only for the
-// roles that can use it; the server checks the role again on every request.
+// Admin Overview (M-025, rebuilt by M-101). It leads with work: how many things wait for
+// a staff decision in each queue. Below that, every admin tool in the same groups and
+// words as the navigation (admin-sections.ts), so nothing is reachable only one way.
 export default function AdminHome() {
   return <AccountRequired><Home /></AccountRequired>;
 }
 
+type Queue = { href: string; label: string; count: number };
+function queues(summary: AdminSummary): Queue[] {
+  const r = summary.review;
+  return [
+    { href: "/review-queue/", label: "Posts to review", count: r.posts },
+    { href: "/review-queue/", label: "Post reports", count: r.reports },
+    { href: "/moderation/", label: "Moderation", count: summary.moderation.total },
+    { href: "/review-queue/", label: "Report appeals", count: r.appeals },
+    { href: "/review-queue/", label: "Place requests", count: r.places },
+    { href: "/review-queue/", label: "Articles to write", count: r.articles },
+    { href: "/review-queue/", label: "Service requests", count: r.services },
+  ];
+}
+
 function Home() {
   const { session } = useSession();
-  const caps = session?.capabilities;
-  const links = [
-    caps?.platformSettings && { href: "/admin/users/", title: "Users", text: "Every account, who signs in to it, its plan and staff roles. Change a plan with a reason." },
-    caps?.platformSettings && { href: "/admin/revenue/", title: "Revenue", text: "Verified plan and shop payments by day and currency, the shop funnel and FLAIROC outbound clicks." },
-    caps?.platformSettings && { href: "/admin/settings/ai/", title: "AI features and costs", text: "Turn each AI feature on or off, set a monthly budget, and check or update prices." },
-    caps?.platformSettings && { href: "/admin/settings/articles/", title: "Automatic articles", text: "AI writers and models, prices and costs, worker and queue health." },
-    (caps?.editorialReview || caps?.accountManagement) && { href: "/admin/articles/", title: "Articles", text: "Live posts with no article, or one the AI writer did not write. Generate them one by one or in bulk." },
-    caps?.editorialReview && { href: "/admin/research/", title: "Keywords and rankings", text: "Import keyword data from search trends and DataForSEO, see AI writer keywords, and prepare sourced hairstyle rankings." },
-    caps?.editorialReview && { href: "/review-queue/", title: "Editorial review", text: "Posts waiting for review, live posts that need an article, reports and place requests." },
-    caps?.editorialReview && { href: "/moderation/", title: "Moderation", text: "Flagged and hidden posts, products, services, comments, profiles and reported messages." },
-    caps?.accountManagement && !session?.account.managed && { href: "/curated-accounts/", title: "Curated accounts", text: "Create curated accounts, change their plan and switch in." },
-  ].filter(Boolean) as { href: string; title: string; text: string }[];
-  if (!links.length) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
-  return <div className="ct-page ct-narrow">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Matlao staff</span><h1>Admin</h1><p>Tools and settings for running Matlao. What you see depends on your staff role.</p></div></header>
-    <div className="ct-profile-links">{links.map(link => <Link key={link.href} href={link.href}><strong>{link.title}</strong><span>{link.text}</span></Link>)}</div>
+  const groups = visibleGroups(session);
+  const { data: summary } = useAdminSummary();
+  if (!groups.length) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
+  const review = !!session?.capabilities.editorialReview;
+  const waiting = summary ? queues(summary).filter(queue => queue.count > 0) : [];
+  return <div className="ct-page ct-admin-home">
+    <header className="ct-heading"><div><span className="ct-eyebrow">Matlao staff</span><h1>Admin</h1><p>Start with what needs a decision. Everything else is grouped below and in the menu.</p></div></header>
+    {review && <section className="ct-admin-attention" aria-labelledby="admin-attention">
+      <h2 id="admin-attention">Needs a decision</h2>
+      {!summary ? <p className="ct-admin-quiet" role="status">Counting…</p>
+        : waiting.length === 0 ? <p className="ct-admin-quiet">All clear. Nothing is waiting for staff right now.</p>
+        : <ul>{waiting.map(queue => <li key={queue.label}><Link href={queue.href}><strong>{queue.count}</strong><span>{queue.label}</span></Link></li>)}</ul>}
+    </section>}
+    <div className="ct-admin-directory">
+      {groups.map(group => <section key={group.id} aria-labelledby={`admin-dir-${group.id}`}>
+        <h2 id={`admin-dir-${group.id}`}>{group.label}</h2>
+        <ul>{group.pages.map(page => <li key={page.href}><Link href={page.href}><strong>{page.label}</strong><span>{page.text}</span></Link></li>)}</ul>
+      </section>)}
+    </div>
   </div>;
 }

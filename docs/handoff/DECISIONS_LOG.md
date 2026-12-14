@@ -1013,3 +1013,14 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - `GET /api/feed/sponsored` serves running campaigns that target the viewer's country, with the same signed tokens, viewability rule, charges, blocks and exclusions as Explore slots (M-058), and no search match. Feed views are not counted as searchers for the audience check.
 - When no campaign is running, the column shows Matlao's own offers labelled "From Matlao" (agent choice of order): an invite if the member has one, a shop pick, Promote, plans.
 - Agent choices, open to change: sponsored cards take the whole column when present (no mix with house offers); a campaign bought before this change can also show here.
+
+## M-101 · 13 December 2026 · Admin doctrine and job-based admin navigation
+
+**Owner request, 13 December 2026 (22:41 UTC):** "Try to consolidate the admin page where possible without making the ux bad. research effective and best admin ui, ux, principles, mindset, best practises, industry standards, etc. let improve our admin as much as possible and also create an mindset, ethos, doctrine, etc moving forward." Earlier the same evening the owner asked how to use the long sideways admin tab row on desktop (answered by the arrows of PR 145).
+
+- **Doctrine:** [docs/design/07-ADMIN-DOCTRINE.md](../design/07-ADMIN-DOCTRINE.md) sets the mindset, 14 principles, the groups and a checklist for every staff page. AGENTS.md points to it.
+- **Navigation:** the 21-tab sideways row is replaced by six job-based groups (Review and safety, People, Money, Content, App, AI and system; Wallet, M-100, joined Money on 14 December) declared once in `apps/web/src/features/connected/admin-sections.ts`. From 1100 px a sticky sidebar shows every group; narrower screens show the current group's pages in one row (ScrollRow, PR 145) and an "All admin pages" panel. Every URL is unchanged; no page was removed or merged.
+- **Overview:** leads with "Needs a decision" counts that link to the queues, then lists every admin page in the same groups (before, it listed 9 of 21). Counts come from new staff-only `GET /api/admin/summary` (counts only, no migration); Editorial review and Moderation links carry the same counts.
+- **Alternatives considered:** keep the single row with arrows only (PR 145; still hides 2/3 of the tools); two rows of tabs (groups, then pages; less scannable than a sidebar and still sideways on phones); merging page bodies now (the AI, install/notification and plan/featured merges are listed as next candidates because their pages are owned by other work).
+- **Agent choices open to change:** group names and membership, the 1100 px breakpoint, the moderation count definition (flagged or pending report; merely hidden items are not counted).
+

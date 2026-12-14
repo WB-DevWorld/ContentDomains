@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { ADMIN_GROUPS, currentPage, isAdminPath, visibleGroups } from "../src/features/connected/admin-sections.ts";
+
+// M-101: one list of admin pages, grouped by job, filtered by role.
+const session = (caps: Record<string, boolean>, managed = false) => ({
+  account: { id: "a", displayName: "Staff", kind: "personal", plan: "Free", managed },
+  user: { id: "u", displayName: "Staff" }, csrfToken: "x",
+  capabilities: { publishing: true, media: true, enquiries: true, commerce: false, promotions: false, organizationManagement: false, ...caps },
+}) as any;
+
+test("every admin page appears exactly once, with a label and a sentence", () => {
+  const hrefs = ADMIN_GROUPS.flatMap(group => group.pages.map(page => page.href));
+  assert.equal(new Set(hrefs).size, hrefs.length);
+  assert.ok(ADMIN_GROUPS.length <= 7, "keep the groups few enough to scan");
+  for (const group of ADMIN_GROUPS) for (const page of group.pages) {
+    assert.ok(page.label.length <= 22, page.label);
+    assert.match(page.text, /\.$/);
+    assert.ok(isAdminPath(page.href), `${page.href} must show the admin navigation`);
+  }
+});
+
+test("each app/admin page and staff queue has a navigation entry", () => {
+  const hrefs = new Set(ADMIN_GROUPS.flatMap(group => group.pages.map(page => page.href)));
+  for (const href of ["/admin/users/", "/admin/plans/", "/admin/shop/", "/admin/revenue/", "/admin/invites/", "/admin/wallet/", "/admin/promotions/", "/moderation/", "/review-queue/",
+    "/admin/articles/", "/admin/research/", "/admin/featured/", "/admin/install/", "/admin/notifications/", "/admin/limits/", "/admin/places/", "/curated-accounts/",
+    "/admin/settings/ai/", "/admin/settings/keys/", "/admin/settings/articles/", "/admin/test-data/"]) assert.ok(hrefs.has(href), href);
+});
+
+test("roles see only their pages; empty groups disappear", () => {
+  assert.deepEqual(visibleGroups(null), []);
+  assert.deepEqual(visibleGroups(session({})), []);
+  const moderator = visibleGroups(session({ editorialReview: true })).map(group => group.id);
+  assert.ok(moderator.includes("review"));
+  assert.ok(!moderator.includes("system"));
+  const manager = visibleGroups(session({ accountManagement: true }));
+  assert.deepEqual(manager.flatMap(group => group.pages.map(page => page.href)), ["/curated-accounts/", "/admin/articles/"]);
+  // Inside a curated account, Curated accounts is hidden.
+  assert.ok(!visibleGroups(session({ accountManagement: true }, true)).some(group => group.pages.some(page => page.href === "/curated-accounts/")));
+});
+
+test("the current page is the longest matching link, and Overview matches only itself", () => {
+  const groups = visibleGroups(session({ editorialReview: true, platformSettings: true }));
+  assert.equal(currentPage("/admin", groups)?.page.label, "Overview");
+  assert.equal(currentPage("/admin/settings/keys", groups)?.page.label, "Keys");
+  assert.equal(currentPage("/admin/settings/keys", groups)?.group?.id, "system");
+  assert.equal(currentPage("/review-queue/", groups)?.group?.id, "review");
+});
+
+test("the Overview reads the same list and leads with waiting work", () => {
+  const home = readFileSync(new URL("../src/features/connected/AdminHome.tsx", import.meta.url), "utf8");
+  assert.match(home, /visibleGroups\(session\)/);
+  assert.match(home, /Needs a decision/);
+  assert.match(home, /All clear/);
+});

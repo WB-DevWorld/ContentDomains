@@ -1,0 +1,114 @@
+import type { Session } from "./contracts";
+
+// The one list of admin pages (M-101). The admin navigation, the Overview directory and
+// any future "jump to" search all read this list, so a page is added in one place and
+// appears everywhere with the same name, group and description. Groups follow the job a
+// staff member is doing, not the code module behind the page (docs/design/07-ADMIN-DOCTRINE.md).
+// Links show only to roles that can use them; the server checks the role again on every
+// request, so hiding a link is convenience, never security.
+
+type Caps = Session["capabilities"];
+type Ctx = { caps: Caps; managed: boolean };
+
+export type AdminPage = {
+  href: string;
+  /** Short noun label for the navigation. */
+  label: string;
+  /** One sentence for the Overview directory: what you can do there. */
+  text: string;
+  show: (ctx: Ctx) => boolean;
+  /** Which attention count (from /api/admin/summary) belongs on this page's link. */
+  count?: "review" | "moderation";
+};
+export type AdminGroup = { id: string; label: string; pages: AdminPage[] };
+
+const staff = ({ caps }: Ctx) => !!caps.editorialReview;
+const admin = ({ caps }: Ctx) => !!caps.platformSettings;
+const staffOrAdmin = ({ caps }: Ctx) => !!(caps.editorialReview || caps.platformSettings);
+
+export const ADMIN_GROUPS: AdminGroup[] = [
+  { id: "review", label: "Review and safety", pages: [
+    { href: "/review-queue/", label: "Editorial review", count: "review", show: staff,
+      text: "Posts waiting for review, reports, appeals, place requests and live posts that need an article." },
+    { href: "/moderation/", label: "Moderation", count: "moderation", show: staff,
+      text: "Flagged and reported posts, products, services, comments, profiles and messages." },
+  ] },
+  { id: "people", label: "People", pages: [
+    { href: "/admin/users/", label: "Users", show: admin,
+      text: "Every account, who signs in to it, its plan and staff roles. Change a plan with a reason." },
+    { href: "/admin/invites/", label: "Invites", show: admin,
+      text: "Who can join, and where new members came from: invite codes, shared links and campaigns." },
+    { href: "/curated-accounts/", label: "Curated accounts", show: ({ caps, managed }) => !!caps.accountManagement && !managed,
+      text: "Create curated accounts, change their plan and switch in." },
+  ] },
+  { id: "money", label: "Money", pages: [
+    { href: "/admin/plans/", label: "Plans", show: admin,
+      text: "Plan prices, allowances and renewal rules. Changes apply to new payments." },
+    { href: "/admin/shop/", label: "Shop", show: admin,
+      text: "Where the official shop sells, delivery and pickup, and FLAIROC links." },
+    { href: "/admin/wallet/", label: "Wallet", show: admin,
+      text: "Member credit for plans and promotions: balances and what Matlao owes as service." },
+    { href: "/admin/promotions/", label: "Promotions", show: staffOrAdmin,
+      text: "Paid post promotion: review campaigns, suspend, settle and refund." },
+    { href: "/admin/revenue/", label: "Revenue", show: admin,
+      text: "Verified plan and shop payments by day and currency, the shop funnel and FLAIROC clicks." },
+  ] },
+  { id: "content", label: "Content", pages: [
+    { href: "/admin/articles/", label: "Articles", show: ({ caps }) => !!(caps.editorialReview || caps.accountManagement),
+      text: "Live posts with no article, or one the AI writer did not write. Generate them one by one or in bulk." },
+    { href: "/admin/research/", label: "Keywords and rankings", show: staff,
+      text: "Keyword data from search trends and DataForSEO, AI writer keywords and sourced hairstyle rankings." },
+    { href: "/admin/featured/", label: "Featured members", show: staff,
+      text: "Max and Ultra allowances, and members staff choose to feature." },
+    { href: "/admin/places/", label: "Places", show: admin,
+      text: "Matlao’s list of towns and neighbourhoods, and the weekly import to check." },
+  ] },
+  { id: "app", label: "App", pages: [
+    { href: "/admin/install/", label: "App install", show: staffOrAdmin,
+      text: "How often the install offer is shown and used." },
+    { href: "/admin/notifications/", label: "Notifications", show: staffOrAdmin,
+      text: "When Matlao sends notifications to members’ phones and computers." },
+    { href: "/admin/limits/", label: "Limits", show: staffOrAdmin,
+      text: "How often one account may post, comment, report, follow and more." },
+  ] },
+  { id: "system", label: "AI and system", pages: [
+    { href: "/admin/settings/ai/", label: "AI and costs", show: admin,
+      text: "Turn each AI feature on or off, set a monthly budget, and check or update prices." },
+    { href: "/admin/settings/articles/", label: "Article writer", show: admin,
+      text: "AI writers and models, prices and costs, worker and queue health." },
+    { href: "/admin/settings/keys/", label: "Keys", show: admin,
+      text: "AI providers’ keys, and whether the AI writer adds articles to new posts." },
+    { href: "/admin/test-data/", label: "Test data", show: admin,
+      text: "Load or remove sample accounts, posts and activity on staging." },
+  ] },
+];
+
+export const ADMIN_HOME: AdminPage = { href: "/admin/", label: "Overview", show: () => true,
+  text: "What needs a decision now, and every admin tool." };
+
+/** Paths that show the admin navigation. */
+export const ADMIN_PATHS = ["/admin", "/moderation", "/review-queue", "/curated-accounts", "/settings/articles"];
+export function isAdminPath(pathname: string) {
+  return ADMIN_PATHS.some(path => pathname === path || pathname.startsWith(path + "/"));
+}
+
+export function canSeeAdmin(session: Session | null | undefined) {
+  const caps = session?.capabilities;
+  return !!caps && !!(caps.editorialReview || caps.platformSettings || caps.accountManagement);
+}
+
+/** The groups and pages this session may see; empty groups are dropped. */
+export function visibleGroups(session: Session | null | undefined): AdminGroup[] {
+  if (!session || !canSeeAdmin(session)) return [];
+  const ctx = { caps: session.capabilities, managed: !!session.account.managed };
+  return ADMIN_GROUPS.map(group => ({ ...group, pages: group.pages.filter(page => page.show(ctx)) })).filter(group => group.pages.length);
+}
+
+/** The page whose href is the longest prefix of the path (so /admin/ only matches itself). */
+export function currentPage(pathname: string, groups: AdminGroup[]): { group?: AdminGroup; page: AdminPage } | null {
+  const here = pathname.endsWith("/") ? pathname : pathname + "/";
+  let best: { group?: AdminGroup; page: AdminPage } | null = here === ADMIN_HOME.href ? { page: ADMIN_HOME } : null;
+  for (const group of groups) for (const page of group.pages)
+    if (here.startsWith(page.href) && (!best || page.href.length > best.page.href.length)) best = { group, page };
+  return best;
+}
