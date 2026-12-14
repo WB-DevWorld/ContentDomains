@@ -1,0 +1,75 @@
+name: Commerce (Medusa)
+# CETECH's Medusa shop backend (M-117). It is its own pnpm project in services/commerce,
+# so its dependencies never touch Matlao's lockfile, and this job runs only when it changes.
+on:
+  pull_request:
+    paths: ["services/commerce/**", ".github/workflows/commerce.yml"]
+  push:
+    branches: [main]
+    paths: ["services/commerce/**", ".github/workflows/commerce.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: commerce-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  commerce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: services/commerce
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: medusa
+          POSTGRES_PASSWORD: test-only-medusa-password-000001
+          POSTGRES_DB: matlao_commerce
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U medusa -d matlao_commerce"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-bookworm
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Deliberately public, disposable fixture values; never deployment secrets.
+      DATABASE_URL: postgres://medusa:test-only-medusa-password-000001@127.0.0.1:5432/matlao_commerce
+      REDIS_URL: redis://127.0.0.1:6379
+      JWT_SECRET: test-only-jwt-secret-0000000000000001
+      COOKIE_SECRET: test-only-cookie-secret-00000000001
+      STORE_CORS: http://localhost:3000
+      ADMIN_CORS: http://localhost:9000
+      AUTH_CORS: http://localhost:3000,http://localhost:9000
+      MEDUSA_DISABLE_TELEMETRY: "true"
+      MEDUSA_ALLOW_MANUAL_PAYMENT: "true"
+      PAYSTACK_SECRET_KEY: sk_test_ci_never_charges
+      PAYSTACK_CALLBACK_URL: http://localhost:3000/shop/return/
+      NODE_ENV: development
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm migrate
+      - run: pnpm seed
+      - name: Seed again; it must make nothing twice
+        run: pnpm seed
+      - run: pnpm exec medusa user -e ci@example.test -p ci-only-password-0001
+      - name: Start the server and run the checkout smoke test
+        run: |
+          pnpm dev > /tmp/medusa.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf http://localhost:9000/health && break; sleep 2; done
+          export MEDUSA_PUBLISHABLE_KEY=$(PGPASSWORD=test-only-medusa-password-000001 psql -h 127.0.0.1 -U medusa -d matlao_commerce -Atc "select token from api_key where title='Matlao API' and deleted_at is null limit 1")
+          MEDUSA_ADMIN_EMAIL=ci@example.test MEDUSA_ADMIN_PASSWORD=ci-only-password-0001 node scripts/smoke-checkout.mjs
+      - if: failure()
+        run: tail -n 200 /tmp/medusa.log || true
