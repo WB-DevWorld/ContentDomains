@@ -18,6 +18,7 @@ export function AdminNav() {
   const links = [
     { href: "/admin/", label: "Overview", show: true },
     { href: "/admin/users/", label: "Users", show: caps.platformSettings },
+    { href: "/admin/requests/", label: "Requests", show: caps.platformSettings || (caps.accountManagement && !session?.account.managed) },
     { href: "/admin/plans/", label: "Plans", show: caps.platformSettings },
     { href: "/admin/shop/", label: "Shop", show: caps.platformSettings },
     { href: "/admin/revenue/", label: "Revenue", show: caps.platformSettings },
@@ -33,7 +34,7 @@ export function AdminNav() {
     { href: "/admin/notifications/", label: "Notifications", show: caps.editorialReview || caps.platformSettings },
     { href: "/admin/limits/", label: "Limits", show: caps.editorialReview || caps.platformSettings },
     { href: "/admin/places/", label: "Places", show: caps.platformSettings },
-    { href: "/curated-accounts/", label: "Curated accounts", show: caps.accountManagement && !session?.account.managed },
+    { href: "/curated-accounts/", label: "Curated accounts", show: (caps.accountManagement || caps.platformSettings) && !session?.account.managed },
     { href: "/admin/settings/ai/", label: "AI and costs", show: caps.platformSettings },
     { href: "/admin/settings/keys/", label: "Keys", show: caps.platformSettings },
     { href: "/admin/settings/articles/", label: "Article writer", show: caps.platformSettings },

@@ -4,12 +4,13 @@ import { AuthService } from '../auth/auth.service.js';
 import { AdminService } from './admin.service.js';
 import { SeedService } from './seed.service.js';
 import { UsersService } from './users.service.js';
+import { StaffRequestsService } from './staff-requests.js';
 import { AiKeysService } from './ai-keys.service.js';
 import { TestDataService } from './test-data/test-data.service.js';
 
 @Controller()
 export class AdminController {
-  constructor(private readonly admin: AdminService, private readonly auth: AuthService, private readonly seed: SeedService, private readonly users: UsersService, private readonly keys: AiKeysService, private readonly testData: TestDataService) {}
+  constructor(private readonly admin: AdminService, private readonly auth: AuthService, private readonly seed: SeedService, private readonly users: UsersService, private readonly requests: StaffRequestsService, private readonly keys: AiKeysService, private readonly testData: TestDataService) {}
 
   // Staging test data (M-082): admins only, refused unless APP_ORIGIN is staging or local.
   @Get('admin/test-data')
@@ -26,6 +27,28 @@ export class AdminController {
 
   @Put('admin/users/:id/plan')
   async setUserPlan(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.users.setPlan(await this.auth.assertRecentPassword(request), id, body); }
+
+  // M-108: staff rename an account or clear its handle; approvals for plans and curated accounts.
+  @Put('admin/users/:id/name')
+  async renameAccount(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.requests.rename(await this.auth.assertMutation(request), id, body); }
+
+  @Delete('admin/users/:id/handle')
+  async clearAccountHandle(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.requests.clearHandle(await this.auth.assertMutation(request), id, body); }
+
+  @Get('admin/requests')
+  async staffRequests(@Req() request: Request) { return this.requests.list(await this.auth.requireFreshAccount(request)); }
+
+  @Post('admin/requests/:id/approve')
+  async approveStaffRequest(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.requests.approve(await this.auth.assertRecentPassword(request), id, body); }
+
+  @Post('admin/requests/:id/reject')
+  async rejectStaffRequest(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.requests.reject(await this.auth.assertMutation(request), id, body); }
+
+  @Post('admin/requests/:id/cancel')
+  async cancelStaffRequest(@Req() request: Request, @Param('id') id: string) { return this.requests.cancel(await this.auth.assertMutation(request), id); }
+
+  @Put('admin/curated-settings')
+  async setCuratedSettings(@Req() request: Request, @Body() body: unknown) { return this.requests.setCuratedSettings(await this.auth.assertRecentPassword(request), body); }
 
   @Put('admin/users/:id/deactivation')
   async setUserDeactivation(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.users.setDeactivation(await this.auth.assertRecentPassword(request), id, body); }

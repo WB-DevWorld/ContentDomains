@@ -94,6 +94,7 @@ function ProfileEditor({ profile, onSaved }: { profile: PublicProfile; onSaved: 
   const editable = profile.editable;
   const label = useId();
   const [handle, setHandle] = useState(editable?.handle ?? "");
+  const [displayName, setDisplayName] = useState(editable?.displayName ?? profile.account.displayName);
   const [bio, setBio] = useState(editable?.bio ?? "");
   const [portraitAssetId, setPortrait] = useState<string | null>(editable?.portraitAssetId ?? null);
   const [busy, setBusy] = useState(false);
@@ -105,7 +106,7 @@ function ProfileEditor({ profile, onSaved }: { profile: PublicProfile; onSaved: 
   const limit = editable.bioLimit;
   const canWriteBio = limit !== 0;
   const bioHelp = count.toLocaleString("en-US") + " of " + limit.toLocaleString("en-US") + " characters. " + (editable.linksAllowed ? "Website addresses starting with https:// or http:// become links." : "Website addresses appear as plain text.");
-  async function save(body: { handle?: string | null; bio?: string; portraitAssetId?: string | null }) {
+  async function save(body: { displayName?: string; handle?: string | null; bio?: string; portraitAssetId?: string | null }) {
     if (!session || !editable || busy) return;
     setBusy(true);
     setIssue("");
@@ -121,15 +122,24 @@ function ProfileEditor({ profile, onSaved }: { profile: PublicProfile; onSaved: 
       setBusy(false);
     }
   }
-  const identity = { handle: handle.trim() ? handle.trim() : null, portraitAssetId };
+  const nameLocked = Boolean(editable.nameChangeAvailableAt);
+  const nameChanged = Boolean(editable.nameEditable) && !nameLocked && displayName.trim() !== (editable.displayName ?? profile.account.displayName);
+  const identity = { ...(nameChanged ? { displayName: displayName.trim() } : {}), handle: handle.trim() ? handle.trim() : null, portraitAssetId };
   function submit(event: { preventDefault(): void }) {
     event.preventDefault();
     void save(canWriteBio ? { ...identity, bio } : identity);
   }
   return <form className="ct-profile-editor" onSubmit={submit}>
+    {editable.nameEditable && <>
+      <label htmlFor={label + "-name"}>Name</label>
+      <input id={label + "-name"} value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={60} disabled={nameLocked} autoComplete="nickname" aria-describedby={label + "-name-help"} />
+      <small id={label + "-name-help"}>{nameLocked
+        ? `You can change your name again on ${new Date(editable.nameChangeAvailableAt!).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}.`
+        : "How your name appears on Matlao. 2–60 characters. You can change it once every 14 days."}</small>
+    </>}
     <label htmlFor={label + "-handle"}>Handle</label>
     <input id={label + "-handle"} value={handle} onChange={(event) => setHandle(event.target.value)} autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="yourname" aria-describedby={label + "-handle-help"} />
-    <small id={label + "-handle-help"}>3–30 characters, starting with a letter. Letters, numbers and underscores.</small>
+    <small id={label + "-handle-help"}>3–30 characters, starting with a letter. Letters, numbers and underscores. A handle you give up stays held for you for 30 days.</small>
     {canWriteBio && <div className="ct-bio-fields">
       <label htmlFor={label + "-bio"}>About you</label>
       <textarea id={label + "-bio"} value={bio} rows={4} onChange={(event) => setBio(event.target.value)} aria-describedby={label + "-bio-help"} placeholder="What would you like people to know about you?" />
@@ -146,7 +156,7 @@ function ProfileEditor({ profile, onSaved }: { profile: PublicProfile; onSaved: 
     </fieldset>
     {issue && <p role="alert">{issue}<PlanHint message={issue} /></p>}
     <div className="ct-profile-actions">
-      <button className="ct-button" type="submit" disabled={busy || (canWriteBio && count > limit)}>{busy ? "Saving…" : canWriteBio ? "Save profile" : "Save handle and portrait"}</button>
+      <button className="ct-button" type="submit" disabled={busy || (canWriteBio && count > limit)}>{busy ? "Saving…" : "Save profile"}</button>
       {!canWriteBio && editable.bio ? <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => void save({ bio: "" })}>Remove saved bio</button> : null}
     </div>
   </form>;

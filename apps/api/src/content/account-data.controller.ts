@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, Post, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Post, Put, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { AccountDataService } from './account-data.js';
@@ -25,6 +25,13 @@ export class AccountDataController {
   // M-100: deactivation hides the account from the public and can be undone at any time.
   @Post('deactivation')
   async deactivate(@Req() request: Request) { return this.data.deactivate(await this.auth.assertMutation(request)); }
+
+  // M-108: the name on receipts, asked at checkout instead of splitting the display name.
+  @Get('billing-name')
+  async billingName(@Req() request: Request) { return this.data.billingName(await this.auth.requireAccount(request)); }
+
+  @Put('billing-name')
+  async setBillingName(@Req() request: Request, @Body() body: unknown) { return this.data.setBillingName(await this.auth.assertMutation(request), body); }
 
   @Delete('deactivation')
   async reactivate(@Req() request: Request) { return this.data.reactivate(await this.auth.assertMutation(request)); }

@@ -5,6 +5,7 @@ import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
+import { BillingNameField, useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
 import "./v10-promote.css";
 
@@ -54,6 +55,7 @@ function MembershipContent() {
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
+  const billing = useBillingName();
   const data = view.data;
   // M-100: the Matlao wallet can pay for a plan, with no payment service needed.
   const wallet = useResource<{ currency: string; balanceMinor: number; payPlans: boolean; canSpend: boolean }>(session ? "/api/wallet" : null, viewerScope(session));
@@ -94,6 +96,7 @@ function MembershipContent() {
     if (!session || busy || !plan) return;
     setBusy(true); setIssue(""); setNotice("");
     try {
+      if (quote?.action === "pay" && !data?.checkout.simulated) await billing.save();
       const result = await api<{ action: string; message?: string; paymentUrl?: string | null; simulated?: boolean }>("/api/billing/choose", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval } });
       if (result.action === "pay" && result.simulated) {
         setNotice("Review the simulated payment below.");
@@ -184,7 +187,8 @@ function MembershipContent() {
         : action ? <>
           {quote?.action === "pay" && <p>{quote.kind === "upgrade" ? `The difference for the rest of this period. ${plan} starts as soon as the payment is confirmed.` : quote.kind === "reactivation" ? `The rest of the current period, through ${date(quote.periodEnd)}. No missed periods are charged.` : `Access through ${date(quote.periodEnd)}.`}</p>}
           {quote?.action === "schedule" && term && <p>No charge today. The change applies on {date(term.paidThrough)}.</p>}
-          <button type="button" className="ct-button" onClick={() => void choose()} disabled={busy}>{busy ? "Working…" : action}</button>
+          {quote?.action === "pay" && !data.checkout.simulated && <BillingNameField billing={billing} disabled={busy} />}
+          <button type="button" className="ct-button" onClick={() => void choose()} disabled={busy || (quote?.action === "pay" && !data.checkout.simulated && !billing.valid)}>{busy ? "Working…" : action}</button>
           {quote?.action === "pay" && <small className="mb-fine">{data.checkout.simulated ? "On staging the next step simulates the payment, as in the v10 prototype." : "You pay on Matlao’s secure checkout by card or mobile money. If you send mobile money by hand, staff confirm it and the plan starts then."}</small>}
         </> : quoteIssue ? <p className="ct-error-text" role="alert">{quoteIssue} <button type="button" className="ct-button ct-button-soft" onClick={() => setQuoteTry(value => value + 1)}>Try again</button></p>
         : <p className="ct-muted">{quote?.action === "none" ? quote.message : "Checking the price…"}</p>}

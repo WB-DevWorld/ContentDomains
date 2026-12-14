@@ -515,14 +515,16 @@ export class PromotionService {
       await client.query("UPDATE promotion_campaigns SET status='awaiting_payment',simulated=$2,version=version+1,updated_at=now() WHERE id=$1", [id, simulated]);
       await audit(client, account.identityId, account.accountId, 'promotion.checkout', id, { budgetMinor: Number(row.budget_minor), currency: row.currency, simulated });
       const email = await client.query<{ email: string | null }>('SELECT email FROM identities WHERE id=$1', [account.identityId]);
-      return { row, email: email.rows[0]?.email ?? null };
+      // M-108: receipts use the billing name the member gave, else the display name.
+      const payer = await client.query<{ name: string }>('SELECT coalesce(billing_name,display_name) AS name FROM accounts WHERE id=$1', [account.accountId]);
+      return { row, email: email.rows[0]?.email ?? null, name: payer.rows[0]?.name ?? account.displayName };
     });
     if (simulated) return this.campaign(account, id);
     const woo = this.woo()!;
     try {
       const order = await woo.createCampaignOrder({
         campaignId: id, accountId: account.accountId, environment: this.environment(), currency: prepared.row.currency,
-        label: `Matlao promotion ${id.slice(0, 8)}`, amount: formatMinor(Number(prepared.row.budget_minor)), email: prepared.email, name: account.displayName,
+        label: `Matlao promotion ${id.slice(0, 8)}`, amount: formatMinor(Number(prepared.row.budget_minor)), email: prepared.email, name: prepared.name,
       });
       await this.db.query('UPDATE promotion_campaigns SET woo_order_id=$2,payment_url=$3,updated_at=now() WHERE id=$1', [id, order.id, woo.paymentUrl(order)]);
     } catch {

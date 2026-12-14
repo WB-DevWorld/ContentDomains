@@ -10,6 +10,7 @@ import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
 import { ContentReviewService } from '../dist/content/content.reviews.js';
 import { SeedService } from '../dist/admin/seed.service.js';
+import { StaffRequestsService } from '../dist/admin/staff-requests.js';
 import { PushService } from '../dist/push/push.service.js';
 
 const pg = new PGlite();
@@ -40,7 +41,7 @@ const reviewBody = (extra: Record<string, unknown> = {}) => ({
 });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0038_member_reports.sql', '0040_member_safety.sql', '0041_push_notifications.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0052_report_appeals.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0008_social.sql', '0010_account_profiles.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0038_member_reports.sql', '0040_member_safety.sql', '0041_push_notifications.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0052_report_appeals.sql', '0064_member_names_staff_requests.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   // Write limits (M-065) have their own tests; these fixtures write far more than one member would.
@@ -371,14 +372,30 @@ test('account managers run curated accounts that post without narration, keep ba
   await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [manager.identityId, 'https://review.example.test', manager.identityId, manager.accountId, manager.displayName]);
   await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [manager.identityId]);
   await assert.rejects(admin.createManagedAccount(moderator, { displayName: 'Not allowed' }), /account manager role/);
-  const created: any = await admin.createManagedAccount(manager, { displayName: 'Curated Osu Braids', plan: 'Pro' });
-  const curated = { identityId: manager.identityId, accountId: created.account.id, plan: 'Pro', displayName: 'Curated Osu Braids' };
+  // M-108: an account manager's new curated account waits for an admin's approval.
+  const requests = new StaffRequestsService(database as any);
+  const asked: any = await admin.createManagedAccount(manager, { displayName: 'Curated Osu Braids', plan: 'Pro' });
+  assert.equal(asked.pending, true);
+  await assert.rejects(requests.approve(manager, asked.request.id, {}), /Only an admin/);
+  const created: any = await requests.approve(administrator, asked.request.id, {});
+  const curated = { identityId: manager.identityId, accountId: created.accountId, plan: 'Pro', displayName: 'Curated Osu Braids' };
+  assert.deepEqual((await sql.query('SELECT plan,managed,managed_by FROM accounts WHERE id=$1', [curated.accountId])).rows[0], { plan: 'Pro', managed: true, managed_by: manager.identityId });
   assert.ok((await admin.managedAccounts(manager) as any).items.some((item: any) => item.id === curated.accountId));
   await assert.rejects(admin.managedAccounts(moderator), /account manager role/);
-  // M-024: curated accounts start on Ultra; account managers change the plan.
-  const defaulted: any = await admin.createManagedAccount(manager, { displayName: 'Curated default plan' });
-  assert.equal(defaulted.account.plan, 'Ultra');
-  assert.equal(((await admin.setManagedAccountPlan(manager, defaulted.account.id, { plan: 'Max' })) as any).account.plan, 'Max');
+  // M-108: curated accounts start on Basic. An admin's own change applies at once; an account manager's waits.
+  const defaulted: any = await admin.createManagedAccount(administrator, { displayName: 'Curated default plan' });
+  assert.equal(defaulted.account.plan, 'Basic');
+  const planAsk: any = await admin.setManagedAccountPlan(manager, defaulted.account.id, { plan: 'Max' });
+  assert.deepEqual([planAsk.pending, planAsk.account.plan], [true, 'Basic']);
+  await assert.rejects(admin.setManagedAccountPlan(manager, defaulted.account.id, { plan: 'Pro' }), /already waiting/);
+  await requests.approve(administrator, planAsk.request.id, {});
+  assert.equal((await sql.query('SELECT plan FROM accounts WHERE id=$1', [defaulted.account.id])).rows[0].plan, 'Max');
+  assert.equal(((await admin.setManagedAccountPlan(administrator, defaulted.account.id, { plan: 'Ultra' })) as any).account.plan, 'Ultra');
+  // The switch: with creation off, account managers cannot ask for new curated accounts.
+  await assert.rejects(requests.setCuratedSettings(manager, { staffCanCreate: false }), /admin role/);
+  await requests.setCuratedSettings(administrator, { staffCanCreate: false });
+  await assert.rejects(admin.createManagedAccount(manager, { displayName: 'Switched off' }), /turned off/);
+  await requests.setCuratedSettings(administrator, { staffCanCreate: true });
   await assert.rejects(admin.setManagedAccountPlan(moderator, defaulted.account.id, { plan: 'Free' }), /account manager role/);
   await assert.rejects(admin.setManagedAccountPlan(manager, manager.accountId, { plan: 'Ultra' }), /not found/);
   await assert.rejects(admin.setManagedAccountPlan(manager, defaulted.account.id, { plan: 'Gold' }), /Choose a plan/);
@@ -658,6 +675,8 @@ test('account managers import curated accounts and posts through the Studio vali
   await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [manager.identityId, 'https://review.example.test', manager.identityId, manager.accountId, manager.displayName]);
   await assert.rejects(seed.importAccounts(manager, { accounts: [{ importKey: 'a', displayName: 'A' }] }), /account manager/);
   await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [manager.identityId]);
+  await assert.rejects(seed.importAccounts(manager, { accounts: [{ importKey: 'a', displayName: 'A' }] }), /Only an admin imports/);
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'admin')", [manager.identityId]);
   await assert.rejects(seed.importAccounts(manager, { accounts: [] }), /between 1 and 100/);
   const first: any = await seed.importAccounts(manager, { accounts: [{ importKey: 'seed-1', displayName: 'Accra Braids Studio' }, { importKey: '', displayName: 'No key' }, { importKey: 'seed-2', displayName: 'Kumasi Curls', plan: 'Pro' }] });
   assert.equal(first.created, 2);
@@ -666,7 +685,7 @@ test('account managers import curated accounts and posts through the Studio vali
   assert.deepEqual([again.created, again.results[0].id, again.results[0].created], [0, first.results[0].id, false]);
   const curated = first.results[0].id;
   const stored: any = (await sql.query('SELECT plan,managed,managed_by FROM accounts WHERE id=$1', [curated])).rows[0];
-  assert.deepEqual([stored.plan, stored.managed, stored.managed_by], ['Ultra', true, manager.identityId]);
+  assert.deepEqual([stored.plan, stored.managed, stored.managed_by], ['Basic', true, manager.identityId]);
 
   const image = async () => {
     const id = randomUUID();
@@ -702,7 +721,7 @@ test('staff have the AI make photos for curated accounts and record where other 
   const manager = actor('Free', 'Image test manager');
   await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [manager.accountId, manager.displayName]);
   await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [manager.identityId, 'https://review.example.test', manager.identityId, manager.accountId, manager.displayName]);
-  const curated: any = (await (async () => { await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [manager.identityId]); return seed.importAccounts(manager, { accounts: [{ importKey: 'image-1', displayName: 'Tamale Twists' }] }); })()).results[0].id;
+  const curated: any = (await (async () => { await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager'),($1,'admin')", [manager.identityId]); return seed.importAccounts(manager, { accounts: [{ importKey: 'image-1', displayName: 'Tamale Twists' }] }); })()).results[0].id;
   const prompt = 'A young man in Tamale with neat two-strand twists, natural window light, casual shirt, everyday street behind him.';
   await assert.rejects(seed.generateImage(author, curated, { prompt }), /account manager/);
   await assert.rejects(seed.generateImage(manager, curated, { prompt: 'too short' }), /20 to 4,000/);
@@ -747,7 +766,7 @@ test('admins turn AI features off, set a monthly budget and apply checked prices
   const manager = actor('Free', 'AI controls manager');
   await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [manager.accountId, manager.displayName]);
   await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [manager.identityId, 'https://review.example.test', manager.identityId, manager.accountId, manager.displayName]);
-  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [manager.identityId]);
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager'),($1,'admin')", [manager.identityId]);
   const curated: any = (await seed.importAccounts(manager, { accounts: [{ importKey: 'ai-controls-1', displayName: 'Kumasi Braids' }] })).results[0].id;
   const prompt = 'A woman in Kumasi with neat knotless braids, soft daylight, an ordinary street behind her.';
   await assert.rejects(seed.generateImage(manager, curated, { prompt }), /turned off in admin AI settings/);
