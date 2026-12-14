@@ -113,7 +113,7 @@ function PromoteContent() {
   const step = (campaign: Campaign, action: string, done: string) => run(() => api(`/api/promotions/${encodeURIComponent(campaign.id)}/${action}`, { method: "POST", csrfToken: session!.csrfToken }), done);
 
   return <div className="ct-page mb-page pr-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Promotions</span><h1>Promote a post</h1><p>Show a post to people exploring a subject or place. It appears, labelled Sponsored, only in searches it matches.</p></div></header>
+    <header className="ct-heading"><div><span className="ct-eyebrow">Promotions</span><h1>Promote a post</h1><p>Show a post to people exploring a subject or place. It appears, labelled Sponsored, in Explore searches it matches and in the Feed’s side column on wide screens, to people in the country or town you choose.</p></div></header>
     <nav aria-label="Post tools" className="pr-links"><Link href="/plans/">Membership</Link><Link href="/promote/" aria-current="page">Promotions</Link><Link href="/account/">Account</Link></nav>
     {data.checkout.simulated && <p className="mb-test" role="note">Staging preview: campaign payments here are simulated and recorded on the server. No money moves, and production never offers this.</p>}
     {!terms.basePriceApproved && <p className="mb-test" role="note">The {terms.currency} impression price is a placeholder awaiting the owner’s approval. {data.checkout.simulated ? "Simulated campaigns can still be tried." : "Nothing can be bought until it is approved."}</p>}
