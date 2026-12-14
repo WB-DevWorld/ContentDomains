@@ -300,8 +300,12 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       organizations = [{ id: farm, name: 'Green Valley Farms Ltd', role: 'administrator' }];
       assert.equal((await service.organizations(first.req)).organizations[0]!.name, 'Green Valley Farms Ltd');
       assert.equal((await service.me(first.req)).account.displayName, 'Green Valley Farms Ltd');
+      // A staff rename is kept when AccessLobby's name changes again.
+      await db.query("UPDATE accounts SET display_name='Green Valley', display_name_source='staff' WHERE accesslobby_organization_id=$1", [farm]);
       organizations = [{ id: farm, name: 'Green Valley Farm', role: 'administrator' }];
-      await service.organizations(first.req);
+      assert.equal((await service.organizations(first.req)).organizations[0]!.name, 'Green Valley Farm');
+      assert.equal((await db.query<{ display_name: string }>('SELECT display_name FROM accounts WHERE accesslobby_organization_id=$1', [farm])).rows[0]!.display_name, 'Green Valley');
+      await db.query("UPDATE accounts SET display_name='Green Valley Farm', display_name_source='accesslobby' WHERE accesslobby_organization_id=$1", [farm]);
       // AccessLobby unavailable: writes fail closed.
       mode = 'orgOutage';
       await assert.rejects(() => service.assertMutation(csrf), status(503));
@@ -676,10 +680,16 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       idClaims = { email: 'mistyped@example.test', email_verified: false, name: 'Ama K. Mensah' };
       await login();
       assert.deepEqual(await stored(), { email: 'old@example.test', display_name: 'Ama K. Mensah' });
+      const personal = async () => (await db.query<{ display_name: string }>(
+        'SELECT a.display_name FROM accounts a JOIN identities i ON i.account_id=a.id WHERE i.subject=$1', [subject])).rows[0]!.display_name;
+      assert.equal(await personal(), 'Ama K. Mensah');
+      // A name the member set in Matlao is kept; only the AccessLobby copy changes (M-109).
+      await db.query("UPDATE accounts SET display_name='Ama the Baker', display_name_source='member' WHERE id=(SELECT account_id FROM identities WHERE subject=$1)", [subject]);
       // Once confirmed, the new address replaces it at the next sign-in.
       idClaims = { email: 'new@example.test', name: 'Ama K. Mensah' };
       await login();
       assert.deepEqual(await stored(), { email: 'new@example.test', display_name: 'Ama K. Mensah' });
+      assert.equal(await personal(), 'Ama the Baker');
       // A new person still needs a confirmed address before Matlao creates an account.
       subject = 'person-unconfirmed'; personId = '7e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b';
       idClaims = { email: 'fresh@example.test', email_verified: false };
