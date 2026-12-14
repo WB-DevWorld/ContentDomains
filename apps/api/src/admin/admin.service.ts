@@ -45,6 +45,39 @@ const POST_SOURCE_SELECT = `SELECT p.*,a.display_name,c.name AS collection_name,
 export class AdminService {
   constructor(private readonly db: DatabaseService) {}
 
+  // Admin home (M-101): how many things wait for a staff decision in each queue, so the
+  // overview can lead with work instead of a list of links. Counts only, no content.
+  // Moderation counts items that are flagged or carry a pending member report; items
+  // that are only hidden were already decided and do not count.
+  async attentionSummary(account: ActingAccount) {
+    return this.db.transaction(async (client) => {
+      await this.requireStaff(client, account);
+      const row = (await client.query<Record<string, number>>(
+        `SELECT
+           (SELECT count(*)::int FROM posts WHERE status IN ('processing','needs_review','failed')) AS posts,
+           (SELECT count(*)::int FROM content_reports WHERE status IN ('pending','reviewing')) AS reports,
+           (SELECT count(*)::int FROM place_requests WHERE status='pending') AS places,
+           (SELECT count(*)::int FROM posts WHERE article_status='needs_staff' AND status='published') AS articles,
+           (SELECT count(*)::int FROM post_attachments WHERE status='pending_review' AND kind='third_party_service') AS services,
+           (SELECT count(*)::int FROM report_appeals WHERE status='pending') AS appeals,
+           (SELECT count(*)::int FROM posts WHERE flagged_at IS NOT NULL AND status NOT IN ('removed','deleted'))
+           + (SELECT count(*)::int FROM content_offerings WHERE flagged_at IS NOT NULL AND status NOT IN ('removed','deleted'))
+           + (SELECT count(*)::int FROM post_comments c WHERE c.status NOT IN ('removed','deleted') AND (c.flagged_at IS NOT NULL
+               OR EXISTS(SELECT 1 FROM member_reports r WHERE r.target_kind='comment' AND r.target_id=c.id AND r.status='pending')))
+           + (SELECT count(*)::int FROM accounts a WHERE a.profile_status NOT IN ('removed','deleted') AND (a.profile_flagged_at IS NOT NULL
+               OR EXISTS(SELECT 1 FROM member_reports r WHERE r.target_kind='profile' AND r.target_id=a.id AND r.status='pending')))
+           + (SELECT count(*)::int FROM offering_reviews WHERE flagged_at IS NOT NULL AND status NOT IN ('removed','deleted'))
+           + (SELECT count(*)::int FROM enquiry_messages m WHERE m.status NOT IN ('removed','deleted') AND EXISTS(SELECT 1 FROM message_reports r WHERE r.message_id=m.id)
+               AND (m.flagged_at IS NOT NULL OR EXISTS(SELECT 1 FROM message_reports r WHERE r.message_id=m.id AND r.status='pending'))) AS moderation`)).rows[0] ?? {};
+      const n = (key: string) => Number(row[key] ?? 0);
+      return {
+        review: { posts: n('posts'), reports: n('reports'), places: n('places'), articles: n('articles'), services: n('services'), appeals: n('appeals'),
+          total: n('posts') + n('reports') + n('places') + n('articles') + n('services') + n('appeals') },
+        moderation: { total: n('moderation') },
+      };
+    });
+  }
+
   async reviewQueue(account: ActingAccount) {
     return this.db.transaction(async (client) => {
       await this.requireStaff(client, account);

@@ -19,14 +19,63 @@
 .ct-shell[data-admin="true"] .ct-profile-links > a > span { font-size: .76rem; line-height: 1.45; }
 .ct-shell[data-admin="true"] .ct-empty h1 { font-size: 1.4rem; }
 
-.ct-admin-nav { position: sticky; top: var(--mast-height, 64px); z-index: 5; background: var(--color-bg-subtle); border-bottom: 1px solid var(--line); }
-.ct-admin-nav > div { width: min(100% - 32px, 1240px); margin: 0 auto; display: flex; align-items: stretch; }
-.ct-admin-nav .ct-admin-links { --scroll-row-bg: var(--color-bg-subtle); flex: 1; }
-.ct-admin-nav .ct-admin-links > .scroll-row-viewport { gap: 4px; height: 100%; }
-.ct-admin-nav a { flex: none; padding: 9px 11px; font-size: .78rem; font-weight: 620; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
-.ct-admin-nav a:hover { color: var(--plum); }
-.ct-admin-nav a[aria-current="page"] { color: var(--plum); border-bottom-color: var(--plum); }
-.ct-admin-nav .ct-admin-label { flex: none; padding: 9px 10px 9px 0; font-size: .75rem; font-weight: 740; letter-spacing: .13em; text-transform: uppercase; color: var(--plum); align-self: center; }
+/* Admin frame and navigation (M-101, docs/design/07-ADMIN-DOCTRINE.md). Wide screens:
+   a sticky sidebar with every group; narrower: current group's pages in one row and an
+   "All admin pages" panel. Pages inside the frame fill the space beside the sidebar. */
+.ct-admin-frame { display: block; }
+.ct-admin-side { display: none; }
+.ct-admin-side a, .ct-admin-top a, .ct-admin-panel a { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--color-text-secondary); font-size: .82rem; font-weight: 560; text-decoration: none; border-radius: 7px; }
+.ct-admin-side a:hover, .ct-admin-panel a:hover { color: var(--color-text-primary); background: color-mix(in srgb, var(--color-bg-surface) 70%, transparent); }
+.ct-admin-side a[aria-current="page"], .ct-admin-panel a[aria-current="page"] { color: var(--plum); background: var(--color-bg-surface); font-weight: 680; box-shadow: inset 0 0 0 1px var(--color-border); }
+.ct-admin-count { flex: none; min-width: 20px; padding: 1px 6px; border-radius: var(--radius-pill); background: var(--plum); color: var(--color-text-on-accent); font-size: .7rem; font-weight: 700; line-height: 1.45; text-align: center; font-variant-numeric: tabular-nums; }
+.ct-admin-side h2, .ct-admin-panel h2 { margin: 0; padding: 0 10px 4px; font-size: .7rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+
+@media (min-width: 1100px) {
+  .ct-admin-frame { display: grid; grid-template-columns: 232px minmax(0, 1fr); align-items: start; }
+  .ct-admin-side { display: flex; flex-direction: column; gap: 18px; position: sticky; top: var(--mast-height, 64px); max-height: calc(100vh - var(--mast-height, 64px)); overflow-y: auto; overscroll-behavior: contain;
+    padding: 20px 12px 32px; background: var(--color-bg-subtle); border-right: 1px solid var(--line); scrollbar-width: thin; }
+  .ct-admin-side section { display: grid; gap: 1px; }
+  .ct-admin-side a { padding: 6px 10px; }
+  .ct-admin-side .ct-admin-side-title { padding: 2px 10px 4px; font-size: .95rem; font-weight: 720; letter-spacing: -.01em; color: var(--color-text-primary); }
+  .ct-admin-side .ct-admin-side-title[aria-current="page"] { background: none; box-shadow: none; color: var(--plum); }
+  .ct-admin-top { display: none; }
+  .ct-shell[data-admin="true"] .ct-admin-body .ct-page { width: min(100% - 56px, 1180px); }
+}
+
+.ct-admin-top { position: sticky; top: var(--mast-height, 64px); z-index: 5; background: var(--color-bg-subtle); border-bottom: 1px solid var(--line); }
+.ct-admin-top-bar { width: min(100% - 32px, 1240px); margin: 0 auto; display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.ct-admin-switch { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 10px 4px 0; border: 0; background: none; font: inherit; color: var(--color-text-primary); cursor: pointer; }
+.ct-admin-switch-eyebrow { font-size: .72rem; font-weight: 740; letter-spacing: .13em; text-transform: uppercase; color: var(--plum); }
+.ct-admin-switch-where { font-size: .84rem; font-weight: 650; }
+.ct-admin-switch[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ct-admin-siblings { --scroll-row-bg: var(--color-bg-subtle); flex: 1; border-left: 1px solid var(--line); padding-left: 4px; }
+.ct-admin-siblings > .scroll-row-viewport { gap: 2px; }
+.ct-admin-top .ct-admin-siblings a { flex: none; padding: 11px 10px; border-radius: 0; border-bottom: 2px solid transparent; white-space: nowrap; font-size: .8rem; }
+.ct-admin-top .ct-admin-siblings a:hover { color: var(--plum); }
+.ct-admin-top .ct-admin-siblings a[aria-current="page"] { color: var(--plum); border-bottom-color: var(--plum); font-weight: 680; }
+.ct-admin-panel { width: min(100% - 32px, 1240px); margin: 0 auto; padding: 8px 0 16px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); max-height: calc(100dvh - var(--mast-height, 64px) - 60px); overflow-y: auto; }
+.ct-admin-panel[hidden] { display: none; }
+.ct-admin-panel > a { grid-column: 1 / -1; justify-self: start; }
+.ct-admin-panel section { display: grid; gap: 1px; align-content: start; }
+.ct-admin-panel a { padding: 9px 10px; min-height: var(--target-min, 44px); }
+
+/* Overview: work first, then the directory. */
+.ct-admin-attention { margin: 0 0 24px; }
+.ct-admin-attention h2, .ct-admin-directory h2 { margin: 0 0 8px; font-size: .72rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+.ct-admin-attention ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+.ct-admin-attention a { display: grid; gap: 2px; padding: 12px 14px; background: var(--color-bg-surface); border: 1px solid var(--line); border-radius: 10px; color: var(--color-text-primary); text-decoration: none; transition: border-color var(--duration-fast) var(--ease-standard); }
+.ct-admin-attention a:hover { border-color: var(--plum); }
+.ct-admin-attention strong { font-size: 1.5rem; line-height: 1.1; font-weight: 700; letter-spacing: -.03em; color: var(--plum); font-variant-numeric: tabular-nums; }
+.ct-admin-attention a span { font-size: .8rem; color: var(--color-text-secondary); }
+.ct-admin-quiet { margin: 0; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 10px; font-size: .82rem; color: var(--color-text-secondary); }
+.ct-admin-directory { display: grid; gap: 22px 28px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; }
+.ct-admin-directory ul { list-style: none; margin: 0; padding: 0; background: var(--color-bg-surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.ct-admin-directory li + li { border-top: 1px solid var(--line); }
+.ct-admin-directory a { display: grid; gap: 2px; padding: 10px 14px; color: var(--color-text-primary); text-decoration: none; }
+.ct-admin-directory a:hover { background: var(--color-bg-subtle); }
+.ct-admin-directory strong { font-size: .86rem; font-weight: 650; }
+.ct-admin-directory a span { font-size: .76rem; line-height: 1.45; color: var(--color-text-secondary); }
+@media (prefers-reduced-motion: reduce) { .ct-admin-attention a { transition: none; } }
 
 .ct-admin-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 10px; }
 .ct-admin-toolbar .ct-field, .ct-shell[data-admin="true"] .ct-admin-toolbar .ct-field { margin: 0; min-width: 260px; }

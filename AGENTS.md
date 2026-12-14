@@ -43,6 +43,6 @@ After the mandatory files, use the [project handoff](docs/handoff/PROJECT_HANDOF
 
 After the three memory files, read the [launch gates](docs/LAUNCH-STATUS.md),
 [API contract](docs/API-CONTRACT.md) and [operational handoff](docs/CURSOR-HANDOFF.md)
-in light of the current status. For frontend work read the [v10 integration map](docs/PROTOTYPE-V10-INTEGRATION.md).
+in light of the current status. For frontend work read the [v10 integration map](docs/PROTOTYPE-V10-INTEGRATION.md). For any staff or admin page read the [admin doctrine](docs/design/07-ADMIN-DOCTRINE.md) (M-101).
 Preserve visible real sign-in and the connected social experience. Work in an isolated worktree for parallel changes.
 Use the [handoff block](docs/handoff/README.md#mandatory-instructions-for-the-next-ai-agent) for the next agent.

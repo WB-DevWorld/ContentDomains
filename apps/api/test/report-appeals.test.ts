@@ -105,3 +105,14 @@ test('post reports can be appealed too', async () => {
   await admin.decideReportAppeal(moderator, appeal.id, { outcome: 'kept', note: 'The poster showed permission.' });
   assert.equal(((await engagement.myReports(reporter)) as any).items.find((item: any) => item.id === report).appeal.status, 'kept');
 });
+
+test('the admin home counts what waits for staff and refuses members (M-101)', async () => {
+  await assert.rejects(admin.attentionSummary(reporter), /review role/);
+  const before: any = await admin.attentionSummary(moderator);
+  assert.equal(typeof before.review.total, 'number');
+  assert.equal(typeof before.moderation.total, 'number');
+  await engagement.reportMember(other, 'profile', reporter.accountId, { reason: 'spam', details: 'Counted on the admin home.' });
+  const after: any = await admin.attentionSummary(moderator);
+  assert.equal(after.moderation.total, before.moderation.total + 1);
+  assert.equal(after.review.total, after.review.posts + after.review.reports + after.review.places + after.review.articles + after.review.services + after.review.appeals);
+});

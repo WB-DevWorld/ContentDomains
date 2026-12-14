@@ -23,7 +23,7 @@ test("Admin > Limits lists every limited action, reads empty as no limit and is 
   assert.deepEqual(LIMIT_ACTIONS.map(([key]) => key), ["post", "comment", "report", "enquiry", "reply", "follow", "upload", "offering", "reaction", "place_request", "collection", "draft", "review", "push_device", "checkout"]);
   assert.equal(parseLimitInput(""), null);
   assert.equal(parseLimitInput(" 12 "), 12);
-  assert.match(read("src/features/connected/AdminNav.tsx"), /\/admin\/limits\//);
+  assert.match(read("src/features/connected/admin-sections.ts"), /\/admin\/limits\//);
   assert.match(read("src/app/admin/limits/page.tsx"), /LimitsAdmin/);
   assert.match(read("src/features/connected/LimitsAdmin.tsx"), /\/api\/admin\/limits\/settings/);
 });

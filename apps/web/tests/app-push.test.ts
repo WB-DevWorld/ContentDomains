@@ -70,7 +70,7 @@ test("admins set device notification rules and members see them in plain words (
   const { hourLabel } = await import("../src/features/connected/hour-label.ts");
   assert.deepEqual([0, 7, 12, 19, 22].map(hourLabel), ["12 AM", "7 AM", "12 PM", "7 PM", "10 PM"]);
   assert.match(read("src/features/connected/NotificationAdmin.tsx"), /"\/api\/admin\/notifications", \{ method: "PUT"/);
-  assert.match(read("src/features/connected/AdminNav.tsx"), /\/admin\/notifications\//);
+  assert.match(read("src/features/connected/admin-sections.ts"), /\/admin\/notifications\//);
   assert.match(read("src/features/connected/PushSettings.tsx"), /at most \$\{rules\.dailyLimit\} a day/);
 });
 

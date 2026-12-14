@@ -18,7 +18,7 @@ test("FLAIROC links go through /api/out/flairoc in a new tab, never straight to 
 
 test("Admin > Revenue is registered for admins and states what it does not report", () => {
   assert.ok(existsSync(new URL("../src/app/admin/revenue/page.tsx", import.meta.url)));
-  assert.match(read("../src/features/connected/AdminNav.tsx"), /\{ href: "\/admin\/revenue\/", label: "Revenue", show: caps\.platformSettings \}/);
+  assert.match(read("../src/features/connected/admin-sections.ts"), /\{ href: "\/admin\/revenue\/", label: "Revenue", show: admin,/);
   const page = read("../src/features/connected/AdminRevenue.tsx");
   assert.match(page, /\/api\/admin\/revenue\?from=/);
   assert.match(page, /view\.flairoc\.note/);

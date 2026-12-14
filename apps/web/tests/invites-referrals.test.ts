@@ -60,7 +60,7 @@ test("M-090: invites are on the account page first, in the menu, header, feed, p
   assert.match(read("src/features/connected/Post.tsx"), /<JustPublished postId=\{post.id\} \/>/);
   assert.match(read("src/features/connected/Studio.tsx"), /matlao\.just-posted/);
   assert.match(read("src/features/connected/PostActions.tsx"), /withReferral\(/);
-  assert.match(read("src/features/connected/AdminNav.tsx"), /\/admin\/invites\//);
+  assert.match(read("src/features/connected/admin-sections.ts"), /\/admin\/invites\//);
 });
 
 test("M-090: Admin › Invites sets who can join and the monthly allowance", () => {
