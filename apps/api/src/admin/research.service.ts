@@ -316,7 +316,14 @@ export class ResearchService {
         ARRAY(SELECT e.style_name FROM ranking_entries e WHERE e.list_id=l.id ORDER BY e.position LIMIT 3) AS leaders FROM ranking_lists l
       WHERE l.status='published' AND ($1::text IS NULL OR l.country_code=$1) AND ($2::int IS NULL OR l.year=$2) AND ($3::text IS NULL OR l.audience=$3)
       ORDER BY l.year DESC,l.country_code,l.topic,l.audience,l.method LIMIT 500`, [countryCode, year, audience]);
-    return { items: rows.rows.map((row) => this.publicView(row)) };
+    const items = rows.rows.map((row) => this.publicView(row));
+    // M-111: `open` brings one list's full detail in the same answer, so the Rankings page
+    // shows its first list after one request instead of two in a row. `first` is the first
+    // list returned; an id must be one of the returned lists. Anything else opens nothing.
+    const openValue = typeof query.open === 'string' ? query.open : '';
+    const target = openValue === 'first' ? rows.rows[0] : rows.rows.find((row) => row.id === openValue);
+    if (!openValue) return { items };
+    return { items, opened: target ? (await this.publicRanking(target.id)).list : null };
   }
 
   /**

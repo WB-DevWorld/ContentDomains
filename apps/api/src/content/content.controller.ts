@@ -195,6 +195,11 @@ export class ContentController {
     return this.content.getPost(id, await this.optionalAccount(request), key);
   }
 
+  @Get('posts/:id/page')
+  async postPage(@Req() request: Request, @Param('id') id: string, @Query('key') key?: string) {
+    return this.engagement.postPage(id, await this.optionalAccount(request), key);
+  }
+
   @Get('posts/:id/related')
   async related(@Req() request: Request, @Param('id') id: string, @Query('key') key?: string) {
     return this.content.relatedPosts(id, await this.optionalAccount(request), key);

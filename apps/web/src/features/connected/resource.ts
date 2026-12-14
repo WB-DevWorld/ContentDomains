@@ -1,18 +1,54 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
+import { useSession } from "./session";
+import { sessionRequestEpoch } from "./session-recovery";
+import { createPrimer, createRequestSharing, createScopeCarry } from "./resource-cache";
 
-export function useResource<T>(path: string | null, scope = "public") {
-  const key = scope + "|" + path;
+const sharing = createRequestSharing();
+const primer = createPrimer();
+
+/**
+ * Hand a part of the page data that a combined answer already holds (M-111). The part's
+ * own useResource for exactly this path then uses it instead of asking the API again.
+ */
+export function primeResource(path: string, data: unknown) { primer.prime(path, data, sessionRequestEpoch()); }
+
+type ResourceOptions<T> = { onLoad?: (data: T) => void };
+
+export function useResource<T>(path: string | null, scope = "public", options: ResourceOptions<T> = {}) {
+  // A read made while the session was still loading stays valid once it is confirmed (M-111).
+  const { status } = useSession();
+  const carry = useRef<ReturnType<typeof createScopeCarry> | null>(null);
+  carry.current ??= createScopeCarry();
+  const carried = carry.current.next(status === "loading", scope) + "|" + path;
+  const fresh = scope + "|" + path;
+  const onLoad = useRef(options.onLoad);
+  onLoad.current = options.onLoad;
   const [revision, setRevision] = useState(0);
-  const [state, setState] = useState<{ key: string; data: T | null; error: string; loading: boolean }>({ key, data: null, error: "", loading: Boolean(path) });
+  const [state, setState] = useState<{ key: string; data: T | null; error: string; loading: boolean }>({ key: carried, data: null, error: "", loading: Boolean(path) });
+  // A read that failed while the session loaded (an ended sign-in, a release restart) is not
+  // carried: once the session is known it is asked again under the viewer's own scope.
+  const uncarried = useRef<string | null>(null);
+  if (carried !== fresh && status !== "loading" && state.key === carried && state.error) uncarried.current = carried;
+  const key = uncarried.current === carried ? fresh : carried;
   const reload = useCallback(() => setRevision(n => n + 1), []);
   useEffect(() => {
     const controller = new AbortController();
     if (!path) { setState({ key, data: null, error: "", loading: false }); return; }
+    if (revision === 0) {
+      const primed = primer.take(path, sessionRequestEpoch());
+      if (primed) { setState({ key, data: primed.data as T, error: "", loading: false }); return; }
+    }
     setState(previous => ({ key, data: previous.key === key ? previous.data : null, error: "", loading: true }));
-    api<T>(path, { signal: controller.signal }).then(data => {
-      if (!controller.signal.aborted) setState({ key, data, error: "", loading: false });
+    // A reload always asks afresh; a first load shares an identical request already on its way.
+    const load = revision === 0
+      ? sharing.get<T>(key, signal => api<T>(path, { signal }), controller.signal)
+      : api<T>(path, { signal: controller.signal });
+    load.then(data => {
+      if (controller.signal.aborted) return;
+      onLoad.current?.(data);
+      setState({ key, data, error: "", loading: false });
     }).catch(error => {
       // A failed background refresh keeps what is already on screen (M-076); only a first
       // load with nothing to show becomes an error.

@@ -5,6 +5,7 @@ import { api, errorText } from "./api";
 import type { Post } from "./contracts";
 import { postPath, profilePath, safeMediaUrl } from "./mode";
 import { useResource } from "./resource";
+import { createCountBatcher } from "./featured-count";
 import { useSession } from "./session";
 import { initials } from "./Shell";
 import "./v10-featured.css";
@@ -43,7 +44,7 @@ export function FeaturedMembers({ country, area }: { country?: string; area?: st
   function choose(item: FeaturedItem) {
     const next = opened === item.id ? "" : item.id;
     open(next);
-    if (next && session && session.account.id !== item.member.id) void count(session.csrfToken, "open", [item.id]);
+    if (next && session && session.account.id !== item.member.id) count(session.csrfToken, "open", [item.id]);
   }
   return <aside className="mb-placement" aria-labelledby="featured-members-title">
     <h2 id="featured-members-title">Featured members</h2>
@@ -56,9 +57,10 @@ export function FeaturedMembers({ country, area }: { country?: string; area?: st
   </aside>;
 }
 
-async function count(csrfToken: string, kind: "seen" | "open", ids: string[]) {
+const counter = createCountBatcher(async (csrfToken, kind, ids) => {
   try { await api("/api/featured/appearances", { method: "POST", csrfToken, body: { kind, ids } }); } catch { /* counting never blocks the page */ }
-}
+});
+function count(csrfToken: string, kind: "seen" | "open", ids: string[]) { for (const id of ids) counter.add(csrfToken, kind, id); }
 
 // An appearance counts once the circle has been at least half visible for a second while
 // the page is in view, for signed-in viewers other than the member (server caps repeats).
@@ -74,7 +76,7 @@ function FeaturedCircle({ item, selected, onClick }: { item: FeaturedItem; selec
     const update = () => {
       clearTimeout(timer);
       if (!visible || document.hidden || counted) return;
-      timer = setTimeout(() => { if (!document.hidden) { counted = true; void count(csrf, "seen", [item.id]); } }, 1000);
+      timer = setTimeout(() => { if (!document.hidden) { counted = true; count(csrf, "seen", [item.id]); } }, 1000);
     };
     const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting && entry.intersectionRatio >= 0.5; update(); }, { threshold: [0, 0.5] });
     observer.observe(node);

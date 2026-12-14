@@ -45,7 +45,7 @@ test("the page opens on the visitor's country, with Ghana as the fallback", () =
 test("the page loads one country's rankings and the server sends the country list", () => {
   const page = readFileSync(new URL("../src/features/connected/PublicRankings.tsx", import.meta.url), "utf8");
   assert.match(page, /useResource<\{ countries: CountryRow\[\]; suggested: string \| null \}>\("\/api\/rankings\/countries"\)/);
-  assert.match(page, /"\/api\/rankings\?country=" \+ encodeURIComponent\(country\)/);
+  assert.match(page, /rankingListsPath\(country, opening\)/, "one country's lists, through page-paths.ts (M-111)");
   assert.ok(!page.includes('useResource<{ items: Summary[] }>("/api/rankings")'), "never every ranking at once");
   assert.match(page, /<RankingCountryPicker /);
   assert.match(page, /<CountryOverview /);

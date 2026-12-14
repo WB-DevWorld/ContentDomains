@@ -25,6 +25,25 @@ interface CommentRow {
 export class ContentEngagementService {
   constructor(private readonly db: DatabaseService, private readonly content: ContentService) {}
 
+  /**
+   * Everything the post page shows first, in one request (M-111): the post, its first 50
+   * comments, its attachments and related posts. On slow mobile data the page used to wait
+   * for the post and then ask for the other three. Each part answers exactly what its own
+   * endpoint would; a part that fails is null and the page asks for it on its own.
+   */
+  async postPage(idValue: unknown, viewerAccountId?: string, key?: unknown) {
+    const { post } = await this.content.getPost(idValue, viewerAccountId, key);
+    if (post.status !== 'published') return { post, comments: null, attachments: null, related: null };
+    const linkKey = typeof key === 'string' && key ? key : undefined;
+    const part = <T>(work: Promise<T>) => work.catch(() => null);
+    const [comments, attachments, related] = await Promise.all([
+      part(this.comments(post.id, linkKey ? { limit: '50', key: linkKey } : { limit: '50' }, viewerAccountId)),
+      part(this.attachments(post.id, viewerAccountId, linkKey)),
+      part(this.content.relatedPosts(post.id, viewerAccountId)),
+    ]);
+    return { post, comments, attachments, related };
+  }
+
   async comments(idValue: unknown, query: Record<string, unknown>, viewerAccountId?: string) {
     const id = uuidInput(idValue, 'Post');
     await this.content.requireAccessiblePost(id, viewerAccountId, true, query.key);

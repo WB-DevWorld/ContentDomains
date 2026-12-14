@@ -230,6 +230,12 @@ GET /posts/:id/related (guest or member, optional key) -> {groups:[{kind:"creato
 "similar"|"different",title,items:[post]}]}. Up to six published public posts per group
 from the same domain; similar means shared hashtags, the same place or the same collection
 name. Blocks either way are excluded. Not found when the post itself is not visible.
+GET /posts/:id/page (guest or member, optional key; M-111) -> {post, comments, attachments,
+related}: what the post page shows first, in one request. Each part is exactly what GET
+/posts/:id, GET /posts/:id/comments?limit=50 (with key), GET /posts/:id/attachments (with
+key) and GET /posts/:id/related (without key) answer for the same viewer. The three parts
+are null for a post that is not published, or when one part fails; the page then asks for
+that part on its own. Not found when the post itself is not visible.
 GET /saved lists the caller's own saves. Saves are private to that account.
 Optional q (up to eight words, a leading # ignored) keeps saves whose caption,
 publisher, collection, place or hashtags contain every word. Private narration,
@@ -732,6 +738,10 @@ nothing is estimated.
   country (only with AUTH_TRUST_CF_CONNECTING_IP=true) when it has a ranking,
   else null. The web page loads GET /rankings?country= for one country at a
   time; the unfiltered list is capped at 500.
+- GET /rankings?country=&open= (M-111): `open=first` or a list id adds
+  `opened`, that list's full detail exactly as GET /rankings/:id answers it, so
+  the page shows its first list after one request. `opened` is null when the id
+  is not among the returned lists; without `open` the answer is unchanged.
 
 Imports, removals and every ranking change are audited. The web page is
 /admin/research/.

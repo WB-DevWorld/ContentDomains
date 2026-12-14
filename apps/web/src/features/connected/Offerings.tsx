@@ -8,6 +8,7 @@ import { ReportPost } from "./Discussion";
 import type { Attachment, MediaItem, Offering, Page, Place, Post, Thread } from "./contracts";
 import { postPath, profilePath, safeMediaUrl, signInPath } from "./mode";
 import { useResource } from "./resource";
+import { postAttachmentsPath } from "./page-paths";
 import { AccountRequired, useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
 import { PlacePicker } from "./Studio";
@@ -141,7 +142,7 @@ export function PostOfferings({ post, linkKey, onCount }: { post: Post; linkKey?
   const { session } = useSession();
   const selectId = useId();
   const [areaId, setAreaId] = useState("");
-  const attachments = useResource<Page<Attachment>>("/api/posts/" + encodeURIComponent(post.id) + "/attachments" + (linkKey ? "?key=" + encodeURIComponent(linkKey) : ""), session?.account.id ?? "guest");
+  const attachments = useResource<Page<Attachment>>(postAttachmentsPath(post.id, linkKey), session?.account.id ?? "guest");
   const owner = session?.account.id === post.accountId;
   const items = attachments.data?.items ?? [];
   useEffect(() => { if (attachments.data) onCount?.(attachments.data.items.length); }, [attachments.data, onCount]);

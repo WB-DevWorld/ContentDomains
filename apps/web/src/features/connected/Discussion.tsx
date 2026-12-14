@@ -6,6 +6,7 @@ import { orderComments, reportReasons, type Comment } from "./comment-model";
 import type { Page } from "./contracts";
 import { postPath, profilePath, signInPath } from "./mode";
 import { useResource } from "./resource";
+import { postCommentsPath } from "./page-paths";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
@@ -35,7 +36,7 @@ function initialsOf(name: string) {
 /** The post's conversation, laid out like v10's Discussion: threads, inline Reply · Report, composer below. */
 export function Discussion({ postId, linkKey, authorId }: { postId: string; linkKey?: string; authorId?: string }) {
   const { session, status } = useSession();
-  const resource = useResource<Page<Comment>>("/api/posts/" + encodeURIComponent(postId) + "/comments?limit=50" + (linkKey ? "&key=" + encodeURIComponent(linkKey) : ""), session?.account.id ?? "guest");
+  const resource = useResource<Page<Comment>>(postCommentsPath(postId, linkKey), session?.account.id ?? "guest");
   const [extra, setExtra] = useState<Comment[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>();
   const [loadingMore, setLoadingMore] = useState(false);
