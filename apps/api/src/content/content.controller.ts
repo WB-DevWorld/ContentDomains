@@ -104,6 +104,11 @@ export class ContentController {
     return this.content.listPosts(query, undefined, await this.optionalAccount(request));
   }
 
+  @Get('feed/sponsored')
+  async feedSponsored(@Req() request: Request, @Query() query: Record<string, unknown>) {
+    return this.content.feedSponsored(await this.optionalAccount(request), searchContext(request), query);
+  }
+
   @Get('search')
   async search(@Req() request: Request, @Query() query: Record<string, unknown>) {
     return this.content.searchPublic(query, await this.optionalAccount(request), searchContext(request));
