@@ -15,7 +15,8 @@ export type OfferingKind = 'product' | 'service';
 export interface PostInput {
   clientRequestId: string;
   collectionId: string;
-  domainId: 'hair';
+  /** A reference domain id; the service checks it is switched on and ready (M-110). */
+  domainId: string;
   placeId: string;
   mediaIds: string[];
   /** Null only for staff-managed accounts, whose posts need no narration (M-020). */
@@ -154,7 +155,7 @@ export function countryCodeInput(value: unknown): string {
 export function parsePostInput(value: unknown, options: { managed?: boolean; now?: Date } = {}): PostInput {
   const body = objectInput(value);
   const domainId = body.domainId ?? 'hair';
-  if (domainId !== 'hair') throw new ContentValidationError('This content domain is not available yet.');
+  if (typeof domainId !== 'string' || !feedDomainIds.has(domainId)) throw new ContentValidationError('This content domain is not available yet.');
   const narrationVisibility = body.narrationVisibility ?? 'public';
   if (narrationVisibility !== 'public' && narrationVisibility !== 'private') {
     throw new ContentValidationError('Choose public or private narration.');

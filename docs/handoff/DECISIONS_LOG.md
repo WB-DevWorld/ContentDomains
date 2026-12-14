@@ -1024,3 +1024,10 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - **Alternatives considered:** keep the single row with arrows only (PR 145; still hides 2/3 of the tools); two rows of tabs (groups, then pages; less scannable than a sidebar and still sideways on phones); merging page bodies now (the AI, install/notification and plan/featured merges are listed as next candidates because their pages are owned by other work).
 - **Agent choices open to change:** group names and membership, the 1100 px breakpoint, the moderation count definition (flagged or pending report; merely hidden items are not counted).
 
+## M-110 · 14 December 2026 · Content domains are switched in Admin › Content domains
+
+**Authority:** the owner, 14 December 2026, 00:46 UTC, agreed to build the page and asked for this explanation on it: nothing in admin controlled the domain; a domain only works once it has its own style categories and rankings, so today only Hair can be switched on. The details below are agent choices, open to change.
+
+- `/admin/content-domains/` (Content group) reads and writes the `content_domains` table from migration 0031. Moderators and admins read it; only admins switch, after a recent password check, and each change is audited.
+- A domain is open for posts only when it is switched on and ready. Ready means it has its own style categories and rankings; the code list `READY_DOMAINS` holds only `hair`. Not-ready domains cannot be switched on, and the last open domain cannot be switched off.
+- Studio offers the open domains from `GET /api/content-domains`: one is shown as fixed, several as a choice. The server refuses posts in any other domain. Posts already in a domain stay up if it is switched off.

@@ -20,6 +20,7 @@ import { requireDifferentServiceAreas } from './content.attachment-policy.js';
 import { requireOfferingRoom } from './content.reviews.js';
 import { MODERATION_REASONS } from '../admin/moderation.policy.js';
 import { enforceWriteLimit } from './write-limits.js';
+import { assertOpenDomain } from './content-domains.js';
 import {
   assetSeenSql, checkSharedPeople, collectionSeenSql, linkKey, newLinkToken, parseSharedIds, parseVisibility,
   postSeenSql, privacyView, replaceShares, requirePlanFor, sharedPeople,
@@ -407,6 +408,7 @@ export class ContentService {
         'SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL FOR SHARE', [input.collectionId, account.accountId],
       );
       if (!collection.rows[0]) throw new ContentValidationError('Choose a collection owned by your current account.');
+      await assertOpenDomain(client, input.domainId);
       await this.requireUsablePostPlace(client, account.accountId, input.placeId);
       const assets = await this.ownedAssets(client, account.accountId, input.narrationId ? [...input.mediaIds, input.narrationId] : input.mediaIds);
       validatePostAssets(input, plan, assets);

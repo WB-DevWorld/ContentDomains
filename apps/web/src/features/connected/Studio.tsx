@@ -79,6 +79,11 @@ function StudioContent() {
   const router = useRouter();
   const library = useResource<Page<MediaItem>>("/api/media", account.id);
   const collections = useResource<Page<Collection>>("/api/collections", account.id);
+  // Domains open for posts come from Admin › Content domains (M-110); Hair until another is ready.
+  const domains = useResource<{ domains: { id: string; name: string }[] }>("/api/content-domains");
+  const openDomains = domains.data?.domains.length ? domains.data.domains : [{ id: "hair", name: "Hair" }];
+  const [domainChoice, setDomainChoice] = useState("hair");
+  const domainId = openDomains.some(domain => domain.id === domainChoice) ? domainChoice : openDomains[0]!.id;
   const [mediaIds, setMediaIds] = useState<string[]>([]);
   const [narrationId, setNarrationId] = useState("");
   const [collectionId, setCollectionId] = useState("");
@@ -358,7 +363,7 @@ function StudioContent() {
       ...(details.stylingCredit ? { stylingCredit: details.stylingCredit.kind === "self" ? { kind: "self" } : { kind: "other", name: details.stylingCredit.name.trim() } } : {}),
       ...(narrationId && details.transcript.trim() ? { transcript: details.transcript.trim() } : {}),
     };
-    const body = { collectionId, domainId: "hair", placeId: place.id, mediaIds, narrationId: narrationId || null, narrationVisibility: visibility, caption: caption.trim(), privateContext: privateContext.trim(), rightsConfirmed: true, ...curatedFields, ...detailFields };
+    const body = { collectionId, domainId, placeId: place.id, mediaIds, narrationId: narrationId || null, narrationVisibility: visibility, caption: caption.trim(), privateContext: privateContext.trim(), rightsConfirmed: true, ...curatedFields, ...detailFields };
     const encoded = JSON.stringify(body);
     if (request.current?.payload !== encoded) request.current = { payload: encoded, id: crypto.randomUUID() };
     const operation = new AbortController(); operations.current.add(operation);
@@ -436,7 +441,7 @@ function StudioContent() {
         <label className="ct-field">Caption <span className="ct-optional">Optional</span><textarea rows={3} maxLength={5000} value={caption} onChange={event => setCaption(event.target.value)} placeholder="Tell people about this look. Add any #tags you use." /></label>
           <div className="st-pair">
             <label className="ct-field">Style category <span className="ct-optional">Optional</span><select value={details.styleCategory} onChange={event => changeDetails({ styleCategory: event.target.value })}><option value="">Choose a category</option>{STYLE_CATEGORIES.map(item => <option key={item}>{item}</option>)}</select></label>
-            <label className="ct-field">Content domain<select value="hair" disabled aria-describedby="st-domain-note"><option value="hair">Hair</option></select><small id="st-domain-note" className="ct-field-note">Hair is the only domain for now.</small></label>
+            <label className="ct-field">Content domain<select value={domainId} disabled={openDomains.length < 2} aria-describedby={openDomains.length < 2 ? "st-domain-note" : undefined} onChange={event => setDomainChoice(event.target.value)}>{openDomains.map(domain => <option key={domain.id} value={domain.id}>{domain.name}</option>)}</select>{openDomains.length < 2 && <small id="st-domain-note" className="ct-field-note">{openDomains[0]!.name} is the only domain open for now.</small>}</label>
           </div>
           <label className="ct-field">Credit <span className="ct-optional">Optional · public</span><select value={details.stylingCredit?.kind ?? ""} onChange={event => { const kind = event.target.value; changeDetails({ stylingCredit: kind === "self" ? { kind: "self" } : kind === "other" ? { kind: "other", name: "" } : null }); }}><option value="">No credit</option><option value="self">{account.displayName} (this account)</option><option value="other">Someone else</option></select></label>
           {details.stylingCredit?.kind === "other" && <label className="ct-field">Name to credit<input value={details.stylingCredit.name} maxLength={100} required autoComplete="off" onChange={event => changeDetails({ stylingCredit: { kind: "other", name: event.target.value } })} /><small className="ct-field-note">Use the name they agree to share. The post will still say “Posted by {account.displayName}”.</small></label>}
