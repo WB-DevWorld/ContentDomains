@@ -19,6 +19,8 @@ export interface VerifiedLogin {
   expiresAt: number;
   displayName: string;
   email?: string;
+  /** False while a changed address waits for confirmation in AccessLobby. */
+  emailVerified: boolean;
   accessToken: string;
   idToken: string;
   authTime?: number;
@@ -218,7 +220,7 @@ export class AccessLobbyClient {
         !integer(id.iat) || id.iat > now + 5 || !integer(id.exp) || id.exp <= now ||
         access.azp !== this.config.clientId || access.sub !== id.sub || access.sid !== id.sid ||
         !integer(access.iat) || access.iat > now + 5 || !integer(access.exp) || access.exp <= now ||
-        id.email_verified !== true ||
+        (id.email_verified !== undefined && typeof id.email_verified !== 'boolean') ||
         (id.auth_time !== undefined && (!integer(id.auth_time) || id.auth_time > id.iat)) ||
         (binding && (id.sub !== binding.subject || id.sid !== binding.sid || id.iat < binding.issuedAt ||
           (id.auth_time !== undefined && id.auth_time !== binding.authTime)))) {
@@ -231,6 +233,10 @@ export class AccessLobbyClient {
       subject: id.sub, sid: id.sid, issuedAt: id.iat, expiresAt: Math.min(id.exp, access.exp),
       displayName: normalizedName || 'Matlao member',
       email: text(id.email, 254) ? id.email : undefined,
+      // 14 Dec 2026: an unverified address no longer refuses the sign-in. Changing the
+      // email in AccessLobby marks the new one unverified at once, and refusing then
+      // locked existing members out. New members still need a verified address (callback).
+      emailVerified: id.email_verified === true,
       accessToken, idToken, authTime: id.auth_time as number | undefined,
     };
   }

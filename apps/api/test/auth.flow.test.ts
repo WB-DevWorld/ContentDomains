@@ -46,6 +46,8 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
   let organizations: { id: string; name: string; role: string }[] = [];
   // Seconds since the person last entered their password at AccessLobby (auth_time).
   let passwordAge = 0;
+  // Extra ID-token claims for the next code exchange (email change tests).
+  let idClaims: Record<string, any> = {};
   const codes = new Map<string, { nonce: string; challenge: string }>();
   const tokens = async (nonce: string, overrides: { id?: Record<string, any>; access?: Record<string, any> } = {}) => {
     const now = Math.floor(Date.now() / 1000);
@@ -84,7 +86,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
           reply(400, { error: 'invalid_grant' }); return;
         }
         codes.delete(body.get('code')!);
-        reply(200, await tokens(flow.nonce));
+        reply(200, await tokens(flow.nonce, { id: idClaims }));
       } else if (url.pathname === '/identity/v1/me') {
         reply(200, {
           contract: 'accesslobby.identity.v0.1', person: { id: personId, status: 'active' },
@@ -168,13 +170,15 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     }
     mode = 'normal';
   });
-  await t.test('signed tokens reject substitution, unverified email, wrong nonce and multiple audiences', async () => {
+  await t.test('signed tokens reject substitution, malformed email_verified, wrong nonce and multiple audiences', async () => {
     const client = new AccessLobbyClient(readAuthConfig());
     const valid = await tokens('nonce');
     assert.equal((await client.validateTokens(valid.id_token, valid.access_token, 'nonce')).subject, 'person-a');
+    const pending = await tokens('nonce', { id: { email_verified: false } });
+    assert.equal((await client.validateTokens(pending.id_token, pending.access_token, 'nonce')).emailVerified, false);
     const alterations = [
       { id: { nonce: 'other' } }, { id: { aud: ['matlao-test', 'other'], azp: 'matlao-test' } },
-      { id: { email_verified: false } }, { access: { sub: 'someone-else' } },
+      { id: { email_verified: 'yes' } }, { access: { sub: 'someone-else' } },
       { access: { sid: 'another-browser' } }, { access: { exp: Math.floor(Date.now() / 1000) - 30 } },
     ];
     for (const changes of alterations) {
@@ -292,6 +296,12 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       // A role change in AccessLobby applies at the next live check: an administrator cannot set the type.
       organizations = [{ id: farm, name: 'Green Valley Farm', role: 'administrator' }];
       await assert.rejects(() => service.setOrganizationType(csrf, { type: 'business' }), status(403));
+      // A name changed in AccessLobby is copied the next time the organisations are listed.
+      organizations = [{ id: farm, name: 'Green Valley Farms Ltd', role: 'administrator' }];
+      assert.equal((await service.organizations(first.req)).organizations[0]!.name, 'Green Valley Farms Ltd');
+      assert.equal((await service.me(first.req)).account.displayName, 'Green Valley Farms Ltd');
+      organizations = [{ id: farm, name: 'Green Valley Farm', role: 'administrator' }];
+      await service.organizations(first.req);
       // AccessLobby unavailable: writes fail closed.
       mode = 'orgOutage';
       await assert.rejects(() => service.assertMutation(csrf), status(503));
@@ -630,6 +640,34 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     } finally {
       for (const key of ['SESSION_LIFETIME_SECONDS', 'STAFF_SESSION_LIFETIME_SECONDS', 'REAUTH_MAX_AGE_SECONDS']) delete process.env[key];
       Object.assign(process.env, base);
+    }
+  });
+  await t.test('an email change waiting for confirmation never locks a member out; names and confirmed emails are re-copied', async () => {
+    const savedSubject = subject; const savedPerson = personId;
+    try {
+      subject = 'person-email-change'; personId = '0d6c3b5e-8c1f-4d7a-9f3e-2b1a4c5d6e7f';
+      idClaims = { email: 'old@example.test', name: 'Ama Mensah' };
+      await login();
+      const stored = async () => (await db.query<{ email: string; display_name: string }>(
+        'SELECT email,display_name FROM identities WHERE subject=$1', [subject])).rows[0]!;
+      assert.deepEqual(await stored(), { email: 'old@example.test', display_name: 'Ama Mensah' });
+      // AccessLobby marks a changed address unverified at once: the member still signs in,
+      // the new name is copied, and the confirmed old address stays on file.
+      idClaims = { email: 'mistyped@example.test', email_verified: false, name: 'Ama K. Mensah' };
+      await login();
+      assert.deepEqual(await stored(), { email: 'old@example.test', display_name: 'Ama K. Mensah' });
+      // Once confirmed, the new address replaces it at the next sign-in.
+      idClaims = { email: 'new@example.test', name: 'Ama K. Mensah' };
+      await login();
+      assert.deepEqual(await stored(), { email: 'new@example.test', display_name: 'Ama K. Mensah' });
+      // A new person still needs a confirmed address before Matlao creates an account.
+      subject = 'person-unconfirmed'; personId = '7e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b';
+      idClaims = { email: 'fresh@example.test', email_verified: false };
+      const flow = await begin();
+      await assert.rejects(() => service.callback(flow.req, flow.query), status(403));
+      assert.equal((await db.query('SELECT 1 FROM identities WHERE subject=$1', [subject])).rows.length, 0);
+    } finally {
+      subject = savedSubject; personId = savedPerson; idClaims = {};
     }
   });
 });
