@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
@@ -53,6 +54,47 @@ function LinkBuilder() {
   </section>;
 }
 
+type Settings = { inviteOnly: boolean; perMonth: number; fromAdmin: { inviteOnly: boolean; perMonth: boolean }; updatedAt: string | null };
+
+/** Who can join and how many invites each member gets a month (owner, 13 December 2026). */
+function InviteSettings() {
+  const { session } = useSession();
+  const result = useResource<Settings>("/api/admin/invite-settings", viewerScope(session));
+  const [inviteOnly, setInviteOnly] = useState<boolean | null>(null);
+  const [perMonth, setPerMonth] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const [done, setDone] = useState("");
+  const data = result.data;
+  useEffect(() => { if (data) { setInviteOnly(data.inviteOnly); setPerMonth(String(data.perMonth)); } }, [data]);
+  if (result.error) return <Problem message={result.error} retry={result.reload} />;
+  if (!data || inviteOnly === null) return <Loading text="Opening invite settings…" />;
+  const count = Number(perMonth);
+  const valid = /^\d{1,2}$/.test(perMonth) && count <= 50;
+  const dirty = inviteOnly !== data.inviteOnly || count !== data.perMonth;
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!session || busy || !dirty || !valid) return;
+    setBusy(true); setIssue(""); setDone("");
+    try { await api("/api/admin/invite-settings", { method: "PUT", csrfToken: session.csrfToken, body: { inviteOnly, perMonth: count } }); setDone(inviteOnly ? "Saved. New people now need an invite code." : "Saved. Anyone can now create an account."); result.reload(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  return <section className="ap-section" aria-labelledby="iv-settings"><h2 id="iv-settings">Who can join</h2>
+    <form onSubmit={event => void save(event)} className="ct-invite-settings">
+      <fieldset><legend>Sign-up</legend>
+        <label className="ct-check"><input type="radio" name="signup" checked={inviteOnly} onChange={() => setInviteOnly(true)} /> <span><strong>By invitation</strong><small>New people need an invite code from a member, or a code you send from the waitlist.</small></span></label>
+        <label className="ct-check"><input type="radio" name="signup" checked={!inviteOnly} onChange={() => setInviteOnly(false)} /> <span><strong>Open to everyone</strong><small>Anyone can create an account. Invite links still work and are still counted.</small></span></label>
+      </fieldset>
+      <label className="ct-field">Invites per member each month<input type="number" inputMode="numeric" min={0} max={50} value={perMonth} onChange={event => setPerMonth(event.target.value)} aria-invalid={!valid} /><small className="ct-field-note">0 to 50. New codes are added at the start of each month (UTC); unused ones carry over. Only used while sign-up is by invitation.</small></label>
+      <div className="ap-save"><button className="ct-button" type="submit" disabled={busy || !dirty || !valid}>{busy ? "Saving…" : "Save"}</button></div>
+      <p className="ct-admin-meta">Members who already have an account are never affected. Saving asks for your password again if you haven’t entered it recently, and is recorded under your name.{!data.fromAdmin.inviteOnly ? " Until you save here, the server default applies." : data.updatedAt ? ` Last changed ${new Date(data.updatedAt).toLocaleString()}.` : ""}</p>
+      {issue && <Problem message={issue} />}
+      {done && <p className="ct-success-text" role="status">{done}</p>}
+    </form>
+  </section>;
+}
+
 function AdminInvitesContent() {
   const { session } = useSession();
   const allowed = session?.capabilities.platformSettings === true;
@@ -67,6 +109,7 @@ function AdminInvitesContent() {
       <p>Where new members came from: an invite code, a member’s shared link, a tagged campaign link, or none of these. Nothing is paid or granted for invites yet.</p></div>
       <div className="ap-save"><label className="ct-field">Period<select value={days} onChange={event => setDays(Number(event.target.value))}>{RANGES.map(d => <option key={d} value={d}>Last {d} days</option>)}</select></label>
         <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></div></header>
+    <InviteSettings />
     {result.error ? <Problem message={result.error} retry={result.reload} /> : !view ? <Loading text="Counting new members…" /> : <>
       <section className="ap-section" aria-labelledby="iv-totals"><h2 id="iv-totals">{total} new {total === 1 ? "member" : "members"} in the last {view.days} days</h2>
         <dl className="ct-invite-stats ct-invite-stats-admin">

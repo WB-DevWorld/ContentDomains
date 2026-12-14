@@ -326,7 +326,8 @@ export class MediaService {
   // ?size=share serves the link-preview JPEG (M-085), falling back to the small rendition.
   const photo=a as Asset&{small_key?:string|null;share_key?:string|null};
   const share=size==='share'&&a.kind==='image'?photo.share_key??null:null;
-  const small=!share&&(size==='small'||size==='share')&&a.kind==='image'?photo.small_key??null:null;
+  // ?size=poster serves a clip's first-frame still, which the worker keeps in the same small slot.
+  const small=!share&&(((size==='small'||size==='share')&&a.kind==='image')||(size==='poster'&&a.kind==='video'))?photo.small_key??null:null;
   const caching=mediaCaching(publicPhoto);
   const url=await getSignedUrl(storageClient(),new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:share||small||a.derivative_key,ResponseContentType:share?'image/jpeg':small?'image/webp':a.rendered_content_type||a.content_type,ResponseCacheControl:caching.object,ResponseContentDisposition:'inline'}),{expiresIn:caching.linkSeconds});
   res.setHeader('Cache-Control',caching.redirect);return res.redirect(302,url);

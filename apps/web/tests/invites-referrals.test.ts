@@ -62,3 +62,11 @@ test("M-090: invites are on the account page first, in the menu, header, feed, p
   assert.match(read("src/features/connected/PostActions.tsx"), /withReferral\(/);
   assert.match(read("src/features/connected/admin-sections.ts"), /\/admin\/invites\//);
 });
+
+test("M-090: Admin › Invites sets who can join and the monthly allowance", () => {
+  const admin = read("src/features/connected/AdminInvites.tsx");
+  assert.match(admin, /\/api\/admin\/invite-settings/);
+  assert.match(admin, /method: "PUT"/);
+  assert.match(admin, /Open to everyone/);
+  assert.match(admin, /Invites per member each month/);
+});

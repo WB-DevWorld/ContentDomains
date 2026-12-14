@@ -931,6 +931,13 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - Exact matches choose photos first; similar looks take what is left, and no photo repeats within a list. The post count still counts only posts that name the style. The API marks such pictures `image.match = "similar"`.
 - With the staging test data this covers about 7 of 10 places per list (was 2 to 5). #1's photo now loads with high priority over a coloured card background.
 
+### Addendum to M-090 (13 December 2026, 22:37 UTC): invite settings on an admin page
+
+**Owner, 13 December 2026:** "make the invite setting a admin page." The owner also noted that seeded content and accounts already answer the empty-app concern.
+
+- Admin › Invites now opens with **Who can join**: By invitation or Open to everyone, and invites per member each month (0–50). Saved in `commercial_settings` key `invites` `{ inviteOnly, perMonth }`; no migration. Saving needs an admin and a recent password check, and is audited (`admin.invite_settings`). The new setting applies at the next sign-up; existing members are never affected.
+- `MATLAO_SIGNUP_MODE` and `MATLAO_INVITES_PER_MEMBER` are now only the defaults used until an admin saves (`AuthService.currentSignupSettings`). Member links and source tracking work in both modes.
+
 ## M-101 · 13 December 2026 · Admin doctrine and job-based admin navigation
 
 **Owner request, 13 December 2026 (22:41 UTC):** "Try to consolidate the admin page where possible without making the ux bad. research effective and best admin ui, ux, principles, mindset, best practises, industry standards, etc. let improve our admin as much as possible and also create an mindset, ethos, doctrine, etc moving forward." Earlier the same evening the owner asked how to use the long sideways admin tab row on desktop (answered by the arrows of PR 145).
