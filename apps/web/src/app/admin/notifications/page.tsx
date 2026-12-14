@@ -1,5 +1,6 @@
 import NotificationAdmin from "@/features/connected/NotificationAdmin";
-export const metadata = { title: "Notifications · Admin", robots: { index: false, follow: false } };
+import { AdminHub } from "@/features/connected/AdminHub";
+export const metadata = { title: "Notifications · Install and notifications · Admin", robots: { index: false, follow: false } };
 export default function NotificationAdminPage() {
-  return <NotificationAdmin />;
+  return <AdminHub hub="reach" here="/admin/notifications/"><NotificationAdmin embedded /></AdminHub>;
 }
