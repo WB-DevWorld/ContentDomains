@@ -114,7 +114,7 @@ export class RevenueService {
     const campaignRows = await client.query<{ bucket: 'counted' | 'simulated' | 'excluded'; currency: string; paid: string; refunded: string; due: string; count: string }>(
       `SELECT CASE WHEN c.simulated THEN 'simulated' WHEN ${EXCLUDED('c.payer_account_id')} THEN 'excluded' ELSE 'counted' END AS bucket, c.currency::text AS currency,
               coalesce(sum(c.budget_minor) FILTER (WHERE c.paid_at >= $1 AND c.paid_at < $2),0)::text AS paid,
-              coalesce(sum(c.refund_minor) FILTER (WHERE c.refund_status IN ('refunded','simulated') AND c.refunded_at >= $1 AND c.refunded_at < $2),0)::text AS refunded,
+              coalesce(sum(c.refund_minor) FILTER (WHERE c.refund_status IN ('refunded','simulated','credited') AND c.refunded_at >= $1 AND c.refunded_at < $2),0)::text AS refunded,
               coalesce(sum(c.refund_minor) FILTER (WHERE c.refund_status='due'),0)::text AS due,
               count(*) FILTER (WHERE c.paid_at >= $1 AND c.paid_at < $2)::text AS count
          FROM promotion_campaigns c WHERE c.paid_at IS NOT NULL GROUP BY 1,2 ORDER BY 1,2`, params);

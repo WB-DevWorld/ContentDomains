@@ -555,7 +555,7 @@ export class AuthService {
     return {
       inviteOnly: adminMode ? row.inviteOnly as boolean : env.inviteOnly,
       invitesPerMember: adminCount ? row.perMonth as number : env.invitesPerMember,
-      // M-105: how often the allowance renews. perMonth keeps its name but counts per period.
+      // M-106: how often the allowance renews. perMonth keeps its name but counts per period.
       period: isInvitePeriod(row.period) ? row.period : 'month',
       fromAdmin: { inviteOnly: adminMode, perMonth: adminCount },
     };

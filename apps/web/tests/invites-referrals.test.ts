@@ -92,7 +92,7 @@ test("owner, 13 Dec: the invite panel says invite only at the moment and follows
   assert.doesNotMatch(read("src/features/connected/InviteFriends.tsx"), /opening by invitation/);
 });
 
-test("M-105: invites renew each day, week or month, and long code lists start short", () => {
+test("M-106: invites renew each day, week or month, and long code lists start short", () => {
   assert.equal(invitePanelText(true, 2, "week"), "Matlao is invite only at the moment, so an invite from you is the way in. Each one lets one friend join. You get 2 new invites every week.");
   assert.match(invitePanelText(true, 0, "day"), /No new invites are being added today\.$/);
   const codes = [{ code: "A", status: "used" }, { code: "B", status: "available" }, { code: "C", status: "revoked" }, { code: "D", status: "available" }];

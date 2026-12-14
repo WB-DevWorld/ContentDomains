@@ -17,8 +17,9 @@ export function PostFrame({ item, label, preview = false, lazy = false, sizes = 
   const source = safeMediaUrl(item.url);
   const small = safeMediaUrl(item.smallUrl);
   if (!source || item.status === "failed") return <div className="ct-media-wait">{mediaWaitCopy(item.status)}</div>;
-  if (item.kind === "video") return <video src={source} poster={safeMediaUrl(item.posterUrl) || undefined} controls={!preview} muted={preview} playsInline preload={saver ? "none" : "metadata"} aria-label={label} />;
-  const alt = item.madeWithAi ? label + " (made with AI)" : label;
+  if (item.kind === "video") return <video src={source} poster={safeMediaUrl(item.posterUrl) || undefined} controls={!preview} muted={preview} playsInline preload={saver ? "none" : "metadata"} aria-label={item.description?.trim() || label} />;
+  const described = item.description?.trim() || label;
+  const alt = item.madeWithAi ? described + " (made with AI)" : described;
   const fullWidth = Math.min(item.width ?? 1600, 1600);
   const dimensions = saver && small && item.smallWidth && item.smallHeight ? { width: item.smallWidth, height: item.smallHeight }
     : item.width && item.height ? { width: fullWidth, height: Math.round(item.height * fullWidth / item.width) } : {};
@@ -90,7 +91,7 @@ export function MediaCarousel({ items, index, onIndex, authorName, title, priori
           <span aria-live="polite"><strong>{authorName}</strong>{title ? " · " + title : ""}{items.length > 1 ? " · " + (index + 1) + "/" + items.length : ""}</span>
           <button type="button" aria-label="Close photo viewer" onClick={() => setOpen(false)}><Icon name="x" /></button>
         </div>
-        {source ? <img className="sf-full-photo" {...swipes} src={source} alt={item.madeWithAi ? label + " (made with AI)" : label} /> : <div className="ct-media-wait">{mediaWaitCopy(item.status)}</div>}
+        {source ? <img className="sf-full-photo" {...swipes} src={source} alt={(item.description?.trim() || label) + (item.madeWithAi ? " (made with AI)" : "")} /> : <div className="ct-media-wait">{mediaWaitCopy(item.status)}</div>}
         {items.length > 1 && <div className="sf-lightbox-buttons"><button type="button" onClick={() => move(-1)}>Previous</button><button type="button" onClick={() => move(1)}>Next</button></div>}
       </>}
     </dialog>

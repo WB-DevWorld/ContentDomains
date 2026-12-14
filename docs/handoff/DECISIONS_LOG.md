@@ -957,7 +957,36 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - Admin › Invites lists the waitlist (newest 500) with each invite's status, **Send now** (`POST /api/admin/waitlist/:id/send-now`) and **Make code** (unchanged). Worker writes `platform_settings.mailer` `{ ready }` so the page can warn when mail is not set up.
 - Wording: Join headline "Matlao is invite only for now."; the account invite panel says "Matlao is invite only at the moment…" and uses the admin's monthly number (`invitePanelText`). Admin help text notes invite-only can be switched on and off, for example several times a year. Privacy notice draft adds the waitlist email row (provider to confirm).
 
-## M-105 · 13 December 2026 · Invite allowance per day, week, month or year; waitlist range in any unit
+## M-100 · 13 December 2026 · Matlao wallet: closed credit for plans and Promote
+
+**Owner, 13 December 2026 (22:31 UTC):** "build the wallet now and activate it fully even before launch", after asking for a wallet that pays for plans and promotions with no withdrawal and no refund, and whether the shop should accept it.
+
+- Built and on by default (`commercial_settings` key `wallet`, migration `0059_wallet.sql`): top-ups through WooCommerce (simulated on staging), spending on plans and Promote, history, Admin › Wallet with corrections and settings. See docs/commerce/WALLET.md.
+- No withdrawal, no transfer to members, no refund. Members accept this before each top-up. The **shop does not accept the wallet** (agent choice from the owner's own question: it closes the "pay from wallet, return for a cash refund" route).
+- Supersedes M-099's remaining cash refund: a campaign staff decline is credited to the payer's wallet. Budget a payer can no longer use (post removed, creator left or stopped allowing promotion) is credited at settlement. An account holding a wallet balance can't be deleted (owner, 13 December 2026, 22:59 UTC: "an account with balance can not be deleted but can be deactivated from public. user can still login and can contact support. and the balance can be used to promote others posts."): it can be deactivated instead (`POST /api/me/deactivation`; profile hidden, public posts made private, reversible with `DELETE /api/me/deactivation`). The member can still sign in, contact support and spend the balance promoting other members' posts. If money reaches the wallet after a deletion request, the purge deactivates the account instead and tells the member.
+- Limits (agent defaults, admin-editable): top-up GHS 5 to 2,000, balance up to GHS 5,000, quick amounts 20/50/100/200.
+- Real top-ups in production follow the plan payment switches; production payments stay off until launch. Bank of Ghana e-money licensing and consumer-law review are still open (docs/commerce/WALLET.md).
+
+
+### Addendum to M-102 (13 December 2026, 23:50 UTC): the import no longer copies our own places, and a one-click cleanup
+
+**Found on staging, 13 December 2026:** the new "Possible duplicates" list showed that the first import (M-092) added GeoNames copies of places already on Matlao's own list (for example Abraka and Agbor in Nigeria; at least 40 in Nigeria and about 10 in Ghana). Cause: a place without a map position could be matched by only one source record, so when GeoNames listed the same place twice, the second record was added as a new place.
+
+- **Import fix:** a place that a record already matched in this run takes that record's position, and any other record of the same name within 8 km joins it (as another source mapping) instead of becoming a new place. Two records of a new place within 8 km of each other also become one place.
+- **Cleanup:** Admin › Places › Possible duplicates has "Merge every imported copy of our own places" (`POST /admin/places/duplicates/merge-imported {countryCode}`, admin role, audited `places.merge_imported_copies`). It merges each GeoNames or CountryStateCity copy listed against a place Matlao reviewed into ours. Pairs of two imported places stay for staff to judge. No migration.
+
+## M-105 · 13 December 2026 · v10 Studio details on posts; only the name is bold on feed cards
+
+**Authority:** the owner, 13 December 2026, 23:35 UTC: "on the feed's post card, only the name should be bold, not the title" and "some of the studio text fields and their uses and behaviors in posts on the v10 prototype are not present in staging". The details below are agent choices, open to change.
+
+- Studio gains v10's optional fields: post title (up to 100 characters), style category (v10's eight categories), credit (this account or a named person, public), transcript ("Add or correct the transcript", up to 16,000 characters) and a description for each photo or clip. All are optional. Descriptions were limited to curated accounts before and are now open to every member. The caption moves to the Details step, as in v10. The content domain shows Hair as fixed.
+- On posts: the title becomes the post heading and the tile title. The caption stays as written. "Credit · Name" sits under the caption; the post still says "Posted by" the account. Style and Credit appear in Post details. A description becomes that photo's text alternative.
+- A creator's transcript is shown with a public recording in place of the automatic transcript (M-018 still holds: public audio has a transcript). The article writer still works from the audio.
+- "Use my location" already exists on main (PR 134) and is not repeated. v10's separate "transcript edition" is not built.
+- The feed card's caption link uses normal weight; only the account name is bold.
+
+
+## M-106 · 13 December 2026 · Invite allowance per day, week, month or year; waitlist range in any unit
 
 **Owner, 13 December 2026 (23:26 and 23:28 UTC):** "allow the invite duration to be set by admin too: day, week, month"; asked what the account page shows with 5, 10, 30 or more codes; for the waitlist range, 2 and 72 hours stay the default but "admin should be able to change the figures and duration: day, week, month, year."
 

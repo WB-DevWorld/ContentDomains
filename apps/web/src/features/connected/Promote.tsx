@@ -35,6 +35,7 @@ type Mine = {
 type Beneficiary = { offeringId: string; accountId: string; displayName: string; offeringName: string; kind: string; own: boolean };
 type PostOptions = { post: null | { id: string; title: string; creator: { id: string; displayName: string }; place: string; own: boolean }; allowed: boolean; reason: string | null; beneficiaries: Beneficiary[]; defaultBeneficiary: string | null };
 type Place = { id: string; name: string; parentName?: string };
+type WalletBrief = { currency: string; balanceMinor: number; payPlans: boolean; payPromotions: boolean };
 type Quote = { guaranteedImpressions: number; maxMultiple: number; audience: { viewers: number; viewerDays: number; measured: boolean; problem: string | null }; checkout: { reason: string | null; simulated: boolean } };
 
 const date = (value: string) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Accra" }).format(new Date(value)) + " GMT";
@@ -46,6 +47,8 @@ export default function Promote() {
 function PromoteContent() {
   const { session } = useSession();
   const mine = useResource<Mine>(session ? "/api/promotions/me" : null, viewerScope(session));
+  // M-100: the Matlao wallet can pay for a campaign.
+  const wallet = useResource<WalletBrief>(session ? "/api/wallet" : null, viewerScope(session));
   const [postId, setPostId] = useState("");
   const [country, setCountry] = useState("GH");
   const [placeQuery, setPlaceQuery] = useState("");
@@ -78,7 +81,7 @@ function PromoteContent() {
 
   async function run<T>(fn: () => Promise<T>, done: string) {
     setBusy(true); setIssue(""); setNotice("");
-    try { await fn(); setNotice(done); mine.reload(); }
+    try { await fn(); setNotice(done); mine.reload(); wallet.reload(); }
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -98,6 +101,12 @@ function PromoteContent() {
     await api<Campaign>(`/api/promotions/${encodeURIComponent(draft.id)}/checkout`, { method: "POST", csrfToken: session!.csrfToken });
     setQuote(null);
   }, data.checkout.simulated ? "Campaign saved. Simulate the payment below to send it for review." : "Your checkout is ready. Choose Open checkout below. The campaign goes to review once WooCommerce confirms the payment.");
+  const payFromWallet = () => run(async () => {
+    const draft = await api<Campaign>("/api/promotions", { method: "POST", csrfToken: session!.csrfToken, body: request });
+    await api<Campaign>(`/api/promotions/${encodeURIComponent(draft.id)}/wallet`, { method: "POST", csrfToken: session!.csrfToken });
+    setQuote(null); wallet.reload();
+  }, "Paid from your wallet. Staff will review the campaign.");
+  const walletCan = Boolean(wallet.data?.payPromotions) && (terms.basePriceApproved || data.checkout.simulated);
   const step = (campaign: Campaign, action: string, done: string) => run(() => api(`/api/promotions/${encodeURIComponent(campaign.id)}/${action}`, { method: "POST", csrfToken: session!.csrfToken }), done);
 
   return <div className="ct-page mb-page pr-page">
@@ -157,7 +166,7 @@ function PromoteContent() {
         </label>
         {guarantee !== null && <div className="mb-model pr-guarantee">
           <strong>About {guarantee.toLocaleString("en-GB")} impressions or more in {terms.deliveryDays} days</strong>
-          <p>This counts every impression at its highest outcome ({maxMult}b), so most campaigns reach more. Your whole budget is used for your post: if {terms.deliveryDays} days end with some of it left, we ask you to extend the campaign for another {terms.deliveryDays} days, as often as it takes. Payments are not refunded, except when staff decline a campaign before it runs.</p>
+          <p>This counts every impression at its highest outcome ({maxMult}b), so most campaigns reach more. Your whole budget is used for your post: if {terms.deliveryDays} days end with some of it left, we ask you to extend the campaign for another {terms.deliveryDays} days, as often as it takes. Payments are not refunded; if staff decline a campaign before it runs, the full amount goes to your Matlao wallet.</p>
           {!terms.requireMeasuredAudience && <p><strong>Best effort:</strong> Matlao is not yet checking audience size before accepting campaigns, so how fast the budget is used depends on how many people search.</p>}
         </div>}
         <button type="submit" className="ct-button" disabled={busy || !options.data?.allowed || minor === null}>{busy && !quote ? "Checking…" : "Review campaign"}</button>
@@ -172,10 +181,14 @@ function PromoteContent() {
           <div><dt>Enquiries count for</dt><dd>{options.data?.beneficiaries.find(b => b.offeringId === chosenBeneficiary)?.displayName ?? "No one"}</dd></div>
           {quote.audience.measured && <div><dt>People who explored here, last 7 days</dt><dd>{quote.audience.viewers.toLocaleString("en-GB")}</dd></div>}
         </dl>
+        {!quote.audience.problem && walletCan && wallet.data && minor !== null && <div className="pr-wallet">
+          <button type="button" className="ct-button" disabled={busy || wallet.data.balanceMinor < minor} onClick={() => void payFromWallet()}>Pay {formatMinor(terms.currency, minor)} from wallet</button>
+          <small className="mb-fine">Wallet balance {formatMinor(wallet.data.currency, wallet.data.balanceMinor)}{wallet.data.balanceMinor < minor ? <> · <Link href="/wallet/">Top up your wallet</Link></> : null}</small>
+        </div>}
         {quote.audience.problem ? <p className="ct-error-text" role="alert">{quote.audience.problem}</p>
           : quote.checkout.reason ? <p className="ct-muted">{quote.checkout.reason}</p>
-          : <><button type="button" className="ct-button" disabled={busy} onClick={() => void pay()}>{busy ? "Working…" : `Pay ${minor !== null ? formatMinor(terms.currency, minor) : ""}${quote.checkout.simulated ? " (simulated)" : ""}`}</button>
-            <small className="mb-fine">Staff review every campaign after payment. Delivery starts when it is approved; a campaign staff decline is refunded in full. Once it runs, payments are not refunded.</small></>}
+          : <><button type="button" className={walletCan ? "ct-button ct-button-soft" : "ct-button"} disabled={busy} onClick={() => void pay()}>{busy ? "Working…" : `Pay ${minor !== null ? formatMinor(terms.currency, minor) : ""}${quote.checkout.simulated ? " (simulated)" : " by card or mobile money"}`}</button>
+            <small className="mb-fine">Staff review every campaign after payment. Delivery starts when it is approved. If staff decline it, the full amount goes to your Matlao wallet. Payments are not refunded as cash.</small></>}
       </div>}
       {issue && <p className="ct-error-text" role="alert">{issue}</p>}
       {notice && <p className="mb-notice" role="status">{notice}</p>}
@@ -183,7 +196,7 @@ function PromoteContent() {
 
     <section className="mb-card" aria-labelledby="pr-campaigns">
       <h2 id="pr-campaigns">Your campaigns</h2>
-      {!data.campaigns.length ? <p className="ct-muted">No campaigns yet.</p> : data.campaigns.map(c => <CampaignCard key={c.id} campaign={c} busy={busy} step={step} />)}
+      {!data.campaigns.length ? <p className="ct-muted">No campaigns yet.</p> : data.campaigns.map(c => <CampaignCard key={c.id} campaign={c} busy={busy} step={step} walletMinor={walletCan ? wallet.data?.balanceMinor ?? null : null} />)}
     </section>
 
     <section className="mb-card" aria-labelledby="pr-permission">
@@ -194,7 +207,7 @@ function PromoteContent() {
   </div>;
 }
 
-function CampaignCard({ campaign: c, busy, step }: { campaign: Campaign; busy: boolean; step: (c: Campaign, action: string, done: string) => Promise<void> }) {
+function CampaignCard({ campaign: c, busy, step, walletMinor }: { campaign: Campaign; busy: boolean; step: (c: Campaign, action: string, done: string) => Promise<void>; walletMinor: number | null }) {
   const d = c.delivery;
   return <article className="pr-campaign">
     <div className="pr-campaign-head"><strong><Link href={postPath(c.post.id)}>{c.post.title}</Link></strong><span className="ct-admin-badge">{c.statusLabel}{c.simulated ? " · simulated" : ""}</span></div>
@@ -211,6 +224,7 @@ function CampaignCard({ campaign: c, busy, step }: { campaign: Campaign; busy: b
     {c.settlement && <p className="mb-notice">{settlementText(c)}</p>}
     <div className="mb-actions">
       {c.status === "draft" && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "checkout", "Ready to pay.")}>Continue to payment</button>}
+      {["draft", "awaiting_payment"].includes(c.status) && walletMinor !== null && walletMinor >= c.budgetMinor && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void step(c, "wallet", "Paid from your wallet. Staff will review the campaign.")}>Pay {formatMinor(c.currency, c.budgetMinor)} from wallet</button>}
       {c.status === "awaiting_payment" && c.simulated && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "simulate", "Simulated payment recorded. No money moved. Staff will review the campaign.")}>Simulate payment of {formatMinor(c.currency, c.budgetMinor)}</button>}
       {c.status === "awaiting_payment" && c.paymentUrl && <a className="ct-button" href={c.paymentUrl} target="_blank" rel="noopener">Open checkout</a>}
       {["draft", "awaiting_payment"].includes(c.status) && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void step(c, "cancel", "Campaign cancelled. Nothing was charged.")}>Cancel</button>}
@@ -223,11 +237,13 @@ function CampaignCard({ campaign: c, busy, step }: { campaign: Campaign; busy: b
 function settlementText(c: Campaign): string {
   const s = c.settlement!;
   if (s.refundReason === "declined") {
-    const money = s.refundMinor === null ? "Any amount you paid" : `Your payment of ${formatMinor(c.currency, s.refundMinor)}`;
-    return `Declined: ${money} is refunded. ${s.refundStatus === "simulated" ? "Simulated, no money moved." : s.refundStatus === "refunded" ? "Refund sent." : "Staff are sending the refund."}`;
+    if (s.refundStatus === "credited") return `Declined: ${formatMinor(c.currency, s.refundMinor ?? c.budgetMinor)} was added to your Matlao wallet, for plans and promotions.`;
+    if (s.refundStatus === "none") return "Declined. Nothing was charged.";
+    return `Declined: staff are checking the payment. ${s.refundStatus === "refunded" ? "Refund sent." : ""}`.trim();
   }
   const delivered = `${(s.deliveredImpressions ?? 0).toLocaleString("en-GB")} impressions delivered.`;
   if (s.refundReason === "suspended") return `${delivered} Staff stopped this campaign.`;
+  if (s.refundStatus === "credited") return `${delivered} The post can no longer be promoted, so the unspent ${formatMinor(c.currency, s.refundMinor ?? 0)} went to your Matlao wallet.`;
   if (c.canExtend) return `${delivered} ${formatMinor(c.currency, c.unspentMinor)} of your budget is left. Extend the campaign to use it.`;
   return `${delivered} The whole budget was used.`;
 }

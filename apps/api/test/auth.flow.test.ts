@@ -478,7 +478,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.deepEqual({ ...invitedSource }, { via: 'invite', referrer_account_id: memberCtx.accountId, utm_source: 'whatsapp', utm_campaign: 'pilot', landing_path: '/post/' });
     assert.equal(member.cookies.some(x => x.startsWith('matlao_src=')), false, 'an existing member signing in leaves the cookie alone');
     assert.equal((await invites.mine(memberCtx.identityId, gated.signupSettings())).codes[0]!.status, 'used');
-    // M-090/M-105: a new allowance each month. Last month's unused codes stay valid and count towards it, so they never pile up; its used one drops off the list.
+    // M-090/M-106: a new allowance each month. Last month's unused codes stay valid and count towards it, so they never pile up; its used one drops off the list.
     await db.query("UPDATE invite_codes SET created_at=created_at-interval '40 days' WHERE inviter_identity_id=$1", [memberCtx.identityId]);
     const nextMonth = await invites.mine(memberCtx.identityId, gated.signupSettings());
     assert.equal(nextMonth.codes.filter((c: any) => c.status === 'available').length, 3, 'two left from last month plus one new');
@@ -544,7 +544,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     const adminSet = await open.currentSignupSettings();
     assert.deepEqual({ inviteOnly: adminSet.inviteOnly, perMonth: adminSet.invitesPerMember }, { inviteOnly: true, perMonth: 7 }, 'the admin setting wins over MATLAO_SIGNUP_MODE=open');
     assert.equal((await invites.mine(memberCtx.identityId, adminSet)).codes.filter((c: any) => c.status === 'available').length, 7, 'topped up to 7 in hand');
-    // M-105 (owner, 13 Dec): the allowance can renew each day or week instead.
+    // M-106 (owner, 13 Dec): the allowance can renew each day or week instead.
     await invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 2, period: 'day' });
     const daily = await open.currentSignupSettings();
     assert.equal(daily.period, 'day');

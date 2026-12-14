@@ -211,7 +211,7 @@ test('the download includes shop orders and paid campaigns; the purge keeps mone
   assert.deepEqual(await one('SELECT allow_promotion FROM accounts WHERE id=$1', [buyer.accountId]), { allow_promotion: false });
   const status = async (id: string) => one('SELECT status,refund_status,refund_minor::int AS refund FROM promotion_campaigns WHERE id=$1', [id]);
   assert.deepEqual(await status(running), { status: 'ended', refund_status: 'none', refund: null });
-  assert.deepEqual(await status(reviewing), { status: 'declined', refund_status: 'simulated', refund: 1500 });
+  assert.deepEqual(await status(reviewing), { status: 'declined', refund_status: 'none', refund: null }, 'the deleted account is not refunded (M-100)');
   assert.deepEqual(await status(unpaidCampaign), { status: 'cancelled', refund_status: 'none', refund: null });
   assert.deepEqual(await status(othersOnBuyer), { status: 'ended', refund_status: 'none', refund: null }, "a campaign on the deleted creator's post stops");
   assert.deepEqual(await status(finished), { status: 'settled', refund_status: 'simulated', refund: 300 }, 'settled campaigns are untouched');
@@ -227,4 +227,65 @@ test('the download includes shop orders and paid campaigns; the purge keeps mone
   await later.tick();
   assert.deepEqual(await status(running), { status: 'settled', refund_status: 'none', refund: 0 }, 'settled with what it delivered; no refund (M-099)');
   assert.equal((await status(othersOnBuyer)).status, 'settled');
+});
+
+test('wallet money blocks deletion; owners deactivate and reactivate; staff deactivate for breaking rules (M-100)', async () => {
+  const { UsersService } = await import('../dist/admin/users.service.js');
+  const users = new UsersService(database as any);
+  const keeper = actor('Free', 'Wallet keeper');
+  const staffer = actor('Free', 'Moderator');
+  for (const person of [keeper, staffer]) {
+    await sql.query('INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,$2,$3,$4)', [person.accountId, 'personal', person.displayName, person.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [person.identityId, 'https://data.example.test', person.identityId, person.accountId, person.displayName]);
+    await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [person.identityId, person.accountId]);
+  }
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [staffer.identityId]);
+  const collection = randomUUID(), asset = randomUUID(), postId = randomUUID(), privatePost = randomUUID();
+  await sql.query('INSERT INTO collections(id,account_id,name) VALUES($1,$2,$3)', [collection, keeper.accountId, 'Keeper collection']);
+  await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,content_type,byte_length,duration_seconds,upload_expires_at)
+    VALUES($1,$2,'audio','ready','k.m4a',$3,$4,'audio/mp4',500,61,now()+interval '1 hour')`, [asset, keeper.accountId, 'original/' + asset, 'upload/' + asset]);
+  for (const [id, visibility] of [[postId, 'public'], [privatePost, 'private']]) {
+    await sql.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,place_id,caption,private_context,narration_asset_id,status,published_at,visibility)
+      VALUES($1,$2,$3,'f',$4,$5,'Keeper caption','',$6,'published',now(),$7)`, [id, keeper.accountId, randomUUID(), collection, placeId, asset, visibility]);
+  }
+  await sql.query("INSERT INTO wallet_entries(id,account_id,kind,amount_minor,currency,reference_type,reference_id) VALUES($1,$2,'top_up',2500,'GHS','wallet_topup',$3)", [randomUUID(), keeper.accountId, randomUUID()]);
+
+  await assert.rejects(data.requestDeletion(keeper, { confirm: 'DELETE' }), /wallet holds GHS 25.00, so this account can’t be deleted/);
+  const state: any = await data.accountState(keeper);
+  assert.deepEqual([state.wallet.balanceMinor, state.deactivatedAt], [2500, null]);
+
+  // Owner deactivation: profile and public posts hidden; the notice says the owner chose it.
+  const off: any = await data.deactivate(keeper);
+  assert.ok(off.deactivatedAt);
+  assert.equal(off.deactivatedBy, 'owner');
+  assert.deepEqual((await sql.query('SELECT visibility FROM posts WHERE id=$1', [postId])).rows[0].visibility, 'private');
+  const seen: any = await content.publicProfile(keeper.accountId, friend.accountId);
+  assert.deepEqual([seen.deactivated.by, seen.account.displayName, seen.posts.length], ['owner', 'Deactivated account', 0]);
+  assert.match(seen.deactivated.message, /by its owner/);
+  assert.equal((await content.publicProfile(keeper.accountId, keeper.accountId) as any).deactivated, undefined, 'the owner still sees their own profile');
+  await data.reactivate(keeper);
+  assert.deepEqual((await sql.query('SELECT id,visibility FROM posts WHERE account_id=$1 ORDER BY visibility', [keeper.accountId])).rows.map((r: any) => [r.id, r.visibility]),
+    [[privatePost, 'private'], [postId, 'public']], 'only the posts deactivation hid come back');
+
+  // Staff deactivation: a different notice, and the owner cannot undo it.
+  await assert.rejects(users.setDeactivation(friend as any, keeper.accountId, { deactivate: true, reason: 'Spam' }), /moderation role/);
+  await users.setDeactivation(staffer as any, keeper.accountId, { deactivate: true, reason: 'Repeated spam' });
+  const flagged: any = await content.publicProfile(keeper.accountId, friend.accountId);
+  assert.equal(flagged.deactivated.by, 'moderation');
+  assert.match(flagged.deactivated.message, /breaking the community rules\. It may be restored/);
+  await assert.rejects(data.reactivate(keeper), /Contact support to ask for a review/);
+  assert.equal((await data.accountState(keeper) as any).deactivationReason, 'Repeated spam');
+  await users.setDeactivation(staffer as any, keeper.accountId, { deactivate: false, reason: 'Appeal upheld' });
+  assert.equal((await data.accountState(keeper) as any).deactivatedAt, null);
+  assert.equal((await sql.query('SELECT visibility FROM posts WHERE id=$1', [postId])).rows[0].visibility, 'public');
+
+  // Money that arrives after a deletion request turns the purge into a deactivation.
+  await sql.query("DELETE FROM wallet_entries WHERE account_id=$1", [keeper.accountId]);
+  await data.requestDeletion(keeper, { confirm: 'DELETE' });
+  await sql.query("INSERT INTO wallet_entries(id,account_id,kind,amount_minor,currency,reference_type,reference_id) VALUES($1,$2,'campaign_credit',900,'GHS','promotion_campaign',$3)", [randomUUID(), keeper.accountId, randomUUID()]);
+  await sql.query("UPDATE account_deletions SET requested_at=requested_at-interval '31 days',due_at=due_at-interval '31 days' WHERE account_id=$1 AND completed_at IS NULL AND cancelled_at IS NULL", [keeper.accountId]);
+  const purged = await purgeDueAccounts(database as any);
+  assert.ok(!purged.some((d) => d.accountId === keeper.accountId));
+  const after: any = await data.accountState(keeper);
+  assert.deepEqual([after.deletion, after.deactivatedBy, (await sql.query('SELECT status FROM posts WHERE id=$1', [postId])).rows[0].status], [null, 'owner', 'published']);
 });

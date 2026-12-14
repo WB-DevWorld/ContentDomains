@@ -44,7 +44,7 @@ export class InvitesService {
   constructor(private readonly db: DatabaseService) {}
 
   /**
-   * A member's own codes (M-066, M-090, M-105). Each period (day, week or month, set by an admin)
+   * A member's own codes (M-066, M-090, M-106). Each period (day, week or month, set by an admin)
    * a member gets up to the allowance in new codes, but never holds more unused codes than the
    * allowance: unused codes stay valid and count towards it, so they do not pile up. The list
    * shows every unused code plus the period's used and withdrawn ones. Periods are UTC.

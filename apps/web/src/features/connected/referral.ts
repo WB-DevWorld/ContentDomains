@@ -86,7 +86,7 @@ const PERIOD_WORD: Record<InvitePeriod, string> = { day: "day", week: "week", mo
 
 /**
  * The panel's one-line explanation. Invite-only is a switch staff turn on and off (sometimes
- * several times a year), and the number and how often it renews are admin settings (M-105).
+ * several times a year), and the number and how often it renews are admin settings (M-106).
  */
 export function invitePanelText(inviteOnly: boolean, perPeriod: number, period: InvitePeriod = "month"): string {
   if (!inviteOnly) return "Anyone can join Matlao right now. Send your link, and everyone who joins with it is counted here.";
