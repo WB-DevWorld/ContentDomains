@@ -116,8 +116,9 @@ Agreed with the staging-server thread on 14 Dec 2026. Staging only and simulate 
 ```
 df -h /                                   # stop if less than about 12 GB free
 install -m 600 /dev/null /etc/matlao/commerce.env
-# Fill it in: COMMERCE_IMAGE, COMMERCE_DB_PASSWORD, COMMERCE_JWT_SECRET, COMMERCE_COOKIE_SECRET
-# (each secret from: openssl rand -hex 32). Optional: COMMERCE_TRACKING_*.
+# Fill it in: COMMERCE_IMAGE, POSTGRES_PASSWORD, JWT_SECRET, COOKIE_SECRET (each secret from
+# openssl rand -hex 32) and DATABASE_URL=postgres://medusa:<POSTGRES_PASSWORD>@commerce-postgres:5432/matlao_commerce?sslmode=disable
+# Optional: COMMERCE_TRACKING_*.
 docker build -f ops/Dockerfile.commerce -t matlao-commerce:$(git rev-parse --short HEAD) .
 #   and put that tag in COMMERCE_IMAGE
 C="docker compose -p matlao-commerce --env-file /etc/matlao/commerce.env -f ops/compose.commerce.yml"

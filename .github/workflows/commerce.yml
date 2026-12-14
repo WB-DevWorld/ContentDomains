@@ -82,7 +82,7 @@ jobs:
       - name: Check the staging compose file
         run: |
           docker network create matlao_internal
-          COMMERCE_IMAGE=matlao-commerce:ci COMMERCE_DB_PASSWORD=x COMMERCE_JWT_SECRET=x COMMERCE_COOKIE_SECRET=x \
-            docker compose -p matlao-commerce -f ops/compose.commerce.yml config -q
+          sudo mkdir -p /etc/matlao && sudo touch /etc/matlao/commerce.env
+          COMMERCE_IMAGE=matlao-commerce:ci docker compose -p matlao-commerce -f ops/compose.commerce.yml config -q
       - name: Build the staging image
         run: docker build -f ops/Dockerfile.commerce -t matlao-commerce:ci .
