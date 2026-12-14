@@ -15,14 +15,14 @@ test("every admin page appears exactly once, with a label and a sentence", () =>
   assert.equal(new Set(hrefs).size, hrefs.length);
   assert.ok(ADMIN_GROUPS.length <= 7, "keep the groups few enough to scan");
   for (const group of ADMIN_GROUPS) for (const page of group.pages) {
-    assert.ok(page.label.length <= 22, page.label);
+    assert.ok(page.label.length <= 26, page.label);
     assert.match(page.text, /\.$/);
     assert.ok(isAdminPath(page.href), `${page.href} must show the admin navigation`);
   }
 });
 
 test("each app/admin page and staff queue has a navigation entry", () => {
-  const hrefs = new Set(ADMIN_GROUPS.flatMap(group => group.pages.map(page => page.href)));
+  const hrefs = new Set(ADMIN_GROUPS.flatMap(group => group.pages.flatMap(page => [page.href, ...(page.also ?? [])])));
   for (const href of ["/admin/users/", "/admin/plans/", "/admin/shop/", "/admin/revenue/", "/admin/invites/", "/admin/wallet/", "/admin/promotions/", "/moderation/", "/review-queue/",
     "/admin/articles/", "/admin/research/", "/admin/featured/", "/admin/install/", "/admin/notifications/", "/admin/limits/", "/admin/places/", "/curated-accounts/",
     "/admin/settings/ai/", "/admin/settings/keys/", "/admin/settings/articles/", "/admin/test-data/"]) assert.ok(hrefs.has(href), href);
@@ -44,7 +44,8 @@ test("roles see only their pages; empty groups disappear", () => {
 test("the current page is the longest matching link, and Overview matches only itself", () => {
   const groups = visibleGroups(session({ editorialReview: true, platformSettings: true }));
   assert.equal(currentPage("/admin", groups)?.page.label, "Overview");
-  assert.equal(currentPage("/admin/settings/keys", groups)?.page.label, "Keys");
+  assert.equal(currentPage("/admin/settings/keys", groups)?.page.label, "AI");
+  assert.equal(currentPage("/admin/notifications/", groups)?.page.label, "Install and notifications");
   assert.equal(currentPage("/admin/settings/keys", groups)?.group?.id, "system");
   assert.equal(currentPage("/review-queue/", groups)?.group?.id, "review");
 });
@@ -54,4 +55,17 @@ test("the Overview reads the same list and leads with waiting work", () => {
   assert.match(home, /visibleGroups\(session\)/);
   assert.match(home, /Needs a decision/);
   assert.match(home, /All clear/);
+});
+
+test("combined pages keep every old URL as a tab, and the switch lives with the writer", () => {
+  const hub = readFileSync(new URL("../src/features/connected/AdminHub.tsx", import.meta.url), "utf8");
+  for (const href of ["/admin/settings/ai/", "/admin/settings/articles/", "/admin/settings/keys/", "/admin/install/", "/admin/notifications/"]) {
+    assert.ok(hub.includes(`href: "${href}"`), href);
+    const route = href.replace(/^\/admin\//, "").replace(/\/$/, "");
+    assert.match(readFileSync(new URL(`../src/app/admin/${route}/page.tsx`, import.meta.url), "utf8"), /<AdminHub hub="(ai|reach)" here="[^"]+"><\w+ embedded \/><\/AdminHub>/);
+  }
+  const articles = readFileSync(new URL("../src/features/connected/ArticleSettings.tsx", import.meta.url), "utf8");
+  const keys = readFileSync(new URL("../src/features/connected/AiKeys.tsx", import.meta.url), "utf8");
+  assert.match(articles, /<AutoArticlesSwitch \/>/);
+  assert.doesNotMatch(keys, /auto-articles/);
 });

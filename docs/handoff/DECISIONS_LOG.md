@@ -1024,6 +1024,14 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - **Alternatives considered:** keep the single row with arrows only (PR 145; still hides 2/3 of the tools); two rows of tabs (groups, then pages; less scannable than a sidebar and still sideways on phones); merging page bodies now (the AI, install/notification and plan/featured merges are listed as next candidates because their pages are owned by other work).
 - **Agent choices open to change:** group names and membership, the 1100 px breakpoint, the moderation count definition (flagged or pending report; merely hidden items are not counted).
 
+### Addendum to M-101 (14 December 2026, 00:38 UTC): first page merges
+
+**Owner, on a decision card, 14 December 2026:** "Both" (merge PRs 145 and 154, then build the suggested page merges).
+
+- **AI:** AI and costs, Article writer and Keys are now one page titled "AI" with three tabs (Features and costs, Automatic articles, Keys) at their old URLs. The automatic-articles switch moved from Keys to Automatic articles. The API is unchanged and still returns the switch from `/admin/settings/keys`.
+- **Install and notifications:** App install and Notifications are one page with two tabs at their old URLs.
+- The admin navigation drops from 22 entries to 19. Every old URL still opens its part. Shared pattern: `AdminHub.tsx`, with `embedded` part pages and `also` paths in `admin-sections.ts`.
+
 ## M-109 · 14 December 2026 · Member names, handles and staff approvals
 
 **Authority:** the owner, 14 December 2026, 00:13 UTC, choosing from the agent's proposals: display name "editable in Matlao"; re-copy email and organisation names at sign-in (sign-in thread, PR 164); staff Rename and Clear handle, logged; a freed handle held 30 days and more reserved words; a billing name at checkout, no legal name for now; real members' plans by approval; curated accounts "approval for both" (creation and plan); a switch "Staff can create curated accounts", on, with approval; Rename and Clear handle through the same queue when an account manager asks.

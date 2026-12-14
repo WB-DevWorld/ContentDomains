@@ -38,27 +38,55 @@ log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
 status() { printf '%s\n' "$*" > "$MATLAO_STATE_DIR/last-deploy-status.txt"; }
 
 git -C "$MATLAO_SRC" fetch -q origin main
-sha="${want_sha:-$(git -C "$MATLAO_SRC" rev-parse origin/main)}"
-[[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { log "Bad revision $sha"; exit 2; }
 current="$(sed -n 's/^APP_REVISION=//p' "$MATLAO_ENV_FILE" | tail -1)"
-if [ "$sha" = "$current" ]; then log "Already running $sha"; exit 0; fi
 failed_list="$MATLAO_STATE_DIR/failed-revisions"
-if [ -z "$want_sha" ] && [ -f "$failed_list" ] && grep -qx "$sha" "$failed_list"; then
-  log "Release of $sha failed before; not retrying automatically. Use --sha to retry."; exit 0
-fi
 
 # Deploy only a commit whose CI passed: verify and both container builds. "none" means
 # GitHub ran no checks at all for the commit; it is reported in the status file and the
 # next merge to main supersedes it.
-runs="$(curl -fsS -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo/commits/$sha/check-runs?per_page=100")"
-ci_ok="$(printf '%s' "$runs" | python3 -c '
+ci_state() {
+  curl -fsS -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo/commits/$1/check-runs?per_page=100" | python3 -c '
 import json,sys
 runs=json.load(sys.stdin)["check_runs"]
 need={"verify","containers (api)","containers (web)"}
 done={r["name"] for r in runs if r["status"]=="completed" and r["conclusion"]=="success"}
 pending=[r["name"] for r in runs if r["status"]!="completed"]
 failed=[r["name"] for r in runs if r["status"]=="completed" and r["conclusion"] not in ("success","skipped","neutral")]
-print("failed" if failed else "ok" if need<=done else "none" if not runs else "pending")')"
+print("failed" if failed else "ok" if need<=done else "none" if not runs else "pending")'
+}
+
+if [ -n "$want_sha" ]; then
+  sha="$want_sha"
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { log "Bad revision $sha"; exit 2; }
+  if [ "$sha" = "$current" ]; then log "Already running $sha"; exit 0; fi
+  ci_ok="$(ci_state "$sha")"
+else
+  # The newest main commit whose CI passed. On a busy day each merge landed before the
+  # previous commit's CI finished, so "newest only" found it pending every time and
+  # staging stood still (14 December). Look back along main's merges, at most three
+  # commits (GitHub's unauthenticated limit is 60 calls an hour), never past the
+  # running release, and never at a commit that failed before.
+  sha=""; ci_ok="none"; newest="$(git -C "$MATLAO_SRC" rev-parse origin/main)"
+  for candidate in $(git -C "$MATLAO_SRC" rev-list --first-parent --max-count=3 origin/main); do
+    if [ "$candidate" = "$current" ]; then
+      [ -n "$sha" ] || { log "Already running $candidate"; exit 0; }
+      break
+    fi
+    if [ -f "$failed_list" ] && grep -qx "$candidate" "$failed_list"; then
+      [ "$candidate" = "$newest" ] && log "Release of $candidate failed before; not retrying automatically. Use --sha to retry."
+      continue
+    fi
+    state="$(ci_state "$candidate")"
+    [ -n "$sha" ] || { sha="$candidate"; ci_ok="$state"; }
+    if [ "$state" = ok ]; then sha="$candidate"; ci_ok=ok; break; fi
+    [ "$state" = failed ] && continue
+  done
+  [ -n "$sha" ] || { log "Nothing new to release."; exit 0; }
+  # Never move backwards: the chosen commit must contain the running one.
+  if [ -n "$current" ] && ! git -C "$MATLAO_SRC" merge-base --is-ancestor "$current" "$sha" 2>/dev/null; then
+    log "$sha does not contain the running $current; not deploying."; exit 0
+  fi
+fi
 if [ "$ci_ok" != ok ]; then log "CI for $sha is $ci_ok; not deploying."; status "skipped $sha ci=$ci_ok $(date -u +%FT%TZ)"; exit 0; fi
 log "Deploying $sha (running $current)"
 [ "$dry_run" = 1 ] && { log "Dry run: stopping before any change."; exit 0; }

@@ -8,23 +8,24 @@ import { hourLabel } from "./hour-label";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { Loading, Problem } from "./Shell";
+import { AdminHeading } from "./AdminHub";
 
 // Device notification rules (M-086). Staff see them; admins change them. Defaults are M-061.
 export type PushRules = { on: boolean; quietStart: number; quietEnd: number; digestHour: number; dailyLimit: number; maxAgeHours: number };
 type Page = { rules: PushRules; devices: number; sentLast7Days: number };
 
 
-export default function NotificationAdmin() {
-  return <AccountRequired><Rules /></AccountRequired>;
+export default function NotificationAdmin({ embedded = false }: { embedded?: boolean } = {}) {
+  return <AccountRequired><Rules embedded={embedded} /></AccountRequired>;
 }
 
-function Rules() {
+function Rules({ embedded }: { embedded: boolean }) {
   const { session } = useSession();
   const allowed = session?.capabilities.editorialReview === true || session?.capabilities.platformSettings === true;
   const page = useResource<Page>(allowed ? "/api/admin/notifications" : null, session?.user.id ?? "public");
   if (!allowed) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
   return <div className="ct-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Notifications</h1><p>When Matlao sends notifications to members’ phones and computers. Members choose what they hear about in Activity; safety, moderation and billing notices always show. Times are Accra time.</p></div></header>
+    <AdminHeading embedded={embedded} eyebrow="Admin" title="Notifications">When Matlao sends notifications to members’ phones and computers. Members choose what they hear about in Activity; safety, moderation and billing notices always show. Times are Accra time.</AdminHeading>
     {page.loading && !page.data ? <Loading text="Opening notification rules…" /> : page.error ? <Problem message={page.error} retry={page.reload} /> : page.data && <>
       <div className="ct-admin-table-wrap"><table className="ct-admin-table"><tbody>
         <tr><th scope="row">Devices with notifications on</th><td>{page.data.devices.toLocaleString()}</td></tr>
