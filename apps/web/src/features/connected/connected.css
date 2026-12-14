@@ -744,6 +744,11 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 @media (hover: hover) { .ct-card-open:hover { background-color: #fdfbfc; box-shadow: 0 6px 22px rgba(32, 35, 34, 0.07); } }
 .ct-card-open:active { background-color: #faf6f8; }
 .ct-caption-open { color: inherit; text-decoration: none; }
+/* Owner, 13 Dec: on the feed card only the name is bold, not the caption or title. */
+.sf-caption a.ct-caption-open { font-weight: inherit; }
+/* Styling credit (M-105). */
+.sf-credit, .ld-credit { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--color-text-secondary); }
+.sf-credit strong, .ld-credit strong { color: var(--color-text-primary); font-weight: var(--weight-semibold); }
 .ct-caption-open:hover { text-decoration: underline; text-decoration-color: #c9bcc4; text-underline-offset: 3px; }
 .ct-caption-open:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; border-radius: 4px; }
 /* Staging audit, 13 Dec: */
@@ -913,6 +918,14 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
   cursor: pointer;
 }
 .ct-invite-dismiss:hover { background: var(--color-bg-surface); }
+
+/* Admin › Places possible duplicates (M-102). */
+.ct-duplicate-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.ct-duplicate-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; padding: 12px; border: 1px solid var(--color-border); border-radius: 7px; }
+.ct-duplicate-pair > .ct-text-button { grid-column: 1 / -1; justify-self: start; }
+.ct-duplicate-place { display: grid; gap: 4px; align-content: start; font-size: .85rem; }
+.ct-duplicate-place > span { color: var(--color-text-secondary); font-size: .78rem; }
+.ct-duplicate-place > .ct-button { justify-self: start; margin-top: 4px; }
 /* M-098: saving of a longer interval, and the comparison table on phones. */
 .mb-plan .mb-saving { display: inline-block; align-self: flex-start; margin-top: 4px; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--color-bg-accent-soft); color: var(--color-accent); font-weight: 650; font-size: 0.75rem; }
 .mb-compare-swipe { display: none; }
@@ -929,3 +942,66 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 .ct-invite-settings .ct-check { margin: 0; }
 .ct-invite-settings .ct-check strong { font-weight: 650; }
 .ct-invite-settings input[type="number"] { max-width: 120px; }
+
+/* Matlao wallet (M-100) */
+.wl-balance { display: grid; gap: 6px; }
+.wl-amount { font-size: clamp(2rem, 6vw, 2.6rem); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.wl-form { display: grid; gap: 14px; }
+.wl-presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.wl-rules ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.wl-accept { display: flex; gap: 10px; align-items: flex-start; font-size: .92rem; }
+.wl-accept input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+.wl-pending { border-top: 1px solid var(--line, #e5e5e5); padding-top: 12px; margin-top: 12px; }
+.wl-history { list-style: none; margin: 0; padding: 0; display: grid; }
+.wl-history li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line, #eee); }
+.wl-history li:last-child { border-bottom: 0; }
+.wl-history li div { display: grid; gap: 2px; min-width: 0; }
+.wl-history small { color: var(--muted, #6b6b6b); font-size: .8rem; overflow-wrap: anywhere; }
+.wl-in, .wl-out { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+.wl-in { color: var(--success, #1f7a45); }
+.pr-wallet { display: grid; gap: 6px; margin-bottom: 10px; }
+.mb-wallet-pay { display: grid; gap: 6px; margin-top: 10px; }
+
+/* Deactivated accounts (M-100): self-deactivation is quiet; a moderation one is marked. */
+.dz-deactivated { max-width: 560px; margin: 48px auto; padding: 32px 28px; border: 1px solid var(--line, #e5e5e5); border-radius: 20px; text-align: center; display: grid; gap: 12px; justify-items: center; }
+.dz-deactivated h1 { font-size: 1.5rem; margin: 0; }
+.dz-deactivated p { margin: 0; max-width: 46ch; }
+.dz-deactivated-mark { width: 48px; height: 48px; border-radius: 999px; display: grid; place-items: center; font-weight: 700; font-size: 1.3rem; background: var(--surface-2, #f3f1f4); color: var(--muted, #6b6b6b); }
+.dz-deactivated-moderation { border-color: #e9c46a; background: #fffaf0; }
+.dz-deactivated-moderation .dz-deactivated-mark { background: #f6e3b4; color: #7a5200; }
+.ct-invite-hours { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
+.ct-invite-hours select { min-width: 110px; }
+.ct-invite-warning { margin: 0; padding: var(--space-3); border: 1px solid var(--warning-line); border-radius: var(--radius-md); background: var(--warning-surface); color: var(--warning-ink); font-size: .85rem; }
+.ct-invite-actions { white-space: nowrap; }
+.ct-invite-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ct-invite-actions .ct-invite-act { min-height: 36px; padding: 6px 12px; font-size: .8rem; }
+.ct-invite-actions .ct-invite-act + .ct-invite-act { margin-left: var(--space-2); }
+
+/* Feed right-hand column cards (M-107): sponsored Promote campaigns, or Matlao's own offers.
+   The column stretches to the feed's height so the cards stay in view while it scrolls. */
+.sf-community { align-self: stretch; }
+.sf-ads { position: sticky; top: calc(var(--mast-height, 64px) + 16px); display: grid; gap: 14px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+.sf-community > .sf-ads:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.sf-ad { min-width: 0; }
+.sf-ad-link { display: grid; gap: 8px; color: var(--ink, inherit); text-decoration: none; border-radius: 12px; }
+.sf-ad-link:focus-visible { outline: 2px solid var(--plum); outline-offset: 3px; }
+.sf-ad-link img, .sf-ad-noimage { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 12px; background: var(--color-bg-subtle, #f1ece8); }
+.sf-ad-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: var(--plum); background: var(--color-bg-subtle, #f4eef1); }
+.sf-ad-link strong { font: 650 0.95rem/1.35 var(--sans); letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sf-ad-link:hover strong { color: var(--plum); }
+.sf-ad-by { margin: 2px 0 0; color: var(--muted); font-size: var(--text-sm, 0.875rem); line-height: 1.4; }
+.sf-ad-label { margin: 2px 0 0; font-size: var(--text-xs, 0.75rem); color: var(--muted); }
+.sf-ad-label strong { color: var(--plum); font-weight: 700; letter-spacing: .02em; }
+.sf-ad-label a { color: inherit; text-underline-offset: 3px; display: inline-block; min-height: 24px; line-height: 24px; }
+.sf-ad-house .sf-ad-label a { color: var(--plum); font-weight: 600; }
+@media (max-width: 900px) { .sf-ads { display: none; } }
+
+/* Promote several at once (M-108) */
+.pr-several-posts, .pr-several-places { display: grid; gap: 8px; margin: 0 0 16px; padding: 0; border: 0; }
+.pr-several-posts legend, .pr-several-places legend { font-weight: 650; margin-bottom: 6px; }
+.pr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pr-chips li { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: var(--text-sm, .875rem); }
+.pr-chips button { min-width: 32px; min-height: 32px; border: 0; border-radius: 999px; background: transparent; cursor: pointer; font-size: 1.1rem; color: var(--muted); }
+.pr-chips button:hover { color: var(--plum); background: var(--color-bg-subtle, #f4eef1); }
+.pr-several-places .pr-inline { flex-wrap: wrap; }
+.pr-several-posts .ct-check { margin: 0; }

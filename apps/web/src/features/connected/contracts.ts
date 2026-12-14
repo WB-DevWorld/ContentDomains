@@ -30,6 +30,8 @@ export type Place = { id: string; name: string; parentName?: string; regionName?
 export type PlaceSearch = { items: Place[]; broad?: Place[]; suggestions?: Place[] };
 export type MediaItem = {
   id: string;
+  /** What the photo or video shows, from Studio (M-105). Used as its text alternative. */
+  description?: string;
   kind: "image" | "video" | "audio";
   status: "pending" | "uploaded" | "processing" | "ready" | "failed";
   /** Audio only: true once the recording belongs to a post. Narrations are single-use. */
@@ -59,6 +61,10 @@ export type MediaItem = {
 };
 export type Post = {
   id: string;
+  /** v10 Studio details (M-105), all optional. stylingCredit is the credited name. */
+  title?: string;
+  styleCategory?: string;
+  stylingCredit?: string;
   accountId: string;
   /** M-037: set when the post is not public; privacy only for the owner. */
   visibility?: "private" | "person" | "link";
@@ -113,6 +119,8 @@ export type FeedPage = Page<Post> & {
 export type ProfileBioPart = { text: string; href?: string };
 export type ProfileCover = { url: string; width?: number; height?: number };
 export type PublicProfile = {
+  /** M-100: set when the account is deactivated; nothing else about it is shown. */
+  deactivated?: { by: "owner" | "moderation"; at: string; message: string };
   account: { id: string; displayName: string; kind: string; handle: string | null; location: string; portraitUrl?: string; curated?: boolean; organizationType?: { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string } };
   bio: ProfileBioPart[];
   followerCount: number;

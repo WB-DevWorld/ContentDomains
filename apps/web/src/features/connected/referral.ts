@@ -80,3 +80,25 @@ export function nudgeHidden(place: string, now = Date.now(), storage: Pick<Stora
 export function hideNudge(place: string, now = Date.now()) {
   try { localStorage.setItem("matlao.invite-hidden." + place, String(now + NUDGE_HIDE_DAYS * 86400000)); } catch { /* Private mode: it stays hidden for this visit only. */ }
 }
+
+export type InvitePeriod = "day" | "week" | "month" | "year";
+const PERIOD_WORD: Record<InvitePeriod, string> = { day: "day", week: "week", month: "month", year: "year" };
+
+/**
+ * The panel's one-line explanation. Invite-only is a switch staff turn on and off (sometimes
+ * several times a year), and the number and how often it renews are admin settings (M-106).
+ */
+export function invitePanelText(inviteOnly: boolean, perPeriod: number, period: InvitePeriod = "month"): string {
+  if (!inviteOnly) return "Anyone can join Matlao right now. Send your link, and everyone who joins with it is counted here.";
+  const word = PERIOD_WORD[period] ?? "month";
+  const allowance = perPeriod === 0 ? `No new invites are being added ${word === "day" ? "today" : "this " + word}.`
+    : `You get ${perPeriod === 1 ? "1 new invite" : `${perPeriod} new invites`} every ${word}.`;
+  return `Matlao is invite only at the moment, so an invite from you is the way in. Each one lets one friend join. ${allowance}`;
+}
+
+/** Long code lists (many invites per period) show this many at first, unused ones first. */
+export const CODES_SHOWN = 3;
+export function orderedCodes<T extends { status: string }>(codes: T[]): T[] {
+  const rank = (status: string) => status === "available" ? 0 : status === "used" ? 1 : 2;
+  return codes.map((code, index) => ({ code, index })).sort((a, b) => rank(a.code.status) - rank(b.code.status) || a.index - b.index).map(x => x.code);
+}

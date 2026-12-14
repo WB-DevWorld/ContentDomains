@@ -267,7 +267,12 @@ export async function diffCandidates(client: SqlClient, settings: PlacesSettings
   }
   const changes: Change[] = [];
   const claimed = new Set<string>();
+  // Where each place is once this run is applied: a place without a position takes the position of
+  // the first record matched to it, so a second record of the same place nearby joins it too (M-102).
+  const located = new Map<string, { latitude: number; longitude: number }>();
+  const position = (p: PlaceRow) => p.latitude !== null && p.longitude !== null ? { latitude: p.latitude, longitude: p.longitude } : located.get(p.id) ?? null;
   const seen = new Set<string>();
+  const added = new Map<string, { latitude: number; longitude: number; change: Change }[]>();
   for (const c of candidates) {
     const ids = [{ source: c.source, sourceId: c.sourceId }, ...c.also];
     for (const id of ids) seen.add(`${id.source}|${id.sourceId}`);
@@ -276,13 +281,28 @@ export async function diffCandidates(client: SqlClient, settings: PlacesSettings
     if (!placeId) {
       // An existing place with the same name nearby (or, without coordinates, in the same region) is the same place.
       const key = placeKey(c.name);
-      const options = (byKey.get(`${c.country}|${key}`) ?? []).filter((p) => !claimed.has(p.id));
-      const near = options.find((p) => p.latitude !== null && p.longitude !== null && distanceMeters(p.latitude, p.longitude, c.latitude, c.longitude) < 8_000)
-        ?? options.find((p) => p.latitude === null && (placeKey(p.region_name) === placeKey(c.region) || placeKey(p.parent_name) === placeKey(c.parent) || !p.region_name));
+      // A place another record already matched still takes this one when it is close (both records
+      // describe the same place); only an unplaced match is limited to one record.
+      const options = byKey.get(`${c.country}|${key}`) ?? [];
+      const near = options.find((p) => { const at = position(p); return at !== null && distanceMeters(at.latitude, at.longitude, c.latitude, c.longitude) < 8_000; })
+        ?? options.find((p) => !claimed.has(p.id) && position(p) === null && (placeKey(p.region_name) === placeKey(c.region) || placeKey(p.parent_name) === placeKey(c.parent) || !p.region_name));
       placeId = near?.id ?? null;
     }
     if (!placeId) {
-      changes.push({ action: 'add', placeId: randomUUID(), before: null, data: { ...fields(c), status: 'approved', source: c.source, sourceId: c.sourceId, license: LICENSES[c.source], mappings } });
+      // Another record of a place this run adds, close by: it joins that new place.
+      const addedKey = `${c.country}|${placeKey(c.name)}`;
+      const sibling = (added.get(addedKey) ?? []).find((a) => distanceMeters(a.latitude, a.longitude, c.latitude, c.longitude) < 8_000);
+      if (sibling) { (sibling.change.data.mappings as typeof mappings).push(...mappings); continue; }
+      const change: Change = { action: 'add', placeId: randomUUID(), before: null, data: { ...fields(c), status: 'approved', source: c.source, sourceId: c.sourceId, license: LICENSES[c.source], mappings } };
+      changes.push(change);
+      added.set(addedKey, [...(added.get(addedKey) ?? []), { latitude: c.latitude, longitude: c.longitude, change }]);
+      continue;
+    }
+    if (claimed.has(placeId)) {
+      // A second record of a place this run already handled: remember its ids so later runs match it.
+      const extra = mappings.filter((m) => mapping.get(`${m.source}|${m.sourceId}`) !== placeId);
+      const place = byId.get(placeId);
+      if (extra.length && place) changes.push({ action: 'update', placeId, before: SNAPSHOT(place), data: { mappings: extra } });
       continue;
     }
     claimed.add(placeId);
@@ -294,7 +314,7 @@ export async function diffCandidates(client: SqlClient, settings: PlacesSettings
       continue;
     }
     const next: Record<string, unknown> = {};
-    if (place.latitude === null || place.longitude === null) { next.latitude = c.latitude; next.longitude = c.longitude; }
+    if (place.latitude === null || place.longitude === null) { next.latitude = c.latitude; next.longitude = c.longitude; located.set(placeId, { latitude: c.latitude, longitude: c.longitude }); }
     const newAliases = cleanAliases(place.name, [...place.aliases, ...c.aliases, c.name]);
     if (newAliases.length !== place.aliases.length || newAliases.some((a, i) => a !== place.aliases[i])) next.aliases = newAliases;
     if (!REVIEWED.has(place.source ?? '')) {

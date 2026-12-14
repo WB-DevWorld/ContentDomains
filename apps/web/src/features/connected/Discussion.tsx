@@ -89,7 +89,7 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
     return <div className={"ma-note" + (comment.parentId ? " ma-note-reply" : "")}>
       <span className="ma-note-initial" aria-hidden="true">{gone ? "—" : initialsOf(comment.author.displayName)}</span>
       <div className="ma-note-body">
-        {gone ? <p className="ma-note-removed">{comment.status === "deleted" ? "Deleted by its author." : "Comment removed."}</p> : <>
+        {gone ? <p className="ma-note-removed">{comment.status === "deleted" ? "Deleted by its author." : comment.status === "deactivated" ? "From a deactivated account." : "Comment removed."}</p> : <>
           <div className="ma-note-head"><strong>{comment.author.displayName}</strong>{authorId && comment.author.id === authorId && <span>Original poster</span>}</div>
           <p>{comment.replyTo && <strong>@{comment.replyTo.displayName} </strong>}{comment.message}</p>
           <div className="ma-note-actions">

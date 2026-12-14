@@ -8,6 +8,7 @@ import {
   type BillingSettings, type Interval, type LoadedSettings, type Plan,
 } from './plan-settings.js';
 import { planFeatures } from './plan-features.js';
+import { loadWalletSettings, walletDebit } from '../wallet/wallet-ledger.js';
 import { DAY, changeOutcome, effectivePlan, paidThrough, type Quote, type Term } from './terms.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, WooUnavailable, billingMode, metaValue, verifyWebhook, wooConfig, type Fetcher, type WooOrder } from './woocommerce.js';
 
@@ -164,6 +165,12 @@ export class BillingService {
     const { plan, interval } = choice(value);
     const settings = await loadSettings(this.db);
     if (plan !== 'Free' && !settings.billing.intervals[interval]) throw new BadRequestException('That billing interval is not offered.');
+    // M-100: pay from the Matlao wallet instead of WooCommerce. Spending needs no payment
+    // service, so the checkout switch does not apply; the wallet's own switches do.
+    const viaWallet = (value as { payWith?: unknown } | null)?.payWith === 'wallet';
+    const wallet = viaWallet ? (await loadWalletSettings(this.db)).settings : null;
+    if (wallet && !(wallet.enabled && wallet.payPlans)) throw new ServiceUnavailableException('Paying for plans from the wallet is paused by an admin.');
+    if (wallet && wallet.currency !== settings.plans.currency) throw new ConflictException('The wallet and plan prices use different currencies.');
     const prepared = await this.db.transaction(async (client) => {
       const owner = await this.isOwner(client, account);
       const acc = await client.query<{ managed: boolean; display_name: string }>('SELECT managed,display_name FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
@@ -185,7 +192,7 @@ export class BillingService {
         await audit(client, account.identityId, account.accountId, 'billing.change_scheduled', { plan, interval });
         return { done: { action: 'schedule' as const, message: outcome.message } };
       }
-      const closed = this.checkoutClosed(settings);
+      const closed = viaWallet ? null : this.checkoutClosed(settings);
       if (closed) throw new ServiceUnavailableException(closed);
       await enforceWriteLimit(client, account, 'checkout');
       // A new choice replaces an unpaid one. Its WooCommerce order is cancelled below.
@@ -198,10 +205,21 @@ export class BillingService {
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,'open',$13)`,
         [id, account.accountId, q.kind, q.plan, q.interval, q.amount, settings.plans.currency, iso(q.periodStart), iso(q.periodEnd), JSON.stringify(q.next),
           row ? Number(row.version) : null, settings.plans.termsVersion, account.identityId]);
+      if (viaWallet) {
+        const amountMinor = Math.round(Number(q.amount) * 100);
+        const paid = await walletDebit(client, { accountId: account.accountId, kind: 'plan', amountMinor, currency: settings.plans.currency, referenceType: 'billing_invoice', referenceId: id, createdBy: account.identityId, note: `${q.plan}, ${q.interval}` });
+        await client.query('UPDATE billing_invoices SET simulated=$2 WHERE id=$1', [id, paid.simulated]);
+        const outcome = await this.applyPaymentWith(client, id, { id: 0, status: 'processing', currency: settings.plans.currency, total: Number(q.amount).toFixed(2), payment_method_title: WALLET_METHOD });
+        if (outcome !== 'paid') throw new ConflictException('The membership changed. Review the current terms and try again.');
+        return { done: { action: 'paid' as const, invoice: id, amount: q.amount, currency: settings.plans.currency, paidFrom: 'wallet' as const, message: `${q.plan} is active, paid from your wallet.` }, stale: stale.rows };
+      }
       const email = await client.query<{ email: string | null }>('SELECT email FROM identities WHERE id=$1', [account.identityId]);
       return { invoice: { id, quote: q, name: acc.rows[0].display_name, email: email.rows[0]?.email ?? null }, stale: stale.rows };
     });
-    if ('done' in prepared && prepared.done) return prepared.done;
+    if ('done' in prepared && prepared.done) {
+      if ('paidFrom' in prepared.done && 'stale' in prepared) for (const old of (prepared.stale as { woo_order_id: string | null }[])) if (old.woo_order_id) await this.woo()?.cancelOrder(Number(old.woo_order_id)).catch(() => undefined);
+      return prepared.done;
+    }
     const { invoice, stale } = prepared as { invoice: { id: string; quote: Quote; name: string; email: string | null }; stale: { id: string; woo_order_id: string | null }[] };
     if (billingMode(this.env) === 'simulate') {
       // Staging: the v10 simulated step. Nothing is sent to WooCommerce and no money moves.
@@ -339,7 +357,15 @@ export class BillingService {
   private async applyPayment(invoiceId: string, order: WooOrder): Promise<string> {
     const owner = await this.db.query<{ account_id: string }>('SELECT account_id FROM billing_invoices WHERE id=$1', [invoiceId]);
     if (!owner.rows[0]) return 'already_handled';
-    return this.db.transaction(async (client) => {
+    return this.db.transaction((client) => this.applyPaymentWith(client, invoiceId, order, owner.rows[0].account_id));
+  }
+
+  /** Applies a verified payment inside the caller's transaction (WooCommerce read-back, simulation or wallet). */
+  private async applyPaymentWith(client: Pick<SqlClient, 'query'>, invoiceId: string, order: WooOrder, accountId?: string): Promise<string> {
+    {
+      const ownerId = accountId ?? (await client.query<{ account_id: string }>('SELECT account_id FROM billing_invoices WHERE id=$1', [invoiceId])).rows[0]?.account_id;
+      if (!ownerId) return 'already_handled';
+      const owner = { rows: [{ account_id: ownerId }] };
       // Same lock order as the renewal cycle and choose: account, then invoice and subscription.
       const before = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [owner.rows[0].account_id]);
       const found = await client.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE id=$1 FOR UPDATE', [invoiceId]);
@@ -373,9 +399,9 @@ export class BillingService {
       await client.query("UPDATE billing_invoices SET status='paid',paid_at=now(),payment_method=$2,updated_at=now() WHERE id=$1", [invoiceId, method]);
       await audit(client, null, invoice.account_id, 'billing.paid', { invoice: invoiceId, order: order.id || null, simulated: invoice.simulated === true, from: before.rows[0]?.plan, to: next.plan, interval: next.interval, amount: Number(invoice.amount), paidThrough: iso(through), method });
       await notify(client, invoice.account_id, `billing:paid:${invoiceId}`, 'billing', `${next.plan} is active`,
-        `${invoice.simulated ? 'Simulated payment recorded (staging, no money moved)' : 'Payment received'}. Your ${next.plan} plan runs through ${day(through)}.`);
+        `${method === WALLET_METHOD ? `Paid from your Matlao wallet${invoice.simulated ? ' (simulated money on staging)' : ''}` : invoice.simulated ? 'Simulated payment recorded (staging, no money moved)' : 'Payment received'}. Your ${next.plan} plan runs through ${day(through)}.`);
       return 'paid';
-    });
+    }
   }
 
   // ---------- Renewal cycle (worker) ----------
@@ -588,6 +614,8 @@ export class BillingService {
     return { outcome: await this.reconcileInvoice(found.rows[0]) };
   }
 }
+
+const WALLET_METHOD = 'Matlao wallet';
 
 function choice(value: unknown): { plan: Plan; interval: Interval } {
   const body = (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<string, unknown>;

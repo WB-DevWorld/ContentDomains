@@ -235,6 +235,17 @@ test('a full simulated campaign: review, relevant sponsored slot with organic de
   assert.equal(unrelated.sponsored.length, 0, 'buying does not make a post relevant to every query');
   const unfiltered = await content.searchPublic({}, viewer.accountId, ctx) as any;
   assert.equal(unfiltered.sponsored.length, 0);
+  // M-107: the same running campaign fills a Feed column card, with its own signed token,
+  // and a feed view never counts as a searcher for the audience check.
+  const audienceBefore = (await sql.query("SELECT count(*)::int AS n FROM promotion_audience")).rows[0].n;
+  const rail: any = await content.feedSponsored(viewer.accountId, ctx);
+  assert.equal(rail.sponsored.length, 1);
+  assert.equal(rail.sponsored[0].post.id, crownPost);
+  assert.ok(rail.sponsored[0].token);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM promotion_audience")).rows[0].n, audienceBefore);
+  await setSettings({ feedRailSlots: 0 });
+  assert.equal(((await content.feedSponsored(viewer.accountId, ctx)) as any).sponsored.length, 0, 'admins can turn the column off');
+  await setSettings({ feedRailSlots: 2 });
   const page: any = await search(viewer, 'braids');
   assert.equal(page.sponsored.length, 1);
   assert.equal(page.sponsored[0].post.id, crownPost);
@@ -361,13 +372,17 @@ test('opted-out or blocked creators cannot be promoted by others, and their camp
   await assert.rejects(promo.extend(payer, campaign.id), /delivery has ended/);
 });
 
-test('staff decline refunds in full; a WooCommerce payment is read back and checked before review', async () => {
+test('staff decline credits the wallet in full (M-100); a WooCommerce payment is read back and checked before review', async () => {
   const declined: any = await promo.create(payer, { postId: crownPost, country: 'GH', budget: '20' });
   await promo.checkout(payer, declined.id);
   await promo.simulatePayment(payer, declined.id);
   await assert.rejects(promo.staffAct(staff, declined.id, { action: 'decline' }), /reason/);
   const after: any = await promo.staffAct(staff, declined.id, { action: 'decline', reason: 'Image is unclear' });
-  assert.deepEqual([after.status, after.settlement.refundMinor, after.settlement.refundStatus], ['declined', 2000, 'simulated']);
+  assert.deepEqual([after.status, after.settlement.refundMinor, after.settlement.refundStatus], ['declined', 2000, 'credited']);
+  const credit = await sql.query<{ amount_minor: string; simulated: boolean }>("SELECT amount_minor::text,simulated FROM wallet_entries WHERE account_id=$1 AND kind='campaign_credit' AND reference_id=$2", [payer.accountId, declined.id]);
+  assert.deepEqual([Number(credit.rows[0].amount_minor), credit.rows[0].simulated], [2000, true]);
+  await promo.staffAct(staff, declined.id, { action: 'decline', reason: 'Again' }).catch(() => undefined);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM wallet_entries WHERE reference_id=$1", [declined.id])).rows[0].n, 1, 'credited once');
 
   await setSettings({ basePriceApproved: true });
   const wrong: any = await wooPromo.create(payer, { postId: crownPost, country: 'GH', budget: '15' });
@@ -396,15 +411,12 @@ test('staff decline refunds in full; a WooCommerce payment is read back and chec
   assert.equal((await wooPromo.campaign(payer, good.id) as any).status, 'in_review');
   await assert.rejects(wooPromo.simulatePayment(payer, good.id), /only available on staging/);
 
-  // Declining a real payment records a refund obligation, closed only when WooCommerce reads back refunded.
+  // Declining a real payment credits the payer's wallet; no WooCommerce refund is owed (M-100).
   const refund: any = await wooPromo.staffAct(staff, good.id, { action: 'decline', reason: 'Not suitable' });
-  assert.equal(refund.settlement.refundStatus, 'due');
-  await assert.rejects(wooPromo.staffAct(viewer, good.id, { action: 'check-refund' }), /admin role/);
-  await wooPromo.staffAct(staff, good.id, { action: 'check-refund' });
-  assert.equal((await wooPromo.campaign(payer, good.id) as any).settlement.refundStatus, 'due');
-  Object.assign(goodOrder, { status: 'refunded' });
-  await deliver(goodOrder.id);
-  assert.equal((await wooPromo.campaign(payer, good.id) as any).settlement.refundStatus, 'refunded');
+  assert.equal(refund.settlement.refundStatus, 'credited');
+  await assert.rejects(wooPromo.staffAct(staff, good.id, { action: 'check-refund' }), /No WooCommerce refund/);
+  const realCredit = await sql.query<{ simulated: boolean }>("SELECT simulated FROM wallet_entries WHERE reference_id=$1 AND kind='campaign_credit'", [good.id]);
+  assert.equal(realCredit.rows[0].simulated, false);
   const admin: any = await wooPromo.adminView(staff);
   const real = admin.revenue.find((r: any) => !r.simulated && r.currency === 'GHS');
   assert.deepEqual([real.paidMinor, real.refundedMinor, real.netMinor], [1500, 1500, 0]);
@@ -420,4 +432,85 @@ test('settings: admin only, validated, audited', async () => {
   assert.equal(saved.settings.basePriceApproved, false);
   const audit = await sql.query("SELECT 1 FROM audit_events WHERE action='admin.promotion_settings_changed'");
   assert.equal(audit.rows.length, 1);
+});
+
+test('a campaign can be paid from the wallet (M-100); a short balance is refused and nothing moves', async () => {
+  const draft: any = await promo.create(payer, { postId: crownPost, country: 'GH', budget: '15' });
+  const before = (await sql.query<{ n: string }>('SELECT coalesce(sum(amount_minor),0)::text AS n FROM wallet_entries WHERE account_id=$1', [payer.accountId])).rows[0].n;
+  await sql.query("DELETE FROM wallet_entries WHERE account_id=$1", [payer.accountId]);
+  await assert.rejects(promo.payFromWallet(payer, draft.id), /Your wallet has GHS 0.00/);
+  assert.equal((await promo.campaign(payer, draft.id) as any).status, 'draft');
+  await sql.query("INSERT INTO wallet_entries(id,account_id,kind,amount_minor,currency,reference_type,reference_id,simulated) VALUES($1,$2,'top_up',2000,'GHS','wallet_topup',$3,true)", [randomUUID(), payer.accountId, randomUUID()]);
+  await assert.rejects(promo.payFromWallet(viewer, draft.id), /not found/);
+  const paid: any = await promo.payFromWallet(payer, draft.id);
+  assert.deepEqual([paid.status, paid.paidFromWallet, paid.simulated], ['in_review', true, true]);
+  assert.equal((await sql.query<{ n: string }>('SELECT sum(amount_minor)::text AS n FROM wallet_entries WHERE account_id=$1', [payer.accountId])).rows[0].n, '500');
+  await assert.rejects(promo.payFromWallet(payer, draft.id), /already moved on/);
+  assert.ok(Number(before) >= 0);
+});
+
+test('several posts and places at once from the wallet (M-108): quoted per campaign, paid all or nothing', async () => {
+  const second = await publishedPost(payer, 'Short twists for school #twists');
+  await sql.query("DELETE FROM wallet_entries WHERE account_id=$1", [payer.accountId]);
+  const request = { postIds: [crownPost, second], targets: [{ country: 'GH' }, { country: 'GH', placeId: osu }], budget: '15' };
+  const quote: any = await promo.bundleQuote(payer, request);
+  assert.equal(quote.items.length, 4);
+  assert.equal(quote.campaigns, 4);
+  assert.equal(quote.totalMinor, 6000);
+  assert.equal(quote.walletMinor, 0);
+  await assert.rejects(promo.payBundleFromWallet(payer, request), /cost GHS 60.00; your wallet has GHS 0.00/);
+  await sql.query("INSERT INTO wallet_entries(id,account_id,kind,amount_minor,currency,reference_type,reference_id,simulated) VALUES($1,$2,'top_up',7000,'GHS','wallet_topup',$3,true)", [randomUUID(), payer.accountId, randomUUID()]);
+  const before = (await sql.query<{ n: number }>("SELECT count(*)::int AS n FROM promotion_campaigns WHERE payer_account_id=$1", [payer.accountId])).rows[0].n;
+  const paid: any = await promo.payBundleFromWallet(payer, request);
+  assert.deepEqual([paid.campaigns, paid.totalMinor, paid.walletMinor], [4, 6000, 1000]);
+  const rows = (await sql.query<{ status: string; paid_from_wallet: boolean }>("SELECT status,paid_from_wallet FROM promotion_campaigns WHERE payer_account_id=$1 ORDER BY created_at DESC LIMIT 4", [payer.accountId])).rows;
+  assert.ok(rows.every((row) => row.status === 'in_review' && row.paid_from_wallet));
+  assert.equal((await sql.query<{ n: number }>("SELECT count(*)::int AS n FROM promotion_campaigns WHERE payer_account_id=$1", [payer.accountId])).rows[0].n, before + 4);
+  // A post that can't be promoted fails the whole bundle, and nothing is spent.
+  await assert.rejects(promo.payBundleFromWallet(payer, { postIds: [crownPost, randomUUID()], targets: [{ country: 'GH' }], budget: '5' }), /public, published posts|minimum budget/);
+  assert.equal((await walletLeft(payer)), 1000);
+  await assert.rejects(promo.bundleQuote(payer, { postIds: Array.from({ length: 11 }, () => randomUUID()), targets: [{ country: 'GH' }], budget: '15' }), /at most 10 posts/);
+  await assert.rejects(promo.bundleQuote(payer, { postIds: Array.from({ length: 10 }, () => randomUUID()), targets: [{ country: 'GH' }, { country: 'NG' }, { country: 'US' }], budget: '15' }), /makes 30 campaigns; the most at once is 20/);
+});
+
+async function walletLeft(who: { accountId: string }) {
+  return Number((await sql.query<{ n: string }>('SELECT coalesce(sum(amount_minor),0)::text AS n FROM wallet_entries WHERE account_id=$1', [who.accountId])).rows[0].n);
+}
+
+test('several at once by card or mobile money: one prepaid order, campaigns wait until it is paid (M-108)', async () => {
+  const second = await publishedPost(payer, 'Knotless braids for holidays #braids');
+  const request = { postIds: [crownPost, second], targets: [{ country: 'GH' }], budget: '15' };
+  // Staging: a labelled simulated payment for the whole bundle.
+  const sim: any = await promo.buyBundle(payer, request, 'checkout');
+  assert.deepEqual([sim.status, sim.campaigns, sim.totalMinor, sim.simulated, sim.paymentUrl], ['awaiting_payment', 2, 3000, true, null]);
+  const waiting = (await sql.query<{ id: string; status: string }>("SELECT id,status FROM promotion_campaigns WHERE bundle_id=$1", [sim.bundleId])).rows;
+  assert.ok(waiting.every((row) => row.status === 'awaiting_payment'), 'nothing runs before payment');
+  await assert.rejects(wooPromo.simulateBundle(payer, sim.bundleId), /only available on staging/);
+  await promo.simulatePayment(payer, waiting[0].id);
+  assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [sim.bundleId])).rows.every((row) => row.status === 'in_review'), 'one simulated payment pays the whole bundle');
+
+  // WooCommerce: one order for the total, read back before anything moves.
+  await setSettings({ basePriceApproved: true });
+  const real: any = await wooPromo.buyBundle(payer, request, 'checkout');
+  assert.ok(real.paymentUrl?.startsWith('https://shop.example.test/'));
+  const bundleOrder = [...orders.values()].find((o: any) => o.meta_data.some((m: any) => m.key === '_matlao_promotion_bundle' && m.value === real.bundleId));
+  assert.equal(bundleOrder.total, '30.00');
+  Object.assign(bundleOrder, { status: 'on-hold' });
+  await deliver(bundleOrder.id);
+  assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [real.bundleId])).rows.every((row) => row.status === 'awaiting_payment'), 'manual MoMo on hold is not paid');
+  Object.assign(bundleOrder, { status: 'processing' });
+  await deliver(bundleOrder.id);
+  assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [real.bundleId])).rows.every((row) => row.status === 'in_review'));
+
+  // A short payment is never accepted; cancelling one unpaid campaign cancels the bundle.
+  const short: any = await wooPromo.buyBundle(payer, request, 'checkout');
+  const shortOrder = [...orders.values()].find((o: any) => o.meta_data.some((m: any) => m.value === short.bundleId));
+  Object.assign(shortOrder, { status: 'processing', total: '15.00' });
+  await deliver(shortOrder.id);
+  assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [short.bundleId])).rows.every((row) => row.status === 'needs_review'));
+  const cancel: any = await wooPromo.buyBundle(payer, request, 'checkout');
+  const one = (await sql.query<{ id: string }>("SELECT id FROM promotion_campaigns WHERE bundle_id=$1 LIMIT 1", [cancel.bundleId])).rows[0].id;
+  await wooPromo.cancel(payer, one);
+  assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [cancel.bundleId])).rows.every((row) => row.status === 'cancelled'));
+  await setSettings({ basePriceApproved: false });
 });

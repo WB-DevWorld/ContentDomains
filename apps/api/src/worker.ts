@@ -1,7 +1,10 @@
 import 'reflect-metadata';
+import { mailerReady, smtpSender } from './mailer.js';
+import { sendDueWaitlistInvites } from './auth/waitlist.js';
 import { BillingService } from './billing/billing.service.js';
 import { ShopService } from './shop/shop.service.js';
 import { PromotionService } from './promotions/promotion.service.js';
+import { WalletService } from './wallet/wallet.service.js';
 import { deliverPushes } from './push/push-delivery.js';
 import {NestFactory} from '@nestjs/core';
 import {Module} from '@nestjs/common';
@@ -418,16 +421,17 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[postId,result.kind==='publish'?'published':'review',labels.transcribeProvider,labels.transcribeModel,labels.writerProvider,labels.writerModel,
     usage.audioSeconds,usage.inputTokens,usage.outputTokens,articleCost(settings,labels.writerModel,usage)]);
   }
-  const transcript=unnarrated?null:result.transcript;
+  // The creator's own transcript, when given in Studio (M-105), is the one shown with the recording.
+ const transcript=unnarrated?null:result.transcript;
   // Someone wrote the article by hand while the writer worked: keep theirs.
   if(result.kind==='review'||live.article||live.creator_locked_at){
    const done=Boolean(live.article);
-   await client.query(`UPDATE posts SET narration_transcript=coalesce($2,narration_transcript),article_status=$3,processing_message=$4,version=version+1,updated_at=now() WHERE id=$1`,
+   await client.query(`UPDATE posts SET narration_transcript=coalesce(creator_transcript,$2,narration_transcript),article_status=$3,processing_message=$4,version=version+1,updated_at=now() WHERE id=$1`,
     [postId,transcript,done?'ready':'needs_staff',done||result.kind!=='review'?null:result.message]);
    return;
   }
   const version=live.version+1;
-  await client.query(`UPDATE posts SET narration_transcript=$2,article=$3,article_origin='ai_assisted',article_keywords=$5,article_status='ready',processing_message=NULL,
+  await client.query(`UPDATE posts SET narration_transcript=coalesce(creator_transcript,$2),article=$3,article_origin='ai_assisted',article_keywords=$5,article_status='ready',processing_message=NULL,
    version=$4,updated_at=now() WHERE id=$1`,[postId,transcript,result.article,version,result.keywords]);
   await client.query("INSERT INTO article_versions(post_id,article,keywords,source) VALUES($1,$2,$3,'ai')",[postId,result.article,result.keywords]);
   await client.query("DELETE FROM platform_settings WHERE key='provider_limit'");
@@ -590,6 +594,8 @@ async function runWorker() {
   const billing=new BillingService(db);
   const shop=new ShopService(db,billing);
   const promotions=new PromotionService(db,billing,null);
+  const wallet=new WalletService(db,billing);
+  const mail=smtpSender();
  await reportArticleServices(db).catch(()=>process.stderr.write('Article service status could not be recorded.\n'));
  const stop=()=>{stopping=true;};
  process.on('SIGTERM',stop);process.on('SIGINT',stop);
@@ -612,10 +618,14 @@ async function runWorker() {
   if(storageConfigured())await retryStorageDeletions(db,storageClient()).catch(()=>process.stderr.write('Stored file deletes could not be retried.\n'));
   // Weekly place import from GeoNames and CountryStateCity, staged for staff (M-092).
   await db.transaction(client=>queueWeeklyPlacesImport(client)).catch(()=>process.stderr.write('Place import could not be queued.\n'));
+  // Waitlist invites by email at each person's random time (M-104), plus a yes/no for Admin › Invites.
+  await db.query(`INSERT INTO platform_settings(key,value) VALUES('mailer',$1::jsonb)
+   ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=platform_settings.version+1,updated_at=now()`,[JSON.stringify({ready:mailerReady(),reportedAt:new Date().toISOString()})]).catch(()=>process.stderr.write('Mail status could not be recorded.\n'));
+  await sendDueWaitlistInvites(db,{send:mail,origin:process.env.APP_ORIGIN}).catch(()=>process.stderr.write('Waitlist invites could not be sent.\n'));
   // Daily published-price check, only when an admin turned it on (M-032).
   await dailyPriceCheck(db).catch(()=>process.stderr.write('Daily price check failed.\n'));
   // Renewal reminders, grace, move to Free and waiting WooCommerce orders (M-052).
-  if(Date.now()>=nextBilling){await billing.runCycle().catch(()=>process.stderr.write('Billing cycle failed.\n'));await shop.tick().catch(()=>process.stderr.write('Shop payment check failed.\n'));await promotions.tick().catch(()=>process.stderr.write('Promotion cycle failed.\n'));nextBilling=Date.now()+300000;}
+  if(Date.now()>=nextBilling){await billing.runCycle().catch(()=>process.stderr.write('Billing cycle failed.\n'));await shop.tick().catch(()=>process.stderr.write('Shop payment check failed.\n'));await promotions.tick().catch(()=>process.stderr.write('Promotion cycle failed.\n'));await wallet.tick().catch(()=>process.stderr.write('Wallet top-up check failed.\n'));nextBilling=Date.now()+300000;}
   // Finished jobs older than 30 days, hourly and in small batches. Media processing history
   // stays: upload recovery reads it (M-071).
   if(Date.now()>=nextJobPrune){await db.query("DELETE FROM jobs WHERE id IN (SELECT id FROM jobs WHERE status='completed' AND kind<>'process-media' AND updated_at<now()-interval '30 days' LIMIT 5000)").catch(()=>process.stderr.write('Old jobs could not be pruned.\n'));nextJobPrune=Date.now()+3600000;}

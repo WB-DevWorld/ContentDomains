@@ -37,6 +37,7 @@ Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is neede
 | What | Why |
 | --- | --- |
 | Your profile: display name, @handle, photo, cover and "About you" | To show who posted, commented or enquired. |
+| Your email, if you join the waitlist | To email you one invite code, at a random time a few hours to a few days after you join the list. We send nothing else to it. The email goes through our email provider. **[OWNER TO CONFIRM: email provider.]** |
 | How you joined: the invite code, the member whose link you used, or the campaign tag on the link (for example "whatsapp" or "pilot"), and the first page you opened | To know which invitations and campaigns bring people to Matlao, and to show members how many people joined from their invites. The member who invited you sees only the number of people who joined, not who. Matlao staff see names. |
 | Photos and video clips you upload, and your media library | To show your posts and let you reuse files. We make smaller copies so pages load faster. |
 | Voice narration (your spoken explanation of a post) and its transcript | To play your story with your post. A public narration shows its transcript to everyone. A private narration and its transcript are never shown to others. |

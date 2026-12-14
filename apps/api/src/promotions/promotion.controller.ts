@@ -20,6 +20,22 @@ export class PromotionController {
   @Get('promotions/posts/:postId')
   async postOptions(@Req() request: Request, @Param('postId') postId: string) { return this.promotions.postOptions(await this.auth.requireAccount(request), postId); }
 
+  @Post('promotions/bundle/quote')
+  @HttpCode(200)
+  async bundleQuote(@Req() request: Request, @Body() body: unknown) { return this.promotions.bundleQuote(await this.auth.requireAccount(request), body); }
+
+  @Post('promotions/bundle/wallet')
+  @HttpCode(200)
+  async bundleWallet(@Req() request: Request, @Body() body: unknown) { return this.promotions.payBundleFromWallet(await this.auth.assertMutation(request), body); }
+
+  @Post('promotions/bundle/checkout')
+  @HttpCode(200)
+  async bundleCheckout(@Req() request: Request, @Body() body: unknown) { return this.promotions.buyBundle(await this.auth.assertMutation(request), body, 'checkout'); }
+
+  @Post('promotions/bundle/:id/simulate')
+  @HttpCode(200)
+  async bundleSimulate(@Req() request: Request, @Param('id') id: string) { return this.promotions.simulateBundle(await this.auth.assertMutation(request), id); }
+
   @Post('promotions/quote')
   @HttpCode(200)
   async quote(@Req() request: Request, @Body() body: unknown) { return this.promotions.quote(await this.auth.requireAccount(request), body); }
@@ -33,6 +49,10 @@ export class PromotionController {
   @Post('promotions/:id/checkout')
   @HttpCode(200)
   async checkout(@Req() request: Request, @Param('id') id: string) { return this.promotions.checkout(await this.auth.assertMutation(request), id); }
+
+  @Post('promotions/:id/wallet')
+  @HttpCode(200)
+  async payFromWallet(@Req() request: Request, @Param('id') id: string) { return this.promotions.payFromWallet(await this.auth.assertMutation(request), id); }
 
   @Post('promotions/:id/simulate')
   @HttpCode(200)

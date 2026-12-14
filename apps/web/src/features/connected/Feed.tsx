@@ -24,6 +24,7 @@ import "./v10-social.css";
 import { CuratedBadge } from "./Curated";
 import { FeaturedMembers } from "./Featured";
 import { FeedShopRail } from "./ShopRails";
+import { FeedRail } from "./FeedRail";
 import { InviteNudge } from "./InviteFriends";
 import { contextStems, feedGroupAfter, feedGroupEvery } from "./shop-helpers";
 import { useCatalog } from "./Shop";
@@ -186,7 +187,8 @@ export function ConnectedPostCard({ post, priority = false }: { post: Post; prio
     </div>
     <div className="sf-post-copy">
       <PostActions post={post} photoIndex={photo} more={<PostSafety compact postId={post.id} author={post.author} title={post.caption || "this post"} onBlocked={() => setBlockedCard(true)} />} />
-      {post.caption && <p className="sf-caption"><Link href={profilePath(post.author.id)}>{post.author.displayName}</Link> <Link className="ct-caption-open" href={postPhotoPath(post.id, photo)}>{post.caption}</Link></p>}
+      {(post.title || post.caption) && <p className="sf-caption"><Link href={profilePath(post.author.id)}>{post.author.displayName}</Link> <Link className="ct-caption-open" href={postPhotoPath(post.id, photo)}>{post.title ? post.title + (post.caption ? " · " + post.caption : "") : post.caption}</Link></p>}
+      {post.stylingCredit && <p className="sf-credit">Credit · <strong>{post.stylingCredit}</strong></p>}
       <div className="sf-post-links">
         {post.collection && <Link className="sf-collection" href={collectionPath(post.collection.id)}><Icon name="collection" size={15} />{post.collection.name}</Link>}
         {tag && <Link className="sf-hashtag" href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>}
@@ -248,7 +250,6 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
 function CommunityAside({ posts }: { posts: Post[] }) {
   const comments = posts.filter(post => post.latestComment).slice(0, 3);
   const collage = posts.filter(post => visualMedia(post.media).some(item => item.kind === "image")).slice(0, 4);
-  if (!comments.length && !collage.length) return null;
   return <aside aria-label="From the community" className="sf-community">
     {comments.length > 0 && <section className="sf-chat-list"><h2>Conversations</h2>{comments.map(post => {
       const comment = post.latestComment!;
@@ -266,6 +267,7 @@ function CommunityAside({ posts }: { posts: Post[] }) {
         return source ? <Link key={post.id} href={postPath(post.id)} aria-label={(post.caption || "Post") + " posted by " + post.author.displayName}><img src={source} width={160} height={152} loading="lazy" alt={post.caption || "Post"} /></Link> : null;
       })}</div>
     </section>}
+    <FeedRail />
   </aside>;
 }
 

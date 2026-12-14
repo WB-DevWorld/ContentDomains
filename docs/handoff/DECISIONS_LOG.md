@@ -938,6 +938,82 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - Admin › Invites now opens with **Who can join**: By invitation or Open to everyone, and invites per member each month (0–50). Saved in `commercial_settings` key `invites` `{ inviteOnly, perMonth }`; no migration. Saving needs an admin and a recent password check, and is audited (`admin.invite_settings`). The new setting applies at the next sign-up; existing members are never affected.
 - `MATLAO_SIGNUP_MODE` and `MATLAO_INVITES_PER_MEMBER` are now only the defaults used until an admin saves (`AuthService.currentSignupSettings`). Member links and source tracking work in both modes.
 
+## M-102 · 13 December 2026 · Staff merge duplicate places in Admin › Places (builds on M-088 and M-092)
+
+**Owner request, 13 December 2026 (22:47 UTC):** "yes build", answering the offer to add a way for staff to merge two approved places. Staging showed two "Osu" places in Ghana: the catalogue's Osu (Accra, Greater Accra) and an earlier staff-approved Osu with the parent "Accra, Greater Accra" and no map position.
+
+- **Possible duplicates:** Admin › Places lists approved fine places in one country with the same main name that are within about 10 km of each other or, when one has no map position, share the first part of their parent name. Pairs involving a place people added come first. `GET /admin/places/duplicates?countryCode=`.
+- **Keep this one:** `POST /admin/places/:id/merge {intoPlaceId}` moves posts, drafts, products and services, service areas, promotions and import mappings to the kept place, points child places at it, adds the old name as another name for it, and marks the other place merged. Same country only; a town cannot merge into a whole city or region. Admin role, audited (`places.merge`). The M-088 review merge uses the same code (`apps/api/src/places/place-merge.ts`).
+- **These are different places:** `POST /admin/places/duplicates/dismiss` remembers the pair (migration `0060_place_duplicates.sql`, table `place_duplicate_dismissals`), audited (`places.not_duplicate`).
+- **Agent choices, open to change:** no automatic merging; staff decide each pair. A merge is not undone from the page; the merged row keeps `replaced_by_id`, so it can be restored by hand.
+
+## M-104 · 13 December 2026 · Waitlist invites by email at a random time, and "invite only" wording
+
+**Owner, 13 December 2026 (23:08 UTC):** change "Matlao is opening by invitation" to "Matlao is invite only for now"; after the waitlist line add "Can be as early as a few days or some hours from now"; "for those who provide their emails for waitlist, randomly send email within 2 - 72 hours. admin page should have switch and settings for this." **23:14 UTC:** the invite panel should say "invite only at this moment", the monthly number is an admin setting, and admins may turn invite-only on several times a year as a marketing and scarcity feature.
+
+- Matlao had no email sending of its own (sign-in mail is AccessLobby's). Added a small SMTP mailer (`apps/api/src/mailer.ts`, `nodemailer`), configured only on the worker with `MATLAO_SMTP_URL` (smtp:// or smtps://, any provider) and `MATLAO_MAIL_FROM`. Agent choice: SMTP rather than one provider's HTTP API, so the owner can use any provider. Which provider and sender address is an open owner decision.
+- Settings in `commercial_settings` key `waitlist` `{ autoInvite, minHours, maxHours }` (default on, 2 and 72; 0–720, min ≤ max), saved with the rest of Admin › Invites "Who can join" (recent password, audited `admin.waitlist_settings`). Migration `0061_waitlist_invites.sql` adds `invite_due_at`, `invite_sent_at`, `send_attempts`, `last_error` to `waitlist_entries`.
+- Each person gets their own random time when they join (or, for people already waiting, when an admin turns the switch on). Changing the range does not move times already given. The worker checks every minute; it sends nothing while the switch is off or mail is not set up, so people are held rather than skipped. A code is made with no inviter; a failed send is retried every 15 × attempt minutes, at most 5 times; an email that already belongs to a member is marked done without mail. A crash between sending and recording could send one invite twice (accepted).
+- Admin › Invites lists the waitlist (newest 500) with each invite's status, **Send now** (`POST /api/admin/waitlist/:id/send-now`) and **Make code** (unchanged). Worker writes `platform_settings.mailer` `{ ready }` so the page can warn when mail is not set up.
+- Wording: Join headline "Matlao is invite only for now."; the account invite panel says "Matlao is invite only at the moment…" and uses the admin's monthly number (`invitePanelText`). Admin help text notes invite-only can be switched on and off, for example several times a year. Privacy notice draft adds the waitlist email row (provider to confirm).
+
+## M-100 · 13 December 2026 · Matlao wallet: closed credit for plans and Promote
+
+**Owner, 13 December 2026 (22:31 UTC):** "build the wallet now and activate it fully even before launch", after asking for a wallet that pays for plans and promotions with no withdrawal and no refund, and whether the shop should accept it.
+
+- Built and on by default (`commercial_settings` key `wallet`, migration `0059_wallet.sql`): top-ups through WooCommerce (simulated on staging), spending on plans and Promote, history, Admin › Wallet with corrections and settings. See docs/commerce/WALLET.md.
+- No withdrawal, no transfer to members, no refund. Members accept this before each top-up. The **shop does not accept the wallet** (agent choice from the owner's own question: it closes the "pay from wallet, return for a cash refund" route).
+- Supersedes M-099's remaining cash refund: a campaign staff decline is credited to the payer's wallet. Budget a payer can no longer use (post removed, creator left or stopped allowing promotion) is credited at settlement. An account holding a wallet balance can't be deleted (owner, 13 December 2026, 22:59 UTC: "an account with balance can not be deleted but can be deactivated from public. user can still login and can contact support. and the balance can be used to promote others posts."): it can be deactivated instead (`POST /api/me/deactivation`; profile hidden, public posts made private, reversible with `DELETE /api/me/deactivation`). The member can still sign in, contact support and spend the balance promoting other members' posts. If money reaches the wallet after a deletion request, the purge deactivates the account instead and tells the member.
+- Limits (agent defaults, admin-editable): top-up GHS 5 to 2,000, balance up to GHS 5,000, quick amounts 20/50/100/200.
+- Real top-ups in production follow the plan payment switches; production payments stay off until launch. Bank of Ghana e-money licensing and consumer-law review are still open (docs/commerce/WALLET.md).
+
+
+### Addendum to M-102 (13 December 2026, 23:50 UTC): the import no longer copies our own places, and a one-click cleanup
+
+**Found on staging, 13 December 2026:** the new "Possible duplicates" list showed that the first import (M-092) added GeoNames copies of places already on Matlao's own list (for example Abraka and Agbor in Nigeria; at least 40 in Nigeria and about 10 in Ghana). Cause: a place without a map position could be matched by only one source record, so when GeoNames listed the same place twice, the second record was added as a new place.
+
+- **Import fix:** a place that a record already matched in this run takes that record's position, and any other record of the same name within 8 km joins it (as another source mapping) instead of becoming a new place. Two records of a new place within 8 km of each other also become one place.
+- **Cleanup:** Admin › Places › Possible duplicates has "Merge every imported copy of our own places" (`POST /admin/places/duplicates/merge-imported {countryCode}`, admin role, audited `places.merge_imported_copies`). It merges each GeoNames or CountryStateCity copy listed against a place Matlao reviewed into ours. Pairs of two imported places stay for staff to judge. No migration.
+
+## M-105 · 13 December 2026 · v10 Studio details on posts; only the name is bold on feed cards
+
+**Authority:** the owner, 13 December 2026, 23:35 UTC: "on the feed's post card, only the name should be bold, not the title" and "some of the studio text fields and their uses and behaviors in posts on the v10 prototype are not present in staging". The details below are agent choices, open to change.
+
+- Studio gains v10's optional fields: post title (up to 100 characters), style category (v10's eight categories), credit (this account or a named person, public), transcript ("Add or correct the transcript", up to 16,000 characters) and a description for each photo or clip. All are optional. Descriptions were limited to curated accounts before and are now open to every member. The caption moves to the Details step, as in v10. The content domain shows Hair as fixed.
+- On posts: the title becomes the post heading and the tile title. The caption stays as written. "Credit · Name" sits under the caption; the post still says "Posted by" the account. Style and Credit appear in Post details. A description becomes that photo's text alternative.
+- A creator's transcript is shown with a public recording in place of the automatic transcript (M-018 still holds: public audio has a transcript). The article writer still works from the audio.
+- "Use my location" already exists on main (PR 134) and is not repeated. v10's separate "transcript edition" is not built.
+- The feed card's caption link uses normal weight; only the account name is bold.
+
+
+## M-106 · 13 December 2026 · Invite allowance per day, week, month or year; waitlist range in any unit
+
+**Owner, 13 December 2026 (23:26 and 23:28 UTC):** "allow the invite duration to be set by admin too: day, week, month"; asked what the account page shows with 5, 10, 30 or more codes; for the waitlist range, 2 and 72 hours stay the default but "admin should be able to change the figures and duration: day, week, month, year."
+
+- Admin › Invites "Who can join" adds **How often**: each day, week (Monday start), month or year, in UTC (`commercial_settings.invites.period`, default month). `perMonth` keeps its name for compatibility but now counts per period. `GET /api/invites` returns `period`.
+- Supersedes M-090's carry-over rule (agent choice, so daily or large allowances can't pile up): each period a member gets new codes up to the allowance, but never holds more unused codes than the allowance. Unused codes stay valid and count towards it.
+- Account invite panel: codes are listed unused first and only the first 3 are shown, with "Show all N codes" / "Show fewer codes". The text follows the period ("every week").
+- Waitlist range: earliest and latest each take a number and a unit (hours, days, weeks, months of 30 days, years of 365 days), up to 1 year. Still kept as hours (`minHours`, `maxHours`), plus `minUnit`/`maxUnit` for display. No migration.
+
+## M-108 · 14 December 2026 · Spending a wallet down: blocked-delete explanation and promoting several at once
+
+**Owner, 14 December 2026 (00:09 UTC), on the wallet blocking deletion (M-100):** "they should be informed why they can deleted and what do to be able to delete and how to spend the credit. also meaning the promotes using the credit must all consume it first, so they some promote multiply post from several locations at same time at others accounts."
+
+- Account › Your data, the refused deletion request and the wallet rules now say why deletion is blocked (wallet money can't be withdrawn or refunded, so deleting would lose it), that the account can be deleted once the balance is spent to zero, and how: pay for a plan, or promote posts, with links to Plans, Promote › several at once and the wallet. Deactivation stays the alternative.
+- **Promote several at once** (Promote page, `#several`; Wallet links to it): choose up to 10 posts (your own, the one opened with "Promote this post", or another member's post by pasted link) and up to 5 places (whole countries or towns), one budget each; at most 20 campaigns. `POST /api/promotions/bundle/quote` prices each campaign and names any that can't run; `POST /api/promotions/bundle/wallet` pays them all from the wallet in one transaction, all or nothing. Each is a normal campaign (same eligibility, creator permission, audience check, review, decline credits the wallet), noted with its bundle id. No migration.
+- **Owner, 14 December 2026 (00:15 UTC):** "this should be possible for any user at anything as long as they pay. every thing on Matlao is prepaid. no post-paid." So "several at once" is open to every member on any plan and payable from the wallet or by card or mobile money in **one WooCommerce checkout** (`POST /api/promotions/bundle/checkout`; staging simulates it with `POST /api/promotions/bundle/:id/simulate`). Migration `0065_promotion_bundles.sql`: table `promotion_bundles` (one order, `_matlao_promotion_bundle` meta, total read back before anything moves) and `promotion_campaigns.bundle_id`. Campaigns wait in "Awaiting payment" until the order is paid; a short or mismatched payment sends them to needs review; cancelling one unpaid campaign cancels the bundle and its order.
+- **Prepaid check (agent, 14 December):** no Matlao flow bills after delivery. Plans are paid before the period starts (M-052; MoMo renewals are paid by the member before renewal, card auto-renew is not built). Promote budgets are paid before review and spend never exceeds them (M-058, M-099). Shop delivery that is quoted after checkout is paid before dispatch (M-087). The wallet is prepaid credit (M-100).
+- Agent choices, open to change: the same budget for every campaign of a bundle; the limits 10 / 5 / 20.
+
+## M-107 · 14 December 2026 · Sponsored cards in the Feed's right-hand column
+
+**Owner, 13 December 2026 (23:39 UTC):** "in the feed, the space under here in the image should be used for promotions and ads. i think similar to how youtube does it." The image showed the empty column under "More to explore". **14 December 2026 (00:04 UTC):** "yes" to one or two "Sponsored" cards there from Promote campaigns, with Matlao's own offers when none is running.
+
+- Up to `feedRailSlots` cards (Admin › Promotions, default 2, 0 to 2; 0 turns them off) under "More to explore", sticky while the feed scrolls, hidden below 900 px. Phones never request them.
+- `GET /api/feed/sponsored` serves running campaigns that target the viewer's country, with the same signed tokens, viewability rule, charges, blocks and exclusions as Explore slots (M-058), and no search match. Feed views are not counted as searchers for the audience check.
+- When no campaign is running, the column shows Matlao's own offers labelled "From Matlao" (agent choice of order): an invite if the member has one, a shop pick, Promote, plans.
+- Agent choices, open to change: sponsored cards take the whole column when present (no mix with house offers); a campaign bought before this change can also show here.
+
 ## M-103 · 13 December 2026 · Rankings scale to many countries
 
 **Owner, 13 December 2026 (22:44 and 22:46 UTC):** asked whether Rankings works with 120 countries, then "yes build it" to the proposal below.

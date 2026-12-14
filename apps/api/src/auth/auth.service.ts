@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID, createHmac } from 'node:crypto';
 import { DatabaseService } from '../database.js';
+import { isInvitePeriod, type InvitePeriod } from './invite-period.js';
 import type { SqlClient } from '../database.js';
 import { readAuthConfig, AuthConfigurationError, type AuthConfig } from './auth.config.js';
 import { loginBudgets } from './login-budget.js';
@@ -241,6 +242,13 @@ export class AuthService {
           }
           identityId = existing.id;
           accountId = existing.account_id;
+          // Keep AccessLobby's name and email current (invoices go to the stored address).
+          // Only a confirmed address replaces the stored one, and the row is written only
+          // when something changed, so a normal sign-in costs no extra write.
+          await tx.query(
+            'UPDATE identities SET display_name=$2, email=CASE WHEN $4 THEN $3 ELSE email END ' +
+            'WHERE id=$1 AND (display_name IS DISTINCT FROM $2 OR ($4 AND email IS DISTINCT FROM $3))',
+            [identityId, login!.displayName, login!.email ?? null, login!.emailVerified]);
           // M-064: once a deletion of this person's own Matlao account has completed, the
           // next sign-in starts a fresh, empty Matlao profile. The "Deleted account" row
           // stays, unlinked, for the records others rely on; AccessLobby is untouched.
@@ -257,6 +265,9 @@ export class AuthService {
             accountId = fresh;
           }
         } else {
+          // A new Matlao member needs a confirmed email address; existing members do not
+          // lose access while a changed address waits for confirmation.
+          if (!login!.emailVerified) throw new ForbiddenException('Confirm your email address in AccessLobby, then sign in again.');
           // M-066: while Matlao is invite-only, a new person needs an unused invite code.
           const inviteOnly = (await this.currentSignupSettings(tx)).inviteOnly;
           const invite = inviteOnly ? (await tx.query<{ id: string }>(
@@ -546,14 +557,16 @@ export class AuthService {
    * back to MATLAO_SIGNUP_MODE / MATLAO_INVITES_PER_MEMBER. With sign-in unconfigured, sign-up is
    * open and nobody gets codes.
    */
-  async currentSignupSettings(client: { query: SqlClient['query'] } = this.db): Promise<{ inviteOnly: boolean; invitesPerMember: number; fromAdmin: { inviteOnly: boolean; perMonth: boolean } }> {
+  async currentSignupSettings(client: { query: SqlClient['query'] } = this.db): Promise<{ inviteOnly: boolean; invitesPerMember: number; period: InvitePeriod; fromAdmin: { inviteOnly: boolean; perMonth: boolean } }> {
     const env = this.signupSettings();
-    const row = (await client.query<{ value: { inviteOnly?: unknown; perMonth?: unknown } }>("SELECT value FROM commercial_settings WHERE key='invites'")).rows[0]?.value ?? {};
+    const row = (await client.query<{ value: { inviteOnly?: unknown; perMonth?: unknown; period?: unknown } }>("SELECT value FROM commercial_settings WHERE key='invites'")).rows[0]?.value ?? {};
     const adminMode = typeof row.inviteOnly === 'boolean';
     const adminCount = Number.isInteger(row.perMonth) && (row.perMonth as number) >= 0 && (row.perMonth as number) <= 50;
     return {
       inviteOnly: adminMode ? row.inviteOnly as boolean : env.inviteOnly,
       invitesPerMember: adminCount ? row.perMonth as number : env.invitesPerMember,
+      // M-106: how often the allowance renews. perMonth keeps its name but counts per period.
+      period: isInvitePeriod(row.period) ? row.period : 'month',
       fromAdmin: { inviteOnly: adminMode, perMonth: adminCount },
     };
   }
@@ -636,6 +649,16 @@ export class AuthService {
     catch (error) { this.convertProviderError(error); }
     const linked = memberships!.length ? await this.db.query<{ id: string; organization_id: string; display_name: string; organization_type: string | null; organization_business_category: string | null }>(
       'SELECT id,accesslobby_organization_id AS organization_id,display_name,organization_type,organization_business_category FROM accounts WHERE accesslobby_organization_id=ANY($1::uuid[])', [memberships!.map(item => item.id)]) : { rows: [] };
+    // Keep organisation names as AccessLobby has them; written only when one changed.
+    const renamed = linked.rows.flatMap(row => {
+      const name = memberships!.find(item => item.id === row.organization_id)?.name;
+      return name && name !== row.display_name ? [{ id: row.id, name }] : [];
+    });
+    if (renamed.length) {
+      await this.db.query('UPDATE accounts AS a SET display_name=r.name FROM unnest($1::uuid[],$2::text[]) AS r(id,name) WHERE a.id=r.id AND a.kind=\'organization\'',
+        [renamed.map(item => item.id), renamed.map(item => item.name)]);
+      for (const row of linked.rows) row.display_name = renamed.find(item => item.id === row.id)?.name ?? row.display_name;
+    }
     return {
       enabled: true,
       activeAccountId: session.active_account_id,
@@ -668,6 +691,7 @@ export class AuthService {
     return this.db.transaction(async tx => {
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['organization\n' + organizationId]);
       let account = (await tx.query<{ id: string }>('SELECT id FROM accounts WHERE accesslobby_organization_id=$1', [organizationId])).rows[0]?.id;
+      if (account) await tx.query('UPDATE accounts SET display_name=$2 WHERE id=$1 AND display_name IS DISTINCT FROM $2', [account, membership.name]);
       if (!account) {
         if (membership.role === 'member') throw new ForbiddenException('An owner or administrator of this organisation must open it in Matlao first.');
         account = randomUUID();
