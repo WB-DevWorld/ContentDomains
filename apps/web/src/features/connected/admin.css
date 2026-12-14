@@ -32,14 +32,14 @@
 
 @media (min-width: 1100px) {
   .ct-admin-frame { display: grid; grid-template-columns: 232px minmax(0, 1fr); align-items: start; }
-  .ct-admin-side { display: flex; flex-direction: column; gap: 18px; position: sticky; top: var(--mast-height, 64px); max-height: calc(100vh - var(--mast-height, 64px)); overflow-y: auto; overscroll-behavior: contain;
+  .ct-admin-side { display: flex; flex-direction: column; gap: 18px; position: sticky; top: var(--mast-height, 64px); min-height: calc(100vh - var(--mast-height, 64px)); max-height: calc(100vh - var(--mast-height, 64px)); overflow-y: auto; overscroll-behavior: contain;
     padding: 20px 12px 32px; background: var(--color-bg-subtle); border-right: 1px solid var(--line); scrollbar-width: thin; }
   .ct-admin-side section { display: grid; gap: 1px; }
   .ct-admin-side a { padding: 6px 10px; }
   .ct-admin-side .ct-admin-side-title { padding: 2px 10px 4px; font-size: .95rem; font-weight: 720; letter-spacing: -.01em; color: var(--color-text-primary); }
   .ct-admin-side .ct-admin-side-title[aria-current="page"] { background: none; box-shadow: none; color: var(--plum); }
   .ct-admin-top { display: none; }
-  .ct-shell[data-admin="true"] .ct-admin-body .ct-page { width: min(100% - 56px, 1180px); }
+  .ct-shell[data-admin="true"] .ct-admin-body .ct-page { width: min(100% - 56px, 1240px); }
 }
 
 .ct-admin-top { position: sticky; top: var(--mast-height, 64px); z-index: 5; background: var(--color-bg-subtle); border-bottom: 1px solid var(--line); }
@@ -111,3 +111,18 @@
 .ct-shell[data-admin="true"] .ct-admin-hub-body .ct-page { width: 100%; padding: 0; margin: 0; }
 .ct-admin-hub-intro { display: flex; gap: 16px; align-items: start; justify-content: space-between; margin: 0 0 14px; }
 .ct-admin-hub-intro > p { margin: 0; max-width: 760px; font-size: .8rem; line-height: 1.5; color: var(--color-text-secondary); }
+
+/* Every plain label that wraps a field on an admin page (doctrine principle 13): label text
+   above the control, the same field style everywhere, rows of fields aligned on their
+   bottom edge. Covers forms outside .ct-form-section, e.g. Keywords and its filters. */
+.ct-shell[data-admin="true"] label:not(.ct-check):not(.ct-field):has(> input:not([type="checkbox"]):not([type="radio"])),
+.ct-shell[data-admin="true"] label:not(.ct-check):not(.ct-field):has(> select),
+.ct-shell[data-admin="true"] label:not(.ct-check):not(.ct-field):has(> textarea) { display: grid; gap: 5px; align-content: start; margin: 8px 0; font-size: .78rem; font-weight: 600; color: var(--color-text-primary); }
+.ct-shell[data-admin="true"] label:not(.ct-check):not(.ct-field) > input:not([type="checkbox"]):not([type="radio"]),
+.ct-shell[data-admin="true"] label:not(.ct-check):not(.ct-field) > select,
+.ct-shell[data-admin="true"] label:not(.ct-check):not(.ct-field) > textarea { width: 100%; min-width: 0; box-sizing: border-box; background: #fff; color: var(--ink); padding: 7px 9px; border: 1px solid var(--color-border-field); border-radius: 6px; font: inherit; font-size: .82rem; font-weight: 400; }
+.ct-shell[data-admin="true"] label:not(.ct-check):not(.ct-field) > textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
+.ct-shell[data-admin="true"] .ct-inline-fields { align-items: end; }
+.ct-shell[data-admin="true"] .ct-inline-fields > label { flex: 1 1 160px; max-width: 320px; }
+.ct-shell[data-admin="true"] .ct-inline-fields > button { margin: 8px 0; }
+.ct-shell[data-admin="true"] .ap-rules { align-items: start; }

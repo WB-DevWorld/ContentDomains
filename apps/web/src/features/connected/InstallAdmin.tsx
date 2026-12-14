@@ -69,7 +69,7 @@ function SettingsForm({ initial, canEdit, onSaved }: { initial: InstallSettings;
     finally { setBusy(false); }
   }
   const rows: ["bar" | "moments" | "menu" | "phoneCode", string, string][] = [
-    ["bar", "Install bar", "The bar at the top of the app, shown until Matlao is installed."],
+    ["bar", "Install bar", "The bar at the bottom of the screen, shown until Matlao is installed."],
     ["moments", "Moments", "One-time messages after a first post, save or follow."],
     ["menu", "Account menu entry", "“Install Matlao” in the account menu, shown even while the bar is hidden."],
     ["phoneCode", "Phone code on computers", "“Get it on your phone” with a QR code."],
