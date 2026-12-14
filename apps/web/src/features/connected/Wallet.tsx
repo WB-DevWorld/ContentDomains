@@ -67,7 +67,7 @@ function WalletContent() {
       {data.simulatedMinor > 0 && <small className="mb-fine">{walletMoney(data.currency, data.simulatedMinor)} of this is simulated staging money.</small>}
       <div className="mb-actions">
         {data.payPlans && <Link className="ct-button ct-button-soft" href="/plans/">Pay for a plan</Link>}
-        {data.payPromotions && <Link className="ct-button ct-button-soft" href="/promote/">Promote a post</Link>}
+        {data.payPromotions && <Link className="ct-button ct-button-soft" href="/promote/">Promote a post</Link>}{data.payPromotions && <Link className="ct-button ct-button-soft" href="/promote/#several">Promote several at once</Link>}
       </div>
     </section>
 

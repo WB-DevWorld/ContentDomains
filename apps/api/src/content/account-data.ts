@@ -168,7 +168,7 @@ export class AccountDataService {
       if (found.kind.toLowerCase() !== 'personal') throw new ForbiddenException('Organisation accounts are closed by their owner with Matlao staff. Switch to your personal account to delete it.');
       // M-100: an account holding wallet money cannot be deleted; it can be deactivated.
       const held = await walletHeld(client, account.accountId);
-      if (held && held.balanceMinor > 0) throw new ConflictException(`Your wallet holds ${held.currency} ${(held.balanceMinor / 100).toFixed(2)}, so this account can’t be deleted. You can deactivate it instead: it is hidden from everyone, and you can still sign in, contact support and use the balance to promote other members’ posts.`);
+      if (held && held.balanceMinor > 0) throw new ConflictException(`Your wallet holds ${held.currency} ${(held.balanceMinor / 100).toFixed(2)}, so this account can’t be deleted yet. Wallet money can’t be withdrawn or refunded, so deleting would lose it. Spend it to GHS 0.00 and you can delete: pay for a plan, or promote your own or other members’ posts (several posts and places at once from Promotions). Or deactivate the account instead: it is hidden from everyone, and you can still sign in, contact support and spend the balance.`);
       const existing = (await client.query<{ requested_at: Date; due_at: Date }>(
         'SELECT requested_at,due_at FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [account.accountId])).rows[0];
       if (existing) return { deletion: { requestedAt: iso(existing.requested_at)!, dueAt: iso(existing.due_at)! } };

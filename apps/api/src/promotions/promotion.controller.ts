@@ -20,6 +20,14 @@ export class PromotionController {
   @Get('promotions/posts/:postId')
   async postOptions(@Req() request: Request, @Param('postId') postId: string) { return this.promotions.postOptions(await this.auth.requireAccount(request), postId); }
 
+  @Post('promotions/bundle/quote')
+  @HttpCode(200)
+  async bundleQuote(@Req() request: Request, @Body() body: unknown) { return this.promotions.bundleQuote(await this.auth.requireAccount(request), body); }
+
+  @Post('promotions/bundle/wallet')
+  @HttpCode(200)
+  async bundleWallet(@Req() request: Request, @Body() body: unknown) { return this.promotions.payBundleFromWallet(await this.auth.assertMutation(request), body); }
+
   @Post('promotions/quote')
   @HttpCode(200)
   async quote(@Req() request: Request, @Body() body: unknown) { return this.promotions.quote(await this.auth.requireAccount(request), body); }

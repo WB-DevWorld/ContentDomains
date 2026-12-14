@@ -970,3 +970,13 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 .ct-invite-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ct-invite-actions .ct-invite-act { min-height: 36px; padding: 6px 12px; font-size: .8rem; }
 .ct-invite-actions .ct-invite-act + .ct-invite-act { margin-left: var(--space-2); }
+
+/* Promote several at once (M-108) */
+.pr-several-posts, .pr-several-places { display: grid; gap: 8px; margin: 0 0 16px; padding: 0; border: 0; }
+.pr-several-posts legend, .pr-several-places legend { font-weight: 650; margin-bottom: 6px; }
+.pr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pr-chips li { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: var(--text-sm, .875rem); }
+.pr-chips button { min-width: 32px; min-height: 32px; border: 0; border-radius: 999px; background: transparent; cursor: pointer; font-size: 1.1rem; color: var(--muted); }
+.pr-chips button:hover { color: var(--plum); background: var(--color-bg-subtle, #f4eef1); }
+.pr-several-places .pr-inline { flex-wrap: wrap; }
+.pr-several-posts .ct-check { margin: 0; }
