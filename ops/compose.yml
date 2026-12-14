@@ -89,6 +89,16 @@ services:
       # Plans and shop payments (M-052, M-056, M-057; docs/BILLING-WOOCOMMERCE.md). Empty keeps
       # checkout off. "simulate" is staging only and is refused when APP_ORIGIN is matlao.com.
       MATLAO_BILLING_MODE: ${MATLAO_BILLING_MODE:-}
+      # Read by the code but not passed before 14 Dec 2026, so setting them in the env file did nothing.
+      # Connected shops (M-117), JSON list; the worker needs it too for the Medusa pass.
+      MATLAO_SHOP_STORES: ${MATLAO_SHOP_STORES:-}
+      MATLAO_SHOP_LEGACY_WOO: ${MATLAO_SHOP_LEGACY_WOO:-}
+      MATLAO_SHOP_LEGACY_WOO_LABEL: ${MATLAO_SHOP_LEGACY_WOO_LABEL:-}
+      MATLAO_ORGANIZATIONS: ${MATLAO_ORGANIZATIONS:-false}
+      MATLAO_IMAGE_MODEL: ${MATLAO_IMAGE_MODEL:-}
+      MATLAO_TRANSCRIBE_PROVIDER: ${MATLAO_TRANSCRIBE_PROVIDER:-}
+      # Unset means English; an empty value set on purpose means detect the language.
+      MATLAO_TRANSCRIBE_LANGUAGE: ${MATLAO_TRANSCRIBE_LANGUAGE-en}
       WOOCOMMERCE_URL: ${WOOCOMMERCE_URL:-}
       WOOCOMMERCE_CONSUMER_KEY: ${WOOCOMMERCE_CONSUMER_KEY:-}
       WOOCOMMERCE_CONSUMER_SECRET: ${WOOCOMMERCE_CONSUMER_SECRET:-}
@@ -144,6 +154,16 @@ services:
       # Plans and shop payments (M-052, M-056, M-057; docs/BILLING-WOOCOMMERCE.md). Empty keeps
       # checkout off. "simulate" is staging only and is refused when APP_ORIGIN is matlao.com.
       MATLAO_BILLING_MODE: ${MATLAO_BILLING_MODE:-}
+      # Read by the code but not passed before 14 Dec 2026, so setting them in the env file did nothing.
+      # Connected shops (M-117), JSON list; the worker needs it too for the Medusa pass.
+      MATLAO_SHOP_STORES: ${MATLAO_SHOP_STORES:-}
+      MATLAO_SHOP_LEGACY_WOO: ${MATLAO_SHOP_LEGACY_WOO:-}
+      MATLAO_SHOP_LEGACY_WOO_LABEL: ${MATLAO_SHOP_LEGACY_WOO_LABEL:-}
+      MATLAO_ORGANIZATIONS: ${MATLAO_ORGANIZATIONS:-false}
+      MATLAO_IMAGE_MODEL: ${MATLAO_IMAGE_MODEL:-}
+      MATLAO_TRANSCRIBE_PROVIDER: ${MATLAO_TRANSCRIBE_PROVIDER:-}
+      # Unset means English; an empty value set on purpose means detect the language.
+      MATLAO_TRANSCRIBE_LANGUAGE: ${MATLAO_TRANSCRIBE_LANGUAGE-en}
       WOOCOMMERCE_URL: ${WOOCOMMERCE_URL:-}
       WOOCOMMERCE_CONSUMER_KEY: ${WOOCOMMERCE_CONSUMER_KEY:-}
       WOOCOMMERCE_CONSUMER_SECRET: ${WOOCOMMERCE_CONSUMER_SECRET:-}

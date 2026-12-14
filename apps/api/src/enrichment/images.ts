@@ -52,7 +52,8 @@ export function openAIImageGenerator(options: { apiKey: string; model?: string; 
 export function loadImageGenerator(env: NodeJS.ProcessEnv = process.env, model?: string): ImageGenerator | null {
   const apiKey = env.OPENAI_API_KEY?.trim();
   if (!apiKey) return null;
-  const chosen = model ?? env.MATLAO_IMAGE_MODEL?.trim() ?? DEFAULT_IMAGE_MODEL;
+  // An empty value (compose passes one when unset) means the default.
+  const chosen = model ?? (env.MATLAO_IMAGE_MODEL?.trim() || DEFAULT_IMAGE_MODEL);
   if (!(IMAGE_MODELS as readonly string[]).includes(chosen)) throw new EnrichmentConfigurationError('MATLAO_IMAGE_MODEL must be one of ' + IMAGE_MODELS.join(', ') + '.');
   return openAIImageGenerator({ apiKey, model: chosen });
 }
