@@ -15,7 +15,8 @@ import {
 // Promote (M-058): paid post promotion as one campaign system, on the owner's rules (M-017,
 // M-050). A member pays for a campaign on a post (their own or, with the creator's
 // permission, anyone's). Staff review it; delivery runs for the set days from approval in up
-// to three labelled "Sponsored" slots at the top of matching Explore searches. Impressions,
+// to three labelled "Sponsored" slots at the top of matching Explore searches, and in up to
+// two "Sponsored" cards in the Feed's right-hand column on wide screens (M-107). Impressions,
 // clicks and enquiries are charged from an append-only ledger under a hard prepaid cap,
 // and settlement never refunds (owner, M-099): any unspent budget stays on the campaign and
 // the payer is asked to extend it until the budget is used. A campaign staff decline before
@@ -144,12 +145,15 @@ export class PromotionService {
     if (!key) return [];
     const country = await this.viewerCountry(settings, request.context, request.area);
     if (!country) return [];
-    const excluded = await this.staffOrManaged(this.db, viewer.accountId);
+    const feed = request.placement === 'feed';
+    const slots = feed ? settings.feedRailSlots : settings.maxSponsoredSlots;
+    // The audience check counts searchers, so only searches are recorded (M-099).
+    const excluded = feed || await this.staffOrManaged(this.db, viewer.accountId);
     if (!excluded) {
       await this.db.query(`INSERT INTO promotion_audience(day,country,area,viewer_key) VALUES($1,$2,'',$3)${request.area ? ",($1,$2,lower($4),$3)" : ''} ON CONFLICT DO NOTHING`,
         request.area ? [this.day(), country, key, request.area] : [this.day(), country, key]).catch(() => undefined);
     }
-    if (!request.filtered || settings.maxSponsoredSlots === 0) return [];
+    if ((!feed && !request.filtered) || slots === 0) return [];
     const now = this.nowDate();
     const candidates = await this.db.query<CampaignRow & { payer_name: string }>(
       `SELECT c.*, payer.display_name AS payer_name FROM promotion_campaigns c
@@ -176,7 +180,7 @@ export class PromotionService {
     const ordered = funded.filter((row) => relevant.has(row.post_id)).sort((a, b) => progress(a) - progress(b));
     const chosen: (CampaignRow & { payer_name: string })[] = [];
     for (const row of ordered) {
-      if (chosen.length >= settings.maxSponsoredSlots) break;
+      if (chosen.length >= slots) break;
       if (!chosen.some((c) => c.post_id === row.post_id)) chosen.push(row);
     }
     const tag = viewerTag(this.secret(), key);

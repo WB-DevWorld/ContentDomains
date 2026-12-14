@@ -37,6 +37,8 @@ export interface ActingAccount {
 export interface SearchContext { userAgent: string | null; address: string | null; edgeCountry: string | null }
 export interface SponsoredRequest {
   q: string; area: string; domain: string; filtered: boolean; viewerAccountId?: string; context?: SearchContext;
+  /** Where the slot shows: matching Explore searches (default) or the Feed's right-hand column. */
+  placement?: 'search' | 'feed';
   /** Of these post ids, the ones the same search would return to this viewer. */
   match: (postIds: string[]) => Promise<string[]>;
 }
@@ -1638,6 +1640,16 @@ export class ContentService {
       styleAvailable: !styleRequested,
       nextCursor: posts.rows.length > limit && last?.published_at ? encodeCursor(last.published_at, last.id) : null,
     };
+  }
+
+  /**
+   * Sponsored cards for the Feed's right-hand column on wide screens (owner, 14 Dec, M-107):
+   * running campaigns that target the viewer's country or area, under the same labels,
+   * signed viewability tokens and charges as Explore slots. Never fails the feed.
+   */
+  async feedSponsored(viewerAccountId?: string, context?: SearchContext, query: Record<string, unknown> = {}) {
+    const area = typeof query.area === 'string' ? query.area.trim().slice(0, 120) : '';
+    return { sponsored: await this.sponsoredSlots({ q: '', area, domain: 'all', filtered: false, placement: 'feed', viewerAccountId, context, match: async (ids) => ids }) };
   }
 
   /** Up to three labelled sponsored posts that match the search, from paid promotion (M-058). */

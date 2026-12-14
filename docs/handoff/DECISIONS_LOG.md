@@ -974,3 +974,12 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 
 - **Import fix:** a place that a record already matched in this run takes that record's position, and any other record of the same name within 8 km joins it (as another source mapping) instead of becoming a new place. Two records of a new place within 8 km of each other also become one place.
 - **Cleanup:** Admin › Places › Possible duplicates has "Merge every imported copy of our own places" (`POST /admin/places/duplicates/merge-imported {countryCode}`, admin role, audited `places.merge_imported_copies`). It merges each GeoNames or CountryStateCity copy listed against a place Matlao reviewed into ours. Pairs of two imported places stay for staff to judge. No migration.
+
+## M-107 · 14 December 2026 · Sponsored cards in the Feed's right-hand column
+
+**Owner, 13 December 2026 (23:39 UTC):** "in the feed, the space under here in the image should be used for promotions and ads. i think similar to how youtube does it." The image showed the empty column under "More to explore". **14 December 2026 (00:04 UTC):** "yes" to one or two "Sponsored" cards there from Promote campaigns, with Matlao's own offers when none is running.
+
+- Up to `feedRailSlots` cards (Admin › Promotions, default 2, 0 to 2; 0 turns them off) under "More to explore", sticky while the feed scrolls, hidden below 900 px. Phones never request them.
+- `GET /api/feed/sponsored` serves running campaigns that target the viewer's country, with the same signed tokens, viewability rule, charges, blocks and exclusions as Explore slots (M-058), and no search match. Feed views are not counted as searchers for the audience check.
+- When no campaign is running, the column shows Matlao's own offers labelled "From Matlao" (agent choice of order): an invite if the member has one, a shop pick, Promote, plans.
+- Agent choices, open to change: sponsored cards take the whole column when present (no mix with house offers); a campaign bought before this change can also show here.

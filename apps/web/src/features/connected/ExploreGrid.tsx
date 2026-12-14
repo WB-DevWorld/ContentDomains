@@ -17,7 +17,8 @@ import { initials, Loading, Problem } from "./Shell";
 import "./v10-explore.css";
 import { CuratedBadge } from "./Curated";
 import { useDataSaver } from "./data-saver";
-import { viewable, withoutSponsored } from "./promotion-rules";
+import { withoutSponsored } from "./promotion-rules";
+import { promotionEvent, useViewabilityBeacon } from "./promotion-beacon";
 
 type ExplorePlace = { id: string; name: string; parentName?: string | null; countryCode: string };
 /** A paid slot (M-058): labelled "Sponsored", with a signed token for its viewability beacon. */
@@ -100,41 +101,14 @@ export function ExploreTile({ post, first, returnTo, areaHref }: { post: Post; f
   </article>;
 }
 
-/** Measurement beacons are plain same-origin posts: the signed slot token is their authority. */
-function promotionEvent(kind: "impression" | "click", body: Record<string, unknown>) {
-  try {
-    void fetch("/api/promotion-events/" + kind, { method: "POST", credentials: "same-origin", keepalive: true, headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) }).catch(() => undefined);
-  } catch { /* measuring never blocks the page */ }
-}
-
 /**
  * A sponsored result. Its impression counts only after it has been at least half visible
  * for one continuous second in a foreground tab; opening the post from it is a click.
  */
 function SponsoredTile({ slot, returnTo, areaHref }: { slot: SponsoredSlot; returnTo: string; areaHref: (name: string) => string }) {
-  const ref = useRef<HTMLElement>(null);
+  const ref = useViewabilityBeacon<HTMLElement>(slot.token, slot.viewability);
   const { post } = slot;
   const title = postExploreTitle(post);
-  useEffect(() => {
-    const node = ref.current;
-    if (!node || typeof IntersectionObserver === "undefined") return;
-    let timer: ReturnType<typeof setTimeout> | undefined, ratio = 0, sent = false;
-    const prerendering = () => Boolean((document as Document & { prerendering?: boolean }).prerendering);
-    const update = () => {
-      clearTimeout(timer);
-      if (sent || !viewable(ratio, slot.viewability.percent, document.hidden, prerendering())) return;
-      timer = setTimeout(() => {
-        if (sent || !viewable(ratio, slot.viewability.percent, document.hidden, prerendering())) return;
-        sent = true;
-        promotionEvent("impression", { token: slot.token, visible: document.visibilityState === "visible", prerendered: prerendering() });
-      }, slot.viewability.ms);
-    };
-    const threshold = Math.min(1, Math.max(0.01, slot.viewability.percent / 100));
-    const observer = new IntersectionObserver(([entry]) => { ratio = entry.isIntersecting ? entry.intersectionRatio : 0; update(); }, { threshold: [0, threshold] });
-    observer.observe(node);
-    document.addEventListener("visibilitychange", update);
-    return () => { clearTimeout(timer); observer.disconnect(); document.removeEventListener("visibilitychange", update); };
-  }, [slot.token, slot.viewability.percent, slot.viewability.ms]);
   return <article ref={ref} className="ct-ex-tile ct-ex-sponsored" aria-label={"Sponsored: " + title + " by " + post.author.displayName}>
     <div className="ct-ex-cover">
       <Link className="ct-ex-work" href={postPath(post.id)} aria-label={"Explore " + title + " (sponsored)"} onClick={() => promotionEvent("click", { token: slot.token })}>

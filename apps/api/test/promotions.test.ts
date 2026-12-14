@@ -235,6 +235,17 @@ test('a full simulated campaign: review, relevant sponsored slot with organic de
   assert.equal(unrelated.sponsored.length, 0, 'buying does not make a post relevant to every query');
   const unfiltered = await content.searchPublic({}, viewer.accountId, ctx) as any;
   assert.equal(unfiltered.sponsored.length, 0);
+  // M-107: the same running campaign fills a Feed column card, with its own signed token,
+  // and a feed view never counts as a searcher for the audience check.
+  const audienceBefore = (await sql.query("SELECT count(*)::int AS n FROM promotion_audience")).rows[0].n;
+  const rail: any = await content.feedSponsored(viewer.accountId, ctx);
+  assert.equal(rail.sponsored.length, 1);
+  assert.equal(rail.sponsored[0].post.id, crownPost);
+  assert.ok(rail.sponsored[0].token);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM promotion_audience")).rows[0].n, audienceBefore);
+  await setSettings({ feedRailSlots: 0 });
+  assert.equal(((await content.feedSponsored(viewer.accountId, ctx)) as any).sponsored.length, 0, 'admins can turn the column off');
+  await setSettings({ feedRailSlots: 2 });
   const page: any = await search(viewer, 'braids');
   assert.equal(page.sponsored.length, 1);
   assert.equal(page.sponsored[0].post.id, crownPost);

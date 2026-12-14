@@ -15,7 +15,7 @@ import { budgetMinor, formatMicros, formatMinor, microsInput, parseMicros } from
 type Settings = {
   enabled: boolean; currency: string; baseImpressionMicros: number; basePriceApproved: boolean; clickMultiplier: number; enquiryMultiplier: number;
   minimumBudgetMinor: number; maximumBudgetMinor: number; deliveryDays: number; attributionHours: number; settleWithinHours: number;
-  viewabilityPercent: number; viewabilityMs: number; extensionsAllowed: number; maxSponsoredSlots: number; requireMeasuredAudience: boolean;
+  viewabilityPercent: number; viewabilityMs: number; extensionsAllowed: number; maxSponsoredSlots: number; feedRailSlots?: number; requireMeasuredAudience: boolean;
   minimumWeeklyViewers: number; fallbackCountry: string; countries: Record<string, string>;
 };
 type Campaign = {
@@ -40,7 +40,7 @@ const NUMBERS: [keyof Settings, string, string?][] = [
   ["enquiryMultiplier", "Enquiry total (× b)", "6 means an impression with an enquiry costs 6b in all"],
   ["deliveryDays", "Delivery days"], ["attributionHours", "Attribution window (hours)"], ["settleWithinHours", "Settle within (hours after the window)"],
   ["viewabilityPercent", "Visible share for an impression (%)"], ["viewabilityMs", "Visible time for an impression (ms)"],
-  ["extensionsAllowed", "Extensions per campaign (0–104)"], ["maxSponsoredSlots", "Sponsored slots per search (0–3)"], ["minimumWeeklyViewers", "Minimum searchers in 7 days"],
+  ["extensionsAllowed", "Extensions per campaign (0–104)"], ["maxSponsoredSlots", "Sponsored slots per search (0–3)"], ["feedRailSlots", "Sponsored cards in the Feed column (0–2)"], ["minimumWeeklyViewers", "Minimum searchers in 7 days"],
 ];
 
 export default function AdminPromotions() {
