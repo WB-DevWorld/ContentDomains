@@ -889,6 +889,17 @@ M-087: shop settings also carry `quoteValidityHours` (1–720, default 72) and `
 
 WooCommerce order webhooks for shop orders arrive at `POST /api/billing/woocommerce/webhook` (M-052).
 
+### Connected stores (M-117)
+
+The shop reads any number of connected stores at once, set in `MATLAO_SHOP_STORES` (a JSON list, at most 20): `{key, kind: "medusa"|"woocommerce", mode: "sell"|"redirect", label, url, publishableKey?, paymentProvider?, manualPayment?, productUrl?}`. The original WooCommerce store (`WOOCOMMERCE_*`) stays as store `woo` (turn off with `MATLAO_SHOP_LEGACY_WOO=off`). Every store's products appear in one catalogue.
+
+- Product ids: `med-<store>-variant_…`, `med-<store>-prod_…[-variant_…]` for Medusa, `wcs-<store>-<n>` for a WooCommerce store read through its public Store API (redirect only for now). Products carry `store` `{key, label, mode}` and, from Medusa, `company` and `companyName`. `source` may be `stores`.
+- `GET /api/out/store/:id`: anyone; records a `store_outbound` commerce event and answers 302 to the product's page on its own store. 404 when the product is not listed. Member answers never carry the address itself.
+- Bag lines carry `seller` (`woo` or `<store>:<company>`); a redirect product cannot be put in the bag (400 "Buy this on <label>.").
+- `POST /api/shop/checkout` takes optional `seller`. One checkout covers one seller; the bag keeps the rest. With several sellers and none chosen: 409. A Medusa seller's checkout prices goods and delivery together before payment, returns an order with `backend: "medusa"`, `amountDue` and `goodsPaymentUrl` (Paystack); 503 "Nothing was charged…" when Medusa cannot be reached.
+- `POST /api/shop/orders/:id/steps` `{action: "check-payment"}` asks Medusa to finish a paid order; a Medusa order allows only `check-payment` (member) and `dispatch`/`collected` (admin). Unpaid Medusa orders are checked by the worker and cancelled after 24 hours; a paid total that differs from what the member saw goes to `needs-review`.
+- `GET /api/admin/shop` adds `stores {list, problems}`.
+
 ## FLAIROC, commerce events and revenue (M-073, M-074)
 
 | Route | Who | What |
