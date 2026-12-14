@@ -127,19 +127,21 @@ $C run --rm commerce-migrate
 $C run --rm commerce-seed                 # prints the "Matlao API" pk_ key; safe to run again
 $C up -d commerce                         # waits for health on /health
 $C exec commerce /srv/node_modules/.bin/medusa user -e <admin email> -p <admin password>
-$C exec -e MEDUSA_ADMIN_EMAIL=... -e MEDUSA_ADMIN_PASSWORD=... -e MEDUSA_ALLOW_SAMPLES=true commerce node /srv/scripts/add-sample-products.mjs
-$C exec -e MEDUSA_ADMIN_EMAIL=... -e MEDUSA_ADMIN_PASSWORD=... -e MEDUSA_PUBLISHABLE_KEY=pk_... commerce node /srv/scripts/smoke-checkout.mjs
+$C exec -e MEDUSA_ALLOW_SAMPLES=true commerce node /srv/scripts/add-sample-products.mjs
+$C exec -e MEDUSA_PUBLISHABLE_KEY=pk_... commerce node /srv/scripts/smoke-checkout.mjs
 ```
+
+The admin email and password already reach the container from `commerce.env`, so don't pass them with `-e`: that would put the password on a command line.
 
 The seed is run with `NODE_ENV=staging`, so the manual "pay later" provider is set up. Matlao's simulated checkout uses that provider. The running server itself uses `NODE_ENV=production`, so it refuses weak secrets.
 
-Then connect Matlao. Keep a backup first (`cp /etc/matlao/staging.env /etc/matlao/staging.env.pre-commerce`), add the line below to `/etc/matlao/staging.env`, and recreate only the `api` service:
+Then connect Matlao. Keep a backup first (`cp /etc/matlao/staging.env /etc/matlao/staging.env.pre-commerce`), add the line below to `/etc/matlao/staging.env`, and recreate the `api` and `worker` services (both read it; `ops/compose.yml` passes it from 14 Dec 2026), or let the next release do it:
 
 ```
 MATLAO_SHOP_STORES=[{"key":"cetech","kind":"medusa","mode":"sell","label":"CETECH","url":"http://commerce:9000","publishableKey":"pk_<the Matlao API key the seed printed>"}]
 ```
 
-Plain `http` is accepted only for the internal names `commerce`, `medusa`, `localhost` and `127.0.0.1`. To undo, put `staging.env.pre-commerce` back, recreate `api`, then run `$C down`. Add `-v` to `$C down` to delete the shop's data as well.
+Plain `http` is accepted only for the internal names `commerce`, `medusa`, `localhost` and `127.0.0.1`. To undo, put `staging.env.pre-commerce` back, recreate `api` and `worker`, then run `$C down`. Add `-v` to `$C down` to delete the shop's data as well.
 
 Tested locally on 14 Dec 2026, with the same compose file and a local `matlao_internal` network:
 
