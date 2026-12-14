@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { ContentService } from '../dist/content/content.service.js';
-import { ContentEngagementService } from '../dist/content/content.engagement.js';
+import { ContentEngagementService, POST_PAGE_PART_BUDGET_MS, withinBudget } from '../dist/content/content.engagement.js';
 import { feedDraw } from '../dist/content/feed-rank.js';
 import { AdminService } from '../dist/admin/admin.service.js';
 import { archiveOffering } from '../dist/content/content.reviews.js';
@@ -304,6 +304,15 @@ test('a block in either direction hides that person\'s comments from the viewer,
   const guestPreview = (await content.listPosts({ limit: '50' })).items.find((item: any) => item.id === post.id);
   assert.equal(guestPreview?.latestComment?.id, hidden.id);
   await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.id]);
+});
+
+test('a combined post page never waits long on one slow or failing part (M-111)', async () => {
+  const started = Date.now();
+  assert.equal(await withinBudget(new Promise(() => {}), 50), null, 'a part that never answers is left out');
+  assert.ok(Date.now() - started < 1000);
+  assert.equal(await withinBudget(Promise.reject(new Error('down')), 50), null);
+  assert.deepEqual(await withinBudget(Promise.resolve({ items: [] }), 50), { items: [] });
+  assert.equal(POST_PAGE_PART_BUDGET_MS, 1500);
 });
 
 test('the post page answer holds exactly what the post, comments, attachments and related endpoints answer (M-111)', async () => {

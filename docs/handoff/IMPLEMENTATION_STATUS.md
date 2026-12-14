@@ -241,6 +241,10 @@ On 12 December 2026 the owner asked for every pull request to be merged. PRs 1 t
 
 In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-independent-person-check-safely) once the tester and operator are ready. Keep the public release gate open until a reviewed deployment verifies these changes.
 
+## Session handoff · 14 December 2026 · Post page parts have a time budget (M-111)
+
+Owner (15:53 UTC) asked that combined answers never slow the app. GET /api/posts/:id/page now leaves out any part (comments, attachments, related) that fails or takes over 1.5 s (`withinBudget`, `POST_PAGE_PART_BUDGET_MS` in `apps/api/src/content/content.engagement.ts`); the page then asks for that part on its own. Test in `apps/api/test/content.persistence.test.ts`. Next action: on staging, compare request counts and kilobytes before and after M-111.
+
 ## Session handoff · 14 December 2026 · Fewer API requests per page (M-111)
 
 Branch `perf/fewer-page-calls` from `main` `d1a7fb3`. Owner asked whether to use REST or GraphQL; answer: REST only, and check pages for many round trips. Measured each main page on staging with the browser's resource timings (see M-111 for counts). Changed: `apps/web/src/features/connected/resource.ts` (keeps reads made while the session loads, shares identical in-flight reads, takes primed parts), new `resource-cache.ts`, `page-paths.ts`, `featured-count.ts`; `Post.tsx`, `Discussion.tsx`, `Offerings.tsx` (one GET /api/posts/:id/page), `PublicRankings.tsx` (`open=`), `Featured.tsx` (batched counting); API `content.engagement.ts` (`postPage`), `content.controller.ts` (GET posts/:id/page), `research.service.ts` (`open`). Tests: new `apps/web/tests/page-loads.test.ts`, updated `rankings-countries.test.ts`, `apps/api/test/content.persistence.test.ts` and `research.test.ts`. Checks: web tests 227/227, API tests 337/337, web and API typecheck. No migration. Not verified before merge: a real browser run of the new code. Next action: after the staging release, re-measure Feed, post, profile, Explore and Rankings on staging; pass when no read repeats on load and the post page makes one post request.
