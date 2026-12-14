@@ -30,12 +30,15 @@ export class SeedService {
     if (!Array.isArray(rows) || !rows.length || rows.length > 100) throw new BadRequestException('Send between 1 and 100 accounts.');
     return this.db.transaction(async (client) => {
       await this.requireAccountManager(client, account);
+      // M-109: bulk-creating curated accounts skips the approval queue, so only admins import them.
+      const admin = await client.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin'", [account.identityId]);
+      if (!admin.rows.length) throw new ForbiddenException('Only an admin imports curated accounts. Ask an admin, or create them one at a time for approval.');
       const results: { importKey: string; id?: string; created?: boolean; error?: string }[] = [];
       for (const raw of rows) {
         const row = (raw && typeof raw === 'object' ? raw : {}) as Row;
         const importKey = typeof row.importKey === 'string' ? row.importKey.trim() : '';
         const displayName = typeof row.displayName === 'string' ? row.displayName.replace(/\s+/g, ' ').trim() : '';
-        const plan = row.plan === undefined ? 'Ultra' : row.plan;
+        const plan = row.plan === undefined ? 'Basic' : row.plan;
         if (!importKey || importKey.length > 128) { results.push({ importKey, error: 'Give each account an import key of up to 128 characters.' }); continue; }
         if (!displayName || displayName.length > 160) { results.push({ importKey, error: 'Give each account a display name of up to 160 characters.' }); continue; }
         if (!PLANS.includes(plan as string)) { results.push({ importKey, error: 'Choose a plan.' }); continue; }

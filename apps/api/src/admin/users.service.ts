@@ -4,6 +4,7 @@ import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { record, reviewId, reviewText } from './admin.policy.js';
+import { applyChange, openRequest, planInput } from './staff-requests.js';
 import { hidePublic, restoreAccount } from '../content/account-data.js';
 import { deactivationReady } from '../content/deactivation.js';
 
@@ -56,23 +57,27 @@ export class UsersService {
     });
   }
 
+  /**
+   * M-109: an admin asks to change a real member's plan, with a reason; a second admin approves
+   * it (Admin > Requests). A curated account's plan changes at once when an admin sets it.
+   */
   async setPlan(account: ActingAccount, idValue: unknown, value: unknown) {
     const id = reviewId(idValue, 'Account');
     const body = record(value);
-    const plan = body.plan;
-    if (typeof plan !== 'string' || !(PLANS as readonly string[]).includes(plan)) throw new BadRequestException('Choose a plan.');
+    const plan = planInput(body.plan);
     const reason = reviewText(body.reason, 'Reason', 500);
     return this.db.transaction(async (client) => {
       await requireAdmin(client, account);
-      const found = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [id]);
+      const found = await client.query<{ plan: string; managed: boolean }>('SELECT plan,managed FROM accounts WHERE id=$1 FOR UPDATE', [id]);
       if (!found.rows[0]) throw new NotFoundException('Account not found.');
       const from = found.rows[0].plan;
-      if (from !== plan) {
-        await client.query('UPDATE accounts SET plan=$2 WHERE id=$1', [id, plan]);
-        await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
-          [randomUUID(), account.identityId, id, 'admin.plan_changed', id, JSON.stringify({ from, to: plan, reason, paid: false })]);
+      if (from === plan) return { account: { id, plan }, changed: false, pending: false };
+      if (found.rows[0].managed) {
+        await applyChange(client, account.identityId, 'curated_plan', id, { plan }, reason);
+        return { account: { id, plan }, changed: true, pending: false };
       }
-      return { account: { id, plan }, changed: from !== plan };
+      const opened = await openRequest(client, account, 'member_plan', id, { plan, from }, reason);
+      return { account: { id, plan: from }, changed: false, pending: true, ...opened };
     });
   }
 

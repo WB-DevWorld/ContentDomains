@@ -527,7 +527,9 @@ export function parseRankCursor(value: unknown): RankCursor | null {
   }
 }
 
-const reservedHandles = new Set(['account', 'admin', 'api', 'explore', 'matlao', 'me', 'root', 'support']);
+// M-109: more reserved words, and nothing starting with "matlao" except on curated accounts.
+const reservedHandles = new Set(['account', 'admin', 'admins', 'administrator', 'api', 'explore', 'help', 'helpdesk', 'matlao', 'me', 'moderator',
+  'moderators', 'official', 'root', 'security', 'staff', 'support', 'system', 'team']);
 
 /**
  * Public biography length for the account's current plan. Admin > Plans sets it
@@ -576,20 +578,36 @@ export function biographyParts(source: string, plan: string, limit?: number): Bi
   return result.length ? result : [{ text: visible }];
 }
 
-export function parseHandle(value: unknown): string | null {
+export function parseHandle(value: unknown, options: { curated?: boolean } = {}): string | null {
   if (value === null || value === '') return null;
   if (typeof value !== 'string') throw new ContentValidationError('Choose a handle made of letters, numbers and underscores.');
   const handle = value.trim().replace(/^@/, '').toLowerCase();
   if (!/^[a-z][a-z0-9_]{2,29}$/.test(handle) || reservedHandles.has(handle)) {
     throw new ContentValidationError('Choose a handle of 3–30 characters, starting with a letter.');
   }
+  if (handle.startsWith('matlao') && !options.curated) throw new ContentValidationError('Handles starting with “matlao” are kept for Matlao’s own accounts.');
   return handle;
 }
 
-export function parseProfilePatch(value: unknown): { handle?: string | null; bio?: string; portraitAssetId?: string | null } {
+/** Display name limits (M-109): 2–60 characters, one line, no control characters. */
+export const DISPLAY_NAME_MAX = 60;
+export const DISPLAY_NAME_DAYS = 14;
+export function parseDisplayName(value: unknown, options: { curated?: boolean } = {}): string {
+  if (typeof value !== 'string') throw new ContentValidationError('Write your name as text.');
+  const name = value.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim();
+  const length = Array.from(name).length;
+  if (length < 2 || length > DISPLAY_NAME_MAX) throw new ContentValidationError(`Use a name of 2–${DISPLAY_NAME_MAX} characters.`);
+  if (!/[\p{L}\p{N}]/u.test(name)) throw new ContentValidationError('Use a name with at least one letter or number.');
+  if (!options.curated && /matlao/i.test(name.replace(/[^\p{L}]/gu, ''))) throw new ContentValidationError('Names with “Matlao” in them are kept for Matlao’s own accounts.');
+  return name;
+}
+
+export type ProfilePatch = { displayName?: string; handle?: string | null; bio?: string; portraitAssetId?: string | null };
+export function parseProfilePatch(value: unknown, options: { curated?: boolean } = {}): ProfilePatch {
   const source = objectInput(value);
-  const patch: { handle?: string | null; bio?: string; portraitAssetId?: string | null } = {};
-  if ('handle' in source) patch.handle = parseHandle(source.handle);
+  const patch: ProfilePatch = {};
+  if ('displayName' in source) patch.displayName = parseDisplayName(source.displayName, options);
+  if ('handle' in source) patch.handle = parseHandle(source.handle, options);
   if ('bio' in source) {
     if (typeof source.bio !== 'string') throw new ContentValidationError('Write the biography as text.');
     if (source.bio.length > 20000) throw new ContentValidationError('Keep your bio within the limit for your plan.');
@@ -600,7 +618,7 @@ export function parseProfilePatch(value: unknown): { handle?: string | null; bio
       ? null
       : uuidInput(source.portraitAssetId, 'Portrait');
   }
-  if (!('handle' in patch) && !('bio' in patch) && !('portraitAssetId' in patch)) {
+  if (!('displayName' in patch) && !('handle' in patch) && !('bio' in patch) && !('portraitAssetId' in patch)) {
     throw new ContentValidationError('Choose a profile detail to save.');
   }
   return patch;

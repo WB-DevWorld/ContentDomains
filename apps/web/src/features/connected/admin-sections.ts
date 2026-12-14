@@ -37,11 +37,13 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   ] },
   { id: "people", label: "People", pages: [
     { href: "/admin/users/", label: "Users", show: admin,
-      text: "Every account, who signs in to it, its plan and staff roles. Change a plan with a reason." },
+      text: "Every account, who signs in to it, its plan and staff roles. Ask for a plan change, rename an account or clear a handle." },
+    { href: "/admin/requests/", label: "Requests", show: ({ caps, managed }) => !!caps.platformSettings || (!!caps.accountManagement && !managed),
+      text: "Plan changes, curated accounts, renames and cleared handles waiting for an admin." },
     { href: "/admin/invites/", label: "Invites", show: admin,
       text: "Who can join, and where new members came from: invite codes, shared links and campaigns." },
-    { href: "/curated-accounts/", label: "Curated accounts", show: ({ caps, managed }) => !!caps.accountManagement && !managed,
-      text: "Create curated accounts, change their plan and switch in." },
+    { href: "/curated-accounts/", label: "Curated accounts", show: ({ caps, managed }) => !!(caps.accountManagement || caps.platformSettings) && !managed,
+      text: "Create curated accounts, change their plan and switch in. Account managers’ changes wait for an admin." },
   ] },
   { id: "money", label: "Money", pages: [
     { href: "/admin/plans/", label: "Plans", show: admin,
