@@ -30,6 +30,9 @@ export class AdminController {
   @Put('admin/users/:id/deactivation')
   async setUserDeactivation(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.users.setDeactivation(await this.auth.assertRecentPassword(request), id, body); }
 
+  @Get('admin/summary')
+  async summary(@Req() request: Request) { return this.admin.attentionSummary(await this.auth.requireFreshAccount(request)); }
+
   @Get('admin/review')
   async queue(@Req() request: Request) { return this.admin.reviewQueue(await this.auth.requireFreshAccount(request)); }
 

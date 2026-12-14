@@ -361,6 +361,9 @@ lists pending requests with the original report; POST
 /admin/report-appeals/:id/decide with {outcome:"kept"|"changed",note} records the
 outcome, notifies the member and is audited. Staff change the item itself with the
 usual moderation actions.
+GET /admin/summary (staff only, M-101) returns counts of work waiting for a staff
+decision, never content: {review:{posts,reports,places,articles,services,appeals,total},
+moderation:{total}}. Moderation counts items flagged or with a pending member report.
 DELETE /comments/:id lets the author delete their own comment (404 for anyone
 else; 409 once Matlao removed it; repeating is harmless). The comment keeps its
 place with status "deleted" and message null, so replies stay; its open

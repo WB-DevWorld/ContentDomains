@@ -9,7 +9,7 @@ test("the wallet has a page, an admin page and links from the menu, settings and
   assert.ok(existsSync(new URL("../src/app/admin/wallet/page.tsx", import.meta.url)));
   assert.match(read("Shell.tsx"), /href="\/wallet\/"[^\n]*Wallet/);
   assert.match(read("Account.tsx"), /href="\/wallet\/">Open wallet/);
-  assert.match(read("AdminNav.tsx"), /\/admin\/wallet\//);
+  assert.match(read("admin-sections.ts"), /\/admin\/wallet\//);
 });
 
 test("a top-up needs the no-withdrawal, no-refund rule accepted, and plans and Promote can be paid from the wallet", () => {
