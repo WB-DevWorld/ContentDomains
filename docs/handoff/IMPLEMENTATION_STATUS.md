@@ -244,6 +244,12 @@ On 12 December 2026 the owner asked for every pull request to be merged. PRs 1 t
 
 In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-independent-person-check-safely) once the tester and operator are ready. Keep the public release gate open until a reviewed deployment verifies these changes.
 
+## Session handoff · 15 December 2026 · Plan for the new AccessLobby staging
+
+Branch `docs/accesslobby-new-staging-switch` (PR 188). Planned, not run: [ACCESSLOBBY-NEW-STAGING-SWITCH.md](../ACCESSLOBBY-NEW-STAGING-SWITCH.md) moves staging sign-in from `iam.accesslobby.realjanelove.com` to `stagingiam.accesslobby.com` (AccessLobby PR 213). The old host is only in `/etc/matlao/staging.env`; no code change. Old-issuer accounts become unreachable, not deleted; the owner's staff role must be re-granted. Waiting on AccessLobby activating the new `matlao-staging` client and its new secret.
+
+Also fixed a dated test: `write-limits.test.ts` "fixed windows" made its account 72 hours before the real clock but checked limits at fixed 13 December times, so from 15 December the account counted as new and CI failed. The account now has a fixed creation date. `write-limits.test.ts` 8/8 locally (failed 1/8 before the fix).
+
 ## Session handoff · 14 December 2026 · CETECH's Medusa shop on staging (M-117)
 
 Branch `feat/commerce-on-staging` from `main` `01156bf` (PR 183 merged). This branch adds:

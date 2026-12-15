@@ -77,6 +77,9 @@ test('migration 0043 stores the agent defaults in commercial_settings and the pa
 test('fixed windows: the next minute and the next UTC day start fresh', async () => {
   await setLimits(tight());
   const member = await person('Established member');
+  // The windows below use fixed 13 December times, so the account's age is fixed too:
+  // created relative to the real clock, it became "new" at those times from 15 December.
+  await sql.query("UPDATE accounts SET created_at='2026-12-01T00:00:00Z' WHERE id=$1", [member.accountId]);
   const at = (iso: string) => new Date(iso);
   const minute = '2026-12-13T10:15:';
   for (const second of ['01', '20', '40']) await enforceWriteLimit(sql, member, 'comment', at(minute + second + 'Z'));
