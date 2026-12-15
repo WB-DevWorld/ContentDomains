@@ -608,6 +608,8 @@ Preserve unrelated DNS, zone SSL settings, shared proxy and firewall configurati
 
 ## 4. Active AccessLobby staging application
 
+> Planned 15 December 2026: staging moves to the new AccessLobby staging (`stagingiam.accesslobby.com`). See [ACCESSLOBBY-NEW-STAGING-SWITCH.md](ACCESSLOBBY-NEW-STAGING-SWITCH.md). The table below stays as the record of the old client.
+
 These activation/readback facts were supplied by the operator. Preserve the existing app.
 
 | Field | Value |
