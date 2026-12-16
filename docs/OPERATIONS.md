@@ -177,6 +177,20 @@ account completion, wrong byte length, invalid media, interrupted upload, restar
 private recording access, public-use access and CORS. Simulated S3 tests do not
 substitute for these checks.
 
+### Caps and the photo copy
+
+Backblaze **Caps & Alerts** stop every download once a daily cap is reached, and then no
+photo shows anywhere (staging, 16 December 2026: "download bandwidth or transaction (Class B)
+cap exceeded"). Caps reset at midnight GMT. Keep the download and Class B caps above a day's
+normal use and turn on the alert e-mails.
+
+To keep Backblaze traffic low, the API keeps a copy of each photo and clip still it serves in
+`MATLAO_MEDIA_CACHE_DIR` (compose default `/tmp/matlao-media-cache`, capped by
+`MATLAO_MEDIA_CACHE_MB`, default 1024) and fetches a file from Backblaze only the first time.
+Access is still checked on every request. Set `MATLAO_MEDIA_CACHE_DIR=` (empty) to go back to
+a signed redirect for every view. Clips and voice notes always use the redirect. A deploy
+recreates the container, which empties the folder.
+
 ## Deploy
 
 1. Select a verified source revision and both matching image digests.

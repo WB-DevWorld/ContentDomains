@@ -11,6 +11,7 @@ import { canReadAsset, checkStoredLength, validateUpload } from './media-policy.
 import { encodeCursor, parseCursor, type FeedCursor } from './content/content.policy.js';
 import { allowance, loadSettings } from './billing/plan-settings.js';
 import { enforceWriteLimit } from './content/write-limits.js';
+import { cachedObject, mediaCacheConfig } from './media-cache.js';
 import { checkSharedPeople, linkKey, newLinkToken, parseSharedIds, parseVisibility, postSeenSql, privacyView, replaceShares, requirePlanFor, sharedPeople } from './content/privacy.js';
 // M-037: a post's own privacy decides who may load its media.
 const POST_SEEN=postSeenSql('$2::uuid','$4::text');
@@ -329,7 +330,20 @@ export class MediaService {
   // ?size=poster serves a clip's first-frame still, which the worker keeps in the same small slot.
   const small=!share&&(((size==='small'||size==='share')&&a.kind==='image')||(size==='poster'&&a.kind==='video'))?photo.small_key??null:null;
   const caching=mediaCaching(publicPhoto);
-  const url=await getSignedUrl(storageClient(),new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:share||small||a.derivative_key,ResponseContentType:share?'image/jpeg':small?'image/webp':a.rendered_content_type||a.content_type,ResponseCacheControl:caching.object,ResponseContentDisposition:'inline'}),{expiresIn:caching.linkSeconds});
+  const objectKey=share||small||a.derivative_key,contentType=share?'image/jpeg':small?'image/webp':a.rendered_content_type||a.content_type;
+  // Photos and clip stills come from the server's own copy when one is kept (media-cache.ts), so a
+  // view is not a storage download. Clips and voice notes keep the redirect: players ask for ranges.
+  const cache=mediaCacheConfig();
+  if(cache&&(a.kind==='image'||small!==null)&&contentType.startsWith('image/')){
+   const path=await cachedObject(cache,storageClient(),process.env.B2_BUCKET!,objectKey)
+    .catch(()=>{process.stderr.write(JSON.stringify({event:'media_cache_fetch_failed',assetId:id})+'\n');return null;});
+   if(path){
+    res.setHeader('Content-Type',contentType);res.setHeader('Content-Disposition','inline');res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Cache-Control',caching.object);
+    return new Promise<void>((resolve,reject)=>res.sendFile(path,{cacheControl:false,lastModified:false,dotfiles:'allow'},error=>error&&!res.headersSent?reject(new NotFoundException()):resolve()));
+   }
+  }
+  const url=await getSignedUrl(storageClient(),new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:objectKey,ResponseContentType:contentType,ResponseCacheControl:caching.object,ResponseContentDisposition:'inline'}),{expiresIn:caching.linkSeconds});
   res.setHeader('Cache-Control',caching.redirect);return res.redirect(302,url);
  }
 }
