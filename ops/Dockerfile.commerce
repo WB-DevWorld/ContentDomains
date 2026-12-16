@@ -1,6 +1,6 @@
 # CETECH's Medusa shop (M-117), services/commerce, as one image for staging.
 # Build: docker build -f ops/Dockerfile.commerce -t matlao-commerce:<sha> .
-FROM node:24-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 WORKDIR /srv
 RUN corepack enable
 # .npmrc is ignored by .dockerignore (it may hold tokens elsewhere); this project's only
@@ -12,7 +12,7 @@ RUN pnpm install --frozen-lockfile
 COPY services/commerce/ ./
 RUN pnpm build && pnpm prune --prod --config.ignore-scripts=true
 
-FROM node:24-bookworm-slim AS runtime
+FROM node:26-bookworm-slim AS runtime
 ENV NODE_ENV=production MEDUSA_DISABLE_TELEMETRY=true
 WORKDIR /srv
 COPY --from=build --chown=node:node /srv/node_modules /srv/node_modules
