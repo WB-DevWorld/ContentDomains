@@ -423,6 +423,11 @@ fieldset.ct-form-section > legend + * { clear: both; }
 /* Adaptations for real products (M-057): a product may arrive without an image. */
 .ms-noimage { display: block; aspect-ratio: 1; background: var(--soft-plum, #f1e8ef); }
 .ms-pay { display: inline-block; text-decoration: none; }
+/* The pay link is the order's main action, so it is drawn as a full button (owner, 18 Dec). */
+.ms-shop a.ms-pay { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .6rem 1.25rem; margin: .5rem 0 .25rem; border: 1px solid var(--plum); border-radius: 99px; background: var(--plum); color: #fff; font-weight: 650; line-height: 1.2; }
+.ms-shop a.ms-pay:hover { filter: brightness(1.12); }
+.ms-shop a.ms-pay:focus-visible { outline: 2px solid var(--plum); outline-offset: 3px; }
+.ms-shop .ms-receipt button.ms-quiet { font-weight: 550; }
 /* v10 spreads the people row with space-between because its sample feed always has five
    people. With fewer real people the row breaks apart, so keep the v10 gap and start
    aligned until the row is as full as v10's (Post + five people + People = 7 items). */
