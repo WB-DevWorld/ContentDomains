@@ -11,11 +11,14 @@ import { planFeatures } from './plan-features.js';
 import { loadWalletSettings, walletDebit } from '../wallet/wallet-ledger.js';
 import { DAY, changeOutcome, effectivePlan, paidThrough, type Quote, type Term } from './terms.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, WooUnavailable, billingMode, metaValue, verifyWebhook, wooConfig, type Fetcher, type WooOrder } from './woocommerce.js';
+import { PaystackClient, PaystackUnavailable, billingProvider, isPaystackReference, paystackConfig, paystackKeyProblem, verifyPaystackSignature, type PaystackTransaction } from './paystack.js';
 
-// Plans and billing (M-052). Matlao is the only subscription scheduler; WooCommerce
-// collects each payment as one order, through whatever gateways it offers, including
-// manual MoMo, where staff confirm the transfer in WooCommerce and the order webhook
-// activates the plan here. accounts.plan stays the one field every rule reads.
+// Plans and billing (M-052). Matlao is the only subscription scheduler. Each payment is
+// collected by the configured provider (MATLAO_BILLING_PROVIDER, M-119): WooCommerce as
+// one order, through whatever gateways it offers, including manual MoMo, where staff
+// confirm the transfer in WooCommerce and the order webhook activates the plan here; or
+// Paystack as one hosted-checkout transaction (card or Mobile Money), verified with
+// Paystack before anything changes. accounts.plan stays the one field every rule reads.
 
 type SubscriptionRow = {
   account_id: string; plan: Exclude<Plan, 'Free'>; billing_interval: Interval; anchor_at: Date | string; anniversary_day: number;
@@ -27,7 +30,18 @@ type InvoiceRow = {
   period_start: Date | string; period_end: Date | string; next_term: unknown; term_version: number | null; terms_version: number;
   status: 'open' | 'awaiting_payment' | 'paid' | 'void' | 'needs_review'; woo_order_id: string | number | null; payment_url: string | null;
   payment_method: string | null; created_at: Date | string; paid_at: Date | string | null; note: string | null; simulated?: boolean;
+  /** Migration 0072 (M-119); absent before it, meaning WooCommerce. */
+  provider?: 'woocommerce' | 'paystack' | 'simulated' | 'wallet';
 };
+type PaystackRow = {
+  reference: string; purpose: string; target_id: string; account_id: string; amount_minor: string | number; currency: string; mode: 'test' | 'live';
+  status: string; authorization_url: string | null; created_at: Date | string;
+};
+/** Paystack statuses that may still turn into a payment; the worker closes them after 14 days. */
+const PAYSTACK_WAITING = new Set(['initialized', 'ongoing', 'pending', 'processing', 'queued', 'abandoned', 'failed', 'not_found']);
+/** Where Paystack sends the member back, and where its webhook is registered (M-119). */
+export const PAYSTACK_CALLBACK_PATH = '/api/billing/paystack/callback';
+export const PAYSTACK_WEBHOOK_PATH = '/api/billing/paystack/webhook';
 
 const iso = (value: Date | string | number | null) => (value === null ? null : new Date(value).toISOString());
 const ms = (value: Date | string) => new Date(value).getTime();
@@ -63,11 +77,22 @@ export class BillingService {
     return config ? new WooClient(config, this.fetcher) : null;
   }
 
+  /** Paystack, when its keys fit the billing mode (M-119). Used for verifying whatever the provider. */
+  private paystack(): PaystackClient | null {
+    const config = paystackConfig(this.env);
+    return config ? new PaystackClient(config, this.fetcher) : null;
+  }
+
+  /** Whether the provider that takes new plan payments is connected. */
+  private providerConnected(): boolean {
+    return billingProvider(this.env) === 'paystack' ? this.paystack() !== null : wooConfig(this.env) !== null;
+  }
+
   /** Why member checkout is closed, or null when it is open. */
   private checkoutClosed(settings: LoadedSettings): string | null {
     const mode = billingMode(this.env);
     if (mode === 'off') return 'Payments are not switched on for this server yet. Staff can still give plans.';
-    if (mode !== 'simulate' && !wooConfig(this.env)) return 'The payment service is not connected yet. Staff can still give plans.';
+    if (mode !== 'simulate' && !this.providerConnected()) return 'The payment service is not connected yet. Staff can still give plans.';
     if (!settings.billing.checkoutEnabled) return 'Plan purchases are paused by an admin.';
     return null;
   }
@@ -98,7 +123,7 @@ export class BillingService {
       reminderDays: settings.billing.reminderDays,
       graceDays: settings.billing.graceDays,
       cleanupDays: settings.billing.cleanupDays,
-      checkout: { available: closed === null, reason: closed, testPayments: billingMode(this.env) === 'test', simulated: billingMode(this.env) === 'simulate' },
+      checkout: { available: closed === null, reason: closed, testPayments: billingMode(this.env) === 'test', simulated: billingMode(this.env) === 'simulate', provider: billingProvider(this.env) },
     };
   }
 
@@ -208,7 +233,7 @@ export class BillingService {
       if (viaWallet) {
         const amountMinor = Math.round(Number(q.amount) * 100);
         const paid = await walletDebit(client, { accountId: account.accountId, kind: 'plan', amountMinor, currency: settings.plans.currency, referenceType: 'billing_invoice', referenceId: id, createdBy: account.identityId, note: `${q.plan}, ${q.interval}` });
-        await client.query('UPDATE billing_invoices SET simulated=$2 WHERE id=$1', [id, paid.simulated]);
+        await client.query("UPDATE billing_invoices SET simulated=$2,provider='wallet' WHERE id=$1", [id, paid.simulated]);
         const outcome = await this.applyPaymentWith(client, id, { id: 0, status: 'processing', currency: settings.plans.currency, total: Number(q.amount).toFixed(2), payment_method_title: WALLET_METHOD });
         if (outcome !== 'paid') throw new ConflictException('The membership changed. Review the current terms and try again.');
         return { done: { action: 'paid' as const, invoice: id, amount: q.amount, currency: settings.plans.currency, paidFrom: 'wallet' as const, message: `${q.plan} is active, paid from your wallet.` }, stale: stale.rows };
@@ -223,10 +248,14 @@ export class BillingService {
     const { invoice, stale } = prepared as { invoice: { id: string; quote: Quote; name: string; email: string | null }; stale: { id: string; woo_order_id: string | null }[] };
     if (billingMode(this.env) === 'simulate') {
       // Staging: the v10 simulated step. Nothing is sent to WooCommerce and no money moves.
-      const moved = await this.db.query("UPDATE billing_invoices SET status='awaiting_payment',simulated=true,updated_at=now() WHERE id=$1 AND status='open' RETURNING id", [invoice.id]);
+      const moved = await this.db.query("UPDATE billing_invoices SET status='awaiting_payment',simulated=true,provider='simulated',updated_at=now() WHERE id=$1 AND status='open' RETURNING id", [invoice.id]);
       if (!moved.rows[0]) throw new ConflictException(REPLACED);
       await audit(this.db, account.identityId, account.accountId, 'billing.invoice_created', { invoice: invoice.id, plan: invoice.quote.plan, interval: invoice.quote.interval, amount: invoice.quote.amount, simulated: true });
       return { action: 'pay' as const, invoice: invoice.id, amount: invoice.quote.amount, currency: settings.plans.currency, paymentUrl: null, simulated: true };
+    }
+    if (billingProvider(this.env) === 'paystack') {
+      for (const old of stale) if (old.woo_order_id) await this.woo()?.cancelOrder(Number(old.woo_order_id)).catch(() => undefined);
+      return this.startPaystack(account, invoice, settings.plans.currency);
     }
     const woo = this.woo();
     if (!woo) throw new ServiceUnavailableException('The payment service is not connected yet.');
@@ -281,6 +310,152 @@ export class BillingService {
     return this.invoiceView(row);
   }
 
+  // ---------- Paystack (M-119) ----------
+
+  /** Starts one Paystack transaction for a new invoice and returns its hosted checkout page. */
+  private async startPaystack(account: ActingAccount, invoice: { id: string; quote: Quote; email: string | null }, currency: string) {
+    const paystack = this.paystack();
+    const closeInvoice = (note: string) => this.db.query("UPDATE billing_invoices SET status='void',note=$2,updated_at=now() WHERE id=$1 AND status='open'", [invoice.id, note]);
+    if (!paystack) { await closeInvoice('The payment service is not connected.'); throw new ServiceUnavailableException('The payment service is not connected yet.'); }
+    const amountMinor = Math.round(Number(invoice.quote.amount) * 100);
+    if (amountMinor <= 0) {
+      await closeInvoice('Nothing to pay online.');
+      throw new ConflictException('This change has nothing to pay online. Ask Matlao staff to apply it, or choose it when your period renews.');
+    }
+    if (!invoice.email) {
+      await closeInvoice('No email address for the payment receipt.');
+      throw new BadRequestException('Paying by card or Mobile Money needs an email address on your sign-in account for the receipt. Add one, then try again.');
+    }
+    // One transaction per invoice, so the reference itself names the invoice.
+    const reference = `mtl-plan-${invoice.id}`;
+    await this.db.query(
+      `INSERT INTO paystack_transactions(reference,purpose,target_id,account_id,amount_minor,currency,mode) VALUES($1,'plan',$2,$3,$4,$5,$6)`,
+      [reference, invoice.id, account.accountId, amountMinor, currency, paystack.mode]);
+    let started: { authorizationUrl: string; accessCode: string | null };
+    try {
+      started = await paystack.initialize({
+        reference, amountMinor, currency, email: invoice.email, callbackUrl: this.callbackUrl(),
+        metadata: { matlao_invoice: invoice.id, matlao_account: account.accountId, matlao_environment: this.environment(), plan: invoice.quote.plan, interval: invoice.quote.interval },
+      });
+    } catch {
+      await this.db.query("UPDATE paystack_transactions SET status='not_started',updated_at=now() WHERE reference=$1", [reference]);
+      await closeInvoice('The payment service could not start the payment.');
+      throw new ServiceUnavailableException('The payment service did not answer. Nothing was charged. Please try again shortly.');
+    }
+    await this.db.query('UPDATE paystack_transactions SET authorization_url=$2,access_code=$3,updated_at=now() WHERE reference=$1', [reference, started.authorizationUrl, started.accessCode]);
+    const moved = await this.db.query("UPDATE billing_invoices SET status='awaiting_payment',provider='paystack',payment_url=$2,updated_at=now() WHERE id=$1 AND status='open' RETURNING id", [invoice.id, started.authorizationUrl]);
+    // A second tap replaced this choice meanwhile. The unpaid Paystack page simply expires;
+    // if it is paid anyway, the void invoice goes to staff review like a late WooCommerce payment.
+    if (!moved.rows[0]) throw new ConflictException(REPLACED);
+    await audit(this.db, account.identityId, account.accountId, 'billing.invoice_created', { invoice: invoice.id, plan: invoice.quote.plan, interval: invoice.quote.interval, amount: invoice.quote.amount, provider: 'paystack', reference, mode: paystack.mode });
+    return { action: 'pay' as const, invoice: invoice.id, amount: invoice.quote.amount, currency, paymentUrl: started.authorizationUrl };
+  }
+
+  private callbackUrl() {
+    const origin = (() => { try { return new URL(this.env.APP_ORIGIN ?? '').origin; } catch { return ''; } })();
+    return `${origin}${PAYSTACK_CALLBACK_PATH}`;
+  }
+
+  /** Where the member lands after Paystack's page: Membership, with a plain outcome. */
+  returnUrl(outcome: string) {
+    const origin = (() => { try { return new URL(this.env.APP_ORIGIN ?? '').origin; } catch { return ''; } })();
+    const state = outcome === 'paid' || outcome === 'already_handled' ? 'paid' : outcome === 'needs_review' ? 'review' : outcome === 'unknown' ? 'unknown' : 'pending';
+    return `${origin}/plans/?payment=${state}`;
+  }
+
+  /**
+   * Paystack's return to the callback address. The query only names a reference; Matlao
+   * asks Paystack for the transaction and applies a verified payment once. Never trusts the browser.
+   */
+  async paystackReturn(referenceValue: unknown): Promise<string> {
+    if (!isPaystackReference(referenceValue)) return 'unknown';
+    const found = await this.db.query<PaystackRow>('SELECT * FROM paystack_transactions WHERE reference=$1', [referenceValue]);
+    const txn = found.rows[0];
+    if (!txn || txn.purpose !== 'plan') return 'unknown';
+    const invoice = await this.db.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE id=$1', [txn.target_id]);
+    if (!invoice.rows[0]) return 'unknown';
+    if (invoice.rows[0].status === 'paid') return 'paid';
+    try { return await this.reconcilePaystack(invoice.rows[0]); } catch { return 'unavailable'; }
+  }
+
+  /**
+   * Paystack webhooks. The signature is HMAC-SHA512 of the raw body with the secret key.
+   * Each delivery is recorded once; a charge.success is then verified with Paystack before
+   * anything changes, so a body alone never activates a plan.
+   */
+  async paystackWebhook(raw: Buffer | undefined, headers: Record<string, string | string[] | undefined>) {
+    const config = paystackConfig(this.env);
+    const paystack = this.paystack();
+    if (!config || !paystack) throw new ServiceUnavailableException('Billing is not connected.');
+    const header = (name: string) => { const v = headers[name]; return Array.isArray(v) ? v[0] : v; };
+    const body = raw ?? Buffer.alloc(0);
+    if (!verifyPaystackSignature(body, header('x-paystack-signature'), config.secretKey)) throw new ForbiddenException('Signature check failed.');
+    let parsed: { event?: unknown; data?: { reference?: unknown } } | null = null;
+    try { parsed = JSON.parse(body.toString('utf8')); } catch { parsed = null; }
+    const event = typeof parsed?.event === 'string' ? parsed.event.slice(0, 100) : null;
+    const reference = isPaystackReference(parsed?.data?.reference) ? parsed!.data!.reference as string : null;
+    // Paystack sends no delivery id; a repeated delivery repeats the same signed body. A repeat
+    // is skipped once its first delivery reached a final outcome; an unconfirmed one is checked again.
+    const delivery = createHash('sha256').update(body).digest('hex');
+    const seen = await this.db.query<{ id: string }>(
+      `INSERT INTO billing_events(id,source,delivery_id,topic,reference,outcome) VALUES($1,'paystack',$2,$3,$4,'received')
+       ON CONFLICT (source,delivery_id) DO UPDATE SET outcome='received',received_at=now()
+       WHERE billing_events.outcome NOT IN ('paid','already_handled','needs_review','not_matlao','ignored') RETURNING id`,
+      [randomUUID(), delivery, event, reference]);
+    if (!seen.rows[0]) return { received: true, duplicate: true };
+    const record = (outcome: string, invoiceId: string | null = null) => this.db.query('UPDATE billing_events SET outcome=$2,invoice_id=$3 WHERE id=$1', [seen.rows[0].id, outcome, invoiceId]);
+    if (event !== 'charge.success' || !reference) { await record('ignored'); return { received: true }; }
+    const txn = (await this.db.query<PaystackRow>('SELECT * FROM paystack_transactions WHERE reference=$1', [reference])).rows[0];
+    if (!txn || txn.purpose !== 'plan') { await record('not_matlao'); return { received: true }; }
+    const invoice = (await this.db.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE id=$1', [txn.target_id])).rows[0];
+    if (!invoice) { await record('not_matlao'); return { received: true }; }
+    let outcome: string;
+    try { outcome = await this.reconcilePaystack(invoice); } catch { outcome = 'unavailable'; }
+    if (outcome === 'unavailable') return this.retryLater(seen.rows[0].id);
+    await record(outcome, invoice.id);
+    return { received: true };
+  }
+
+  /** Verifies an invoice's Paystack transaction with Paystack and applies a matching payment once. */
+  private async reconcilePaystack(invoice: InvoiceRow): Promise<string> {
+    const paystack = this.paystack();
+    if (!paystack) return 'not_connected';
+    const found = await this.db.query<PaystackRow>("SELECT * FROM paystack_transactions WHERE purpose='plan' AND target_id=$1 ORDER BY created_at DESC LIMIT 1", [invoice.id]);
+    const txn = found.rows[0];
+    if (!txn) return 'not_connected';
+    if (txn.status === 'not_started') return 'not_started';
+    let data: PaystackTransaction | null;
+    try { data = await paystack.verify(txn.reference); } catch (error) {
+      if (error instanceof PaystackUnavailable) return 'unavailable';
+      throw error;
+    }
+    if (!data) return 'not_found';
+    await this.db.query(
+      `UPDATE paystack_transactions SET status=$2,paystack_id=$3,channel=$4,gateway_response=$5,paid_at=$6,verified_at=now(),updated_at=now() WHERE reference=$1 AND status<>'mismatch'`,
+      [txn.reference, data.status.slice(0, 40), Number.isSafeInteger(data.id) ? data.id : null, typeof data.channel === 'string' ? data.channel.slice(0, 40) : null,
+        typeof data.gateway_response === 'string' ? data.gateway_response.slice(0, 200) : null, validDate(data.paid_at ?? data.paidAt)]);
+    if (data.reference !== txn.reference) return this.flag(invoice.id, 'Paystack answered for a different reference.');
+    if (data.status === 'reversed' && invoice.status === 'paid') return this.flag(invoice.id, 'The Paystack payment was reversed after the plan was applied. Review the plan.');
+    if (data.status !== 'success') return data.status;
+    const expectedMinor = Math.round(Number(invoice.amount) * 100);
+    const domainOk = !data.domain || data.domain === txn.mode;
+    if (!domainOk || data.currency !== invoice.currency || data.currency !== txn.currency || data.amount !== expectedMinor || data.amount !== Number(txn.amount_minor)) {
+      await this.db.query("UPDATE paystack_transactions SET status='mismatch',updated_at=now() WHERE reference=$1", [txn.reference]);
+      const paid = `${data.currency} ${(Number(data.amount) / 100).toFixed(2)}${domainOk ? '' : ` (${data.domain} mode)`}`;
+      // Money arrived but not what was asked for: never applied, staff refund or settle it in Paystack.
+      if (invoice.status === 'paid' || invoice.status === 'needs_review') return 'already_handled';
+      return this.flagPaid(invoice.id, `Paystack payment ${paid} does not match the invoice. Refund or settle it in Paystack.`);
+    }
+    const channel = data.channel === 'mobile_money' ? 'Mobile Money' : data.channel === 'card' ? 'card' : data.channel || 'Paystack';
+    return this.applyPayment(invoice.id, { id: 0, status: 'processing', currency: data.currency, total: (data.amount / 100).toFixed(2), payment_method_title: `Paystack (${channel})`, transaction_id: txn.reference });
+  }
+
+  /** Like flag, but money did move: records when it was seen. */
+  private async flagPaid(invoiceId: string, note: string) {
+    await this.db.query("UPDATE billing_invoices SET status='needs_review',paid_at=coalesce(paid_at,now()),note=$2,updated_at=now() WHERE id=$1 AND status<>'needs_review'", [invoiceId, note]);
+    return 'needs_review';
+  }
+
   // ---------- WooCommerce ----------
 
   /** Order webhooks. The body only says which order changed; the order is read back before anything changes. */
@@ -329,6 +504,7 @@ export class BillingService {
 
   /** Reads the order from WooCommerce and applies a verified payment once. */
   async reconcileInvoice(invoice: InvoiceRow): Promise<string> {
+    if (invoice.provider === 'paystack') return this.reconcilePaystack(invoice);
     const woo = this.woo();
     if (!woo || !invoice.woo_order_id) return 'not_connected';
     let order: WooOrder;
@@ -425,15 +601,19 @@ export class BillingService {
       const outcome = await this.advance(row, settings.billing, now, deletions.open.has(row.account_id));
       for (const key of Object.keys(outcome) as (keyof typeof outcome)[]) result[key] += outcome[key];
     }
-    if (this.woo()) {
-      const waiting = await this.db.query<InvoiceRow>("SELECT * FROM billing_invoices WHERE status='awaiting_payment' AND updated_at < now() - interval '2 minutes' ORDER BY updated_at LIMIT 20");
+    // Waiting payments of every connected provider: WooCommerce orders and Paystack transactions (M-119).
+    const providers = [...(this.woo() ? ['woocommerce'] : []), ...(this.paystack() ? ['paystack'] : [])];
+    if (providers.length) {
+      const waiting = await this.db.query<InvoiceRow>("SELECT * FROM billing_invoices WHERE status='awaiting_payment' AND provider = ANY($1::text[]) AND updated_at < now() - interval '2 minutes' ORDER BY updated_at LIMIT 20", [providers]);
       for (const invoice of waiting.rows) {
         const outcome = await this.reconcileInvoice(invoice).catch(() => 'error');
+        const unpaid = invoice.provider === 'paystack' ? PAYSTACK_WAITING.has(outcome) : ['pending', 'on-hold'].includes(outcome);
         if (outcome === 'paid') result.reconciled++;
-        else if (['pending', 'on-hold'].includes(outcome) && now - ms(invoice.created_at) > 14 * DAY) {
+        else if (unpaid && now - ms(invoice.created_at) > 14 * DAY) {
           // Two weeks without payment: close it so a stale order cannot buy the wrong period.
+          // A Paystack page cannot be cancelled; if it is paid later, the void invoice goes to staff review.
           await this.db.query("UPDATE billing_invoices SET status='void',note='Not paid within 14 days.',updated_at=now() WHERE id=$1 AND status='awaiting_payment'", [invoice.id]);
-          await this.woo()?.cancelOrder(Number(invoice.woo_order_id)).catch(() => undefined);
+          if (invoice.woo_order_id) await this.woo()?.cancelOrder(Number(invoice.woo_order_id)).catch(() => undefined);
           result.voided++;
         } else await this.db.query('UPDATE billing_invoices SET updated_at=now() WHERE id=$1', [invoice.id]);
       }
@@ -554,19 +734,30 @@ export class BillingService {
     const subs = await this.db.query<SubscriptionRow & { display_name: string; handle: string | null; account_plan: string }>(
       `SELECT s.*,a.display_name,a.handle,a.plan AS account_plan FROM account_subscriptions s JOIN accounts a ON a.id=s.account_id
        WHERE s.status<>'ended' ORDER BY s.paid_through LIMIT 200`);
-    const invoices = await this.db.query<InvoiceRow & { display_name: string }>(
-      `SELECT i.*,a.display_name FROM billing_invoices i JOIN accounts a ON a.id=i.account_id
+    const invoices = await this.db.query<InvoiceRow & { display_name: string; paystack_reference: string | null }>(
+      `SELECT i.*,a.display_name,(SELECT p.reference FROM paystack_transactions p WHERE p.purpose='plan' AND p.target_id=i.id ORDER BY p.created_at DESC LIMIT 1) AS paystack_reference
+       FROM billing_invoices i JOIN accounts a ON a.id=i.account_id
        ORDER BY (i.status='needs_review') DESC, i.created_at DESC LIMIT 100`);
     return {
       plans: settings.plans, billing: settings.billing, updated: settings.updated,
       allowances: ALLOWANCES,
-      server: { mode: billingMode(this.env), woocommerce: wooConfig(this.env)?.baseUrl ?? null, checkoutOpen: this.checkoutClosed(settings) === null, reason: this.checkoutClosed(settings) },
+      server: {
+        mode: billingMode(this.env), woocommerce: wooConfig(this.env)?.baseUrl ?? null, checkoutOpen: this.checkoutClosed(settings) === null, reason: this.checkoutClosed(settings),
+        // M-119: which service takes new plan payments, and only whether keys are set (never the keys).
+        provider: billingProvider(this.env),
+        paystack: {
+          secretKeySet: Boolean(this.env.PAYSTACK_SECRET_KEY?.trim()), publicKeySet: Boolean(this.env.PAYSTACK_PUBLIC_KEY?.trim()),
+          ready: this.paystack() !== null, problem: this.env.PAYSTACK_SECRET_KEY?.trim() || billingProvider(this.env) === 'paystack' ? paystackKeyProblem(this.env) : null,
+          webhookPath: PAYSTACK_WEBHOOK_PATH, callbackPath: PAYSTACK_CALLBACK_PATH,
+        },
+      },
       subscriptions: subs.rows.map((row) => ({
         accountId: row.account_id, displayName: row.display_name, handle: row.handle, plan: row.plan, accountPlan: row.account_plan,
         interval: row.billing_interval, status: row.status, anchorAt: iso(row.anchor_at), paidThrough: iso(row.paid_through),
         scheduledPlan: row.scheduled_plan, cleanupDueAt: iso(row.cleanup_due_at),
       })),
-      invoices: invoices.rows.map((row) => ({ ...this.invoiceView(row), accountId: row.account_id, displayName: row.display_name, wooOrderId: row.woo_order_id === null ? null : Number(row.woo_order_id), note: row.note })),
+      invoices: invoices.rows.map((row) => ({ ...this.invoiceView(row), accountId: row.account_id, displayName: row.display_name, wooOrderId: row.woo_order_id === null ? null : Number(row.woo_order_id), note: row.note,
+        provider: row.provider ?? 'woocommerce', paystackReference: row.paystack_reference })),
     };
   }
 
@@ -600,7 +791,7 @@ export class BillingService {
     const id = uuid(idValue);
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '';
-    if (!note) throw new BadRequestException('Say what was done, for example refunded in WooCommerce or plan given by hand.');
+    if (!note) throw new BadRequestException('Say what was done, for example refunded in WooCommerce or Paystack, or plan given by hand.');
     const found = await this.db.query("UPDATE billing_invoices SET status='void',note=$2,updated_at=now() WHERE id=$1 AND status='needs_review' RETURNING account_id", [id, `Resolved: ${note}`]);
     if (!found.rows[0]) throw new ConflictException('Only invoices that need review can be resolved here.');
     await audit(this.db, account.identityId, (found.rows[0] as { account_id: string }).account_id, 'admin.invoice_resolved', { invoice: id, note });
@@ -623,6 +814,12 @@ function choice(value: unknown): { plan: Plan; interval: Interval } {
   const interval = body.interval === undefined && body.plan === 'Free' ? 'monthly' : body.interval;
   if (!isInterval(interval)) throw new BadRequestException('Choose monthly, quarterly or annual billing.');
   return { plan: body.plan, interval };
+}
+
+function validDate(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
 
 function uuid(value: unknown): string {

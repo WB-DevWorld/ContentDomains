@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { mailerReady, smtpSender } from './mailer.js';
 import { sendDueWaitlistInvites } from './auth/waitlist.js';
 import { BillingService } from './billing/billing.service.js';
+import { paystackStartupProblem } from './billing/paystack.js';
 import { ShopService } from './shop/shop.service.js';
 import { PromotionService } from './promotions/promotion.service.js';
 import { WalletService } from './wallet/wallet.service.js';
@@ -31,6 +32,7 @@ import {purgeDueAccounts} from './content/account-data.js';
 import {stagePlacesImport,type Fetcher} from './places/places-import.js';
 import {queueWeeklyPlacesImport} from './places/places-admin.service.js';
 import {deleteStoredObjects,retryStorageDeletions} from './storage-deletions.js';
+import {backfillPlacements,edgeConfig,r2PlacementStore,recordEdgeState,runPlacementChecks} from './media-edge.js';
 import {nextUtcDay,pruneWriteLimits,reserveAiArticle} from './content/write-limits.js';
 import {Alerts,type LogWriter,logEvent,revision,scrub} from './observability.js';
 
@@ -639,6 +641,8 @@ async function runWorker() {
  const db=app.get(DatabaseService);
   let stopping=false,nextSweep=0,nextBilling=0,nextPush=0,nextJobPrune=0;
   const billing=new BillingService(db);
+  const paystackProblem=paystackStartupProblem();
+  if(paystackProblem) process.stderr.write(JSON.stringify({time:new Date().toISOString(),level:'error',event:'paystack_refused',reason:paystackProblem})+'\n');
   const shop=new ShopService(db,billing);
   const promotions=new PromotionService(db,billing,null);
   const wallet=new WalletService(db,billing);
@@ -656,6 +660,21 @@ async function runWorker() {
    if(!ran)await new Promise(resolve=>setTimeout(resolve,poll));
   }
  })()));
+ // M-118: public renditions copied to R2 and removed again when they stop being public. Off
+ // (and nothing queued by the 0071 triggers) unless the R2 settings are present.
+ const edge=edgeConfig();
+ await recordEdgeState(db,Boolean(edge&&storageConfigured())).catch(()=>process.stderr.write('Media edge state could not be recorded.\n'));
+ const edgeRun=edge&&storageConfigured()?(async()=>{
+  const store=r2PlacementStore(edge),source={s3:storageClient(),bucket:process.env.B2_BUCKET!};
+  const batch=Math.max(10,Math.min(1000,Number(process.env.MATLAO_MEDIA_BACKFILL_BATCH)||200));
+  let nextRetry=0;
+  while(!stopping){
+   const done=await runPlacementChecks(db,store,source).catch(()=>{process.stderr.write('Media edge checks failed.\n');return {checked:0,failed:1};});
+   if(Date.now()>=nextRetry){await store.retry(db).catch(()=>process.stderr.write('Media edge deletes could not be retried.\n'));nextRetry=Date.now()+60000;}
+   const queued=done.checked||done.failed?0:await backfillPlacements(db,batch).catch(()=>{process.stderr.write('Media edge backfill failed.\n');return 0;});
+   if(!done.checked&&!queued)await new Promise(resolve=>setTimeout(resolve,3000));
+  }
+ })():Promise.resolve();
  try {while(!stopping) {
  if(Date.now()>=nextSweep){
   await expirePendingUploads(db).catch(()=>process.stderr.write('Pending-upload expiry sweep failed.\n'));
@@ -693,8 +712,8 @@ async function runWorker() {
  }
  await new Promise(resolve=>setTimeout(resolve,Math.min(poll,1000)));
  }
- await Promise.all(laneRuns);
- }finally{stopping=true;await Promise.allSettled(laneRuns);process.off('SIGTERM',stop);process.off('SIGINT',stop);await app.close();}
+ await Promise.all([...laneRuns,edgeRun]);
+ }finally{stopping=true;await Promise.allSettled([...laneRuns,edgeRun]);process.off('SIGTERM',stop);process.off('SIGINT',stop);await app.close();}
 }
 /** Logs and alerts when the worker loop itself stops on an error, then lets it exit (Compose restarts it). */
 export async function reportWorkerCrash(error:unknown,observe:JobObserver={}){

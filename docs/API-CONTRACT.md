@@ -101,6 +101,10 @@ qualification, original absolute deadline, one-use credential claims and fallbac
   object VersionId is pinned for the worker's source read.
 - GET /media/:id/content -> a short-lived signed rendition redirect, authorized
   through ownership or an actual eligible public use.
+  With public media on R2 (M-118, off unless configured), a public read with no
+  link key of a rendition that has a fixed public copy is a 302 to that copy
+  (`https://<MATLAO_MEDIA_PUBLIC_BASE_URL>/rendered/...`, cached a year,
+  immutable). Private, shared, link-only and staff-review reads are unchanged.
 - DELETE /media/:id -> {deleted:true}. Owner only, audio only, once the
   recording is ready or failed. A narration whose post is processing, in review
   or published returns 409 narration_in_use: delete the post first. The asset is
@@ -862,14 +866,16 @@ Payments run through headless WooCommerce; see [BILLING-WOOCOMMERCE.md](BILLING-
 | `GET /api/plans` | Anyone | Currency, offered intervals, every plan's prices, summary and allowances, reminder/grace/cleanup days, and whether checkout is open (`checkout.available`, `reason`, `testPayments`). |
 | `GET /api/billing/me` | Signed in | The catalogue plus the account's plan, `canManage` (owner, not curated), current `term` (interval, status `active`/`grace`/`lapsed`, `anchorAt`, `paidThrough`, `graceEndsAt`, scheduled change) and the last ten invoices. |
 | `POST /api/billing/quote` `{plan, interval}` | Signed in | `{action:"pay", kind, amount, currency, periodEnd}` or `{action:"schedule"|"none", message}`. Changes nothing. |
-| `POST /api/billing/choose` `{plan, interval}` | Owner, CSRF | Schedules a downgrade or interval change, or creates an invoice and WooCommerce order and returns `{action:"pay", invoice, amount, currency, paymentUrl}`. 503 when checkout is closed or WooCommerce does not answer (nothing charged). A newer choice voids an unpaid one. |
-| `GET /api/billing/invoices/:id` | Owner of the invoice | The invoice; asks WooCommerce first while it is waiting. |
+| `POST /api/billing/choose` `{plan, interval}` | Owner, CSRF | Schedules a downgrade or interval change, or creates an invoice and a payment with the configured provider (M-119): a WooCommerce order, or a Paystack transaction whose `paymentUrl` is Paystack's hosted checkout (`https://checkout.paystack.com/…`, card and Mobile Money). Returns `{action:"pay", invoice, amount, currency, paymentUrl}`. 503 when checkout is closed or the provider does not answer (nothing charged); 400 with Paystack when the sign-in has no email for the receipt. A newer choice voids an unpaid one. The catalogue's `checkout.provider` says `woocommerce` or `paystack`. |
+| `GET /api/billing/invoices/:id` | Owner of the invoice | The invoice; asks the provider (WooCommerce or Paystack) first while it is waiting. |
 | `DELETE /api/billing/invoices/:id` | Owner, CSRF | Cancels a waiting invoice and its WooCommerce order. |
 | `POST /api/billing/woocommerce/webhook` | WooCommerce | Raw body, `X-WC-Webhook-Signature` checked; 403 on a bad signature; duplicates by `X-WC-Webhook-Delivery-ID` are ignored. The order is read back before any change. |
-| `GET /api/admin/billing` | Admin | Settings, server mode, WooCommerce origin, paid memberships and recent invoices (needs-review first). |
+| `POST /api/billing/paystack/webhook` | Paystack | M-119. Raw body; `x-paystack-signature` must be the hex HMAC-SHA512 of the body with the secret key, else 403; 503 when Paystack keys are not usable. Every delivery is recorded in `billing_events` (source `paystack`, event, reference, outcome). Only `charge.success` for a Matlao reference acts, and only after `GET /transaction/verify/:reference` says `success` with the invoice's amount (pesewas), currency and key mode; a mismatch goes to staff review, never applied. A repeat of a delivery that reached a final outcome answers `{received:true, duplicate:true}`. 503 when Paystack cannot be reached, so Paystack retries. |
+| `GET /api/billing/paystack/callback?reference=` | Anyone (Paystack's return) | M-119. Verifies the reference with Paystack and applies a verified payment once, then answers 303 to `/plans/?payment=paid|pending|review|unknown`. Reveals nothing; the browser's return is never proof of payment. |
+| `GET /api/admin/billing` | Admin | Settings, server mode, WooCommerce origin, paid memberships and recent invoices (needs-review first). M-119: `server.provider` (`woocommerce`/`paystack`) and `server.paystack` `{secretKeySet, publicKeySet, ready, problem, webhookPath, callbackPath}`: whether keys are set, never their values. Invoices carry `provider` and `paystackReference`. |
 | `PUT /api/admin/billing/plans` `{plans}` | Admin, recent password | Saves prices, summaries and allowances; audited `admin.plans_changed`. |
 | `PUT /api/admin/billing/settings` | Admin, recent password | Saves reminder days, grace and cleanup days, intervals and the checkout switch; audited `admin.billing_changed`. |
-| `POST /api/admin/billing/invoices/:id/check` | Admin, CSRF | Reads the WooCommerce order now. |
+| `POST /api/admin/billing/invoices/:id/check` | Admin, CSRF | Reads the WooCommerce order, or verifies the Paystack transaction, now. |
 | `POST /api/admin/billing/invoices/:id/resolve` `{note}` | Admin, recent password | Closes an invoice that needed a person, with what was done. |
 
 ## Official shop (M-057)
@@ -1008,3 +1014,23 @@ Only while `MATLAO_SIGNUP_MODE=invite`. Existing members sign in as before.
 - `GET /api/admin/referrals?days=7|30|90|365` (admin) → sign-ups by source, inviters, campaigns and the latest sign-ups (M-090).
 - `POST /api/waitlist` (public) `{ email }` → 202 `{ listed: true }`, the same answer whether or not the email was already listed; 400 for a malformed email; 429 when more than 500 people joined in the last hour, or when the caller has used up the sign-in budget it shares with `/api/auth/login` and `/api/auth/signup`.
 - `GET /api/admin/waitlist` (admin role) lists entries with any code made for them; `POST /api/admin/waitlist/:id/invite` (admin, CSRF) makes one code for an entry, or returns the one already made. With M-104, entries list `dueAt`, `sentAt` and `issue`; the worker emails each person's code at their random due time when `waitlist.autoInvite` is on and the worker has mail settings. `POST /api/admin/waitlist/:id/send-now` (admin, CSRF) moves an unsent invite to now (400 when already sent). **Make code** still lets an admin send a code themselves.
+
+## Public media addresses (M-118)
+
+Off unless `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and
+`MATLAO_MEDIA_PUBLIC_BASE_URL` are set; then every answer is exactly as before.
+
+- When on, a GET answer's media address fields (`url`, `smallUrl`, `posterUrl`, `portraitUrl`,
+  cover and ranking images, the Library) keep their names and shapes, but a value
+  `/api/media/:id/content[?postId=|offeringId=][&size=small|poster]` becomes an absolute
+  `https://` address on the media host when that rendition has an active copy. A copy exists
+  only while a signed-out visitor may open the file. Clients must accept both forms (the web
+  app's `safeMediaUrl` does).
+- Never rewritten: addresses with `key=` or `mediaKey=` (link-only), `reviewPostId=` (staff
+  review), and `/api/share/*` link-preview images (the web prefixes its own origin; the API
+  address then redirects).
+- Removal: making a post, collection or file private, deleting it, moderation removal, a
+  profile hidden, a plan change and account deletion queue a check; while it is pending the
+  API answers with its own address again, and the worker removes the copy and purges its
+  address from the Cloudflare cache.
+

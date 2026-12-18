@@ -1190,3 +1190,44 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 - Matlao's staging `MATLAO_SHOP_STORES` entry for Medusa points at that service's https address with its "Matlao API" publishable key. Matlao keeps its client (`apps/api/src/shop/medusa.ts`, `stores.ts`), migration 0068, connected-store fees and tracking (0069, 0070) and the WooCommerce tracking plugin.
 - The in-repo copy (`services/commerce`, `ops/Dockerfile.commerce`, `ops/compose.commerce.yml`, `.github/workflows/commerce.yml`) is removed in a separate draft pull request, which merges only after Matlao's staging shop is switched to CETECH_Medusa and a test order passes.
 - Waits on CETECH deploying their staging.
+
+## M-118 · 18 December 2026 · Public media from Cloudflare R2 at a fixed address
+
+**Authority:** the owner, 18 December 2026: "merge PR 189 now and build R2 + Cloudflare (M-118) before the pilot", choosing option A of the media design (public renditions copied to R2 behind a fixed media host; private files stay on B2). Routine merge under the standing go-ahead once CI is green.
+
+- **Why.** Every view was an API request that checked access and signed a fresh, private B2 link (M-059), so nothing could be shared-cached and B2 download caps broke staging (PR 189 added a disk copy as a stopgap). Rendered files already have unique, never-reused names, so a public copy can be cached for a year.
+- **What.** The worker copies the renditions (full, small, clip poster, link-preview JPEG; clips and voice notes too) of files a signed-out visitor may open now into R2 with `Cache-Control: public, max-age=31536000, immutable`, under the same key, and records each in `media_placements` (migration 0071). Storage sits behind a provider-neutral `PlacementStore` (`apps/api/src/media-edge.ts`) so a future control plane can place copies elsewhere.
+- **API.** A global GET interceptor rewrites `/api/media/:id/content` addresses in answers to the fixed address when that rendition has an active copy and no pending check; link-key, staff-review and `/api/share` addresses are never rewritten. `/api/media/:id/content` 302s public reads with a copy to it. Agent choice: one interceptor instead of changing each projection, so feed, post, profile, shop, Explore and page bundles all follow one rule and shapes stay the same.
+- **Removal.** Triggers in 0071 on posts, post and offering media, media files, offerings and accounts queue a check for every change that can make a file non-public (privacy, delete, moderation, account deletion, profile hidden, plan). While queued, the API stops embedding; the worker removes the copy, retries failures through `storage_deletions` (new `provider`/`purge_url` columns) and purges the address via the Cloudflare API (skipped with a log line without `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ZONE_ID`). Agent choice: triggers rather than calls in each code path, so a new path cannot forget the removal; they queue only while the worker reports the feature on, or for files that still have copies.
+- **Backfill.** A resumable worker sweep (cursor in `platform_settings.media_edge_backfill`) queues existing public files in batches.
+- **Off by default.** Without the five R2 settings nothing is queued and B2 + disk copy behave exactly as before.
+- **Not done:** responsive `srcset` sizes 360/720/1080/1600 (next step); nothing is configured on Cloudflare or staging yet.
+
+## M-119 · 18 December 2026 · Paystack for plan payments, live from day one (supersedes the WooCommerce-only route of M-052 for plans)
+
+**Authority:** the owner decided on 18 December 2026: "Paystack live from day one" for the invite-only pilot. Recorded by the agent that built it. Choices below are the agent's unless marked as the owner's.
+
+- **Decision (owner).** Plan payments can go straight to Paystack. This supersedes M-052's rule that plan payments go only through headless WooCommerce. WooCommerce stays available as a provider and is still the default (`MATLAO_BILLING_PROVIDER` empty or `woocommerce`), so nothing changes until the setting and keys are set. Manual MoMo stays allowed: through WooCommerce, or by staff giving the plan by hand once they have confirmed a transfer. Matlao stays the only subscription scheduler.
+- **How (agent).**
+  - Checkout uses Paystack's hosted checkout (`POST /transaction/initialize`, pesewas, GHS, card and mobile_money), one transaction per invoice with reference `mtl-plan-<invoice id>` (migration 0072: `paystack_transactions`, `billing_invoices.provider`, `billing_events.reference`).
+  - The return (`GET /api/billing/paystack/callback`) and the webhook (`POST /api/billing/paystack/webhook`, hex HMAC-SHA512 of the raw body with the secret key) both verify with `GET /transaction/verify/:reference`. The plan changes only when Paystack says `success` and the amount, currency and key mode match the invoice, the same rule as the WooCommerce read-back. Anything else goes to staff review and is never applied.
+  - Each delivery is recorded in `billing_events`. A repeat of a delivery that reached a final outcome is a duplicate.
+- **Keys and modes (agent, from the owner's brief).** The secret key stays on the server. `MATLAO_BILLING_MODE` keeps its meaning. `test` needs `sk_test_` keys and `live` needs `sk_live_` only; a mismatch is refused with a startup log line, and plan checkout stays closed. `simulate` stays staging-only, is refused on matlao.com and never calls Paystack (M-056).
+- **Not built.**
+  - Card auto-renew. Members pay each renewal themselves after reminders (M-052).
+  - Paystack for wallet top-ups (M-100) and Promote's direct checkout (M-058). Those use their own WooCommerce order paths, so they stay on WooCommerce or simulation for now. `paystack_transactions.purpose` allows them later.
+  - Paystack splits and subaccounts.
+- **Unchanged.** The shop's Medusa Paystack flow (M-117). Refund and cancellation progress stay separate from plan progress; refunds are made in the Paystack dashboard.
+- **Consequence.** Real charging in production needs the owner to set live keys after the test-mode steps in `docs/BILLING-PAYSTACK.md` pass on staging. If the Medusa shop uses the same Paystack business, the dashboard's single webhook URL per mode must be agreed with CETECH first.
+- **Evidence.** `apps/api/test/paystack.test.ts` (fake Paystack). Not yet run against Paystack.
+
+### M-121 addendum · 18 December 2026 · How production is installed (agent choices)
+
+**Authority:** M-121 (owner) and the owner's standing go-ahead for routine pull requests; the choices below are the agent's.
+
+- **Override, not a fork.** `ops/compose.production.yml` is layered on `ops/compose.yml`, so staging and production run the same service definitions. The env file is read with `--env-file` for interpolation only, not `env_file:`, keeping the existing rule that no container receives the whole file (it holds the admin and migration passwords and backup keys).
+- **No traffic until cutover.** Traefik labels ship with `traefik.enable=false` by default (`MATLAO_TRAEFIK_ENABLE`); the install, restore drill and smoke run first, and routing is switched on by recreating web only. Router, network, certificate resolver and entrypoint names come from the env file, since they are per-server.
+- **Same images as CI.** `deploy-production.sh` deploys only a commit on main whose verify, container and publish jobs passed, pulling CI's published `ghcr.io/wb-devworld/matlao-{api,web}:<sha>` images and pinning their digests; production does not build images on the shared server. Every change needs `--yes-production`; `--dry-run` runs every check.
+- **Backups.** Every 6 hours a dump is encrypted with gpg (AES256, passphrase in a root-only file) and copied with rclone (throwaway container) to an S3-compatible bucket separate from staging and from media; at 02:30 UTC the same run also reads the copy back and restores it into a disposable, memory-capped database. Local retention defaults to 7 days on production; bucket retention is a lifecycle rule the owner sets.
+- **Swap.** A 4 GB swap file with `vm.swappiness=10`, added by an idempotent script, because the shared server has none and Matlao adds up to about 3.8 GB of limits.
+- Supersedes nothing. Rejected: a separate production compose file (drift from staging), building on the production host (CPU and memory spikes next to 45 live containers).

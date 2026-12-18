@@ -191,6 +191,41 @@ Access is still checked on every request. Set `MATLAO_MEDIA_CACHE_DIR=` (empty) 
 a signed redirect for every view. Clips and voice notes always use the redirect. A deploy
 recreates the container, which empties the folder.
 
+### Public media on Cloudflare R2 (M-118)
+
+Public photos, clip stills, clips and voice notes can be served from a Cloudflare R2 bucket at a
+fixed media host, cached for a year by browsers and Cloudflare, instead of an API request per
+view. Rendered files have unique names, so a copy never goes stale. Off until all five R2
+settings are set; with them empty the B2 signed links and the disk copy above work as before.
+
+1. **Bucket.** In Cloudflare R2, create a bucket (for example `matlao-media`; a separate one for
+   staging). Leave public access through `r2.dev` off.
+2. **Custom domain.** In the bucket's settings, connect the custom domain `media.<domain>`
+   (staging: `media-staging.<domain>` or similar) in the zone that serves Matlao.
+3. **Cache rule.** In the zone, Caching › Cache Rules: for hostname equals the media host,
+   *Eligible for cache*, Edge TTL 1 year (or "use cache-control header", which is
+   `public, max-age=31536000, immutable`), Browser TTL respect origin. Turn on Tiered Cache
+   (Caching › Tiered Cache, Smart Tiered Caching).
+4. **Keys.** R2 › Manage API tokens: an *Object Read & Write* token limited to this bucket gives
+   `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`; the S3 endpoint is
+   `https://<account id>.r2.cloudflarestorage.com` (`R2_ENDPOINT`). A separate API token with
+   *Zone › Cache Purge* on the zone gives `CLOUDFLARE_API_TOKEN`; the zone's ID is
+   `CLOUDFLARE_ZONE_ID`. Without these two, removed files are still deleted from R2 but their
+   cached copies expire on their own; the worker logs `media_edge_purge_skipped`.
+5. **Settings.** In the protected env file set `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`,
+   `R2_SECRET_ACCESS_KEY`, `MATLAO_MEDIA_PUBLIC_BASE_URL=https://media.<domain>`,
+   `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID` (never in this repository), and recreate the API
+   and worker. Optional `MATLAO_MEDIA_BACKFILL_BATCH` (default 200) sets how many existing files
+   the backfill queues at a time.
+6. **Check.** The worker records `platform_settings` `media_edge` `{enabled:true}` and backfills
+   (`media_edge_backfill` shows its cursor and `done`). `media_placements` lists copies. A public
+   post's feed answer then carries `https://media.<domain>/rendered/...` addresses; make it
+   private and within seconds the address returns 404 and the feed is back on `/api/media/`.
+
+The web CSP already allows `https://*.matlao.com` for images and media; a media host on another
+domain needs `MATLAO_MEDIA_PUBLIC_BASE_URL` at web build time. To turn the feature off, empty the
+settings and recreate the API and worker; copies stay in the bucket until it is emptied.
+
 ## Deploy
 
 1. Select a verified source revision and both matching image digests.
@@ -250,13 +285,16 @@ Install or update, as root on the staging host, from the reviewed checkout:
 ```bash
 install -m 0750 scripts/deploy-staging.sh /usr/local/sbin/matlao-deploy-staging
 install -m 0750 scripts/backup-nightly.sh /usr/local/sbin/matlao-backup-nightly
-install -m 0644 ops/systemd/matlao-*.service ops/systemd/matlao-*.timer /etc/systemd/system/
+install -m 0644 ops/systemd/matlao-backup.* ops/systemd/matlao-staging-deploy.* /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now matlao-staging-deploy.timer matlao-backup.timer
 ```
 
 Production is never deployed by these units. It receives the same image digests
-through a manual, approved release.
+through a manual, approved release: [scripts/deploy-production.sh](../scripts/deploy-production.sh)
+with `ops/compose.production.yml`, encrypted off-host backups every 6 hours with a nightly
+restore drill (`ops/systemd/matlao-prod-backup*`), and the ordered steps in the
+[production runbook](PRODUCTION-RUNBOOK.md) (M-121).
 
 ## Initial staff role
 

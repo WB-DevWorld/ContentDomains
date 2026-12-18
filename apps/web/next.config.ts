@@ -9,12 +9,20 @@ if (!["http:", "https:"].includes(apiOrigin.protocol) || apiOrigin.username || a
 // Cloudflare injects its Web Analytics beacon on the site; it is allowed so it keeps working.
 // Studio's "Use my location" map (M-092) draws free OpenFreeMap tiles: its style, tiles, fonts and
 // sprites load from tiles.openfreemap.org, and MapLibre runs its worker from /maplibre/.
+// Public media (M-118) is served from a fixed media host (media.matlao.com, covered by *.matlao.com).
+// MATLAO_MEDIA_PUBLIC_BASE_URL at build time adds another https origin when the host is elsewhere.
+const mediaOrigin = (() => {
+  try {
+    const url = new URL(process.env.MATLAO_MEDIA_PUBLIC_BASE_URL ?? "");
+    return url.protocol === "https:" && !url.username && !url.password ? " " + url.origin : "";
+  } catch { return ""; }
+})();
 const contentSecurityPolicy = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.backblazeb2.com https://*.matlao.com https://tiles.openfreemap.org",
-  "media-src 'self' blob: https://*.backblazeb2.com",
+  "img-src 'self' data: blob: https://*.backblazeb2.com https://*.matlao.com https://tiles.openfreemap.org" + mediaOrigin,
+  "media-src 'self' blob: https://*.backblazeb2.com https://*.matlao.com" + mediaOrigin,
   "connect-src 'self' https://*.backblazeb2.com https://cloudflareinsights.com https://tiles.openfreemap.org",
   "worker-src 'self' blob:",
   "font-src 'self' data:",

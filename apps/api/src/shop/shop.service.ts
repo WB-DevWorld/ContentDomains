@@ -348,7 +348,8 @@ export class ShopService {
     const products = [...own.products, ...others.flatMap((o) => o.products)];
     const answered = others.some((o) => o.ok);
     if (!products.length) return { products, source: 'none', reason: answered || own.source !== 'none' ? 'Matlao products appear here once the shop is connected.' : 'The shop could not be reached just now.' };
-    return { products, source: own.source === 'sample' ? 'sample' : 'stores', reason: others.every((o) => o.ok) ? own.reason : 'Some shops could not be reached just now.' };
+    // The original shop's "not connected yet" note is only said when it has nothing to show itself.
+    return { products, source: own.source === 'sample' ? 'sample' : 'stores', reason: !others.every((o) => o.ok) ? 'Some shops could not be reached just now.' : own.products.length ? own.reason : null };
   }
 
   /** M-117: one connected store's products, cached for a minute. Sell stores list nothing while payments are off. */

@@ -2,6 +2,8 @@
 
 **12 December 2026 · M-052.** How plan payments work and how to connect a WooCommerce installation. Owner decision and reasons are in the [decision log](handoff/DECISIONS_LOG.md).
 
+> **18 December 2026 · M-119.** Plan payments can also go straight to Paystack's hosted checkout (`MATLAO_BILLING_PROVIDER=paystack`). The owner chose Paystack live from day one for the pilot. WooCommerce stays the default provider and stays available, manual MoMo included. See [BILLING-PAYSTACK.md](BILLING-PAYSTACK.md).
+
 ## How it works
 
 | Step | Who | What happens |

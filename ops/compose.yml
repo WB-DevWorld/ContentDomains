@@ -15,6 +15,16 @@ x-runtime-env: &runtime-env
   B2_BUCKET: ${B2_BUCKET:-}
   B2_ACCESS_KEY_ID: ${B2_ACCESS_KEY_ID:-}
   B2_SECRET_ACCESS_KEY: ${B2_SECRET_ACCESS_KEY:-}
+  # Public media on Cloudflare R2 at a fixed address (M-118). Off while any of the first five is empty.
+  # The token needs Zone › Cache Purge only; without token and zone, purges are skipped with a log line.
+  R2_ENDPOINT: ${R2_ENDPOINT:-}
+  R2_BUCKET: ${R2_BUCKET:-}
+  R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+  R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+  MATLAO_MEDIA_PUBLIC_BASE_URL: ${MATLAO_MEDIA_PUBLIC_BASE_URL:-}
+  CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+  CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-}
+  MATLAO_MEDIA_BACKFILL_BATCH: ${MATLAO_MEDIA_BACKFILL_BATCH:-200}
 services:
   postgres:
     image: ${POSTGRES_IMAGE:-postgres:17-bookworm}
@@ -93,6 +103,12 @@ services:
       # Plans and shop payments (M-052, M-056, M-057; docs/BILLING-WOOCOMMERCE.md). Empty keeps
       # checkout off. "simulate" is staging only and is refused when APP_ORIGIN is matlao.com.
       MATLAO_BILLING_MODE: ${MATLAO_BILLING_MODE:-}
+      # Plan payments by Paystack hosted checkout (M-119, docs/BILLING-PAYSTACK.md). Empty provider
+      # means WooCommerce. test mode needs sk_test_ keys, live needs sk_live_; a mismatch is refused.
+      # The secret key stays on the server; the worker uses it to verify waiting payments.
+      MATLAO_BILLING_PROVIDER: ${MATLAO_BILLING_PROVIDER:-}
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      PAYSTACK_PUBLIC_KEY: ${PAYSTACK_PUBLIC_KEY:-}
       # Read by the code but not passed before 14 Dec 2026, so setting them in the env file did nothing.
       # Connected shops (M-117), JSON list; the worker needs it too for the Medusa pass.
       MATLAO_SHOP_STORES: ${MATLAO_SHOP_STORES:-}
@@ -143,6 +159,8 @@ services:
       # Waitlist invite emails (M-104): Forward Email over SMTPS (M-120, see apps/api/src/auth/README.md). Unset = invites wait in Admin › Invites.
       MATLAO_SMTP_URL: ${MATLAO_SMTP_URL:-}
       MATLAO_MAIL_FROM: ${MATLAO_MAIL_FROM:-}
+      # Or Forward Email's HTTPS API, for hosts that block mail ports (M-120 addendum). Used when set.
+      FORWARDEMAIL_API_TOKEN: ${FORWARDEMAIL_API_TOKEN:-}
       # Reads AI keys that admins saved in Matlao (M-046); must match the API's value.
       MATLAO_SETTINGS_ENCRYPTION_KEY: ${MATLAO_SETTINGS_ENCRYPTION_KEY:-}
       # Automatic transcripts and articles (M-018, M-019). Only the worker holds the keys.
@@ -158,6 +176,12 @@ services:
       # Plans and shop payments (M-052, M-056, M-057; docs/BILLING-WOOCOMMERCE.md). Empty keeps
       # checkout off. "simulate" is staging only and is refused when APP_ORIGIN is matlao.com.
       MATLAO_BILLING_MODE: ${MATLAO_BILLING_MODE:-}
+      # Plan payments by Paystack hosted checkout (M-119, docs/BILLING-PAYSTACK.md). Empty provider
+      # means WooCommerce. test mode needs sk_test_ keys, live needs sk_live_; a mismatch is refused.
+      # The secret key stays on the server; the worker uses it to verify waiting payments.
+      MATLAO_BILLING_PROVIDER: ${MATLAO_BILLING_PROVIDER:-}
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      PAYSTACK_PUBLIC_KEY: ${PAYSTACK_PUBLIC_KEY:-}
       # Read by the code but not passed before 14 Dec 2026, so setting them in the env file did nothing.
       # Connected shops (M-117), JSON list; the worker needs it too for the Medusa pass.
       MATLAO_SHOP_STORES: ${MATLAO_SHOP_STORES:-}

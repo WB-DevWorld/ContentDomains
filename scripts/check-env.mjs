@@ -1,8 +1,14 @@
 // Run: node --env-file=/protected/path/.env scripts/check-env.mjs --publishing
+//      node --env-file=/etc/matlao/production.env scripts/check-env.mjs --production
+// --production (M-121) adds the production rules below and implies --publishing.
+//   --expect-origin <https origin>  only for a rehearsal: the origin production must use
+//                                    (default https://matlao.com)
+//   --allow-open-signup             once the owner opens sign-up (pilot is invite-only)
 // Prints missing/invalid variable names only. Never prints secret values.
 const problems=[];
+const production=process.argv.includes('--production');
 const required=['APP_ORIGIN','DATABASE_URL','MIGRATION_DATABASE_URL','POSTGRES_PASSWORD','MATLAO_MIGRATOR_PASSWORD','MATLAO_RUNTIME_PASSWORD','AUTH_MODE','ACCESSLOBBY_ISSUER','ACCESSLOBBY_API_URL','ACCESSLOBBY_CLIENT_ID','AUTH_ENCRYPTION_KEY'];
-if(process.argv.includes('--publishing'))required.push('B2_ENDPOINT','B2_REGION','B2_BUCKET','B2_ACCESS_KEY_ID','B2_SECRET_ACCESS_KEY');
+if(production||process.argv.includes('--publishing'))required.push('B2_ENDPOINT','B2_REGION','B2_BUCKET','B2_ACCESS_KEY_ID','B2_SECRET_ACCESS_KEY');
 for(const key of required)if(!process.env[key]||/CHANGE_ME|REPLACE_ME/.test(process.env[key]))problems.push(key+' is missing or a placeholder');
 if(process.env.AUTH_MODE!=='accesslobby')problems.push('AUTH_MODE must be accesslobby for a login release');
 if(process.env.ACCESSLOBBY_SESSION_RENEWAL_ENABLED!==undefined&&!['true','false'].includes(process.env.ACCESSLOBBY_SESSION_RENEWAL_ENABLED))problems.push('ACCESSLOBBY_SESSION_RENEWAL_ENABLED must be true or false');
@@ -43,6 +49,60 @@ const runtime=databaseUrls.DATABASE_URL,migration=databaseUrls.MIGRATION_DATABAS
 if(runtime&&migration&&(runtime.hostname!==migration.hostname||(runtime.port||'5432')!==(migration.port||'5432')||runtime.pathname!==migration.pathname))problems.push('Database connections must identify the same Matlao host, port and database');
 const passwords=['POSTGRES_PASSWORD','MATLAO_MIGRATOR_PASSWORD','MATLAO_RUNTIME_PASSWORD'].map(k=>process.env[k]);
 if(passwords.some(p=>!p||p.length<32)||new Set(passwords).size!==3)problems.push('Database admin, migrator and runtime passwords must be distinct values of at least 32 characters');
+if(production)checkProduction();
+function checkProduction(){
+ const env=process.env;
+ const set=k=>Boolean(env[k])&&!/CHANGE_ME|REPLACE_ME/.test(env[k]);
+ const need=k=>{if(!set(k))problems.push(k+' is missing or a placeholder');};
+ const originIndex=process.argv.indexOf('--expect-origin');
+ const expectedOrigin=originIndex===-1?'https://matlao.com':process.argv[originIndex+1];
+ if(!/^https:\/\/[a-z0-9.-]+$/.test(expectedOrigin||''))problems.push('--expect-origin needs a bare https origin');
+ else if(env.APP_ORIGIN&&env.APP_ORIGIN.replace(/\/$/,'')!==expectedOrigin)problems.push('APP_ORIGIN must be '+expectedOrigin+' in production');
+ ['ACCESSLOBBY_CLIENT_SECRET','MATLAO_SETTINGS_ENCRYPTION_KEY','PROMOTION_TOKEN_SECRET','APP_REVISION','MATLAO_API_IMAGE','MATLAO_WEB_IMAGE','POSTGRES_IMAGE',
+  'MATLAO_MAIL_FROM',
+  'MATLAO_BACKUP_S3_ENDPOINT','MATLAO_BACKUP_S3_BUCKET','MATLAO_BACKUP_S3_ACCESS_KEY_ID','MATLAO_BACKUP_S3_SECRET_ACCESS_KEY','MATLAO_BACKUP_PASSPHRASE_FILE'].forEach(need);
+ const settingsKey=env.MATLAO_SETTINGS_ENCRYPTION_KEY||'';
+ if(settingsKey&&(Buffer.from(settingsKey,'base64').length!==32||Buffer.from(settingsKey,'base64').toString('base64')!==settingsKey))problems.push('MATLAO_SETTINGS_ENCRYPTION_KEY must be canonical base64 for 32 random bytes');
+ if(settingsKey&&settingsKey===env.AUTH_ENCRYPTION_KEY)problems.push('MATLAO_SETTINGS_ENCRYPTION_KEY and AUTH_ENCRYPTION_KEY must be different keys');
+ if(set('PROMOTION_TOKEN_SECRET')&&env.PROMOTION_TOKEN_SECRET.length<32)problems.push('PROMOTION_TOKEN_SECRET must be at least 32 characters');
+ if(set('APP_REVISION')&&!/^[0-9a-f]{40}$/.test(env.APP_REVISION))problems.push('APP_REVISION must be the full 40-character source SHA');
+ for(const k of ['MATLAO_API_IMAGE','MATLAO_WEB_IMAGE','POSTGRES_IMAGE'])if(set(k)&&!/@sha256:[0-9a-f]{64}$/.test(env[k]))problems.push(k+' must be pinned to an image digest (@sha256:...)');
+ if(set('POSTGRES_IMAGE')&&!/^(docker\.io\/)?(library\/)?postgres:17/.test(env.POSTGRES_IMAGE))problems.push('POSTGRES_IMAGE must be a postgres:17 image');
+ // Sign-up: invite-only pilot (M-066, M-121). The production compose default is invite.
+ if(env.MATLAO_SIGNUP_MODE&&env.MATLAO_SIGNUP_MODE!=='invite'&&!(env.MATLAO_SIGNUP_MODE==='open'&&process.argv.includes('--allow-open-signup')))problems.push('MATLAO_SIGNUP_MODE must be invite (or empty) for the pilot');
+ const staffSeconds=Number(env.STAFF_SESSION_LIFETIME_SECONDS||3600);
+ if(!(staffSeconds>0&&staffSeconds<=3600))problems.push('STAFF_SESSION_LIFETIME_SECONDS must be at most 3600 in production');
+ // Payments (M-056, M-119). simulate is staging only; live needs live keys.
+ const mode=env.MATLAO_BILLING_MODE||'';
+ if(mode==='simulate')problems.push('MATLAO_BILLING_MODE=simulate is refused in production');
+ else if(!['','test','live'].includes(mode))problems.push('MATLAO_BILLING_MODE must be empty, test or live');
+ const provider=env.MATLAO_BILLING_PROVIDER||'';
+ if(!['','woocommerce','paystack'].includes(provider))problems.push('MATLAO_BILLING_PROVIDER must be empty, woocommerce or paystack');
+ const secretKey=env.PAYSTACK_SECRET_KEY||'',publicKey=env.PAYSTACK_PUBLIC_KEY||'';
+ if(mode==='live'&&(/^sk_test_/.test(secretKey)||/^pk_test_/.test(publicKey)))problems.push('Paystack test keys are refused with MATLAO_BILLING_MODE=live');
+ if(provider==='paystack'&&mode==='live'){
+  if(!/^sk_live_[A-Za-z0-9]+$/.test(secretKey))problems.push('PAYSTACK_SECRET_KEY must be a live secret key (sk_live_...) in live mode');
+  if(publicKey&&!/^pk_live_[A-Za-z0-9]+$/.test(publicKey))problems.push('PAYSTACK_PUBLIC_KEY must be a live public key (pk_live_...) in live mode');
+ }
+ if(provider==='paystack'&&mode==='test')console.warn('Note: production is set to Paystack test mode; no real money moves until the owner sets live keys.');
+ // Mail (M-104, M-120): SMTP, or Forward Email's HTTPS API where mail ports are blocked.
+ if(!set('MATLAO_SMTP_URL')&&!set('FORWARDEMAIL_API_TOKEN'))problems.push('MATLAO_SMTP_URL is missing (or set FORWARDEMAIL_API_TOKEN)');
+ if(set('MATLAO_SMTP_URL')){try{if(!['smtp:','smtps:'].includes(new URL(env.MATLAO_SMTP_URL).protocol))throw 0;}catch{problems.push('MATLAO_SMTP_URL must be an smtp:// or smtps:// address');}}
+ // Backups go off the host, encrypted, to a bucket of their own.
+ if(set('MATLAO_BACKUP_S3_ENDPOINT')){try{if(new URL(env.MATLAO_BACKUP_S3_ENDPOINT).protocol!=='https:')throw 0;}catch{problems.push('MATLAO_BACKUP_S3_ENDPOINT must be an https URL');}}
+ if(set('MATLAO_BACKUP_PASSPHRASE_FILE')&&!env.MATLAO_BACKUP_PASSPHRASE_FILE.startsWith('/'))problems.push('MATLAO_BACKUP_PASSPHRASE_FILE must be an absolute path to a root-only file');
+ const backupBucket=env.MATLAO_BACKUP_S3_BUCKET||'';
+ if(backupBucket&&[env.B2_BUCKET,env.R2_BUCKET].includes(backupBucket))problems.push('MATLAO_BACKUP_S3_BUCKET must be separate from the media buckets');
+ if(set('MATLAO_BACKUP_S3_ACCESS_KEY_ID')&&[env.B2_ACCESS_KEY_ID,env.R2_ACCESS_KEY_ID].includes(env.MATLAO_BACKUP_S3_ACCESS_KEY_ID))problems.push('MATLAO_BACKUP_S3_ACCESS_KEY_ID must be a key of its own, not a media key');
+ // Public media on R2 (M-118) is all or nothing.
+ const r2=['R2_ENDPOINT','R2_BUCKET','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','MATLAO_MEDIA_PUBLIC_BASE_URL'];
+ if(r2.some(k=>env[k])&&!r2.every(set))problems.push('Set all of '+r2.join(', ')+' or none');
+ if(set('MATLAO_MEDIA_PUBLIC_BASE_URL')){try{if(new URL(env.MATLAO_MEDIA_PUBLIC_BASE_URL).protocol!=='https:')throw 0;}catch{problems.push('MATLAO_MEDIA_PUBLIC_BASE_URL must be an https URL');}}
+ // Nothing may point at staging: hosts, buckets, shop or identity.
+ for(const k of ['APP_ORIGIN','ACCESSLOBBY_ISSUER','ACCESSLOBBY_API_URL','ACCESSLOBBY_ACCOUNT_URL','B2_BUCKET','R2_BUCKET','MATLAO_MEDIA_PUBLIC_BASE_URL','MATLAO_BACKUP_S3_BUCKET','MATLAO_BACKUP_S3_PREFIX','WOOCOMMERCE_URL','MATLAO_SHOP_STORES','MATLAO_MAIL_FROM'])
+  if(env[k]&&/staging|localhost|127\.0\.0\.1/i.test(env[k]))problems.push(k+' points at staging or a local address');
+ for(const k of ['MATLAO_TRAEFIK_ENABLE','AUTH_TRUST_CF_CONNECTING_IP'])if(env[k]!==undefined&&env[k]!==''&&!['true','false'].includes(env[k]))problems.push(k+' must be true or false');
+}
 if(problems.length){for(const p of [...new Set(problems)])console.error(p);process.exitCode=1;}
 else console.log('Required configuration shape is valid. This does not prove provider credentials or a live login.');
 

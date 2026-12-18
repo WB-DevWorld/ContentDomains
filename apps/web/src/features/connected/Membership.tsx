@@ -10,9 +10,10 @@ import { Loading, Problem } from "./Shell";
 import "./v10-promote.css";
 
 // Membership (M-052): the v10 plans page with real terms. Prices, allowances and
-// renewal rules come from the server, where admins set them. Payment happens on
-// Matlao's WooCommerce checkout, which offers card and mobile money (including manual
-// MoMo, confirmed by staff); the plan changes here only once WooCommerce confirms.
+// renewal rules come from the server, where admins set them. Payment happens on the
+// provider the server uses (M-119): Paystack's hosted checkout (card or Mobile Money) or
+// Matlao's WooCommerce checkout (including manual MoMo, confirmed by staff). The plan
+// changes here only once the server has verified the payment with that provider.
 type Interval = "monthly" | "quarterly" | "annual";
 type PlanName = "Free" | "Basic" | "Plus" | "Pro" | "Max" | "Ultra";
 const PLAN_ORDER: PlanName[] = ["Free", "Basic", "Plus", "Pro", "Max", "Ultra"];
@@ -22,7 +23,7 @@ type View = {
   currency: string; intervals: Interval[]; allowances: { key: string; label: string }[]; plans: PlanEntry[];
   features?: { key: string; label: string; from: PlanName | null }[];
   reminderDays: number[]; graceDays: number; cleanupDays: number;
-  checkout: { available: boolean; reason: string | null; testPayments: boolean; simulated?: boolean };
+  checkout: { available: boolean; reason: string | null; testPayments: boolean; simulated?: boolean; provider?: "woocommerce" | "paystack" };
   plan: PlanName; canManage: boolean; manageReason: string | null;
   term: null | { plan: PlanName; interval: Interval; status: string; anchorAt: string; paidThrough: string; graceEndsAt: string; scheduledPlan: PlanName | null; scheduledInterval: Interval | null; cleanupDueAt: string | null };
   invoices: Invoice[];
@@ -62,6 +63,13 @@ function MembershipContent() {
   const waiting = data?.invoices.find(invoice => invoice.status === "awaiting_payment") ?? null;
 
   useEffect(() => { if (data?.term) setInterval(data.term.interval); }, [data?.term]);
+  // Back from Paystack (M-119): the server has already checked the payment; say what it found.
+  useEffect(() => {
+    const state = new URLSearchParams(window.location.search).get("payment");
+    if (!state) return;
+    setNotice(state === "paid" ? "Payment received. Your plan is active." : state === "review" ? "Payment received, but it needs a check by Matlao staff before your plan changes. We will let you know." : "We have not had confirmation of this payment yet. This page updates once it is confirmed.");
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
   const choices = data ? data.plans.filter(entry => entry.plan !== "Free" || data.plan !== "Free") : [];
   const plan = (choices.find(entry => entry.plan === selection) ?? choices.find(entry => entry.plan !== data?.plan && entry.plan !== "Free") ?? choices[0])?.plan;
 
@@ -102,7 +110,8 @@ function MembershipContent() {
         setNotice("Review the simulated payment below.");
       } else if (result.action === "pay" && result.paymentUrl) {
         // A new tab opened after a network wait is often blocked, so the member opens it.
-        setNotice("Your checkout is ready. Choose Open checkout below. This page updates once the payment is confirmed. Mobile money sent by hand is confirmed by staff, which can take a few hours.");
+        setNotice(data?.checkout.provider === "paystack" ? "Your checkout is ready. Choose Open checkout below to pay by card or Mobile Money on Paystack. This page updates once the payment is confirmed."
+          : "Your checkout is ready. Choose Open checkout below. This page updates once the payment is confirmed. Mobile money sent by hand is confirmed by staff, which can take a few hours.");
       } else setNotice(result.message ?? "Saved.");
       view.reload();
     } catch (error) { setIssue(errorText(error)); }
@@ -142,7 +151,7 @@ function MembershipContent() {
     <header className="ct-heading"><div><span className="ct-eyebrow">Membership</span><h1>{data.plan === "Free" ? "Upgrade" : "Manage membership"}</h1><p>Find a plan for the way you create. You are on <strong>{data.plan}</strong>.</p></div></header>
     <nav aria-label="Post tools" className="pr-links"><Link href="/plans/" aria-current="page">Membership</Link><Link href="/promote/">Promotions</Link><Link href="/account/">Account</Link></nav>
     {data.checkout.simulated && <p className="mb-test" role="note">Staging preview: payments here are simulated and recorded on the server. No money moves, and production never offers this.</p>}
-    {data.checkout.testPayments && <p className="mb-test" role="note">Test payments: this server uses WooCommerce’s test settings. No real money moves.</p>}
+    {data.checkout.testPayments && <p className="mb-test" role="note">Test payments: this server uses {data.checkout.provider === "paystack" ? "Paystack’s test mode" : "WooCommerce’s test settings"}. No real money moves.</p>}
 
     {term && <section className="mb-card" aria-labelledby="mb-term">
       <h2 id="mb-term">Billing period</h2>

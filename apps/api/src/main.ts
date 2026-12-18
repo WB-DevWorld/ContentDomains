@@ -5,7 +5,10 @@ import { randomBytes } from 'node:crypto';
 import { json, raw } from 'express';
 import { AppModule } from './module.js';
 import { SafeErrorFilter } from './errors.js';
+import { DatabaseService } from './database.js';
+import { MediaEdgeInterceptor } from './media-edge.js';
 import { Alerts, alertWebhookUrl, cspReport, logEvent, requestContext } from './observability.js';
+import { paystackStartupProblem } from './billing/paystack.js';
 
 if(!process.env.APP_ORIGIN) throw new Error('APP_ORIGIN is required');
 const origin=new URL(process.env.APP_ORIGIN);
@@ -43,6 +46,10 @@ if (cluster.isPrimary && processes > 1) {
   const alerts=new Alerts();
   // WooCommerce signs the exact bytes it sends, so its webhook keeps the raw body (M-052).
   app.use('/api/billing/woocommerce/webhook',raw({limit:'512kb',type:()=>true}));
+  // Paystack signs the exact bytes too: HMAC-SHA512 with the secret key (M-119).
+  app.use('/api/billing/paystack/webhook',raw({limit:'512kb',type:()=>true}));
+  const paystackProblem=paystackStartupProblem();
+  if(paystackProblem) logEvent({level:'error',event:'paystack_refused',reason:paystackProblem});
   // Browsers post security-policy violations here (M-085). Small bodies only, logged without detail.
   app.use('/api/csp-report',json({limit:'16kb',type:()=>true}),cspReport());
   app.use(json({limit:'128kb',type:'application/json'}));
@@ -53,6 +60,8 @@ if (cluster.isPrimary && processes > 1) {
     next();
   });
   app.useGlobalFilters(new SafeErrorFilter({alerts}));
+  // M-118: public media addresses point at the fixed R2 copy when that feature is configured.
+  app.useGlobalInterceptors(new MediaEdgeInterceptor(app.get(DatabaseService)));
   app.enableShutdownHooks();
   await app.listen(Number(process.env.PORT || 3001),'0.0.0.0');
 }
