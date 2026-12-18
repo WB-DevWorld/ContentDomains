@@ -59,7 +59,7 @@ function checkProduction(){
  if(!/^https:\/\/[a-z0-9.-]+$/.test(expectedOrigin||''))problems.push('--expect-origin needs a bare https origin');
  else if(env.APP_ORIGIN&&env.APP_ORIGIN.replace(/\/$/,'')!==expectedOrigin)problems.push('APP_ORIGIN must be '+expectedOrigin+' in production');
  ['ACCESSLOBBY_CLIENT_SECRET','MATLAO_SETTINGS_ENCRYPTION_KEY','PROMOTION_TOKEN_SECRET','APP_REVISION','MATLAO_API_IMAGE','MATLAO_WEB_IMAGE','POSTGRES_IMAGE',
-  'MATLAO_SMTP_URL','MATLAO_MAIL_FROM',
+  'MATLAO_MAIL_FROM',
   'MATLAO_BACKUP_S3_ENDPOINT','MATLAO_BACKUP_S3_BUCKET','MATLAO_BACKUP_S3_ACCESS_KEY_ID','MATLAO_BACKUP_S3_SECRET_ACCESS_KEY','MATLAO_BACKUP_PASSPHRASE_FILE'].forEach(need);
  const settingsKey=env.MATLAO_SETTINGS_ENCRYPTION_KEY||'';
  if(settingsKey&&(Buffer.from(settingsKey,'base64').length!==32||Buffer.from(settingsKey,'base64').toString('base64')!==settingsKey))problems.push('MATLAO_SETTINGS_ENCRYPTION_KEY must be canonical base64 for 32 random bytes');
@@ -85,7 +85,8 @@ function checkProduction(){
   if(publicKey&&!/^pk_live_[A-Za-z0-9]+$/.test(publicKey))problems.push('PAYSTACK_PUBLIC_KEY must be a live public key (pk_live_...) in live mode');
  }
  if(provider==='paystack'&&mode==='test')console.warn('Note: production is set to Paystack test mode; no real money moves until the owner sets live keys.');
- // Mail (M-104, M-120).
+ // Mail (M-104, M-120): SMTP, or Forward Email's HTTPS API where mail ports are blocked.
+ if(!set('MATLAO_SMTP_URL')&&!set('FORWARDEMAIL_API_TOKEN'))problems.push('MATLAO_SMTP_URL is missing (or set FORWARDEMAIL_API_TOKEN)');
  if(set('MATLAO_SMTP_URL')){try{if(!['smtp:','smtps:'].includes(new URL(env.MATLAO_SMTP_URL).protocol))throw 0;}catch{problems.push('MATLAO_SMTP_URL must be an smtp:// or smtps:// address');}}
  // Backups go off the host, encrypted, to a bucket of their own.
  if(set('MATLAO_BACKUP_S3_ENDPOINT')){try{if(new URL(env.MATLAO_BACKUP_S3_ENDPOINT).protocol!=='https:')throw 0;}catch{problems.push('MATLAO_BACKUP_S3_ENDPOINT must be an https URL');}}

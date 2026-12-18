@@ -169,6 +169,11 @@ MATLAO_MAIL_FROM="Matlao <<alias>@matlao.com>"
   DKIM and Return-Path records shown under Domains › Settings › Outbound SMTP Configuration,
   and a DMARC record. Outbound SMTP is approved for the domain once those records verify.
   Then create the alias with SMTP enabled and generate its password.
+- **Blocked mail ports (M-120 addendum, 18 Dec 2026).** New Hetzner servers block outgoing
+  mail ports, so SMTP times out on staging. Set `FORWARDEMAIL_API_TOKEN` (Forward Email › My
+  Account › Security › Developer Access) instead: the worker then sends through
+  `POST https://api.forwardemail.net/v1/emails` on port 443, with the token as the Basic-auth
+  user. When both are set, the API is used. `MATLAO_MAIL_FROM` is still required.
 - Matlao's sign-in, verification and recovery mail stay with AccessLobby; this provider is only
   for mail Matlao itself sends.
 - Nothing is sent until both variables are set and the worker restarts. Until then invites
