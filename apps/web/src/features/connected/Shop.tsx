@@ -55,9 +55,10 @@ const stages: Record<Stage, string> = {
   "quote-ready": "Delivery quote ready",
   "delivery-due": "Delivery payment due",
   "quote-expired": "Delivery quote expired",
-  "ready-to-dispatch": "Ready for dispatch",
+  "ready-to-dispatch": "Paid · being prepared for delivery",
   dispatched: "Dispatched",
-  pickup: "Paid · ready for pickup",
+  // Paid is not the same as ready: the shop still has to pack the order (owner, 18 Dec).
+  pickup: "Paid · being prepared for pickup",
   collected: "Collected",
   "refund-pending": "Cancelled · refund pending",
   refunded: "Cancelled · refunded",
@@ -128,7 +129,7 @@ export function flairocHref(id: string, src: "shop" | "feed" | "explore" | "post
   return `/api/out/flairoc/${encodeURIComponent(id)}?src=${src}&market=${encodeURIComponent(market)}`;
 }
 
-function OrderReceipt({ order, act, busy }: { order: Order; act(order: Order, action: string): void; busy: boolean }) {
+function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; act(order: Order, action: string): void; busy: boolean; offerCheck?: boolean }) {
   const stage = order.stage;
   const [confirmDecline, setConfirmDecline] = useState(false);
   const paid = order.goods + (order.deliveryPaidAt && order.quote ? order.quote : 0);
@@ -143,8 +144,9 @@ function OrderReceipt({ order, act, busy }: { order: Order; act(order: Order, ac
     </dl>
     {stage === "awaiting-payment" && order.backend === "medusa" && <>
       {order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl}>Pay {money(order.amountDue ?? order.goods)} on Paystack</a>}
-      <p className="ms-fine">Goods and delivery are paid together. Your order is placed once Paystack confirms the payment.</p>
-      <button className="ms-quiet" disabled={busy} onClick={() => act(order, "check-payment")}>I’ve paid, check now</button>
+      <p className="ms-fine">Goods and delivery are paid together. Your order is placed once Paystack confirms the payment, and this page updates by itself.</p>
+      {offerCheck && <p className="ms-fine">Paid but still shown as unpaid? <button type="button" disabled={busy} onClick={() => act(order, "check-payment")}>Check again</button></p>}
+
     </>}
     {stage === "awaiting-payment" && order.backend !== "medusa" && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl} target="_blank" rel="noopener">Pay {money(order.goods)} on checkout</a>}
     {stage === "awaiting-quote" && <>{order.simulated ? <><p>Goods payment recorded. Simulate the shop issuing a quote to continue.</p><button disabled={busy} onClick={() => act(order, "issue-quote")}>Simulate delivery quote</button></> : <p>Goods paid. The shop will send your delivery quote.</p>}</>}
@@ -164,6 +166,7 @@ function OrderReceipt({ order, act, busy }: { order: Order; act(order: Order, ac
     {["awaiting-quote", "quote-ready", "delivery-due", "quote-expired"].includes(stage) && <button disabled={busy} onClick={() => act(order, "switch-pickup")}>Switch to pickup</button>}
     {stage === "refund-pending" && order.simulated && <button disabled={busy} onClick={() => act(order, "confirm-refund")}>Simulate refund confirmation</button>}
     {stage === "refund-pending" && !order.simulated && <p>The shop refunds the full amount to how you paid. You’ll get a notification when it’s done.</p>}
+    {stage === "pickup" && <p className="ms-fine">Collect it at {order.area} once the shop tells you it’s ready. Bring the order number.</p>}
     {stage === "needs-review" && <p>{order.note ?? "The shop is checking this payment."}</p>}
     <details><summary>Payment record</summary>
       <p>Goods · {money(order.goods)}</p>
@@ -282,10 +285,14 @@ export default function Shop() {
   // M-117: an order waiting for Paystack is checked by itself, so members never have to
   // press "I've paid". Paystack may send the member back here (with ?reference=…) or to
   // the shop's own page, so the check runs when the page opens with a waiting order and
-  // whenever the member comes back to the tab, at most every 15 seconds. Only orders
-  // still waiting are checked; nothing is asked when none are waiting.
+  // whenever the member comes back to the tab, at most every 15 seconds, then a few more
+  // times while Paystack confirms. Only orders still waiting are checked; nothing is asked
+  // when none are waiting. A "Check again" fallback appears only after those automatic
+  // checks have run out (owner, 18 Dec: the button should not be the normal path).
   const lastCheck = useRef(0);
   const checking = useRef(false);
+  const retries = useRef(0);
+  const [checksDone, setChecksDone] = useState(false);
   useEffect(() => {
     if (!session || !bag) return;
     const csrfToken = session.csrfToken;
@@ -296,13 +303,20 @@ export default function Shop() {
       checking.current = true;
       lastCheck.current = Date.now();
       void Promise.all(waiting.map(o => api<Order>(`/api/shop/orders/${encodeURIComponent(o.id)}/steps`, { method: "POST", csrfToken, body: { action: "check-payment" } }).catch(() => null)))
-        .then(results => { if (results.some(r => r && r.stage !== "awaiting-payment")) { setStatus("Payment confirmed. Your order is placed."); bagResource.reload(); } })
+        .then(results => {
+          if (results.some(r => r && r.stage !== "awaiting-payment")) { setStatus("Payment confirmed. Your order is placed."); bagResource.reload(); }
+          // Paystack can take a little while to confirm: look again a few times, then stop.
+          else if (retries.current < 6) { retries.current++; retry = window.setTimeout(check, 20_000); }
+          // After about two minutes of automatic checks, offer a manual check as a fallback.
+          else setChecksDone(true);
+        })
         .finally(() => { checking.current = false; });
     };
+    let retry = 0;
     check();
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
-    return () => { window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); };
+    return () => { window.clearTimeout(retry); window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); };
   }, [session, bag, bagResource]);
 
   if (catalog.error && !data) return <div className="ms-shop"><Problem message={catalog.error} retry={catalog.reload} /></div>;
@@ -438,7 +452,7 @@ export default function Shop() {
     <div ref={toastRef} role="status" aria-live="polite" className={status ? "ms-toast" : ""}>{status}</div>
     {session && <section id="ms-orders">
       <div className="ms-heading"><h2>Your orders</h2><small>{session.account.displayName}</small></div>
-      {bagProblem ?? (bagLoading ? <Loading text="Opening your orders…" /> : bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} />) : <p>No orders yet.</p>)}
+      {bagProblem ?? (bagLoading ? <Loading text="Opening your orders…" /> : bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} offerCheck={checksDone} />) : <p>No orders yet.</p>)}
     </section>}
   </div>;
 }

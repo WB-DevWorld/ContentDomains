@@ -677,7 +677,7 @@ export class ShopService {
       WHERE id=$1 AND stage='awaiting-payment' RETURNING id`, [row.id, to, result.order.id]);
     if (done.rows.length) {
       await audit(this.db, null, row.account_id, 'shop.order_stage', { order: row.id, from: row.stage, to, source: 'medusa', medusaOrder: result.order.id });
-      await notify(this.db, row.account_id, `shop:paid:${row.id}`, 'Payment received', to === 'pickup' ? `Your order is paid and will be ready at ${row.area}.` : 'Your order and its delivery are paid. The shop will dispatch it.');
+      await notify(this.db, row.account_id, `shop:paid:${row.id}`, 'Payment received', to === 'pickup' ? `Your order is paid. The shop is preparing it for pickup at ${row.area}.` : 'Your order and its delivery are paid. The shop will dispatch it.');
       // M-117 addendum: Matlao's commission on the goods, charged to the store's owner.
       if (row.store) await this.storeBilling.saleCommission(row.store, row.id, Math.round(Number(row.goods_total) * 100)).catch(() => null);
     }
@@ -1003,7 +1003,7 @@ export class ShopService {
     const done = await this.db.query(`UPDATE shop_orders SET stage=$2${extra},version=version+1,updated_at=now() WHERE id=$1 AND stage = ANY($3::text[]) RETURNING id`, [row.id, to, from]);
     if (done.rows.length) {
       await audit(this.db, null, row.account_id, 'shop.order_stage', { order: row.id, from: row.stage, to, source: 'woocommerce' });
-      if (to === 'awaiting-quote' || to === 'pickup') await notify(this.db, row.account_id, `shop:paid:${row.id}`, 'Payment received', to === 'pickup' ? `Your order is paid and will be ready at ${row.area}.` : 'Your goods are paid. The shop will send a delivery quote.');
+      if (to === 'awaiting-quote' || to === 'pickup') await notify(this.db, row.account_id, `shop:paid:${row.id}`, 'Payment received', to === 'pickup' ? `Your order is paid. The shop is preparing it for pickup at ${row.area}.` : 'Your goods are paid. The shop will send a delivery quote.');
       await this.syncWooHold(row.id).catch(() => false);
     }
   }
