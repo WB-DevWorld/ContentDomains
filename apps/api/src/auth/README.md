@@ -6,7 +6,7 @@ a local-owner bypass.
 
 ## Configuration for Cursor
 
-AccessLobby staging application 5ce18982-9c43-4a08-ac8f-0b070cedbd87 / client
+AccessLobby staging client
 matlao-staging is active, with public authorization-code/PKCE S256 and no client
 secret. Protected HTTPS works. Earlier unverified callbacks were refused before
 resolveAndAdmit and created no local account/session.
@@ -144,3 +144,33 @@ database persistence after restart, and approved AccessLobby operational status.
 The live staging discovery/API checks alone do not establish these outcomes.
 
 Waitlist invites by email (M-104): `waitlist.ts` gives each waitlist entry a random due time (admin range, default 2–72 hours) and the worker emails due codes through `../mailer.ts` when `MATLAO_SMTP_URL` and `MATLAO_MAIL_FROM` are set on the worker. Without them invites are held, not skipped.
+
+### Mail provider: Forward Email (M-120)
+
+The owner chose [Forward Email](https://forwardemail.net) for Matlao's outgoing mail
+(waitlist invites and other invites) on 18 December 2026. Set on the worker only, in the
+environment file of each environment:
+
+```text
+MATLAO_SMTP_URL=smtps://<alias>%40matlao.com:<generated password>@smtp.forwardemail.net:465
+MATLAO_MAIL_FROM="Matlao <<alias>@matlao.com>"
+```
+
+- The user name is the full alias address with `@` written as `%40`; the password is the one
+  Forward Email generates for that alias ("Generate Password" next to the alias). Any other
+  character in the password that is not allowed in a URL must be percent-encoded too.
+- Host `smtp.forwardemail.net`, port 465 with SSL/TLS (`smtps://`), as in Forward Email's
+  [SMTP guide](https://forwardemail.net/en/guides/send-email-with-custom-domain-smtp) and
+  [FAQ](https://forwardemail.net/en/faq), read 18 December 2026. Port 2465 is their other TLS
+  port; 587 uses STARTTLS (`smtp://`), which this URL form does not need.
+- Before it works: `matlao.com` must be added in Forward Email on a plan with outbound SMTP, and
+  the domain needs Forward Email's DNS records: MX (`mx1.forwardemail.net`,
+  `mx2.forwardemail.net`) and its TXT verification record, SPF including Forward Email, the
+  DKIM and Return-Path records shown under Domains › Settings › Outbound SMTP Configuration,
+  and a DMARC record. Outbound SMTP is approved for the domain once those records verify.
+  Then create the alias with SMTP enabled and generate its password.
+- Matlao's sign-in, verification and recovery mail stay with AccessLobby; this provider is only
+  for mail Matlao itself sends.
+- Nothing is sent until both variables are set and the worker restarts. Until then invites
+  wait in Admin › Invites. Never commit the generated password; keep it in the server's
+  environment file only.
