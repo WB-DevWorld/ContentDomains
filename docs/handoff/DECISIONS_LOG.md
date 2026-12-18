@@ -1203,3 +1203,20 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 - **Off by default.** Without the five R2 settings nothing is queued and B2 + disk copy behave exactly as before.
 - **Not done:** responsive `srcset` sizes 360/720/1080/1600 (next step); nothing is configured on Cloudflare or staging yet.
 
+## M-119 · 18 December 2026 · Paystack for plan payments, live from day one (supersedes the WooCommerce-only route of M-052 for plans)
+
+**Authority:** the owner decided on 18 December 2026: "Paystack live from day one" for the invite-only pilot. Recorded by the agent that built it. Choices below are the agent's unless marked as the owner's.
+
+- **Decision (owner).** Plan payments can go straight to Paystack. This supersedes M-052's rule that plan payments go only through headless WooCommerce. WooCommerce stays available as a provider and is still the default (`MATLAO_BILLING_PROVIDER` empty or `woocommerce`), so nothing changes until the setting and keys are set. Manual MoMo stays allowed: through WooCommerce, or by staff giving the plan by hand once they have confirmed a transfer. Matlao stays the only subscription scheduler.
+- **How (agent).**
+  - Checkout uses Paystack's hosted checkout (`POST /transaction/initialize`, pesewas, GHS, card and mobile_money), one transaction per invoice with reference `mtl-plan-<invoice id>` (migration 0072: `paystack_transactions`, `billing_invoices.provider`, `billing_events.reference`).
+  - The return (`GET /api/billing/paystack/callback`) and the webhook (`POST /api/billing/paystack/webhook`, hex HMAC-SHA512 of the raw body with the secret key) both verify with `GET /transaction/verify/:reference`. The plan changes only when Paystack says `success` and the amount, currency and key mode match the invoice, the same rule as the WooCommerce read-back. Anything else goes to staff review and is never applied.
+  - Each delivery is recorded in `billing_events`. A repeat of a delivery that reached a final outcome is a duplicate.
+- **Keys and modes (agent, from the owner's brief).** The secret key stays on the server. `MATLAO_BILLING_MODE` keeps its meaning. `test` needs `sk_test_` keys and `live` needs `sk_live_` only; a mismatch is refused with a startup log line, and plan checkout stays closed. `simulate` stays staging-only, is refused on matlao.com and never calls Paystack (M-056).
+- **Not built.**
+  - Card auto-renew. Members pay each renewal themselves after reminders (M-052).
+  - Paystack for wallet top-ups (M-100) and Promote's direct checkout (M-058). Those use their own WooCommerce order paths, so they stay on WooCommerce or simulation for now. `paystack_transactions.purpose` allows them later.
+  - Paystack splits and subaccounts.
+- **Unchanged.** The shop's Medusa Paystack flow (M-117). Refund and cancellation progress stay separate from plan progress; refunds are made in the Paystack dashboard.
+- **Consequence.** Real charging in production needs the owner to set live keys after the test-mode steps in `docs/BILLING-PAYSTACK.md` pass on staging. If the Medusa shop uses the same Paystack business, the dashboard's single webhook URL per mode must be agreed with CETECH first.
+- **Evidence.** `apps/api/test/paystack.test.ts` (fake Paystack). Not yet run against Paystack.

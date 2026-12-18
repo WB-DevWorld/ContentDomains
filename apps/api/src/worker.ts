@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { mailerReady, smtpSender } from './mailer.js';
 import { sendDueWaitlistInvites } from './auth/waitlist.js';
 import { BillingService } from './billing/billing.service.js';
+import { paystackStartupProblem } from './billing/paystack.js';
 import { ShopService } from './shop/shop.service.js';
 import { PromotionService } from './promotions/promotion.service.js';
 import { WalletService } from './wallet/wallet.service.js';
@@ -640,6 +641,8 @@ async function runWorker() {
  const db=app.get(DatabaseService);
   let stopping=false,nextSweep=0,nextBilling=0,nextPush=0,nextJobPrune=0;
   const billing=new BillingService(db);
+  const paystackProblem=paystackStartupProblem();
+  if(paystackProblem) process.stderr.write(JSON.stringify({time:new Date().toISOString(),level:'error',event:'paystack_refused',reason:paystackProblem})+'\n');
   const shop=new ShopService(db,billing);
   const promotions=new PromotionService(db,billing,null);
   const wallet=new WalletService(db,billing);
