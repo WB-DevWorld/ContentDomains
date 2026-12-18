@@ -23,7 +23,7 @@ type Order = { id: string; accountId: string; displayName: string; stage: string
 type View = { settings: Settings; updated: { by: string | null; at: string } | null; products: Product[]; source: string; reason: string | null; payments: { mode: string; simulated: boolean; woocommerce: string | null }; orders: Order[] };
 const csv = (list: string[]) => list.join(", ");
 const parse = (value: string) => value.split(/[\s,]+/).map(item => item.trim()).filter(Boolean);
-const STAGE: Record<string, string> = { "awaiting-payment": "Waiting for payment", "awaiting-quote": "Needs a delivery quote", "quote-ready": "Quote sent", "delivery-due": "Delivery payment due", "quote-expired": "Quote expired", "ready-to-dispatch": "Ready to dispatch", dispatched: "Dispatched", pickup: "Ready for pickup", collected: "Collected", "refund-pending": "Refund in WooCommerce", refunded: "Refunded", cancelled: "Cancelled", "needs-review": "Needs a person" };
+const STAGE: Record<string, string> = { "awaiting-payment": "Waiting for payment", "awaiting-quote": "Needs a delivery quote", "quote-ready": "Quote sent", "delivery-due": "Delivery payment due", "quote-expired": "Quote expired", "ready-to-dispatch": "Paid · to dispatch", dispatched: "Dispatched", pickup: "Paid · to prepare for pickup", collected: "Collected", "refund-pending": "Refund in WooCommerce", refunded: "Refunded", cancelled: "Cancelled", "needs-review": "Needs a person" };
 
 export default function AdminShop() {
   return <AccountRequired><AdminShopContent /></AccountRequired>;
