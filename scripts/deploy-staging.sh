@@ -144,7 +144,7 @@ rollback() {
 # services use --no-deps so their depends_on cannot recreate it either.
 compose_new up -d --no-recreate --wait postgres </dev/null || rollback "database start"
 db_running_image="$(docker inspect --format '{{.Config.Image}}' "$(compose_new ps -q postgres)" 2>/dev/null || true)"
-db_wanted_image="$(compose_new config --images 2>/dev/null | grep -m1 '^postgres' || true)"
+db_wanted_image="$(grep -m1 '^postgres' < <(compose_new config --images 2>/dev/null) || true)"
 [ -z "$db_wanted_image" ] || [ "$db_running_image" = "$db_wanted_image" ] ||
   log "Note: the database runs $db_running_image but compose.yml now asks for $db_wanted_image. Recreating it is an operator step."
 compose_new up -d --no-deps --force-recreate migrate </dev/null || rollback "compose up or migrations"
@@ -177,7 +177,7 @@ done
 web_container="$(compose_new ps -q web)"
 for path in /api/health/live /api/health/ready; do
   body="$(docker exec "$web_container" node -e "fetch('http://matlao-api:3001'+process.argv[1]).then(async r=>{if(r.status!==200)process.exit(1);process.stdout.write(await r.text())}).catch(()=>process.exit(1))" "$path")" || rollback "$path did not return 200"
-  printf '%s' "$body" | grep -q "\"$sha\"" || rollback "$path reported another revision"
+  grep -q "\"$sha\"" <<<"$body" || rollback "$path reported another revision"
 done
 log "Deployed $sha; health and revision verified."
 status "deployed $sha $(date -u +%FT%TZ) recovery_point=$dump"

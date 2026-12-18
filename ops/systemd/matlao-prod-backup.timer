@@ -1,0 +1,10 @@
+[Unit]
+Description=Matlao production backup every 6 hours (00:15, 06:15, 12:15, 18:15 UTC; 02:30 is the drill)
+
+[Timer]
+OnCalendar=*-*-* 00/6:15:00 UTC
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

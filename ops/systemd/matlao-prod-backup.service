@@ -1,0 +1,15 @@
+[Unit]
+Description=Matlao production database backup, encrypted and copied off the host (every 6 hours)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+Environment=MATLAO_DEPLOY_CONF=/etc/matlao/deploy-production.conf
+# The server is shared with other live apps: back up gently.
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+ExecStart=/usr/local/sbin/matlao-backup-nightly --no-restore-check
+StandardOutput=append:/var/log/matlao-prod-backup.log
+StandardError=append:/var/log/matlao-prod-backup.log

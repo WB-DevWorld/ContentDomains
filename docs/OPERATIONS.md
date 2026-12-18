@@ -285,13 +285,16 @@ Install or update, as root on the staging host, from the reviewed checkout:
 ```bash
 install -m 0750 scripts/deploy-staging.sh /usr/local/sbin/matlao-deploy-staging
 install -m 0750 scripts/backup-nightly.sh /usr/local/sbin/matlao-backup-nightly
-install -m 0644 ops/systemd/matlao-*.service ops/systemd/matlao-*.timer /etc/systemd/system/
+install -m 0644 ops/systemd/matlao-backup.* ops/systemd/matlao-staging-deploy.* /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now matlao-staging-deploy.timer matlao-backup.timer
 ```
 
 Production is never deployed by these units. It receives the same image digests
-through a manual, approved release.
+through a manual, approved release: [scripts/deploy-production.sh](../scripts/deploy-production.sh)
+with `ops/compose.production.yml`, encrypted off-host backups every 6 hours with a nightly
+restore drill (`ops/systemd/matlao-prod-backup*`), and the ordered steps in the
+[production runbook](PRODUCTION-RUNBOOK.md) (M-121).
 
 ## Initial staff role
 
