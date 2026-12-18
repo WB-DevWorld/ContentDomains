@@ -1,8 +1,0 @@
-# A project of its own (M-117): Medusa's dependencies stay out of the apps/* workspace.
-packages:
-  - "."
-onlyBuiltDependencies:
-  - "@swc/core"
-  - esbuild
-  - msgpackr-extract
-  - protobufjs
