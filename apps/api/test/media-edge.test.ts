@@ -214,6 +214,15 @@ test('public renditions are copied to R2, embedded, redirected to, and removed w
     assert.equal(purged.flat().length, 6);
   });
 
+  await t.test('a finished check is removed even when its queued time has microseconds (staging: the same checks ran for ever)', async () => {
+    await db.query(`INSERT INTO media_placement_checks(asset_id,queued_at,next_at) VALUES($1,'2026-12-18 16:18:15.123456+00','2026-12-18 16:18:15+00')
+      ON CONFLICT (asset_id) DO UPDATE SET queued_at=excluded.queued_at,next_at=excluded.next_at,attempts=0`, [photo.id]);
+    assert.equal(await checks(), 1);
+    assert.deepEqual(await runPlacementChecks(db as any, store, source), { checked: 1, failed: 0 });
+    assert.equal(await checks(), 0);
+    assert.deepEqual(await runPlacementChecks(db as any, store, source), { checked: 0, failed: 0 });
+  });
+
   await t.test('purge is skipped with a log line when Cloudflare is not configured', async () => {
     const quiet = r2PlacementStore(edgeConfig(R2_ENV)!, { s3: r2s3, fetch: async () => { throw new Error('must not call'); } });
     const lines: string[] = [];
