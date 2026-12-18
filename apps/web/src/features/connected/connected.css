@@ -1008,3 +1008,6 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 .pr-several-posts .ct-check { margin: 0; }
 .pr-several-places .pr-whole { justify-self: start; }
 .ct-data-row > .ct-text-link { white-space: nowrap; flex-shrink: 0; }
+
+/* A Matlao photo that could not load shows its tile's background, not a broken-image box (media-fallback.ts). */
+img[data-media-failed] { visibility: hidden; }

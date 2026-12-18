@@ -20,6 +20,7 @@ import { SignupConsent } from "./legal-links";
 import { InviteHeaderButton, InviteMenuItem } from "./InviteFriends";
 import { rememberSource } from "./referral";
 import { isPlanLimit } from "./plan-hint";
+import { useMediaFallback } from "./media-fallback";
 
 const destinations = [
   { href: "/", label: "Feed", icon: "home" },
@@ -103,6 +104,7 @@ function GuestRouteLinks({ pathname }: { pathname: string }) {
 }
 
 export default function ConnectedShell({ children }: { children: ReactNode }) {
+  useMediaFallback();
   const pathname = usePathname();
   const { session, status, reauthenticating, reauthenticate, refresh } = useSession();
   const recovering = status === "expired" || status === "error" || reauthenticating;

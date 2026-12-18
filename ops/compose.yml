@@ -86,6 +86,10 @@ services:
       ACCESSLOBBY_SESSION_RENEWAL_ENABLED: ${ACCESSLOBBY_SESSION_RENEWAL_ENABLED:-false}
       AUTH_TRUST_CF_CONNECTING_IP: ${AUTH_TRUST_CF_CONNECTING_IP:-false}
       MEDIA_STORAGE_QUOTA_BYTES: ${MEDIA_STORAGE_QUOTA_BYTES:-1073741824}
+      # Photos are served from a copy on this server's disk, fetched from Backblaze once (media-cache.ts).
+      # Empty turns it off (every view is then a Backblaze download). The folder is emptied on each deploy.
+      MATLAO_MEDIA_CACHE_DIR: ${MATLAO_MEDIA_CACHE_DIR-/tmp/matlao-media-cache}
+      MATLAO_MEDIA_CACHE_MB: ${MATLAO_MEDIA_CACHE_MB:-1024}
       # Plans and shop payments (M-052, M-056, M-057; docs/BILLING-WOOCOMMERCE.md). Empty keeps
       # checkout off. "simulate" is staging only and is refused when APP_ORIGIN is matlao.com.
       MATLAO_BILLING_MODE: ${MATLAO_BILLING_MODE:-}
