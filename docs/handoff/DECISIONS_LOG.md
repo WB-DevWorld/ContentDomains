@@ -1113,3 +1113,80 @@ Found in the owner's staging click-through (V10-AUDIT, "Plans offers downgrades 
 - Terms per store in `shop_store_terms` (0069): owner account, monthly fee, sale-here commission, send-out model `none|click|tracked|both`, click rate, tracked rate. Rates are `{kind: percent|fixed, value}`; percent in basis points (100 = 1%), fixed in pesewas. A store with no terms is free.
 - Agent choices: Matlao bills these itself, from the store owner's Matlao wallet (wallet kinds `store_fee`, `store_fee_refund`), not through Medusa, so one rule covers WooCommerce and Medusa stores and nothing is post-paid. A charge the wallet cannot cover is recorded as owed, and a store that owes, has no owner while it has charges, has this month's fee unpaid, or cannot pay its next click is not listed until settled. The monthly fee renews by the worker on the paid-until date; a short wallet notifies the owner once. A percent click fee is a percentage of the product's listed price; clicks are counted once per visitor and product in 30 minutes. Sell-here commission is charged when a Medusa order is confirmed paid (a Paystack split to subaccounts needs real subaccounts and is left for the owner).
 - Tracked sales (0070): when a store tracks, the "Buy on" link carries `matlao_click`; the store reports `POST /api/shop/stores/:key/conversions` with a per-store token (shown once, stored as a SHA-256 fingerprint) within 30 days of the click; a refund report credits the commission back or waives it if still owed. Admin › Shop › Connected stores sets the terms and makes the token.
+
+## M-036 · 12 December 2026 · Moderation platform contract, accepted in part
+
+**Owner request, 12 December 2026:** "Also setup all that is needed for all types of account moderation (and every other types of Moderations on Matlao app) and all kinds of moderations on Matlao; ensure they also dont conflict with AccessLobby and ownership or features and fuctions is not breached or duplicated or confused between AccessLobby and Matlao."
+
+**Owner decisions, 12 December 2026, 09:08 Accra (accepted):**
+
+- **Scope:** "This should be designed and built for AccessLobby and all apps that connects to it. Especially for our ecosystem of peer apps." The rules are one platform contract in AccessLobby ADR 024 and its peer moderation guide. [Matlao's implementation](../MODERATION-BOUNDARY.md) follows it.
+- **Verification:** "Individual and organisation verifications are handled by ZeroTrust Verify. Even other peer app send the task or the individuals and organisations to ZeroTrust Verify for verification and background checks." Matlao sends tasks to ZeroTrust Verify. It never verifies anyone or runs background checks itself.
+- **"Yes hide."** When AccessLobby suspends a person, Matlao hides that person's public content and restores it when the suspension is lifted. On closure, the content is hidden permanently, then Matlao's retention rules apply.
+- **"Yes that split."** Matlao staff hear appeals about Matlao's own actions. AccessLobby operators hear appeals about platform-wide actions.
+- **"Yes."** Matlao staff may refer a person to AccessLobby. Only an AccessLobby operator decides.
+
+**Companion records:** AccessLobby [ADR 024](https://github.com/WB-DevWorld/AccessLobby/blob/docs/adr-024-moderation-boundary-20261212/docs/adr/024-moderation-boundary.md), [peer moderation guide](https://github.com/WB-DevWorld/AccessLobby/blob/docs/adr-024-moderation-boundary-20261212/docs/peers/moderation.md) and AccessLobby decision MOD-001, all in PR 160.
+
+**Proposed, not accepted:**
+
+- **Ownership.** AccessLobby owns platform standing, ZeroTrust Verify owns verification, and Matlao owns Matlao standing and everything else in Matlao. No status with the same meaning exists in two places.
+- **Extend, don't duplicate:**
+  - Account history goes in `moderation_actions` (new target `account`).
+  - Current sanctions go in a new `account_sanctions` table.
+  - `content_reports` is extended to every target, keeping `attachment_id` from M-037.
+  - `message_reports` stays separate.
+  - The member and staff reason lists merge.
+  - Notices reuse `notifications`.
+  - Signal holds and a labelled copy of AccessLobby standing go in `accesslobby_standing`.
+- **Signals:** Matlao reads the AccessLobby `error` codes. It uses `organizationStatus` in `accesslobby.memberships.v0.2` (being added in AccessLobby PR 158) and, when built, `accesslobby.standing.v0.1`.
+- **Referrals:** `accesslobby.moderation-referral.v0.1` carries IDs, a category and a summary, never content, message text or the reporter's identity.
+
+**Open:** Thirteen Matlao decisions (design section 10) and the open AccessLobby decisions in ADR 024 section 9. Phases M1 to M6 take 22–37 engineering days. M1, hiding content on an AccessLobby suspension, comes first because the owner's decision applies now.
+
+**Alternatives considered:**
+
+- Keeping a suspended person's content visible. This was the earlier recommendation; the owner chose to hide it.
+- Using AccessLobby admission grants as Matlao's ban tool. Rejected because admission is broad entry, not moderation.
+- Mirroring AccessLobby suspension as a Matlao sanction. Rejected because it would duplicate a status.
+- Sending reported content to AccessLobby. Rejected because AccessLobby never holds app content.
+- Verifying in Matlao. Rejected by the owner's ZeroTrust Verify decision.
+
+_Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). The entry was brought onto main unchanged on 18 December 2026 in the housekeeping pull request, so it follows later numbers in the file.
+
+## M-013 · 18 December 2026 · Operational identifiers stay out of the public repository
+
+**Authority:** the owner approved this housekeeping on 18 December 2026. The number M-013 was used for the same rule by the unmerged branch `docs/public-cleanup` (11 December), which never reached main; it is recorded here so the number keeps one meaning.
+
+- The repository stays public. Server IP addresses, SSH key file names, Cloudflare tunnel, Access, team, policy and DNS record identifiers, the AccessLobby staging application ID and the old staging issuer host, B2 key and bucket IDs, container IDs and workstation paths stay out of Git. Documents say "the staging server", "the production server", use placeholders such as `<staging-host>` and `<staging-key>`, or say the value is kept in the private operator record or the server's environment file.
+- Test fixtures keep documentation-range addresses (`203.0.113.x`, `198.51.100.x`) and private test addresses such as `172.18.x` in tests.
+- Git history still holds the earlier values. A history rewrite is out of scope: no password or private key was ever committed, these identifiers map the infrastructure but do not grant access, and a rewrite would disrupt open branches.
+- Alternative not chosen: making the repository private.
+
+## M-120 · 18 December 2026 · Forward Email sends Matlao's own mail
+
+**Authority:** the owner's decision of 18 December 2026.
+
+- Matlao's outgoing mail (waitlist invites and other invites, M-104) goes through [Forward Email](https://forwardemail.net). Sign-in, verification and recovery mail stay with AccessLobby.
+- Worker settings: `MATLAO_SMTP_URL=smtps://<alias>%40matlao.com:<generated password>@smtp.forwardemail.net:465` and `MATLAO_MAIL_FROM="Matlao <...@matlao.com>"`. Host and port checked against Forward Email's SMTP guide and FAQ on 18 December 2026 (port 465 SSL/TLS, the recommended one). Nodemailer decodes `%40` in the user name; checked locally.
+- Before it works the domain needs Forward Email's DNS records (MX and TXT verification, SPF, DKIM, Return-Path, DMARC), outbound SMTP approved for the domain on a paid plan, and an alias with SMTP enabled and a generated password. Steps are in [the auth README](../../apps/api/src/auth/README.md#mail-provider-forward-email-m-120).
+- Nothing is sent until both variables are set on the worker and it restarts; invites wait in Admin › Invites until then. The password lives only in the server's environment file. No code change was needed: `apps/api/src/mailer.ts` already takes any SMTP URL.
+
+## M-121 · 18 December 2026 · Matlao production on the shared production server; pilot areas
+
+**Authority:** the owner's decisions of 18 December 2026. Builds on M-039 and the server plan question (M-114).
+
+- Matlao production runs on the existing shared Hetzner production server, as an isolated Compose project `matlao-prod`: no published ports (traffic through the existing proxy or tunnel only), memory limits on every service, its own environment file, its own bucket, and working backups (with a restore check) before any real data.
+- AccessLobby production must be live first (M-039 stands). Neighbouring apps on that server are not changed.
+- No server address, key name or dashboard link goes in the repository (M-013).
+- **Pilot areas:** all three, from the start: Madina–Adenta–Haatso–Legon, Spintex–Tema, and East Legon–Labone–Cantonments.
+- Related decisions recorded in their own pull requests: Paystack live from day one is M-119; Cloudflare R2 for media is M-118.
+
+## M-122 · 18 December 2026 · The shop uses CETECH's separately run Medusa
+
+**Authority:** the owner's decision of 18 December 2026. Changes where the Medusa backend of M-117 lives; the Matlao side of M-117 stays.
+
+- The Medusa backend is owned and run by CETECH in its own repository, `WB-DevWorld/CETECH_Medusa`. Its storefront contract for Matlao is `docs/handover/MATLAO-STOREFRONT-CONTRACT.md` in that repository.
+- Matlao's staging `MATLAO_SHOP_STORES` entry for Medusa points at that service's https address with its "Matlao API" publishable key. Matlao keeps its client (`apps/api/src/shop/medusa.ts`, `stores.ts`), migration 0068, connected-store fees and tracking (0069, 0070) and the WooCommerce tracking plugin.
+- The in-repo copy (`services/commerce`, `ops/Dockerfile.commerce`, `ops/compose.commerce.yml`, `.github/workflows/commerce.yml`) is removed in a separate draft pull request, which merges only after Matlao's staging shop is switched to CETECH_Medusa and a test order passes.
+- Waits on CETECH deploying their staging.

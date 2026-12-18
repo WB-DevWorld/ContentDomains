@@ -140,7 +140,7 @@ services:
       APP_REVISION: ${APP_REVISION:-unreleased}
       # Optional alerts on permanently failed jobs and crashes (M-067).
       MATLAO_ALERT_WEBHOOK_URL: ${MATLAO_ALERT_WEBHOOK_URL:-}
-      # Waitlist invite emails (M-104): any SMTP provider. Unset = invites wait in Admin › Invites.
+      # Waitlist invite emails (M-104): Forward Email over SMTPS (M-120, see apps/api/src/auth/README.md). Unset = invites wait in Admin › Invites.
       MATLAO_SMTP_URL: ${MATLAO_SMTP_URL:-}
       MATLAO_MAIL_FROM: ${MATLAO_MAIL_FROM:-}
       # Reads AI keys that admins saved in Matlao (M-046); must match the API's value.

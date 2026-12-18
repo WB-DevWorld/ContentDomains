@@ -4,9 +4,10 @@ import nodemailer from 'nodemailer';
  * Outgoing email (M-104). Matlao sends very little mail itself: sign-in, verification and
  * recovery mail belong to AccessLobby. Today the only Matlao mail is the waitlist invite.
  *
- * MATLAO_SMTP_URL is any provider's SMTP address, for example
- * smtps://user:password@smtp-relay.example.com:465, and MATLAO_MAIL_FROM is the sender, for
- * example "Matlao <hello@matlao.com>". Without both, nothing is sent and invites wait.
+ * MATLAO_SMTP_URL is any provider's SMTP address. The provider is Forward Email (M-120):
+ * smtps://<alias>%40matlao.com:<generated password>@smtp.forwardemail.net:465, and
+ * MATLAO_MAIL_FROM is the sender, for example "Matlao <hello@matlao.com>". Setup steps and the
+ * DNS records the domain needs are in auth/README.md. Without both, nothing is sent and invites wait.
  * Only the worker holds these values; it reports a yes/no to admin pages.
  */
 export type MailMessage = { to: string; subject: string; text: string; html: string };

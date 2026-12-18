@@ -8,7 +8,7 @@ what happens to existing staging accounts, and how to test and undo.
 
 ## Where the old host appears in Matlao
 
-The old AccessLobby staging host (`accesslobby.realjanelove.com`) is **not in any
+The old AccessLobby staging host (its address is kept in the staging environment file, not in this repository) is **not in any
 code, compose file or script**. Matlao reads every AccessLobby address from the
 staging environment file at run time.
 
@@ -27,8 +27,8 @@ link is the optional `ACCESSLOBBY_ACCOUNT_URL` (Account and settings link).
 
 | Variable | Old staging | New staging |
 | --- | --- | --- |
-| `ACCESSLOBBY_ISSUER` | `https://iam.accesslobby.realjanelove.com/realms/accesslobby-first-party` | `https://stagingiam.accesslobby.com/realms/accesslobby-first-party` (discovery read 15 Dec 2026: issuer matches exactly, all endpoints on the same origin, so Matlao's discovery check passes) |
-| `ACCESSLOBBY_API_URL` | `https://api.accesslobby.realjanelove.com` | `https://stagingapi.accesslobby.com` |
+| `ACCESSLOBBY_ISSUER` | the old issuer (as in `/etc/matlao/staging.env`) | `https://stagingiam.accesslobby.com/realms/accesslobby-first-party` (discovery read 15 Dec 2026: issuer matches exactly, all endpoints on the same origin, so Matlao's discovery check passes) |
+| `ACCESSLOBBY_API_URL` | the old API address (as in `/etc/matlao/staging.env`) | `https://stagingapi.accesslobby.com` |
 | `ACCESSLOBBY_CLIENT_ID` | `matlao-staging` | `matlao-staging` (new client in the new realm) |
 | `ACCESSLOBBY_CLIENT_SECRET` | whatever the old client uses (empty if public) | **new secret from AccessLobby's step 5; never copy the old one** |
 | `ACCESSLOBBY_ACCOUNT_URL` (if set) | old staging account page | `https://staging.accesslobby.com/account` |
