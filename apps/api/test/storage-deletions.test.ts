@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { deleteStoredObjects, retryStorageDeletions } from '../dist/storage-deletions.js';
 
 test('failed stored-file deletes are recorded and retried with backoff until they succeed (M-071)', async () => {
   const pg = new PGlite();
-  await pg.exec(`CREATE TABLE jobs(id uuid, kind text, payload jsonb, status text, updated_at timestamptz);
-    CREATE TABLE media_assets(id uuid, kind text, status text, waveform jsonb, created_at timestamptz);`);
-  await pg.exec(await readFile(new URL('../migrations/0046_reliability.sql', import.meta.url), 'utf8'));
+  // Every migration: 0071 adds the provider column that keeps B2 and R2 (M-118) retries apart.
+  const migrations = new URL('../migrations/', import.meta.url);
+  for (const file of (await readdir(migrations)).filter(name => /^\d+.*\.sql$/.test(name)).sort()) await pg.exec(await readFile(new URL(file, migrations), 'utf8'));
   const db = { query: async (sql: string, params: unknown[] = []) => { const r = await pg.query(sql, params); return { rows: r.rows as any[], rowCount: r.affectedRows ?? r.rows.length }; } };
   let failing = new Set(['b', 'c']);
   const deleted: string[] = [];

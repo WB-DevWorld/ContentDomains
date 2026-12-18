@@ -12,12 +12,13 @@ import { encodeCursor, parseCursor, type FeedCursor } from './content/content.po
 import { allowance, loadSettings } from './billing/plan-settings.js';
 import { enforceWriteLimit } from './content/write-limits.js';
 import { cachedObject, mediaCacheConfig } from './media-cache.js';
+import { edgeAddressFor, edgeConfig } from './media-edge.js';
 import { checkSharedPeople, linkKey, newLinkToken, parseSharedIds, parseVisibility, postSeenSql, privacyView, replaceShares, requirePlanFor, sharedPeople } from './content/privacy.js';
 // M-037: a post's own privacy decides who may load its media.
 const POST_SEEN=postSeenSql('$2::uuid','$4::text');
 /** Whether a viewer ($2, optional) may see the asset ($1) through a public use; $3 is its owner, $4 a post link key. */
 // The plan lists below are fixed plan ids that admins cannot rename or remove; see PLANS in billing/plan-settings.ts.
-const PUBLIC_REF_SQL=`SELECT EXISTS (
+export const PUBLIC_REF_SQL=`SELECT EXISTS (
     SELECT 1 FROM account_blocks b
     WHERE $2::uuid IS NOT NULL
      AND ((b.blocker_account_id=$3::uuid AND b.blocked_account_id=$2)
@@ -291,7 +292,7 @@ export class MediaService {
   uuid(id);
   const r=await this.db.query<Asset>('SELECT * FROM media_assets WHERE id=$1',[id]);
   const a=r.rows[0];if(!a||a.status!=='ready'||!a.derivative_key)throw new NotFoundException();
-  let publicPhoto=false;
+  let publicPhoto=false,publicRead=false;
   if(reviewPostId!==undefined){
    uuid(reviewPostId);
    const staff=await this.auth.requireFreshAccount(req);
@@ -317,6 +318,8 @@ export class MediaService {
    const direct=sharedWithViewer||(visibility==='link'&&linkParam(mediaKey)!==null&&a.link_token===mediaKey);
    const seen=visibility==='public'?Boolean(publicRef.rows[0]?.allowed):direct&&!publicRef.rows[0]?.blocked;
    if(!canReadAsset(a.account_id,accountId,seen))throw new NotFoundException();
+   // M-118: a public read (no link key) may go to the file's fixed public copy when it has one.
+   publicRead=visibility==='public'&&Boolean(publicRef.rows[0]?.allowed)&&linkParam(key)===null&&linkParam(mediaKey)===null;
    // M-059: a photo that anyone signed out could open right now may stay on the device for a day.
    // Private, shared, link-only, staff-review and owner-only reads stay uncached.
    if(a.kind==='image'&&visibility==='public'&&publicRef.rows[0]?.allowed&&linkParam(key)===null&&linkParam(mediaKey)===null){
@@ -331,6 +334,13 @@ export class MediaService {
   const small=!share&&(((size==='small'||size==='share')&&a.kind==='image')||(size==='poster'&&a.kind==='video'))?photo.small_key??null:null;
   const caching=mediaCaching(publicPhoto);
   const objectKey=share||small||a.derivative_key,contentType=share?'image/jpeg':small?'image/webp':a.rendered_content_type||a.content_type;
+  // M-118: a public file whose rendition has a fixed public copy (R2 behind Cloudflare) goes there.
+  // The placement exists only while the file is public to signed-out visitors (media-edge.ts).
+  const edge=publicRead?edgeConfig():null;
+  if(edge){
+   const address=await edgeAddressFor(this.db,edge,id,objectKey).catch(()=>null);
+   if(address){res.setHeader('Cache-Control',mediaCaching(true).redirect);return res.redirect(302,address);}
+  }
   // Photos and clip stills come from the server's own copy when one is kept (media-cache.ts), so a
   // view is not a storage download. Clips and voice notes keep the redirect: players ask for ranges.
   const cache=mediaCacheConfig();
