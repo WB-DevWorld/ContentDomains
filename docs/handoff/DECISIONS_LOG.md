@@ -1220,3 +1220,14 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 - **Unchanged.** The shop's Medusa Paystack flow (M-117). Refund and cancellation progress stay separate from plan progress; refunds are made in the Paystack dashboard.
 - **Consequence.** Real charging in production needs the owner to set live keys after the test-mode steps in `docs/BILLING-PAYSTACK.md` pass on staging. If the Medusa shop uses the same Paystack business, the dashboard's single webhook URL per mode must be agreed with CETECH first.
 - **Evidence.** `apps/api/test/paystack.test.ts` (fake Paystack). Not yet run against Paystack.
+
+### M-121 addendum · 18 December 2026 · How production is installed (agent choices)
+
+**Authority:** M-121 (owner) and the owner's standing go-ahead for routine pull requests; the choices below are the agent's.
+
+- **Override, not a fork.** `ops/compose.production.yml` is layered on `ops/compose.yml`, so staging and production run the same service definitions. The env file is read with `--env-file` for interpolation only, not `env_file:`, keeping the existing rule that no container receives the whole file (it holds the admin and migration passwords and backup keys).
+- **No traffic until cutover.** Traefik labels ship with `traefik.enable=false` by default (`MATLAO_TRAEFIK_ENABLE`); the install, restore drill and smoke run first, and routing is switched on by recreating web only. Router, network, certificate resolver and entrypoint names come from the env file, since they are per-server.
+- **Same images as CI.** `deploy-production.sh` deploys only a commit on main whose verify, container and publish jobs passed, pulling CI's published `ghcr.io/wb-devworld/matlao-{api,web}:<sha>` images and pinning their digests; production does not build images on the shared server. Every change needs `--yes-production`; `--dry-run` runs every check.
+- **Backups.** Every 6 hours a dump is encrypted with gpg (AES256, passphrase in a root-only file) and copied with rclone (throwaway container) to an S3-compatible bucket separate from staging and from media; at 02:30 UTC the same run also reads the copy back and restores it into a disposable, memory-capped database. Local retention defaults to 7 days on production; bucket retention is a lifecycle rule the owner sets.
+- **Swap.** A 4 GB swap file with `vm.swappiness=10`, added by an idempotent script, because the shared server has none and Matlao adds up to about 3.8 GB of limits.
+- Supersedes nothing. Rejected: a separate production compose file (drift from staging), building on the production host (CPU and memory spikes next to 45 live containers).

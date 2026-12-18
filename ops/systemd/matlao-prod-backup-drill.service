@@ -1,0 +1,14 @@
+[Unit]
+Description=Matlao production nightly backup with restore drill from the off-host copy
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+Environment=MATLAO_DEPLOY_CONF=/etc/matlao/deploy-production.conf
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+ExecStart=/usr/local/sbin/matlao-backup-nightly
+StandardOutput=append:/var/log/matlao-prod-backup.log
+StandardError=append:/var/log/matlao-prod-backup.log

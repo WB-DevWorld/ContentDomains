@@ -1,0 +1,9 @@
+[Unit]
+Description=Matlao production nightly backup and restore drill at 02:30 UTC
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

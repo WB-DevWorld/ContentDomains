@@ -1,0 +1,79 @@
+# Production override for matlao.com (M-121). Always used together with compose.yml:
+#
+#   docker compose -p matlao-prod --env-file /etc/matlao/production.env \
+#     -f ops/compose.yml -f ops/compose.production.yml <command>
+#
+# scripts/deploy-production.sh runs these commands for you; see docs/PRODUCTION-RUNBOOK.md.
+#
+# The server is shared with other live apps, so this project:
+# - publishes no host port (Docker-published ports bypass the host firewall);
+# - keeps postgres, migrate, api and worker on its own project network; only web joins the
+#   reverse proxy's external network (MATLAO_PROXY_NETWORK, default dokploy-network);
+# - caps memory and CPU on every service, and rotates its own logs;
+# - names its database volume for production, so it can never be mistaken for staging's.
+#
+# The env file is read for interpolation only (--env-file). It is never handed whole to a
+# container with env_file:, because it also holds the bootstrap and migration passwords
+# and the backup credentials; compose.yml gives each service only the names it needs.
+#
+# Traefik labels are on web but stay switched off (MATLAO_TRAEFIK_ENABLE=false) until the
+# cutover step of the runbook, so the first install takes no public traffic.
+name: matlao-prod
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "20m", max-file: "5"}
+services:
+  postgres:
+    restart: unless-stopped
+    logging: *logging
+    # Production PostgreSQL must be pinned to a tested digest; check-env --production refuses a tag.
+    image: ${POSTGRES_IMAGE:?Set POSTGRES_IMAGE to a pinned postgres:17 digest}
+    shm_size: 256m
+    deploy:
+      resources:
+        limits: {cpus: "1.5", memory: 1G}
+  migrate:
+    logging: *logging
+    deploy:
+      resources:
+        limits: {cpus: "1", memory: 512M}
+  api:
+    logging: *logging
+    environment:
+      # Production is invite-only until the owner opens sign-up (pilot, M-121).
+      MATLAO_SIGNUP_MODE: ${MATLAO_SIGNUP_MODE:-invite}
+    deploy:
+      resources:
+        limits: {cpus: "1.5", memory: 768M}
+  worker:
+    logging: *logging
+    deploy:
+      resources:
+        limits: {cpus: "2", memory: 1536M}
+  web:
+    logging: *logging
+    deploy:
+      resources:
+        limits: {cpus: "1", memory: 512M}
+    labels:
+      traefik.enable: ${MATLAO_TRAEFIK_ENABLE:-false}
+      traefik.docker.network: ${MATLAO_PROXY_NETWORK:-dokploy-network}
+      traefik.http.routers.matlao-prod-web.rule: Host(`${MATLAO_PUBLIC_HOST:-matlao.com}`) || Host(`${MATLAO_WWW_HOST:-www.matlao.com}`)
+      traefik.http.routers.matlao-prod-web.entrypoints: ${MATLAO_TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.matlao-prod-web.tls: "true"
+      traefik.http.routers.matlao-prod-web.tls.certresolver: ${MATLAO_CERT_RESOLVER:-letsencrypt}
+      traefik.http.routers.matlao-prod-web.middlewares: matlao-prod-www
+      traefik.http.routers.matlao-prod-web.service: matlao-prod-web
+      # www goes to the bare domain, keeping the path.
+      traefik.http.middlewares.matlao-prod-www.redirectregex.regex: ^https://${MATLAO_WWW_HOST:-www.matlao.com}/(.*)
+      traefik.http.middlewares.matlao-prod-www.redirectregex.replacement: https://${MATLAO_PUBLIC_HOST:-matlao.com}/$${1}
+      traefik.http.middlewares.matlao-prod-www.redirectregex.permanent: "true"
+      traefik.http.services.matlao-prod-web.loadbalancer.server.port: "3000"
+networks:
+  # web's proxy network (declared in compose.yml); its name is set per server.
+  dokploy-network:
+    name: ${MATLAO_PROXY_NETWORK:-dokploy-network}
+    external: true
+volumes:
+  postgres_data:
+    name: matlao-prod-postgres-data
