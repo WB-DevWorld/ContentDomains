@@ -149,14 +149,16 @@ export async function syncPlacements(db:SqlClient,store:PlacementStore,source:{s
 
 /** Processes due checks; failures back off (1 minute doubling, at most an hour). */
 export async function runPlacementChecks(db:SqlClient,store:PlacementStore,source:{s3:Pick<S3Client,'send'>;bucket:string},limit=20):Promise<{checked:number;failed:number}> {
- const due=(await db.query<{asset_id:string;queued_at:Date|string;attempts:number}>(
-  'SELECT asset_id,queued_at,attempts FROM media_placement_checks WHERE next_at<=now() ORDER BY next_at LIMIT $1',[limit])).rows;
+ const due=(await db.query<{asset_id:string;queued_at:string;attempts:number}>(
+  // queued_at goes out and back as text: a JS Date keeps only milliseconds, Postgres keeps
+  // microseconds, so comparing with a Date never matched and the same checks ran for ever.
+  'SELECT asset_id,queued_at::text AS queued_at,attempts FROM media_placement_checks WHERE next_at<=now() ORDER BY next_at LIMIT $1',[limit])).rows;
  let checked=0,failed=0;
  for(const row of due){
   try{
    await syncPlacements(db,store,source,row.asset_id);
    // A change made while this ran re-queued the asset with a newer time: keep that check.
-   await db.query('DELETE FROM media_placement_checks WHERE asset_id=$1 AND queued_at=$2',[row.asset_id,row.queued_at]);
+   await db.query('DELETE FROM media_placement_checks WHERE asset_id=$1 AND queued_at=$2::timestamptz',[row.asset_id,row.queued_at]);
    checked++;
   }catch(error){
    failed++;

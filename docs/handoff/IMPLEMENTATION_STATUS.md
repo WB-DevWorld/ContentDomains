@@ -489,3 +489,9 @@ For the next handoff, maintain this tracker and the [decision log](DECISIONS_LOG
 - **Why:** on staging the worker's SMTP connection to `smtp.forwardemail.net` timed out on 465, 587, 2465 and 2587: new Hetzner servers block outgoing mail ports. The owner is asking Hetzner to unblock them for staging and production.
 - **Built:** `FORWARDEMAIL_API_TOKEN` on the worker sends through Forward Email's HTTPS API (`POST https://api.forwardemail.net/v1/emails`, token as Basic-auth user, port 443). Used when set, else SMTP. `MATLAO_MAIL_FROM` still required. `ops/compose.yml` passes it to the worker; `scripts/check-env.mjs --production` accepts either transport; runbook and `apps/api/src/auth/README.md` updated. Test `apps/api/test/mailer.test.ts` (fake fetch; the real API not called).
 - **Next:** put the owner's API token in the staging env, recreate the worker, send a test invite to the alias.
+
+## Session handoff · 18 December 2026 · M-118 fix: placement checks never finished
+
+- **Found on staging (18 Dec ~17:20 UTC):** with R2 back on, 137 assets sat in `media_placement_checks`, all due, 0 attempts, no log lines; the feed kept `/api/media/` addresses (it only swaps assets with no pending check). Cause: `runPlacementChecks` read `queued_at` into a JS Date (milliseconds) and deleted the row with `queued_at=$2`, but Postgres keeps microseconds, so the delete never matched and the worker re-ran the same 20 checks for ever.
+- **Fix:** `queued_at` is read as text and compared as `$2::timestamptz`. New subtest in `apps/api/test/media-edge.test.ts` with a microsecond `queued_at` (fails without the fix).
+- **Next:** once staging runs this, the 137 checks drain within minutes; check the feed then carries `https://media-staging.matlao.com/...` addresses.
