@@ -5,6 +5,8 @@ import { randomBytes } from 'node:crypto';
 import { json, raw } from 'express';
 import { AppModule } from './module.js';
 import { SafeErrorFilter } from './errors.js';
+import { DatabaseService } from './database.js';
+import { MediaEdgeInterceptor } from './media-edge.js';
 import { Alerts, alertWebhookUrl, cspReport, logEvent, requestContext } from './observability.js';
 
 if(!process.env.APP_ORIGIN) throw new Error('APP_ORIGIN is required');
@@ -53,6 +55,8 @@ if (cluster.isPrimary && processes > 1) {
     next();
   });
   app.useGlobalFilters(new SafeErrorFilter({alerts}));
+  // M-118: public media addresses point at the fixed R2 copy when that feature is configured.
+  app.useGlobalInterceptors(new MediaEdgeInterceptor(app.get(DatabaseService)));
   app.enableShutdownHooks();
   await app.listen(Number(process.env.PORT || 3001),'0.0.0.0');
 }
