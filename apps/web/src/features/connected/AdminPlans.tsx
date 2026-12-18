@@ -19,11 +19,17 @@ type Billing = { reminderDays: number[]; graceDays: number; cleanupDays: number;
 type View = {
   plans: PlanSettings; billing: Billing; updated: Record<"plans" | "billing", { by: string | null; at: string } | null>;
   allowances: { key: string; label: string; enforced: boolean }[];
-  server: { mode: "off" | "simulate" | "test" | "live"; woocommerce: string | null; checkoutOpen: boolean; reason: string | null };
+  server: { mode: "off" | "simulate" | "test" | "live"; woocommerce: string | null; checkoutOpen: boolean; reason: string | null;
+    // M-119: which service takes new plan payments; Paystack keys as set or not, never their values.
+    provider?: "woocommerce" | "paystack";
+    paystack?: { secretKeySet: boolean; publicKeySet: boolean; ready: boolean; problem: string | null; webhookPath: string; callbackPath: string } };
   subscriptions: { accountId: string; displayName: string; handle: string | null; plan: string; accountPlan: string; interval: Interval; status: string; paidThrough: string; scheduledPlan: string | null; cleanupDueAt: string | null }[];
-  invoices: { id: string; accountId: string; displayName: string; plan: string; interval: Interval; amount: number; currency: string; status: string; wooOrderId: number | null; paymentMethod: string | null; createdAt: string; note: string | null }[];
+  invoices: { id: string; accountId: string; displayName: string; plan: string; interval: Interval; amount: number; currency: string; status: string; wooOrderId: number | null; paymentMethod: string | null; createdAt: string; note: string | null; provider?: string; paystackReference?: string | null }[];
 };
 const day = (value: string) => new Date(value).toLocaleDateString();
+/** Where an invoice's money is, for staff to look it up: the WooCommerce order or the Paystack reference. */
+const orderOf = (invoice: View["invoices"][number]) => invoice.provider === "paystack" ? `Paystack ${invoice.paystackReference ?? "reference missing"}` : invoice.provider === "wallet" ? "Matlao wallet" : invoice.provider === "simulated" ? "Simulated (staging)" : `WooCommerce order ${invoice.wooOrderId ?? "none"}`;
+const yesNo = (value: boolean | undefined) => value ? "Set" : "Not set";
 const MODE: Record<View["server"]["mode"], string> = { off: "Off", simulate: "Simulated payments (staging only)", test: "Test payments", live: "Live payments" };
 
 export default function AdminPlans() {
@@ -79,11 +85,19 @@ function AdminPlansContent() {
       <h2 id="ap-payments">Payments</h2>
       <dl className="ap-facts">
         <div><dt>Server</dt><dd>{MODE[view.server.mode]}</dd></div>
+        <div><dt>Plan payments by</dt><dd>{view.server.provider === "paystack" ? "Paystack" : "WooCommerce"}</dd></div>
         <div><dt>WooCommerce</dt><dd>{view.server.woocommerce ?? "Not connected"}</dd></div>
+        {view.server.paystack && <>
+          <div><dt>Paystack secret key</dt><dd>{yesNo(view.server.paystack.secretKeySet)}</dd></div>
+          <div><dt>Paystack public key</dt><dd>{yesNo(view.server.paystack.publicKeySet)}</dd></div>
+          <div><dt>Paystack</dt><dd>{view.server.paystack.ready ? "Ready" : view.server.paystack.problem ?? "Not connected"}</dd></div>
+        </>}
         <div><dt>Member checkout</dt><dd>{view.server.checkoutOpen ? "Open" : view.server.reason}</dd></div>
       </dl>
-      <label className="ap-switch"><input type="checkbox" checked={billing.checkoutEnabled} onChange={event => setBilling({ ...billing, checkoutEnabled: event.target.checked })} /> Let members buy plans{view.server.mode === "off" || !view.server.woocommerce ? " (also needs the server settings above)" : ""}</label>
-      <small className="ap-hint">Payment methods, including manual MoMo, are set in WooCommerce. A manual MoMo order waits on hold; when staff mark it Processing or Completed in WooCommerce, the plan starts here.</small>
+      <label className="ap-switch"><input type="checkbox" checked={billing.checkoutEnabled} onChange={event => setBilling({ ...billing, checkoutEnabled: event.target.checked })} /> Let members buy plans{view.server.mode === "off" || !(view.server.provider === "paystack" ? view.server.paystack?.ready : view.server.woocommerce) ? " (also needs the server settings above)" : ""}</label>
+      {view.server.provider === "paystack"
+        ? <small className="ap-hint">Members pay on Paystack’s page by card or Mobile Money; the plan starts here once Matlao has checked the payment with Paystack. Keys are set on the server, never here. In the Paystack dashboard, set the webhook URL to this site’s address followed by {view.server.paystack?.webhookPath}. Refunds are made in Paystack; a MoMo transfer sent by hand is applied by staff giving the plan on Users.</small>
+        : <small className="ap-hint">Payment methods, including manual MoMo, are set in WooCommerce. A manual MoMo order waits on hold; when staff mark it Processing or Completed in WooCommerce, the plan starts here.</small>}
     </section>
 
     <section className="ap-section" aria-labelledby="ap-prices">
@@ -132,7 +146,7 @@ function AdminPlansContent() {
         <thead><tr><th scope="col">Member</th><th scope="col">Payment</th><th scope="col">Why</th><th scope="col">Done</th></tr></thead>
         <tbody>{review.map(invoice => <tr key={invoice.id}>
           <td><strong>{invoice.displayName}</strong><small>{day(invoice.createdAt)}</small></td>
-          <td>{invoice.currency} {invoice.amount} · {invoice.plan}, {invoice.interval}<small>WooCommerce order {invoice.wooOrderId ?? "none"}{invoice.paymentMethod ? " · " + invoice.paymentMethod : ""}</small></td>
+          <td>{invoice.currency} {invoice.amount} · {invoice.plan}, {invoice.interval}<small>{orderOf(invoice)}{invoice.paymentMethod ? " · " + invoice.paymentMethod : ""}</small></td>
           <td>{invoice.note}</td>
           <td><div className="ct-admin-plan-form">
             <input aria-label="What was done" placeholder="Refunded, or plan given by hand" value={notes[invoice.id] ?? ""} onChange={event => setNotes({ ...notes, [invoice.id]: event.target.value })} />
@@ -165,7 +179,7 @@ function AdminPlansContent() {
           <tbody>{view.invoices.map(invoice => <tr key={invoice.id}>
             <td>{day(invoice.createdAt)}</td><td>{invoice.displayName}</td><td>{invoice.plan}, {invoice.interval}</td>
             <td>{invoice.currency} {invoice.amount}</td><td>{invoice.status.replace("_", " ")}{invoice.paymentMethod && <small>{invoice.paymentMethod}</small>}</td>
-            <td>{invoice.wooOrderId ?? "—"}{invoice.status === "awaiting_payment" && <button className="ct-button ct-button-soft ap-check" type="button" disabled={busy !== ""} onClick={() => void run("check", `/api/admin/billing/invoices/${encodeURIComponent(invoice.id)}/check`, "POST", {}, "Checked with WooCommerce.")}>Check now</button>}</td>
+            <td>{invoice.provider === "paystack" ? <small>{invoice.paystackReference ?? "—"}</small> : invoice.wooOrderId ?? "—"}{invoice.status === "awaiting_payment" && <button className="ct-button ct-button-soft ap-check" type="button" disabled={busy !== ""} onClick={() => void run("check", `/api/admin/billing/invoices/${encodeURIComponent(invoice.id)}/check`, "POST", {}, invoice.provider === "paystack" ? "Checked with Paystack." : "Checked with WooCommerce.")}>Check now</button>}</td>
           </tr>)}</tbody>
         </table></div>}
     </section>

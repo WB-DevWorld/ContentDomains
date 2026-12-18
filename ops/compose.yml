@@ -103,6 +103,12 @@ services:
       # Plans and shop payments (M-052, M-056, M-057; docs/BILLING-WOOCOMMERCE.md). Empty keeps
       # checkout off. "simulate" is staging only and is refused when APP_ORIGIN is matlao.com.
       MATLAO_BILLING_MODE: ${MATLAO_BILLING_MODE:-}
+      # Plan payments by Paystack hosted checkout (M-119, docs/BILLING-PAYSTACK.md). Empty provider
+      # means WooCommerce. test mode needs sk_test_ keys, live needs sk_live_; a mismatch is refused.
+      # The secret key stays on the server; the worker uses it to verify waiting payments.
+      MATLAO_BILLING_PROVIDER: ${MATLAO_BILLING_PROVIDER:-}
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      PAYSTACK_PUBLIC_KEY: ${PAYSTACK_PUBLIC_KEY:-}
       # Read by the code but not passed before 14 Dec 2026, so setting them in the env file did nothing.
       # Connected shops (M-117), JSON list; the worker needs it too for the Medusa pass.
       MATLAO_SHOP_STORES: ${MATLAO_SHOP_STORES:-}
@@ -168,6 +174,12 @@ services:
       # Plans and shop payments (M-052, M-056, M-057; docs/BILLING-WOOCOMMERCE.md). Empty keeps
       # checkout off. "simulate" is staging only and is refused when APP_ORIGIN is matlao.com.
       MATLAO_BILLING_MODE: ${MATLAO_BILLING_MODE:-}
+      # Plan payments by Paystack hosted checkout (M-119, docs/BILLING-PAYSTACK.md). Empty provider
+      # means WooCommerce. test mode needs sk_test_ keys, live needs sk_live_; a mismatch is refused.
+      # The secret key stays on the server; the worker uses it to verify waiting payments.
+      MATLAO_BILLING_PROVIDER: ${MATLAO_BILLING_PROVIDER:-}
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      PAYSTACK_PUBLIC_KEY: ${PAYSTACK_PUBLIC_KEY:-}
       # Read by the code but not passed before 14 Dec 2026, so setting them in the env file did nothing.
       # Connected shops (M-117), JSON list; the worker needs it too for the Medusa pass.
       MATLAO_SHOP_STORES: ${MATLAO_SHOP_STORES:-}

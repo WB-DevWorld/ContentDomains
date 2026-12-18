@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { BillingService } from './billing.service.js';
 
@@ -37,6 +37,22 @@ export class BillingController {
   @Post('billing/woocommerce/webhook')
   @HttpCode(200)
   webhook(@Req() request: Request & { rawBody?: Buffer }) { return this.billing.webhook(request.rawBody ?? (Buffer.isBuffer(request.body) ? request.body : undefined), request.headers); }
+
+  /** Paystack webhooks (M-119). The raw body is kept by main.ts for the HMAC-SHA512 check. */
+  @Post('billing/paystack/webhook')
+  @HttpCode(200)
+  paystackWebhook(@Req() request: Request & { rawBody?: Buffer }) { return this.billing.paystackWebhook(request.rawBody ?? (Buffer.isBuffer(request.body) ? request.body : undefined), request.headers); }
+
+  /**
+   * Paystack sends the member back here with ?reference= (and trxref=). Matlao verifies the
+   * transaction with Paystack itself, then sends the member to Membership. No sign-in needed:
+   * the answer reveals nothing and only a verified payment changes anything.
+   */
+  @Get('billing/paystack/callback')
+  async paystackReturn(@Query('reference') reference: unknown, @Query('trxref') trxref: unknown, @Res() res: Response) {
+    const outcome = await this.billing.paystackReturn(typeof reference === 'string' ? reference : trxref);
+    res.redirect(303, this.billing.returnUrl(outcome));
+  }
 
   @Get('admin/billing')
   async adminView(@Req() request: Request) { return this.billing.adminView(await this.auth.requireFreshAccount(request)); }
