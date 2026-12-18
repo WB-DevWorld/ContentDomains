@@ -55,9 +55,9 @@ const stages: Record<Stage, string> = {
   "quote-ready": "Delivery quote ready",
   "delivery-due": "Delivery payment due",
   "quote-expired": "Delivery quote expired",
-  "ready-to-dispatch": "Ready for dispatch",
+  "ready-to-dispatch": "Paid · being prepared for delivery",
   dispatched: "Dispatched",
-  pickup: "Paid · ready for pickup",
+  pickup: "Paid · being prepared for pickup",
   collected: "Collected",
   "refund-pending": "Cancelled · refund pending",
   refunded: "Cancelled · refunded",
@@ -143,8 +143,7 @@ function OrderReceipt({ order, act, busy }: { order: Order; act(order: Order, ac
     </dl>
     {stage === "awaiting-payment" && order.backend === "medusa" && <>
       {order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl}>Pay {money(order.amountDue ?? order.goods)} on Paystack</a>}
-      <p className="ms-fine">Goods and delivery are paid together. Your order is placed once Paystack confirms the payment.</p>
-      <button className="ms-quiet" disabled={busy} onClick={() => act(order, "check-payment")}>I’ve paid, check now</button>
+      <p className="ms-fine">Goods and delivery are paid together. Your order is placed once Paystack confirms the payment; this page updates by itself.</p>
     </>}
     {stage === "awaiting-payment" && order.backend !== "medusa" && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl} target="_blank" rel="noopener">Pay {money(order.goods)} on checkout</a>}
     {stage === "awaiting-quote" && <>{order.simulated ? <><p>Goods payment recorded. Simulate the shop issuing a quote to continue.</p><button disabled={busy} onClick={() => act(order, "issue-quote")}>Simulate delivery quote</button></> : <p>Goods paid. The shop will send your delivery quote.</p>}</>}
@@ -164,6 +163,7 @@ function OrderReceipt({ order, act, busy }: { order: Order; act(order: Order, ac
     {["awaiting-quote", "quote-ready", "delivery-due", "quote-expired"].includes(stage) && <button disabled={busy} onClick={() => act(order, "switch-pickup")}>Switch to pickup</button>}
     {stage === "refund-pending" && order.simulated && <button disabled={busy} onClick={() => act(order, "confirm-refund")}>Simulate refund confirmation</button>}
     {stage === "refund-pending" && !order.simulated && <p>The shop refunds the full amount to how you paid. You’ll get a notification when it’s done.</p>}
+    {stage === "pickup" && <p className="ms-fine">Pickup is at {order.area}. The shop prepares your order; bring your order number when you collect it.</p>}
     {stage === "needs-review" && <p>{order.note ?? "The shop is checking this payment."}</p>}
     <details><summary>Payment record</summary>
       <p>Goods · {money(order.goods)}</p>
@@ -282,7 +282,8 @@ export default function Shop() {
   // M-117: an order waiting for Paystack is checked by itself, so members never have to
   // press "I've paid". Paystack may send the member back here (with ?reference=…) or to
   // the shop's own page, so the check runs when the page opens with a waiting order and
-  // whenever the member comes back to the tab, at most every 15 seconds. Only orders
+  // whenever the member comes back to the tab, at most every 15 seconds. While the tab is
+  // open, an order placed in the last hour is also checked every 15 seconds. Only orders
   // still waiting are checked; nothing is asked when none are waiting.
   const lastCheck = useRef(0);
   const checking = useRef(false);
@@ -300,9 +301,11 @@ export default function Shop() {
         .finally(() => { checking.current = false; });
     };
     check();
+    const recent = () => bag.orders.some(o => o.backend === "medusa" && o.stage === "awaiting-payment" && Date.now() - Date.parse(o.createdAt) < 3_600_000);
+    const timer = window.setInterval(() => { if (recent()) check(); }, 15_000);
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
-    return () => { window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); };
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); };
   }, [session, bag, bagResource]);
 
   if (catalog.error && !data) return <div className="ms-shop"><Problem message={catalog.error} retry={catalog.reload} /></div>;
