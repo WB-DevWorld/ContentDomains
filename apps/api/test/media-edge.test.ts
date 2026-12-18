@@ -28,6 +28,25 @@ test('edge settings: off unless every R2 value and an https base are set', () =>
   assert.equal(parseContentPath('/api/media/0b8c6f0e-8a43-4d1c-9a51-6f3e1f1f7a10/content?reviewPostId=x'), null);
 });
 
+test('answers written by the handler itself (@Res, e.g. /api/health/ready) pass through untouched and fast', async () => {
+  // Express's Response is a huge circular graph; walking it pinned the API at 100% CPU on staging.
+  const res: any = { statusCode: 200, socket: {}, app: {}, url: '/api/media/0b8c6f0e-8a43-4d1c-9a51-6f3e1f1f7a10/content' };
+  res.socket.res = res; res.app.res = res; res.req = { res, socket: res.socket, app: res.app };
+  for (let i = 0; i < 12; i++) res['link' + i] = res; // many back-references: exponential without a guard
+  Object.setPrototypeOf(res, { json() {} });
+  const config = edgeConfig(R2_ENV)!;
+  const db = { query: async () => { throw new Error('must not query'); } };
+  const started = Date.now();
+  assert.equal(await embedEdgeUrls(db as any, config, res), res);
+  // A plain answer that refers to itself is walked once, not forever.
+  const loop: any = { items: [] }; loop.items.push(loop); loop.self = loop;
+  assert.equal(await embedEdgeUrls(db as any, config, loop), loop);
+  const interceptor = new MediaEdgeInterceptor(db as any, () => config);
+  const context = { switchToHttp: () => ({ getRequest: () => ({ method: 'GET', originalUrl: '/api/health/ready' }) }) } as any;
+  assert.equal(await lastValueFrom(interceptor.intercept(context, { handle: () => of(res) })), res);
+  assert.ok(Date.now() - started < 1000);
+});
+
 test('public renditions are copied to R2, embedded, redirected to, and removed with a purge when the post goes private (M-118)', async t => {
   const pg = new PGlite();
   const migrations = new URL('../migrations/', import.meta.url);

@@ -228,18 +228,26 @@ export async function edgeAddressFor(db:SqlClient,config:EdgeConfig,assetId:stri
  return row?edgeUrl(config,row.object_key):null;
 }
 
-function collect(value:unknown,found:Set<string>,depth=0):void {
- if(depth>40||value===null||typeof value!=='object')return;
- if(Array.isArray(value)){for(const item of value)collect(item,found,depth+1);return;}
- for(const item of Object.values(value)){
+/** Plain JSON-like values only: a handler that writes the response itself (@Res) returns Express's
+ * Response, whose object graph is huge and circular, so walking it would pin the CPU. */
+function plain(value:unknown):value is Record<string,unknown>|unknown[] {
+ if(value===null||typeof value!=='object')return false;
+ if(Array.isArray(value))return true;
+ const proto=Object.getPrototypeOf(value);
+ return proto===Object.prototype||proto===null;
+}
+function collect(value:unknown,found:Set<string>,depth=0,seen:WeakSet<object>=new WeakSet()):void {
+ if(depth>40||!plain(value)||seen.has(value))return;
+ seen.add(value);
+ for(const item of Array.isArray(value)?value:Object.values(value)){
   if(typeof item==='string'){if(item.startsWith('/api/media/'))found.add(item);}
-  else collect(item,found,depth+1);
+  else collect(item,found,depth+1,seen);
  }
 }
 function replace(value:unknown,swap:Map<string,string>,depth=0):unknown {
  if(depth>40||value===null||typeof value!=='object')return value;
  if(Array.isArray(value)){let changed=false;const next=value.map(item=>{const r=typeof item==='string'?swap.get(item)??item:replace(item,swap,depth+1);if(r!==item)changed=true;return r;});return changed?next:value;}
- if(Object.getPrototypeOf(value)!==Object.prototype)return value;
+ if(!plain(value))return value;
  let out:Record<string,unknown>|null=null;
  for(const [key,item] of Object.entries(value)){
   const r=typeof item==='string'?swap.get(item)??item:replace(item,swap,depth+1);
@@ -253,6 +261,7 @@ function replace(value:unknown,swap:Map<string,string>,depth=0):unknown {
  * rendition has an active placement. Never mutates the answer (it may be a cached object).
  */
 export async function embedEdgeUrls<T>(db:SqlClient,config:EdgeConfig,body:T):Promise<T> {
+ if(!plain(body))return body;
  const found=new Set<string>();collect(body,found);
  if(!found.size)return body;
  const parsed=new Map<string,{assetId:string;rendition:Rendition}>();
