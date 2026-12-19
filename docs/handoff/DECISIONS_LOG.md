@@ -1231,3 +1231,22 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 - **Backups.** Every 6 hours a dump is encrypted with gpg (AES256, passphrase in a root-only file) and copied with rclone (throwaway container) to an S3-compatible bucket separate from staging and from media; at 02:30 UTC the same run also reads the copy back and restores it into a disposable, memory-capped database. Local retention defaults to 7 days on production; bucket retention is a lifecycle rule the owner sets.
 - **Swap.** A 4 GB swap file with `vm.swappiness=10`, added by an idempotent script, because the shared server has none and Matlao adds up to about 3.8 GB of limits.
 - Supersedes nothing. Rejected: a separate production compose file (drift from staging), building on the production host (CPU and memory spikes next to 45 live containers).
+
+## M-123 · 18 December 2026 · Checkout tax display is an admin setting (planned after launch)
+
+**Authority:** the owner, 18 December 2026: admins and operators should be able to choose how checkout shows tax.
+
+- **Decision (owner).** Admin › Shop gets one setting with three modes: (1) the tax-included price only; (2) the price plus the total tax; (3) the price plus a VAT, NHIL and GETFund breakdown.
+- **Dependency.** Modes 2 and 3 need CETECH_Medusa to return separate `tax_lines` (rates to be set from ERPNext through the Bridge). Until then Matlao falls back to mode 1, which matches today's tax-included Medusa prices.
+- **Status.** Planned, not built. Not needed for the pilot.
+
+### M-121 addendum · 19 December 2026 · Production go-live record
+
+**Authority:** the owner's typed approvals in the planning thread (install on 18 December, cutover 21:40 UTC, "release 202" on 19 December).
+
+- Installed on the shared production server with the runbook; not public until the restore drill passed. Cutover about 21:45 UTC on 18 December: Cloudflare proxied to the server, Let's Encrypt certificate, invite-only.
+- Sign-in uses AccessLobby production (client `matlao`, public PKCE for now; a confidential client with a secret is planned by the AccessLobby project).
+- Media renditions in R2 behind the media hostname (M-118); originals and encrypted backups in separate Backblaze buckets.
+- Billing and the shop stay off until the owner's shop GO. The connected store points at CETECH_Medusa production (M-122); the publishable key lives only in the server env file.
+- 19 December 14:06 UTC: `84a21e7` (PR 202, `/shop/return/`) released after a backup with a passing restore drill.
+- Lesson: never change server-wide settings on the shared host (a registry logout there was harmless only because Dokploy keeps its own credentials).
