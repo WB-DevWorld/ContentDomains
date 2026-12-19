@@ -513,3 +513,10 @@ For the next handoff, maintain this tracker and the [decision log](DECISIONS_LOG
 - **Fix (branch `fix/shop-paid-wording`):** the button is no longer the normal path: a small "Check again" fallback appears only after the automatic checks run out (about 2 minutes). The page checks by itself on open and on focus, then up to 6 more times, 20 seconds apart, while an order is still waiting. Member labels changed: `pickup` is now "Paid · being prepared for pickup", with a line saying to collect it once the shop says it's ready, and `ready-to-dispatch` is now "Paid · being prepared for delivery". Admin labels: "Paid · to prepare for pickup" and "Paid · to dispatch". The "Payment received" notification for pickup now says the shop is preparing it (from duplicate PR 201, closed). No stage or migration change.
 - **Gap (not built):** there is no "ready to collect" step. Staff, or Medusa's fulfilment, should mark a pickup order ready and notify the member. Matlao dispatch still doesn't mark the Medusa order fulfilled either (known since 15 Dec).
 - **Checks:** web typecheck; web 228/228.
+
+## Session handoff · 19 December 2026 · Shop: Paystack return page for CETECH_Medusa production (M-122)
+
+- **Why:** the CETECH_Medusa team set production `PAYSTACK_CALLBACK_URL=https://matlao.com/shop/return/` (with `STORE_CORS=https://matlao.com`). Matlao had no such page, so members would land on a 404 after paying.
+- **Change (branch `fix/shop-paystack-return-page`):** new `/shop/return/` page (`apps/web/src/app/shop/return/page.tsx`, `ShopReturn.tsx`). It replaces itself with `/shop/?reference=…#ms-orders`, and the shop page then checks the waiting order straight away (PR 199/200 logic). It is noindex.
+- **Production:** the shop stays off until the owner says GO. The cetech entry in production `MATLAO_SHOP_STORES` will point at https://medusastore.cetechbpa.com with the owner's production publishable key; the key is not in git.
+- **Checks:** web typecheck. Not verified: a production payment (the shop is off).
