@@ -31,6 +31,7 @@ type View = {
 type Quote = { action: "pay"; kind: string; amount: number; currency: string; periodEnd: string } | { action: "schedule" | "none"; message: string; effectiveAt?: string | null };
 
 const INTERVAL_LABEL: Record<Interval, string> = { monthly: "Monthly", quarterly: "Quarterly", annual: "Annual" };
+const INTERVAL_UNIT: Record<Interval, string> = { monthly: "month", quarterly: "quarter", annual: "year" };
 const MONTHS: Record<Interval, number> = { monthly: 1, quarterly: 3, annual: 12 };
 /** Whole-percent saving of a longer interval against paying monthly, from the admin prices (M-098). */
 export function intervalSaving(prices: Record<Interval, number>, interval: Interval): number {
@@ -147,6 +148,19 @@ function MembershipContent() {
   const action = quote?.action === "pay" ? `${quote.kind === "renewal" && plan === data.plan ? "Renew for" : "Pay"} ${money(data.currency, quote.amount)}${quote.kind === "upgrade" ? " for the upgrade" : ""}`
     : quote?.action === "schedule" ? (plan === "Free" ? "Don’t renew" : quote.message.startsWith("Scheduled change cancelled") ? "Keep my current plan" : `Switch to ${plan} at period end`) : null;
 
+  // The payment in progress shows at the top and again right under "Choose a plan", where
+  // the member has just pressed the button (owner, 19 Dec 2026). Only the top copy is a
+  // live region, so screen readers announce it once.
+  const waitingCard = (top: boolean) => waiting && <section className="mb-card mb-waiting" aria-live={top ? "polite" : undefined} aria-label={top ? undefined : "Payment in progress"}>
+    <h2>{waiting.simulated ? "Simulated payment" : "Waiting for payment"}</h2>
+    <p>{waiting.plan}, {INTERVAL_LABEL[waiting.interval].toLowerCase()}: {money(waiting.currency, waiting.amount)}. Started {date(waiting.createdAt)}.</p>
+    <div className="mb-actions">
+      {waiting.simulated && <button type="button" className="ct-button" onClick={() => void simulatePayment(waiting)} disabled={busy}>Simulate payment of {money(waiting.currency, waiting.amount)}</button>}
+      {waiting.paymentUrl && <a className="ct-button" href={waiting.paymentUrl} target="_blank" rel="noopener">Open checkout</a>}
+      <button type="button" className="ct-button ct-button-soft" onClick={() => void cancelPayment(waiting)} disabled={busy}>Cancel this payment</button>
+    </div>
+  </section>;
+
   return <div className="ct-page mb-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Membership</span><h1>{data.plan === "Free" ? "Upgrade" : "Manage membership"}</h1><p>Find a plan for the way you create. You are on <strong>{data.plan}</strong>.</p></div></header>
     <nav aria-label="Post tools" className="pr-links"><Link href="/plans/" aria-current="page">Membership</Link><Link href="/promote/">Promotions</Link><Link href="/account/">Account</Link></nav>
@@ -157,18 +171,10 @@ function MembershipContent() {
       <h2 id="mb-term">Billing period</h2>
       <p>{term.plan}, {INTERVAL_LABEL[term.interval].toLowerCase()}. {term.status === "active" ? <>Paid through <strong>{date(term.paidThrough)}</strong>.</> : term.status === "grace" ? <>Renewal was due {date(term.paidThrough)}. Benefits stay until <strong>{date(term.graceEndsAt)}</strong>.</> : <>Not renewed. Renew by <strong>{term.cleanupDueAt ? date(term.cleanupDueAt) : "soon"}</strong> to keep what the plan added.</>}</p>
       {term.scheduledPlan && <p>{term.scheduledPlan === "Free" ? "Your plan will not renew." : `${term.scheduledPlan} (${INTERVAL_LABEL[term.scheduledInterval ?? term.interval].toLowerCase()}) starts when this period ends.`}</p>}
-      <small>Your renewal date stays anchored to {date(term.anchorAt)}. Paying late restores the period that was due; it never moves the date.</small>
+      <small>{term.status === "active" ? <>Renews on {date(term.paidThrough)}, then every {INTERVAL_UNIT[term.interval]} on the same date. </> : null}A late payment covers the period that was due, so your renewal date never moves.</small>
     </section>}
 
-    {waiting && <section className="mb-card mb-waiting" aria-live="polite">
-      <h2>{waiting.simulated ? "Simulated payment" : "Waiting for payment"}</h2>
-      <p>{waiting.plan}, {INTERVAL_LABEL[waiting.interval].toLowerCase()}: {money(waiting.currency, waiting.amount)}. Started {date(waiting.createdAt)}.</p>
-      <div className="mb-actions">
-        {waiting.simulated && <button type="button" className="ct-button" onClick={() => void simulatePayment(waiting)} disabled={busy}>Simulate payment of {money(waiting.currency, waiting.amount)}</button>}
-        {waiting.paymentUrl && <a className="ct-button" href={waiting.paymentUrl} target="_blank" rel="noopener">Open checkout</a>}
-        <button type="button" className="ct-button ct-button-soft" onClick={() => void cancelPayment(waiting)} disabled={busy}>Cancel this payment</button>
-      </div>
-    </section>}
+    {waitingCard(true)}
 
     <section className="mb-card" aria-labelledby="mb-choose">
       <h2 id="mb-choose">Choose a plan</h2>
@@ -204,6 +210,8 @@ function MembershipContent() {
       {issue && <p className="ct-error-text" role="alert">{issue}</p>}
       {notice && <p className="mb-notice" role="status">{notice}</p>}
     </section>
+
+    {waitingCard(false)}
 
     <section className="mb-card mb-compare" aria-labelledby="mb-compare-title">
       <h2 id="mb-compare-title">Compare plans</h2>
