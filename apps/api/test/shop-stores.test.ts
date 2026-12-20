@@ -34,7 +34,7 @@ const medusaProducts = [
   { id: P1, title: 'Cordless drill 18 V', status: 'published', handle: 'cordless-drill', metadata: { company: 'cetech', company_name: 'CETECH' }, options: [{ id: 'o1', title: 'Default', values: [{ value: 'Default' }] }],
     variants: [{ id: V1, manage_inventory: true, inventory_quantity: 4, calculated_price: price(450), options: [{ value: 'Default', option: { title: 'Default' } }] }], categories: [{ name: 'Tools' }] },
   // Consolidated Businesses: two sizes.
-  { id: P2, title: 'Paint', status: 'published', handle: 'paint', metadata: { company: 'consolidated', company_name: 'Consolidated Businesses' }, options: [{ id: 'o2', title: 'Volume', values: [{ value: '4 l' }, { value: '10 l' }] }],
+  { id: P2, title: 'Paint', status: 'published', handle: 'paint', metadata: { company: 'cb', company_name: 'Consolidated Businesses' }, options: [{ id: 'o2', title: 'Volume', values: [{ value: '4 l' }, { value: '10 l' }] }],
     variants: [
       { id: V2a, manage_inventory: true, inventory_quantity: 3, calculated_price: price(120), options: [{ value: '4 l', option: { title: 'Volume' } }] },
       { id: V2b, manage_inventory: false, calculated_price: price(260), options: [{ value: '10 l', option: { title: 'Volume' } }] },
@@ -65,7 +65,8 @@ const fetcher = async (url: string, init: any = {}) => {
     if (parsed.pathname === '/store/shipping-options') return Response.json({ shipping_options: [
       { id: 'so_cd', name: 'Delivery from CETECH', amount: 30, type: { code: 'cetech-delivery' } },
       { id: 'so_cp', name: 'Pick up at the CETECH store', amount: 0, type: { code: 'cetech-pickup' } },
-      { id: 'so_bd', name: 'Delivery from Consolidated Businesses', amount: 30, type: { code: 'consolidated-delivery' } },
+      { id: 'so_bd', name: 'Delivery from Consolidated Businesses', amount: 30, type: { code: 'cb-delivery' } },
+      { id: 'so_bp', name: 'Pick up at the Consolidated Businesses store', amount: 0, type: { code: 'cb-pickup' } },
     ] });
     if (/^\/store\/carts\/cart_\d+\/shipping-methods$/.test(parsed.pathname)) return Response.json({ cart: { id: parsed.pathname.split('/')[3], total: cartTotal, shipping_total: shippingTotal } });
     if (parsed.pathname === '/store/payment-collections') return Response.json({ payment_collection: { id: 'pay_1' } });
@@ -89,7 +90,7 @@ before(async () => {
   const dir = new URL('../migrations/', import.meta.url);
   const all = (await readdir(dir)).filter((n) => /^\d+.*\.sql$/.test(n)).sort();
   // Every migration, then this feature's again: they must be safe to run twice.
-  for (const name of [...all, '0068_shop_medusa.sql', '0069_store_fees.sql', '0070_store_sales_tracking.sql']) await pg.exec(await readFile(new URL(name, dir), 'utf8'));
+  for (const name of [...all, '0068_shop_medusa.sql', '0069_store_fees.sql', '0070_store_sales_tracking.sql', '0073_shop_order_number.sql']) await pg.exec(await readFile(new URL(name, dir), 'utf8'));
   await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
   for (const [index, account] of [ama, kofi].entries()) {
     await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [account.accountId, account.displayName]);
@@ -154,29 +155,42 @@ test('a redirect product never enters the bag', async () => {
   await assert.rejects(fresh().setQuantity(kofi, 'wcs-wigs-7', { quantity: 1 }), /Buy this on Wig House/);
 });
 
-test('one checkout covers one seller; Medusa prices delivery before payment and Paystack confirms it', async () => {
+test('M-124: a mixed basket is one checkout, one payment and one Medusa order, sold by the shop company', async () => {
   const shop = fresh();
   await shop.setQuantity(ama, `med-cetech-${V1}`, { quantity: 1 });
   await shop.setQuantity(ama, `med-cetech-${P2}-${V2a}`, { quantity: 1 });
   const bag: any = await shop.bag(ama);
-  assert.deepEqual(bag.lines.map((l: any) => l.seller.group), ['cetech:cetech', 'cetech:consolidated']);
-  await assert.rejects(shop.checkout(ama, { method: 'delivery', market: 'GH', country: 'GH', area: 'Osu', accept: true }), /items from CETECH and Consolidated Businesses\. Check out one seller at a time/);
+  // Goods supplied by two companies, one store: one checkout, labelled with the store.
+  assert.deepEqual(bag.lines.map((l: any) => l.seller), [{ group: 'cetech', label: 'CETECH' }, { group: 'cetech', label: 'CETECH' }]);
 
   calls.length = 0;
-  const order: any = await shop.checkout(ama, { seller: 'cetech:cetech', method: 'delivery', market: 'GH', country: 'GH', area: 'Osu', accept: true, bagSnapshot: JSON.stringify([[`med-cetech-${V1}`, 1, 450]]) });
+  const bodies: any[] = [];
+  const order: any = await new ShopService(database as any, null, { env, fetcher: (async (url: string, init: any = {}) => {
+    if (init.body) bodies.push({ path: new URL(url).pathname, body: JSON.parse(init.body) });
+    return fetcher(url, init);
+  }) as any }).checkout(ama, { method: 'delivery', market: 'GH', country: 'GH', area: 'Osu', accept: true, bagSnapshot: JSON.stringify([[`med-cetech-${V1}`, 1, 450], [`med-cetech-${P2}-${V2a}`, 1, 120]]) });
   assert.equal(order.stage, 'awaiting-payment');
   assert.equal(order.backend, 'medusa');
   assert.equal(order.store, 'cetech');
-  assert.equal(order.company, 'cetech');
+  // Consolidated Businesses sells the whole basket (ERPNext ADR-0011).
+  assert.equal(order.company, 'cb');
+  assert.equal(order.lines.length, 2);
+  assert.equal(order.lines.some((l: any) => 'company' in l), false);
   assert.equal(order.goods, 450);
   assert.equal(order.quote, 30);
   assert.equal(order.amountDue, 480);
   assert.equal(order.goodsPaymentUrl, 'https://checkout.paystack.com/abc');
-  // The CETECH delivery option was chosen, never another company's.
-  assert.ok(calls.some((c) => /^POST cetech\.example\.test\/store\/carts\/cart_\d+\/shipping-methods$/.test(c)));
-  // The other seller's item stays in the bag.
+  assert.equal(order.orderNumber, null);
+  // One cart with both items, the shop company's delivery, one payment session.
+  const carts = bodies.filter((b) => b.path === '/store/carts');
+  assert.equal(carts.length, 1);
+  assert.deepEqual(carts[0].body.items, [{ variant_id: V1, quantity: 1 }, { variant_id: V2a, quantity: 1 }]);
+  assert.equal(carts[0].body.metadata.company, 'cb');
+  assert.deepEqual(bodies.filter((b) => b.path.endsWith('/shipping-methods')).map((b) => b.body.option_id), ['so_bd']);
+  assert.equal(bodies.filter((b) => b.path.endsWith('/payment-sessions')).length, 1);
+  // Nothing is left in the bag.
   const left: any = await shop.bag(ama);
-  assert.deepEqual(left.lines.map((l: any) => l.productId), [`med-cetech-${P2}-${V2a}`]);
+  assert.deepEqual(left.lines, []);
 
   // Before Paystack confirms, checking changes nothing.
   const waiting: any = await shop.act(ama, order.id, { action: 'check-payment' });
@@ -188,8 +202,33 @@ test('one checkout covers one seller; Medusa prices delivery before payment and 
   const paid: any = await shop.act(ama, order.id, { action: 'check-payment' });
   assert.equal(paid.stage, 'ready-to-dispatch');
   assert.ok(paid.goodsPaidAt && paid.deliveryPaidAt);
+  // Medusa's display_id is the order number, as on ERPNext's documents.
+  assert.equal(paid.orderNumber, '7');
   const row = (await sql.query('SELECT medusa_order_id FROM shop_orders WHERE id=$1', [order.id])).rows[0] as any;
   assert.equal(row.medusa_order_id, 'order_1');
+});
+
+test("M-124: a store's seller company can be set; different stores are still paid separately", async () => {
+  const two = JSON.stringify([
+    { key: 'cetech', kind: 'medusa', mode: 'sell', label: 'CETECH', url: 'https://cetech.example.test', publishableKey: 'pk_0123456789abcdef0123', seller: 'cetech' },
+    { key: 'other', kind: 'medusa', mode: 'sell', label: 'Other', url: 'https://other.example.test', publishableKey: 'pk_0123456789abcdef0123' },
+  ]);
+  const read = connectedStores({ MATLAO_SHOP_STORES: two } as any).stores;
+  assert.deepEqual(read.map((s) => s.medusa?.seller), ['cetech', 'cb']);
+  assert.equal(connectedStores({ MATLAO_SHOP_STORES: JSON.stringify([{ key: 'x', kind: 'medusa', mode: 'sell', url: 'https://x.example.test', publishableKey: 'pk_0123456789abcdef0123', seller: 'Not ok!' }]) } as any).stores[0].medusa?.seller, 'cb');
+  // With its seller set to cetech, the store picks CETECH's pickup.
+  completeAnswer = { type: 'cart', error: { message: 'not yet' } };
+  const shop = fresh({ MATLAO_SHOP_STORES: two });
+  const buyer = actor('Esi Owusu');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [buyer.accountId, buyer.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [buyer.identityId, 'https://users.example.test', buyer.identityId, buyer.accountId, buyer.displayName, 'stores9@example.test']);
+  await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [buyer.identityId, buyer.accountId]);
+  await shop.setQuantity(buyer, `med-cetech-${V1}`, { quantity: 1 });
+  cartTotal = 450; shippingTotal = 0;
+  try {
+    const order: any = await shop.checkout(buyer, { method: 'pickup', market: 'GH', accept: true });
+    assert.equal(order.company, 'cetech');
+  } finally { cartTotal = 480; shippingTotal = 30; }
 });
 
 test('a Medusa total that differs from what the member saw goes to staff review', async () => {
