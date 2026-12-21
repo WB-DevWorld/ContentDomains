@@ -11,7 +11,7 @@ import { Loading, Problem } from "./Shell";
 // members there see. Countries with no rule follow the Invites page's sign-up switch.
 type Access = "default" | "open" | "invite" | "closed";
 type Rule = { access: Access; currency: string | null };
-type Settings = { currencies: string[]; defaultCurrency: string; unknownAccess: Access; rules: Record<string, Rule> };
+type Settings = { currencies: string[]; defaultCurrency: string; unknownAccess: Access; rules: Record<string, Rule>; rates: Record<string, number> };
 type View = {
   settings: Settings;
   globalInviteOnly: boolean;
@@ -51,7 +51,8 @@ function AdminCountriesContent() {
   const names = new Map(data.countries.map(c => [c.code, c.name]));
   const listed = currencies.split(/[\s,]+/).map(c => c.trim().toUpperCase()).filter(Boolean);
   const currenciesValid = listed.length > 0 && listed.length <= 12 && listed.every(c => /^[A-Z]{3}$/.test(c)) && listed.includes("GHS");
-  const next: Settings = { ...draft, currencies: [...new Set(listed)] };
+  const rates = Object.fromEntries(Object.entries(draft.rates ?? {}).filter(([code, rate]) => listed.includes(code) && code !== "GHS" && rate > 0));
+  const next: Settings = { ...draft, currencies: [...new Set(listed)], rates };
   const dirty = JSON.stringify(next) !== JSON.stringify(data.settings);
   const ruleCodes = Object.keys(draft.rules).sort((a, b) => (names.get(a) ?? a).localeCompare(names.get(b) ?? b));
   const setRule = (code: string, change: Partial<Rule>) => setDraft({ ...draft, rules: { ...draft.rules, [code]: { ...draft.rules[code]!, ...change } } });
@@ -74,7 +75,9 @@ function AdminCountriesContent() {
           <label className="ct-field">Currency for other countries<select value={draft.defaultCurrency} onChange={event => setDraft({ ...draft, defaultCurrency: event.target.value })}>{next.currencies.filter(c => /^[A-Z]{3}$/.test(c)).map(c => <option key={c} value={c}>{c}</option>)}</select></label>
           <label className="ct-field">When the country is unknown<select value={draft.unknownAccess} onChange={event => setDraft({ ...draft, unknownAccess: event.target.value as Access })}>{ACCESS.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}</select></label>
         </div>
-        <small className="ct-field-note">Three-letter codes, GHS always included. Prices in each currency are set on the Plans and Promotions pages as they gain them. The country comes from the visitor’s network, and members can change theirs in their settings.</small>
+        {next.currencies.filter(c => c !== "GHS" && /^[A-Z]{3}$/.test(c)).length > 0 && <div className="ap-rules">{next.currencies.filter(c => c !== "GHS" && /^[A-Z]{3}$/.test(c)).map(c =>
+          <label key={c} className="ct-field">Cedis for {c} 1<input type="number" min={0} step="0.000001" inputMode="decimal" value={draft.rates?.[c] ?? ""} placeholder="Not set" onChange={event => setDraft({ ...draft, rates: { ...draft.rates, [c]: Number(event.target.value) } })} /></label>)}</div>}
+        <small className="ct-field-note">Payments are always taken in cedis. A currency with a rate shows members its own prices from the Plans page, and Paystack charges the cedi equivalent at this rate; update it when the market moves. Without a rate, members see and pay cedi prices. Three-letter codes, GHS always included. Prices in each currency are set on the Plans and Promotions pages as they gain them. The country comes from the visitor’s network, and members can change theirs in their settings.</small>
       </section>
       <section className="ap-section" aria-labelledby="co-rules"><h2 id="co-rules">Country rules</h2>
         {ruleCodes.length === 0 ? <p className="ct-muted">No country has its own rule. Everyone follows the Invites page.</p> : <div className="ct-admin-table-wrap"><table className="ct-admin-table">

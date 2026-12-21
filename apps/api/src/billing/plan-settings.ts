@@ -37,7 +37,14 @@ export const ALLOWANCES = [
 export type AllowanceKey = (typeof ALLOWANCES)[number]['key'];
 
 export type PlanEntry = { prices: Record<Interval, number>; summary: string; allowances: Record<AllowanceKey, number> };
-export type PlanSettings = { currency: 'GHS'; termsVersion: number; plans: Record<Plan, PlanEntry> };
+export type PaidPlan = Exclude<Plan, 'Free'>;
+/**
+ * Hand-set prices in other currencies (M-129), per paid plan and interval. Members whose
+ * currency has a book and a rate (Admin › Countries) see these prices; the GHS amount
+ * charged is the price times the rate, so every invoice and provider stays in GHS.
+ */
+export type LocalPrices = Record<string, Record<PaidPlan, Record<Interval, number>>>;
+export type PlanSettings = { currency: 'GHS'; termsVersion: number; plans: Record<Plan, PlanEntry>; localPrices: LocalPrices };
 export type BillingSettings = {
   /** Days relative to the due date: negative before, positive after. */
   reminderDays: number[];
@@ -70,9 +77,19 @@ const summaries: Record<Plan, string> = {
   Ultra: 'Publish with 30 seconds of narration and feature a pair of new posts.',
 };
 
+/** Proposed US dollar prices (M-129, owner to confirm): tidy figures, not a straight conversion. */
+const USD_PRICES: Record<PaidPlan, Record<Interval, number>> = {
+  Basic: { monthly: 4, quarterly: 11, annual: 38 },
+  Plus: { monthly: 7, quarterly: 19, annual: 67 },
+  Pro: { monthly: 12, quarterly: 32, annual: 115 },
+  Max: { monthly: 24, quarterly: 65, annual: 230 },
+  Ultra: { monthly: 48, quarterly: 130, annual: 460 },
+};
+
 export const DEFAULT_PLAN_SETTINGS: PlanSettings = {
   currency: 'GHS',
   termsVersion: 1,
+  localPrices: { USD: USD_PRICES },
   plans: Object.fromEntries(PLANS.map((plan) => [plan, {
     prices: { monthly: prices.monthly[plan], quarterly: prices.quarterly[plan], annual: prices.annual[plan] },
     summary: summaries[plan],
@@ -132,8 +149,39 @@ export function parsePlanSettings(value: unknown, current: PlanSettings): PlanSe
       }
     }
   }
-  const changed = JSON.stringify(plans) !== JSON.stringify(current.plans);
-  return { currency: 'GHS', termsVersion: current.termsVersion + (changed ? 1 : 0), plans };
+  const localPrices = body.localPrices === undefined ? current.localPrices : parseLocalPrices(body.localPrices);
+  const changed = JSON.stringify(plans) !== JSON.stringify(current.plans) || JSON.stringify(localPrices) !== JSON.stringify(current.localPrices);
+  return { currency: 'GHS', termsVersion: current.termsVersion + (changed ? 1 : 0), plans, localPrices };
+}
+
+/** Prices in other currencies: every paid plan and interval, above zero, rising with the plan. */
+export function parseLocalPrices(value: unknown): LocalPrices {
+  const input = object(value, 'Prices in other currencies');
+  if (Object.keys(input).length > 11) throw new BadRequestException('Set prices for at most 11 other currencies.');
+  const books: LocalPrices = {};
+  for (const [code, raw] of Object.entries(input)) {
+    if (!/^[A-Z]{3}$/.test(code) || code === 'GHS') throw new BadRequestException(`${code} is not another currency's three-letter code.`);
+    const book = object(raw, `${code} prices`);
+    const parsed = {} as Record<PaidPlan, Record<Interval, number>>;
+    for (const plan of PAID_PLANS) {
+      const entry = object(book[plan], `${code} ${plan}`);
+      parsed[plan] = {} as Record<Interval, number>;
+      for (const interval of INTERVALS) {
+        const amount = money(entry[interval], `${code} ${plan} ${interval} price`);
+        if (amount <= 0) throw new BadRequestException(`${code} ${plan} needs a price above zero for every interval.`);
+        parsed[plan][interval] = amount;
+      }
+    }
+    for (const interval of INTERVALS) {
+      for (let index = 1; index < PAID_PLANS.length; index++) {
+        if (parsed[PAID_PLANS[index]][interval] <= parsed[PAID_PLANS[index - 1]][interval]) {
+          throw new BadRequestException(`${code}: ${PAID_PLANS[index]} must cost more than ${PAID_PLANS[index - 1]} (${interval}).`);
+        }
+      }
+    }
+    books[code] = parsed;
+  }
+  return books;
 }
 
 export function parseBillingSettings(value: unknown): BillingSettings {
