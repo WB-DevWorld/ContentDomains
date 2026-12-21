@@ -17,6 +17,7 @@ import {
 } from './accesslobby.client.js';
 import { clearSourceCookie, parseSourceCookie, recordSignupSource } from './signup-source.js';
 import { ORGANIZATION_TYPES, cleanBusinessCategory, organizationTypeView } from './organization-types.js';
+import { loadCountrySettings, networkCountry, signupRule, type SignupRule } from '../countries/country-settings.js';
 
 export interface AuthRequest {
   headers: Record<string, string | string[] | undefined>;
@@ -55,6 +56,8 @@ export class PasswordCheckNeeded extends Error {
 /** A quiet return (prompt=none) that AccessLobby could not complete without showing a page (M-051). */
 /** A new person tried to join while Matlao is invite-only, without a usable code (M-066). */
 export class InviteNeeded extends Error {}
+/** M-129: Admin › Countries does not take new profiles from the visitor's country yet. */
+export class CountryClosed extends Error {}
 
 /** Invite codes are 10 characters without look-alikes (no I, O, 0 or 1). */
 export function inviteCode(value: unknown): string | null {
@@ -253,6 +256,14 @@ export class AuthService {
           await tx.query(
             "UPDATE accounts SET display_name=$2 WHERE id=$1 AND kind='personal' AND display_name_source='accesslobby' AND display_name IS DISTINCT FROM $2",
             [accountId, login!.displayName]);
+          // M-129: an account from before countries learns its network country once; the
+          // member's own choice is never overwritten. No write when nothing is missing.
+          const seen = networkCountry(req);
+          if (seen) {
+            await tx.query(
+              "UPDATE accounts SET country=$2, country_source='network' WHERE id=$1 AND kind='personal' AND country IS NULL",
+              [accountId, seen]);
+          }
           // M-064: once a deletion of this person's own Matlao account has completed, the
           // next sign-in starts a fresh, empty Matlao profile. The "Deleted account" row
           // stays, unlinked, for the records others rely on; AccessLobby is untouched.
@@ -273,13 +284,20 @@ export class AuthService {
           // lose access while a changed address waits for confirmation.
           if (!login!.emailVerified) throw new ForbiddenException('Confirm your email address in AccessLobby, then sign in again.');
           // M-066: while Matlao is invite-only, a new person needs an unused invite code.
-          const inviteOnly = (await this.currentSignupSettings(tx)).inviteOnly;
+          // M-129: the visitor's country may have its own rule (open, invite or closed).
+          const country = networkCountry(req);
+          const countries = await loadCountrySettings(tx);
+          const rule = signupRule(countries, (await this.currentSignupSettings(tx)).inviteOnly, country);
+          if (rule === 'closed') throw new CountryClosed();
+          const inviteOnly = rule === 'invite';
           const invite = inviteOnly ? (await tx.query<{ id: string }>(
             'SELECT id FROM invite_codes WHERE code=$1 AND used_at IS NULL AND revoked_at IS NULL FOR UPDATE', [flow.invite_code ?? ''])).rows[0] : undefined;
           if (inviteOnly && !invite) throw new InviteNeeded();
           identityId = randomUUID();
           accountId = randomUUID();
-          await tx.query('INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,\'personal\',$2,\'Free\')', [accountId, login!.displayName]);
+          // The currency is left empty: it follows the country until the member chooses one.
+          await tx.query('INSERT INTO accounts(id,kind,display_name,plan,country,country_source) VALUES($1,\'personal\',$2,\'Free\',$3,$4)',
+            [accountId, login!.displayName, country, country ? 'network' : null]);
           await tx.query(
             'INSERT INTO identities(id,issuer,subject,account_id,display_name,email,accesslobby_person_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
             [identityId, config.issuer, login!.subject, accountId, login!.displayName, login!.email ?? null, person!.personId]);
@@ -573,6 +591,13 @@ export class AuthService {
       period: isInvitePeriod(row.period) ? row.period : 'month',
       fromAdmin: { inviteOnly: adminMode, perMonth: adminCount },
     };
+  }
+
+  /** M-129: whether a new person on this request may create a profile, needs an invite, or may not join yet. */
+  async signupRuleFor(req: AuthRequest): Promise<{ rule: SignupRule; country: string | null }> {
+    const country = networkCountry(req);
+    const [countries, signup] = await Promise.all([loadCountrySettings(this.db), this.currentSignupSettings()]);
+    return { rule: signupRule(countries, signup.inviteOnly, country), country };
   }
 
   async requireAccount(req: AuthRequest): Promise<AccountContext> {

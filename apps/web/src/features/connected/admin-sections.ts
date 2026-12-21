@@ -44,6 +44,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
       text: "Members, activity, searches and where new members came from, against the period before." },
     { href: "/admin/invites/", label: "Invites", show: admin,
       text: "Who can join, and where new members came from: invite codes, shared links and campaigns." },
+    { href: "/admin/countries/", label: "Countries", show: admin,
+      text: "Who can join from each country, and the currency members there see." },
     { href: "/curated-accounts/", label: "Curated accounts", show: ({ caps, managed }) => !!(caps.accountManagement || caps.platformSettings) && !managed,
       text: "Create curated accounts, change their plan and switch in. Account managers’ changes wait for an admin." },
   ] },

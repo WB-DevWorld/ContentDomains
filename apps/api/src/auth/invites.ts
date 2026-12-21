@@ -195,8 +195,12 @@ export class InvitesController {
     return { ...invites, referralKey, brought };
   }
 
+  /** M-129: the answer for the visitor's own country, when the network gives one. */
   @Get('signup-mode')
-  async mode() { return { inviteOnly: (await this.auth.currentSignupSettings()).inviteOnly }; }
+  async mode(@Req() request: Request) {
+    const { rule } = await this.auth.signupRuleFor(request);
+    return { inviteOnly: rule !== 'open', closed: rule === 'closed' };
+  }
 
   @Get('admin/invite-settings')
   async adminSettings(@Req() request: Request) {

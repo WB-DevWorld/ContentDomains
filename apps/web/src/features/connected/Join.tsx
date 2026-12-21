@@ -21,7 +21,7 @@ export default function JoinMatlao() {
   const valid = inviteCodeText(code);
   const token = inviteCodeText(search.get("code") ?? "") ?? (/^[A-HJ-NP-Z2-9]{8}$/i.test(search.get("ref") ?? "") ? search.get("ref")!.toUpperCase() : null);
   const inviter = useResource<{ inviterName: string | null }>(token ? "/api/invites/from/" + token : null);
-  const mode = useResource<{ inviteOnly: boolean }>("/api/signup-mode");
+  const mode = useResource<{ inviteOnly: boolean; closed?: boolean }>("/api/signup-mode");
   const name = inviter.data?.inviterName;
   const open = mode.data?.inviteOnly === false;
   async function listMe() {
@@ -40,6 +40,7 @@ export default function JoinMatlao() {
     <span className="ct-eyebrow">{name ? "You're invited" : "Join Matlao"}</span>
     <h1 id="join-heading">{name ? `${name} invited you to Matlao.` : open ? "Join Matlao." : "Matlao is invite only for now."}</h1>
     <p>Share the looks you love, keep your ideas together and follow the people behind them.</p>
+    {(search.has("closed") || mode.data?.closed) && <p role="status">Matlao isn’t open to new members in your country yet. Leave your email below and we’ll let you know when it is. Nothing was changed.</p>}
     {search.has("needed") && <p role="status">To create a Matlao profile you need an invite code from a member. Your AccessLobby account is fine and nothing was changed.</p>}
     {open
       ? <div className="ct-actions"><a className="ct-button" href={signupPath("/")}>Create an account</a></div>
