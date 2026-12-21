@@ -54,3 +54,10 @@ test("a photo that fails to load says so and offers Try again (EA-044, Chameleon
   assert.match(media, /This photo didn’t load/);
   assert.match(media, />Try again</);
 });
+
+test("Free members see only plans they can upgrade to; paid members also see Free (owner, 21 Dec)", () => {
+  const membership = read("features/connected/Membership.tsx");
+  assert.match(membership, /const choices = data \? data\.plans\.filter\(entry => entry\.plan !== "Free" \|\| data\.plan !== "Free"\) : \[\];/);
+  const table = membership.slice(membership.indexOf('id="mb-compare-title"'));
+  assert.doesNotMatch(table.slice(0, table.indexOf("</table>")), /data\.plans\.map\(/, "the comparison table uses the same filtered list");
+});

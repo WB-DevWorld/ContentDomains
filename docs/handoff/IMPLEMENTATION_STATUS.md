@@ -293,6 +293,10 @@ On 12 December 2026 the owner asked for every pull request to be merged. PRs 1 t
 
 In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-independent-person-check-safely) once the tester and operator are ready. Keep the public release gate open until a reviewed deployment verifies these changes.
 
+## Session handoff · 21 December 2026 · Plans visibility (owner rule)
+
+Branch `claude/plans-visibility`. Owner rule: visitors never see plan prices (sign in first, joining is free); Free members see only plans they can upgrade to; paid members also see Free to step down. `Membership.tsx` comparison table now uses the same filtered list as the plan choices. EA-036 closed as by design. Not checked on staging with a Free and a paid account yet.
+
 ## Session handoff · 21 December 2026 · Chameleon Master Knowledge Base applied to Matlao (M-136)
 
 Branch `claude/chameleon-requirements`. The owner pointed to `D:\Tech Work 2026-2027\Claude\Matlao\matlao-contentdomains\Chameleon UI-UX Files`, which now holds ChatGPT's Chameleon Master Knowledge Base (21 Dec; private working kit, not copied here). The quality gate maps each question to Chameleon's 34 requirements (CX, CA, CE, CT) and lists its hard stops (`docs/quality/QUALITY-GATE.md`); `docs/quality/README.md` records where the master sits. Kit findings for Matlao are audit entries EA-043 to EA-047. Fixed: a visitor's Save, Like or Follow is remembered in this tab through sign-in and asked about once afterwards ("Save this post?", `pending-action.tsx`, `pending-store.ts`, `<PendingActionPrompt />` in Shell; never replayed silently) (EA-043, ACT-09); a photo that fails to load shows a note and "Try again" (EA-044, `PostMedia.tsx`). Not checked yet: the prompt on staging after a real visitor sign-in. Next: EA-041 combined endpoints; ACT-02 before shop pickup goes live.
