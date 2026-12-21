@@ -14,9 +14,14 @@ type Pilot = {
 };
 const date = (value: string) => new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 
-export default function PilotOffer({ onClaimed }: { onClaimed: () => void }) {
+/** The pilot read. Membership starts it with its own reads so it adds no second round (EA-041). */
+export function usePilotOffer() {
+  const { session } = useSession();
+  return useResource<Pilot>(session ? "/api/billing/pilot" : null, viewerScope(session));
+}
+
+export default function PilotOffer({ pilot, onClaimed }: { pilot: ReturnType<typeof usePilotOffer>; onClaimed: () => void }) {
   const { session, refresh } = useSession();
-  const pilot = useResource<Pilot>(session ? "/api/billing/pilot" : null, viewerScope(session));
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const data = pilot.data;
