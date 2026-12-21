@@ -19,8 +19,8 @@ export type Surface = typeof SURFACES[number];
 export const DEDUP_MINUTES = 30;
 /** One browser request carries up to 20 events and uses one unit of the hourly budget. */
 export const BATCH_MAX = 20;
-/** Raw rows are kept 13 months (owner decision 7, M-125). */
-export const RETENTION_MONTHS = 13;
+/** Raw rows are kept 5 years and 3 months for year-on-year comparison (owner, 21 December 2026, M-125). */
+export const RETENTION_MONTHS = 63;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export type Visitor = { accountId: string | null; visitorHash: string | null };
@@ -110,11 +110,11 @@ export class AnalyticsEvents {
     } catch { return false; }
   }
 
-  /** Deletes raw rows older than 13 months, in small batches. Returns how many went. */
+  /** Deletes raw rows older than RETENTION_MONTHS, in small batches. Returns how many went. */
   prune(limit = 5000): Promise<number> { return pruneAnalytics(this.db, limit); }
 }
 
-/** The worker's hourly retention sweep (13 months, M-125). */
+/** The worker's hourly retention sweep (5 years 3 months, M-125). */
 export async function pruneAnalytics(db: Pick<SqlClient, 'query'>, limit = 5000): Promise<number> {
   const result = await db.query(
     `DELETE FROM analytics_events WHERE id IN (SELECT id FROM analytics_events WHERE created_at < now() - make_interval(months => $1::int) LIMIT $2::int)`,

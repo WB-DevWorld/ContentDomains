@@ -2,20 +2,77 @@ import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/com
 import { DatabaseService, type SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 
-// Insights (M-125): totals and daily counts read from Matlao's own tables. A member sees
-// only their own content's numbers and never who viewed it. Staff see totals for the
-// whole of Matlao; search words appear only once at least MIN_PEOPLE different people
-// searched them, and nothing names a member.
+// Insights (M-125): totals and counts read from Matlao's own tables. A member sees only
+// their own content's numbers and never who viewed them. Staff see totals for the whole of
+// Matlao; search words appear only once at least MIN_PEOPLE different people searched them,
+// and nothing names a member.
+//
+// Insights are a paid feature (owner, 21 December 2026): Free has none, and each higher
+// plan sees more. The tiers below are the defaults; an admin may replace them with
+// commercial_settings key 'insights' ({tiers: {<plan>: {periods, parts}}}), checked by
+// parseInsightTiers, so the plans page and the API always agree (M-050, M-095).
 
-export const PERIODS = [7, 28, 90] as const;
+export const PLANS = ['Free', 'Basic', 'Plus', 'Pro', 'Max', 'Ultra'] as const;
+export type Plan = typeof PLANS[number];
+/** Periods a member may choose, in days. 1,918 days is the full 5 years and 3 months kept. */
+export const PERIODS = [7, 28, 90, 365, 1918] as const;
+/** What a plan's Insights page shows beyond the plain totals. */
+export const PARTS = ['totals', 'change', 'daily', 'viewers', 'enquiries', 'topPosts', 'surfaces'] as const;
+export type Part = typeof PARTS[number];
+export type Tier = { periods: number[]; parts: Part[] };
+export const DEFAULT_TIERS: Record<Plan, Tier> = {
+  Free: { periods: [], parts: [] },
+  Basic: { periods: [7], parts: ['totals'] },
+  Plus: { periods: [7, 28], parts: ['totals', 'change', 'daily'] },
+  Pro: { periods: [7, 28, 90], parts: ['totals', 'change', 'daily', 'viewers', 'enquiries', 'topPosts'] },
+  Max: { periods: [7, 28, 90, 365], parts: [...PARTS] },
+  Ultra: { periods: [...PERIODS], parts: [...PARTS] },
+};
+export const PART_LABELS: Record<Part, string> = {
+  totals: 'Views, profile visits, likes, saves, comments and new followers',
+  change: 'Change on the period before',
+  daily: 'Views day by day',
+  viewers: 'How many different people viewed',
+  enquiries: 'Enquiries received',
+  topPosts: 'Your best posts',
+  surfaces: 'Where people saw your posts',
+};
 /** The smallest group of people Matlao reports on its own (the same floor Promote uses). */
 export const MIN_PEOPLE = 3;
 const DAY_MS = 86400000;
 
-export function parsePeriod(value: unknown): number {
-  if (value === undefined || value === '') return 28;
+/** A stored tier table, or the defaults when nothing valid is stored. Every plan must keep at least what the plan below it has. */
+export function parseInsightTiers(value: unknown): Record<Plan, Tier> {
+  const tiers = value && typeof value === 'object' ? (value as { tiers?: unknown }).tiers : undefined;
+  if (!tiers || typeof tiers !== 'object') return DEFAULT_TIERS;
+  const out = {} as Record<Plan, Tier>;
+  let below: Tier = { periods: [], parts: [] };
+  for (const plan of PLANS) {
+    const raw = (tiers as Record<string, unknown>)[plan] as { periods?: unknown; parts?: unknown } | undefined;
+    if (!raw || !Array.isArray(raw.periods) || !Array.isArray(raw.parts)) return DEFAULT_TIERS;
+    const periods = [...new Set(raw.periods)].filter((d): d is number => (PERIODS as readonly unknown[]).includes(d)).sort((a, b) => a - b);
+    const parts = PARTS.filter(part => (raw.parts as unknown[]).includes(part));
+    if (periods.length && !parts.includes('totals')) return DEFAULT_TIERS;
+    if (!below.periods.every(d => periods.includes(d)) || !below.parts.every(p => parts.includes(p))) return DEFAULT_TIERS;
+    out[plan] = below = { periods, parts };
+  }
+  return out;
+}
+
+export function tierOf(tiers: Record<Plan, Tier>, plan: string): Tier {
+  return tiers[(PLANS as readonly string[]).includes(plan) ? plan as Plan : 'Free'];
+}
+
+/** The first plan that has Insights at all. */
+export function firstInsightPlan(tiers: Record<Plan, Tier>): Plan | null {
+  return PLANS.find(plan => tiers[plan].periods.length > 0) ?? null;
+}
+
+export function parsePeriod(value: unknown, allowed: readonly number[] = PERIODS): number {
+  const fallback = allowed.includes(28) ? 28 : allowed.at(-1) ?? 28;
+  if (value === undefined || value === '') return fallback;
   const days = Number(value);
-  if (!(PERIODS as readonly number[]).includes(days)) throw new BadRequestException('Choose 7, 28 or 90 days.');
+  if (!allowed.includes(days)) throw new BadRequestException(`Choose ${allowed.join(', ').replace(/, (\d+)$/, ' or $1')} days.`);
   return days;
 }
 
@@ -37,11 +94,28 @@ const n = (value: unknown) => Number(value ?? 0);
 export class InsightsService {
   constructor(private readonly db: DatabaseService, private readonly clock: () => Date = () => new Date()) {}
 
-  /** GET /api/insights: the acting account's own posts and profile. */
+  async tiers(): Promise<Record<Plan, Tier>> {
+    const row = (await this.db.query<{ value: unknown }>("SELECT value FROM commercial_settings WHERE key='insights'")).rows[0];
+    return parseInsightTiers(row?.value);
+  }
+
+  /** What every plan unlocks, for the Insights page and the plans page. */
+  static ladder(tiers: Record<Plan, Tier>) {
+    return PLANS.map(plan => ({ plan, periods: tiers[plan].periods, parts: tiers[plan].parts.map(part => ({ part, label: PART_LABELS[part] })) }));
+  }
+
+  /** GET /api/insights: the acting account's own posts and profile, as much as its plan allows. */
   async member(account: ActingAccount, period: unknown) {
-    const days = parsePeriod(period);
+    const tiers = await this.tiers();
+    const tier = tierOf(tiers, account.plan);
+    const access = { plan: account.plan, periods: tier.periods, parts: tier.parts, firstPlan: firstInsightPlan(tiers), ladder: InsightsService.ladder(tiers) };
+    if (!tier.periods.length) return { locked: true as const, access };
+    const days = parsePeriod(period, tier.periods);
+    const has = (part: Part) => tier.parts.includes(part);
     const w = windows(days, this.clock());
     const id = account.accountId;
+    // Long periods are shown month by month; up to 90 days, day by day.
+    const bucket = days > 90 ? 'month' : 'day';
     // The first CTE names every parameter's type, so a query may leave some of them unused.
     const q = <T>(sql: string) => this.db.query<T>(`WITH typed AS (SELECT $1::uuid, $2::timestamptz, $3::timestamptz, $4::timestamptz) ${sql}`, [id, w.before, w.start, w.end]).then(r => r.rows);
     // Each measure for the current window ("now") and the one before it ("before").
@@ -65,33 +139,37 @@ export class InsightsService {
         (SELECT count(*) FROM enquiries x WHERE x.recipient_account_id=$1 AND x.created_at >= $3 AND x.created_at < $4) AS enquiries_now,
         (SELECT count(*) FROM enquiries x WHERE x.recipient_account_id=$1 AND x.created_at >= $2 AND x.created_at < $3) AS enquiries_before,
         (SELECT count(*) FROM account_follows f WHERE f.followee_account_id=$1) AS followers`);
-    const pair = (row: Record<string, string> | undefined, key: string): Pair => ({ now: n(row?.[key + '_now']), before: n(row?.[key + '_before']) });
-    const byDay = await q<{ day: string; views: string; profile: string }>(`SELECT to_char(d.day,'YYYY-MM-DD') AS day,
+    // Without "change", the period before is not shown: only the current number.
+    const pair = (row: Record<string, string> | undefined, key: string): Pair | number => has('change') ? { now: n(row?.[key + '_now']), before: n(row?.[key + '_before']) } : n(row?.[key + '_now']);
+    const byPeriod = has('daily') ? (await q<{ day: string; views: string; profile: string }>(`SELECT to_char(d.day,'YYYY-MM-DD') AS day,
         count(e.id) FILTER (WHERE e.name='post_viewed') AS views, count(e.id) FILTER (WHERE e.name='profile_viewed') AS profile
-      FROM generate_series($3::timestamptz, $4::timestamptz - interval '1 day', interval '1 day') AS d(day)
-      LEFT JOIN analytics_events e ON e.owner_account_id=$1 AND e.created_at >= d.day AND e.created_at < d.day + interval '1 day'
-      GROUP BY d.day ORDER BY d.day`);
-    const topPosts = await q<{ id: string; caption: string; published_at: Date | null; views: string; likes: string; saves: string }>(`SELECT p.id, left(p.caption, 120) AS caption, p.published_at,
+      FROM generate_series(date_trunc('${bucket}', $3::timestamptz), $4::timestamptz - interval '1 day', interval '1 ${bucket}') AS d(day)
+      LEFT JOIN analytics_events e ON e.owner_account_id=$1 AND e.created_at >= greatest(d.day, $3) AND e.created_at < least(d.day + interval '1 ${bucket}', $4)
+      GROUP BY d.day ORDER BY d.day`)).map(r => ({ day: r.day, postViews: n(r.views), profileVisits: n(r.profile) })) : undefined;
+    const topPosts = has('topPosts') ? (await q<{ id: string; caption: string; published_at: Date | null; views: string; likes: string; saves: string }>(`SELECT p.id, left(p.caption, 120) AS caption, p.published_at,
         (SELECT count(*) FROM analytics_events e WHERE e.subject_id=p.id AND e.name='post_viewed' AND e.created_at >= $3 AND e.created_at < $4) AS views,
         (SELECT count(*) FROM post_likes l WHERE l.post_id=p.id AND l.account_id<>$1 AND l.created_at >= $3 AND l.created_at < $4) AS likes,
         (SELECT count(*) FROM post_saves s WHERE s.post_id=p.id AND s.account_id<>$1 AND s.created_at >= $3 AND s.created_at < $4) AS saves
       FROM posts p WHERE p.account_id=$1 AND p.status='published' AND p.visibility='public'
-      ORDER BY views DESC, p.published_at DESC NULLS LAST LIMIT 5`);
-    const surfaces = await q<{ surface: string; views: string }>(`SELECT coalesce(e.surface,'post') AS surface, count(*) AS views FROM analytics_events e
-      WHERE e.owner_account_id=$1 AND e.name='post_viewed' AND e.created_at >= $3 AND e.created_at < $4 GROUP BY 1 ORDER BY 2 DESC`);
+      ORDER BY views DESC, p.published_at DESC NULLS LAST LIMIT 5`))
+      .filter(p => n(p.views) + n(p.likes) + n(p.saves) > 0).map(p => ({ id: p.id, caption: p.caption, publishedAt: p.published_at, views: n(p.views), likes: n(p.likes), saves: n(p.saves) })) : undefined;
+    const surfaces = has('surfaces') ? (await q<{ surface: string; views: string }>(`SELECT coalesce(e.surface,'post') AS surface, count(*) AS views FROM analytics_events e
+      WHERE e.owner_account_id=$1 AND e.name='post_viewed' AND e.created_at >= $3 AND e.created_at < $4 GROUP BY 1 ORDER BY 2 DESC`)).map(s => ({ surface: s.surface, views: n(s.views) })) : undefined;
     return {
-      period: { days, from: w.from, to: w.to, timezone: 'UTC' },
+      locked: false as const,
+      access,
+      period: { days, from: w.from, to: w.to, timezone: 'UTC', bucket },
       totals: {
-        postViews: pair(totals, 'views'), viewers: pair(totals, 'viewers'), profileVisits: pair(totals, 'profile'),
+        postViews: pair(totals, 'views'), profileVisits: pair(totals, 'profile'),
         likes: pair(social, 'likes'), saves: pair(social, 'saves'), comments: pair(social, 'comments'),
-        newFollowers: pair(social, 'follows'), enquiries: pair(social, 'enquiries'), followers: n(social?.followers),
+        newFollowers: pair(social, 'follows'), followers: n(social?.followers),
+        ...(has('viewers') ? { viewers: pair(totals, 'viewers') } : {}),
+        ...(has('enquiries') ? { enquiries: pair(social, 'enquiries') } : {}),
       },
-      byDay: byDay.map(r => ({ day: r.day, postViews: n(r.views), profileVisits: n(r.profile) })),
-      topPosts: topPosts.filter(p => n(p.views) + n(p.likes) + n(p.saves) > 0).map(p => ({ id: p.id, caption: p.caption, publishedAt: p.published_at, views: n(p.views), likes: n(p.likes), saves: n(p.saves) })),
-      surfaces: surfaces.map(s => ({ surface: s.surface, views: n(s.views) })),
+      byDay: byPeriod, topPosts, surfaces,
       notes: [
         'Views count once per person per post in 30 minutes. Your own views are not counted.',
-        'Viewers who are not signed in are counted per day, so the people count can be a little high.',
+        ...(has('viewers') ? ['Viewers who are not signed in are counted per day, so the people count can be a little high.'] : []),
         'Likes, saves and comments are from other members. Who viewed your posts is never shown.',
       ],
     };
@@ -100,7 +178,7 @@ export class InsightsService {
   /** GET /api/admin/insights: Matlao as a whole, for admins. */
   async admin(account: ActingAccount, period: unknown) {
     await requireAdmin(this.db, account);
-    const days = parsePeriod(period);
+    const days = parsePeriod(period, [7, 28, 90, 365]);
     const w = windows(days, this.clock());
     const q = <T>(sql: string, extra: unknown[] = []) => this.db.query<T>(`WITH typed AS (SELECT $1::timestamptz, $2::timestamptz, $3::timestamptz) ${sql}`, [w.before, w.start, w.end, ...extra]).then(r => r.rows);
     const [members] = await q<Record<string, string>>(`SELECT

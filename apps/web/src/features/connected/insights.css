@@ -18,3 +18,8 @@
 .in-list li span { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .in-list a { color: inherit; }
 .in-notes { color: var(--muted); font-size: var(--text-xs, .75rem); padding-left: 18px; }
+.in-locked > p { margin: 0 0 12px; }
+.in-locked .in-list { margin: 0 0 16px; }
+.in-locked .in-list li { flex-direction: column; gap: 2px; }
+.in-locked .in-list li span { white-space: normal; }
+.in-more { margin: 0 0 14px; }

@@ -37,7 +37,7 @@ function AdminInsightsContent() {
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Insights</h1>
       <p>How Matlao is used: members, activity, searches and where members came from. Money is in Revenue. Days are UTC.</p></div>
       <div className="ap-save"><button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></div></header>
-    <Periods days={days} onChange={setDays} />
+    <Periods days={days} options={[7, 28, 90, 365]} onChange={setDays} />
     {result.error ? <Problem message={result.error} retry={result.reload} /> : !view ? <Loading text="Adding up activity…" /> : <>
       <Tiles items={[
         { label: "Members", value: view.totals.members },

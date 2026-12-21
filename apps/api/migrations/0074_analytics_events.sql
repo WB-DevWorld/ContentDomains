@@ -11,7 +11,8 @@
 --   subject_id       the post or account the event is about
 --   owner_account_id whose content it is, for that member's own insights
 --   props            a few typed values from the dictionary (search words, result count)
--- Raw rows are kept 13 months; the worker deletes older ones. Deleting an account deletes
+-- Raw rows are kept 5 years and 3 months (63 months, owner 21 December 2026, for
+-- year-on-year comparison); the worker deletes older ones. Deleting an account deletes
 -- the rows it made and the rows about its content.
 CREATE TABLE IF NOT EXISTS analytics_events (
   id uuid PRIMARY KEY,

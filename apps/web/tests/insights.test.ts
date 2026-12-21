@@ -49,6 +49,9 @@ test("Insights pages: member page from the account page, admin page in the admin
   const member = read("../src/features/connected/Insights.tsx");
   assert.match(member, /\/api\/insights\?days=/);
   assert.match(member, /never shows you who viewed them/);
+  assert.match(member, /view.locked \? <Ladder/, "Free sees the plan ladder, not numbers");
+  assert.match(member, /href="\/plans\/">See plans/);
+  assert.match(member, /options={view.access.periods}/, "periods come from the plan");
   assert.match(read("../src/features/connected/AdminInsights.tsx"), /\/api\/admin\/insights\?days=/);
   assert.match(read("../src/app/insights/page.tsx"), /robots: \{ index: false/);
 });

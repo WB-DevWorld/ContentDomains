@@ -5,7 +5,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { AnalyticsEvents, parseBrowserEvent, pruneAnalytics, searchWords } from '../dist/analytics/analytics-events.js';
-import { InsightsService, parsePeriod, windows, MIN_PEOPLE } from '../dist/analytics/insights.js';
+import { InsightsService, parsePeriod, parseInsightTiers, DEFAULT_TIERS, windows, MIN_PEOPLE } from '../dist/analytics/insights.js';
 import { CountBudget } from '../dist/content/install.service.js';
 
 // M-125: analytics events (migration 0074), member insights and admin insights.
@@ -98,8 +98,11 @@ test('member insights: own numbers only, with the period before', async () => {
   await sql.query('INSERT INTO post_saves(post_id,account_id) VALUES($1,$2)', [postId, esi.accountId]);
   await sql.query('INSERT INTO account_follows(follower_account_id,followee_account_id) VALUES($1,$2)', [kofi.accountId, ama.accountId]);
   const insights = new InsightsService(database);
-  const mine = await insights.member(ama, '28');
+  const mine: any = await insights.member({ ...ama, plan: 'Pro' }, '28');
+  assert.equal(mine.locked, false);
+  assert.deepEqual(mine.access.periods, [7, 28, 90]);
   assert.equal(mine.period.days, 28);
+  assert.equal(mine.period.bucket, 'day');
   assert.equal(mine.byDay.length, 28);
   assert.deepEqual(mine.totals.postViews, { now: 3, before: 0 });
   assert.equal(mine.totals.viewers.now, 3);
@@ -109,10 +112,38 @@ test('member insights: own numbers only, with the period before', async () => {
   assert.equal(mine.totals.newFollowers.now, 1);
   assert.equal(mine.topPosts[0].id, postId);
   assert.equal(mine.topPosts[0].views, 3);
+  assert.equal(mine.surfaces, undefined, 'surfaces start at Max');
   assert.ok(!JSON.stringify(mine).includes(kofi.accountId), 'never names a viewer');
-  const theirs = await insights.member(kofi, '7');
-  assert.equal(theirs.totals.postViews.now, 0);
-  assert.throws(() => parsePeriod('30'), /7, 28 or 90/);
+  await assert.rejects(insights.member({ ...ama, plan: 'Pro' }, '365'), /7, 28 or 90/);
+  assert.throws(() => parsePeriod('30'), /7, 28, 90, 365 or 1918/);
+});
+
+test('insights are a paid feature: Free is locked, each plan sees more', async () => {
+  const insights = new InsightsService(database);
+  const free: any = await insights.member({ ...kofi, plan: 'Free' }, '28');
+  assert.equal(free.locked, true);
+  assert.equal(free.totals, undefined);
+  assert.equal(free.access.firstPlan, 'Basic');
+  assert.deepEqual(free.access.ladder.map((t: any) => t.plan), ['Free', 'Basic', 'Plus', 'Pro', 'Max', 'Ultra']);
+  const basic: any = await insights.member({ ...ama, plan: 'Basic' }, undefined);
+  assert.equal(basic.period.days, 7, 'Basic has 7 days only');
+  assert.equal(basic.totals.postViews, 3, 'no period before without change');
+  assert.equal(basic.totals.viewers, undefined);
+  assert.equal(basic.byDay, undefined);
+  assert.equal(basic.topPosts, undefined);
+  const max: any = await insights.member({ ...ama, plan: 'Max' }, '365');
+  assert.equal(max.period.bucket, 'month');
+  assert.ok(max.byDay.length >= 12 && max.byDay.length <= 13);
+  assert.equal(max.surfaces.reduce((sum: number, s: any) => sum + s.views, 0), 3);
+  const ultra: any = await insights.member({ ...ama, plan: 'Ultra' }, '1918');
+  assert.equal(ultra.period.days, 1918);
+  // An admin may change the tiers; a table that takes something away from a higher plan is ignored.
+  assert.equal(parseInsightTiers({ tiers: { ...DEFAULT_TIERS, Max: { periods: [7], parts: ['totals'] } } }), DEFAULT_TIERS);
+  const custom = { tiers: { ...DEFAULT_TIERS, Free: { periods: [7], parts: ['totals'] } } };
+  assert.deepEqual(parseInsightTiers(custom).Free, { periods: [7], parts: ['totals'] });
+  await sql.query("INSERT INTO commercial_settings(key,value) VALUES('insights',$1) ON CONFLICT (key) DO UPDATE SET value=excluded.value", [JSON.stringify(custom)]);
+  assert.equal(((await insights.member({ ...kofi, plan: 'Free' }, '7')) as any).locked, false);
+  await sql.query("DELETE FROM commercial_settings WHERE key='insights'");
 });
 
 test('admin insights: admins only, search words need at least three people', async () => {
@@ -138,8 +169,8 @@ test('windows end at the start of tomorrow, UTC', () => {
   assert.equal(w.to, '2026-12-21');
 });
 
-test('rows older than 13 months are pruned', async () => {
-  await sql.query("INSERT INTO analytics_events(id,name,source,account_id,created_at) VALUES($1,'post_viewed','browser',$2,now()-interval '14 months')", [randomUUID(), kofi.accountId]);
+test('rows older than 5 years and 3 months are pruned', async () => {
+  await sql.query("INSERT INTO analytics_events(id,name,source,account_id,created_at) VALUES($1,'post_viewed','browser',$2,now()-interval '64 months')", [randomUUID(), kofi.accountId]);
   assert.equal(await pruneAnalytics(sql), 1);
   assert.equal(await pruneAnalytics(sql), 0);
 });

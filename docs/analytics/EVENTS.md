@@ -10,7 +10,8 @@ Plan and tool choices: [the data, analytics and ads stack doc](https://claude.ai
 - **No personal details.** Rows hold an account id or a daily-salted visitor hash, never a name, email, phone number or free text. Search words are the one exception: staff see them only when at least three different people searched them.
 - **Members see only their own content's numbers** and never who viewed them. Staff see totals.
 - **One view per person per subject in 30 minutes.** The owner's own views never count.
-- **Kept 13 months.** The worker deletes older rows every hour. Deleting an account deletes the rows it made and the rows about its posts and profile. Download my data includes the account's own rows (`measuredActivity`).
+- **Kept 5 years and 3 months (63 months)**, so any period can be compared with the same period a year or more before (owner, 21 December 2026). The worker deletes older rows every hour. Deleting an account deletes the rows it made and the rows about its posts and profile. Download my data includes the account's own rows (`measuredActivity`).
+- **Insights are paid.** Free shows no numbers, only what each plan unlocks. Basic: 7 days, totals. Plus: up to 28 days, change on the period before, day by day. Pro: up to 90 days, viewers, enquiries, best posts. Max: up to a year, where people saw the posts. Ultra: all 5 years and 3 months. Admins can change the table in `commercial_settings` key `insights`; a table that gives a higher plan less than a lower one is ignored.
 - **First-party only.** No outside pixels (Meta, Google, TikTok) until a consent banner exists (owner decision 6).
 
 ## Fields

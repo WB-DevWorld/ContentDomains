@@ -23,7 +23,7 @@ export const EXPORT_NOTE = 'Everything you added to Matlao. Photos, videos and r
   + 'Your shop orders and the Promote campaigns you paid for are included with their amounts, stages and dates; membership payments are on the receipts WooCommerce sent you. '
   + 'Campaign money is in minor units (pesewas for GHS) and charges in millionths of the currency. '
   + 'Shop views, impressions and clicks are used only as counts in Matlao\'s reports, so they are not part of this download; deleting your account removes their link to you. '
-  + 'The post and profile views and searches Matlao measured while you were signed in are under measuredActivity; they are kept 13 months.';
+  + 'The post and profile views and searches Matlao measured while you were signed in are under measuredActivity; they are kept 5 years and 3 months.';
 
 const iso = (value: Date | string | null | undefined) => (value ? new Date(value).toISOString() : null);
 
