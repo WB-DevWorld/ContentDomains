@@ -39,8 +39,13 @@ export type Product = {
    * and variations every published, purchasable variation with a positive price.
    */
   variable?: boolean; variationAttributes?: ProductAttribute[]; variations?: ProductVariation[];
-  /** M-117: the ERPNext company whose goods these are (Medusa products only), and its name. */
+  /** M-117: the company that sells it in its store (Medusa products only), and its name. */
   company?: string; companyName?: string;
+  /**
+   * M-124 addendum: the business that owns the goods (Medusa products only). One checkout
+   * covers every owner; this tag is how orders and ERPNext still tell them apart.
+   */
+  owner?: { code: string; name: string };
   /**
    * M-117: the connected store a product comes from (absent for the original WooCommerce
    * store and samples). In redirect mode "Buy" leaves Matlao through /api/out/store/:id
@@ -50,7 +55,12 @@ export type Product = {
 };
 /** Fields of a WooCommerce product the shop reads beyond billing's WooProduct type. */
 type WooShopProduct = WooProduct & { sku?: string; date_created_gmt?: string; attributes?: { name?: string; options?: unknown[]; visible?: boolean; variation?: boolean }[] };
-type Line = { productId: string; title: string; quantity: number; unitPrice: number; options?: string; company?: string; companyName?: string };
+/**
+ * An order line. M-124 addendum: owner and ownerName name the business that owns the goods,
+ * source the connected store they came from ("woo" for the original store), so a single
+ * checkout still records who owns each line and where it came from.
+ */
+type Line = { productId: string; title: string; quantity: number; unitPrice: number; options?: string; company?: string; companyName?: string; owner?: string; ownerName?: string; source?: string };
 type OrderRow = {
   id: string; account_id: string; stage: Stage; method: 'pickup' | 'delivery'; country: string; area: string; lines: unknown;
   goods_total: string | number; currency: string; simulated: boolean; goods_woo_order_id: string | number | null; goods_payment_url: string | null;
@@ -542,7 +552,7 @@ export class ShopService {
         const name = product.options ? `${product.title} (${product.options})` : product.title;
         if (Number(row.quantity) > product.stock) throw new ConflictException(`Stock changed for ${name}. Update your bag.`);
         if (method === 'pickup' && !product.pickup) throw new ConflictException(`Pickup is unavailable for ${name}.`);
-        return { productId: product.id, title: product.title, quantity: Number(row.quantity), unitPrice: product.price, ...(product.options ? { options: product.options } : {}) };
+        return { productId: product.id, title: product.title, quantity: Number(row.quantity), unitPrice: product.price, ...(product.options ? { options: product.options } : {}), source: 'woo' };
       });
       if (typeof body.bagSnapshot === 'string' && body.bagSnapshot !== JSON.stringify(lines.map((l) => [l.productId, l.quantity, l.unitPrice]))) {
         throw new ConflictException('Your bag changed. Review it before checking out.');
@@ -612,7 +622,9 @@ export class ShopService {
         const name = item.options ? `${item.title} (${item.options})` : item.title;
         if (Number(row.quantity) > item.stock) throw new ConflictException(`Stock changed for ${name}. Update your bag.`);
         if (method === 'pickup' && !item.pickup) throw new ConflictException(`Pickup is unavailable for ${name}.`);
-        return { productId: item.id, title: item.title, quantity: Number(row.quantity), unitPrice: item.price, ...(item.options ? { options: item.options } : {}) };
+        const owner = item.product.owner;
+        return { productId: item.id, title: item.title, quantity: Number(row.quantity), unitPrice: item.price, ...(item.options ? { options: item.options } : {}),
+          source: store.key, ...(owner ? { owner: owner.code, ownerName: owner.name } : {}) };
       });
       if (typeof body.bagSnapshot === 'string' && body.bagSnapshot !== JSON.stringify(lines.map((l) => [l.productId, l.quantity, l.unitPrice]))) {
         throw new ConflictException('Your bag changed. Review it before checking out.');
@@ -636,7 +648,9 @@ export class ShopService {
       const region = await medusa.region();
       const cart = await medusa.createCart({
         regionId: region.id, email: prepared.email,
-        items: prepared.lines.map((line) => ({ variantId: medusaVariantId(line.productId)!, quantity: line.quantity })),
+        // M-124 addendum: each line names its owner and source, so ERPNext can tell the businesses apart.
+        items: prepared.lines.map((line) => ({ variantId: medusaVariantId(line.productId)!, quantity: line.quantity,
+          metadata: { matlao_source: line.source ?? store.key, ...(line.owner ? { owner: line.owner, owner_name: line.ownerName ?? line.owner } : {}) } })),
         address: { firstName: prepared.name.slice(0, 80) || 'Matlao member', address: method === 'pickup' ? settings.pickupDesk : area, city: method === 'pickup' ? settings.pickupDesk : area },
         metadata: { matlao_order: prepared.id, matlao_environment: this.environment(), company },
       });
