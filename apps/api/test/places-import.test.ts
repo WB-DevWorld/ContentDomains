@@ -5,7 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { gzipSync, strToU8, zipSync } from 'fflate';
-import { buildCandidates, csvFields, stagePlacesImport, CSC_CITIES_URL, GEONAMES_BASE } from '../dist/places/places-import.js';
+import { buildCandidates, csvFields, parsePlacesSettings, stagePlacesImport, CSC_CITIES_URL, GEONAMES_BASE } from '../dist/places/places-import.js';
 import { PlacesAdminService, queueWeeklyPlacesImport } from '../dist/places/places-admin.service.js';
 import { ContentService } from '../dist/content/content.service.js';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
@@ -227,4 +227,39 @@ test('one click merges the copies an earlier import made of our own places (M-10
   assert.equal((await sql.query("SELECT place_id FROM place_sources WHERE source_id='copyola-test'")).rows[0].place_id, ours);
   // Two imported places are left for staff to judge.
   assert.equal((await sql.query("SELECT count(*)::int AS n FROM places WHERE name='Twinola' AND status='approved'")).rows[0].n, 2);
+});
+
+test('M-129: worldwide adds towns of 1,000+ in every other country, once, without touching detailed countries', async () => {
+  assert.equal(parsePlacesSettings({ countries: ['GH'] }).worldwide, false, 'off unless an admin turns it on');
+  const world = (id: number, name: string, country: string, lat: number, lng: number, code: string, population: number) =>
+    [id, name, name, '', lat, lng, 'P', code, country, '', 'ENG', '', '', '', population, '', '', 'Europe/London', '2026-12-01'].join('\t');
+  setFiles(baseRows);
+  files[GEONAMES_BASE + 'admin1CodesASCII.txt'] += 'GB.ENG\tEngland\tEngland\t6269131\n';
+  files[GEONAMES_BASE + 'cities1000.zip'] = zipSync({ 'cities1000.txt': strToU8([
+    world(8800001, 'Peckham', 'GB', 51.47, -0.069, 'PPLX', 71_552),
+    world(8800002, 'London', 'GB', 51.5085, -0.1257, 'PPLC', 8_961_989),
+    world(8800003, 'Accra Copy In World File', 'GH', 5.55, -0.2, 'PPL', 5_000),
+  ].join('\n') + '\n') });
+  await places.saveSettings(admin, { countries: ['GH'], broadPopulation: 1_000_000, weekly: true, worldwide: true });
+  const stage = async () => {
+    const runId = randomUUID();
+    await sql.query("INSERT INTO place_import_runs(id,status,countries) VALUES($1,'running','{}')", [runId]);
+    await stagePlacesImport(database as any, fetcher as any, runId);
+    return runId;
+  };
+  const first = await stage();
+  const run = (await sql.query('SELECT status,countries,sources FROM place_import_runs WHERE id=$1', [first])).rows[0];
+  assert.equal(run.status, 'ready');
+  assert.deepEqual(run.countries, ['GB', 'GH']);
+  assert.equal(run.sources['geonames:cities1000'].rows, 2, 'the Ghana row in the world file is left to the detailed import');
+  await places.decide(admin, first, 'activate');
+  const peckham = (await content.searchPlaces({ q: 'Peckham', countryCode: 'GB' })).items;
+  assert.equal(peckham[0].name, 'Peckham');
+  assert.equal((await content.searchPlaces({ q: 'London', countryCode: 'GB' })).items.some((p: any) => p.name === 'London'), false, 'a big city stays broad');
+  // The next run matches what it added instead of adding it again.
+  const second = await stage();
+  const adds = (await sql.query("SELECT count(*)::int AS n FROM place_import_changes c WHERE c.run_id=$1 AND c.action='add' AND c.data->>'country'='GB'", [second])).rows[0].n;
+  assert.equal(adds, 0);
+  await sql.query("UPDATE place_import_runs SET status='discarded' WHERE id=$1", [second]);
+  await places.saveSettings(admin, { countries: ['GH'], broadPopulation: 1_000_000, weekly: true });
 });
