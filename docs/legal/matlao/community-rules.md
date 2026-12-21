@@ -73,7 +73,7 @@ You can appeal:
 - a "Made with AI" label that you think is wrong or missing;
 - the outcome of a report you made.
 
-To appeal, write to **[OWNER TO CONFIRM: Matlao contact email]**. Include a link to the item and tell us why you think the decision was wrong. A different staff member will look at it where possible. We aim to reply within **[OWNER TO CONFIRM: appeal response time]**. In-app appeals are planned.
+To appeal, use [Contact Matlao](/help/contact/) or write to support@matlao.com. Include a link to the item and tell us why you think the decision was wrong. A different staff member will look at it where possible. We aim to reply within **[OWNER TO CONFIRM: appeal response time]**. In-app appeals are planned.
 
 ## 6. Changes to these rules
 

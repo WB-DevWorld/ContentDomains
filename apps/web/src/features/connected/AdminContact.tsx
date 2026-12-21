@@ -16,11 +16,13 @@ import "./contact.css";
 type Item = {
   id: string; reference: string; topic: string; message: string; link: string | null; status: string; reply: string | null;
   sentAt: string; answeredAt: string | null; name: string | null; email: string | null;
-  member: { id: string; displayName: string | null } | null; handledBy: string | null;
+  member: { id: string; displayName: string | null; handle: string | null; plan: string | null; kind: string | null; country: string | null;
+    joinedAt: string | null; deactivated: boolean; posts: number; messages: number } | null;
+  handledBy: string | null; firstMessage: boolean;
 };
-type Inbox = { status: string; counts: Record<string, number>; items: Item[]; next: string | null };
-const TABS = ["open", "answered", "closed"] as const;
-const TAB_LABEL: Record<string, string> = { open: "Waiting", answered: "Answered", closed: "Closed" };
+type Inbox = { status: string; sort: string; who: string; counts: Record<string, number>; items: Item[]; next: number | null };
+const TABS = ["open", "answered", "closed", "all"] as const;
+const TAB_LABEL: Record<string, string> = { open: "Waiting for a reply", answered: "Answered", closed: "Closed", all: "All" };
 
 export default function AdminContact() {
   return <AccountRequired><AdminContactContent /></AccountRequired>;
@@ -30,26 +32,43 @@ function AdminContactContent() {
   const { session } = useSession();
   const allowed = !!(session?.capabilities.editorialReview || session?.capabilities.platformSettings);
   const [tab, setTab] = useState<string>("open");
-  const [before, setBefore] = useState<string | null>(null);
-  const path = allowed ? `/api/admin/contact?status=${tab}` + (before ? `&before=${encodeURIComponent(before)}` : "") : null;
+  const [sort, setSort] = useState("plan");
+  const [who, setWho] = useState("all");
+  const [offset, setOffset] = useState(0);
+  const path = allowed ? `/api/admin/contact?status=${tab}&sort=${sort}&who=${who}&offset=${offset}` : null;
   const inbox = useResource<Inbox>(path, viewerScope(session));
   if (!session) return <div className="ct-page"><Loading text="Checking your account…" /></div>;
   if (!allowed) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
   const data = inbox.data;
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Contact</h1>
-      <p>Messages sent from <Link href="/help/contact/">Contact Matlao</Link>. Answer waiting messages oldest first. Members also get the answer in Activity; email visitors from support@ and record what you said here.</p></div>
+      <p>Messages sent from <Link href="/help/contact/">Contact Matlao</Link>. Higher plans are answered first: the list puts them at the top, oldest message first within each plan. Members also get the answer in Activity; email visitors from support@ and record what you said here.</p></div>
       <div className="ap-save"><button className="ct-button ct-button-soft" type="button" onClick={inbox.reload} disabled={inbox.loading}>Refresh</button></div></header>
     <div className="cm-tabs" role="group" aria-label="Show messages">
       {TABS.map(key => <button key={key} type="button" className={"ct-button " + (tab === key ? "" : "ct-button-soft")} aria-pressed={tab === key}
-        onClick={() => { setTab(key); setBefore(null); }}>{TAB_LABEL[key]}{data ? ` (${data.counts[key] ?? 0})` : ""}</button>)}
+        onClick={() => { setTab(key); setOffset(0); }}>{TAB_LABEL[key]}{data && key !== "all" ? ` (${data.counts[key] ?? 0})` : ""}</button>)}
+    </div>
+    <div className="cm-sorts">
+      <label className="ct-field">Order
+        <select value={sort} onChange={e => { setSort(e.target.value); setOffset(0); }}>
+          <option value="plan">Highest plan first, then oldest</option>
+          <option value="date">Oldest first</option>
+        </select>
+      </label>
+      <label className="ct-field">Who
+        <select value={who} onChange={e => { setWho(e.target.value); setOffset(0); }}>
+          <option value="all">Everyone</option>
+          <option value="first">First message to Matlao</option>
+          <option value="returning">Has written before</option>
+        </select>
+      </label>
     </div>
     {inbox.error ? <Problem message={inbox.error} retry={inbox.reload} /> : !data ? <Loading text="Opening the inbox…" />
       : !data.items.length ? <div className="ct-empty"><h2>{tab === "open" ? "Nothing is waiting." : "No messages here yet."}</h2></div>
       : <ul className="cm-list">{data.items.map(item => <Message key={item.id} item={item} onChange={inbox.reload} />)}</ul>}
-    {data && (before || data.next) && <div className="ct-actions">
-      {before && <button className="ct-button ct-button-soft" type="button" onClick={() => setBefore(null)}>Back to the start</button>}
-      {data.next && <button className="ct-button ct-button-soft" type="button" onClick={() => setBefore(data.next)}>Next 50</button>}
+    {data && (offset > 0 || data.next !== null) && <div className="ct-actions">
+      {offset > 0 && <button className="ct-button ct-button-soft" type="button" onClick={() => setOffset(Math.max(0, offset - 50))}>Previous 50</button>}
+      {data.next !== null && <button className="ct-button ct-button-soft" type="button" onClick={() => setOffset(data.next!)}>Next 50</button>}
     </div>}
   </div>;
 }
@@ -69,12 +88,16 @@ function Message({ item, onChange }: { item: Item; onChange: () => void }) {
   }
   const mail = item.email ? `mailto:${item.email}?subject=${encodeURIComponent(`Your message to Matlao (${item.reference})`)}` : null;
   return <li className="cm-item">
-    <div className="cm-row"><strong>{topicLabel(item.topic)}</strong><span className={"cm-status cm-status-" + item.status}>{CONTACT_STATUS[item.status] ?? item.status}</span></div>
+    <div className="cm-row"><strong>{topicLabel(item.topic)}</strong><span className="cm-badges">
+      <span className="cm-status">{item.member?.plan ? item.member.plan + " plan" : "Visitor"}</span>
+      {item.firstMessage && <span className="cm-status">First message</span>}
+      <span className={"cm-status cm-status-" + item.status}>{CONTACT_STATUS[item.status] ?? item.status}</span></span></div>
     <p className="ct-admin-meta">{item.reference} · {new Date(item.sentAt).toLocaleString()} · {item.member
       ? <>member <Link href={profilePath(item.member.id)}>{item.member.displayName ?? "account"}</Link></>
       : <>visitor{item.name ? ` ${item.name}` : ""}</>}
       {item.email && mail && <> · <a href={mail}>{item.email}</a></>}
       {item.handledBy && <> · handled by {item.handledBy}</>}</p>
+    {item.member && <MemberContext member={item.member} email={item.email} />}
     <p className="cm-text">{item.message}</p>
     {item.link && <p className="ct-admin-meta">About: {item.link.startsWith("/") ? <Link href={item.link}>{item.link}</Link> : <a href={item.link}>{item.link}</a>}</p>}
     <label className="ct-field cm-answer">{visitor ? "What you answered by email (kept with the message)" : "Answer (the member sees it in Matlao)"}
@@ -87,4 +110,26 @@ function Message({ item, onChange }: { item: Item; onChange: () => void }) {
       {item.status !== "open" && <button className="ct-button ct-button-soft" type="button" disabled={!!busy} onClick={() => void save("open")}>{busy === "open" ? "Saving…" : "Reopen"}</button>}
     </div>
   </li>;
+}
+
+/** Who wrote, for a signed-in member: enough to understand the message without leaving the inbox. */
+function MemberContext({ member, email }: { member: NonNullable<Item["member"]>; email: string | null }) {
+  const { session } = useSession();
+  const find = member.handle ?? email ?? member.displayName ?? "";
+  const facts = [
+    member.handle ? "@" + member.handle : null,
+    member.kind === "organization" ? "organisation" : "personal account",
+    member.plan ? member.plan + " plan" : null,
+    member.country,
+    member.joinedAt ? "joined " + new Date(member.joinedAt).toLocaleDateString() : null,
+    `${member.posts} ${member.posts === 1 ? "post" : "posts"}`,
+    member.messages > 1 ? `${member.messages} messages to Matlao` : "first message to Matlao",
+  ].filter(Boolean).join(" · ");
+  return <div className="cm-member">
+    <p className="ct-admin-meta">{facts}{member.deactivated && <strong> · deactivated</strong>}</p>
+    <div className="cm-member-links">
+      <Link className="ct-text-link" href={profilePath(member.id)}>Open profile</Link>
+      {session?.capabilities.platformSettings && find && <Link className="ct-text-link" href={`/admin/users/?q=${encodeURIComponent(find)}`}>Open in Users (plan, sign-ins, roles)</Link>}
+    </div>
+  </div>;
 }

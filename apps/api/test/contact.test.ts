@@ -57,6 +57,10 @@ test('a member writes, staff answer, the member sees it in Matlao', async () => 
   const inbox = await service.inbox(admin, 'open');
   const item = inbox.items.find((i: any) => i.reference === sent.reference)!;
   assert.equal(item.member.displayName, 'Ama Member');
+  assert.equal(item.member.plan, 'Free');
+  assert.equal(item.member.country, 'GH');
+  assert.equal(item.member.messages, 1);
+  assert.equal(item.member.deactivated, false);
   assert.equal(item.email, 'contact2@example.test', 'staff see the member sign-in email');
   assert.equal(inbox.counts.open >= 1, true);
   await assert.rejects(service.handle(moderator, item.id, { status: 'answered' }), /Write the answer/);
@@ -86,12 +90,37 @@ test('a visitor writes with an email; only admins and moderators see the inbox',
   await assert.rejects(service.handle(admin, randomUUID(), { status: 'closed' }), /does not exist/);
 });
 
+test('the inbox puts higher plans first, oldest first within each plan, and can show first messages only', async () => {
+  const pro = actor('Pro Member');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan,country) VALUES($1,'personal',$2,'Pro','GH')", [pro.accountId, pro.displayName]);
+  await sql.query("UPDATE contact_messages SET created_at=now() - interval '1 day'");
+  const free1 = await service.send(ama, { topic: 'other', message: 'Free member, first of two waiting.' });
+  const visitor = await service.send(null, { topic: 'other', message: 'A visitor waiting as well.', email: 'v@example.com' });
+  const free2 = await service.send(ama, { topic: 'other', message: 'Free member, second of two waiting.' });
+  const proMsg = await service.send(pro, { topic: 'payments', message: 'Pro member, written last of all.' });
+  for (const [index, ref] of [free1, visitor, free2, proMsg].entries())
+    await sql.query("UPDATE contact_messages SET created_at=now() - make_interval(mins => $2::int) WHERE reference=$1", [ref.reference, 10 - index]);
+  const byPlan = (await service.inbox(admin, 'open')).items.map((i: any) => i.reference);
+  assert.deepEqual(byPlan, [proMsg.reference, free1.reference, free2.reference, visitor.reference]);
+  const byDate = (await service.inbox(admin, 'open', 'date')).items.map((i: any) => i.reference);
+  assert.deepEqual(byDate, [free1.reference, visitor.reference, free2.reference, proMsg.reference]);
+  const first = (await service.inbox(admin, 'all', 'date', 'first')).items.map((i: any) => i.reference);
+  assert.ok(first.includes(proMsg.reference) && first.includes(visitor.reference));
+  assert.ok(!first.includes(free1.reference), 'Ama wrote before, so this is not her first message');
+  const returning = (await service.inbox(admin, 'open', 'plan', 'returning')).items.map((i: any) => i.reference);
+  assert.deepEqual(returning, [free1.reference, free2.reference]);
+  for (const ref of [free1, visitor, free2, proMsg]) {
+    const id = (await sql.query('SELECT id FROM contact_messages WHERE reference=$1', [ref.reference])).rows[0] as any;
+    await service.handle(admin, id.id, { status: 'closed' });
+  }
+});
+
 test('old handled messages are swept; open ones wait for staff', async () => {
   await sql.query("UPDATE contact_messages SET handled_at=now()-interval '25 months', created_at=now()-interval '25 months'");
   await service.send(null, { topic: 'other', message: 'An old question nobody answered.', email: 'a@example.com' });
   await sql.query("UPDATE contact_messages SET created_at=now()-interval '30 months' WHERE status='open'");
   const removed = await pruneContactMessages(sql);
-  assert.equal(removed, 2);
+  assert.equal(removed, 6, 'every answered or closed message from the earlier tests');
   const left = (await sql.query('SELECT status FROM contact_messages')).rows as any[];
   assert.deepEqual(left.map(r => r.status), ['open']);
 });

@@ -31,8 +31,8 @@ export class ContactController {
   async mine(@Req() request: Request) { return this.contact.mine(await this.auth.requireAccount(request)); }
 
   @Get('admin/contact')
-  async inbox(@Req() request: Request, @Query('status') status?: string, @Query('before') before?: string) {
-    return this.contact.inbox(await this.auth.requireFreshAccount(request), status, before);
+  async inbox(@Req() request: Request, @Query('status') status?: string, @Query('sort') sort?: string, @Query('who') who?: string, @Query('offset') offset?: string) {
+    return this.contact.inbox(await this.auth.requireFreshAccount(request), status, sort, who, offset);
   }
 
   @Put('admin/contact/:id')

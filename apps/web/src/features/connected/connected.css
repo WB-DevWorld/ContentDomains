@@ -1020,3 +1020,7 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 
 /* A Matlao photo that could not load shows its tile's background, not a broken-image box (media-fallback.ts). */
 img[data-media-failed] { visibility: hidden; }
+/* Help: the contact form first (M-137, owner 21 Dec 2026). */
+.ct-legal-contact { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; margin: 0 0 20px; padding: 16px 18px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-accent-soft); }
+.ct-legal-contact p { margin: 4px 0 0; color: var(--color-text-secondary); }
+.ct-legal-contact > div { flex: 1 1 240px; }

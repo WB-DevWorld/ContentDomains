@@ -9,7 +9,8 @@ import type { AccountContext } from '../auth/auth.service.js';
 // still need a published email, so support@ and privacy@ stay on the Help page. The rules:
 // - anyone can write: a member is answered in Matlao, a visitor leaves an email to answer;
 // - every message gets a reference (MT-XXXXXX) to quote, shown at once and kept in "Your messages";
-// - staff with a review or admin role answer from Admin > Contact; a member's answer also
+// - staff with a review or admin role answer from Admin > Contact, higher plans first (owner,
+//   21 Dec 2026: "the higher the plans the faster the response should be"); a member's answer also
 //   arrives in Activity > Updates;
 // - messages leave with the account and are deleted 24 months after they were handled.
 
@@ -26,6 +27,10 @@ export const TOPIC_LABELS: Record<Topic, string> = {
   other: 'Something else',
 };
 export const STATUSES = ['open', 'answered', 'closed'] as const;
+export const SORTS = ['plan', 'date'] as const;
+type Sort = typeof SORTS[number];
+export const WHO = ['all', 'first', 'returning'] as const;
+type Who = typeof WHO[number];
 export type Status = typeof STATUSES[number];
 /** Months after a message was handled (or sent, if never handled) before it is deleted. */
 export const KEEP_MONTHS = 24;
@@ -110,31 +115,51 @@ export class ContactService {
     return { items: rows.map(own) };
   }
 
-  /** GET /api/admin/contact?status=open&before=<iso>: the inbox, a page at a time, oldest waiting first when open. */
-  async inbox(account: AccountContext, statusValue?: string, before?: string) {
+  /**
+   * GET /api/admin/contact?status=open|answered|closed|all&sort=plan|date&who=all|first|returning&offset=N.
+   * Owner, 21 Dec 2026: higher plans are answered faster, so "plan" (the default) puts Ultra
+   * first and visitors last; every sort shows the oldest message first within its group.
+   * "first" is a member's or visitor's first message to Matlao; "returning" has written before.
+   */
+  async inbox(account: AccountContext, statusValue?: string, sortValue?: string, whoValue?: string, offsetValue?: string) {
     await requireStaff(this.db, account);
-    const status: Status = (STATUSES as readonly unknown[]).includes(statusValue) ? statusValue as Status : 'open';
-    const cursor = before && !Number.isNaN(Date.parse(before)) ? new Date(before) : null;
-    const order = status === 'open' ? 'ASC' : 'DESC';
-    const rows = (await this.db.query<Row & { member: string | null; member_email: string | null; handler: string | null }>(
-      `SELECT m.*, a.display_name AS member,
+    const status: Status | 'all' = statusValue === 'all' ? 'all' : (STATUSES as readonly unknown[]).includes(statusValue) ? statusValue as Status : 'open';
+    const sort: Sort = (SORTS as readonly unknown[]).includes(sortValue) ? sortValue as Sort : 'plan';
+    const who: Who = (WHO as readonly unknown[]).includes(whoValue) ? whoValue as Who : 'all';
+    const offset = Math.min(Math.max(Number.parseInt(offsetValue ?? '0', 10) || 0, 0), 100000);
+    const rank = `CASE a.plan WHEN 'Ultra' THEN 6 WHEN 'Max' THEN 5 WHEN 'Pro' THEN 4 WHEN 'Plus' THEN 3 WHEN 'Basic' THEN 2 WHEN 'Free' THEN 1 ELSE 0 END`;
+    const earlier = `(SELECT count(*) FROM contact_messages o WHERE o.created_at < m.created_at AND
+      ((m.account_id IS NOT NULL AND o.account_id=m.account_id) OR (m.account_id IS NULL AND o.account_id IS NULL AND o.email=m.email)))`;
+    const rows = (await this.db.query<Row & { member: string | null; member_email: string | null; handler: string | null;
+      handle: string | null; plan: string | null; kind: string | null; country: string | null; joined: Date | null; deactivated: Date | null;
+      posts: number | null; messages: number | null; earlier: number }>(
+      `SELECT m.*, a.display_name AS member, a.handle, a.plan, a.kind, a.country, a.created_at AS joined, a.deactivated_at AS deactivated,
+         CASE WHEN m.account_id IS NULL THEN NULL ELSE (SELECT count(*)::int FROM posts p WHERE p.account_id=m.account_id AND p.status NOT IN ('failed','removed','deleted')) END AS posts,
+         CASE WHEN m.account_id IS NULL THEN NULL ELSE (SELECT count(*)::int FROM contact_messages o WHERE o.account_id=m.account_id) END AS messages,
+         ${earlier}::int AS earlier,
          (SELECT i.email FROM identities i WHERE i.account_id=m.account_id ORDER BY i.created_at LIMIT 1) AS member_email,
          h.display_name AS handler
        FROM contact_messages m
        LEFT JOIN accounts a ON a.id=m.account_id
        LEFT JOIN identities h ON h.id=m.handled_by
-       WHERE m.status=$1 AND ($2::timestamptz IS NULL OR m.created_at ${order === 'ASC' ? '>' : '<'} $2)
-       ORDER BY m.created_at ${order} LIMIT ${PAGE + 1}`, [status, cursor])).rows;
+       WHERE ($1='all' OR m.status=$1)
+         AND ($2='all' OR ($2='first' AND ${earlier}=0) OR ($2='returning' AND ${earlier}>0))
+       ORDER BY ${sort === 'plan' ? rank + ' DESC, ' : ''}m.created_at ASC, m.id
+       LIMIT ${PAGE + 1} OFFSET $3`, [status, who, offset])).rows;
     const counts = (await this.db.query<{ status: Status; n: number }>('SELECT status, count(*)::int AS n FROM contact_messages GROUP BY status')).rows;
     const page = rows.slice(0, PAGE);
     return {
       status,
       counts: Object.fromEntries(STATUSES.map(s => [s, Number(counts.find(c => c.status === s)?.n ?? 0)])),
       items: page.map(r => ({
-        id: r.id, ...own(r), name: r.name, email: r.email ?? r.member_email, member: r.account_id ? { id: r.account_id, displayName: r.member } : null,
-        handledBy: r.handler,
+        id: r.id, ...own(r), name: r.name, email: r.email ?? r.member_email, member: r.account_id ? {
+          id: r.account_id, displayName: r.member, handle: r.handle, plan: r.plan, kind: r.kind, country: r.country,
+          joinedAt: r.joined, deactivated: !!r.deactivated, posts: Number(r.posts ?? 0), messages: Number(r.messages ?? 0),
+        } : null,
+        handledBy: r.handler, firstMessage: Number(r.earlier) === 0,
       })),
-      next: rows.length > PAGE ? page[page.length - 1].created_at : null,
+      sort, who,
+      next: rows.length > PAGE ? offset + PAGE : null,
       topics: CONTACT_TOPICS.map(key => ({ key, label: TOPIC_LABELS[key] })),
     };
   }

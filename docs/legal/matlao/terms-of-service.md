@@ -7,8 +7,8 @@
 | --- | --- |
 | Service | Matlao |
 | Provider ("we", "us") | DesignJenius **[OWNER TO CONFIRM: the legal entity for Matlao]** |
-| Address | Festac Town, Lagos, Nigeria **[OWNER TO CONFIRM for Matlao]** |
-| Contact | **[OWNER TO CONFIRM: Matlao contact email]** |
+| Address | No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana |
+| Contact | support@matlao.com, WhatsApp +233 59 602 1590 (messages only, no calls), or [Contact Matlao](/help/contact/) |
 | Governing law and courts | **[OWNER TO CONFIRM: governing law and courts; Matlao launches in Ghana]** |
 | Version | Draft 0.1 |
 | Date of this draft | 13 December 2026 |
@@ -92,4 +92,4 @@ These terms are governed by **[OWNER TO CONFIRM: governing law]**. Disputes go t
 
 ## 14. Contact
 
-**[OWNER TO CONFIRM: Matlao contact email]**. See [how to get help](help.md).
+Use [Contact Matlao](/help/contact/), write to support@matlao.com, or message us on WhatsApp +233 59 602 1590 (messages only, no calls). See [how to get help](help.md).
