@@ -25,7 +25,7 @@ export function checkBody(body) {
   const items = section.filter(line => /^\s*[-*] \[[ xX]\]/.test(line));
   if (items.length < 8) return { ok: false, problems: ['The quality gate section is incomplete: keep all of its questions.'] };
   const problems = items
-    .filter(line => !/^\s*[-*] \[[xX]\]/.test(line) && !/\bN\/A:\s*\S{3,}/i.test(line))
+    .filter(line => !/^\s*[-*] \[[xX]\]/.test(line) && !/\bN\/A:\s*\S.{9,}/i.test(line))
     .map(line => 'Not answered: ' + line.replace(/^\s*[-*] \[ \]\s*/, '').trim());
   const evidence = section.join('\n').match(/Evidence:\s*(.*)/i);
   if (!evidence || evidence[1].replace(/<!--.*?-->/g, '').trim().length < 10) {
