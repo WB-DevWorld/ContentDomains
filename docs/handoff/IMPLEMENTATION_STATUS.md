@@ -291,6 +291,10 @@ On 12 December 2026 the owner asked for every pull request to be merged. PRs 1 t
 
 In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-independent-person-check-safely) once the tester and operator are ready. Keep the public release gate open until a reviewed deployment verifies these changes.
 
+## Session handoff · 21 December 2026 · First experience audit pass (M-136)
+
+Branch `fix/experience-audit-1` from `main` `f6f0df4`. Production pass, signed out, at 1024 and 375 px (`docs/quality/EXPERIENCE-AUDIT.md`, "Passes"). Fixed: empty feed message without filters (EA-031, `Feed.tsx`), invite-only "Create an account" goes to `/join/` before AccessLobby (EA-032, `auth.controller.ts`, test `apps/api/test/signup-invite-redirect.test.ts`), phone bottom bar fits five items at 360–390 px (EA-033, `connected.css`), shop wording (EA-034, `shop.service.ts`). Test `apps/web/tests/experience-audit.test.ts`. Not checked: signed-in journeys, because staging answered 500 on `/api/posts` and `/api/featured` at `7ae3cb7` (EA-037, raised). Next: the signed-in staging pass once staging answers. The owner's Chameleon folder is `D:\Tech Work 2026-2027\Claude\AccessLobby-ui-cursor\Chameleon UI-UX Files`; `Chameleon_Matlao_Product_Experience_Standard_2026-12-21.md` was added there.
+
 ## Session handoff · 21 December 2026 · Runtime grants for M-131 helpers (staging 500 fix)
 
 Branch `fix/runtime-function-grants`. `ops/migrate-and-grant.mjs` grants EXECUTE on `matlao_service_shown` and `matlao_free_service_slots` to the runtime role; `scripts/database-acceptance.mjs` checks it. Next: after merge, staging must re-run its migrate-and-grant job (the release does this); then GET /api/posts?mode=discover&domainId=hair and GET /api/featured signed out return 200.
