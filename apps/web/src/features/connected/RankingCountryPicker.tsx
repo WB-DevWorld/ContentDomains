@@ -78,6 +78,7 @@ export function RankingCountryPicker({ countries, value, recent, onChoose, onSho
               index += 1;
               const mine = index;
               const row = byCode.get(code);
+              // experience-ok: listbox option; the search box handles arrow keys and Enter through aria-activedescendant.
               return <li key={code} id={id + "-" + section.region + ":" + code} role="option" aria-selected={code === value} data-active={mine === active}
                 className="rk-picker-option" onPointerMove={() => setActive(mine)} onClick={() => choose(code)}>
                 <span className="rk-tab-code" aria-hidden="true">{code}</span>

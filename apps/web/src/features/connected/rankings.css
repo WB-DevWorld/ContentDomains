@@ -42,7 +42,7 @@
 .rk-tab.is-active { color: var(--color-text-on-accent); background: var(--color-text-primary); border-color: var(--color-text-primary); box-shadow: var(--shadow-raised); }
 .rk-tab-code {
   display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 6px; border-radius: var(--radius-pill);
-  font-size: 0.72rem; font-weight: var(--weight-bold); letter-spacing: 0.06em; background: var(--color-bg-accent-soft); color: var(--color-accent);
+  font-size: 0.75rem; font-weight: var(--weight-bold); letter-spacing: 0.06em; background: var(--color-bg-accent-soft); color: var(--color-accent);
 }
 .rk-tab.is-active .rk-tab-code { background: #ffffff26; color: var(--color-text-on-accent); }
 .rk-tabs-loading span { flex: none; width: 168px; height: var(--target-min); border-radius: var(--radius-pill); background: var(--color-bg-subtle); }
@@ -152,7 +152,7 @@
 .rk-more-card strong { font-family: var(--font-display); font-weight: 600; font-size: 1.35rem; line-height: 1.1; letter-spacing: -0.02em; }
 .rk-more-card ol { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: grid; gap: 6px; font-size: var(--text-md); }
 .rk-more-card ol li { display: flex; align-items: center; gap: var(--space-2); }
-.rk-more-card ol li span { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-round); font-size: 0.72rem; font-weight: var(--weight-bold); background: var(--color-bg-subtle); color: var(--color-accent); }
+.rk-more-card ol li span { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-round); font-size: 0.75rem; font-weight: var(--weight-bold); background: var(--color-bg-subtle); color: var(--color-accent); }
 .rk-more-card ol li:first-child span { background: var(--rk-gold); color: #24161f; }
 .rk-more-cta { margin-top: var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--color-accent); }
 
@@ -222,8 +222,9 @@
   position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; width: min(360px, calc(100vw - 32px)); display: flex; flex-direction: column;
   background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); overflow: hidden;
 }
+.rk-picker-search:focus-within { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .rk-picker-search { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); color: var(--color-text-secondary); }
-.rk-picker-search input { flex: 1; min-width: 0; min-height: 32px; border: 0; outline: 0; background: transparent; font: inherit; font-size: var(--text-md); color: var(--color-text-primary); }
+.rk-picker-search input { flex: 1; min-width: 0; min-height: 32px; border: 0; outline: 0; /* experience-ok: .rk-picker-search:focus-within draws the ring */ background: transparent; font: inherit; font-size: var(--text-md); color: var(--color-text-primary); }
 .rk-picker-list { list-style: none; margin: 0; padding: var(--space-1) 0; max-height: min(360px, 55vh); overflow-y: auto; overscroll-behavior: contain; }
 .rk-picker-list ul { list-style: none; margin: 0; padding: 0; }
 .rk-picker-group { display: block; padding: var(--space-3) var(--space-4) var(--space-1); font-size: var(--text-xs); font-weight: var(--weight-bold); letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-secondary); }
@@ -247,7 +248,7 @@
 .rk-overview { margin-top: var(--space-8); }
 .rk-overview-search { display: flex; align-items: center; gap: var(--space-2); max-width: 420px; min-height: var(--target-min); padding: 0 var(--space-4); color: var(--color-text-secondary); background: var(--color-bg-surface); border: 1px solid var(--color-border-field); border-radius: var(--radius-pill); }
 .rk-overview-search:focus-within { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-.rk-overview-search input { flex: 1; min-width: 0; min-height: 40px; border: 0; outline: 0; background: transparent; font: inherit; font-size: var(--text-md); color: var(--color-text-primary); }
+.rk-overview-search input { flex: 1; min-width: 0; min-height: 40px; border: 0; outline: 0; /* experience-ok: .rk-overview-search:focus-within draws the ring */ background: transparent; font: inherit; font-size: var(--text-md); color: var(--color-text-primary); }
 .rk-region { margin-top: var(--space-10); }
 .rk-region-count { font-family: var(--font-body); font-size: var(--text-md); font-weight: var(--weight-semibold); color: var(--color-text-secondary); letter-spacing: 0; margin-left: var(--space-1); }
 

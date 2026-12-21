@@ -192,6 +192,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         <span className="mn-actor-label">{session ? session.account.displayName : status === "loading" ? "Account" : "Guest"}</span>
         <Icon name="down" size={17} />
       </summary>
+      {/* experience-ok: closes the menu after a link or button inside it is used; not a control itself. */}
       <div className="mn-context-panel" onClick={event => { if ((event.target as Element).closest("a, button") && accountMenu.current) accountMenu.current.open = false; }}>
         <div className="mn-session"><strong>{session ? session.account.displayName : status === "loading" ? "Account" : "Guest"}</strong><small>{session ? kind + " · " + session.account.plan : status === "loading" ? "Opening your account…" : "Browsing as a guest"}</small></div>
         {session ? null : status !== "loading" && <Suspense fallback={<GuestLinks here={pathname} />}><GuestRouteLinks pathname={pathname} /></Suspense>}

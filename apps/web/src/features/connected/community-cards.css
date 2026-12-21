@@ -75,7 +75,7 @@
   background: none;
   font: inherit;
   font-size: var(--text-base);
-  outline: none;
+  outline: none; /* experience-ok: .cc-search:focus-within draws the ring */
   align-self: stretch;
 }
 .cc-chips {
@@ -202,7 +202,7 @@
 .cc-text h2 a { color: inherit; text-decoration: none; }
 /* The title link covers the whole card, so the cover and text are one target. */
 .cc-text h2 a::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-lg); }
-.cc-text h2 a:focus-visible { outline: none; }
+.cc-text h2 a:focus-visible { outline: none; } /* experience-ok: ::after draws the ring round the whole card */
 .cc-text h2 a:focus-visible::after { outline: 2px solid var(--color-focus); outline-offset: 4px; }
 .cc-text p {
   margin: 3px 0 0;

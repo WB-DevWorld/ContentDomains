@@ -2,7 +2,7 @@
 
 Version 1.0 · 12 December 2026 · Source of truth for Matlao interface work. Tokens live in [`apps/web/src/app/tokens.css`](../../apps/web/src/app/tokens.css).
 
-**Authority.** Owner decision M-043: v10 governs appearance; the Chameleon standard governs behaviour, wording, states, settings transparency, accessibility (WCAG 2.2 AA) and performance. Admin pages are compact (M-041). Latest owner decisions win over this document; change this document when they change.
+**Authority.** Owner decision M-043: v10 governs appearance; the Chameleon standard governs behaviour, wording, states, settings transparency, accessibility (WCAG 2.2 AA) and performance. Admin pages are compact (M-041). Latest owner decisions win over this document; change this document when they change. Since M-136 (21 December 2026) every change must also meet the [Product Experience and Quality Standard](../quality/README.md) and pass its [quality gate](../quality/QUALITY-GATE.md); `scripts/quality/check-experience.mjs` enforces the mechanical parts of sections 12, 13 and 20.
 
 **How to read it.** *Implemented* means it exists in the code today. *Standard* means it is the rule for new and edited work. *Inferred* means it was derived from repeated patterns in v10 rather than written down anywhere before. Values marked *new* were chosen in this work and are open to the owner's change.
 

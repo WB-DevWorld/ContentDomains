@@ -156,22 +156,22 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
 
     </>}
     {stage === "awaiting-payment" && order.backend !== "medusa" && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl} target="_blank" rel="noopener">Pay {money(order.goods)} on checkout</a>}
-    {stage === "awaiting-quote" && <>{order.simulated ? <><p>Goods payment recorded. Simulate the shop issuing a quote to continue.</p><button disabled={busy} onClick={() => act(order, "issue-quote")}>Simulate delivery quote</button></> : <p>Goods paid. The shop will send your delivery quote.</p>}</>}
+    {stage === "awaiting-quote" && <>{order.simulated ? <><p>Goods payment recorded. Simulate the shop issuing a quote to continue.</p><button type="button" disabled={busy} onClick={() => act(order, "issue-quote")}>Simulate delivery quote</button></> : <p>Goods paid. The shop will send your delivery quote.</p>}</>}
     {(stage === "quote-ready" || stage === "delivery-due") && order.quoteExpiresAt && <p className="ms-fine">This quote is valid until {new Date(order.quoteExpiresAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short" })}.</p>}
-    {stage === "quote-expired" && <><p>The delivery quote expired before it was paid. Ask for a new quote, switch to pickup, or cancel for a full refund of your goods.</p><button disabled={busy} className="ms-primary" onClick={() => act(order, "request-quote")}>Ask for a new quote</button></>}
-    {stage === "quote-ready" && <><p>The quote covers delivery to {order.area}. Accept to review the separate payment.</p><button disabled={busy} className="ms-primary" onClick={() => act(order, "accept-quote")}>Accept quote</button></>}
+    {stage === "quote-expired" && <><p>The delivery quote expired before it was paid. Ask for a new quote, switch to pickup, or cancel for a full refund of your goods.</p><button type="button" disabled={busy} className="ms-primary" onClick={() => act(order, "request-quote")}>Ask for a new quote</button></>}
+    {stage === "quote-ready" && <><p>The quote covers delivery to {order.area}. Accept to review the separate payment.</p><button type="button" disabled={busy} className="ms-primary" onClick={() => act(order, "accept-quote")}>Accept quote</button></>}
     {stage === "delivery-due" && (order.simulated
-      ? <button disabled={busy} className="ms-primary" onClick={() => act(order, "pay-delivery")}>Simulate delivery payment · {money(order.quote ?? 0)}</button>
+      ? <button type="button" disabled={busy} className="ms-primary" onClick={() => act(order, "pay-delivery")}>Simulate delivery payment · {money(order.quote ?? 0)}</button>
       : order.deliveryPaymentUrl && <a className="ms-primary ms-pay" href={order.deliveryPaymentUrl} target="_blank" rel="noopener">Pay delivery · {money(order.quote ?? 0)}</a>)}
     {(stage === "quote-ready" || stage === "delivery-due" || stage === "quote-expired") && (confirmDecline
       ? <div role="group" aria-label="Confirm cancelling the order">
           <p>Cancel this order and refund {money(order.goods)} for the goods? This can’t be undone.</p>
-          <button disabled={busy} onClick={() => { setConfirmDecline(false); act(order, "decline-quote"); }}>Yes, cancel and refund</button>
-          <button disabled={busy} onClick={() => setConfirmDecline(false)}>Keep my order</button>
+          <button type="button" disabled={busy} onClick={() => { setConfirmDecline(false); act(order, "decline-quote"); }}>Yes, cancel and refund</button>
+          <button type="button" disabled={busy} onClick={() => setConfirmDecline(false)}>Keep my order</button>
         </div>
-      : <button disabled={busy} onClick={() => setConfirmDecline(true)}>Decline, cancel and refund goods</button>)}
-    {["awaiting-quote", "quote-ready", "delivery-due", "quote-expired"].includes(stage) && <button disabled={busy} onClick={() => act(order, "switch-pickup")}>Switch to pickup</button>}
-    {stage === "refund-pending" && order.simulated && <button disabled={busy} onClick={() => act(order, "confirm-refund")}>Simulate refund confirmation</button>}
+      : <button type="button" disabled={busy} onClick={() => setConfirmDecline(true)}>Decline, cancel and refund goods</button>)}
+    {["awaiting-quote", "quote-ready", "delivery-due", "quote-expired"].includes(stage) && <button type="button" disabled={busy} onClick={() => act(order, "switch-pickup")}>Switch to pickup</button>}
+    {stage === "refund-pending" && order.simulated && <button type="button" disabled={busy} onClick={() => act(order, "confirm-refund")}>Simulate refund confirmation</button>}
     {stage === "refund-pending" && !order.simulated && <p>The shop refunds the full amount to how you paid. You’ll get a notification when it’s done.</p>}
     {stage === "pickup" && <p className="ms-fine">Collect it at {order.area} once the shop tells you it’s ready. Bring the order number.</p>}
     {stage === "needs-review" && <p>{order.note ?? "The shop is checking this payment."}</p>}
@@ -388,7 +388,7 @@ export default function Shop() {
                   : p.stock > 0 && p.variable
                   ? <Link className="ms-choose" href={productPath(p.id)} aria-label={"Choose options for " + p.title}>Options <span aria-hidden="true">›</span></Link>
                   : p.stock > 0
-                  ? <button disabled={busy || inBag >= p.stock} aria-label={"Add " + p.title + " to bag"} onClick={() => { if (!needSignIn()) void setQuantity(p.id, inBag + 1, "Added " + p.title + " to your bag."); }}>Add <span aria-hidden="true">+</span></button>
+                  ? <button type="button" disabled={busy || inBag >= p.stock} aria-label={"Add " + p.title + " to bag"} onClick={() => { if (!needSignIn()) void setQuantity(p.id, inBag + 1, "Added " + p.title + " to your bag."); }}>Add <span aria-hidden="true">+</span></button>
                   : <span className="ms-soldout">Out of stock</span>}
               </div>
             </div>
@@ -411,9 +411,9 @@ export default function Shop() {
         <ul>{lines.map(l => <li key={l.productId}>
           <span><strong>{l.pageId ? <Link href={productPath(l.productId)} className="ms-card-link">{l.title}</Link> : l.title}</strong>{l.options && <small className="ms-line-options">{l.options}</small>}<small>{money(l.unitPrice)} each{sellers.length > 1 && l.seller ? ` · ${l.seller.label}` : ""}</small></span>
           <div className="ms-stepper">
-            <button disabled={busy} aria-label={"Remove one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity - 1)}>−</button>
+            <button type="button" disabled={busy} aria-label={"Remove one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity - 1)}>−</button>
             <span>{l.quantity}</span>
-            <button disabled={busy || l.quantity >= l.stock} aria-label={"Add one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity + 1)}>+</button>
+            <button type="button" disabled={busy || l.quantity >= l.stock} aria-label={"Add one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity + 1)}>+</button>
           </div>
           <strong>{money(l.quantity * l.unitPrice)}</strong>
         </li>)}</ul>
@@ -450,7 +450,7 @@ export default function Shop() {
           </>}
           {!simulated && <BillingNameField billing={billing} disabled={busy} />}
           <label className="ms-consent"><input type="checkbox" checked={accept} onChange={event => setAccept(event.target.checked)} required /> {method === "delivery" ? (pricedNow ? "I’ll check the delivery price before I pay." : "I understand the separate delivery quote.") : `I’ll collect at the ${settings?.pickupDesk ?? "pickup desk"}.`}</label>
-          <button className="ms-primary" disabled={busy || unavailableLines || !accept || (!simulated && !billing.valid) || (method === "delivery" && (area.trim().length < 2 || !settings?.deliveryCountries.includes(destination)))}>
+          <button type="submit" className="ms-primary" disabled={busy || unavailableLines || !accept || (!simulated && !billing.valid) || (method === "delivery" && (area.trim().length < 2 || !settings?.deliveryCountries.includes(destination)))}>
             {simulated ? "Simulate goods payment" : pricedNow ? "Continue to payment" : "Pay for goods"} · {money(total)}{pricedNow && method === "delivery" ? " + delivery" : ""}
           </button>
         </form>

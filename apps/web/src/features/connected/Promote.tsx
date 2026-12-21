@@ -8,7 +8,7 @@ import { viewerScope } from "./social-scope";
 import { BillingNameField, useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
 import { postPath } from "./mode";
-import { budgetMinor, formatMicros, formatMinor, guaranteedImpressions, priceTable, spendFormula, STATUS_HELP } from "./promotion-rules";
+import { budgetMinor, formatMicros, formatMinor, guaranteedImpressions, priceTable, STATUS_HELP } from "./promotion-rules";
 import "./v10-promote.css";
 import { ReachSummary, SponsorSpots, TargetingFields, hoursOf, type Reach, type Targeting } from "./SponsorSpots";
 import { QuickQuestion } from "./QuickQuestion";
@@ -144,7 +144,7 @@ function PromoteContent() {
         <thead><tr><th scope="col">Outcome</th><th scope="col">Total</th><th scope="col">Cost</th></tr></thead>
         <tbody>{priceTable(terms.baseImpressionMicros, terms.clickMultiplier, terms.enquiryMultiplier).map(row => <tr key={row.outcome}><td>{row.outcome}</td><td>{row.multiple === 1 ? "b" : row.multiple + "b"}</td><td>{formatMicros(terms.currency, row.micros)}</td></tr>)}</tbody>
       </table></div>
-      <p className="pr-formula">Spend = {spendFormula(terms.clickMultiplier, terms.enquiryMultiplier)}, where b is {formatMicros(terms.currency, terms.baseImpressionMicros)}, I counts impressions, C those that led to a click and Q those that led to an enquiry. An enquiry after a click adds only the difference ({terms.enquiryMultiplier - terms.clickMultiplier}b).</p>
+      <p className="pr-formula">You pay {formatMicros(terms.currency, terms.baseImpressionMicros)} each time your post is shown. A view that leads to a tap costs {terms.clickMultiplier} times that, and a view that leads to an enquiry costs {terms.enquiryMultiplier} times that in total.</p>
       <details><summary>What counts</summary>
         <p>An impression counts once the post is at least {terms.viewabilityPercent}% on screen for {terms.viewabilityMs / 1000} second{terms.viewabilityMs === 1000 ? "" : "s"} in an open tab, at most once a day for each person. Views by you, the creator, Matlao staff and curated accounts never count.</p>
         <p>A click is opening the post from its sponsored spot. An enquiry counts only when it goes to the beneficiary you choose, about the offering attached to the post.</p>

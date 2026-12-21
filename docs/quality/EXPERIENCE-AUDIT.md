@@ -1,0 +1,82 @@
+# Matlao Experience Audit
+
+The living, central record required by the [Product Experience and Quality Standard](README.md) (M-136): every part of Matlao, its weaknesses, improvements, design decisions and outstanding quality requirements. Update it in the same pull request as the work. Close an entry only with evidence (a commit, a screenshot, a test or a dated staging check). Never delete an entry: mark it Fixed, Won't fix (with the owner's reason) or Superseded.
+
+**Started:** 21 December 2026, from `main` `6855080`. **Basis so far:** a code-level pass with the new automated experience checks, plus the open findings of earlier dated records (13 December staging click-through, implementation status known issues). **Not yet done:** the first whole-product journey pass on production at phone and desktop width, a manual screen-reader pass, and a usability session with pilot members. Until then, the area scores below stay "Not scored": they are not assumed to be good.
+
+## Area scorecard
+
+Score each area 1 to 5 per dimension on the monthly pass (5 = meets the standard, 3 = works with friction, 1 = broken). Record the date and evidence.
+
+| Area | Interface | Experience | Journey | Function | Content | Access | Performance | Trust | Responsive | Operations | Last pass |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Join, invites and sign-in | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Feed and Featured | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Explore, search and Rankings | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Post page, comments, report and block | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Studio, narration and Library | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Profiles, Community and People | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Saved and collections | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Activity, notifications and enquiries | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Shop, bag and checkout | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Plans, billing and wallet | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Promote and Matlao Ads | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Bookings and services | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Insights and quick questions | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Account, settings and data | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Help, rules, terms and privacy | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Admin and moderation | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Install, offline and notifications | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Operations behind the service (support, staff steps, mail, monitoring) | — | — | — | — | — | — | — | — | — | — | Not scored |
+
+## Register
+
+Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.md#severity)). Status: Open, Re-check (found earlier, not yet confirmed on the current build), Fixed, Won't fix, Superseded.
+
+### Fixed with the standard's adoption (21 December 2026, M-136)
+
+| ID | Area | Dimension | Finding | Sev | Status and evidence |
+| --- | --- | --- | --- | --- | --- |
+| EA-001 | Many (Account, Activity, Library, Shop, Post, admin queues) | Function | 27 buttons had no `type`; inside a form a button without one submits it by accident (Shop checkout, Library search, Account delete confirmation, article editor). | S2 | Fixed: each states `type="button"`, the checkout button `type="submit"`. `check-experience.mjs` `button-type` 27 → 0. |
+| EA-002 | Header search, Explore search, Rankings country picker | Accessibility | Keyboard focus was invisible or faint: the input's outline was removed and the wrapper only changed border colour (header, Explore) or nothing (picker search). | S2 | Fixed: focus ring with `--color-focus` on `.mn-search`, `.ct-ex-toolbar form` and `.rk-picker-search`. Ten other removed outlines checked and documented with `experience-ok` reasons (a wrapper or `::after` draws the ring, or a heading takes focus only to be announced). |
+| EA-003 | Feed, post, shop, rankings, admin, social | Accessibility | 23 text styles sat between 0.66rem and 0.75rem (10.5–11.9px), under the M-043 legibility floor. | S3 | Fixed: raised to 0.75rem. Five smaller ones remain (EA-011). Insights chart labels 11px → 12px. |
+| EA-004 | Promote | Content, simplicity | Members were shown algebra: "Spend = b × (I + 3C + 5Q), where b is…". | S2 | Fixed: plain words, "You pay GHS … each time your post is shown. A view that leads to a tap costs 4 times that…". |
+| EA-005 | Library (camera fallback) | Accessibility | Hidden camera file input had no name. | S4 | Fixed: labelled. |
+
+### Open
+
+| ID | Area | Dimension | Finding | Sev | Status and evidence |
+| --- | --- | --- | --- | --- | --- |
+| EA-010 | Whole web app | Consistency | 502 hard-coded colours in stylesheets outside the token layer (design system weakness W1); two neutral families (W2). | S3 | Open. Ratchet in `experience-baseline.json`; replace with tokens page by page. |
+| EA-011 | Older home/landing styles, social avatars | Accessibility | Five text styles under 0.75rem remain: `.category-overline` 0.66rem, `.hero-eyebrow` 0.6rem, `.image-category` 0.63rem, phone `.nav-item` 0.66rem (globals.css) and avatar initials 0.67rem (v10-social.css). | S3 | Open. The first three classes are not used by any component: remove them (EA-012). Check `.nav-item` and the avatar size visually before raising. |
+| EA-012 | Web styles | Simplicity, performance | Unused legacy CSS in `globals.css` (for example `.hero-eyebrow`, `.image-category`, `.category-overline` have no users). | S4 | Open. Remove after a page-by-page visual check. |
+| EA-013 | Help, rules, terms, privacy | Trust | Legal pages are drafts "not yet in force", with OWNER TO CONFIRM markers (terms 11, privacy 21, rules 5, help 2 in `docs/legal/matlao`). Production is live, invite-only. | S1 | Open: owner and lawyer (M-069). Blocks opening beyond the invite-only pilot. |
+| EA-014 | Profiles, posts | Consistency | Follow buttons keep separate state per surface and can disagree. | S2 | Re-check (implementation status, 11 December). |
+| EA-015 | Library, profiles, people, collections | Function | Library lists only the newest 200 files; profiles, people and collections stop at 12, 20 and 40 items with no "more". | S2 | Re-check (implementation status, 11 December). |
+| EA-016 | Admin | Operations | Staff have no route to approve third-party service attachments. | S3 | Re-check (implementation status, 11 December). |
+| EA-017 | Community and People | Simplicity, navigation | `/community/` and `/makers/` are near-duplicate pages, and no header item is highlighted on `/makers/`. | S3 | Re-check (click-through 13 December). |
+| EA-018 | Explore | Simplicity | Two clear controls side by side (× and "Clear search and filters"). | S4 | Open: both still in `Explore` source 21 December; keep one. |
+| EA-019 | Join | Interface, first impression | `/join/` was unstyled on desktop, content against the left edge; it is the first page an invited person sees. | S2 | Re-check (click-through 13 December). |
+| EA-020 | Install card | Responsive | On phones the install card covered the post's like, comment and save row, and the "Added to bag" message. | S2 | Re-check (click-through 13 December; toast clearance test exists in `apps/web/tests/shop-toast-clearance.test.ts`). |
+| EA-021 | Plans | Content, trust | On a higher plan, lower plans read as a new "Pay GHS …" purchase; only Free said "downgrade". | S2 | Re-check (click-through 13 December). |
+| EA-022 | Services | Content | Service price and duration appeared only inside the description text. | S3 | Re-check (click-through 13 December). |
+| EA-023 | Studio | Function, content | "2 of 4 chosen" shows a different number of tiles; country list showed "EH" instead of "Western Sahara"; unstyled Choose File button. | S3 | Re-check (click-through 13 December). |
+| EA-024 | Admin | Interface | Notifications checkbox floating from its label; Keywords and Library filters with plain browser controls; Rankings filters plain; Limits table overflowing at ~950px; Admin App install says the bar is "at the top" when it is at the bottom. | S3 | Re-check (click-through 13 December). |
+| EA-025 | Navigation | Consistency | Back links: own profile says "Explore", other profiles always "Back to feed" even from a post; Activity's Refresh moves between tabs. | S3 | Re-check (click-through 13 December). |
+| EA-026 | Signed-out pages | Content | Signed out, comments still offer "Reply", and the public feed shows "A Max and Ultra benefit" under Featured members. | S3 | Re-check (click-through 13 December). |
+| EA-027 | Staging operations | Operations | Every staging test account is curated, so seller and Promote journeys cannot be tried end to end; Enquiries failed for a test account. | S2 | Re-check (click-through 13 December). |
+| EA-028 | Security headers | Trust | The Content-Security-Policy is report-only; violations must be reviewed before enforcing. | S3 | Open (implementation status). |
+| EA-029 | Whole product | Accessibility | No manual screen-reader, keyboard-only and 200% zoom pass recorded for the current build. | S2 | Open. First quarterly pass due. |
+| EA-030 | Whole product | Evidence | No usability session with pilot members yet. | S2 | Open. Run with the first pilot areas. |
+
+## Design decisions recorded here
+
+| Date | Decision | Source |
+| --- | --- | --- |
+| 21 Dec 2026 | The quality standard is permanent and sits above v10 (appearance) and Chameleon (behaviour) as the bar both must meet. | M-136 |
+| 21 Dec 2026 | Automated experience checks run as a ratchet: no file may get worse; known findings are paid down. | M-136 |
+| 21 Dec 2026 | Member-facing pricing is explained in words and currency, never formulas. | M-136, EA-004 |
+
+## Next action
+
+Run the first whole-product journey pass on production (signed out and as a pilot member) and staging (seller, Promote and admin) at 390 and 1440 px; score the table above; confirm or close every Re-check entry with a dated screenshot; add new findings.

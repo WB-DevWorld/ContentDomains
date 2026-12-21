@@ -318,7 +318,7 @@
   right: 14px;
   top: 0;
   z-index: 1;
-  font: 550 0.748rem var(--sans);
+  font: 550 0.75rem var(--sans);
   color: #fff;
   pointer-events: none;
   line-height: 1.2;
@@ -387,7 +387,7 @@
   background: #f7e8ee;
 }
 .sf-listen .mv-player .mv-read {
-  font-size: 0.73rem;
+  font-size: 0.75rem;
   gap: 2px;
   padding: 0 4px;
   color: #fff;
@@ -656,7 +656,7 @@
     padding-inline: 6px 10px;
   }
   .sf-listen .mv-player .mv-read {
-    font-size: 0.72rem;
+    font-size: 0.75rem;
   }
   .sf-clear-maker,
   .sf-selected-chips {
@@ -726,7 +726,7 @@
   border-radius: 999px;
   padding: 4px 9px;
   margin-inline-start: 4px;
-  font: 650 0.68rem var(--sans);
+  font: 650 0.75rem var(--sans);
   letter-spacing: normal;
   vertical-align: middle;
 }

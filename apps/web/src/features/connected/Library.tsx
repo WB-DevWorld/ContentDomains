@@ -48,7 +48,7 @@ function LibraryContent() {
   return <div className="ct-page"><header className="ct-heading"><div><span className="ct-eyebrow">Your creative collection</span><h1>A home for your media.</h1><p>Keep photos, videos and narration together, ready for your next post.</p></div><Link className="ct-button ct-button-soft" href="/studio/">Create a post</Link></header>
     <StorageMeter revision={library.items.length} />
     <UploadPanel onUploaded={library.reload} onPending={library.reload} />
-    <div className="ct-section-heading"><h2>Your files</h2><button className="ct-text-button" disabled={library.loading} onClick={library.reload}>Refresh</button></div>
+    <div className="ct-section-heading"><h2>Your files</h2><button type="button" className="ct-text-button" disabled={library.loading} onClick={library.reload}>Refresh</button></div>
     <div className="ct-library-tools">
       <div className="ct-library-kinds" role="group" aria-label="Show file type">{KINDS.map(([value, label]) => <button key={value} type="button" aria-pressed={kind === value} onClick={() => setKind(value)}>{label}</button>)}</div>
       <form role="search" aria-label="Search your files" onSubmit={event => { event.preventDefault(); setQ(draft.trim()); }}>
@@ -134,7 +134,7 @@ export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,a
       <span className="up-drop-icon" aria-hidden="true"><Icon name="plus" size={24} /></span>
       <span className="up-drop-text"><strong>{busy ? "Uploading your file…" : `Choose a ${kinds}`}</strong><small>{busy ? stage : "or drop it here · up to 64 MB"}</small></span>
     </label>
-    {camera && <LiveCamera disabled={busy || !enabled} onCapture={choose} fallback={<div className="ct-capture"><button className="ct-button ct-button-soft" type="button" disabled={busy || !enabled} onClick={() => cameraInput.current?.click()}>Take a photo or clip</button><input ref={cameraInput} className="ct-sr" type="file" accept="image/*,video/*" capture="environment" tabIndex={-1} aria-hidden="true" onChange={event => { choose(event.target.files?.[0] ?? null); event.target.value = ""; }} /><small>Opens your camera on a phone or tablet.</small></div>} />}
+    {camera && <LiveCamera disabled={busy || !enabled} onCapture={choose} fallback={<div className="ct-capture"><button className="ct-button ct-button-soft" type="button" disabled={busy || !enabled} onClick={() => cameraInput.current?.click()}>Take a photo or clip</button><input ref={cameraInput} className="ct-sr" type="file" accept="image/*,video/*" capture="environment" tabIndex={-1} aria-hidden="true" aria-label="Take a photo or clip" onChange={event => { choose(event.target.files?.[0] ?? null); event.target.value = ""; }} /><small>Opens your camera on a phone or tablet.</small></div>} />}
     <p className="up-rules">Photos: JPEG, PNG or WebP. Video: up to 60 seconds. Audio: up to 5 minutes.</p>
     {waiting && <div className="up-file"><span className="up-file-name">{file!.name || "Your file"}{queue.length ? <small>{queue.length} more shared {queue.length === 1 ? "file" : "files"} next</small> : null}</span><button className="ct-button" type="button" disabled={!enabled || !fileKind(file!) || !file!.size} onClick={() => void upload()}>{reservation.current ? "Resume upload" : "Upload file"}</button><button className="ct-text-button" type="button" onClick={() => { choose(null); if (input.current) input.current.value = ""; }}>Clear</button></div>}
     {!enabled && <p className="ct-info">{status === "authenticated" ? "Uploads are temporarily unavailable. You can keep this file selected and try again later." : "Sign in to resume your selected file."}</p>}
@@ -188,7 +188,7 @@ function UploadRecovery({ item, onRecovered }: { item: MediaItem; onRecovered(it
     {needsFile && <><p>Choose the original {item.fileName || "file"} to finish this saved upload.</p><input type="file" accept={item.kind + "/*"} aria-label={"Original file for " + (item.fileName || "this upload")} disabled={busy || !enabled} onChange={event => { void chooseOriginal(event.target.files?.[0] ?? null); }} /></>}
     {busy && <div className="ct-upload-progress"><progress max={100} value={percent} aria-label="Upload recovery progress" /><span role="status">{needsFile ? percent === 100 ? "Confirming your file…" : "Resuming your upload…" : "Checking your saved file…"}</span></div>}
     {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
-    {busy ? <button className="ct-button ct-button-soft" onClick={() => controller.current?.abort()}>Pause upload</button> : <button className="ct-button ct-button-soft" disabled={!enabled || (needsFile && !matching)} onClick={() => void recover()}>{needsFile ? "Resume with this file" : "Resume upload"}</button>}
+    {busy ? <button type="button" className="ct-button ct-button-soft" onClick={() => controller.current?.abort()}>Pause upload</button> : <button type="button" className="ct-button ct-button-soft" disabled={!enabled || (needsFile && !matching)} onClick={() => void recover()}>{needsFile ? "Resume with this file" : "Resume upload"}</button>}
   </div>;
 }
 

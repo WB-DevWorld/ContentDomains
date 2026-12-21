@@ -25,7 +25,7 @@ function QueueContent() {
   const queue = useResource<{ items: Item[] }>(staff ? "/api/admin/moderation" : null, session?.user.id ?? "public");
   if (!staff) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
   return <div className="ct-page ct-moderation-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Staff</span><h1>Moderation</h1><p>Flagged, hidden and back-in-draft posts, products, services, comments and profiles, and comments, profiles and private messages someone reported. Every action needs a reason and is recorded.</p></div><button className="ct-button ct-button-soft" onClick={queue.reload} disabled={queue.loading}>Refresh</button></header>
+    <header className="ct-heading"><div><span className="ct-eyebrow">Staff</span><h1>Moderation</h1><p>Flagged, hidden and back-in-draft posts, products, services, comments and profiles, and comments, profiles and private messages someone reported. Every action needs a reason and is recorded.</p></div><button type="button" className="ct-button ct-button-soft" onClick={queue.reload} disabled={queue.loading}>Refresh</button></header>
     {queue.loading && !queue.data ? <Loading text="Opening moderation…" /> : queue.error ? <Problem message={queue.error} retry={queue.reload} /> : !queue.data?.items.length ? <p className="ct-muted">Nothing is flagged, hidden, back in draft or reported.</p> :
       <ul className="ct-moderation-list">{queue.data.items.map(item => <li key={item.kind + item.id} className="ct-form-section">
         <strong>{title(item)}</strong>

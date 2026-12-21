@@ -59,7 +59,7 @@ function ListContent() {
   }
 
   return <div className="ct-page ct-moderation-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Articles</h1><p>Live posts by article. Find posts with no article, or with one the AI writer did not write, and have the AI writer write them one by one or in bulk. Posts the creator approved or edited are left alone.</p></div><button className="ct-button ct-button-soft" onClick={list.reload} disabled={list.loading}>Refresh</button></header>
+    <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Articles</h1><p>Live posts by article. Find posts with no article, or with one the AI writer did not write, and have the AI writer write them one by one or in bulk. Posts the creator approved or edited are left alone.</p></div><button type="button" className="ct-button ct-button-soft" onClick={list.reload} disabled={list.loading}>Refresh</button></header>
     <div className="ct-chip-row" role="group" aria-label="Show">{FILTERS.map(filter => <button key={filter.value} type="button" className={"ct-chip" + (show === filter.value ? " is-active" : "")} aria-pressed={show === filter.value} onClick={() => pick(filter.value)}>{filter.label}</button>)}</div>
     {ready.length > 0 && <p className="ct-article-bulk">
       <button className="ct-button" type="button" disabled={busy || !chosen.size} onClick={() => void generate([...chosen])}>{busy ? "Sending…" : `Generate ${chosen.size || ""} selected`.replace("  ", " ")}</button>

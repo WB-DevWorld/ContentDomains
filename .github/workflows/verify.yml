@@ -50,6 +50,8 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
+      - name: Matlao experience checks; no file may get worse (M-136)
+        run: node scripts/quality/check-experience.mjs
       - name: Check the operations scripts and the production compose override (M-121)
         run: |
           shellcheck -S warning scripts/*.sh
