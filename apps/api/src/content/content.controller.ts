@@ -10,6 +10,7 @@ import { ContentValidationError, DraftConflictError, uuidInput } from './content
 import { ContentReviewService } from './content.reviews.js';
 import { clientAddress, trustCloudflareClientIp } from './client-address.js';
 import type { SearchContext } from './content.service.js';
+import { AnalyticsEvents } from '../analytics/analytics-events.js';
 
 /** Request facts for paid promotion (M-058): the edge country only behind a trusted Cloudflare edge. */
 export function searchContext(request: Request): SearchContext {
@@ -35,7 +36,7 @@ export class ContentValidationFilter implements ExceptionFilter {
 @Controller()
 @UseFilters(new ContentValidationFilter())
 export class ContentController {
-  constructor(private readonly content: ContentService, private readonly auth: AuthService, private readonly engagement: ContentEngagementService, private readonly reviews: ContentReviewService) {}
+  constructor(private readonly content: ContentService, private readonly auth: AuthService, private readonly engagement: ContentEngagementService, private readonly reviews: ContentReviewService, private readonly analytics?: AnalyticsEvents) {}
 
   @Get('collections')
   async collections(@Req() request: Request) {
@@ -111,7 +112,22 @@ export class ContentController {
 
   @Get('search')
   async search(@Req() request: Request, @Query() query: Record<string, unknown>) {
-    return this.content.searchPublic(query, await this.optionalAccount(request), searchContext(request));
+    const viewer = await this.optionalAccount(request);
+    const context = searchContext(request);
+    const result = await this.content.searchPublic(query, viewer, context);
+    // M-125: the first page of a search with words or a place is recorded, after the answer
+    // is ready and without waiting for the write. Measurement never breaks a search.
+    if (this.analytics && !query.cursor) {
+      const text = (value: unknown) => typeof value === 'string' ? value : '';
+      const words = text(query.q), area = text(query.area);
+      if (words.trim() || area.trim()) {
+        void this.analytics.recordSearch(
+          { words, area, domain: text(query.domain) || 'hair', results: result.posts.length, filtered: Boolean(query.style && query.style !== 'All styles') },
+          this.analytics.visitor(viewer ?? null, context.address ?? '', context.userAgent ?? ''),
+        );
+      }
+    }
+    return result;
   }
 
   @Get('people/share-search')

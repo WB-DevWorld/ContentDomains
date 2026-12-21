@@ -1,0 +1,20 @@
+/* Insights (M-125): member and admin insights. v10 tokens; one hue (plum) for the one series. */
+.in-periods { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 18px; }
+.in-periods button[aria-pressed="true"] { background: var(--plum); color: #fff; border-color: var(--plum); }
+.in-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 0 0 22px; padding: 0; list-style: none; }
+.in-tile { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--paper, #fff); }
+.in-tile span { display: block; color: var(--muted); font-size: var(--text-xs, .75rem); }
+.in-tile strong { display: block; font-size: 1.5rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; margin-top: 2px; }
+.in-tile small { color: var(--muted); font-size: var(--text-xs, .75rem); font-variant-numeric: tabular-nums; }
+.in-chart { margin: 0 0 22px; }
+.in-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.in-chart .in-bar { fill: var(--plum); }
+.in-chart .in-bar-hit { fill: transparent; }
+.in-chart .in-bar-hit:hover + .in-bar, .in-chart .in-bar:hover { fill: var(--plum-dark, var(--plum)); }
+.in-chart .in-axis { stroke: var(--line); stroke-width: 1; }
+.in-chart text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.in-list { list-style: none; margin: 0; padding: 0; }
+.in-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.in-list li span { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.in-list a { color: inherit; }
+.in-notes { color: var(--muted); font-size: var(--text-xs, .75rem); padding-left: 18px; }

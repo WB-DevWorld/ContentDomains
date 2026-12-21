@@ -1,0 +1,43 @@
+# Matlao event dictionary (M-125)
+
+Matlao records what members and visitors do in its own PostgreSQL table `analytics_events` (migration 0074). This file is the only list of event names. Add an event here and in `apps/api/src/analytics/analytics-events.ts` in the same pull request, and only when a named report or decision needs it.
+
+Plan and tool choices: [the data, analytics and ads stack doc](https://claude.ai/artifact/G4bzxshKD85JxmNYp9Qi9u) (owner decision M-125, 21 December 2026).
+
+## Rules
+
+- **Money is never counted here.** Payments, spend and commissions come from billing, shop, wallet and Promote tables, read on the server.
+- **No personal details.** Rows hold an account id or a daily-salted visitor hash, never a name, email, phone number or free text. Search words are the one exception: staff see them only when at least three different people searched them.
+- **Members see only their own content's numbers** and never who viewed them. Staff see totals.
+- **One view per person per subject in 30 minutes.** The owner's own views never count.
+- **Kept 13 months.** The worker deletes older rows every hour. Deleting an account deletes the rows it made and the rows about its posts and profile. Download my data includes the account's own rows (`measuredActivity`).
+- **First-party only.** No outside pixels (Meta, Google, TikTok) until a consent banner exists (owner decision 6).
+
+## Fields
+
+| Field | Meaning |
+| --- | --- |
+| `id` | uuid |
+| `name` | event name below (`object_action`) |
+| `source` | `browser` or `server` |
+| `account_id` | signed-in account that acted, or null |
+| `visitor_hash` | 32 hex characters for a guest: address and browser hashed with a salt that changes every day and lives only in the API's memory |
+| `surface` | `post`, `feed`, `explore`, `profile`, `search`, `share`, `saved`, `shop` |
+| `subject_id` | the post or account the event is about |
+| `owner_account_id` | whose content it is (for their insights) |
+| `props` | a few typed values, at most 600 characters |
+| `created_at` | time, UTC |
+
+## Events
+
+| Name | Source | Subject | Props | Recorded when |
+| --- | --- | --- | --- | --- |
+| `post_viewed` | browser (`POST /api/events`) | post | none | A published public post page has been in a foreground tab for 1 second. Not for the post's owner. |
+| `profile_viewed` | browser (`POST /api/events`) | account | none | Someone else's visible profile has been in a foreground tab for 1 second. |
+| `search_performed` | server (`GET /api/search`) | none | `words` (lower case, at most 8 words, 80 characters), `area`, `domain`, `results` (organic results on the first page), `filtered` | The first page of an Explore search that has words or a place. |
+
+Events that already have their own table are read from it, not copied: likes (`post_likes`), saves (`post_saves`), comments (`post_comments`), follows (`account_follows`), enquiries (`enquiries`), sign-ups and their source (`accounts`, `signup_sources`), product events (`commerce_events`), Promote impressions, clicks and spend (`promotion_*`), payments (`billing_invoices`, `shop_orders`, `wallet_entries`).
+
+## Planned next (not built)
+
+`search_result_clicked`, `post_shared`, `install_accepted`, `ad_*` views of Promote's own tables for advertiser reports, and daily rollup tables once Metabase arrives (phase 2).

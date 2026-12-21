@@ -40,6 +40,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
       text: "Every account, who signs in to it, its plan and staff roles. Ask for a plan change, rename an account or clear a handle." },
     { href: "/admin/requests/", label: "Requests", show: ({ caps, managed }) => !!caps.platformSettings || (!!caps.accountManagement && !managed),
       text: "Plan changes, curated accounts, renames and cleared handles waiting for an admin." },
+    { href: "/admin/insights/", label: "Insights", show: admin,
+      text: "Members, activity, searches and where new members came from, against the period before." },
     { href: "/admin/invites/", label: "Invites", show: admin,
       text: "Who can join, and where new members came from: invite codes, shared links and campaigns." },
     { href: "/curated-accounts/", label: "Curated accounts", show: ({ caps, managed }) => !!(caps.accountManagement || caps.platformSettings) && !managed,

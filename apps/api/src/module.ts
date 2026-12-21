@@ -12,5 +12,6 @@ import { PromotionModule } from './promotions/promotion.module.js';
 import { WalletModule } from './wallet/wallet.module.js';
 import { PushModule } from './push/push.module.js';
 import { AccountLinksModule } from './account-links.js';
-@Module({imports:[DatabaseModule,HealthModule,AuthModule,ContentModule,MediaModule,AdminModule,BillingModule,ShopModule,CommerceModule,PromotionModule,WalletModule,PushModule,AccountLinksModule]})
+import { AnalyticsModule } from './analytics/analytics.module.js';
+@Module({imports:[DatabaseModule,HealthModule,AuthModule,ContentModule,MediaModule,AdminModule,BillingModule,ShopModule,CommerceModule,PromotionModule,WalletModule,PushModule,AccountLinksModule,AnalyticsModule]})
 export class AppModule {}

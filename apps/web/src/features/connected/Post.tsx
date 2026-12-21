@@ -20,6 +20,7 @@ import { collectionPath, postPath, profilePath, publicationMessage, safeMediaUrl
 import { FollowControl, PostActions, postExploreTitle } from "./PostActions";
 import { PostMedia } from "./PostMedia";
 import { primeResource, useResource } from "./resource";
+import { useView } from "./view-beacon";
 import { postPagePath, postPageParts, postRelatedPath } from "./page-paths";
 import { useSession } from "./session";
 import { JustPublished } from "./InviteFriends";
@@ -132,6 +133,8 @@ export default function ConnectedPost() {
   // M-091: someone else's public post can be promoted only when its creator opted in, so ask first.
   const promotable = useResource<{ allowed: boolean }>(session && post && !owner && post.status === "published" && !post.visibility ? "/api/promotions/posts/" + encodeURIComponent(post.id) : null, scope);
   const canPromote = owner || promotable.data?.allowed === true;
+  // M-125: a view of someone else's published public post counts for its creator's insights.
+  useView("post_viewed", post && !owner && post.status === "published" && !post.visibility ? post.id : null, "post");
   const [copied, setCopied] = useState("");
   const visualCount = post ? visualMedia(post.media).length : 0;
   const [photo, setPhoto] = useState(0);

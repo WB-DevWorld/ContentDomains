@@ -927,6 +927,16 @@ A store with terms pays from its owner's Matlao wallet, in advance. Rates are `{
 
 `GET /api/shop` returns FLAIROC products from the current source (`settings.externalProducts`, active only): `id`, `category`, `title`, `url`, optional `image` and `updatedAt`. It never carries a FLAIROC price or currency. See [FLAIROC](commerce/FLAIROC.md) and [revenue reporting](commerce/REVENUE-REPORTING.md).
 
+## Analytics events and insights (M-125)
+
+| Route | Who | What |
+| --- | --- | --- |
+| `POST /api/events` `{events:[{name, subject, surface?}]}` | Anyone | 1 to 20 `post_viewed` (subject = post id) or `profile_viewed` (subject = account id) events; `surface` defaults to `post` or `profile`. `{counted}` = how many were new. Counted only for a published public post or a visible account, never for the owner, once per visitor and subject in 30 minutes; 300 requests an hour per address. A malformed event refuses the whole batch (400). See [the event dictionary](analytics/EVENTS.md). |
+| `GET /api/insights?days=7\|28\|90` | Signed in | The acting account's own numbers: `totals` (each `{now, before}`: postViews, viewers, profileVisits, likes, saves, comments, newFollowers, enquiries; plus `followers`), `byDay`, `topPosts` (up to 5), `surfaces`, `notes`. Never names a viewer. Default 28 days. |
+| `GET /api/admin/insights?days=7\|28\|90` | Admin (recent sign-in) | Members, new members, active members, posts, enquiries, follows, views, searches and searches with no results (each `{now, before}`), `byDay`, `sources` (sign-up source with how many have paid since), `topSearches`, `emptySearches`, `topPlaces` (only words or places searched by at least 3 people), `notes`. Staff and curated accounts are left out of member counts. |
+
+`GET /api/search` also records `search_performed` for the first page of a search with words or a place, after the answer is ready.
+
 ### App install (M-053, M-060)
 
 Settings live in `commercial_settings` key `install` (migration 0039): `{ bar,
