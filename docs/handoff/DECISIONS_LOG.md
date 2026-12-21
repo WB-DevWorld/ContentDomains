@@ -1288,3 +1288,12 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 
 - **Decision.** The app posts uncaught browser errors to `POST /api/client-errors`; the API passes them to GlitchTip as `source: web`. Sent: error type, message (scrubbed again on the server), stack lines, the page path with ids replaced. Not sent: query strings, page content, cookies (the request omits credentials), addresses or accounts. Limits: 5 a page load in the browser, each message once, no errors from extensions or other sites' scripts; 30 a minute from everyone on the server. No consent banner is needed because nothing identifies a person.
 - **Status.** Built, in review. Off in effect until `MATLAO_ERROR_DSN` is set.
+
+### M-124 addendum · 21 December 2026 · Matlao is a marketplace: one checkout for every owner, owner tags kept
+
+**Authority:** the owner, 21 December 2026: Consolidated Businesses is the shop today, but any business must be able to sell on Matlao at any time, through Medusa, ERPNext or other means. When checkout happens in Matlao, the whole basket is one cart and one checkout whoever owns the goods. Every product keeps tags naming its owner and source, so the platform can still tell the businesses apart. Matlao is a unified marketplace, not a shop limited to CB.
+
+- **Corrects M-124.** M-124 dropped the supplying company from order lines and asked the Medusa team for "cb products only". Ownership tags stay instead: products carry `owner` (from Medusa `metadata.owner`/`owner_name`, else the selling company), order lines carry `owner`, `ownerName` and `source`, and each Medusa cart line is sent with `metadata {matlao_source, owner, owner_name}` so the order, the Bridge and ERPNext see who owns each line. The selling company (`seller`, default `cb`) stays the seller of record and picks delivery, as ADR-0011 says.
+- **Unchanged.** Checkout outside Matlao stays the redirect mode of connected stores (M-117). Inside one Medusa, goods of any owner share one cart, one payment and one order.
+- **Open (owner).** A basket that spans two separate backends (for example the original WooCommerce store and Medusa, or two Medusa instances) still checks out per backend. Making that one payment means Matlao collects once and places orders in each backend; asked on a card, recommended: every business that checks out in Matlao sells through the one Medusa.
+- **Evidence.** `shop-stores.test.ts` (owner tags on products, lines and cart line metadata), `shop-variations.test.ts`.

@@ -254,6 +254,6 @@ test('staging offers one labelled sample variable product that goes through simu
   await sim.setQuantity(kofi, 'sample-braid-pack-20-27', { quantity: 2 });
   const order: any = await sim.checkout(kofi, { method: 'pickup', market: 'GH', accept: true });
   assert.equal(order.simulated, true);
-  assert.deepEqual(order.lines, [{ productId: 'sample-braid-pack-20-27', title: 'Sample braiding hair pack', quantity: 2, unitPrice: 70, options: 'Length: 20 in · Colour: 27 honey blonde' }]);
+  assert.deepEqual(order.lines, [{ productId: 'sample-braid-pack-20-27', title: 'Sample braiding hair pack', quantity: 2, unitPrice: 70, options: 'Length: 20 in · Colour: 27 honey blonde', source: 'woo' }]);
   assert.equal(order.goods, 140);
 });
