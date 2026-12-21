@@ -31,14 +31,27 @@ export class ErrorReports {
   }
 }
 
+let shared: ErrorReports | null = null;
+function reports(): ErrorReports {
+  shared ??= new ErrorReports(body => {
+    void fetch("/api/client-errors", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true, credentials: "omit" }).catch(() => {});
+  }, location.origin);
+  return shared;
+}
+
 let started = false;
 /** Listens for uncaught errors once per page. */
 export function startErrorReports() {
   if (started || typeof window === "undefined") return;
   started = true;
-  const reports = new ErrorReports(body => {
-    void fetch("/api/client-errors", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true, credentials: "omit" }).catch(() => {});
-  }, location.origin);
-  window.addEventListener("error", event => { reports.report(event.error ?? event.message, event.filename || undefined); });
-  window.addEventListener("unhandledrejection", event => { reports.report(event.reason); });
+  window.addEventListener("error", event => { reports().report(event.error ?? event.message, event.filename || undefined); });
+  window.addEventListener("unhandledrejection", event => { reports().report(event.reason); });
+}
+
+/** Reports an error a page's error screen caught (app/error.tsx, app/global-error.tsx).
+ *  React keeps these from reaching window "error", so they are sent here, with the same
+ *  limits and the same four fields: no page content, query string or account details. */
+export function reportCaughtError(error: unknown) {
+  if (typeof window === "undefined") return;
+  reports().report(error);
 }
