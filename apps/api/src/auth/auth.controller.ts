@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Logger, Controller, ForbiddenException, Get, HttpException, Post, Put, Query, Req, Res, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { AuthService, InviteNeeded, PasswordCheckNeeded, QuietReturnDeclined } from './auth.service.js';
+import { AuthService, CountryClosed, InviteNeeded, PasswordCheckNeeded, QuietReturnDeclined } from './auth.service.js';
 
 @Controller('auth')
 export class AuthController {
@@ -41,6 +41,11 @@ export class AuthController {
       if (error instanceof InviteNeeded) {
         // Invite-only (M-066): explain, and offer the waitlist. Nothing was created.
         res.redirect(303, '/join/?needed=1');
+        return;
+      }
+      if (error instanceof CountryClosed) {
+        // M-129: Matlao does not take new profiles from this country yet. Nothing was created.
+        res.redirect(303, '/join/?closed=1');
         return;
       }
       if (error instanceof QuietReturnDeclined) {
