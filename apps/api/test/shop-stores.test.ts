@@ -54,6 +54,7 @@ const calls: string[] = [];
 let cartTotal = 480; let shippingTotal = 30;
 let completeAnswer: any = { type: 'cart', error: { message: 'Payment not yet confirmed.' } };
 let failProducts = false;
+let notSold = false;
 let cartNo = 0;
 const fetcher = async (url: string, init: any = {}) => {
   const parsed = new URL(url);
@@ -63,6 +64,7 @@ const fetcher = async (url: string, init: any = {}) => {
     assert.equal(init.headers['x-publishable-api-key'], 'pk_0123456789abcdef0123');
     if (parsed.pathname === '/store/regions') return Response.json({ regions: [{ id: 'reg_gh', currency_code: 'ghs' }] });
     if (parsed.pathname === '/store/products') return failProducts ? new Response('down', { status: 502 }) : Response.json({ products: medusaProducts, count: medusaProducts.length });
+    if (parsed.pathname === '/store/carts' && method === 'POST' && notSold) return Response.json({ type: 'not_allowed', message: 'Not sold in this shop' }, { status: 400 });
     if (parsed.pathname === '/store/carts' && method === 'POST') return Response.json({ cart: { id: `cart_${++cartNo}`, total: 0 } });
     if (parsed.pathname === '/store/shipping-options') return Response.json({ shipping_options: [
       { id: 'so_cd', name: 'Delivery from CETECH', amount: 30, type: { code: 'cetech-delivery' } },
@@ -260,4 +262,20 @@ test('a redirect Medusa product needs a storefront page; ids carry the store key
   assert.equal(p.id, `med-two-${V1}`);
   assert.equal(p.outUrl, 'https://two.example.test/products/cordless-drill');
   assert.equal(productFromMedusa({ ...medusaProducts[0], handle: undefined } as any, store), null);
+});
+
+test('M-130: a product Medusa no longer sells here is refused without a charge, and the bag is kept', async () => {
+  const shop = fresh();
+  const buyer = actor('Yaw Boateng');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [buyer.accountId, buyer.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [buyer.identityId, 'https://users.example.test', buyer.identityId, buyer.accountId, buyer.displayName, 'stores10@example.test']);
+  await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [buyer.identityId, buyer.accountId]);
+  await shop.setQuantity(buyer, `med-cetech-${V1}`, { quantity: 2 });
+  notSold = true;
+  try {
+    await assert.rejects(shop.checkout(buyer, { method: 'pickup', market: 'GH', accept: true }), /no longer sold here\. Nothing was charged\. Your items are back in your bag/);
+  } finally { notSold = false; }
+  const bag: any = await shop.bag(buyer);
+  assert.deepEqual(bag.lines.map((l: any) => [l.productId, l.quantity]), [[`med-cetech-${V1}`, 2]]);
+  assert.equal(bag.orders[0].stage, 'cancelled');
 });

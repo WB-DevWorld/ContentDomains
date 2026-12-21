@@ -8,7 +8,7 @@ import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooCon
 import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-settings.js';
 import { FlairocCatalog, stampProducts } from '../commerce/flairoc.js';
 import type { CommerceEvents } from '../commerce/commerce-events.js';
-import { MEDUSA_PRODUCT_ID, MedusaClient, medusaStoreKey, medusaVariantId, productFromMedusa } from './medusa.js';
+import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaStoreKey, medusaVariantId, productFromMedusa } from './medusa.js';
 import { StoreBilling } from './store-billing.js';
 import { ShopHides, isHidden } from './shop-hides.js';
 import { WOO_STORE_PRODUCT_ID, connectedStores, listWooStoreProducts, productFromWooStore, sellerGroup, type ConnectedStore } from './stores.js';
@@ -683,6 +683,16 @@ export class ShopService {
         [prepared.id, round(total - shipping), round(shipping), url]);
     } catch (error) {
       if (error instanceof ServiceUnavailableException) throw error;
+      // M-130: Medusa refuses a product taken out of the Matlao channel (CM-026, "Not sold in
+      // this shop"). Nothing was charged: put the items back in the bag, forget the store's
+      // cached list so the product drops out now, and say which step to take.
+      if (error instanceof MedusaError && error.status < 500 && /not sold in this shop/i.test(error.message)) {
+        this.storeCache.delete(store.key);
+        await this.db.query(`INSERT INTO shop_bag_items(account_id,product_id,quantity) SELECT $1, x.product_id, x.quantity FROM jsonb_to_recordset($2::jsonb) AS x(product_id text, quantity int)
+          ON CONFLICT (account_id,product_id) DO NOTHING`, [account.accountId, JSON.stringify(prepared.lines.map((l) => ({ product_id: l.productId, quantity: l.quantity })))]);
+        await this.db.query("UPDATE shop_orders SET stage='cancelled',note=$2,updated_at=now() WHERE id=$1 AND stage='awaiting-payment'", [prepared.id, 'An item is no longer sold in this shop (Medusa).']);
+        throw new ConflictException('An item in your bag is no longer sold here. Nothing was charged. Your items are back in your bag: remove the one marked no longer offered, then check out again.');
+      }
       await fail(`The commerce service could not create the order${cartId ? ` (cart ${cartId})` : ''}.`, 'The shop did not answer. Nothing was charged. Your bag was cleared; please add the items again.');
     }
     if (simulated) await this.completeMedusa(prepared.id);
