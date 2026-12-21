@@ -22,8 +22,14 @@ const GEONAMES_CODES = new Set(['PPL', 'PPLA', 'PPLA2', 'PPLA3', 'PPLA4', 'PPLA5
 /** CountryStateCity city types kept; adm1/adm2/adm3 are administrative areas, not places. */
 const CSC_TYPES = new Set(['', 'city', 'town', 'village', 'area', 'section', 'capital', 'locality', 'neighbourhood', 'neighborhood', 'suburb']);
 
-export type PlacesSettings = { countries: string[]; broadPopulation: number; weekly: boolean };
-export const DEFAULT_PLACES_SETTINGS: PlacesSettings = { countries: ['GH', 'NG'], broadPopulation: 1_000_000, weekly: true };
+/**
+ * countries: imported in full detail (every village and neighbourhood, both sources).
+ * worldwide (M-129): also GeoNames' towns of 1,000 people or more in every other country
+ * (cities1000, about 150,000 places), so a member anywhere can post from their town.
+ */
+export type PlacesSettings = { countries: string[]; broadPopulation: number; weekly: boolean; worldwide: boolean };
+export const DEFAULT_PLACES_SETTINGS: PlacesSettings = { countries: ['GH', 'NG'], broadPopulation: 1_000_000, weekly: true, worldwide: false };
+export const GEONAMES_WORLD = 'cities1000';
 
 export function parsePlacesSettings(value: unknown): PlacesSettings {
   const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
@@ -33,6 +39,7 @@ export function parsePlacesSettings(value: unknown): PlacesSettings {
     countries: countries.slice(0, 30),
     broadPopulation: Number.isSafeInteger(broad) && broad >= 100_000 && broad <= 50_000_000 ? broad : DEFAULT_PLACES_SETTINGS.broadPopulation,
     weekly: body.weekly === undefined ? true : body.weekly === true,
+    worldwide: body.worldwide === true,
   };
 }
 
@@ -158,6 +165,31 @@ function assignParents(list: Candidate[]) {
 
 export type SourceReport = { url: string; rows: number };
 
+/** One GeoNames row as a candidate, or null for anything that is not a populated place. */
+export function geonamesCandidate(line: string, admin1: Map<string, string>, broadPopulation: number): Candidate | null {
+  const f = line.split('\t');
+  if (f[6] !== 'P' || !GEONAMES_CODES.has(f[7] ?? '')) return null;
+  const country = (f[8] ?? '').trim();
+  const latitude = Number(f[4]);
+  const longitude = Number(f[5]);
+  const name = (f[1] ?? '').trim();
+  if (!/^[A-Z]{2}$/.test(country) || !name || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  const population = Number(f[14]) || null;
+  return {
+    source: PLACE_SOURCES.geonames, sourceId: f[0]!, also: [], name,
+    aliases: cleanAliases(name, [f[2] ?? '', ...(f[3] ?? '').split(',')]),
+    country, region: admin1.get(`${country}.${f[10]}`) ?? null, parent: null,
+    latitude, longitude, population,
+    kind: f[7] === 'PPLX' ? 'neighbourhood' : (population ?? 0) >= 100_000 ? 'city' : (population ?? 0) >= 5_000 ? 'town' : 'village',
+    fine: (population ?? 0) < broadPopulation,
+  };
+}
+
+/** Every country a run covers: the detailed ones plus, when worldwide, each country it found. */
+export function importScope(settings: PlacesSettings, candidates: Candidate[]): string[] {
+  return [...new Set([...settings.countries, ...candidates.map((c) => c.country)])].sort();
+}
+
 /** Candidates for the chosen countries from both sources, merged where they name the same place. */
 export async function buildCandidates(fetcher: Fetcher, settings: PlacesSettings, report: Record<string, SourceReport> = {}) {
   const admin1 = new Map<string, string>();
@@ -175,21 +207,8 @@ export async function buildCandidates(fetcher: Fetcher, settings: PlacesSettings
     if (!response.ok || !response.body) throw new Error(`GeoNames ${country} could not be downloaded (HTTP ${response.status}).`);
     const list: Candidate[] = [];
     for await (const line of zipLines(response.body, `${country}.txt`)) {
-      const f = line.split('\t');
-      if (f[6] !== 'P' || !GEONAMES_CODES.has(f[7] ?? '')) continue;
-      const latitude = Number(f[4]);
-      const longitude = Number(f[5]);
-      const name = (f[1] ?? '').trim();
-      if (!name || !Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
-      const population = Number(f[14]) || null;
-      list.push({
-        source: PLACE_SOURCES.geonames, sourceId: f[0]!, also: [], name,
-        aliases: cleanAliases(name, [f[2] ?? '', ...(f[3] ?? '').split(',')]),
-        country, region: admin1.get(`${country}.${f[10]}`) ?? null, parent: null,
-        latitude, longitude, population,
-        kind: f[7] === 'PPLX' ? 'neighbourhood' : (population ?? 0) >= 100_000 ? 'city' : (population ?? 0) >= 5_000 ? 'town' : 'village',
-        fine: (population ?? 0) < settings.broadPopulation,
-      });
+      const candidate = geonamesCandidate(line, admin1, settings.broadPopulation);
+      if (candidate && candidate.country === country) list.push(candidate);
     }
     report[`geonames:${country}`] = { url, rows: list.length };
     byCountry.set(country, list);
@@ -225,6 +244,22 @@ export async function buildCandidates(fetcher: Fetcher, settings: PlacesSettings
     });
   }
   report.countrystatecity = { url: CSC_CITIES_URL, rows: cscRows };
+  if (settings.worldwide) {
+    // M-129: towns of 1,000+ people in every country not imported in full above.
+    const url = `${GEONAMES_BASE}${GEONAMES_WORLD}.zip`;
+    const response = await fetcher(url);
+    if (!response.ok || !response.body) throw new Error(`GeoNames worldwide towns could not be downloaded (HTTP ${response.status}).`);
+    let rows = 0;
+    for await (const line of zipLines(response.body, `${GEONAMES_WORLD}.txt`)) {
+      const candidate = geonamesCandidate(line, admin1, settings.broadPopulation);
+      if (!candidate || settings.countries.includes(candidate.country)) continue;
+      let list = byCountry.get(candidate.country);
+      if (!list) { list = []; byCountry.set(candidate.country, list); }
+      list.push(candidate);
+      rows++;
+    }
+    report[`geonames:${GEONAMES_WORLD}`] = { url, rows };
+  }
   const all: Candidate[] = [];
   for (const list of byCountry.values()) { assignParents(list); all.push(...list); }
   return all;
@@ -355,7 +390,10 @@ export async function stagePlacesImport(db: { query: SqlClient['query']; transac
     await db.transaction(async (client) => {
       const run = await client.query<{ status: string }>('SELECT status FROM place_import_runs WHERE id=$1 FOR UPDATE', [runId]);
       if (run.rows[0]?.status !== 'running') return;
-      const changes = await diffCandidates(client, settings, candidates);
+      // The comparison covers every country this run found, so worldwide towns are matched, not re-added.
+      const scope = importScope(settings, candidates);
+      await client.query('UPDATE place_import_runs SET countries=$2 WHERE id=$1', [runId, scope]);
+      const changes = await diffCandidates(client, { ...settings, countries: scope }, candidates);
       for (let start = 0; start < changes.length; start += 2000) {
         const batch = changes.slice(start, start + 2000).map((change, index) => ({ p: start + index, a: change.action, id: change.placeId, d: change.data, b: change.before }));
         await client.query(

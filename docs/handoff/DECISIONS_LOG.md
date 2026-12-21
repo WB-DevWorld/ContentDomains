@@ -1322,6 +1322,14 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 - **Not changed.** Wallet top-ups, Promote and the shop stay in GHS. No automatic rate feed: an admin updates the rate.
 - **Evidence.** `billing.test.ts` (a London member sees USD 4 and is charged GHS 62 at 15.5; the invoice keeps both; a Ghana member is unchanged), `countries.test.ts` (rates).
 
+### M-129 addendum · 21 December 2026 · Towns worldwide in the place list (step 5, places)
+
+**Authority:** agent choice under M-129. It extends the owner's place approach (M-092: host GeoNames and CountryStateCity, weekly refresh with staff review).
+
+- **Decision.** Admin › Places gains "Also add towns of 1,000 people or more in every other country" (`worldwide`, off by default). When on, the weekly run also reads GeoNames `cities1000.zip` (about 150,000 places) for every country not imported in full; detailed countries keep both sources and every village. The run's scope is every country it found, so later runs match those towns instead of adding them again. Big cities stay broad, as before. Staff still review and activate every run.
+- **Why.** Every post needs a town or neighbourhood (M-088), so members outside GH and NG could not post. Per-country GeoNames files for every country would be millions of rows; cities1000 gives each country its towns at a size staging and production can hold.
+- **Evidence.** `places-import.test.ts` (a London neighbourhood is added and searchable, London stays broad, a Ghana row in the world file is left to the detailed import, a second run adds nothing).
+
 ## M-131 · 21 December 2026 · Business ladder: Free services, Promote credit, seat price, creators/businesses switch
 
 **Authority:** the owner, 21 December 2026, in the thread "Rank Matlao's ways to make money", approving the recommendation ("ok, go ahead"): keep one six-plan ladder; Free allows up to 3 services; Pro, Max and Ultra include monthly Promote credit of GHS 30, 100 and 250; extra team seats about GHS 20 a month each, once seats are enforced; the plans page gets a "For creators / For businesses" switch. The owner was told the credit is a separate monthly pool, not wallet money.

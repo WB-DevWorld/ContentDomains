@@ -11,7 +11,7 @@ import { Loading, Problem } from "./Shell";
 // waits here until an admin activates or discards it; the last activated one can be rolled back.
 type Run = { id: string; status: string; countries: string[]; counts: { add?: number; update?: number; retire?: number; candidates?: number }; error: string | null; createdAt: string; finishedAt: string | null; decidedAt: string | null; canRollBack: boolean };
 type Page = {
-  settings: { countries: string[]; broadPopulation: number; weekly: boolean };
+  settings: { countries: string[]; broadPopulation: number; weekly: boolean; worldwide?: boolean };
   catalogue: { countryCode: string; places: number; withCoordinates: number }[];
   runs: Run[];
   sample: { action: string; name: string; parentName: string | null; country: string | null; fields: string[] }[];
@@ -41,6 +41,7 @@ function PlacesBody({ data, reload }: { data: Page; reload: () => void }) {
   const [countries, setCountries] = useState(data.settings.countries.join(", "));
   const [broad, setBroad] = useState(String(data.settings.broadPopulation));
   const [weekly, setWeekly] = useState(data.settings.weekly);
+  const [worldwide, setWorldwide] = useState(data.settings.worldwide === true);
   const [busy, setBusy] = useState("");
   const [issue, setIssue] = useState("");
   const [done, setDone] = useState("");
@@ -53,7 +54,7 @@ function PlacesBody({ data, reload }: { data: Page; reload: () => void }) {
   }
   function save(event: FormEvent) {
     event.preventDefault();
-    void run("save", "/api/admin/places/settings", "PUT", { countries: countries.split(/[\s,]+/).filter(Boolean), broadPopulation: Number(broad), weekly }, "Saved. The next import uses these settings.");
+    void run("save", "/api/admin/places/settings", "PUT", { countries: countries.split(/[\s,]+/).filter(Boolean), broadPopulation: Number(broad), weekly, worldwide }, "Saved. The next import uses these settings.");
   }
   const waiting = data.runs.find(item => item.status === "ready" || item.status === "running");
   return <>
@@ -79,6 +80,7 @@ function PlacesBody({ data, reload }: { data: Page; reload: () => void }) {
     <form className="ct-form-section" onSubmit={save}><h2>Settings</h2>
       <label className="ct-field">Countries to import<input value={countries} onChange={event => setCountries(event.target.value)} placeholder="GH, NG" /><small className="ct-field-note">Two-letter codes, separated by commas. A large country such as US adds hundreds of thousands of places and takes longer.</small></label>
       <label className="ct-field">A place this big or bigger counts as a city to search within<input type="number" min={100000} max={50000000} step={100000} value={broad} onChange={event => setBroad(event.target.value)} /><small className="ct-field-note">People. Such a city narrows a search but cannot be chosen for a post.</small></label>
+      <label className="ct-check"><input type="checkbox" checked={worldwide} onChange={event => setWorldwide(event.target.checked)} /><span>Also add towns of 1,000 people or more in every other country<small className="ct-field-note"> About 150,000 places from GeoNames, so members anywhere can post from their town. The countries above keep every village and neighbourhood.</small></span></label>
       <label className="ct-check"><input type="checkbox" checked={weekly} onChange={event => setWeekly(event.target.checked)} /><span>Check for updates every week</span></label>
       <button type="submit" className="ct-button ct-button-soft" disabled={Boolean(busy)}>{busy === "save" ? "Saving…" : "Save settings"}</button>
     </form>
