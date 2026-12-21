@@ -9,6 +9,7 @@ import {
 } from './plan-settings.js';
 import { planFeatures } from './plan-features.js';
 import { loadWalletSettings, walletDebit } from '../wallet/wallet-ledger.js';
+import { memberPricing, shownAmount, visitorPricing, type Pricing } from './pricing.js';
 import { DAY, changeOutcome, effectivePlan, paidThrough, type Quote, type Term } from './terms.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, WooUnavailable, billingMode, metaValue, verifyWebhook, wooConfig, type Fetcher, type WooOrder } from './woocommerce.js';
 import { PaystackClient, PaystackUnavailable, billingProvider, isPaystackReference, paystackConfig, paystackKeyProblem, verifyPaystackSignature, type PaystackTransaction } from './paystack.js';
@@ -30,6 +31,7 @@ type InvoiceRow = {
   period_start: Date | string; period_end: Date | string; next_term: unknown; term_version: number | null; terms_version: number;
   status: 'open' | 'awaiting_payment' | 'paid' | 'void' | 'needs_review'; woo_order_id: string | number | null; payment_url: string | null;
   payment_method: string | null; created_at: Date | string; paid_at: Date | string | null; note: string | null; simulated?: boolean;
+  shown_currency?: string | null; shown_amount?: string | number | null;
   /** Migration 0072 (M-119); absent before it, meaning WooCommerce. */
   provider?: 'woocommerce' | 'paystack' | 'simulated' | 'wallet';
 };
@@ -101,9 +103,18 @@ export class BillingService {
 
   // ---------- Members ----------
 
-  async catalog() {
-    const settings = await loadSettings(this.db);
-    return { ...this.catalogView(settings), features: await this.features() };
+  /** M-129: a visitor sees prices in their network country's currency when it has prices and a rate. */
+  async catalog(country: string | null = null) {
+    const loaded = await loadSettings(this.db);
+    const pricing = await visitorPricing(this.db, loaded.plans, country);
+    return { ...this.catalogView({ ...loaded, plans: pricing.plans }, pricing), features: await this.features() };
+  }
+
+  /** The settings with this member's charged prices (M-129), and how they are shown. */
+  private async priced(client: Pick<SqlClient, 'query'>, accountId: string): Promise<{ settings: LoadedSettings; pricing: Pricing }> {
+    const loaded = await loadSettings(client);
+    const pricing = await memberPricing(client, loaded.plans, accountId);
+    return { settings: { ...loaded, plans: pricing.plans }, pricing };
   }
 
   /** What each plan unlocks beyond its numbers, from the rules that enforce it (M-095). */
@@ -113,10 +124,14 @@ export class BillingService {
     return planFeatures(setting('featured'), setting('insights'));
   }
 
-  private catalogView(settings: LoadedSettings) {
+  private catalogView(settings: LoadedSettings, pricing: Pricing) {
     const closed = this.checkoutClosed(settings);
     return {
       currency: settings.plans.currency,
+      // M-129: prices as the member sees them, and the cedis for one unit; plans[].prices stay the GHS charged.
+      shownCurrency: pricing.shown,
+      rate: pricing.rate,
+      shownPrices: pricing.shownPrices,
       termsVersion: settings.plans.termsVersion,
       intervals: INTERVALS.filter((interval) => settings.billing.intervals[interval]),
       allowances: ALLOWANCES.map(({ key, label }) => ({ key, label })),
@@ -129,7 +144,7 @@ export class BillingService {
   }
 
   async mine(account: ActingAccount) {
-    const settings = await loadSettings(this.db);
+    const { settings, pricing } = await this.priced(this.db, account.accountId);
     const rows = await this.db.query<SubscriptionRow & { account_plan: Plan; managed: boolean }>(
       `SELECT a.plan AS account_plan, a.managed, s.* FROM accounts a LEFT JOIN account_subscriptions s ON s.account_id=a.id WHERE a.id=$1`, [account.accountId]);
     const row = rows.rows[0];
@@ -138,7 +153,7 @@ export class BillingService {
     const owner = await this.isOwner(this.db, account);
     const term = row.plan ? termOf(row) : null;
     return {
-      ...this.catalogView(settings),
+      ...this.catalogView(settings, pricing),
       features: await this.features(),
       plan: row.account_plan,
       canManage: owner && !row.managed,
@@ -155,6 +170,7 @@ export class BillingService {
   private invoiceView(row: InvoiceRow) {
     return {
       id: row.id, kind: row.kind, plan: row.plan, interval: row.billing_interval, amount: Number(row.amount), currency: row.currency,
+      shownAmount: row.shown_currency ? Number(row.shown_amount) : null, shownCurrency: row.shown_currency ?? null,
       periodStart: iso(row.period_start), periodEnd: iso(row.period_end), status: row.status,
       paymentUrl: row.status === 'awaiting_payment' ? row.payment_url : null, paymentMethod: row.payment_method,
       createdAt: iso(row.created_at), paidAt: iso(row.paid_at), simulated: row.simulated === true,
@@ -169,7 +185,7 @@ export class BillingService {
   /** Shows what choosing a plan costs now, without changing anything. */
   async quote(account: ActingAccount, value: unknown) {
     const { plan, interval } = choice(value);
-    const settings = await loadSettings(this.db);
+    const { settings, pricing } = await this.priced(this.db, account.accountId);
     const found = await this.db.query<SubscriptionRow>('SELECT * FROM account_subscriptions WHERE account_id=$1', [account.accountId]);
     const term = found.rows[0] && found.rows[0].status !== 'ended' ? termOf(found.rows[0]) : null;
     if (!settings.billing.intervals[interval] && plan !== 'Free') throw new BadRequestException('That billing interval is not offered.');
@@ -177,7 +193,8 @@ export class BillingService {
     const unpaidDowngrade = staffSetDowngrade(term, current.rows[0]?.plan, plan);
     if (unpaidDowngrade) return { action: 'none', message: unpaidDowngrade };
     const outcome = changeOutcome(term, plan, interval, this.now(), settings.plans, earlyDays(settings.billing));
-    if (outcome.action === 'pay') return { action: 'pay', kind: outcome.quote.kind, plan, interval, amount: outcome.quote.amount, currency: settings.plans.currency, periodEnd: iso(outcome.quote.periodEnd) };
+    if (outcome.action === 'pay') return { action: 'pay', kind: outcome.quote.kind, plan, interval, amount: outcome.quote.amount, currency: settings.plans.currency, periodEnd: iso(outcome.quote.periodEnd),
+      shownAmount: shownAmount(pricing, outcome.quote.amount), shownCurrency: pricing.shown };
     if (outcome.action === 'schedule') return { action: 'schedule', message: outcome.message, effectiveAt: term ? iso(paidThrough(term)) : null };
     return { action: 'none', message: outcome.message };
   }
@@ -189,7 +206,7 @@ export class BillingService {
    */
   async choose(account: ActingAccount, value: unknown) {
     const { plan, interval } = choice(value);
-    const settings = await loadSettings(this.db);
+    const { settings, pricing } = await this.priced(this.db, account.accountId);
     if (plan !== 'Free' && !settings.billing.intervals[interval]) throw new BadRequestException('That billing interval is not offered.');
     // M-100: pay from the Matlao wallet instead of WooCommerce. Spending needs no payment
     // service, so the checkout switch does not apply; the wallet's own switches do.
@@ -227,10 +244,11 @@ export class BillingService {
       const id = randomUUID();
       const q = outcome.quote;
       await client.query(
-        `INSERT INTO billing_invoices(id,account_id,kind,plan,billing_interval,amount,currency,period_start,period_end,next_term,term_version,terms_version,status,created_by)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,'open',$13)`,
+        `INSERT INTO billing_invoices(id,account_id,kind,plan,billing_interval,amount,currency,period_start,period_end,next_term,term_version,terms_version,status,created_by,shown_currency,shown_amount,fx_rate)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,'open',$13,$14,$15,$16)`,
         [id, account.accountId, q.kind, q.plan, q.interval, q.amount, settings.plans.currency, iso(q.periodStart), iso(q.periodEnd), JSON.stringify(q.next),
-          row ? Number(row.version) : null, settings.plans.termsVersion, account.identityId]);
+          row ? Number(row.version) : null, settings.plans.termsVersion, account.identityId,
+          ...(pricing.shown === 'GHS' ? [null, null, null] : [pricing.shown, shownAmount(pricing, Number(q.amount)), pricing.rate])]);
       if (viaWallet) {
         const amountMinor = Math.round(Number(q.amount) * 100);
         const paid = await walletDebit(client, { accountId: account.accountId, kind: 'plan', amountMinor, currency: settings.plans.currency, referenceType: 'billing_invoice', referenceId: id, createdBy: account.identityId, note: `${q.plan}, ${q.interval}` });

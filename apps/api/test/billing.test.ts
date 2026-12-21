@@ -66,7 +66,7 @@ async function plan(account: { accountId: string }) {
 }
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0079_invoice_shown_currency.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   // Checkout write limits (M-065) are tested in write-limits.test.ts.
@@ -363,4 +363,48 @@ test('a staff-set plan is never "downgraded" by paying for a lower plan; simulat
   await assert.rejects(sim.choose(ama, { plan: 'Ultra', interval: 'monthly' }), /paused by an admin/);
   await sql.query("UPDATE commercial_settings SET value=jsonb_set(value::jsonb,'{checkoutEnabled}','true'::jsonb) WHERE key='billing'");
   assert.equal(((await sim.catalog()) as any).checkout.available, true);
+});
+
+test('M-129: a member abroad sees hand-set dollar prices and is charged their cedi equivalent', async () => {
+  const sim = new BillingService(database as any, { env: { MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://staging.example.test' }, now: () => clock });
+  const abroad = actor('Abena in London');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan,country) VALUES($1,'personal',$2,'Free','GB')", [abroad.accountId, abroad.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [abroad.identityId, 'https://users.example.test', abroad.identityId, abroad.accountId, abroad.displayName, 'abena@example.test']);
+  await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [abroad.identityId, abroad.accountId]);
+  // No rate yet: GHS prices, exactly as before.
+  const before: any = await sim.quote(abroad, { plan: 'Basic', interval: 'monthly' });
+  assert.deepEqual([before.amount, before.currency, before.shownAmount, before.shownCurrency], [40, 'GHS', 40, 'GHS']);
+  await sql.query("INSERT INTO commercial_settings(key,value) VALUES('countries',$1::jsonb) ON CONFLICT (key) DO UPDATE SET value=excluded.value",
+    [JSON.stringify({ currencies: ['GHS', 'USD'], defaultCurrency: 'USD', unknownAccess: 'default', rules: { GH: { access: 'default', currency: 'GHS' } }, rates: { USD: 15.5 } })]);
+  const quote: any = await sim.quote(abroad, { plan: 'Basic', interval: 'monthly' });
+  assert.deepEqual([quote.amount, quote.currency, quote.shownAmount, quote.shownCurrency], [62, 'GHS', 4, 'USD']);
+  const view: any = await sim.mine(abroad);
+  assert.equal(view.shownCurrency, 'USD');
+  assert.equal(view.shownPrices.Ultra.annual, 460);
+  assert.equal(view.plans.find((p: any) => p.plan === 'Ultra').prices.annual, 7130);
+  // A member in Ghana is unchanged.
+  assert.equal(((await sim.quote(kofi, { plan: 'Max', interval: 'monthly' })) as any).shownCurrency, 'GHS');
+  const chosen: any = await sim.choose(abroad, { plan: 'Basic', interval: 'monthly' });
+  assert.equal(chosen.amount, 62);
+  const invoice = (await sql.query('SELECT amount,currency,shown_currency,shown_amount,fx_rate FROM billing_invoices WHERE id=$1', [chosen.invoice])).rows[0];
+  assert.deepEqual([Number(invoice.amount), invoice.currency, invoice.shown_currency, Number(invoice.shown_amount), Number(invoice.fx_rate)], [62, 'GHS', 'USD', 4, 15.5]);
+  const paid: any = await sim.simulatePayment(abroad, chosen.invoice);
+  assert.equal(paid.status, 'paid');
+  // The member may choose to see cedis instead.
+  await sql.query("UPDATE accounts SET currency='GHS' WHERE id=$1", [abroad.accountId]);
+  assert.equal(((await sim.mine(abroad)) as any).shownCurrency, 'GHS');
+  await sql.query("DELETE FROM commercial_settings WHERE key='countries'");
+});
+
+test('M-129: prices in other currencies are checked like cedi prices', () => {
+  const base = { plans: DEFAULT_PLAN_SETTINGS.plans };
+  assert.deepEqual(parsePlanSettings(base, DEFAULT_PLAN_SETTINGS).localPrices, DEFAULT_PLAN_SETTINGS.localPrices, 'kept when not sent');
+  const usd = structuredClone(DEFAULT_PLAN_SETTINGS.localPrices);
+  usd.USD.Plus.monthly = 3;
+  assert.throws(() => parsePlanSettings({ ...base, localPrices: usd }, DEFAULT_PLAN_SETTINGS), /Plus must cost more than Basic/);
+  assert.throws(() => parsePlanSettings({ ...base, localPrices: { GHS: DEFAULT_PLAN_SETTINGS.localPrices.USD } }, DEFAULT_PLAN_SETTINGS), /another currency/);
+  const raised = structuredClone(DEFAULT_PLAN_SETTINGS.localPrices);
+  raised.USD.Ultra.annual = 500;
+  const next = parsePlanSettings({ ...base, localPrices: raised }, DEFAULT_PLAN_SETTINGS);
+  assert.equal(next.termsVersion, DEFAULT_PLAN_SETTINGS.termsVersion + 1, 'a dollar price change is a new terms version');
 });

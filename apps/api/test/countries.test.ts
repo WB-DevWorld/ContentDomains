@@ -57,7 +57,7 @@ test('sign-up follows the global invite switch until a country has its own rule'
 test('currency comes from the country rule, otherwise the default', () => {
   assert.equal(currencyFor(DEFAULT_COUNTRY_SETTINGS, 'GH'), 'GHS');
   assert.equal(currencyFor(DEFAULT_COUNTRY_SETTINGS, 'GB'), 'USD');
-  assert.equal(currencyFor(DEFAULT_COUNTRY_SETTINGS, null), 'USD');
+  assert.equal(currencyFor(DEFAULT_COUNTRY_SETTINGS, null), 'GHS', 'no known country: Matlao’s home currency');
 });
 
 test('admin settings are checked', () => {
@@ -88,7 +88,7 @@ test('time zones are checked against the runtime list', () => {
 test('a member sets their own country, currency and time zone; an editor may not', async () => {
   const empty = await service.mine(member);
   assert.equal(empty.country, null);
-  assert.equal(empty.shownCurrency, 'USD');
+  assert.equal(empty.shownCurrency, 'GHS');
   const saved = await service.saveMine(member, { country: 'GH', currency: null, timeZone: 'Africa/Accra' });
   assert.equal(saved.country, 'GH');
   assert.equal(saved.countrySource, 'member');
@@ -114,4 +114,14 @@ test('only admins see and change Admin › Countries, and changes are audited', 
   assert.equal(view.membersWithoutCountry, 1);
   const audit = await sql.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.country_settings'");
   assert.equal(audit.rows[0].n, 1);
+});
+
+test('M-129: exchange rates are cedis for one unit of a listed currency', () => {
+  const base = { currencies: ['GHS', 'USD'], defaultCurrency: 'USD' };
+  assert.deepEqual(parseCountrySettings({ ...base, rates: { USD: 15.123456 } }).rates, { USD: 15.123456 });
+  assert.deepEqual(parseCountrySettings({ ...base, rates: { USD: '' } }).rates, {});
+  assert.throws(() => parseCountrySettings({ ...base, rates: { EUR: 17 } }), /listed currencies/);
+  assert.throws(() => parseCountrySettings({ ...base, rates: { GHS: 1 } }), /listed currencies/);
+  assert.throws(() => parseCountrySettings({ ...base, rates: { USD: 0 } }), /above zero/);
+  assert.throws(() => parseCountrySettings({ ...base, rates: { USD: 15.1234567 } }), /six decimals/);
 });
