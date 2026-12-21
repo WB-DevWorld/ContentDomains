@@ -78,6 +78,8 @@ export function connectedStores(env: NodeJS.ProcessEnv = process.env): { stores:
           baseUrl, publishableKey,
           paymentProvider: typeof row.paymentProvider === 'string' && /^pp_[A-Za-z0-9_-]{1,80}$/.test(row.paymentProvider) ? row.paymentProvider : 'pp_matlao-paystack_paystack',
           manualPayment: row.manualPayment === true,
+          // M-124: who sells every order of this store; Consolidated Businesses unless set.
+          seller: typeof row.seller === 'string' && /^[a-z0-9-]{1,40}$/.test(row.seller.trim()) ? row.seller.trim() : 'cb',
         },
       };
       if (mode === 'redirect') {
@@ -99,8 +101,12 @@ export function connectedStores(env: NodeJS.ProcessEnv = process.env): { stores:
   return { stores, problems };
 }
 
-/** The store and company a sell-mode bag line belongs to; one checkout covers one group. */
-export const sellerGroup = (storeKey: string, company?: string | null) => (company ? `${storeKey}:${company}` : storeKey);
+/**
+ * The checkout a sell-mode bag line belongs to: its store. M-124 (ERPNext ADR-0011, 20 Dec
+ * 2026): one company sells every order of a store, so goods supplied by different companies
+ * share one checkout, one payment and one order. Only different stores are paid separately.
+ */
+export const sellerGroup = (storeKey: string) => storeKey;
 
 // ---------- WooCommerce stores in redirect mode, through the public Store API ----------
 

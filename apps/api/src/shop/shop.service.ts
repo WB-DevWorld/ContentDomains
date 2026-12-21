@@ -60,6 +60,8 @@ type OrderRow = {
   quote_expires_at?: Date | string | null; woo_synced_stage?: string | null;
   /** M-117 (migration 0068). */
   backend?: 'woocommerce' | 'medusa'; store?: string | null; medusa_cart_id?: string | null; medusa_order_id?: string | null; company?: string | null;
+  /** M-124 (migration 0073): Medusa's display_id, ERPNext's "Store order number". */
+  medusa_display_id?: string | number | null;
 };
 export type Stage = 'awaiting-payment' | 'awaiting-quote' | 'quote-ready' | 'delivery-due' | 'quote-expired' | 'ready-to-dispatch' | 'dispatched' | 'pickup' | 'collected' | 'refund-pending' | 'refunded' | 'cancelled' | 'needs-review';
 
@@ -239,15 +241,20 @@ export function findPurchasable(products: Product[], id: string): Purchasable | 
 }
 
 /**
- * M-117: who sells a bag item. The original WooCommerce store and samples are "woo"
- * (Matlao); a connected Medusa store's item is "<store>:<company>", because one order
- * covers one ERPNext company. An item no longer offered stays with its store.
+ * Who sells a bag item, which decides its checkout. The original WooCommerce store and
+ * samples are "woo" (Matlao); a connected store's item is that store's key. M-124: a Medusa
+ * store sells every item as one company (ERPNext ADR-0011), so a mixed basket from one store
+ * is one checkout, whatever company supplied each item (M-117 split it per company).
+ * An item no longer offered stays apart, so checkout can ask for it to be removed.
  */
 export function sellerOf(product: Product | null, productId: string): { group: string; label: string } {
-  if (product?.store) return { group: sellerGroup(product.store.key, product.company), label: product.companyName ?? product.store.label };
+  if (product?.store) return { group: sellerGroup(product.store.key), label: product.store.label };
   const key = medusaStoreKey(productId);
   return key ? { group: `${key}:unknown`, label: 'items no longer offered' } : { group: 'woo', label: 'Matlao' };
 }
+
+/** M-124: Medusa's display_id when it is a positive whole number, else null. */
+const displayId = (order: { display_id?: number | null }) => (Number.isSafeInteger(order.display_id) && Number(order.display_id) > 0 ? Number(order.display_id) : null);
 
 /** WooCommerce ids for an order line: woo-<parent> or woo-<parent>-<variation>. */
 export function wooLineIds(productId: string): { productId: number; variationId?: number } {
@@ -456,7 +463,7 @@ export class ShopService {
         productId: row.product_id, quantity: Number(row.quantity), title: item?.title ?? 'No longer offered', unitPrice: item?.price ?? 0, available: Boolean(item && item.stock >= Number(row.quantity)), stock: item?.stock ?? 0, pickup: item?.pickup ?? false,
         // M-077: the chosen options of a variation, and the page it belongs to.
         options: item?.options ?? '', pageId: item?.product.id ?? null,
-        // M-117: who sells it. One checkout covers one seller.
+        // M-117/M-124: which checkout it belongs to: one per store.
         seller: sellerOf(item?.product ?? null, row.product_id),
       };
     });
@@ -574,17 +581,19 @@ export class ShopService {
   }
 
   /**
-   * M-117: checkout with a connected Medusa store, for one seller (one store and one
-   * ERPNext company). Medusa prices the goods and the delivery before payment; the member
+   * M-117: checkout with a connected Medusa store. M-124: every item of the store in the
+   * bag goes in one cart, one payment and one Medusa order, sold by the store's seller
+   * company (Consolidated Businesses, ERPNext ADR-0011); there is no per-company split.
+   * Medusa prices the goods and the delivery before payment; the member
    * pays both together on Paystack's page, and the order is placed in Medusa (which
    * reserves the stock) only once Paystack confirms. In simulate mode on staging the
    * manual provider stands in for Paystack and the order is placed at once.
    */
   private async checkoutMedusa(account: ActingAccount, body: Record<string, unknown>, group: string, method: 'pickup' | 'delivery', country: string, area: string, settings: ShopSettings, products: Product[]) {
-    const [storeKey, company] = group.split(':');
-    const store = this.store(storeKey);
+    const store = group.includes(':') ? null : this.store(group);
     const medusa = this.medusaFor(store);
-    if (!store || !medusa || store.mode !== 'sell' || company === 'unknown') throw new ConflictException('An item is no longer offered. Remove it from the bag to continue.');
+    const company = store?.medusa?.seller ?? '';
+    if (!store || !medusa || store.mode !== 'sell' || !company) throw new ConflictException('An item is no longer offered. Remove it from the bag to continue.');
     const simulated = this.mode() === 'simulate';
     if (this.mode() === 'off') throw new ServiceUnavailableException('Payments are not switched on for this server yet.');
     if (method === 'delivery' && country !== 'GH') throw new BadRequestException(`${store.label} delivers in Ghana only.`);
@@ -603,7 +612,7 @@ export class ShopService {
         const name = item.options ? `${item.title} (${item.options})` : item.title;
         if (Number(row.quantity) > item.stock) throw new ConflictException(`Stock changed for ${name}. Update your bag.`);
         if (method === 'pickup' && !item.pickup) throw new ConflictException(`Pickup is unavailable for ${name}.`);
-        return { productId: item.id, title: item.title, quantity: Number(row.quantity), unitPrice: item.price, ...(item.options ? { options: item.options } : {}), company, ...(item.product.companyName ? { companyName: item.product.companyName } : {}) };
+        return { productId: item.id, title: item.title, quantity: Number(row.quantity), unitPrice: item.price, ...(item.options ? { options: item.options } : {}) };
       });
       if (typeof body.bagSnapshot === 'string' && body.bagSnapshot !== JSON.stringify(lines.map((l) => [l.productId, l.quantity, l.unitPrice]))) {
         throw new ConflictException('Your bag changed. Review it before checking out.');
@@ -669,12 +678,12 @@ export class ShopService {
     if (!result.order) { await this.db.query('UPDATE shop_orders SET updated_at=now() WHERE id=$1', [row.id]); return 'waiting'; }
     const expected = Math.round((Number(row.goods_total) + Number(row.delivery_quote ?? 0)) * 100);
     if ((result.order.currency_code ?? 'ghs').toLowerCase() !== 'ghs' || Math.round(Number(result.order.total) * 100) !== expected) {
-      await this.db.query('UPDATE shop_orders SET medusa_order_id=$2,updated_at=now() WHERE id=$1', [row.id, result.order.id]);
+      await this.db.query('UPDATE shop_orders SET medusa_order_id=$2,medusa_display_id=$3,updated_at=now() WHERE id=$1', [row.id, result.order.id, displayId(result.order)]);
       return this.review(row.id, `Medusa order ${result.order.display_id ?? result.order.id} totals ${result.order.currency_code} ${result.order.total}, not the GHS ${(expected / 100).toFixed(2)} shown.`) as Promise<'needs_review'>;
     }
     const to: Stage = row.method === 'pickup' ? 'pickup' : 'ready-to-dispatch';
-    const done = await this.db.query(`UPDATE shop_orders SET stage=$2,medusa_order_id=$3,goods_paid_at=now()${to === 'ready-to-dispatch' ? ',delivery_paid_at=now()' : ''},version=version+1,updated_at=now()
-      WHERE id=$1 AND stage='awaiting-payment' RETURNING id`, [row.id, to, result.order.id]);
+    const done = await this.db.query(`UPDATE shop_orders SET stage=$2,medusa_order_id=$3,medusa_display_id=$4,goods_paid_at=now()${to === 'ready-to-dispatch' ? ',delivery_paid_at=now()' : ''},version=version+1,updated_at=now()
+      WHERE id=$1 AND stage='awaiting-payment' RETURNING id`, [row.id, to, result.order.id, displayId(result.order)]);
     if (done.rows.length) {
       await audit(this.db, null, row.account_id, 'shop.order_stage', { order: row.id, from: row.stage, to, source: 'medusa', medusaOrder: result.order.id });
       await notify(this.db, row.account_id, `shop:paid:${row.id}`, 'Payment received', to === 'pickup' ? `Your order is paid. The shop is preparing it for pickup at ${row.area}.` : 'Your order and its delivery are paid. The shop will dispatch it.');
@@ -730,6 +739,8 @@ export class ShopService {
       wooOrderId: row.goods_woo_order_id === null ? null : Number(row.goods_woo_order_id), createdAt: iso(row.created_at), version: Number(row.version),
       // M-117: a connected Medusa store prices delivery before payment; both are paid together.
       backend: row.backend ?? 'woocommerce', store: row.store ?? null, company: row.company ?? null,
+      // M-124: the order number the member quotes: Medusa's display_id once the order is placed.
+      orderNumber: row.medusa_display_id ? String(row.medusa_display_id) : null,
       amountDue: row.backend === 'medusa' ? round(Number(row.goods_total) + Number(row.delivery_quote ?? 0)) : Number(row.goods_total),
     };
   }

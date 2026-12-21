@@ -44,7 +44,7 @@ const fetcher = async (url: string, init: any = {}) => {
     if (parsed.pathname === '/store/regions') return Response.json({ regions: [{ id: 'reg_gh', currency_code: 'ghs' }] });
     if (parsed.pathname === '/store/products') return Response.json({ products: medusaProducts, count: 1 });
     if (parsed.pathname === '/store/carts' && method === 'POST') return Response.json({ cart: { id: `cart_${++cartNo}`, total: 0 } });
-    if (parsed.pathname === '/store/shipping-options') return Response.json({ shipping_options: [{ id: 'so_cp', name: 'Pickup', amount: 0, type: { code: 'cetech-pickup' } }] });
+    if (parsed.pathname === '/store/shipping-options') return Response.json({ shipping_options: [{ id: 'so_cp', name: 'Pickup', amount: 0, type: { code: 'cb-pickup' } }] });
     if (/\/shipping-methods$/.test(parsed.pathname)) return Response.json({ cart: { id: parsed.pathname.split('/')[3], total: 450, shipping_total: 0 } });
     if (parsed.pathname === '/store/payment-collections') return Response.json({ payment_collection: { id: 'pay_1' } });
     if (/payment-sessions$/.test(parsed.pathname)) return Response.json({ payment_collection: { payment_sessions: [{ provider_id: 'pp_matlao-paystack_paystack', data: { paystackTxAuthorizationUrl: 'https://checkout.paystack.com/x' } }] } });

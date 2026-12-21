@@ -27,8 +27,12 @@ export type Product = {
    */
   store?: { key: string; label: string; mode: "sell" | "redirect" }; company?: string; companyName?: string;
 };
-/** M-117: who sells a product, for the card label; empty for Matlao's own shop. */
-export const sellerName = (product: Pick<Product, "store" | "companyName">) => product.companyName ?? product.store?.label ?? "";
+/**
+ * Who sells a product, for the card label; empty for Matlao's own shop. M-124: the connected
+ * store, never the company that supplied it, because the store's seller company sells every
+ * order (ERPNext ADR-0011). companyName stays as a fallback for an older API answer.
+ */
+export const sellerName = (product: Pick<Product, "store" | "companyName">) => product.store?.label ?? product.companyName ?? "";
 /** M-117: "Buy on …" goes through Matlao's counted redirect to the product's stored page. */
 export function storeHref(id: string, src: "shop" | "feed" | "explore" | "post") {
   return `/api/out/store/${encodeURIComponent(id)}?src=${src}`;
@@ -46,7 +50,9 @@ type Line = { productId: string; title: string; quantity: number; unitPrice: num
 type Stage = "awaiting-payment" | "awaiting-quote" | "quote-ready" | "delivery-due" | "quote-expired" | "ready-to-dispatch" | "dispatched" | "pickup" | "collected" | "refund-pending" | "refunded" | "cancelled" | "needs-review";
 type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; country: string; area: string; lines: { title: string; quantity: number; unitPrice: number; options?: string }[]; goods: number; currency: string; simulated: boolean; goodsPaymentUrl: string | null; quote: number | null; quoteExpiresAt?: string | null; deliveryPaymentUrl: string | null; deliveryPaidAt: string | null; refund: number | null; note: string | null; createdAt: string;
   /** M-117: a connected Medusa store prices delivery before payment; goods and delivery are paid together. */
-  backend?: "woocommerce" | "medusa"; amountDue?: number };
+  backend?: "woocommerce" | "medusa"; amountDue?: number;
+  /** M-124: Medusa's order number once the order is placed; the number on the shop's own records. */
+  orderNumber?: string | null };
 export type Bag = { lines: Line[]; total: number; orders: Order[] };
 
 const stages: Record<Stage, string> = {
@@ -134,7 +140,7 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
   const [confirmDecline, setConfirmDecline] = useState(false);
   const paid = order.goods + (order.deliveryPaidAt && order.quote ? order.quote : 0);
   return <article className="ms-receipt">
-    <header><small>{order.simulated ? "Simulated order" : "Order"} · {order.id.slice(0, 8).toUpperCase()}</small><h3>{stages[stage]}</h3></header>
+    <header><small>{order.simulated ? "Simulated order" : "Order"} · {order.orderNumber ? `No. ${order.orderNumber}` : order.id.slice(0, 8).toUpperCase()}</small><h3>{stages[stage]}</h3></header>
     <p>{order.lines.map(l => l.quantity + " × " + l.title + (l.options ? ` (${l.options})` : "")).join(", ")}</p>
     <small>{order.area}</small>
     <dl>
@@ -199,7 +205,7 @@ export default function Shop() {
   const [area, setArea] = useState("");
   const [accept, setAccept] = useState(false);
   const billing = useBillingName();
-  // M-117: a bag can hold items from several sellers; one checkout covers one of them.
+  // M-117/M-124: a bag can hold items from several shops; one checkout covers one shop.
   const [seller, setSeller] = useState("");
   useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
   // Real payments are confirmed by WooCommerce, so check open orders every 20 seconds.
@@ -416,7 +422,7 @@ export default function Shop() {
             <select value={sellerGroup} onChange={event => { setSeller(event.target.value); setAccept(false); }}>
               {sellers.map(([group, label]) => <option key={group} value={group}>{label}</option>)}
             </select>
-            <small className="ms-fine">Each seller is paid separately. The other items stay in your bag.</small>
+            <small className="ms-fine">Each shop is paid separately. The other items stay in your bag.</small>
           </label>}
           <label>Receive your order
             <select value={method} onChange={event => { setMethod(event.target.value as typeof method); setAccept(false); }}>

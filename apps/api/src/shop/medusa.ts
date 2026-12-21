@@ -7,7 +7,12 @@ import type { Product, ProductAttribute, ProductVariation } from './shop.service
 // the member's bag and the v10 order stages; Medusa prices the basket and delivery before
 // payment, reserves stock when an order is placed, and Paystack verifies every payment.
 
-export type MedusaConfig = { baseUrl: string; publishableKey: string; paymentProvider: string; manualPayment: boolean };
+/**
+ * seller (M-124): the company code that sells every order of this store, whatever company
+ * supplied the goods. ERPNext's ADR-0011 (20 Dec 2026): Consolidated Businesses, Medusa `cb`,
+ * sells every online order, so one basket is one checkout, one payment and one order.
+ */
+export type MedusaConfig = { baseUrl: string; publishableKey: string; paymentProvider: string; manualPayment: boolean; seller: string };
 
 // Medusa ids are a prefix and a 26-character ULID.
 const ULID = '[0-9A-Z]{20,32}';
