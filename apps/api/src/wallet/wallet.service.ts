@@ -5,12 +5,21 @@ import { enforceWriteLimit } from '../content/write-limits.js';
 import type { ActingAccount } from '../content/content.service.js';
 import type { BillingService } from '../billing/billing.service.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooConfig, type Fetcher, type WooOrder } from '../billing/woocommerce.js';
+import { PaystackClient, PaystackUnavailable, billingProvider, isPaystackReference, paystackConfig, type PaystackTransaction } from '../billing/paystack.js';
 import { formatMinor, loadWalletSettings, parseWalletSettings, walletBalance, walletCredit, type WalletSettings } from './wallet-ledger.js';
 
-// Matlao wallet (M-100). Members top up through WooCommerce (or a labelled simulated payment
-// on staging, M-056) and spend the balance on plans and Promote. Nothing is withdrawn or
-// refunded. A top-up becomes credit only after Matlao has read the WooCommerce order back
-// as paid; a frontend success is never proof of payment.
+// Matlao wallet (M-100). Members top up through WooCommerce, or Paystack's hosted page when
+// MATLAO_BILLING_PROVIDER=paystack (M-119, M-142), or a labelled simulated payment on staging
+// (M-056), and spend the balance on plans, Promote and Matlao Ads. Nothing is withdrawn or
+// refunded. A top-up becomes credit only after Matlao has read the WooCommerce order back as
+// paid, or verified the Paystack transaction itself with a matching amount and currency; a
+// frontend success or an unverified webhook body is never proof of payment.
+
+/** Paystack reference of a top-up: derived from its id, so no extra column is needed. */
+export const WALLET_REFERENCE_PREFIX = 'mtl-wallet-';
+export const WALLET_CALLBACK_PATH = '/api/wallet/paystack/callback';
+/** A Paystack top-up nobody paid is closed after this long (Paystack pages expire well before). */
+const PAYSTACK_ABANDON_MS = 24 * 60 * 60 * 1000;
 
 type TopUpRow = {
   id: string; account_id: string; amount_minor: string | number; currency: string; status: 'open' | 'awaiting_payment' | 'paid' | 'void' | 'needs_review';
@@ -56,11 +65,24 @@ export class WalletService {
     this.fetcher = options?.fetcher;
     this.now = options?.now ?? Date.now;
     billing?.onOtherOrder((orderId) => this.reconcileWooOrder(orderId));
+    billing?.onPaystackReference((reference) => this.paystackReference(reference));
   }
 
   private mode() { return billingMode(this.env); }
   private woo(): WooClient | null { const config = wooConfig(this.env); return config ? new WooClient(config, this.fetcher) : null; }
   private simulated() { return this.mode() === 'simulate' && !this.woo(); }
+  /** Paystack for new top-ups: only when it is the chosen provider and its keys fit the mode. */
+  private paystack(): PaystackClient | null {
+    if (billingProvider(this.env) !== 'paystack') return null;
+    const config = paystackConfig(this.env);
+    return config ? new PaystackClient(config, this.fetcher) : null;
+  }
+  /** Paystack for checking top-ups already started, even after the provider is switched back. */
+  private paystackVerifier(): PaystackClient | null {
+    const config = paystackConfig(this.env);
+    return config ? new PaystackClient(config, this.fetcher) : null;
+  }
+  private origin() { try { return new URL(this.env.APP_ORIGIN ?? '').origin; } catch { return ''; } }
   private environment() { try { return new URL(this.env.APP_ORIGIN ?? '').host || 'unknown'; } catch { return 'unknown'; } }
 
   /** Why topping up is closed, or null. Spending never needs the payment service. */
@@ -68,6 +90,7 @@ export class WalletService {
     if (!settings.enabled) return 'The wallet is paused by an admin.';
     if (this.simulated()) return null;
     if (this.mode() === 'off') return 'Top-ups need payments, which are not switched on for this server yet.';
+    if (this.paystack()) return null;
     if (!this.woo()) return 'The payment service is not connected yet.';
     return null;
   }
@@ -142,6 +165,8 @@ export class WalletService {
       return { id, stale: stale.rows, name: acc.rows[0].display_name, email: email.rows[0]?.email ?? null };
     });
     if (simulated) return this.topUpOf(account, prepared.id);
+    const paystack = this.paystack();
+    if (paystack) return this.startPaystack(account, paystack, prepared, amount, settings.currency);
     const woo = this.woo()!;
     for (const old of prepared.stale) if (old.woo_order_id) await woo.cancelOrder(Number(old.woo_order_id)).catch(() => undefined);
     try {
@@ -156,12 +181,36 @@ export class WalletService {
     return this.topUpOf(account, prepared.id);
   }
 
-  /** One top-up of the member's. Asks WooCommerce when it is still waiting. */
+  private async startPaystack(account: ActingAccount, paystack: PaystackClient, prepared: { id: string; stale: { woo_order_id: string | null }[]; email: string | null }, amount: number, currency: string) {
+    const close = (note: string) => this.db.query("UPDATE wallet_topups SET status='void',note=$2,updated_at=now() WHERE id=$1 AND status='open'", [prepared.id, note]);
+    if (!prepared.email) {
+      await close('No email address for the payment receipt.');
+      throw new ConflictException('Paystack needs an email address for your receipt. Add one to your AccessLobby account, then try again.');
+    }
+    const woo = this.woo();
+    for (const old of prepared.stale) if (old.woo_order_id && woo) await woo.cancelOrder(Number(old.woo_order_id)).catch(() => undefined);
+    let started: { authorizationUrl: string };
+    try {
+      started = await paystack.initialize({
+        reference: `${WALLET_REFERENCE_PREFIX}${prepared.id}`, amountMinor: amount, currency, email: prepared.email, callbackUrl: `${this.origin()}${WALLET_CALLBACK_PATH}`,
+        metadata: { matlao_wallet_topup: prepared.id, matlao_account: account.accountId, matlao_environment: this.environment() },
+      });
+    } catch {
+      await close('The payment service could not start the payment.');
+      throw new ServiceUnavailableException('The payment service did not answer. Nothing was charged. Please try again shortly.');
+    }
+    const moved = await this.db.query("UPDATE wallet_topups SET status='awaiting_payment',payment_url=$2,payment_method='paystack',updated_at=now() WHERE id=$1 AND status='open' RETURNING id", [prepared.id, started.authorizationUrl]);
+    if (!moved.rows[0]) throw new ConflictException('A newer top-up replaced this one.');
+    return this.topUpOf(account, prepared.id);
+  }
+
+  /** One top-up of the member's. Asks WooCommerce or Paystack when it is still waiting. */
   async topUpOf(account: ActingAccount, idValue: unknown) {
     const id = uuid(idValue, 'Top-up');
     const found = await this.db.query<TopUpRow>('SELECT * FROM wallet_topups WHERE id=$1 AND account_id=$2', [id, account.accountId]);
     if (!found.rows[0]) throw new NotFoundException('Top-up not found.');
     if (found.rows[0].status === 'awaiting_payment' && found.rows[0].woo_order_id) await this.reconcileWooOrder(Number(found.rows[0].woo_order_id)).catch(() => undefined);
+    else if (isPaystackTopUp(found.rows[0])) await this.reconcilePaystack(found.rows[0]).catch(() => undefined);
     const fresh = await this.db.query<TopUpRow>('SELECT * FROM wallet_topups WHERE id=$1', [id]);
     return this.topUpView(fresh.rows[0]);
   }
@@ -230,6 +279,74 @@ export class WalletService {
     });
   }
 
+  // ---------- Paystack (M-142) ----------
+
+  /** Paystack's return to the callback address: verify the named reference, then send the member back. */
+  async paystackReturn(referenceValue: unknown): Promise<string> {
+    const row = await this.paystackRow(referenceValue);
+    if (!row) return 'unknown';
+    if (row.status === 'paid') return 'paid';
+    try { return await this.reconcilePaystack(row); } catch { return 'unavailable'; }
+  }
+
+  returnUrl(outcome: string) {
+    const state = outcome === 'paid' || outcome === 'already_handled' ? 'paid' : outcome === 'needs_review' ? 'review' : outcome === 'unknown' ? 'unknown' : 'pending';
+    return `${this.origin()}/wallet/?payment=${state}`;
+  }
+
+  /** A signed Paystack webhook passed on by billing. Null when the reference is not a top-up. */
+  async paystackReference(reference: string): Promise<string | null> {
+    if (!reference.startsWith(WALLET_REFERENCE_PREFIX)) return null;
+    const row = await this.paystackRow(reference);
+    if (!row) return 'not_matlao';
+    return this.reconcilePaystack(row);
+  }
+
+  private async paystackRow(referenceValue: unknown): Promise<TopUpRow | null> {
+    if (!isPaystackReference(referenceValue) || !referenceValue.startsWith(WALLET_REFERENCE_PREFIX)) return null;
+    const id = referenceValue.slice(WALLET_REFERENCE_PREFIX.length).toLowerCase();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id)) return null;
+    const found = await this.db.query<TopUpRow>("SELECT * FROM wallet_topups WHERE id=$1 AND payment_method IS NOT NULL", [id]);
+    return found.rows[0] && isPaystackTopUp(found.rows[0]) ? found.rows[0] : null;
+  }
+
+  /** Verifies a top-up's transaction with Paystack and credits a matching payment once. */
+  private async reconcilePaystack(row: TopUpRow): Promise<string> {
+    const paystack = this.paystackVerifier();
+    if (!paystack) return 'not_connected';
+    const reference = `${WALLET_REFERENCE_PREFIX}${row.id}`;
+    let data: PaystackTransaction | null;
+    try { data = await paystack.verify(reference); } catch (error) {
+      if (error instanceof PaystackUnavailable) return 'unavailable';
+      throw error;
+    }
+    if (!data) return 'not_found';
+    if (data.reference !== reference) return this.needsReview(row.id, 'Paystack answered for a different reference.');
+    if (data.status === 'reversed' && row.status === 'paid') return this.needsReview(row.id, 'The Paystack payment was reversed after the wallet was credited. Review the balance.');
+    if (data.status === 'failed' && row.status === 'awaiting_payment') {
+      await this.db.query("UPDATE wallet_topups SET status='void',note='The Paystack payment failed. Nothing was charged.',updated_at=now() WHERE id=$1 AND status='awaiting_payment'", [row.id]);
+      return 'failed';
+    }
+    if (data.status !== 'success') return data.status;
+    const domainOk = !data.domain || data.domain === paystack.mode;
+    if (!domainOk || data.currency !== row.currency || data.amount !== Number(row.amount_minor)) {
+      if (row.status === 'paid' || row.status === 'needs_review') return 'already_handled';
+      return this.needsReview(row.id, `Paystack payment ${data.currency} ${(Number(data.amount) / 100).toFixed(2)}${domainOk ? '' : ` (${data.domain} mode)`} does not match the top-up. Refund or settle it in Paystack.`);
+    }
+    const channel = data.channel === 'mobile_money' ? 'Mobile Money (Paystack)' : data.channel === 'card' ? 'Card (Paystack)' : 'Paystack';
+    return this.db.transaction(async (client) => {
+      const locked = await client.query<TopUpRow>('SELECT * FROM wallet_topups WHERE id=$1 FOR UPDATE', [row.id]);
+      const current = locked.rows[0];
+      if (!current || current.status === 'paid' || current.status === 'needs_review') return 'already_handled';
+      if (current.status === 'void') {
+        await client.query("UPDATE wallet_topups SET status='needs_review',paid_at=now(),note='Paid after it was replaced or cancelled. Credit it by hand.',updated_at=now() WHERE id=$1", [row.id]);
+        return 'needs_review';
+      }
+      await this.applyTopUp(client, current, channel);
+      return 'paid';
+    });
+  }
+
   private async needsReview(id: string, note: string) {
     await this.db.query("UPDATE wallet_topups SET status='needs_review',note=$2,updated_at=now() WHERE id=$1 AND status<>'needs_review'", [id, note]);
     return 'needs_review';
@@ -237,7 +354,8 @@ export class WalletService {
 
   /** Worker: reads back top-ups still waiting on WooCommerce. */
   async tick(limit = 20) {
-    if (!this.woo()) return { reconciled: 0 };
+    const fromPaystack = await this.tickPaystack(limit);
+    if (!this.woo()) return { reconciled: fromPaystack };
     const waiting = await this.db.query<{ woo_order_id: string }>("SELECT woo_order_id FROM wallet_topups WHERE status='awaiting_payment' AND woo_order_id IS NOT NULL AND updated_at < now() - interval '2 minutes' ORDER BY updated_at LIMIT $1", [limit]);
     let reconciled = 0;
     for (const row of waiting.rows) {
@@ -245,7 +363,22 @@ export class WalletService {
       if (outcome === 'paid') reconciled++;
       else await this.db.query('UPDATE wallet_topups SET updated_at=now() WHERE woo_order_id=$1', [Number(row.woo_order_id)]);
     }
-    return { reconciled };
+    return { reconciled: reconciled + fromPaystack };
+  }
+
+  /** Worker: verifies Paystack top-ups still waiting, and closes ones nobody paid after a day. */
+  private async tickPaystack(limit: number) {
+    if (!this.paystackVerifier()) return 0;
+    const waiting = await this.db.query<TopUpRow>("SELECT * FROM wallet_topups WHERE status='awaiting_payment' AND payment_method='paystack' AND woo_order_id IS NULL AND updated_at < now() - interval '2 minutes' ORDER BY updated_at LIMIT $1", [limit]);
+    let reconciled = 0;
+    for (const row of waiting.rows) {
+      const outcome = await this.reconcilePaystack(row).catch(() => 'error');
+      if (outcome === 'paid') { reconciled++; continue; }
+      if (outcome !== 'unavailable' && outcome !== 'error' && this.now() - new Date(row.created_at).getTime() > PAYSTACK_ABANDON_MS) {
+        await this.db.query("UPDATE wallet_topups SET status='void',note='Not paid within a day. Nothing was charged.',updated_at=now() WHERE id=$1 AND status='awaiting_payment'", [row.id]);
+      } else await this.db.query('UPDATE wallet_topups SET updated_at=now() WHERE id=$1', [row.id]);
+    }
+    return reconciled;
   }
 
   // ---------- Staff ----------
@@ -320,6 +453,9 @@ export class WalletService {
     return this.adminView(account);
   }
 }
+
+/** A top-up paid through Paystack: started there (marked before payment) and not a WooCommerce order. */
+function isPaystackTopUp(row: TopUpRow) { return row.payment_method !== null && /paystack/i.test(row.payment_method) && row.woo_order_id === null && !row.simulated; }
 
 async function audit(client: Pick<SqlClient, 'query'>, actor: string | null, accountId: string, action: string, resourceId: string | null, metadata: unknown) {
   await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',

@@ -8,6 +8,7 @@ import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import "./intelligence.css";
+import { QuickQuestion } from "./QuickQuestion";
 
 // Data & Intelligence plans (M-135): a separate, self-serve range for marketers, researchers,
 // sales teams, consultants and investors. Anyone can read the plans; the account owner buys a
@@ -103,6 +104,8 @@ export default function Intelligence() {
     </section>
 
     {mine && <Checkout data={mine} plan={chosen} term={term} setTerm={setTerm} reload={view.reload} setNotice={setNotice} />}
+
+    <QuickQuestion placement="data" />
 
     <section className="mb-card di-rules" aria-labelledby="di-rules">
       <h2 id="di-rules">How Matlao’s data is sold</h2>

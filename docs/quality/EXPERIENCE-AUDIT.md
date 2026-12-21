@@ -85,6 +85,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-045 | Data Saver | Performance | Chameleon kit finding M06: Data Saver's savings were measured on file sizes, not real transfer on a Ghana phone. | S3 | Open: measure on a low-cost Android phone, cold and warm cache. |
 | EA-046 | Shop pickup | Trust | Chameleon ACT-02 (P0, proposed): pickup must not be promised until a shop event proves the goods are set aside; acknowledgement, payment and preparation need separate wording. | S1 when pickup is switched on | Open: before shop pickup goes live (needs the owner's pickup rules). |
 | EA-047 | Whole product | Evidence | Chameleon kit finding M03: the keyboard and layout pass so far is partial. Test Feed, Explore, Domains, Studio, Saved, Activity and Account at 320, 390, 834 and 1440 px, signed in, at 200% text and with a screen reader. | S2 | Open (joins EA-029). |
+| EA-048 | Wallet, Promote, Ads | Journey | On staging with Paystack the wallet said "The payment service is not connected yet", so a member could not top up and could not buy Promote or Ads (M-142). | S1 | Fixed 21 Dec on `claude/project-thread-2ivm58` (Paystack top-ups; Promote points to the wallet); waits for the owner's merge, then a Paystack test top-up on staging. |
 
 ## Design decisions recorded here
 

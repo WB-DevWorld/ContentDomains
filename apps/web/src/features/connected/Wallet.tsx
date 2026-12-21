@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
@@ -8,9 +8,9 @@ import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import "./v10-promote.css";
 
-// Matlao wallet (M-100). Credit for plans and promotions. Top-ups go through Matlao's
-// WooCommerce checkout (a labelled simulated payment on staging); the balance changes only
-// once the server has read the payment back. Nothing here is withdrawn or refunded.
+// Matlao wallet (M-100). Credit for plans and promotions. Top-ups go through Paystack's or
+// WooCommerce's checkout (M-142; a labelled simulated payment on staging); the balance changes
+// only once the server has verified the payment itself. Nothing here is withdrawn or refunded.
 type Entry = { id: string; kind: string; label: string; amountMinor: number; currency: string; simulated: boolean; note: string | null; createdAt: string };
 type TopUp = { id: string; amountMinor: number; currency: string; status: string; simulated: boolean; paymentUrl: string | null; note: string | null; createdAt: string };
 export type WalletView = {
@@ -25,6 +25,14 @@ export function walletMoney(currency: string, minor: number): string {
   return `${sign}${currency} ${Math.floor(abs / 100).toLocaleString("en-GB")}.${String(abs % 100).padStart(2, "0")}`;
 }
 
+/** What Paystack's return to /wallet/?payment=… means, said once. The server already verified it. */
+const RETURNED: Record<string, string> = {
+  paid: "Payment confirmed. The money is in your wallet.",
+  pending: "We have not had the payment confirmed yet. If you paid, your balance updates within a few minutes.",
+  review: "We received a payment we need to check by hand. Matlao staff will sort it out and you will get a notice in Activity.",
+  unknown: "We could not find that payment. If money left your account, contact Matlao from Help.",
+};
+
 export default function Wallet() {
   return <AccountRequired><WalletContent /></AccountRequired>;
 }
@@ -37,6 +45,11 @@ function WalletContent() {
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
+  const [returned, setReturned] = useState("");
+  useEffect(() => {
+    const state = new URLSearchParams(window.location.search).get("payment");
+    if (state && RETURNED[state]) { setReturned(RETURNED[state]); window.history.replaceState(null, "", "/wallet/"); }
+  }, []);
   const data = view.data;
   if (view.error) return <div className="ct-page"><Problem message={view.error} retry={view.reload} /></div>;
   if (!data || !session) return <div className="ct-page"><Loading text="Opening your wallet…" /></div>;
@@ -60,6 +73,7 @@ function WalletContent() {
     <nav aria-label="Payments" className="pr-links"><Link href="/plans/">Membership</Link><Link href="/promote/">Promotions</Link><Link href="/wallet/" aria-current="page">Wallet</Link><Link href="/account/">Account</Link></nav>
     {t.simulated && <p className="mb-test" role="note">Staging preview: top-ups here are simulated and recorded on the server. No money moves, and production never offers this.</p>}
     {!data.enabled && <p className="mb-test" role="note">The wallet is paused by Matlao. Your balance is kept.</p>}
+    {returned && <p className="ct-notice" role="status">{returned}</p>}
 
     <section className="mb-card wl-balance" aria-labelledby="wl-balance">
       <span className="ct-eyebrow" id="wl-balance">Balance</span>

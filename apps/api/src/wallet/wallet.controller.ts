@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { WalletService } from './wallet.service.js';
 
@@ -25,6 +25,13 @@ export class WalletController {
 
   @Delete('wallet/top-ups/:id')
   async cancel(@Req() request: Request, @Param('id') id: string) { return this.wallet.cancelTopUp(await this.auth.assertMutation(request), id); }
+
+  /** Paystack sends the member back here; Matlao verifies the reference itself, then redirects (M-142). */
+  @Get('wallet/paystack/callback')
+  async paystackReturn(@Query('reference') reference: unknown, @Query('trxref') trxref: unknown, @Res() res: Response) {
+    const outcome = await this.wallet.paystackReturn(typeof reference === 'string' ? reference : trxref);
+    res.redirect(303, this.wallet.returnUrl(outcome));
+  }
 
   @Get('admin/wallet')
   async adminView(@Req() request: Request) { return this.wallet.adminView(await this.auth.requireFreshAccount(request)); }

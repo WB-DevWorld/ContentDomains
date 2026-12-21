@@ -6,6 +6,7 @@ import type { ActingAccount, ContentService, CreatedEnquiry, SearchContext, Spon
 import type { BillingService } from '../billing/billing.service.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooConfig, type Fetcher, type WooOrder } from '../billing/woocommerce.js';
 import { planCredit, restorePlanCredit } from './plan-credit.js';
+import { billingProvider } from '../billing/paystack.js';
 import { loadWalletSettings, walletBalance, walletCredit, walletDebit } from '../wallet/wallet-ledger.js';
 import { DEFAULT_PROMOTION_SETTINGS, loadPromotionSettings, parsePromotionSettings, type PromotionSettings } from './promotion-settings.js';
 import { loadAdsSettings } from './ads-settings.js';
@@ -97,6 +98,9 @@ export class PromotionService {
     if (!settings.enabled) return 'Promotions are paused by an admin.';
     if (this.simulated()) return null;
     if (this.mode() === 'off') return 'Payments are not switched on for this server yet.';
+    // With Paystack as the provider (M-142), campaigns are paid from the wallet, which is
+    // topped up on Paystack's page; declined or unspent money comes back to the wallet.
+    if (!this.woo() && billingProvider(this.env) === 'paystack') return 'Pay from your Matlao wallet. Top it up by card or Mobile Money on the Wallet page.';
     if (!this.woo()) return 'The payment service is not connected yet.';
     if (!settings.basePriceApproved) return 'Campaign prices are waiting for the owner’s approval. Nothing can be bought yet.';
     return null;
