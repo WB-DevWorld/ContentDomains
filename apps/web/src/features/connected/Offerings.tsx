@@ -94,7 +94,6 @@ function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offer
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const request = useRef<{ payload: string; id: string } | null>(null);
-  const servicesAllowed = session!.account.plan !== "Free";
   const videoAllowed = ["Pro", "Max", "Ultra"].includes(session!.account.plan);
   const ready = (library.data?.items ?? []).filter(item => item.status === "ready");
   async function save(event: FormEvent) {
@@ -117,7 +116,7 @@ function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offer
     finally { setBusy(false); }
   }
   return <form className="ct-form-section ct-offering-form" onSubmit={event => void save(event)}><fieldset className="ct-form-fields" disabled={busy}>
-    {existing ? <p className="ct-field-note">{existing.kind === "service" ? "Service" : "Product"} in {existing.place.name}. To change the type or place, archive this one and add a new one.</p> : <label className="ct-field">What are you adding?<select value={kind} onChange={event => setKind(event.target.value as "product" | "service")}><option value="product">Product</option><option value="service" disabled={!servicesAllowed}>Service{!servicesAllowed ? " · Basic and above" : ""}</option></select></label>}
+    {existing ? <p className="ct-field-note">{existing.kind === "service" ? "Service" : "Product"} in {existing.place.name}. To change the type or place, archive this one and add a new one.</p> : <label className="ct-field">What are you adding?<select value={kind} onChange={event => setKind(event.target.value as "product" | "service")}><option value="product">Product</option><option value="service">Service</option></select></label>}
     <label className="ct-field">Name<input value={name} maxLength={160} onChange={event => setName(event.target.value)} required /></label><label className="ct-field">Description<textarea rows={5} value={description} maxLength={12000} onChange={event => setDescription(event.target.value)} required /></label>
     <div className="ct-offering-terms">
       <label className="ct-field">From price, GHS <span className="ct-optional">Optional</span><input inputMode="decimal" value={price} onChange={event => setPrice(event.target.value)} placeholder="e.g. 320" /></label>
@@ -239,9 +238,9 @@ function OwnAttachment({ postId, current, onChanged }: { postId: string; current
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  const eligible = (resource.data?.items ?? []).filter(item => item.status === "active" && (item.kind === "product" || session!.account.plan !== "Free"));
+  const eligible = (resource.data?.items ?? []).filter(item => item.status === "active" && (item.kind === "product" || item.kind === "service"));
   return <div className="ct-monetize"><button className="ct-button ct-button-soft" type="button" onClick={() => setOpen(value => !value)}>{open ? "Close Monetize" : current ? "Manage attached offering" : "Monetize"}</button>
-    {open && <div className="ct-monetize-panel"><h3>Attach one of your offerings</h3><p className="ct-field-note">Choose one product or service you own. Free accounts can attach a product; Basic and above can also attach a service.</p>{resource.loading && !resource.data ? <Loading text="Opening your offerings…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : eligible.length ? <><label className="ct-field">Your offering<select value={selected} onChange={event => setSelected(event.target.value)}><option value="">Choose a product or service</option>{eligible.map(item => <option value={item.id} key={item.id}>{item.name} · {item.kind}</option>)}</select></label><button type="button" className="ct-button" disabled={busy || !selected} onClick={() => void change()}>{busy ? "Saving…" : "Attach to this post"}</button></> : <p className="ct-muted">Add a product or eligible service to your account first.</p>}<p><Link className="ct-text-link" href="/offerings/">Add or view your products & services ↗</Link></p>{current && <button type="button" className="ct-text-button" disabled={busy} onClick={() => void change(true)}>Remove current attachment</button>}</div>}
+    {open && <div className="ct-monetize-panel"><h3>Attach one of your offerings</h3><p className="ct-field-note">Choose one product or service you own. On Free, your first few services can be attached; larger plans list more.</p>{resource.loading && !resource.data ? <Loading text="Opening your offerings…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : eligible.length ? <><label className="ct-field">Your offering<select value={selected} onChange={event => setSelected(event.target.value)}><option value="">Choose a product or service</option>{eligible.map(item => <option value={item.id} key={item.id}>{item.name} · {item.kind}</option>)}</select></label><button type="button" className="ct-button" disabled={busy || !selected} onClick={() => void change()}>{busy ? "Saving…" : "Attach to this post"}</button></> : <p className="ct-muted">Add a product or eligible service to your account first.</p>}<p><Link className="ct-text-link" href="/offerings/">Add or view your products & services ↗</Link></p>{current && <button type="button" className="ct-text-button" disabled={busy} onClick={() => void change(true)}>Remove current attachment</button>}</div>}
     {issue && <Problem message={issue} />}{receipt && <p className="ct-success-text" role="status">{receipt}</p>}
   </div>;
 }

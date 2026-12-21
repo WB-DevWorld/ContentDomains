@@ -123,7 +123,10 @@ before(async () => {
   await sql.query("UPDATE accounts SET managed=true WHERE id=$1", [curated.accountId]);
   await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'admin')", [staff.identityId]);
   await sql.query(`INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source) VALUES($1,'Osu','Accra','GH','neighbourhood',true,'approved','test-fixture')`, [osu]);
-  await setSettings({ requireMeasuredAudience: false });
+  const stored = (await sql.query("SELECT value FROM commercial_settings WHERE key='promotion'")).rows[0].value as any;
+  assert.deepEqual([stored.baseImpressionMicros, stored.basePriceApproved], [25000, true], 'migration 0078 stores the owner-approved Promote price');
+  // These tests check the mechanics at the old placeholder price, unapproved (migration 0078 sets the owner's GHS 0.025, approved).
+  await setSettings({ requireMeasuredAudience: false, baseImpressionMicros: 15000, basePriceApproved: false });
   // M-091: off by default; these creators opt in so others can promote their posts.
   for (const who of [creator, other]) await sql.query('UPDATE accounts SET allow_promotion=true WHERE id=$1', [who.accountId]);
   crownPost = await publishedPost(creator, 'Braided crown for weddings #braids');
@@ -429,7 +432,9 @@ test('settings: admin only, validated, audited', async () => {
   await assert.rejects(promo.updateSettings(staff, { ...DEFAULT_PROMOTION_SETTINGS, enquiryMultiplier: 3 }), /at least as much as a click/);
   await assert.rejects(promo.updateSettings(staff, { ...DEFAULT_PROMOTION_SETTINGS, maxSponsoredSlots: 4 }), /0 to 3/);
   const saved: any = await promo.updateSettings(staff, { ...DEFAULT_PROMOTION_SETTINGS, requireMeasuredAudience: false });
-  assert.equal(saved.settings.basePriceApproved, false);
+  // M-131: the default is the owner-approved GHS 0.025 a view.
+  assert.deepEqual([saved.settings.baseImpressionMicros, saved.settings.basePriceApproved], [25000, true]);
+  await setSettings({ baseImpressionMicros: 15000, basePriceApproved: false });
   const audit = await sql.query("SELECT 1 FROM audit_events WHERE action='admin.promotion_settings_changed'");
   assert.equal(audit.rows.length, 1);
 });
@@ -447,6 +452,39 @@ test('a campaign can be paid from the wallet (M-100); a short balance is refused
   assert.equal((await sql.query<{ n: string }>('SELECT sum(amount_minor)::text AS n FROM wallet_entries WHERE account_id=$1', [payer.accountId])).rows[0].n, '500');
   await assert.rejects(promo.payFromWallet(payer, draft.id), /already moved on/);
   assert.ok(Number(before) >= 0);
+});
+
+test('monthly plan credit (M-131): paid Pro, Max and Ultra only, never the wallet, back to its month on decline, lapses with the month', async () => {
+  const plan = (await sql.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1', [payer.accountId])).rows[0].plan;
+  const walletBefore = (await sql.query<{ n: string }>('SELECT coalesce(sum(amount_minor),0)::text AS n FROM wallet_entries WHERE account_id=$1', [payer.accountId])).rows[0].n;
+  await sql.query("UPDATE accounts SET plan='Pro' WHERE id=$1", [payer.accountId]);
+  let mine: any = await promo.mine(payer);
+  assert.equal(mine.planCredit.availableMinor, 0, 'a plan set without a paid subscription gets no credit');
+  assert.match(mine.planCredit.reason, /paid Pro, Max or Ultra/);
+  await sql.query(`INSERT INTO account_subscriptions(account_id,plan,billing_interval,anchor_at,anniversary_day,paid_periods,paid_through)
+    VALUES($1,'Pro','monthly',now(),14,1,now() + interval '30 days')`, [payer.accountId]);
+  mine = await promo.mine(payer);
+  assert.deepEqual([mine.planCredit.month, mine.planCredit.grantedMinor, mine.planCredit.availableMinor], ['2026-12-01', 3000, 3000]);
+  const big: any = await promo.create(payer, { postId: crownPost, country: 'GH', budget: '40' });
+  await assert.rejects(promo.payFromCredit(payer, big.id), /has GHS 30.00 left/);
+  const draft: any = await promo.create(payer, { postId: crownPost, country: 'GH', budget: '20' });
+  const paid: any = await promo.payFromCredit(payer, draft.id);
+  assert.deepEqual([paid.status, paid.paidFromPlanCredit, paid.paidFromWallet], ['in_review', true, false]);
+  assert.equal((await promo.mine(payer) as any).planCredit.availableMinor, 1000);
+  await promo.staffAct(staff, draft.id, { action: 'decline', reason: 'Image is unclear' });
+  assert.equal((await promo.mine(payer) as any).planCredit.availableMinor, 3000, 'declined budget goes back to the credit');
+  assert.equal((await sql.query<{ n: string }>('SELECT coalesce(sum(amount_minor),0)::text AS n FROM wallet_entries WHERE account_id=$1', [payer.accountId])).rows[0].n, walletBefore, 'the wallet never moves');
+  // An upgrade raises this month's credit; the next month starts fresh.
+  await sql.query("UPDATE accounts SET plan='Max' WHERE id=$1", [payer.accountId]);
+  await sql.query("UPDATE account_subscriptions SET plan='Max' WHERE account_id=$1", [payer.accountId]);
+  assert.equal((await promo.mine(payer) as any).planCredit.availableMinor, 10000);
+  const saved = clock;
+  clock = Date.parse('2027-01-03T10:00:00Z');
+  const next: any = (await promo.mine(payer) as any).planCredit;
+  assert.deepEqual([next.month, next.usedMinor, next.availableMinor], ['2027-01-01', 0, 10000]);
+  clock = saved;
+  await sql.query('DELETE FROM account_subscriptions WHERE account_id=$1', [payer.accountId]);
+  await sql.query('UPDATE accounts SET plan=$2 WHERE id=$1', [payer.accountId, plan]);
 });
 
 test('several posts and places at once from the wallet (M-108): quoted per campaign, paid all or nothing', async () => {

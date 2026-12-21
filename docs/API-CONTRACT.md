@@ -381,8 +381,9 @@ comment reports close as "closed" (migration 0040).
 
 GET /offerings (own) or ?accountId=...; POST /offerings creates a member listing
 with clientRequestId,kind,name,description,placeId,serviceAreaIds,imageIds,videoId.
-At least one owned ready image is required. Services require Basic+ and listing
-video requires Pro+. The current plan is also checked when projecting listings.
+At least one owned ready image is required. Free may list up to the Free
+activeServices allowance (default 3, M-131); a Free owner's services are shown only up
+to that number, oldest first, so a downgrade hides the rest. Listing video requires Pro+. The current plan is also checked when projecting listings.
 Optional terms (M-081, migration 0050): priceMinor (integer minor units, 0 to
 100,000,000), priceCurrency (default GHS) and, for services only, durationMinutes
 (5 to 2880). POST and PATCH accept them; a PATCH without them clears them. Offerings
@@ -875,6 +876,8 @@ Payments run through headless WooCommerce; see [BILLING-WOOCOMMERCE.md](BILLING-
 | `GET /api/admin/billing` | Admin | Settings, server mode, WooCommerce origin, paid memberships and recent invoices (needs-review first). M-119: `server.provider` (`woocommerce`/`paystack`) and `server.paystack` `{secretKeySet, publicKeySet, ready, problem, webhookPath, callbackPath}`: whether keys are set, never their values. Invoices carry `provider` and `paystackReference`. |
 | `PUT /api/admin/billing/plans` `{plans}` | Admin, recent password | Saves prices, summaries and allowances; audited `admin.plans_changed`. |
 | `PUT /api/admin/billing/settings` | Admin, recent password | Saves reminder days, grace and cleanup days, intervals and the checkout switch; audited `admin.billing_changed`. |
+| `PUT /api/admin/billing/business` | Admin, recent password | M-131: `{promoteCreditMinor: {Pro, Max, Ultra}, extraSeatMinor}` in pesewas, or `{reset: true}`; audited `admin.business_changed`. `GET /api/plans`, `GET /api/billing/me` and `GET /api/admin/billing` return it as `business` (`seatsCharged: false` until seats are enforced). |
+| `POST /api/promotions/:id/credit` | Member, CSRF | M-131: pays a draft in full from this month's Promote credit (paid Pro/Max/Ultra only; credit is not wallet money, pays Promote only, ends with the calendar month). Declined or unspent budget goes back to that month's credit, never the wallet. `GET /api/promotions/me` returns `planCredit` (`month, plan, currency, grantedMinor, usedMinor, availableMinor, reason, lapsesAt`). |
 | `POST /api/admin/billing/invoices/:id/check` | Admin, CSRF | Reads the WooCommerce order, or verifies the Paystack transaction, now. |
 | `POST /api/admin/billing/invoices/:id/resolve` `{note}` | Admin, recent password | Closes an invoice that needed a person, with what was done. |
 

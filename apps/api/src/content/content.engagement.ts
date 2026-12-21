@@ -512,7 +512,11 @@ export class ContentEngagementService {
       const offering = offerings.rows[0];
       if (!offering) throw new ContentValidationError('Choose an active offering owned by your current account.');
       const own = post.account_id === account.accountId;
-      if (offering.kind === 'service' && plan === 'Free') throw new ForbiddenException('Basic or above is required to offer services.');
+      if (offering.kind === 'service' && plan === 'Free') {
+        // Free lists a few services (M-131); only those shown to others can be attached.
+        const shown = await client.query<{ shown: boolean }>("SELECT matlao_service_shown('Free',$1::uuid,$2::uuid) AS shown", [offeringId, account.accountId]);
+        if (!shown.rows[0]?.shown) throw new ForbiddenException('On Free only your first services are shown. Archive one or choose a larger plan in Membership.');
+      }
       const status = 'active';
       if (!own) {
         if (offering.kind !== 'service') throw new ForbiddenException('Products may only be attached to their owner’s posts.');
@@ -564,7 +568,7 @@ export class ContentEngagementService {
        FROM post_attachments pa JOIN posts p ON p.id=pa.post_id JOIN accounts creator ON creator.id=p.account_id
        JOIN accounts a ON a.id=pa.provider_account_id JOIN content_offerings o ON o.id=pa.offering_id
        WHERE pa.post_id=$1 AND pa.status='active' AND o.status='active'
-       AND (o.kind='product' OR a.plan IN ('Basic','Plus','Pro','Max','Ultra'))
+       AND (o.kind='product' OR matlao_service_shown(a.plan,o.id,o.account_id))
        AND (pa.kind='own' OR (a.plan IN ('Plus','Pro','Max','Ultra')
          AND NOT(creator.plan IN ('Pro','Max','Ultra') AND p.allow_service_attachments=false)
          AND NOT EXISTS(SELECT 1 FROM account_blocks b WHERE
