@@ -937,6 +937,12 @@ A store with terms pays from its owner's Matlao wallet, in advance. Rates are `{
 
 `GET /api/search` also records `search_performed` for the first page of a search with words or a place, after the answer is ready.
 
+### Metrics (M-125)
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `GET /api/metrics` | `Authorization: Bearer <MATLAO_METRICS_TOKEN>` | Prometheus text format. 404 when the token is not configured, 401 for a wrong token. Request counts and durations by method, route pattern and status class; memory, event-loop delay, uptime, build revision, background jobs by status and the oldest ready job's wait. No ids, paths or accounts in labels. See docs/OPERATIONS.md. |
+
 ### App install (M-053, M-060)
 
 Settings live in `commercial_settings` key `install` (migration 0039): `{ bar,

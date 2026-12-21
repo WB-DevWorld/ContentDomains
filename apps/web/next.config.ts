@@ -11,6 +11,10 @@ if (!["http:", "https:"].includes(apiOrigin.protocol) || apiOrigin.username || a
 // sprites load from tiles.openfreemap.org, and MapLibre runs its worker from /maplibre/.
 // Public media (M-118) is served from a fixed media host (media.matlao.com, covered by *.matlao.com).
 // MATLAO_MEDIA_PUBLIC_BASE_URL at build time adds another https origin when the host is elsewhere.
+// Site analytics (M-125): Umami runs beside the app on the private network. Only its tracker
+// and its collection address are passed through, under /stats/; its dashboard is not.
+const umamiOrigin = new URL(process.env.UMAMI_INTERNAL_ORIGIN ?? "http://matlao-umami:3000");
+if (!["http:", "https:"].includes(umamiOrigin.protocol) || umamiOrigin.username || umamiOrigin.password || umamiOrigin.pathname !== "/") throw new Error("UMAMI_INTERNAL_ORIGIN must be an HTTP origin without credentials or a path.");
 const mediaOrigin = (() => {
   try {
     const url = new URL(process.env.MATLAO_MEDIA_PUBLIC_BASE_URL ?? "");
@@ -46,6 +50,8 @@ const config: NextConfig = {
         // v10's responsive preview harness is a static page.
         { source: "/views/", destination: "/views/index.html" },
         { source: "/api/:path*", destination: apiOrigin.origin + "/api/:path*" },
+        { source: "/stats/script.js", destination: umamiOrigin.origin + "/script.js" },
+        { source: "/stats/api/send", destination: umamiOrigin.origin + "/api/send" },
       ],
       afterFiles: [], fallback: [],
     };
@@ -54,6 +60,7 @@ const config: NextConfig = {
     return [
       { source: "/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }, { key: "X-Frame-Options", value: "SAMEORIGIN" }, { key: "Content-Security-Policy", value: contentSecurityPolicy }, { key: "Permissions-Policy", value: "camera=(self), geolocation=(self), microphone=(self)" }, { key: "Strict-Transport-Security", value: "max-age=31536000" }] },
       // Fonts and icons rarely change and their names are stable: keep them a week, refresh quietly.
+      { source: "/stats/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] },
       ...["/fonts/:path*", "/icons/:path*"].map(source => ({ source, headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }] })),
       // The app worker must be re-checked on every visit so a fix reaches installed apps quickly (M-053).
       { source: "/app-sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }, { key: "Service-Worker-Allowed", value: "/" }] },
