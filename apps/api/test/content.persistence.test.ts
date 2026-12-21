@@ -82,7 +82,7 @@ async function publishedPost(account = creator, extra: Record<string, unknown> =
 async function offering(account = creator, kind = 'product', extra: Record<string, unknown> = {}) {
   return (await content.createOffering(account, {
     clientRequestId: randomUUID(), kind, name: 'Test offering', description: 'Details supplied for this test.',
-    placeId: secondPlace, imageIds: [await media(account)], ...extra,
+    placeId: secondPlace, imageIds: [await media(account)], ...(kind === 'service' ? { priceMinor: 25000 } : {}), ...extra,
   })).offering;
 }
 
@@ -367,7 +367,7 @@ test('the owner edits an offering; enquiries keep their snapshot and either side
   const offer = await offering(provider, 'service', { name: 'First name' });
   const { enquiry } = await content.createEnquiry(viewer, { clientRequestId: randomUUID(), offeringId: offer.id, message: 'Is this available?' });
   const photo = await media(provider);
-  const edit = { version: offer.version, name: 'Better name', description: 'Clearer details.', imageIds: [photo] };
+  const edit = { version: offer.version, name: 'Better name', description: 'Clearer details.', imageIds: [photo], priceMinor: 25000 };
   await assert.rejects(content.updateOffering(viewer, offer.id, edit), /not found/);
   const { offering: edited } = await content.updateOffering(provider, offer.id, edit);
   assert.equal(edited.name, 'Better name');

@@ -35,6 +35,10 @@ export class BookingController {
   @Delete('bookings/services/:offeringId')
   async removeFees(@Req() request: Request, @Param('offeringId') offeringId: string) { return this.bookings.removeFees(await this.auth.assertMutation(request), offeringId); }
 
+  @Post('bookings/owed/pay')
+  @HttpCode(200)
+  async payOwed(@Req() request: Request) { return this.bookings.payOwed(await this.auth.assertMutation(request)); }
+
   @Post('bookings')
   async create(@Req() request: Request, @Body() body: unknown) { return this.bookings.create(await this.auth.assertMutation(request), body); }
 
@@ -58,6 +62,9 @@ export class BookingController {
 
   @Put('admin/bookings/settings')
   async updateSettings(@Req() request: Request, @Body() body: unknown) { return this.bookings.updateSettings(await this.auth.assertRecentPassword(request), body); }
+
+  @Post('admin/bookings/sellers/:sellerId/owed')
+  async adjustOwed(@Req() request: Request, @Param('sellerId') sellerId: string, @Body() body: unknown) { return this.bookings.staffAdjustOwed(await this.auth.assertRecentPassword(request), sellerId, body); }
 
   @Post('admin/bookings/:id/steps')
   @HttpCode(200)

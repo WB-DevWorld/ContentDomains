@@ -8,7 +8,7 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 import { signInPath } from "./mode";
 import { Loading, Problem } from "./Shell";
-import { bookingMoney, bookingOptionsPath, type BookingOptionsView } from "./bookings-shared";
+import { bookingFeeText, bookingMoney, bookingOptionsPath, bookingPercent, type BookingOptionsView } from "./bookings-shared";
 import "./v10-promote.css";
 import "./bookings.css";
 
@@ -16,9 +16,9 @@ import "./bookings.css";
 // /book/?seller=<id>&key=<key> (clients from it are never charged Matlao's fee). The client
 // prepays the seller's booking fee by card or Mobile Money on Paystack's page; on staging the
 // payment is a labelled simulation recorded on the server.
-type LinkView = { seller: { accountId: string; displayName: string }; rules: string[]; services: { offeringId: string; name: string; description: string; durationMinutes: number | null; price: { minor: number; currency: string } | null; salonFeeMinor: number | null; homeFeeMinor: number | null; currency: string }[] };
+type LinkView = { seller: { accountId: string; displayName: string }; rules: string[]; services: { offeringId: string; name: string; description: string; durationMinutes: number | null; price: { minor: number; currency: string } | null; salonFeeBps: number | null; homeFeeBps: number | null; salonFeeMinor: number | null; homeFeeMinor: number | null; currency: string }[] };
 type Created = { id: string; status: string; paymentUrl: string | null; simulated: boolean; feeMinor: number; currency: string };
-type Choice = { offeringId: string; name: string; sellerName: string; price: { minor: number; currency: string } | null; durationMinutes: number | null; salonFeeMinor: number | null; homeFeeMinor: number | null; currency: string };
+type Choice = { offeringId: string; name: string; sellerName: string; price: { minor: number; currency: string } | null; durationMinutes: number | null; salonFeeBps: number | null; homeFeeBps: number | null; salonFeeMinor: number | null; homeFeeMinor: number | null; currency: string };
 
 export default function Book() {
   const params = useSearchParams();
@@ -54,8 +54,8 @@ export default function Book() {
   </div>;
 }
 
-function feeLine(c: Pick<Choice, "salonFeeMinor" | "homeFeeMinor" | "currency">) {
-  return [c.salonFeeMinor !== null && `Salon visit fee ${bookingMoney(c.currency, c.salonFeeMinor)}`, c.homeFeeMinor !== null && `Home service fee ${bookingMoney(c.currency, c.homeFeeMinor)}`].filter(Boolean).join(" · ");
+function feeLine(c: Pick<Choice, "salonFeeMinor" | "homeFeeMinor" | "salonFeeBps" | "homeFeeBps" | "currency">) {
+  return [c.salonFeeMinor !== null && `Salon visit fee ${bookingFeeText(c.currency, c.salonFeeMinor, c.salonFeeBps)}`, c.homeFeeMinor !== null && `Home service fee ${bookingFeeText(c.currency, c.homeFeeMinor, c.homeFeeBps)}`].filter(Boolean).join(" · ");
 }
 
 function BookForm({ choice, rules, linkKey, back }: { choice: Choice; rules: string[]; linkKey?: string; back?: () => void }) {
@@ -70,6 +70,7 @@ function BookForm({ choice, rules, linkKey, back }: { choice: Choice; rules: str
   const [created, setCreated] = useState<Created | null>(null);
   const request = useRef<string | null>(null);
   const fee = mode === "home" ? choice.homeFeeMinor : choice.salonFeeMinor;
+  const feeBps = mode === "home" ? choice.homeFeeBps : choice.salonFeeBps;
   const here = typeof window === "undefined" ? "/book/" : window.location.pathname + window.location.search;
   if (!session) return <section className="mb-card"><p>{feeLine(choice)}</p><a className="ct-button" href={signInPath(here)}>Sign in to book</a></section>;
 
@@ -104,14 +105,15 @@ function BookForm({ choice, rules, linkKey, back }: { choice: Choice; rules: str
     {back && <button type="button" className="ct-text-button" onClick={back}>‹ Other services</button>}
     {(choice.price || choice.durationMinutes) && <p className="ct-muted">{choice.price ? `Price ${bookingMoney(choice.price.currency, choice.price.minor)}` : ""}{choice.price && choice.durationMinutes ? " · " : ""}{choice.durationMinutes ? `About ${choice.durationMinutes} minutes` : ""}</p>}
     <fieldset className="bk-modes"><legend>Where</legend>
-      {choice.salonFeeMinor !== null && <label className={"bk-mode" + (mode === "salon" ? " is-active" : "")}><input type="radio" name="mode" checked={mode === "salon"} onChange={() => setMode("salon")} /> At the salon<small>Booking fee {bookingMoney(choice.currency, choice.salonFeeMinor)}</small></label>}
-      {choice.homeFeeMinor !== null && <label className={"bk-mode" + (mode === "home" ? " is-active" : "")}><input type="radio" name="mode" checked={mode === "home"} onChange={() => setMode("home")} /> Home service<small>Booking fee {bookingMoney(choice.currency, choice.homeFeeMinor)}</small></label>}
+      {choice.salonFeeMinor !== null && <label className={"bk-mode" + (mode === "salon" ? " is-active" : "")}><input type="radio" name="mode" checked={mode === "salon"} onChange={() => setMode("salon")} /> At the salon<small>Booking fee {bookingFeeText(choice.currency, choice.salonFeeMinor, choice.salonFeeBps)}</small></label>}
+      {choice.homeFeeMinor !== null && <label className={"bk-mode" + (mode === "home" ? " is-active" : "")}><input type="radio" name="mode" checked={mode === "home"} onChange={() => setMode("home")} /> Home service<small>Booking fee {bookingFeeText(choice.currency, choice.homeFeeMinor, choice.homeFeeBps)}</small></label>}
     </fieldset>
     <div className="ap-grid">
       <label className="ct-field">Date<input type="date" required min={min} value={date} onChange={e => setDate(e.target.value)} /></label>
       <label className="ct-field">Time<input type="time" required value={time} onChange={e => setTime(e.target.value)} /></label>
     </div>
     <label className="ct-field">Note for {choice.sellerName} (optional)<textarea rows={3} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder={mode === "home" ? "Your area and how to find you" : "Hair length, style details…"} /></label>
+    {fee !== null && choice.price && <p className="bk-note" role="note">You pay {bookingMoney(choice.currency, fee)} now{feeBps ? ` (${bookingPercent(feeBps)} of the ${bookingMoney(choice.price.currency, choice.price.minor)} price)` : ""}. It comes off the price, so you pay {bookingMoney(choice.currency, Math.max(0, choice.price.minor - fee))} to {choice.sellerName} at the appointment.</p>}
     <div className="mb-model" role="note"><strong>Before you book</strong><ul>{rules.map(rule => <li key={rule}>{rule}</li>)}</ul></div>
     <label className="wl-accept"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} /> I understand the booking fee is not refundable if I cancel or don’t show.</label>
     <button type="submit" className="ct-button" disabled={busy || !accepted || fee === null}>{busy ? "Working…" : `Pay ${fee !== null ? bookingMoney(choice.currency, fee) : ""} booking fee`}</button>

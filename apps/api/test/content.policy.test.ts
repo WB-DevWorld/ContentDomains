@@ -58,7 +58,8 @@ test('the idempotency fingerprint changes when private context or visibility cha
 
 test('Free may list services (M-131), every offering needs images, and listing video requires Pro+', () => {
   const product = parseOfferingInput({ clientRequestId: 'offer-one', kind: 'product', name: 'Hair comb', description: 'A reusable comb.', placeId: place, imageIds: [photo] });
-  const service = parseOfferingInput({ ...product, kind: 'service', serviceAreaIds: [place] });
+  assert.throws(() => parseOfferingInput({ ...product, kind: 'service', serviceAreaIds: [place] }), /price of this service/);
+  const service = parseOfferingInput({ ...product, kind: 'service', serviceAreaIds: [place], priceMinor: 30000 });
   assert.doesNotThrow(() => validateOfferingAssets(product, 'Free', assets));
   assert.doesNotThrow(() => validateOfferingAssets(service, 'Free', assets));
   assert.doesNotThrow(() => validateOfferingAssets(service, 'Basic', assets));
@@ -70,7 +71,7 @@ test('Free may list services (M-131), every offering needs images, and listing v
 });
 
 test('service primary locality cannot be omitted from declared operating areas', () => {
-  assert.throws(() => parseOfferingInput({ clientRequestId: 'offer-two', kind: 'service', name: 'Braiding', description: 'Braiding service.', placeId: place, serviceAreaIds: [collection], imageIds: [photo] }), ContentValidationError);
+  assert.throws(() => parseOfferingInput({ clientRequestId: 'offer-two', kind: 'service', name: 'Braiding', description: 'Braiding service.', placeId: place, serviceAreaIds: [collection], imageIds: [photo], priceMinor: 30000 }), ContentValidationError);
 });
 
 test('feed cursor rejects malformed state and preserves stable ordering information', () => {
@@ -115,8 +116,10 @@ test('a managed account can save a draft with as many items as it can post (M-07
   assert.equal(parseDraftInput({ expectedVersion: 0, mediaIds: ids }, { managed: true }).mediaIds.length, 6);
 });
 
-test('offering price and duration are optional, whole minor units, and duration is for services only (M-081)', () => {
-  assert.deepEqual(parseOfferingTerms({}, 'service'), { priceMinor: null, priceCurrency: null, durationMinutes: null });
+test('offering price is optional for products and required for services (M-081, M-133), whole minor units, and duration is for services only', () => {
+  assert.throws(() => parseOfferingTerms({}, 'service'), /price of this service/);
+  assert.throws(() => parseOfferingTerms({ priceMinor: 0 }, 'service'), /price of this service/);
+  assert.deepEqual(parseOfferingTerms({}, 'product'), { priceMinor: null, priceCurrency: null, durationMinutes: null });
   assert.deepEqual(parseOfferingTerms({ priceMinor: 32000, durationMinutes: 240 }, 'service'), { priceMinor: 32000, priceCurrency: 'GHS', durationMinutes: 240 });
   assert.deepEqual(parseOfferingTerms({ priceMinor: 4550, priceCurrency: 'ghs' }, 'product'), { priceMinor: 4550, priceCurrency: 'GHS', durationMinutes: null });
   assert.throws(() => parseOfferingTerms({ priceMinor: 12.5 }, 'product'), ContentValidationError);

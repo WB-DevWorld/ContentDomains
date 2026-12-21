@@ -14,23 +14,28 @@ import { bookingMoney } from "./bookings-shared";
 type Settings = Record<string, number | boolean | string>;
 type Row = {
   id: string; service: { name: string }; mode: string; startsAt: string; status: string; statusLabel: string; currency: string; feeMinor: number; matlaoFeeMinor: number; feeReason: string;
+  matlaoDueMinor?: number; debtRecoveredMinor?: number; feeBps?: number | null;
   simulated: boolean; refundStatus: string; refundNote: string | null; disputeNote: string | null; staffNote: string | null; clientName: string; sellerName: string; paystackReference: string | null; createdAt: string;
 };
 type View = {
   settings: Settings; updated: { by: string | null; at: string } | null; paymentsClosed: string | null; simulated: boolean; sellers: number;
   totals: { currency: string; simulated: boolean; bookings: number; feesMinor: number; matlaoFeesMinor: number; refundedMinor: number; charged: number; free: number }[];
   bookings: Row[];
+  owing: { sellerAccountId: string; sellerName: string; owedMinor: number; firstEntryAt: string | null }[];
 };
 
-const MONEY_KEYS = ["minimumFeeMinor", "maximumFeeMinor", "newClientTierThresholdMinor", "newClientMinimumMinor", "newClientMaximumMinor"];
+const MONEY_KEYS = ["minimumFeeMinor", "maximumFeeMinor", "newClientTierThresholdMinor", "newClientMinimumMinor", "newClientMaximumMinor", "debtPauseMinor"];
 const FIELDS: [string, string, string?][] = [
   ["currency", "Currency"],
-  ["minimumFeeMinor", "Lowest booking fee a seller may set"], ["maximumFeeMinor", "Highest booking fee a seller may set"],
+  ["minimumFeeBps", "Lowest booking fee sellers may choose, basis points of the price", "500 = 5%."], ["maximumFeeBps", "Highest booking fee, basis points of the price", "10000 = the whole price."],
+  ["minimumFeeMinor", "Booking fee at least (amount)", "Whatever the percentage gives."], ["maximumFeeMinor", "Booking fee at most (amount)", "0 = no cap."],
   ["introFreeNewClients", "First new clients free, per seller", "Owner rule: 50."], ["monthlyFreeNewClients", "Then free new clients each month", "Owner rule: 5."],
   ["newClientRateBps", "Matlao fee, basis points of the first booking", "1000 = 10% (owner rule)."],
   ["newClientTierThresholdMinor", "Lower rate starts above this booking amount", "Owner rule: 1,000 (where the fee reaches 100)."],
   ["newClientUpperRateBps", "Matlao fee above that amount, basis points", "500 = 5% (owner rule)."],
   ["newClientMinimumMinor", "Matlao fee at least"], ["newClientMaximumMinor", "Matlao fee at most", "0 = no cap (owner rule)."],
+  ["debtPauseMinor", "Pause a seller's new bookings when they owe Matlao more than"], ["debtPauseDays", "…or have owed anything for more than this many days"],
+  ["paystackChargeRoomBps", "When the seller pays Paystack's charge, leave them this share of the fee, basis points", "300 = 3%; the rest of Matlao's fee is owed."],
   ["paymentWindowMinutes", "Minutes to pay before a booking lapses"], ["maxDaysAhead", "Book up to this many days ahead"], ["minimumNoticeHours", "Shortest notice, hours"],
   ["sellerAnswerHours", "Hours a seller has to confirm (then declined and refunded)"], ["noShowReportHours", "Hours after the time a client may report a no-show"],
 ];
@@ -111,11 +116,18 @@ function Content() {
       </li>)}</ul>}
     </section>
 
+    <section className="ap-section"><h2>Owed to Matlao</h2>
+      <p className="ct-muted">Matlao’s new-client fee that a seller’s booking fee didn’t cover. It is taken from the seller’s next bookings automatically, or they pay it from Bookings. A negative amount is credit Matlao owes the seller.</p>
+      {!view.owing.length ? <p className="ct-muted">No seller owes anything.</p> : <ul className="ap-list">{view.owing.map(o => <li key={o.sellerAccountId}>
+        <strong>{o.sellerName}</strong> · {bookingMoney(String(view.settings.currency ?? "GHS"), Math.abs(o.owedMinor))}{o.owedMinor < 0 ? " credit" : " owed"}
+        {admin && <OwedAdjust sellerId={o.sellerAccountId} busy={busy} onSave={(amountMinor, note) => run(`/api/admin/bookings/sellers/${encodeURIComponent(o.sellerAccountId)}/owed`, "POST", { amountMinor, note }, "Balance changed.")} />}
+      </li>)}</ul>}
+    </section>
+
     <section className="ap-section"><h2>Settings</h2>
       {!admin ? <p className="ct-muted">Only admins change these.</p> : <>
         <label className="ap-switch"><input type="checkbox" checked={draft.enabled === true} onChange={e => setDraft({ ...draft, enabled: e.target.checked })} /> Bookings on</label>
         <label className="ap-switch"><input type="checkbox" checked={draft.homeMustExceedSalon === true} onChange={e => setDraft({ ...draft, homeMustExceedSalon: e.target.checked })} /> Home service fee must be higher than the salon fee (owner rule)</label>
-        <label className="ap-switch"><input type="checkbox" checked={draft.feeMustCoverMatlaoFee !== false} onChange={e => setDraft({ ...draft, feeMustCoverMatlaoFee: e.target.checked })} /> A booking fee must be at least Matlao’s new-client fee for that service’s price</label>
         <div className="ap-grid">
           {FIELDS.map(([key, label, hint]) => <label className="ct-field" key={key}>{label}<input value={String(draft[key] ?? "")} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />{hint && <small className="ap-hint">{hint}</small>}</label>)}
           <label className="ct-field">Who pays Paystack’s charge<select value={String(draft.paystackFeeBearer)} onChange={e => setDraft({ ...draft, paystackFeeBearer: e.target.value })}><option value="subaccount">The seller</option><option value="account">Matlao</option></select></label>
@@ -128,8 +140,28 @@ function Content() {
     <section className="ap-section"><h2>Latest bookings</h2>
       {!view.bookings.length ? <p className="ct-muted">Nothing yet.</p> : <div className="ct-admin-table-wrap"><table className="ct-admin-table">
         <thead><tr><th scope="col">Booked for</th><th scope="col">Service</th><th scope="col">Client / seller</th><th scope="col">Fee</th><th scope="col">Matlao</th><th scope="col">Status</th></tr></thead>
-        <tbody>{view.bookings.slice(0, 100).map(b => <tr key={b.id}><td>{new Date(b.startsAt).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</td><td>{b.service.name} · {b.mode}</td><td>{b.clientName} / {b.sellerName}</td><td>{bookingMoney(b.currency, b.feeMinor)}{b.simulated ? <small> simulated</small> : null}</td><td>{bookingMoney(b.currency, b.matlaoFeeMinor)}<small> {b.feeReason}</small></td><td>{b.statusLabel}</td></tr>)}</tbody>
+        <tbody>{view.bookings.slice(0, 100).map(b => <tr key={b.id}><td>{new Date(b.startsAt).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</td><td>{b.service.name} · {b.mode}</td><td>{b.clientName} / {b.sellerName}</td><td>{bookingMoney(b.currency, b.feeMinor)}{b.simulated ? <small> simulated</small> : null}</td><td>{bookingMoney(b.currency, b.matlaoFeeMinor)}<small> {b.feeReason}{b.matlaoDueMinor && b.matlaoDueMinor > b.matlaoFeeMinor - (b.debtRecoveredMinor ?? 0) ? `, ${bookingMoney(b.currency, b.matlaoDueMinor - (b.matlaoFeeMinor - (b.debtRecoveredMinor ?? 0)))} owed` : ""}{b.debtRecoveredMinor ? `, ${bookingMoney(b.currency, b.debtRecoveredMinor)} debt recovered` : ""}</small></td><td>{b.statusLabel}</td></tr>)}</tbody>
       </table></div>}
     </section>
+  </div>;
+}
+
+/** Staff change a seller's balance: a write-off or correction, always with a reason (admins only, recent password). */
+function OwedAdjust({ sellerId, busy, onSave }: { sellerId: string; busy: boolean; onSave(amountMinor: number, note: string): Promise<void> | void }) {
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const [issue, setIssue] = useState("");
+  function submit() {
+    const m = /^(-)?(\d{1,7})(?:\.(\d{1,2}))?$/.exec(amount.trim());
+    if (!m || !note.trim()) { setIssue("Enter an amount such as -20 or 15.50, and a reason."); return; }
+    const minor = (Number(m[2]) * 100 + Number((m[3] ?? "").padEnd(2, "0"))) * (m[1] ? -1 : 1);
+    if (!minor) { setIssue("The change can’t be zero."); return; }
+    setIssue(""); void onSave(minor, note.trim());
+  }
+  return <div className="ap-grid" key={sellerId}>
+    <label className="ct-field">Change (minus reduces what they owe)<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} placeholder="-20.00" /></label>
+    <label className="ct-field">Reason<input maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></label>
+    <div className="mb-actions"><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={submit}>Change balance</button></div>
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
   </div>;
 }

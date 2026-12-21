@@ -68,7 +68,7 @@ export interface OfferingInput {
   serviceAreaIds: string[];
   imageIds: string[];
   videoId: string | null;
-  /** M-081: optional "From" price in the currency's minor unit (pesewas for GHS). */
+  /** M-081: "From" price in the currency's minor unit (pesewas for GHS); required for services (M-133). */
   priceMinor: number | null;
   priceCurrency: string | null;
   /** M-081: optional approximate time, services only, in minutes. */
@@ -84,6 +84,9 @@ export function parseOfferingTerms(body: Record<string, unknown>, kind: Offering
     if (!Number.isSafeInteger(value) || value < 0 || value > 100_000_000) throw new ContentValidationError('Enter a price from 0 to 1,000,000.');
     priceMinor = value;
   }
+  // Owner, 21 Dec 2026: a service cannot be listed without a price; bookings and Matlao's
+  // new-client fee are worked out from it (M-133). Products keep the optional price (M-081).
+  if (kind === 'service' && (priceMinor === null || priceMinor <= 0)) throw new ContentValidationError('Add the price of this service.');
   const currency = priceMinor === null ? null : String(body.priceCurrency ?? 'GHS').toUpperCase();
   if (currency !== null && !/^[A-Z]{3}$/.test(currency)) throw new ContentValidationError('Choose a currency.');
   const rawDuration = body.durationMinutes;

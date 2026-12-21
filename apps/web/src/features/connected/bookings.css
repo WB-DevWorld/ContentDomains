@@ -27,3 +27,6 @@
 .bk-services > li { border-top: 1px solid var(--color-border); padding-top: 12px; }
 .bk-services > li:first-child { border-top: 0; padding-top: 0; }
 .bk-book { text-decoration: none; }
+.bk-amount, .bk-share { display: block; color: var(--color-text-secondary); font-size: var(--text-xs); font-weight: 400; margin-top: 4px; }
+.bk-owed-paused { border-color: var(--danger-line); background: var(--danger-surface); }
+.bk-offering-fees { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-3); }
