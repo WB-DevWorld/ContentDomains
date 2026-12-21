@@ -36,7 +36,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0078_business_ladder.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   // Write limits (M-065) have their own tests; these fixtures write far more than one member would.
@@ -335,7 +335,9 @@ test('member offerings remain separate from the feed and require permitted media
   const beforeCount = (await sql.query('SELECT count(*) AS count FROM posts')).rows[0].count;
   const freeProduct = await offering(viewer);
   assert.equal(freeProduct.action, 'enquiry');
-  await assert.rejects(offering(viewer, 'service'), /Basic or above/);
+  // M-131: Free lists up to 3 services (Admin > Plans), then is refused.
+  for (let i = 0; i < 3; i++) await offering(viewer, 'service', { name: `Free service ${i + 1}` });
+  await assert.rejects(offering(viewer, 'service'), /allows 3 active services/);
   const service = await offering(provider, 'service');
   assert.equal(service.serviceAreas[0].id, secondPlace);
   assert.equal((await sql.query('SELECT count(*) AS count FROM posts')).rows[0].count, beforeCount);

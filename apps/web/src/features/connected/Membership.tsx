@@ -24,6 +24,7 @@ type View = {
   /** M-129: prices as this member sees them; plans[].prices stay the cedis charged. */
   shownCurrency?: string; rate?: number; shownPrices?: Record<PlanName, Record<Interval, number>>; allowances: { key: string; label: string }[]; plans: PlanEntry[];
   features?: { key: string; label: string; from: PlanName | null }[];
+  business?: { currency: string; promoteCreditMinor: Partial<Record<PlanName, number>>; extraSeatMinor: number; seatsCharged: boolean };
   reminderDays: number[]; graceDays: number; cleanupDays: number;
   checkout: { available: boolean; reason: string | null; testPayments: boolean; simulated?: boolean; provider?: "woocommerce" | "paystack" };
   plan: PlanName; canManage: boolean; manageReason: string | null;
@@ -41,6 +42,16 @@ export function intervalSaving(prices: Record<Interval, number>, interval: Inter
   if (interval === "monthly" || !monthly || !prices[interval]) return 0;
   return Math.max(0, Math.floor((1 - prices[interval] / monthly) * 100));
 }
+// M-131: the plans page switch. One ladder; each view shows the rows that matter to that audience.
+type Audience = "creators" | "businesses";
+const AUDIENCE_ROWS: Record<Audience, Set<string>> = {
+  creators: new Set(["storageGb", "articleGenerations", "narrationMinutes", "videoPublications", "bioCharacters", "privatePosts", "chosenPeople", "privateLink", "privateNarration", "shortNarration", "featured", "insights", "insightsTrends"]),
+  businesses: new Set(["activeServices", "activeProducts", "attachmentsOnOthers", "organizationSeats", "storageGb", "attachOthers", "controlAttachments", "featured", "insights", "insightsTrends", "insightsAudience", "insightsHistory"]),
+};
+const AUDIENCE_TEXT: Record<Audience, string> = {
+  creators: "Post, narrate, write articles and grow an audience.",
+  businesses: "List services and products, get enquiries, see who is interested and promote your work.",
+};
 const date = (value: string) => new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 const money = (currency: string, amount: number) => `${currency} ${amount.toLocaleString(undefined, { minimumFractionDigits: amount % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
@@ -52,6 +63,7 @@ function MembershipContent() {
   const { session, refresh } = useSession();
   const view = useResource<View>(session ? "/api/billing/me" : null, viewerScope(session));
   const [interval, setInterval] = useState<Interval>("monthly");
+  const [audience, setAudience] = useState<Audience>("creators");
   const [selection, setSelection] = useState<PlanName | "">("");
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteIssue, setQuoteIssue] = useState("");
@@ -223,6 +235,10 @@ function MembershipContent() {
 
     <section className="mb-card mb-compare" aria-labelledby="mb-compare-title">
       <h2 id="mb-compare-title">Compare plans</h2>
+      <div className="mb-audience" role="group" aria-label="Show plans for">
+        {(["creators", "businesses"] as Audience[]).map(option => <button key={option} type="button" className={audience === option ? "ct-button" : "ct-button ct-button-soft"} aria-pressed={audience === option} onClick={() => setAudience(option)}>{option === "creators" ? "For creators" : "For businesses"}</button>)}
+      </div>
+      <p>{AUDIENCE_TEXT[audience]} Every plan includes both; this only changes which rows you see.</p>
       <p className="ct-muted">Prices are {INTERVAL_LABEL[interval].toLowerCase()}. Choose a column to see that plan above.<span className="mb-compare-swipe"> Swipe the table to see every plan.</span></p>
       <div className="ct-table-scroll"><table>
         <thead><tr><th scope="col"><span className="sf-sr">Allowance</span></th>{data.plans.map(item => <th key={item.plan} scope="col" aria-current={item.plan === data.plan ? "true" : undefined} className={item.plan === plan ? "mb-compare-selected" : undefined}>
@@ -231,10 +247,12 @@ function MembershipContent() {
         </th>)}</tr></thead>
         <tbody>
           <tr><th scope="row">Price</th>{data.plans.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{money(shownCurrency, shownPrice(item, interval))}</td>)}</tr>
-          {data.allowances.map(row => <tr key={row.key}><th scope="row">{row.label}</th>{data.plans.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{(item.allowances[row.key] ?? 0) === 0 ? <span aria-label="Not included">–</span> : (item.allowances[row.key] ?? 0).toLocaleString()}</td>)}</tr>)}
-          {(data.features ?? []).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{data.plans.map(item => { const has = row.from !== null && PLAN_ORDER.indexOf(item.plan) >= PLAN_ORDER.indexOf(row.from); return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{has ? <span aria-label="Included">✓</span> : <span aria-label="Not included">–</span>}</td>; })}</tr>)}
+          {data.allowances.filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{data.plans.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{(item.allowances[row.key] ?? 0) === 0 ? <span aria-label="Not included">–</span> : (item.allowances[row.key] ?? 0).toLocaleString()}</td>)}</tr>)}
+          {audience === "businesses" && data.business && <tr><th scope="row">Promote credit each month<small>For Promote only. Unused credit ends with the month.</small></th>{data.plans.map(item => { const credit = data.business!.promoteCreditMinor[item.plan] ?? 0; return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{credit > 0 ? money(data.business!.currency, credit / 100) : <span aria-label="Not included">–</span>}</td>; })}</tr>}
+          {(data.features ?? []).filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{data.plans.map(item => { const has = row.from !== null && PLAN_ORDER.indexOf(item.plan) >= PLAN_ORDER.indexOf(row.from); return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{has ? <span aria-label="Included">✓</span> : <span aria-label="Not included">–</span>}</td>; })}</tr>)}
         </tbody>
       </table></div>
+      {audience === "businesses" && data.business && <p className="mb-fine">Extra team seats will cost {money(data.business.currency, data.business.extraSeatMinor / 100)} a month each{data.business.seatsCharged ? "" : " once team seats open. Nothing is charged for seats yet"}.</p>}
     </section>
 
     <details className="mb-card">

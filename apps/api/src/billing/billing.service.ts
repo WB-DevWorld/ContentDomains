@@ -1,3 +1,4 @@
+import { DEFAULT_BUSINESS_SETTINGS, loadBusinessSettings, parseBusinessSettings } from './business-settings.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
@@ -107,7 +108,7 @@ export class BillingService {
   async catalog(country: string | null = null) {
     const loaded = await loadSettings(this.db);
     const pricing = await visitorPricing(this.db, loaded.plans, country);
-    return { ...this.catalogView({ ...loaded, plans: pricing.plans }, pricing), features: await this.features() };
+    return { ...this.catalogView({ ...loaded, plans: pricing.plans }, pricing), features: await this.features(), business: await this.businessView() };
   }
 
   /** The settings with this member's charged prices (M-129), and how they are shown. */
@@ -115,6 +116,12 @@ export class BillingService {
     const loaded = await loadSettings(client);
     const pricing = await memberPricing(client, loaded.plans, accountId);
     return { settings: { ...loaded, plans: pricing.plans }, pricing };
+  }
+
+  /** M-131: Promote credit and the extra-seat price, for the plans page. Seats are not charged yet. */
+  private async businessView() {
+    const business = (await loadBusinessSettings(this.db).catch(() => ({ settings: DEFAULT_BUSINESS_SETTINGS }))).settings;
+    return { ...business, seatsCharged: false };
   }
 
   /** What each plan unlocks beyond its numbers, from the rules that enforce it (M-095). */
@@ -155,6 +162,7 @@ export class BillingService {
     return {
       ...this.catalogView(settings, pricing),
       features: await this.features(),
+      business: await this.businessView(),
       plan: row.account_plan,
       canManage: owner && !row.managed,
       manageReason: row.managed ? 'Curated accounts do not buy plans; an account manager sets them.' : owner ? null : 'Only the account owner can change its plan.',
@@ -757,8 +765,10 @@ export class BillingService {
       `SELECT i.*,a.display_name,(SELECT p.reference FROM paystack_transactions p WHERE p.purpose='plan' AND p.target_id=i.id ORDER BY p.created_at DESC LIMIT 1) AS paystack_reference
        FROM billing_invoices i JOIN accounts a ON a.id=i.account_id
        ORDER BY (i.status='needs_review') DESC, i.created_at DESC LIMIT 100`);
+    const business = await loadBusinessSettings(this.db);
     return {
       plans: settings.plans, billing: settings.billing, updated: settings.updated,
+      business: business.settings, businessUpdated: business.updated, businessDefaults: DEFAULT_BUSINESS_SETTINGS,
       allowances: ALLOWANCES,
       server: {
         mode: billingMode(this.env), woocommerce: wooConfig(this.env)?.baseUrl ?? null, checkoutOpen: this.checkoutClosed(settings) === null, reason: this.checkoutClosed(settings),
@@ -801,6 +811,20 @@ export class BillingService {
         ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_by=excluded.updated_by,updated_at=now()`, [JSON.stringify(next), account.identityId]);
       await audit(client, account.identityId, account.accountId, 'admin.billing_changed', { before: settings.billing, after: next });
       return { billing: next };
+    });
+  }
+
+  /** M-131: monthly Promote credit per plan and the extra-seat price ({...} or {reset: true}). */
+  async updateBusiness(account: ActingAccount, value: unknown) {
+    await requireAdmin(this.db, account);
+    const reset = Boolean(value && typeof value === 'object' && (value as Record<string, unknown>).reset === true);
+    const next = reset ? DEFAULT_BUSINESS_SETTINGS : parseBusinessSettings(value);
+    return this.db.transaction(async (client) => {
+      const before = (await loadBusinessSettings(client)).settings;
+      await client.query(`INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('business',$1::jsonb,$2,now())
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_by=excluded.updated_by,updated_at=now()`, [JSON.stringify(next), account.identityId]);
+      await audit(client, account.identityId, account.accountId, 'admin.business_changed', { before, after: next });
+      return { business: next };
     });
   }
 

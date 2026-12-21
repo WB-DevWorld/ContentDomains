@@ -133,10 +133,10 @@ test('sponsor tokens are signed, carry the served price and cannot be changed', 
   assert.equal(readSponsorToken('t'.repeat(40), token), null);
 });
 
-test('launch price: the Promote placeholder became GHS 0.025 a view; approval stays with the owner', async () => {
+test('launch price: GHS 0.025 a view, approved by the owner (0078), and the ad spots are seeded', async () => {
   const promotion = (await sql.query("SELECT value FROM commercial_settings WHERE key='promotion'")).rows[0].value;
   assert.equal(promotion.baseImpressionMicros, 25000);
-  assert.equal(promotion.basePriceApproved, false);
+  assert.equal(promotion.basePriceApproved, true);
   const spots = (await sql.query('SELECT key FROM ad_spots ORDER BY key')).rows.map((row: any) => row.key);
   assert.ok(spots.includes('rankings') && spots.includes('hub:hair') && spots.includes('category:braids'));
   assert.equal(spotKeyFor('category', 'Silk press'), 'category:silk-press');
