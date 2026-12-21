@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import type { CoverImage, PublicPerson } from "./contracts";
 import { collectionPath, profilePath } from "./mode";
@@ -28,7 +29,7 @@ function Mosaic({ covers, label, fallback }: { covers: CoverImage[]; label: stri
   </div>;
 }
 
-export function PersonCard({ person }: { person: PublicPerson }) {
+export function PersonCard({ person, label }: { person: PublicPerson; label?: ReactNode }) {
   const { session } = useSession();
   const own = session?.account.id === person.id;
   const posts = person.publishedCount ?? 0;
@@ -41,7 +42,7 @@ export function PersonCard({ person }: { person: PublicPerson }) {
       <span className="cc-avatar" aria-hidden="true">{person.portraitUrl ? <img src={person.portraitUrl} alt="" loading="lazy" decoding="async" /> : initials(person.displayName)}</span>
       <div className="cc-text">
         <h2><Link href={href}>{person.displayName}</Link></h2>
-        <p>{[personKind(person), plural(posts, "post", "posts"), typeof person.followerCount === "number" ? plural(person.followerCount, "follower", "followers") : ""].filter(Boolean).join(" · ")}</p>
+        <p>{[personKind(person), plural(posts, "post", "posts"), typeof person.followerCount === "number" ? plural(person.followerCount, "follower", "followers") : ""].filter(Boolean).join(" · ")}{label && <> · {label}</>}</p>
       </div>
       {session && !own ? <FollowControl accountId={person.id} name={person.displayName} following={!!person.followedByViewer} />
         : !session ? <Link className="cc-view" href={href}>View<span className="sf-sr"> {person.displayName}</span></Link> : null}

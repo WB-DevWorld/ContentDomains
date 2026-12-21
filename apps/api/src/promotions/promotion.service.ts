@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { createHmac, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
 import { enforceWriteLimit } from '../content/write-limits.js';
 import type { ActingAccount, ContentService, CreatedEnquiry, SearchContext, SponsoredRef, SponsoredRequest } from '../content/content.service.js';
@@ -8,6 +8,9 @@ import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooCon
 import { planCredit, restorePlanCredit } from './plan-credit.js';
 import { loadWalletSettings, walletBalance, walletCredit, walletDebit } from '../wallet/wallet-ledger.js';
 import { DEFAULT_PROMOTION_SETTINGS, loadPromotionSettings, parsePromotionSettings, type PromotionSettings } from './promotion-settings.js';
+import { loadAdsSettings } from './ads-settings.js';
+import { parseHours, parseInterests } from './ads-math.js';
+import { measuredReach, recordTraffic, viewerInterests, viewerKeyFor, type Surface } from './ad-traffic.js';
 import {
   MICROS_PER_MINOR, balance, canAdmit, formatMinor, guaranteedImpressions, issueToken, maxMultiple, parseMoneyMinor, readToken, settle,
   tokenSecret, upgradeCharge, viewerTag, type Outcome,
@@ -41,7 +44,10 @@ type CampaignRow = {
   ended_at: Date | string | null; settled_at: Date | string | null; spent_micros: string | number | null; delivered_impressions: number | null;
   refund_minor: string | number | null; refund_reason: string | null; refund_status: 'none' | 'due' | 'refunded' | 'simulated' | 'credited'; paid_from_wallet?: boolean; paid_from_plan_credit?: Date | string | null; refunded_at: Date | string | null;
   note: string | null; version: number; created_at: Date | string; updated_at: Date | string;
+  interests?: string[]; hours?: number[]; frequency_cap?: number; placements?: Placement[];
 };
+export type Placement = 'search' | 'feed' | 'people';
+const PLACEMENTS: Placement[] = ['search', 'feed', 'people'];
 type Stats = { impressions: number; clicks: number; enquiries: number; spent: number; openImpressions: number; openCharged: number };
 type Viewer = { accountId: string | null; context: SearchContext | null };
 
@@ -110,11 +116,9 @@ export class PromotionService {
 
   // ---------- Viewers ----------
 
+  /** Signed out with no user agent: treated as a bot (null). Shared with Matlao Ads (M-132). */
   private viewerKey(viewer: Viewer): string | null {
-    if (viewer.accountId) return 'a:' + viewer.accountId.toLowerCase();
-    const agent = viewer.context?.userAgent;
-    if (!agent) return null; // signed out with no user agent: treated as a bot
-    return 'g:' + createHmac('sha256', this.secret()).update(`${viewer.context?.address ?? ''}|${agent}`).digest('base64url').slice(0, 32);
+    return viewerKeyFor(this.secret(), viewer.accountId, viewer.context);
   }
 
   /** Staff and curated (managed) accounts never count as audience or impressions. */
@@ -151,16 +155,21 @@ export class PromotionService {
     if (!key) return [];
     const country = await this.viewerCountry(settings, request.context, request.area);
     if (!country) return [];
-    const feed = request.placement === 'feed';
-    const slots = feed ? settings.feedRailSlots : settings.maxSponsoredSlots;
+    const placement: Placement = request.placement ?? 'search';
+    const feed = placement === 'feed';
+    const { settings: ads } = await loadAdsSettings(this.db);
+    const slots = request.slots ?? (feed ? settings.feedRailSlots : placement === 'people' ? ads.peopleSlots : settings.maxSponsoredSlots);
+    const staffish = await this.staffOrManaged(this.db, viewer.accountId);
+    // M-132: every page that can carry an ad records real traffic, signed-out visitors included.
+    if (!staffish) await recordTraffic(this.db, { surface: (placement === 'search' ? 'explore' : placement) as Surface, country, area: request.area, viewerKey: key, at: this.now() });
     // The audience check counts searchers, so only searches are recorded (M-099).
-    const excluded = feed || await this.staffOrManaged(this.db, viewer.accountId);
-    if (!excluded) {
+    if (placement === 'search' && !staffish) {
       await this.db.query(`INSERT INTO promotion_audience(day,country,area,viewer_key) VALUES($1,$2,'',$3)${request.area ? ",($1,$2,lower($4),$3)" : ''} ON CONFLICT DO NOTHING`,
         request.area ? [this.day(), country, key, request.area] : [this.day(), country, key]).catch(() => undefined);
     }
-    if ((!feed && !request.filtered) || slots === 0) return [];
+    if ((placement === 'search' && !request.filtered) || slots === 0) return [];
     const now = this.nowDate();
+    const weekAgo = this.day(this.now() - 6 * DAY);
     const candidates = await this.db.query<CampaignRow & { payer_name: string }>(
       `SELECT c.*, payer.display_name AS payer_name FROM promotion_campaigns c
        JOIN posts p ON p.id=c.post_id JOIN accounts creator ON creator.id=p.account_id JOIN accounts payer ON payer.id=c.payer_account_id
@@ -171,11 +180,15 @@ export class PromotionService {
          AND (c.payer_account_id=p.account_id OR creator.allow_promotion)
          AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=c.payer_account_id AND b.blocked_account_id=p.account_id) OR (b.blocker_account_id=p.account_id AND b.blocked_account_id=c.payer_account_id))
          AND ($4::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=$4 AND b.blocked_account_id IN (c.payer_account_id,p.account_id)) OR (b.blocked_account_id=$4 AND b.blocker_account_id IN (c.payer_account_id,p.account_id))))
+         AND $5 = ANY(c.placements) AND ($5 <> 'people' OR c.payer_account_id=p.account_id)
+         AND (cardinality(c.hours)=0 OR $6::smallint = ANY(c.hours))
+         AND (SELECT count(*) FROM promotion_impressions i WHERE i.campaign_id=c.id AND i.viewer_key=$7 AND i.day >= $8::date) < c.frequency_cap
        ORDER BY random() LIMIT 40`,
-      [now.toISOString(), country, request.area || '', viewer.accountId]);
+      [now.toISOString(), country, request.area || '', viewer.accountId, placement, now.getUTCHours(), key, weekAgo]);
     if (!candidates.rows.length) return [];
+    const interests = candidates.rows.some((row) => row.interests?.length) ? [...await viewerInterests(this.db, viewer.accountId, this.now()), ...(request.category ? [request.category] : [])] : [];
     const stats = await this.stats(this.db, candidates.rows.map((row) => row.id));
-    const funded = candidates.rows.filter((row) => {
+    const funded = candidates.rows.filter((row) => !row.interests?.length || row.interests.some((name) => interests.includes(name))).filter((row) => {
       const s = stats.get(row.id)!;
       const mult = maxMultiple(Boolean(row.beneficiary_offering_id), { clickMultiplier: row.click_multiplier, enquiryMultiplier: row.enquiry_multiplier });
       return canAdmit(balance(Number(row.budget_minor), s.spent, s.openImpressions, s.openCharged, Number(row.base_micros), mult), Number(row.base_micros), mult);
@@ -191,7 +204,7 @@ export class PromotionService {
     }
     const tag = viewerTag(this.secret(), key);
     return chosen.map((row) => ({
-      campaignId: row.id, postId: row.post_id,
+      campaignId: row.id, postId: row.post_id, creatorId: row.creator_account_id,
       token: issueToken(this.secret(), { campaignId: row.id, serveId: randomUUID(), issuedAt: this.now(), viewer: tag }),
       promotedBy: row.payer_account_id === row.creator_account_id ? null : { id: row.payer_account_id, displayName: row.payer_name },
       viewability: { percent: settings.viewabilityPercent, ms: settings.viewabilityMs },
@@ -446,6 +459,21 @@ export class PromotionService {
       if (!choice) throw new BadRequestException('The enquiry beneficiary must be the creator or a provider whose offering is attached to this post.');
       beneficiary = choice;
     }
+    // M-132 targeting: interests (style categories), hours of the day (Ghana time), a weekly
+    // cap per viewer and where the campaign shows. Directories show the creator's own card,
+    // so only a creator's own post can run there.
+    let interests: string[], hours: number[];
+    try { interests = parseInterests(body.interests); hours = parseHours(body.hours); }
+    catch (error) { throw new BadRequestException(error instanceof Error ? error.message : 'Targeting is not valid.'); }
+    const frequencyCap = body.frequencyCap === undefined || body.frequencyCap === null ? 7 : Number(body.frequencyCap);
+    if (!Number.isInteger(frequencyCap) || frequencyCap < 1 || frequencyCap > 7) throw new BadRequestException('Show it to each person on 1 to 7 days a week.');
+    const placements = body.placements === undefined || body.placements === null ? (['search', 'feed'] as Placement[])
+      : Array.isArray(body.placements) && body.placements.length && body.placements.every((item) => PLACEMENTS.includes(item as Placement)) ? Array.from(new Set(body.placements as Placement[])) : null;
+    if (!placements) throw new BadRequestException('Choose where it shows: Explore, Feed or people lists.');
+    if (placements.includes('people') && check.post.account_id !== account.accountId) throw new BadRequestException('People lists show the creator’s own card, so only your own posts can run there.');
+    const { settings: ads } = await loadAdsSettings(client);
+    const surfaces: Surface[] = placements.map((item) => (item === 'search' ? 'explore' : item));
+    const reach = await measuredReach(client, { surfaces, country, area: place?.name ?? null, hours, interests, capPerDay: 1, trafficDays: ads.trafficDays, now: this.now() });
     const multipliers = { clickMultiplier: settings.clickMultiplier, enquiryMultiplier: settings.enquiryMultiplier };
     const mult = maxMultiple(Boolean(beneficiary), multipliers);
     const guaranteed = guaranteedImpressions(budget, settings.baseImpressionMicros, mult);
@@ -457,8 +485,9 @@ export class PromotionService {
       else if (guaranteed > measured.viewerDays * Math.max(1, Math.round(settings.deliveryDays / 7))) audienceProblem = `This budget promises ${guaranteed.toLocaleString('en-GB')} impressions, more than this audience can see in ${settings.deliveryDays} days. ${place ? 'Lower the budget or widen the area.' : 'Lower the budget.'}`;
     }
     return {
-      postId, creatorId: check.post.account_id, country, place, budget, beneficiary, guaranteed, mult, multipliers,
+      postId, creatorId: check.post.account_id, country, place, budget, beneficiary, guaranteed, mult, multipliers, interests, hours, frequencyCap, placements,
       audience: { ...measured, measured: settings.requireMeasuredAudience, problem: audienceProblem },
+      reach: { ...reach, deliveryDays: settings.deliveryDays, forecastImpressions: reach.matchedViewsPerDay * settings.deliveryDays },
     };
   }
 
@@ -467,7 +496,7 @@ export class PromotionService {
     const q = await this.prepare(this.db, account, value, settings);
     return {
       currency: settings.currency, budgetMinor: q.budget, baseImpressionMicros: settings.baseImpressionMicros, maxMultiple: q.mult,
-      guaranteedImpressions: q.guaranteed, audience: q.audience, beneficiary: q.beneficiary, checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated() },
+      guaranteedImpressions: q.guaranteed, audience: q.audience, reach: q.reach, beneficiary: q.beneficiary, targeting: { interests: q.interests, hours: q.hours, frequencyCap: q.frequencyCap, placements: q.placements }, checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated() },
     };
   }
 
@@ -483,11 +512,12 @@ export class PromotionService {
       if (Number(drafts.rows[0]?.n ?? 0) >= 10) throw new ConflictException('You have 10 unpaid drafts. Pay for or cancel one first.');
       const id = randomUUID();
       await client.query(`INSERT INTO promotion_campaigns(id,payer_account_id,payer_identity_id,post_id,creator_account_id,beneficiary_account_id,beneficiary_offering_id,country,place_id,currency,
-          budget_minor,base_micros,click_multiplier,enquiry_multiplier,guaranteed_impressions,delivery_days,attribution_hours,extensions_allowed,audience_viewers,audience_measured,status)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'draft')`,
+          budget_minor,base_micros,click_multiplier,enquiry_multiplier,guaranteed_impressions,delivery_days,attribution_hours,extensions_allowed,audience_viewers,audience_measured,status,
+          interests,hours,frequency_cap,placements)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'draft',$21,$22,$23,$24)`,
         [id, account.accountId, account.identityId, q.postId, q.creatorId, q.beneficiary?.accountId ?? null, q.beneficiary?.offeringId ?? null, q.country, q.place?.id ?? null, settings.currency,
           q.budget, settings.baseImpressionMicros, settings.clickMultiplier, settings.enquiryMultiplier, q.guaranteed, settings.deliveryDays, settings.attributionHours, Math.min(settings.extensionsAllowed, 3),
-          q.audience.viewers, q.audience.measured]);
+          q.audience.viewers, q.audience.measured, q.interests, q.hours, q.frequencyCap, q.placements]);
       await audit(client, account.identityId, account.accountId, 'promotion.draft', id, { post: q.postId, budgetMinor: q.budget, country: q.country, place: q.place?.id ?? null, beneficiary: q.beneficiary?.offeringId ?? null });
       return id;
     });
@@ -899,6 +929,7 @@ export class PromotionService {
         currency: row.currency, budgetMinor: Number(row.budget_minor), baseImpressionMicros: base, clickMultiplier: row.click_multiplier, enquiryMultiplier: row.enquiry_multiplier,
         maxMultiple: mult, guaranteedImpressions: row.guaranteed_impressions, audienceViewers: row.audience_viewers, audienceMeasured: row.audience_measured,
         deliveryDays: row.delivery_days, attributionHours: row.attribution_hours,
+        targeting: { interests: row.interests ?? [], hours: row.hours ?? [], frequencyCap: row.frequency_cap ?? 7, placements: row.placements ?? ['search', 'feed'] },
         paymentUrl: row.status === 'awaiting_payment' ? row.payment_url : null, paidAt: iso(row.paid_at), startsAt: iso(row.starts_at), endsAt: iso(row.ends_at),
         settlesAt: endsAt === null ? null : new Date(endsAt + row.attribution_hours * HOUR).toISOString(),
         canExtend: (row.status === 'ended' || row.status === 'settled') && row.refund_reason !== 'suspended' && row.refund_status !== 'credited' && row.extensions_used < Math.max(extensionCap, row.extensions_allowed) && canAdmit(b, base, mult),

@@ -7,6 +7,7 @@ import { tileImageUrl, visualMedia } from "./media-selection";
 import { postPath, profilePath, safeMediaUrl } from "./mode";
 import { postExploreTitle } from "./PostActions";
 import { promotionEvent, useViewabilityBeacon } from "./promotion-beacon";
+import { SponsoredLabel } from "./ads";
 import { nextInvite, useInvites } from "./InviteFriends";
 import { permitted, productPrice, useCatalog, useMarket } from "./Shop";
 import { productPath } from "./shop-helpers";
@@ -20,7 +21,7 @@ import { viewerScope } from "./social-scope";
 // Explore slots (M-058). When none is running, Matlao's own offers fill the space, labelled
 // "From Matlao", so the column never sits empty. The column is hidden below 900 px.
 
-type SponsoredSlot = { campaignId: string; token: string; promotedBy: { id: string; displayName: string } | null; viewability: { percent: number; ms: number }; post: Post };
+export type SponsoredSlot = { campaignId: string; token: string; promotedBy: { id: string; displayName: string } | null; viewability: { percent: number; ms: number }; post: Post };
 export type HouseOffer = { id: string; href: string; title: string; text: string; cta: string; icon: "gift" | "rankings" | "bag" | "activity"; image?: string | null; price?: string };
 
 /** A rail problem must never take the feed down with it: render nothing instead. */
@@ -56,7 +57,7 @@ function SponsoredCard({ slot }: { slot: SponsoredSlot }) {
       <strong>{title}</strong>
     </Link>
     <p className="sf-ad-by">{post.author.displayName}</p>
-    <p className="sf-ad-label"><strong>Sponsored</strong>{slot.promotedBy && <span> · Promoted by <Link href={profilePath(slot.promotedBy.id)}>{slot.promotedBy.displayName}</Link></span>}</p>
+    <p className="sf-ad-label"><SponsoredLabel by={slot.promotedBy?.displayName ?? post.author.displayName} byHref={profilePath(slot.promotedBy?.id ?? post.author.id)} />{slot.promotedBy && <span> · Promoted by <Link href={profilePath(slot.promotedBy.id)}>{slot.promotedBy.displayName}</Link></span>}</p>
   </article>;
 }
 
@@ -71,10 +72,14 @@ function HouseCard({ offer }: { offer: HouseOffer }) {
   </article>;
 }
 
-function Rail() {
+/**
+ * One read for every paid card on the Feed (M-132): the column on wide screens takes the
+ * first `railSlots`, and the rest sit between posts. Phones show them between posts only.
+ * Feed and column call this with the same address, so the read is shared, not repeated.
+ */
+export function useFeedSponsored() {
   const { session } = useSession();
   const scope = viewerScope(session);
-  // Only fetched on wide screens, where the column shows: phones never ask for, or count, these cards.
   const [wide, setWide] = useState(false);
   useEffect(() => {
     const query = window.matchMedia("(min-width: 901px)");
@@ -83,7 +88,17 @@ function Rail() {
     query.addEventListener("change", sync);
     return () => query.removeEventListener("change", sync);
   }, []);
-  const paid = useResource<{ sponsored: SponsoredSlot[] }>(wide ? "/api/feed/sponsored" : null, scope);
+  const paid = useResource<{ sponsored: SponsoredSlot[]; railSlots?: number; inlineEvery?: number }>("/api/feed/sponsored?inline=1", scope);
+  const all = paid.data?.sponsored ?? [];
+  const railSlots = Math.min(2, paid.data?.railSlots ?? 2);
+  return { wide, loading: paid.loading, rail: wide ? all.slice(0, railSlots) : [], inline: wide ? all.slice(railSlots) : all, inlineEvery: paid.data?.inlineEvery ?? 0 };
+}
+
+function Rail() {
+  const { session } = useSession();
+  const feed = useFeedSponsored();
+  const { wide } = feed;
+  const paid = { loading: feed.loading, data: { sponsored: feed.rail } };
   const invites = useInvites();
   const catalog = useCatalog();
   const market = useMarket();
