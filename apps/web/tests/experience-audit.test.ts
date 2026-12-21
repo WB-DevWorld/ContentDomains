@@ -26,3 +26,31 @@ test("Contact Matlao topics match the API's list (M-137)", async () => {
   assert.deepEqual(webPairs.map(p => p[0]), apiKeys);
   for (const [key, label] of webPairs) assert.ok(api.includes(`${key}: '${label}'`), `label for ${key} matches`);
 });
+
+test("a visitor's Save waits through sign-in and is asked about, never replayed silently (EA-043, Chameleon ACT-09)", async () => {
+  const store = new Map<string, string>();
+  (globalThis as any).sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); } };
+  const { rememberPending, readPending, clearPending, PENDING_MS } = await import("../src/features/connected/pending-store.ts");
+  const id = "0f0e8a2c-1111-4222-8333-444455556666";
+  rememberPending({ kind: "save", id, label: "The low taper" }, "/explore/?q=taper", 1000);
+  assert.deepEqual(readPending(2000), { kind: "save", id, label: "The low taper", path: "/explore/?q=taper", at: 1000 });
+  assert.equal(readPending(1000 + PENDING_MS), null, "too old: dropped");
+  assert.equal(store.size, 0, "and cleared");
+  store.set("matlao:pending-action", JSON.stringify({ kind: "delete", id, label: "x", path: "/", at: 1 }));
+  assert.equal(readPending(2), null, "unknown actions are refused");
+  store.set("matlao:pending-action", JSON.stringify({ kind: "save", id, label: "x", path: "//evil.example", at: 1 }));
+  assert.equal(readPending(2), null, "only Matlao paths");
+  clearPending();
+  const prompt = read("features/connected/pending-action.tsx");
+  assert.match(prompt, /Save this post\?/);
+  assert.match(prompt, /Not now/);
+  assert.match(read("features/connected/Shell.tsx"), /<PendingActionPrompt \/>/);
+  assert.match(read("features/connected/PostActions.tsx"), /signInFor\(\{ kind: "save", id: post\.id/);
+});
+
+test("a photo that fails to load says so and offers Try again (EA-044, Chameleon M05)", () => {
+  const media = read("features/connected/PostMedia.tsx");
+  assert.match(media, /onError=\{onFail\}/);
+  assert.match(media, /This photo didn’t load/);
+  assert.match(media, />Try again</);
+});

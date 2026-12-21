@@ -19,20 +19,28 @@ Write down, in the pull request or the task:
 
 A change is finished only when the answer to each question is yes, or it truly does not apply. The same questions are in the [pull request template](../../.github/pull_request_template.md); CI refuses a pull request that changes `apps/` while one is left open.
 
-| Question | Typical evidence |
-| --- | --- |
-| Does it genuinely solve the person's problem, with nothing unnecessary added? | The need, named; what was removed or simplified |
-| Is it intuitive and consistent with Matlao? | Uses design-system components, tokens and terms |
-| Is the whole journey clear, with an obvious next step and an easy way back? | Walk-through from entry to after completion |
-| Are all states handled and worded? | Screenshots or tests of loading, empty, error, success |
-| Does every interaction work, including validation and failure paths? | Tests; a hand run on staging |
-| Is it accessible? | Keyboard pass, focus visible, labels, contrast, 24px targets, 200% zoom, screen-reader names |
-| Is it responsive? | Screenshots at 390, 834 and 1440 px; no sideways scroll or covered controls |
-| Does it perform and fail gracefully? | `/api` reads and rounds before and after (M-111); slow part does not block the rest |
-| Does it keep trust? | Server-confirmed money, privacy and deletion; honest wording; person in control |
-| Was it tested with real use or evidence, and is the audit updated? | Audit entry added or closed |
+| Question | Typical evidence | Chameleon requirements |
+| --- | --- | --- |
+| Does it genuinely solve the person's problem, with nothing unnecessary added? | The need, named; what was removed or simplified | CX-01, CX-02, CE-11 |
+| Is it intuitive and consistent with Matlao? | Uses design-system components, tokens and terms | CX-03, CX-04, CX-08 |
+| Is the whole journey clear, with an obvious next step and an easy way back? | Walk-through from entry to after completion | CX-02, CX-06, CA-03, CA-07 |
+| Are all states handled and worded? | Screenshots or tests of loading, empty, error, success | CX-05, CX-07, CA-04, CA-06 |
+| Does every interaction work, including validation and failure paths? | Tests; a hand run on staging | CE-04, CE-09, CT-01 |
+| Is it accessible? | Keyboard pass, focus visible, labels, contrast, 24px targets, 200% zoom, screen-reader names | CX-09, CX-10 |
+| Is it responsive? | Screenshots at 390, 834 and 1440 px; no sideways scroll or covered controls | CX-03, CX-09, CA-02 |
+| Does it perform and fail gracefully? | `/api` reads and rounds before and after (M-111); slow part does not block the rest | CE-01, CE-02, CE-03, CE-05, CE-07, CA-05 |
+| Does it keep trust? | Server-confirmed money, privacy and deletion; honest wording; person in control | CA-01, CT-01, CT-02, CT-03 |
+| Was it tested with real use or evidence, and is the audit updated? | Audit entry added or closed | CX-11, CT-03, CT-04 |
 
 If an important answer is no, fix it before calling the work complete. If it truly cannot be fixed now, record it in the [experience audit](EXPERIENCE-AUDIT.md) with a severity and owner, and say so in the pull request. An unrecorded known weakness fails the gate.
+
+### Chameleon requirements and hard stops
+
+The gate is Matlao's copy of the Chameleon standard, not a second one. The last column names the requirements of Chameleon's implementation standard each question covers: CX (experience, 11), CA (context adaptation, 8), CE (engineering, 11) and CT (trust, 4), 34 in all. Their full wording, with the evidence each needs, is in the owner's Chameleon Master Knowledge Base (`records/chameleon-requirements.json` in the private working kit, 21 December 2026; never copied into this repository because the kit holds private conversations). Where a question and a requirement differ, the stricter wording applies.
+
+**Hard stops.** Whatever else passes, these block the change until fixed (Chameleon quality chapter): an authorisation or account-isolation failure; privacy or security harm; misleading people, including showing a pending or unconfirmed result as done (CT-03); an unsafe action; unacceptable loss of data, money or work; a critical accessibility blocker; failed recovery on an essential journey; an unmet release control. A good score elsewhere never makes up for one (CT-04). Each is S1 below.
+
+**Three views of the evidence.** For a journey that matters, compare what the person understood, what the server's record says, and what the next staff member or operator can see and recover. Say which checks were not done, on which devices, and with real or sample data.
 
 ### Severity
 

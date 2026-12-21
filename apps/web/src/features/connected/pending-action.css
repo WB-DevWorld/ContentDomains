@@ -1,0 +1,15 @@
+/* After sign-in: "Save this post?" (M-136 EA-043, Chameleon ACT-09). Same place as the install bar, which waits. */
+.pa-prompt {
+  position: fixed; z-index: 48; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  width: min(100% - 2rem, 560px); padding: 14px 16px; display: grid; gap: 10px;
+  border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-surface);
+  color: var(--color-text-primary); box-shadow: var(--shadow-overlay);
+}
+.pa-prompt p { margin: 0; }
+.pa-prompt p:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+.pa-label { color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.pa-issue { color: var(--color-danger); font-size: var(--text-sm); }
+.pa-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+body:has(.pa-prompt) .mn-install { display: none; }
+body:has(.pa-prompt) .mn-main { padding-bottom: 120px; }
+@media (max-width: 760px) { .pa-prompt { bottom: calc(70px + env(safe-area-inset-bottom)); width: calc(100% - 1rem); } }

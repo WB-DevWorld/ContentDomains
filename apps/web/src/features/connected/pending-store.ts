@@ -1,0 +1,31 @@
+// The remembered visitor action behind pending-action.tsx (M-136 EA-043), kept apart so it can be tested.
+export type PendingKind = "save" | "like" | "follow";
+export type PendingAction = { kind: PendingKind; id: string; label: string; path: string; at: number };
+
+const KEY = "matlao:pending-action";
+/** A pending action older than this is dropped: the person has moved on. */
+export const PENDING_MS = 30 * 60 * 1000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function rememberPending(action: Omit<PendingAction, "at" | "path">, path: string, now = Date.now()) {
+  try { sessionStorage.setItem(KEY, JSON.stringify({ ...action, label: action.label.slice(0, 120), path, at: now })); } catch { /* private mode: the sign-in still works */ }
+}
+
+/** The remembered action, if it is recent and well formed; anything else is cleared. */
+export function readPending(now = Date.now()): PendingAction | null {
+  let raw: string | null = null;
+  try { raw = sessionStorage.getItem(KEY); } catch { return null; }
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<PendingAction>;
+    const ok = (value.kind === "save" || value.kind === "like" || value.kind === "follow") && typeof value.id === "string" && UUID.test(value.id)
+      && typeof value.label === "string" && typeof value.path === "string" && value.path.startsWith("/") && !value.path.startsWith("//")
+      && typeof value.at === "number" && now - value.at >= 0 && now - value.at < PENDING_MS;
+    if (ok) return value as PendingAction;
+  } catch { /* fall through */ }
+  clearPending();
+  return null;
+}
+
+export function clearPending() { try { sessionStorage.removeItem(KEY); } catch { /* nothing to clear */ } }
+
