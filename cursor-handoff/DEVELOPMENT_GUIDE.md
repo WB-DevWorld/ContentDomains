@@ -172,11 +172,11 @@ There is no automated staging deploy in CI. The operator procedure is `docs/OPER
 
 Current operator-reported pair and the rollback pair are in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) and the setup record. `7cc059f` is a docs commit and is not the deployed source. The uncommitted Explore diff is not an image.
 
-Production is a separate qualification. The staging registry address `127.0.0.1:5000` is not the production registry.
+Production is a separate qualification. The staging registry address `<local-registry>` is not the production registry.
 
 `scripts/host-preflight.sh` is read-only inventory. `scripts/grant-review-role.mjs` writes a staff row. Do not run it to "see what happens".
 
-Windows SSH aliases are in `docs/WINDOWS-SSH.md`. The recorded commands use `root` and a key on the operator's machine. This audit did not open a session. Do not invent an `ubuntu` user.
+Windows SSH aliases are in `docs/WINDOWS-SSH.md`. The recorded commands use the administrator account named in the private operator record and a key on the operator's machine. This audit did not open a session. Do not invent an `ubuntu` user.
 
 ## Conventions
 

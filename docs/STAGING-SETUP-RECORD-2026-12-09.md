@@ -12,8 +12,8 @@ CI and the deployed images are separate facts.
 
 | Component | Digest | Image ID |
 | --- | --- | --- |
-| API and worker | `127.0.0.1:5000/matlao-api@sha256:da1966fcf73f5a0d0b1b5d9c1a626518b62c8d349374936adc6f3930b195e80a` | `sha256:2184e747a27516833bfc18c6e2087bac4f47deb133ef16a38559b4d215487822` |
-| Web | `127.0.0.1:5000/matlao-web@sha256:cd7a654c514266222b07c40ebd84e3d288741f216a3dd7dbc99124bb4d4c538b` | `sha256:b2dceaed10b50325e72271970905496d2eb5f1d870f5b2f4035fec4b73353231` |
+| API and worker | `<local-registry>/matlao-api@sha256:da1966fcf73f5a0d0b1b5d9c1a626518b62c8d349374936adc6f3930b195e80a` | `sha256:2184e747a27516833bfc18c6e2087bac4f47deb133ef16a38559b4d215487822` |
+| Web | `<local-registry>/matlao-web@sha256:cd7a654c514266222b07c40ebd84e3d288741f216a3dd7dbc99124bb4d4c538b` | `sha256:b2dceaed10b50325e72271970905496d2eb5f1d870f5b2f4035fec4b73353231` |
 
 Readiness reports revision `3b7a9d77e056e5e4be8b988433585162644f1bf5`.
 `ACCESSLOBBY_SESSION_RENEWAL_ENABLED` remains `false`. `AUTH_MODE` remains
@@ -81,8 +81,8 @@ worker, database or tunnel.
 
 | Component | Digest | Image ID |
 | --- | --- | --- |
-| API and worker | `127.0.0.1:5000/matlao-api@sha256:86ed4b42d1770e3ef524de55d5d45540184466f6e7c343bf9837255cbd7fefc7` | `sha256:47d027ffd3aac3047d0f11d47024c5a72c0353d85d891e8ed48b5d434123be0b` |
-| Web | `127.0.0.1:5000/matlao-web@sha256:a7d905498770c3c90c91625b68fb39318a69d69425be60f065b4e490dcc4b4e7` | `sha256:2ef78cee41e7843793af6c257e3ba2136a9dadb84eb20794a29122d137d6224b` |
+| API and worker | `<local-registry>/matlao-api@sha256:86ed4b42d1770e3ef524de55d5d45540184466f6e7c343bf9837255cbd7fefc7` | `sha256:47d027ffd3aac3047d0f11d47024c5a72c0353d85d891e8ed48b5d434123be0b` |
+| Web | `<local-registry>/matlao-web@sha256:a7d905498770c3c90c91625b68fb39318a69d69425be60f065b4e490dcc4b4e7` | `sha256:2ef78cee41e7843793af6c257e3ba2136a9dadb84eb20794a29122d137d6224b` |
 
 `ACCESSLOBBY_SESSION_RENEWAL_ENABLED` remains `false`. `AUTH_MODE` remains
 `accesslobby`. Volume `matlao_postgres_data` stayed mounted. The tunnel
@@ -141,8 +141,8 @@ this deployed source.
 
 | Component | Digest | Image ID |
 | --- | --- | --- |
-| API and worker | `127.0.0.1:5000/matlao-api@sha256:92bd927b3311a225cb3610484596cd25b1c74f646df61eabe5f42e4a27e660cb` | `sha256:04fac113b707cf4b55a494d18ec491b7fddbf29e383468ac03ac115f69b6a428` |
-| Web | `127.0.0.1:5000/matlao-web@sha256:faa98ab7d39c2e597d52009e464f00afeb649ce95fbbdad41d1b979a9b9ebe5f` | `sha256:dade67a73007ebdc003fc45e65316214f7a77c35335ecee02d327ee8c0cdddb4` |
+| API and worker | `<local-registry>/matlao-api@sha256:92bd927b3311a225cb3610484596cd25b1c74f646df61eabe5f42e4a27e660cb` | `sha256:04fac113b707cf4b55a494d18ec491b7fddbf29e383468ac03ac115f69b6a428` |
+| Web | `<local-registry>/matlao-web@sha256:faa98ab7d39c2e597d52009e464f00afeb649ce95fbbdad41d1b979a9b9ebe5f` | `sha256:dade67a73007ebdc003fc45e65316214f7a77c35335ecee02d327ee8c0cdddb4` |
 
 Readiness returned that revision. `ACCESSLOBBY_SESSION_RENEWAL_ENABLED` remains
 `false`. `AUTH_MODE` remains `accesslobby`. `traefik.enable` remains false. The
@@ -206,8 +206,8 @@ CI run 48592417802 covers `919bcee` only.
 
 | Component | Digest | Image ID |
 | --- | --- | --- |
-| API and worker | `127.0.0.1:5000/matlao-api@sha256:fef982aeb332cb42c7581a6db2108e4a9f759f0c6b469176acbfbe905a988d41` | `sha256:90ebd0259f20b85283b56752932cdcb89a11a8ea4935c506c0e8672e9d789b29` |
-| Web | `127.0.0.1:5000/matlao-web@sha256:fdc6216e17d17b88e04fd1db3c810abb3030d7fbbbbfe425a705ccc90530e53a` | `sha256:3be1cec59cfdfe353380eed46843872062f10677b9c30add8d2926009a19ea98` |
+| API and worker | `<local-registry>/matlao-api@sha256:fef982aeb332cb42c7581a6db2108e4a9f759f0c6b469176acbfbe905a988d41` | `sha256:90ebd0259f20b85283b56752932cdcb89a11a8ea4935c506c0e8672e9d789b29` |
+| Web | `<local-registry>/matlao-web@sha256:fdc6216e17d17b88e04fd1db3c810abb3030d7fbbbbfe425a705ccc90530e53a` | `sha256:3be1cec59cfdfe353380eed46843872062f10677b9c30add8d2926009a19ea98` |
 
 Readiness returned that revision. `ACCESSLOBBY_SESSION_RENEWAL_ENABLED` remains
 `false`. `traefik.enable` remains false. The API alias on `matlao_internal` is
@@ -324,8 +324,8 @@ staging web container was replaced.
 
 | Component | State |
 | --- | --- |
-| Web | `127.0.0.1:5000/matlao-web@sha256:c71da0e1621c32dae40071efe01a25d28ba9e4cd526d737555e48f7ac9641194`, image `sha256:a82f3629608021f7b086151e3adc0382bda7335930ae51c76be859630642a2e3` |
-| API and worker | Unchanged `127.0.0.1:5000/matlao-api@sha256:f3a351262f4538678e8216edd091b0e7e6ec1cba0bc825a4cad0dd4e1f21267b` |
+| Web | `<local-registry>/matlao-web@sha256:c71da0e1621c32dae40071efe01a25d28ba9e4cd526d737555e48f7ac9641194`, image `sha256:a82f3629608021f7b086151e3adc0382bda7335930ae51c76be859630642a2e3` |
+| API and worker | Unchanged `<local-registry>/matlao-api@sha256:f3a351262f4538678e8216edd091b0e7e6ec1cba0bc825a4cad0dd4e1f21267b` |
 | API revision | `6e29986e2af70cf79e9477b2a13022bb09617c90` |
 | Renewal | `false` |
 | Rollback | `/opt/matlao/rollback/pre-editorial-web-20261210T1352Z`, previous web `sha256:e2ef82033e4b743c790a09976023eb62ea977637c149729a09aa0bac48d01e14` |
@@ -351,8 +351,8 @@ chronology.
 
 | Component | Digest | Image ID |
 | --- | --- | --- |
-| API and worker | `127.0.0.1:5000/matlao-api@sha256:f3a351262f4538678e8216edd091b0e7e6ec1cba0bc825a4cad0dd4e1f21267b` | `sha256:58ac95cad4e0b1c8d0fe39ba250e31de813c36b70db0e8e62e1c389aef7b0b5c` |
-| Web | `127.0.0.1:5000/matlao-web@sha256:e2ef82033e4b743c790a09976023eb62ea977637c149729a09aa0bac48d01e14` | `sha256:1ec8e73e05d6b2d5eb74261f7ade1359eeeb1078041cfa94305a334171ecc3cc` |
+| API and worker | `<local-registry>/matlao-api@sha256:f3a351262f4538678e8216edd091b0e7e6ec1cba0bc825a4cad0dd4e1f21267b` | `sha256:58ac95cad4e0b1c8d0fe39ba250e31de813c36b70db0e8e62e1c389aef7b0b5c` |
+| Web | `<local-registry>/matlao-web@sha256:e2ef82033e4b743c790a09976023eb62ea977637c149729a09aa0bac48d01e14` | `sha256:1ec8e73e05d6b2d5eb74261f7ade1359eeeb1078041cfa94305a334171ecc3cc` |
 
 Readiness returned the source revision. `ACCESSLOBBY_SESSION_RENEWAL_ENABLED` is
 `false`. No host port was published for the API, web, or database. The tunnel,
@@ -388,9 +388,9 @@ genuine fine locality and a grounded article. Do not invent either.
 Current application rollback is `/opt/matlao/rollback/pre-repair-20261210T1152Z`,
 containing the protected environment, Compose file and routing override from
 before this cutover. Its previous pins are API
-`127.0.0.1:5000/matlao-api@sha256:e647224beb1df0404566a31ef53465ac6a93e3e5dd0dbb7765bea29228021032`
+`<local-registry>/matlao-api@sha256:e647224beb1df0404566a31ef53465ac6a93e3e5dd0dbb7765bea29228021032`
 and web
-`127.0.0.1:5000/matlao-web@sha256:1a02218f803b688b47acecd1ac74bac544e1bc092b9cacbcdf6c07641d1d8e0c`.
+`<local-registry>/matlao-web@sha256:1a02218f803b688b47acecd1ac74bac544e1bc092b9cacbcdf6c07641d1d8e0c`.
 Do not reverse the two additive migrations as rollback. Stop new upload recovery
 before returning to the older API, and keep the worker on a build that understands
 stored object versions. The renewal flag can be left false independently. The
@@ -421,8 +421,8 @@ The date identifies this record; no additional live observation time is asserted
 | CI | [48432276214](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48432276214) | Runs on exact commit `84c3393`; verify and both container jobs succeeded; publish skipped |
 | Connected shell slice | `06d3821e7ef9e94c670483bba24d3207f937f6b2` | Included in deployed 84c3393; v7 mark/v10 colours |
 | Documentation baseline for this update | `bc8a3d7e618922a6ccfd8a1ae7e2b0294c09289d` | Documentation-only; CI [48436051248](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48436051248) passed verify/containers, publish skipped; not the web binary's source |
-| Staging SSH | `ssh -i <staging-key> root@<staging-host>` | Owner correction, 9 December 2026; connection not re-tested for this documentation update |
-| Production SSH | `ssh -i <production-key> root@<production-host>` | Owner correction, 9 December 2026; no qualified Matlao deployment reported |
+| Staging SSH | `ssh -i <staging-key> <admin-user>@<staging-host>` | Owner correction, 9 December 2026; connection not re-tested for this documentation update |
+| Production SSH | `ssh -i <production-key> <admin-user>@<production-host>` | Owner correction, 9 December 2026; no qualified Matlao deployment reported |
 | Staging hostname | `staging.matlao.com` | Intended application origin |
 | Staging shop | `staging-headless.matlao.com` | Existing service; preserve |
 | Production shop | `headless.matlao.com` | Existing service; preserve |
@@ -510,7 +510,7 @@ images were not replaced.
 
 ### SSH access correction — 9 December 2026
 
-The owner corrected both SSH users to root and supplied the distinct existing keys
+The owner corrected both SSH users (names in the private operator record) and supplied the distinct existing keys
 shown above. This supersedes the earlier ubuntu targets and generic key examples.
 The key paths refer to the operator's local device. No private-key contents were
 read or copied, and neither host was accessed for this documentation correction.
@@ -524,8 +524,8 @@ operator reported; this historical update did not inspect the host.
 
 | Component | Source | Immutable manifest |
 | --- | --- | --- |
-| Web | `84c3393c8bcb7bd5f7a388a5af726a301977569a` | `127.0.0.1:5000/matlao-web@sha256:1a02218f803b688b47acecd1ac74bac544e1bc092b9cacbcdf6c07641d1d8e0c` |
-| API / worker | `bddf1a900a6121f10f6a39c6b44415061f20fcfc` | `127.0.0.1:5000/matlao-api@sha256:e647224beb1df0404566a31ef53465ac6a93e3e5dd0dbb7765bea29228021032` |
+| Web | `84c3393c8bcb7bd5f7a388a5af726a301977569a` | `<local-registry>/matlao-web@sha256:1a02218f803b688b47acecd1ac74bac544e1bc092b9cacbcdf6c07641d1d8e0c` |
+| API / worker | `bddf1a900a6121f10f6a39c6b44415061f20fcfc` | `<local-registry>/matlao-api@sha256:e647224beb1df0404566a31ef53465ac6a93e3e5dd0dbb7765bea29228021032` |
 
 - Current web image ID was not supplied; the manifest digest above is recorded. Historical b9b44bf image ID: `sha256:0df7e1860e5ff313fc1e15b6ae62d74cca7878ad91addcd6f36ec9fe49e7f433`.
 - API image ID: `sha256:70293751da95432cf5e7d2804fd18a2b5a3787be9f2342af9a4f3c1891fcc5f2`.
@@ -559,7 +559,7 @@ These are operator-reported deployment/browser observations, not repeated here.
 The exact cutover minute was not supplied; the pre-web snapshot is timestamped
 00:11 UTC and the later API restart is recorded at 00:26 UTC.
 
-The local registry binds to `127.0.0.1:5000`. Its staging image references are not
+The local registry binds to `<local-registry>`. Its staging image references are not
 automatically available on production. Preserve service-name routing across restarts.
 
 ## 3. Protected tunnel ingress — reported accepted
@@ -745,10 +745,10 @@ Production still needs a qualified identity environment and separate application
 
 | Field | Latest operator-reported value |
 | --- | --- |
-| Bucket | `matlao-staging-media`, private |
-| Region | `eu-central-003` |
+| Bucket | private; name kept in the private operator record |
+| Region | kept in the private operator record |
 | Encryption / Object Lock | Encryption enabled; Object Lock disabled |
-| Runtime key name | `matlao-staging-runtime`, restricted to this bucket |
+| Runtime key name | kept in the private operator record; restricted to this bucket |
 | Key ID / scope / expiry | key ID and bucket ID kept in the private operator record; no name prefix; no expiry |
 | Compatibility option | `listAllBucketNames` not enabled, as reported |
 | Environment | Five `B2_*` values installed in `/etc/matlao/staging.env` |
@@ -760,12 +760,12 @@ Production still needs a qualified identity environment and separate application
 
 The five names are `B2_ENDPOINT`, `B2_REGION`, `B2_BUCKET`, `B2_ACCESS_KEY_ID`
 and `B2_SECRET_ACCESS_KEY`. Never add their secret values to this record.
-Existing `cetech` buckets were reported unchanged. A production bucket is not required
+Other projects' existing buckets were reported unchanged. A production bucket is not required
 to qualify staging. Do not infer bucket-administration permission from a console label.
 
-- [x] Record bucket ID, exact S3 endpoint, key ID and full capability list safely. Endpoint host `s3.eu-central-003.backblazeb2.com`. Capabilities read at 18:31 UTC: `deleteFiles`, `listBuckets`, `listFiles`, `readBucketEncryption`, `readBucketLifecycleRules`, `readBucketLogging`, `readBucketNotifications`, `readBucketReplications`, `readBuckets`, `readFiles`, `shareFiles`, `writeBucketEncryption`, `writeBucketLifecycleRules`, `writeBucketLogging`, `writeBucketNotifications`, `writeBucketReplications`, `writeBuckets`, `writeFiles`. `listAllBucketNames` was absent. `writeBuckets` is present on this bucket-scoped key.
+- [x] Record bucket ID, exact S3 endpoint, key ID and full capability list safely. Recorded at 18:31 UTC in the private operator record, not here.
 - [x] Object Put, Head, Copy, Get and Delete passed from the API container, then HEAD returned `NotFound`. CORS read back as origin `https://staging.matlao.com`, methods HEAD/GET/PUT, header `content-type`, max age 600. Anonymous HEAD returned 401. Version-history cleanup beyond that delete was not inspected.
-- [ ] Replace the runtime key's observed bucket-administration capabilities with a workload-scoped key through the authorized operator path; validate the replacement before switching/revoking the old key. Bucket provisioning is complete; this is a separate hardening change.
+- [ ] Owner task: narrow the staging runtime key's rights to what the workload needs, through the authorized operator path; validate the replacement before switching/revoking the old key. Bucket provisioning is complete; this is a separate hardening change.
 - [ ] Verify real browser preflight/PUT from staging; this is not covered by SDK smoke checks.
 - [ ] Complete image and narration processing to safe renditions; qualify enabled video use.
 - [ ] Reuse an owned library asset; refuse foreign completion/private-media access.
@@ -853,7 +853,7 @@ key, and do not publish a host port. The renewal flag stays false unless a later
 qualification enables it.
 
 The earlier web-only snapshot `/opt/matlao/rollback/pre-web-20261210T0011Z` is
-paired with `127.0.0.1:5000/matlao-web@sha256:927eadbd0e20d3ac4d02bd414ab2311f7b5953a6c8d7a6417735b5a6aba36287`.
+paired with `<local-registry>/matlao-web@sha256:927eadbd0e20d3ac4d02bd414ab2311f7b5953a6c8d7a6417735b5a6aba36287`.
 It is not the rollback for this API and worker change.
 
 The pre-tunnel route snapshot at

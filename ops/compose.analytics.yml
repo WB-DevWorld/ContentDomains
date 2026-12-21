@@ -2,7 +2,7 @@
 #   Umami: site analytics. The web app passes only /stats/script.js and /stats/api/send to it
 #          (alias matlao-umami on Matlao's private network); its dashboard has no public route.
 # Error tracking is not here: Matlao reports to the shared GlitchTip on the monitoring server
-# (WB-DevWorld/Monitoring-Stack, errors.cetechbpa.com), see docs/OPERATIONS.md.
+# (the owner's monitoring-stack repository), see docs/OPERATIONS.md.
 # Run as its own Compose project, joined to Matlao's internal network:
 #   docker compose -p matlao-analytics -f ops/compose.analytics.yml --env-file /etc/matlao/analytics.env up -d
 # Secrets live only on the server, never in this repository: /etc/matlao/umami.env holds

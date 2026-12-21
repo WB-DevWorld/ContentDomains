@@ -2,7 +2,7 @@
 
 This runbook is configuration work for the approved hosts, not a record that
 those hosts were already changed. The owner reports that Cursor has SSH access;
-use the corrected root accounts and per-host keys in [WINDOWS-SSH.md](WINDOWS-SSH.md).
+use the corrected administrator accounts and per-host keys in [WINDOWS-SSH.md](WINDOWS-SSH.md).
 The current [staging setup record](STAGING-SETUP-RECORD-2026-12-09.md) takes
 precedence over the initial routing recipe below. Never run
 destructive reset, volume removal, a blanket Docker prune, or a database restore
@@ -425,11 +425,11 @@ pattern and status class, memory, event-loop delay (p99), uptime, `matlao_build_
 series per process (`matlao_metrics_series_dropped_total` counts the rest). With
 `API_PROCESSES` above 1 a scrape reaches one process (label `pid`).
 
-Matlao uses the owner's existing monitoring stack (repository `WB-DevWorld/Monitoring-Stack`,
-Grafana at `ops.cetechbpa.com` on the OVH monitoring server). Its Prometheus agent on each
+Matlao uses the owner's existing monitoring stack (the owner's monitoring-stack repository,
+Grafana on a separate monitoring server; addresses are in the private operations record). Its Prometheus agent on each
 app server reads `/api/metrics` through a small relay that joins only that environment's
 private network, and pushes the data to the monitoring server; nothing is published on the
-app server. Production is on the shared Hetzner server, where the agent already runs;
+app server. Production is on the shared production server, where the agent already runs;
 staging is on its own server and needs an agent there too. Adding Matlao to that
 repository (relays, scrape file, targets, alert rules, a probe of
 `https://matlao.com/api/health/ready`, a dashboard) follows its README, "Adding another
@@ -437,9 +437,9 @@ app", and waits for the owner's go-ahead. The token in Matlao's env file and the
 `MATLAO_<ENV>_METRICS_TOKEN` must be the same value.
 
 **Error tracking (GlitchTip).** Matlao reports to the shared GlitchTip on the monitoring
-server (`https://errors.cetechbpa.com/`, Monitoring-Stack profile `errors`), not to a copy
+server (address in the private operations record, Monitoring-Stack profile `errors`), not to a copy
 of its own. In GlitchTip create the projects `matlao-staging` and `matlao-production`;
-put each project's DSN (`https://<key>@errors.cetechbpa.com/<project>`) in that
+put each project's DSN (`https://<key>@<errors-host>/<project>`) in that
 environment's Matlao env file as `MATLAO_ERROR_DSN`, and recreate the API and worker. The API then reports
 every 5xx, and the worker every permanently failed job and a crash, with the error type,
 a scrubbed message, the stack, route pattern, method, status, request id and revision.
