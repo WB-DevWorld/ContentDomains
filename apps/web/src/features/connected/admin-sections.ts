@@ -64,6 +64,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
       text: "Paid post promotion: review campaigns, suspend, settle and refund." },
     { href: "/admin/ads/", label: "Ads", show: staffOrAdmin,
       text: "Sponsor spots on Rankings, hub and category pages: floor prices, seasons, bidding, review and real traffic." },
+    { href: "/admin/intelligence/", label: "Data & Intelligence", show: admin,
+      text: "Insight plans for marketers, researchers and investors: prices, invoices and buyers, and the business pilot offer." },
     { href: "/admin/revenue/", label: "Revenue", show: admin,
       text: "Verified plan and shop payments by day and currency, the shop funnel and FLAIROC clicks." },
   ] },

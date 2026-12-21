@@ -78,7 +78,7 @@ export class BookingService {
     this.env = options?.env ?? process.env;
     this.fetcher = options?.fetcher;
     this.now = options?.now ?? Date.now;
-    billing?.onOtherPaystack((reference) => this.webhookReference(reference));
+    billing?.onPaystackReference((reference) => this.webhookReference(reference));
   }
 
   private mode() { return billingMode(this.env); }

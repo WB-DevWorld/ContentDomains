@@ -881,6 +881,28 @@ Payments run through headless WooCommerce; see [BILLING-WOOCOMMERCE.md](BILLING-
 | `POST /api/admin/billing/invoices/:id/check` | Admin, CSRF | Reads the WooCommerce order, or verifies the Paystack transaction, now. |
 | `POST /api/admin/billing/invoices/:id/resolve` `{note}` | Admin, recent password | Closes an invoice that needed a person, with what was done. |
 
+## Data & Intelligence plans and the business pilot (M-135)
+
+A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise` (Insight Reports, Insight Pro, Insight Enterprise). Prices are admin-set test prices (`commercial_settings` key `intelligence`). It never changes `accounts.plan`. Paystack only (or `simulate` on staging); the Paystack reference is `mtl-intel-<invoice id>`, kept on `intel_invoices`.
+
+| Method and path | Who | Result |
+| --- | --- | --- |
+| `GET /api/intelligence/plans` | Anyone | `currency`, `testPrices`, `terms` `[1,3,12]`, `plans[]` (`plan`, `name`, `prices.monthly/quarterly/annual` for 1/3/12 months, `fromPrice`, `summary`, `audience`, `features`, `seats`), `checkout` `{available, reason, simulated, testPayments}`, `rules` (aggregated only, groups of 50+). |
+| `GET /api/intelligence/me` | Signed in | The catalogue plus `subscription` (`plan`, `name`, `status` `active`/`lapsed`, `paidThrough`), `canBuy` (owner, not curated), `billTo` (from the last paid invoice, else the account) and the last 20 invoices. One read for the page. |
+| `POST /api/intelligence/quote` `{plan, months}` | Signed in | `{action:"pay", kind:"new"|"renewal"|"upgrade", amount, currency, periodStart, periodEnd, carriedDays}` or `{action:"none", message}`. Renewal starts at the paid date; an upgrade starts now and carries the days left at the monthly price ratio; a downgrade waits until the plan ends. |
+| `POST /api/intelligence/checkout` `{plan, months, billTo:{name, organisation, address, taxId, email}}` | Owner, CSRF | Makes a numbered invoice (`MDI-<year>-<000001>`) and a Paystack transaction; `{action:"pay", invoice, number, amount, currency, paymentUrl, simulated}`. A newer checkout voids an unpaid one. 503 when checkout is closed (also on the live server while `testPrices` is on). |
+| `GET /api/intelligence/invoices/:id` | Members of the account, or admins | The full invoice: `billTo`, `issuer` (as it stood when issued), `lines`, `total`, `taxNote`, `reference`. Verifies with Paystack first while it waits. |
+| `POST /api/intelligence/invoices/:id/simulate` | Owner, CSRF, staging only | Records a labelled simulated payment. |
+| `DELETE /api/intelligence/invoices/:id` | Owner, CSRF | Cancels a waiting invoice. |
+| `GET /api/intelligence/paystack/callback?reference=` | Anyone (Paystack's return) | Verifies, applies once, 303 to `/intelligence/?payment=paid|pending|review|unknown`. Webhooks use `POST /api/billing/paystack/webhook`, which passes `mtl-intel-` references on. |
+| `GET /api/admin/intelligence` | Admin | Settings, server state, totals (paid and simulated), plan holders, invoices (needs-review first). |
+| `PUT /api/admin/intelligence/settings` | Admin, recent password | Saves plans, prices, switches and the invoice seller block; audited `admin.intelligence_changed`. |
+| `POST /api/admin/intelligence/invoices/:id/check` | Admin, CSRF | Verifies the Paystack transaction now. |
+| `POST /api/admin/intelligence/invoices/:id/resolve` `{note}` | Admin, recent password | Closes an invoice that needed a person. |
+| `GET /api/billing/pilot` | Signed in | The pilot offer (`plan`, `months`, `cap`, `left`, `endsOn`), this account's claim, `canClaim` and the reason it can't. |
+| `POST /api/billing/pilot/claim` | Owner, CSRF | Starts a monthly term of the pilot plan with the free months covered (no invoice, no charge). Once per account; refused after the cap or end date, for non-businesses, and for accounts already on a paid term. |
+| `GET /api/admin/pilot`, `PUT /api/admin/pilot` | Admin (PUT: recent password) | Pilot settings (`enabled`, `plan`, `months`, `cap`, `endsOn`, `who`) and claims in order; audited `admin.pilot_changed`. |
+
 ## Official shop (M-057)
 
 | Method and path | Who | Result |
