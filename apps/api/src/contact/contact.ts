@@ -116,8 +116,12 @@ export class ContactService {
     const status: Status = (STATUSES as readonly unknown[]).includes(statusValue) ? statusValue as Status : 'open';
     const cursor = before && !Number.isNaN(Date.parse(before)) ? new Date(before) : null;
     const order = status === 'open' ? 'ASC' : 'DESC';
-    const rows = (await this.db.query<Row & { member: string | null; member_email: string | null; handler: string | null }>(
-      `SELECT m.*, a.display_name AS member,
+    const rows = (await this.db.query<Row & { member: string | null; member_email: string | null; handler: string | null;
+      handle: string | null; plan: string | null; kind: string | null; country: string | null; joined: Date | null; deactivated: Date | null;
+      posts: number | null; messages: number | null }>(
+      `SELECT m.*, a.display_name AS member, a.handle, a.plan, a.kind, a.country, a.created_at AS joined, a.deactivated_at AS deactivated,
+         CASE WHEN m.account_id IS NULL THEN NULL ELSE (SELECT count(*)::int FROM posts p WHERE p.account_id=m.account_id AND p.status NOT IN ('failed','removed','deleted')) END AS posts,
+         CASE WHEN m.account_id IS NULL THEN NULL ELSE (SELECT count(*)::int FROM contact_messages o WHERE o.account_id=m.account_id) END AS messages,
          (SELECT i.email FROM identities i WHERE i.account_id=m.account_id ORDER BY i.created_at LIMIT 1) AS member_email,
          h.display_name AS handler
        FROM contact_messages m
@@ -131,7 +135,10 @@ export class ContactService {
       status,
       counts: Object.fromEntries(STATUSES.map(s => [s, Number(counts.find(c => c.status === s)?.n ?? 0)])),
       items: page.map(r => ({
-        id: r.id, ...own(r), name: r.name, email: r.email ?? r.member_email, member: r.account_id ? { id: r.account_id, displayName: r.member } : null,
+        id: r.id, ...own(r), name: r.name, email: r.email ?? r.member_email, member: r.account_id ? {
+          id: r.account_id, displayName: r.member, handle: r.handle, plan: r.plan, kind: r.kind, country: r.country,
+          joinedAt: r.joined, deactivated: !!r.deactivated, posts: Number(r.posts ?? 0), messages: Number(r.messages ?? 0),
+        } : null,
         handledBy: r.handler,
       })),
       next: rows.length > PAGE ? page[page.length - 1].created_at : null,

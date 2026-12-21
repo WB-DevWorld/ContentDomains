@@ -57,6 +57,10 @@ test('a member writes, staff answer, the member sees it in Matlao', async () => 
   const inbox = await service.inbox(admin, 'open');
   const item = inbox.items.find((i: any) => i.reference === sent.reference)!;
   assert.equal(item.member.displayName, 'Ama Member');
+  assert.equal(item.member.plan, 'Free');
+  assert.equal(item.member.country, 'GH');
+  assert.equal(item.member.messages, 1);
+  assert.equal(item.member.deactivated, false);
   assert.equal(item.email, 'contact2@example.test', 'staff see the member sign-in email');
   assert.equal(inbox.counts.open >= 1, true);
   await assert.rejects(service.handle(moderator, item.id, { status: 'answered' }), /Write the answer/);

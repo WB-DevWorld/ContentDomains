@@ -69,7 +69,7 @@ export default function ContactMatlao() {
     <header className="ct-heading"><div>
       <span className="ct-eyebrow">Help</span>
       <h1>Contact Matlao</h1>
-      <p>Tell us what happened. Our team aims to answer within 24 hours. To report a post, comment or profile, use <strong>Report</strong> on it: that reaches our safety team fastest.</p>
+      <p>This form is the fastest way to reach us: your message goes straight to our team, and you can follow it below. We answer as soon as we can; busy times can take longer. To report a post, comment or profile, use <strong>Report</strong> on it.</p>
     </div></header>
 
     {sent ? <section className="cm-sent" aria-labelledby="cm-sent-title">
@@ -109,7 +109,7 @@ export default function ContactMatlao() {
       <div className="ct-actions">
         <button className="ct-button" type="submit" disabled={busy || !topic || tooShort || (!session && !email.trim())}>{busy ? "Sending…" : "Send message"}</button>
       </div>
-      <p className="ct-field-note">Prefer email? Write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>, or message us on <a href={WHATSAPP_LINK} target="_blank" rel="noopener noreferrer">WhatsApp {WHATSAPP_NUMBER}<span className="sf-sr"> (opens in a new tab)</span></a> (messages only, no calls). For privacy requests, see the <Link href="/privacy/">privacy notice</Link>.</p>
+      <p className="ct-field-note">Can’t use the form? Email and WhatsApp take longer to answer. Write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>, or message us on <a href={WHATSAPP_LINK} target="_blank" rel="noopener noreferrer">WhatsApp {WHATSAPP_NUMBER}<span className="sf-sr"> (opens in a new tab)</span></a> (messages only, no calls). For privacy requests, see the <Link href="/privacy/">privacy notice</Link>.</p>
     </form>}
 
     {session && <section className="cm-mine" id="mine" aria-labelledby="cm-mine-title">

@@ -16,7 +16,9 @@ import "./contact.css";
 type Item = {
   id: string; reference: string; topic: string; message: string; link: string | null; status: string; reply: string | null;
   sentAt: string; answeredAt: string | null; name: string | null; email: string | null;
-  member: { id: string; displayName: string | null } | null; handledBy: string | null;
+  member: { id: string; displayName: string | null; handle: string | null; plan: string | null; kind: string | null; country: string | null;
+    joinedAt: string | null; deactivated: boolean; posts: number; messages: number } | null;
+  handledBy: string | null;
 };
 type Inbox = { status: string; counts: Record<string, number>; items: Item[]; next: string | null };
 const TABS = ["open", "answered", "closed"] as const;
@@ -75,6 +77,7 @@ function Message({ item, onChange }: { item: Item; onChange: () => void }) {
       : <>visitor{item.name ? ` ${item.name}` : ""}</>}
       {item.email && mail && <> · <a href={mail}>{item.email}</a></>}
       {item.handledBy && <> · handled by {item.handledBy}</>}</p>
+    {item.member && <MemberContext member={item.member} email={item.email} />}
     <p className="cm-text">{item.message}</p>
     {item.link && <p className="ct-admin-meta">About: {item.link.startsWith("/") ? <Link href={item.link}>{item.link}</Link> : <a href={item.link}>{item.link}</a>}</p>}
     <label className="ct-field cm-answer">{visitor ? "What you answered by email (kept with the message)" : "Answer (the member sees it in Matlao)"}
@@ -87,4 +90,26 @@ function Message({ item, onChange }: { item: Item; onChange: () => void }) {
       {item.status !== "open" && <button className="ct-button ct-button-soft" type="button" disabled={!!busy} onClick={() => void save("open")}>{busy === "open" ? "Saving…" : "Reopen"}</button>}
     </div>
   </li>;
+}
+
+/** Who wrote, for a signed-in member: enough to understand the message without leaving the inbox. */
+function MemberContext({ member, email }: { member: NonNullable<Item["member"]>; email: string | null }) {
+  const { session } = useSession();
+  const find = member.handle ?? email ?? member.displayName ?? "";
+  const facts = [
+    member.handle ? "@" + member.handle : null,
+    member.kind === "organization" ? "organisation" : "personal account",
+    member.plan ? member.plan + " plan" : null,
+    member.country,
+    member.joinedAt ? "joined " + new Date(member.joinedAt).toLocaleDateString() : null,
+    `${member.posts} ${member.posts === 1 ? "post" : "posts"}`,
+    member.messages > 1 ? `${member.messages} messages to Matlao` : "first message to Matlao",
+  ].filter(Boolean).join(" · ");
+  return <div className="cm-member">
+    <p className="ct-admin-meta">{facts}{member.deactivated && <strong> · deactivated</strong>}</p>
+    <div className="cm-member-links">
+      <Link className="ct-text-link" href={profilePath(member.id)}>Open profile</Link>
+      {session?.capabilities.platformSettings && find && <Link className="ct-text-link" href={`/admin/users/?q=${encodeURIComponent(find)}`}>Open in Users (plan, sign-ins, roles)</Link>}
+    </div>
+  </div>;
 }

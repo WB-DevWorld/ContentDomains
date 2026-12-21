@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
@@ -23,6 +23,8 @@ function Users() {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
+  // Admin › Contact links here with ?q= to open the member who wrote (M-137).
+  useEffect(() => { const q = new URLSearchParams(window.location.search).get("q")?.trim().slice(0, 80); if (q) { setSearch(q); setQuery(q); } }, []);
   const path = allowed ? `/api/admin/users?q=${encodeURIComponent(query)}&offset=${offset}` : null;
   const list = useResource<Page>(path, session?.user.id ?? "public");
   if (!allowed) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;

@@ -10,9 +10,9 @@
 
 ## Contact us
 
-Use the [Contact Matlao](/help/contact/) form. Choose what it is about, tell us what happened, and add a link to the post, profile or order if there is one. You get a reference number straight away. Members get our answer in Matlao, under **Activity**; visitors get it by email. Never send us your password or card number.
+The fastest way to reach us is the [Contact Matlao](/help/contact/) form. Your message goes straight to our team with a reference number, and members can follow it in Matlao. Choose what it is about, tell us what happened, and add a link to the post, profile or order if there is one. Members get our answer in [Activity](/activity/); visitors get it by email. We answer as soon as we can; busy times can take longer. Never send us your password or card number.
 
-You can also write to **support@matlao.com**, or to **privacy@matlao.com** about your data, or send a message on WhatsApp +233 59 602 1590 (messages only, no calls). We answer WhatsApp messages **[OWNER TO CONFIRM: response hours]**.
+If you cannot use the form, you can message us on [WhatsApp +233 59 602 1590](https://wa.me/233596021590) (messages only, no calls). Email is the slowest way to reach us: use [support@matlao.com](mailto:support@matlao.com), or [privacy@matlao.com](mailto:privacy@matlao.com) about your data, only if neither works for you. **[OWNER TO CONFIRM: WhatsApp response hours]**
 
 Matlao, No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana. **[OWNER TO CONFIRM: registered business name]**
 
@@ -25,11 +25,11 @@ If someone is in immediate danger, contact local emergency services first. In Gh
 - **A profile:** choose **Report** on the profile.
 - **Something not working:** use [Contact Matlao](/help/contact/). Say what you were doing, what you expected and what happened.
 
-Matlao staff aim to look at every report within 24 hours. You can follow your reports in **Activity**, under **Reports**. Read the [community rules](community-rules.md) to see what is not allowed.
+Matlao staff aim to look at every report within 24 hours. You can follow your reports in [Activity, under Reports](/activity/?tab=reports). Read the [community rules](community-rules.md) to see what is not allowed.
 
 ## Block someone
 
-Choose **Block** on their profile, or **Report or block** on one of their posts. You can unblock people in **Account and settings**, under **Blocked accounts**.
+Choose **Block** on their profile, or **Report or block** on one of their posts. You can unblock people in [Account and settings](/account/), under **Blocked accounts**.
 
 ## Appeal a decision
 
@@ -37,8 +37,8 @@ If we hid or removed something of yours, limited your account, or labelled a pho
 
 ## Your data and your account
 
-- **Download your data:** go to **Account and settings**, then **Your data**, and choose **Download**.
-- **Delete your account:** go to **Account and settings**, then **Your data**, and choose **Delete account**. Type DELETE to confirm. You have 30 days to change your mind: choose **Keep my account** to cancel. After 30 days your Matlao posts, media and profile are removed and cannot be restored.
+- **Download your data:** go to [Account and settings, Your data](/account/#your-data), and choose **Download**.
+- **Delete your account:** go to [Account and settings, Your data](/account/#your-data), and choose **Delete account**. Type DELETE to confirm. You have 30 days to change your mind: choose **Keep my account** to cancel. After 30 days your Matlao posts, media and profile are removed and cannot be restored.
 - Deleting your Matlao account does not delete your AccessLobby account or other apps.
 - For other privacy requests, use [Contact Matlao](/help/contact/) and choose **Privacy or my data**. Read the [privacy notice](privacy-notice.md) to learn more.
 

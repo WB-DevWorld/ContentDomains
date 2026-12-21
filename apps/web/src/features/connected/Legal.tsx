@@ -60,6 +60,10 @@ export default function LegalPage({ page }: { page: LegalKey }) {
       <span className="ct-eyebrow">{page === "help" ? "Help" : "Matlao policies"}</span>
       <h1>{doc.title}</h1>
     </header>
+    {page === "help" && <aside className="ct-legal-contact" aria-label="Contact Matlao">
+      <div><strong>Need us?</strong><p>The contact form is the fastest way to reach our team. You get a reference number and can follow the answer in Matlao.</p></div>
+      <Link className="ct-button" href="/help/contact/">Contact Matlao</Link>
+    </aside>}
     <DraftNotice doc={doc} />
     {sections.length > 3 && <nav className="ct-legal-contents" aria-label="On this page"><strong>On this page</strong><ol>{sections.map(block => block.kind === "heading" && <li key={block.id}><a href={"#" + block.id}>{block.text.replace(/^\d+\.\s*/, "")}</a></li>)}</ol></nav>}
     <div className="ct-legal-body">{blocks.map((block, index) => <BlockView key={index} block={block} />)}</div>

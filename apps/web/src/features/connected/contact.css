@@ -17,3 +17,6 @@
 .cm-status-open { color: var(--color-warning); }
 .cm-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 16px; }
 .cm-answer textarea { min-height: 120px; }
+.cm-member { margin-top: 8px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--color-bg-subtle); }
+.cm-member .ct-admin-meta { margin: 0; }
+.cm-member-links { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 6px; }
