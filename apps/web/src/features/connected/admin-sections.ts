@@ -34,6 +34,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
       text: "Posts waiting for review, reports, appeals, place requests and live posts that need an article." },
     { href: "/moderation/", label: "Moderation", count: "moderation", show: staff,
       text: "Flagged and reported posts, products, services, comments, profiles and messages." },
+    { href: "/admin/contact/", label: "Contact", show: staffOrAdmin,
+      text: "Messages people send from Contact Matlao: answer members in Matlao, record email answers to visitors." },
   ] },
   { id: "people", label: "People", pages: [
     { href: "/admin/users/", label: "Users", show: admin,

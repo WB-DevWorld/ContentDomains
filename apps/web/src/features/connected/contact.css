@@ -1,0 +1,19 @@
+/* Contact Matlao and Admin > Contact (M-137). Design-system tokens only. */
+.cm-form { margin-top: 8px; }
+.cm-hint { margin: -8px 0 12px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--color-bg-accent-soft); color: var(--color-text-primary); font-size: var(--text-sm); }
+.cm-issue { color: var(--color-danger); font-size: var(--text-sm); }
+.cm-sent { margin-top: 16px; padding: 20px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-surface); box-shadow: var(--shadow-card); }
+.cm-sent h2 { margin-top: 0; }
+.cm-sent h2:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+.cm-ref { font-family: var(--font-body); letter-spacing: .06em; }
+.cm-mine { margin-top: 36px; }
+.cm-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.cm-list > li, .cm-item { padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg-surface); }
+.cm-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.cm-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0; }
+.cm-reply { margin-top: 12px; padding: 12px; border-radius: var(--radius-sm); background: var(--color-bg-subtle); }
+.cm-status { font-size: var(--text-xs); font-weight: var(--weight-semibold); padding: 3px 10px; border-radius: var(--radius-pill); background: var(--color-bg-subtle); color: var(--color-text-secondary); }
+.cm-status-answered { color: var(--color-success); }
+.cm-status-open { color: var(--color-warning); }
+.cm-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 16px; }
+.cm-answer textarea { min-height: 120px; }

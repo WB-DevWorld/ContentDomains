@@ -32,7 +32,7 @@ test("the drafts describe what Matlao actually does", () => {
   const rules = legalSources.rules;
   for (const fact of ["Harassment", "Hate", "under 18", "Nudity", "Scams", "Spam", "Impersonation", "without rights", "Misleading AI images", "Unsafe hair and beauty claims", "within 24 hours", "**hide**", "**remove**", "**suspend**", "within 7 days", "\"Made with AI\" label"]) assert.ok(rules.includes(fact), fact);
   assert.match(legalSources.terms, /\*\*18 or older\*\*/);
-  for (const fact of ["Report or block", "Delete account", "Keep my account", "community-rules.md", "Matlao contact email"]) assert.ok(legalSources.help.includes(fact), fact);
+  for (const fact of ["Report or block", "Delete account", "Keep my account", "community-rules.md", "/help/contact/", "support@matlao.com", "OWNER TO CONFIRM"]) assert.ok(legalSources.help.includes(fact), fact);
   assert.match(draft("README.md"), /lawyer must review/);
 });
 

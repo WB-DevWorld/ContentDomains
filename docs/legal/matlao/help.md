@@ -10,7 +10,9 @@
 
 ## Contact us
 
-Write to **[OWNER TO CONFIRM: Matlao contact email]**. Tell us what happened, and include a link to the post, comment or profile if there is one. Never send us your password.
+Use the [Contact Matlao](/help/contact/) form. Choose what it is about, tell us what happened, and add a link to the post, profile or order if there is one. You get a reference number straight away. Members get our answer in Matlao, under **Activity**; visitors get it by email. Never send us your password or card number.
+
+You can also write to **support@matlao.com**, or to **privacy@matlao.com** about your data. **[OWNER TO CONFIRM: both addresses, Matlao's registered business name, postal address and phone number]**
 
 If someone is in immediate danger, contact local emergency services first. In Ghana, call 112.
 
@@ -19,7 +21,7 @@ If someone is in immediate danger, contact local emergency services first. In Gh
 - **A post:** open the ••• menu on the post and choose **Report or block**.
 - **A comment:** choose **Report** on the comment.
 - **A profile:** choose **Report** on the profile.
-- **Something not working:** write to us. Say what you were doing, what you expected and what happened.
+- **Something not working:** use [Contact Matlao](/help/contact/). Say what you were doing, what you expected and what happened.
 
 Matlao staff aim to look at every report within 24 hours. You can follow your reports in **Activity**, under **Reports**. Read the [community rules](community-rules.md) to see what is not allowed.
 
@@ -36,7 +38,7 @@ If we hid or removed something of yours, limited your account, or labelled a pho
 - **Download your data:** go to **Account and settings**, then **Your data**, and choose **Download**.
 - **Delete your account:** go to **Account and settings**, then **Your data**, and choose **Delete account**. Type DELETE to confirm. You have 30 days to change your mind: choose **Keep my account** to cancel. After 30 days your Matlao posts, media and profile are removed and cannot be restored.
 - Deleting your Matlao account does not delete your AccessLobby account or other apps.
-- For other privacy requests, write to us. Read the [privacy notice](privacy-notice.md) to learn more.
+- For other privacy requests, use [Contact Matlao](/help/contact/) and choose **Privacy or my data**. Read the [privacy notice](privacy-notice.md) to learn more.
 
 ## Signing in
 

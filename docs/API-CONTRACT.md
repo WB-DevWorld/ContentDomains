@@ -978,6 +978,18 @@ Short tap-answer questions around Matlao (migrations 0095–0097). Placements: `
 | `GET /api/admin/surveys` | Admin (recent sign-in) | Every question with `counts` per answer, `answered`, `skipped`, `lastWeek`, `members`, `visitors`; the placements and audiences with labels; the rules. |
 | `POST /api/admin/surveys`, `PUT /api/admin/surveys/:id` | Admin (CSRF token) | Body `{prompt, choices, placements, audience, topic?, sensitive?, showResults?, active?, sort?}`, or `{active}` alone to switch. Once anyone answered, answer keys cannot be added or removed (labels may change). Audited as `admin.survey_question`. |
 
+## Contact Matlao (M-137)
+
+The Help page form and Admin > Contact (migration 0100). Topics: `not_working`, `account`, `payments`, `orders`, `safety`, `privacy`, `business`, `other`. Every message gets a reference `MT-` plus 6 letters or digits (no 0, O, 1, I or L). A member's answer also arrives in Activity > Updates (notification kind `contact`); a visitor is answered by email from support@. Messages are deleted with the account, and 24 months after they were answered or closed.
+
+| Route | Who | Answer |
+| --- | --- | --- |
+| `GET /api/contact/topics` | Anyone | `{topics: [{key,label}], messageMin, messageMax}`. |
+| `POST /api/contact` | Anyone (members send the CSRF token) | Body `{topic, message, name?, email?, link?}`. `message` 10 to 4,000 characters; a visitor must give `email`; `link` only a Matlao address (`/…` or `https://…matlao.com/…`). 201 `{reference, answerIn: "matlao" \| "email"}`. 400 with a reason, 429 past 6 an hour per address. |
+| `GET /api/contact/mine` | Signed in | The account's last 20 messages: `{items: [{reference, topic, topicLabel, message, link, status, reply, sentAt, answeredAt}]}`. |
+| `GET /api/admin/contact?status=open\|answered\|closed&before=` | Admin or moderator (recent sign-in) | 50 a page (open: oldest first; others: newest first), `next` cursor, `counts` per status, each item with `id`, `name`, `email` (the visitor's, or the member's sign-in email), `member`, `handledBy`, and the fields above. |
+| `PUT /api/admin/contact/:id` | Admin or moderator (CSRF token) | Body `{status, reply?}`. `answered` needs a reply; a new reply to a member is sent to Activity > Updates (`notified`). `open` reopens. Audited as `admin.contact_message`. |
+
 `GET /api/search` also records `search_performed` for the first page of a search with words or a place, after the answer is ready.
 
 ### Metrics (M-125)

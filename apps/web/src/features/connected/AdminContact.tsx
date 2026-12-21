@@ -1,0 +1,90 @@
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import { api, errorText } from "./api";
+import { CONTACT_STATUS, MESSAGE_MAX, topicLabel } from "./contact-topics";
+import { useResource } from "./resource";
+import { AccountRequired, useSession } from "./session";
+import { viewerScope } from "./social-scope";
+import { profilePath } from "./mode";
+import { Loading, Problem } from "./Shell";
+import "./contact.css";
+
+// Admin > Contact (M-137): messages from Help > Contact Matlao. Waiting messages show
+// oldest first so nobody waits longest. A member's answer also reaches Activity > Updates;
+// a visitor is answered by email from support@ (Matlao does not send it yet, M-120).
+type Item = {
+  id: string; reference: string; topic: string; message: string; link: string | null; status: string; reply: string | null;
+  sentAt: string; answeredAt: string | null; name: string | null; email: string | null;
+  member: { id: string; displayName: string | null } | null; handledBy: string | null;
+};
+type Inbox = { status: string; counts: Record<string, number>; items: Item[]; next: string | null };
+const TABS = ["open", "answered", "closed"] as const;
+const TAB_LABEL: Record<string, string> = { open: "Waiting", answered: "Answered", closed: "Closed" };
+
+export default function AdminContact() {
+  return <AccountRequired><AdminContactContent /></AccountRequired>;
+}
+
+function AdminContactContent() {
+  const { session } = useSession();
+  const allowed = !!(session?.capabilities.editorialReview || session?.capabilities.platformSettings);
+  const [tab, setTab] = useState<string>("open");
+  const [before, setBefore] = useState<string | null>(null);
+  const path = allowed ? `/api/admin/contact?status=${tab}` + (before ? `&before=${encodeURIComponent(before)}` : "") : null;
+  const inbox = useResource<Inbox>(path, viewerScope(session));
+  if (!session) return <div className="ct-page"><Loading text="Checking your account…" /></div>;
+  if (!allowed) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
+  const data = inbox.data;
+  return <div className="ct-page ct-settings-page ap-page">
+    <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Contact</h1>
+      <p>Messages sent from <Link href="/help/contact/">Contact Matlao</Link>. Answer waiting messages oldest first. Members also get the answer in Activity; email visitors from support@ and record what you said here.</p></div>
+      <div className="ap-save"><button className="ct-button ct-button-soft" type="button" onClick={inbox.reload} disabled={inbox.loading}>Refresh</button></div></header>
+    <div className="cm-tabs" role="group" aria-label="Show messages">
+      {TABS.map(key => <button key={key} type="button" className={"ct-button " + (tab === key ? "" : "ct-button-soft")} aria-pressed={tab === key}
+        onClick={() => { setTab(key); setBefore(null); }}>{TAB_LABEL[key]}{data ? ` (${data.counts[key] ?? 0})` : ""}</button>)}
+    </div>
+    {inbox.error ? <Problem message={inbox.error} retry={inbox.reload} /> : !data ? <Loading text="Opening the inbox…" />
+      : !data.items.length ? <div className="ct-empty"><h2>{tab === "open" ? "Nothing is waiting." : "No messages here yet."}</h2></div>
+      : <ul className="cm-list">{data.items.map(item => <Message key={item.id} item={item} onChange={inbox.reload} />)}</ul>}
+    {data && (before || data.next) && <div className="ct-actions">
+      {before && <button className="ct-button ct-button-soft" type="button" onClick={() => setBefore(null)}>Back to the start</button>}
+      {data.next && <button className="ct-button ct-button-soft" type="button" onClick={() => setBefore(data.next)}>Next 50</button>}
+    </div>}
+  </div>;
+}
+
+function Message({ item, onChange }: { item: Item; onChange: () => void }) {
+  const { session } = useSession();
+  const [reply, setReply] = useState(item.reply ?? "");
+  const [busy, setBusy] = useState("");
+  const [issue, setIssue] = useState("");
+  const visitor = !item.member;
+  async function save(status: string) {
+    if (!session || busy) return;
+    setBusy(status); setIssue("");
+    try { await api(`/api/admin/contact/${item.id}`, { method: "PUT", csrfToken: session.csrfToken, body: { status, reply: reply.trim() || undefined } }); onChange(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(""); }
+  }
+  const mail = item.email ? `mailto:${item.email}?subject=${encodeURIComponent(`Your message to Matlao (${item.reference})`)}` : null;
+  return <li className="cm-item">
+    <div className="cm-row"><strong>{topicLabel(item.topic)}</strong><span className={"cm-status cm-status-" + item.status}>{CONTACT_STATUS[item.status] ?? item.status}</span></div>
+    <p className="ct-admin-meta">{item.reference} · {new Date(item.sentAt).toLocaleString()} · {item.member
+      ? <>member <Link href={profilePath(item.member.id)}>{item.member.displayName ?? "account"}</Link></>
+      : <>visitor{item.name ? ` ${item.name}` : ""}</>}
+      {item.email && mail && <> · <a href={mail}>{item.email}</a></>}
+      {item.handledBy && <> · handled by {item.handledBy}</>}</p>
+    <p className="cm-text">{item.message}</p>
+    {item.link && <p className="ct-admin-meta">About: {item.link.startsWith("/") ? <Link href={item.link}>{item.link}</Link> : <a href={item.link}>{item.link}</a>}</p>}
+    <label className="ct-field cm-answer">{visitor ? "What you answered by email (kept with the message)" : "Answer (the member sees it in Matlao)"}
+      <textarea rows={4} maxLength={MESSAGE_MAX} value={reply} onChange={e => setReply(e.target.value)} />
+    </label>
+    {issue && <p className="cm-issue" role="alert">{issue}</p>}
+    <div className="ct-actions">
+      <button className="ct-button" type="button" disabled={!!busy || !reply.trim()} onClick={() => void save("answered")}>{busy === "answered" ? "Saving…" : visitor ? "Mark answered" : "Send answer"}</button>
+      {item.status !== "closed" && <button className="ct-button ct-button-soft" type="button" disabled={!!busy} onClick={() => void save("closed")}>{busy === "closed" ? "Saving…" : "Close, no answer needed"}</button>}
+      {item.status !== "open" && <button className="ct-button ct-button-soft" type="button" disabled={!!busy} onClick={() => void save("open")}>{busy === "open" ? "Saving…" : "Reopen"}</button>}
+    </div>
+  </li>;
+}
