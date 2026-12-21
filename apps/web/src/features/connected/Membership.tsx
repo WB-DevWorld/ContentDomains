@@ -246,16 +246,10 @@ function MembershipContent() {
           {item.plan === data.plan && <small>Your plan</small>}
         </th>)}</tr></thead>
         <tbody>
-<<<<<<< HEAD
-          <tr><th scope="row">Price</th>{data.plans.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{money(data.currency, item.prices[interval])}</td>)}</tr>
+          <tr><th scope="row">Price</th>{data.plans.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{money(shownCurrency, shownPrice(item, interval))}</td>)}</tr>
           {data.allowances.filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{data.plans.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{(item.allowances[row.key] ?? 0) === 0 ? <span aria-label="Not included">–</span> : (item.allowances[row.key] ?? 0).toLocaleString()}</td>)}</tr>)}
           {audience === "businesses" && data.business && <tr><th scope="row">Promote credit each month<small>For Promote only. Unused credit ends with the month.</small></th>{data.plans.map(item => { const credit = data.business!.promoteCreditMinor[item.plan] ?? 0; return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{credit > 0 ? money(data.business!.currency, credit / 100) : <span aria-label="Not included">–</span>}</td>; })}</tr>}
           {(data.features ?? []).filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{data.plans.map(item => { const has = row.from !== null && PLAN_ORDER.indexOf(item.plan) >= PLAN_ORDER.indexOf(row.from); return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{has ? <span aria-label="Included">✓</span> : <span aria-label="Not included">–</span>}</td>; })}</tr>)}
-=======
-          <tr><th scope="row">Price</th>{data.plans.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{money(shownCurrency, shownPrice(item, interval))}</td>)}</tr>
-          {data.allowances.map(row => <tr key={row.key}><th scope="row">{row.label}</th>{data.plans.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{(item.allowances[row.key] ?? 0) === 0 ? <span aria-label="Not included">–</span> : (item.allowances[row.key] ?? 0).toLocaleString()}</td>)}</tr>)}
-          {(data.features ?? []).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{data.plans.map(item => { const has = row.from !== null && PLAN_ORDER.indexOf(item.plan) >= PLAN_ORDER.indexOf(row.from); return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{has ? <span aria-label="Included">✓</span> : <span aria-label="Not included">–</span>}</td>; })}</tr>)}
->>>>>>> origin/main
         </tbody>
       </table></div>
       {audience === "businesses" && data.business && <p className="mb-fine">Extra team seats will cost {money(data.business.currency, data.business.extraSeatMinor / 100)} a month each{data.business.seatsCharged ? "" : " once team seats open. Nothing is charged for seats yet"}.</p>}
