@@ -68,6 +68,8 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-028 | Security headers | Trust | The Content-Security-Policy is report-only; violations must be reviewed before enforcing. | S3 | Open (implementation status). |
 | EA-029 | Whole product | Accessibility | No manual screen-reader, keyboard-only and 200% zoom pass recorded for the current build. | S2 | Open. First quarterly pass due. |
 | EA-030 | Whole product | Evidence | No usability session with pilot members yet. | S2 | Open. Run with the first pilot areas. |
+| EA-031 | Bookings (/book/, /bookings/, Admin › Bookings) | Fit | The new bookings styles used raw hex colours for status chips and fallbacks (17 findings). | S3 | Fixed before merge (PR 221, M-133): design tokens only (`--danger-*`, `--warning-*`, `--success-ink`, `--color-*`); `check-experience.mjs` 17 → 0 for bookings.css. |
+| EA-032 | Bookings (/book/, /bookings/, Admin › Bookings) | Evidence | Pages are covered by API and web unit tests only; no browser pass at 390/834/1440 px, keyboard or screen-reader check, and no /api read counts on staging yet. | S2 | Open. Do with the first staging booking (simulated payment). |
 
 ## Design decisions recorded here
 

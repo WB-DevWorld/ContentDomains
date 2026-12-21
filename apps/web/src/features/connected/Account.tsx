@@ -74,6 +74,7 @@ function AccountSettings({ managed, plan }: { managed: boolean; plan: string }) 
       <li><div><strong>Profile</strong><small>Your Matlao name, @handle, photo and About you are set in Edit profile.</small></div><Link className="ct-text-link" href="/me/">Edit profile</Link></li>
       {!managed && <LocaleSetting />}
       {!managed && <li><div><strong>Membership</strong><small>You are on {plan}.</small></div><Link className="ct-text-link" href="/plans/">{plan === "Free" ? "See plans" : "Manage membership"}</Link></li>}
+      <li><div><strong>Bookings</strong><small>Book services with a prepaid booking fee, and take bookings for your own services.</small></div><Link className="ct-text-link" href="/bookings/">Open bookings</Link></li>
       <li><div><strong>Wallet</strong><small>Credit for plans and promotions. It can’t be withdrawn or refunded.</small></div><Link className="ct-text-link" href="/wallet/">Open wallet</Link></li>
       <li><div><strong>Promotions</strong><small>Pay to show a public post in matching Explore searches and beside the Feed, labelled Sponsored, and follow your campaigns.</small></div><Link className="ct-text-link" href="/promote/">Promote a post</Link></li>
       <li><div><strong>Privacy</strong><small>Choose who sees each collection and post. Open a collection or post to change it.</small></div><Link className="ct-text-link" href="/me/">Your collections</Link></li>
