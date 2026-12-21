@@ -14,7 +14,7 @@ type Interval = "monthly" | "quarterly" | "annual";
 const INTERVALS: Interval[] = ["monthly", "quarterly", "annual"];
 const PLANS = ["Free", "Basic", "Plus", "Pro", "Max", "Ultra"] as const;
 type PlanEntry = { prices: Record<Interval, number>; summary: string; allowances: Record<string, number> };
-type PlanSettings = { currency: string; termsVersion: number; plans: Record<string, PlanEntry> };
+type PlanSettings = { currency: string; termsVersion: number; plans: Record<string, PlanEntry>; localPrices?: Record<string, Record<string, Record<Interval, number>>> };
 type Billing = { reminderDays: number[]; graceDays: number; cleanupDays: number; intervals: Record<Interval, boolean>; checkoutEnabled: boolean };
 type View = {
   plans: PlanSettings; billing: Billing; updated: Record<"plans" | "billing", { by: string | null; at: string } | null>;
@@ -68,7 +68,8 @@ function AdminPlansContent() {
   const setPrice = (plan: string, interval: Interval, value: string) => setPlans(current => current && ({ ...current, plans: { ...current.plans, [plan]: { ...current.plans[plan], prices: { ...current.plans[plan].prices, [interval]: Number(value) } } } }));
   const setAllowance = (plan: string, key: string, value: string) => setPlans(current => current && ({ ...current, plans: { ...current.plans, [plan]: { ...current.plans[plan], allowances: { ...current.plans[plan].allowances, [key]: Number(value) } } } }));
   const setSummary = (plan: string, value: string) => setPlans(current => current && ({ ...current, plans: { ...current.plans, [plan]: { ...current.plans[plan], summary: value } } }));
-  const plansDirty = JSON.stringify(plans.plans) !== JSON.stringify(view.plans.plans);
+  const setLocal = (currency: string, plan: string, interval: Interval, value: string) => setPlans(current => current && ({ ...current, localPrices: { ...current.localPrices, [currency]: { ...current.localPrices?.[currency], [plan]: { ...current.localPrices?.[currency]?.[plan]!, [interval]: Number(value) } } } }));
+  const plansDirty = JSON.stringify(plans.plans) !== JSON.stringify(view.plans.plans) || JSON.stringify(plans.localPrices ?? {}) !== JSON.stringify(view.plans.localPrices ?? {});
   const parsedReminders = reminders.split(/[\s,]+/).filter(Boolean).map(Number);
   const billingDraft = { ...billing, reminderDays: parsedReminders };
   const billingDirty = JSON.stringify(billingDraft) !== JSON.stringify(view.billing);
@@ -111,6 +112,17 @@ function AdminPlansContent() {
       </table></div>
     </section>
 
+    {Object.keys(plans.localPrices ?? {}).map(currency => <section key={currency} className="ap-section" aria-labelledby={"ap-prices-" + currency}>
+      <h2 id={"ap-prices-" + currency}>Prices for members who see {currency}</h2>
+      <p className="ct-muted">Hand-set prices, not a conversion (M-129). Members see these when their currency is {currency} and it has a rate on the <Link className="ct-text-link" href="/admin/countries/">Countries</Link> page; Paystack charges the cedi equivalent at that rate. Saved with the prices above.</p>
+      <div className="ct-admin-table-wrap"><table className="ct-admin-table ap-grid">
+        <thead><tr><th scope="col">Plan</th>{INTERVALS.map(interval => <th key={interval} scope="col">{interval}</th>)}</tr></thead>
+        <tbody>{PLANS.filter(plan => plan !== "Free").map(plan => <tr key={plan}><th scope="row">{plan}</th>
+          {INTERVALS.map(interval => <td key={interval}><input type="number" min={0} step="0.01" aria-label={`${plan} ${interval} price in ${currency}`} value={plans.localPrices?.[currency]?.[plan]?.[interval] ?? ""} onChange={event => setLocal(currency, plan, interval, event.target.value)} /></td>)}
+        </tr>)}</tbody>
+      </table></div>
+    </section>)}
+
     <section className="ap-section" aria-labelledby="ap-allowances">
       <h2 id="ap-allowances">Allowances</h2>
       <div className="ct-admin-table-wrap"><table className="ct-admin-table ap-grid">
@@ -120,7 +132,7 @@ function AdminPlansContent() {
         </tr>)}</tbody>
       </table></div>
       <div className="ap-save">
-        <button className="ct-button" type="button" disabled={!plansDirty || busy !== ""} onClick={() => void run("plans", "/api/admin/billing/plans", "PUT", { plans: plans.plans }, "Prices and allowances saved.")}>{busy === "plans" ? "Saving…" : "Save prices and allowances"}</button>
+        <button className="ct-button" type="button" disabled={!plansDirty || busy !== ""} onClick={() => void run("plans", "/api/admin/billing/plans", "PUT", { plans: plans.plans, localPrices: plans.localPrices }, "Prices and allowances saved.")}>{busy === "plans" ? "Saving…" : "Save prices and allowances"}</button>
         {plansDirty && <button className="ct-button ct-button-soft" type="button" onClick={() => setPlans(structuredClone(view.plans))}>Undo changes</button>}
         <small>Terms version {view.plans.termsVersion}{view.updated.plans ? ` · last changed ${day(view.updated.plans.at)}` : " · owner-approved defaults (12 December 2026)"}</small>
       </div>

@@ -1298,6 +1298,30 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 - **Decided (owner, 21 December 2026, on a card).** Every business that sells with checkout in Matlao sells through the one Medusa (CETECH_Medusa), so every basket is one cart and one payment whoever owns the goods. Businesses on other systems are listed with checkout on their own site (redirect). Matlao does not collect one payment for several backends. The legacy WooCommerce store and any second sell-mode store keep checking out separately until they are retired or moved into Medusa.
 - **Evidence.** `shop-stores.test.ts` (owner tags on products, lines and cart line metadata), `shop-variations.test.ts`.
 
+## M-128 · 21 December 2026 · Matlao uses the owner's existing monitoring stack and GlitchTip
+
+**Authority:** the owner, 21 December 2026, in the thread "Design Matlao's data, analytics and ads stack". Grafana and Prometheus already run on the OVH monitoring server (`WB-DevWorld/Monitoring-Stack`, Grafana at ops.cetechbpa.com), and GlitchTip is on at errors.cetechbpa.com. The owner asked for a review of that stack and a plan, with no changes to it.
+
+- **Decision.** Matlao's `/api/metrics` reaches that stack through its push agent: one relay per Matlao environment, following its README section "Adding another app". Matlao's errors go to that shared GlitchTip as the projects `matlao-staging` and `matlao-production`. This supersedes M-126's own GlitchTip containers: `ops/compose.analytics.yml` now runs Umami only. Umami stays beside the app, because pages load it from Matlao's own address.
+- **Waiting for the owner.** A Monitoring-Stack pull request for Matlao: relays, scrape file, targets, alert rules, the probe and a dashboard. Staging also needs its own agent.
+
+## M-129 · 21 December 2026 · Ready for members and payments from any country by February 2027 (step 1: countries)
+
+**Authority:** owner decision 21 December 2026 ("Second country: Be ready for Global users and payments by Feb 2027"). The plan and its options are agent proposals in the owner's [plan doc](https://claude.ai/artifact/WswXMp6A3kv1Hk4km5CFNm); the processor choice, dollar prices and which countries open are still the owner's.
+
+- **Facts behind the plan (checked 21 December 2026).** Paystack Ghana businesses cannot take US dollars; only Nigerian and Kenyan Paystack businesses can. Paystack Ghana does take foreign Visa and Mastercard, charged and settled in GHS at 1.95%. Paddle (merchant of record, 5% + 50 cents) accepts sellers based in Ghana and handles the buyer country's sales tax; Lemon Squeezy is closing on 31 March 2027 and was ruled out. Whether Ghana zero-rates services sold abroad under Act 1151 is unclear: the owner's tax and legal review decides.
+- **Proposed route (awaiting the owner).** Keep Paystack Ghana for everyone, show hand-set USD prices and charge their GHS equivalent; add Paddle for plans and Ads bought from outside Ghana once the owner opens an account. The shop stays Ghana delivery only for February.
+- **Built in step 1 (agent choices).** Migration 0076 adds `accounts.country`, `country_source` (`network`, `member`, `staff`), `currency` (empty follows the country) and `time_zone`. `commercial_settings` key `countries` holds the currencies Matlao prices in (GHS always), the default currency, a rule for unknown countries and per-country rules (`default` follows the M-066 invite switch, `open`, `invite`, `closed`; optional currency). A new profile's country comes from Cloudflare's `CF-IPCountry` only when `AUTH_TRUST_CF_CONNECTING_IP=true`; an existing account without a country learns it once at sign-in; a member's own choice is never overwritten. A closed country takes no new profile, even with an invite code, and sends the person to `/join/?closed=1`. Existing members are never locked out.
+- **Not yet:** prices in more currencies (step 2), Paystack charging USD prices (step 3), Paddle (step 4), tax per country, worldwide places and legal sections (step 5).
+
+### M-129 addendum · 21 December 2026 · Plan prices in other currencies, charged in cedis (steps 2 and 3)
+
+**Authority:** agent choices under M-129. The owner's default for open question 2 in the plan doc (hand-set dollar prices, not a straight conversion) is used until the owner answers.
+
+- **Decision.** Invoices, wallets and providers stay in GHS: Paystack Ghana charges only cedis and accepts foreign cards. `commercial_settings.plans.localPrices` holds hand-set prices per other currency (proposed USD: Basic 4/11/38, Plus 7/19/67, Pro 12/32/115, Max 24/65/230, Ultra 48/130/460 monthly/quarterly/annual, owner to confirm). Admin › Countries sets a rate (cedis for one unit). A member sees a currency's book only when it has both a book and a rate; the GHS charged is the shown price times the rate, rounded to the pesewa, and proration runs on those GHS amounts. Migration 0079 records `shown_currency`, `shown_amount` and `fx_rate` on each such invoice. A member with no known country sees GHS, so existing members see no change. `GET /api/plans` uses the visitor's trusted network country.
+- **Not changed.** Wallet top-ups, Promote and the shop stay in GHS. No automatic rate feed: an admin updates the rate.
+- **Evidence.** `billing.test.ts` (a London member sees USD 4 and is charged GHS 62 at 15.5; the invoice keeps both; a Ghana member is unchanged), `countries.test.ts` (rates).
+
 ## M-130 · 21 December 2026 · Who decides what Matlao sells: upstream says yes, Matlao can only hide
 
 **Authority:** the owner's question of 21 December 2026 on where product visibility belongs, the agent's recommended split, and the ERPNext team's agreement passed on by the owner the same day ("go ahead with the hide switch on staging … make each hide show up in a list we can read"). The Medusa team's CM-025 (PR 18 in CETECH_Medusa) for the seller rule.

@@ -461,13 +461,13 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     delete process.env.MATLAO_SIGNUP_MODE;
     delete process.env.MATLAO_INVITES_PER_MEMBER;
     const invites = new InvitesService(database as any);
-    const join = async (invite?: string, source?: string, auth = gated) => {
+    const join = async (invite?: string, source?: string, auth = gated, country?: string) => {
       const response = await auth.start(anonymous, '/', true, false, false, invite);
       const url = new URL(response.url);
       const code = randomBytes(12).toString('hex');
       codes.set(code, { nonce: url.searchParams.get('nonce')!, challenge: url.searchParams.get('code_challenge')! });
       const cookie = response.setCookie.split(';')[0]! + (source ? '; matlao_src=' + encodeURIComponent(source) : '');
-      return auth.callback({ headers: { cookie } }, { state: url.searchParams.get('state')!, code, iss: issuer });
+      return auth.callback({ headers: country ? { cookie, 'cf-ipcountry': country } : { cookie } }, { state: url.searchParams.get('state')!, code, iss: issuer });
     };
     // An existing member signs in as before.
     subject = 'person-a';
@@ -585,6 +585,32 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3 });
     await join(undefined, undefined, open);
     assert.equal((await db.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.invite_settings'")).rows[0]!.n, 5);
+
+    // M-129: a country can have its own sign-up rule; the network country and its currency are stored.
+    process.env.AUTH_TRUST_CF_CONNECTING_IP = 'true';
+    await db.query("INSERT INTO commercial_settings(key,value) VALUES('countries',$1::jsonb) ON CONFLICT (key) DO UPDATE SET value=excluded.value", [JSON.stringify({
+      currencies: ['GHS', 'USD'], defaultCurrency: 'USD', unknownAccess: 'default',
+      rules: { GH: { access: 'default', currency: 'GHS' }, RU: { access: 'closed', currency: null }, NG: { access: 'invite', currency: null } },
+    })]);
+    subject = 'person-k';
+    personId = '4b5c6d7e-8f9a-4b1c-9d2e-3f4a5b6c7d81';
+    await assert.rejects(join(undefined, undefined, open, 'RU'), (e: Error) => e.constructor.name === 'CountryClosed', 'a closed country takes no new profiles');
+    await assert.rejects(join(undefined, undefined, open, 'NG'), (e: Error) => e.constructor.name === 'InviteNeeded', 'an invite-only country needs a code while the rest is open');
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM identities WHERE subject='person-k'")).rows[0]!.n, 0, 'nothing was created');
+    await join(undefined, undefined, open, 'GB');
+    const local = async (who: string) => ({ ...(await db.query<{ country: string | null; country_source: string | null; currency: string | null }>(
+      "SELECT a.country,a.country_source,a.currency FROM accounts a JOIN identities i ON i.account_id=a.id WHERE i.subject=$1", [who])).rows[0] });
+    assert.deepEqual(await local('person-k'), { country: 'GB', country_source: 'network', currency: null });
+    // A member from before countries learns their network country once; their own choice is never replaced.
+    subject = 'person-j';
+    personId = '3a4b5c6d-7e8f-4a9b-8c1d-2e3f4a5b6c70';
+    await join(undefined, undefined, open, 'GH');
+    assert.deepEqual(await local('person-j'), { country: 'GH', country_source: 'network', currency: null });
+    await db.query("UPDATE accounts SET country='KE', country_source='member' WHERE id=(SELECT account_id FROM identities WHERE subject='person-j')");
+    await join(undefined, undefined, open, 'GH');
+    assert.deepEqual(await local('person-j'), { country: 'KE', country_source: 'member', currency: null });
+    await db.query("DELETE FROM commercial_settings WHERE key='countries'");
+    delete process.env.AUTH_TRUST_CF_CONNECTING_IP;
 
     // M-104 (owner, 13 Dec): waitlist invites go out by email at a random time 2-72 hours after joining.
     const hoursAhead = async (email: string) => (await db.query<{ h: number }>(

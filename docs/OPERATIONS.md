@@ -423,40 +423,42 @@ pattern and status class, memory, event-loop delay (p99), uptime, `matlao_build_
 (revision), `matlao_jobs` by status, `matlao_jobs_oldest_ready_seconds` and
 `matlao_database_up`. Route labels are patterns, never paths with ids; at most 400
 series per process (`matlao_metrics_series_dropped_total` counts the rest). With
-`API_PROCESSES` above 1 a scrape reaches one process (label `pid`). The existing
-Prometheus scrapes it through the public host, or over a private link, with:
+`API_PROCESSES` above 1 a scrape reaches one process (label `pid`).
 
-```yaml
-- job_name: matlao-staging
-  scheme: https
-  metrics_path: /api/metrics
-  authorization: {credentials_file: /etc/prometheus/matlao-staging.token}
-  static_configs: [{targets: ["staging.matlao.com"]}]
-```
+Matlao uses the owner's existing monitoring stack (repository `WB-DevWorld/Monitoring-Stack`,
+Grafana at `ops.cetechbpa.com` on the OVH monitoring server). Its Prometheus agent on each
+app server reads `/api/metrics` through a small relay that joins only that environment's
+private network, and pushes the data to the monitoring server; nothing is published on the
+app server. Production is on the shared Hetzner server, where the agent already runs;
+staging is on its own server and needs an agent there too. Adding Matlao to that
+repository (relays, scrape file, targets, alert rules, a probe of
+`https://matlao.com/api/health/ready`, a dashboard) follows its README, "Adding another
+app", and waits for the owner's go-ahead. The token in Matlao's env file and the agent's
+`MATLAO_<ENV>_METRICS_TOKEN` must be the same value.
 
-On staging, Cloudflare Access sits in front of the host: give Prometheus an Access
-service token or a bypass for `/api/metrics` only. Host metrics come from node-exporter
-and postgres-exporter if wanted; neither is installed yet.
+**Error tracking (GlitchTip).** Matlao reports to the shared GlitchTip on the monitoring
+server (`https://errors.cetechbpa.com/`, Monitoring-Stack profile `errors`), not to a copy
+of its own. In GlitchTip create the projects `matlao-staging` and `matlao-production`;
+put each project's DSN (`https://<key>@errors.cetechbpa.com/<project>`) in that
+environment's Matlao env file as `MATLAO_ERROR_DSN`, and recreate the API and worker. The API then reports
+every 5xx, and the worker every permanently failed job and a crash, with the error type,
+a scrubbed message, the stack, route pattern, method, status, request id and revision.
+At most one report a minute per error and place; a failed delivery logs
+`error_report_failed`. An unusable DSN is ignored and the API logs `error_dsn_ignored`. The app also posts uncaught browser errors to `POST /api/client-errors` (at most 5 a page load, each message once, none from extensions or other sites' scripts); the API passes them on as `source: web` with the page path pattern (ids replaced), at most 30 a minute from everyone, and answers 204 whether GlitchTip is set up or not.
 
-**Error tracking (GlitchTip).** `ops/compose.analytics.yml` runs GlitchTip (all-in-one,
-no Valkey, events kept 90 days) and Umami, each with its own Postgres, as the Compose
-project `matlao-analytics` joined to Matlao's internal network (`MATLAO_NETWORK`,
-default `matlao_internal`; production is `matlao-prod_internal`):
+**Umami's containers.** `ops/compose.analytics.yml` runs Umami with its own Postgres as
+the Compose project `matlao-analytics`, joined to Matlao's internal network
+(`MATLAO_NETWORK`, default `matlao_internal`; production is `matlao-prod_internal`):
 
 ```sh
 sudo install -m 600 /dev/null /etc/matlao/analytics.env   # then fill it, see below
 docker compose -p matlao-analytics -f ops/compose.analytics.yml --env-file /etc/matlao/analytics.env up -d
 ```
 
-`analytics.env` holds `UMAMI_IMAGE` and `GLITCHTIP_IMAGE` (pinned by digest) and optional `GLITCHTIP_DOMAIN`, `GLITCHTIP_EMAIL_URL`, `MATLAO_NETWORK`. Secrets go in two root-only files: `/etc/matlao/umami.env` (`POSTGRES_PASSWORD`, `DATABASE_URL` for `umami-db:5432/umami` with that password, `APP_SECRET`) and `/etc/matlao/glitchtip.env` (`POSTGRES_PASSWORD`, `DATABASE_URL` for `glitchtip-db:5432/glitchtip`, `SECRET_KEY`). Each pair of containers reads only its own file. Dashboards listen on 127.0.0.1 only (Umami 3300,
-GlitchTip 8300): open them through an SSH tunnel. In GlitchTip create the first user
-(sign-up closes after it), an organisation and a project "matlao-staging"; copy its DSN,
-change the host to `matlao-glitchtip:8000` and the scheme to `http`, and put it in the
-Matlao env file as `MATLAO_ERROR_DSN`; recreate the API and worker. The API then reports
-every 5xx, and the worker every permanently failed job and a crash, with the error type,
-a scrubbed message, the stack, route pattern, method, status, request id and revision.
-At most one report a minute per error and place; a failed delivery logs
-`error_report_failed`. An unusable DSN is ignored and the API logs `error_dsn_ignored`. The app also posts uncaught browser errors to `POST /api/client-errors` (at most 5 a page load, each message once, none from extensions or other sites' scripts); the API passes them on as `source: web` with the page path pattern (ids replaced), at most 30 a minute from everyone, and answers 204 whether GlitchTip is set up or not.
+`analytics.env` holds `UMAMI_IMAGE` (pinned by digest) and optionally `MATLAO_NETWORK`.
+Secrets go in the root-only file `/etc/matlao/umami.env` (`POSTGRES_PASSWORD`,
+`DATABASE_URL` for `umami-db:5432/umami` with that password, `APP_SECRET`). Umami's
+dashboard listens on 127.0.0.1:3300 only: open it through an SSH tunnel.
 
 **Site analytics (Umami).** In Umami add the website (domain of this server) and copy its
 website id into the Matlao env file as `UMAMI_WEBSITE_ID`; recreate web. Pages then load

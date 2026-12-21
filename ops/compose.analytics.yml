@@ -1,14 +1,13 @@
-# Site analytics and error tracking beside Matlao (M-125, phase 1).
+# Site analytics beside Matlao (M-125, phase 1).
 #   Umami: site analytics. The web app passes only /stats/script.js and /stats/api/send to it
 #          (alias matlao-umami on Matlao's private network); its dashboard has no public route.
-#   GlitchTip: error tracking (Sentry format). The API and worker post to it over the private
-#          network (MATLAO_ERROR_DSN=http://<key>@matlao-glitchtip:8000/<project>).
+# Error tracking is not here: Matlao reports to the shared GlitchTip on the monitoring server
+# (WB-DevWorld/Monitoring-Stack, errors.cetechbpa.com), see docs/OPERATIONS.md.
 # Run as its own Compose project, joined to Matlao's internal network:
 #   docker compose -p matlao-analytics -f ops/compose.analytics.yml --env-file /etc/matlao/analytics.env up -d
 # Secrets live only on the server, never in this repository: /etc/matlao/umami.env holds
 # POSTGRES_PASSWORD, DATABASE_URL and APP_SECRET for Umami and its database;
-# /etc/matlao/glitchtip.env holds POSTGRES_PASSWORD, DATABASE_URL and SECRET_KEY for GlitchTip.
-# analytics.env holds only the pinned images and optional names.
+# analytics.env holds only the pinned image and optional names.
 # Reach the dashboards through an SSH tunnel (127.0.0.1 ports below) until staff hosts exist.
 x-base: &base
   restart: unless-stopped
@@ -42,38 +41,6 @@ services:
         aliases: [matlao-umami]
     ports: ["127.0.0.1:3300:3000"]
     mem_limit: 512m
-  glitchtip-db:
-    <<: *base
-    env_file: [/etc/matlao/glitchtip.env]
-    image: ${POSTGRES_IMAGE:-postgres:17-bookworm}
-    environment:
-      POSTGRES_DB: glitchtip
-      POSTGRES_USER: glitchtip
-    command: ["postgres", "-c", "max_locks_per_transaction=512"]
-    volumes: [glitchtip_data:/var/lib/postgresql/data]
-    networks: [analytics]
-    healthcheck: {test: ["CMD-SHELL", "pg_isready -U glitchtip -d glitchtip"], interval: 10s, timeout: 5s, retries: 10}
-    mem_limit: 384m
-  glitchtip:
-    <<: *base
-    env_file: [/etc/matlao/glitchtip.env]
-    image: ${GLITCHTIP_IMAGE:?Set the GlitchTip image, pinned by digest}
-    command: ["./bin/run-all-in-one.sh"]
-    environment:
-      VALKEY_URL: ""
-      GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN:-http://127.0.0.1:8300}
-      DEFAULT_FROM_EMAIL: ${GLITCHTIP_FROM_EMAIL:-errors@matlao.com}
-      EMAIL_URL: ${GLITCHTIP_EMAIL_URL:-consolemail://}
-      ENABLE_USER_REGISTRATION: "false"
-      GLITCHTIP_ENABLE_UPTIME: "false"
-      GLITCHTIP_MAX_EVENT_LIFE_DAYS: "90"
-    depends_on: {glitchtip-db: {condition: service_healthy}}
-    networks:
-      analytics:
-      matlao:
-        aliases: [matlao-glitchtip]
-    ports: ["127.0.0.1:8300:8000"]
-    mem_limit: 768m
 networks:
   analytics:
   matlao:
@@ -81,4 +48,3 @@ networks:
     name: ${MATLAO_NETWORK:-matlao_internal}
 volumes:
   umami_data:
-  glitchtip_data:
