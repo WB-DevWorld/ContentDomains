@@ -330,7 +330,7 @@ test('the download includes bookings, payout, Ads and intelligence; the purge ca
       VALUES($1,$2,$3,$4,'Leaving Seller Ltd','Fresh braids every day','GH',ARRAY[current_date + 2]::date[],'co','guaranteed',25000,1000,2500,'GHS',$5,now())`, [id, spot, leaver.accountId, leaver.identityId, status]);
     return id;
   };
-  const adDraft = await sponsorship('draft'), adActive = await sponsorship('active');
+  const adDraft = await sponsorship('draft'), adActive = await sponsorship('active'), adReview = await sponsorship('in_review');
   await sql.query("INSERT INTO intel_subscriptions(account_id,plan,paid_through) VALUES($1,'reports',now()+interval '20 days')", [leaver.accountId]);
   const billTo = JSON.stringify({ name: 'L. Seller', organisation: 'Leaving Seller Ltd', address: 'Osu, Accra', taxId: 'C000', email: 'leaver@example.test' });
   const invoice = async (status: string) => {
@@ -351,7 +351,7 @@ test('the download includes bookings, payout, Ads and intelligence; the purge ca
   assert.equal(exported.bookings.payout.accountLast4, '4567');
   assert.equal(exported.bookings.payout.linkKey, undefined);
   assert.equal(exported.bookings.owedToMatlao[0].amountMinor, 700);
-  assert.equal(exported.adSponsorships.length, 2);
+  assert.equal(exported.adSponsorships.length, 3);
   assert.equal(exported.intelligence.subscription.plan, 'reports');
   assert.equal(exported.intelligence.invoices.length, 2);
   assert.equal(exported.intelligence.invoices[0].paymentUrl, undefined);
@@ -376,9 +376,12 @@ test('the download includes bookings, payout, Ads and intelligence; the purge ca
   assert.equal((await sql.query('SELECT enabled FROM offering_booking_fees WHERE offering_id=$1', [leaverService])).rows[0].enabled, false);
   assert.equal((await sql.query('SELECT count(*)::int AS n FROM booking_seller_ledger WHERE seller_account_id=$1', [leaver.accountId])).rows[0].n, 1);
   // Ads: stopped, sponsor details cleared, price kept.
-  const ads = (await sql.query('SELECT id,status,sponsor_name,headline,price_minor FROM ad_sponsorships WHERE payer_account_id=$1', [leaver.accountId])).rows as any[];
-  assert.deepEqual(ads.map((a) => [a.id === adDraft ? 'draft' : a.id === adActive ? 'active' : '?', a.status, a.sponsor_name, a.headline, Number(a.price_minor)]).sort(),
-    [['active', 'suspended', DELETED_NAME, '', 2500], ['draft', 'cancelled', DELETED_NAME, '', 2500]]);
+  // Nothing is credited to the deleted account: in review is declined with credit 0, booked is stopped (settled later with no credit).
+  const ads = (await sql.query('SELECT id,status,sponsor_name,headline,price_minor,credited_minor FROM ad_sponsorships WHERE payer_account_id=$1', [leaver.accountId])).rows as any[];
+  const adName = (id: string) => (id === adDraft ? 'draft' : id === adActive ? 'active' : id === adReview ? 'in_review' : '?');
+  assert.deepEqual(ads.map((a) => [adName(a.id), a.status, a.sponsor_name, a.headline, Number(a.price_minor), a.credited_minor === null ? null : Number(a.credited_minor)]).sort(),
+    [['active', 'suspended', DELETED_NAME, '', 2500, null], ['draft', 'cancelled', DELETED_NAME, '', 2500, null], ['in_review', 'declined', DELETED_NAME, '', 2500, 0]]);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM wallet_entries WHERE account_id=$1 AND reference_type='ad_sponsorship'", [leaver.accountId])).rows[0].n, 0);
   // Intelligence: the plan ends; the unpaid invoice is voided and blanked; the issued one keeps its buyer but not the email.
   assert.equal((await sql.query('SELECT count(*)::int AS n FROM intel_subscriptions WHERE account_id=$1', [leaver.accountId])).rows[0].n, 0);
   const inv = async (id: string) => (await sql.query('SELECT status,bill_to,payment_url,amount FROM intel_invoices WHERE id=$1', [id])).rows[0] as any;

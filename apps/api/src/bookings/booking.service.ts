@@ -55,6 +55,17 @@ const REFUND_CLAIM_STALE_MS = 15 * 60_000;
 export const REFUND_CHECK_AFTER_HOURS = 6;
 /** ...and then at most once an hour. */
 const REFUND_CHECK_EVERY_MS = 3_600_000;
+/**
+ * SQL condition: the booking's refund is in one of `states`, or is still the exact requesting claim
+ * passed as parameter $n (claimOf). A caller that did not read the claim passes null and can never
+ * move a requesting booking. Claims are written to the millisecond so they round-trip through a JS Date.
+ */
+const refundOpen = (states: string[], n: number) =>
+  `(${states.length ? `refund_status IN (${states.map((s) => `'${s}'`).join(',')}) OR ` : ''}(refund_status='requesting' AND date_trunc('milliseconds',refund_claimed_at)=$${n}::timestamptz))`;
+const claimOf = (row: Pick<BookingRow, 'refund_status' | 'refund_claimed_at'>) =>
+  (row.refund_status !== 'requesting' || row.refund_claimed_at == null ? null : new Date(row.refund_claimed_at).toISOString());
+/** Staff note for Paystack's refund.needs-attention; such bookings are listed first in Admin › Bookings. */
+export const REFUND_NEEDS_ATTENTION_NOTE = 'Needs staff: Paystack could not pay this refund out. In the Paystack dashboard open the refund and use Retry Refund with the client’s bank or Mobile Money account details (ask the client for them).';
 const isUniqueViolation = (error: unknown) => (error as { code?: string } | null)?.code === '23505' || /duplicate key|unique constraint/i.test(String((error as Error | null)?.message ?? ''));
 
 /** A service's booking fees as the client sees them: the seller's percentage and the amount it comes to. */
@@ -752,38 +763,43 @@ export class BookingService {
    * Exactly one caller asks Paystack (EA-050): the booking is claimed (due → requesting) before
    * Paystack is called, so a person's step and the worker can never both send a refund. A
    * claim whose answer is lost is released to due only after Paystack's own list shows no
-   * refund for the transaction, so a retry never refunds twice.
+   * refund for the transaction, so a retry never refunds twice. Only the claim holder, or the
+   * worker once the claim is stale, moves a booking out of requesting, and every such step
+   * names the exact claim (refundOpen), so a released or re-taken claim is never moved by
+   * someone else.
    */
   private async refund(id: string): Promise<string> {
     const claimed = await this.db.transaction(async (client) => {
       const done = await client.query<BookingRow>(
-        "UPDATE bookings SET refund_status='requesting',refund_claimed_at=now(),updated_at=now() WHERE id=$1 AND refund_status='due' AND paid_at IS NOT NULL RETURNING *", [id]);
+        "UPDATE bookings SET refund_status='requesting',refund_claimed_at=date_trunc('milliseconds',now()),updated_at=now() WHERE id=$1 AND refund_status='due' AND paid_at IS NOT NULL RETURNING *", [id]);
       return done.rows[0] ?? null;
     });
     if (!claimed) return (await this.row(id)).refund_status;
+    const claim = claimOf(claimed);
     // The booking did not happen through the seller's fault: Matlao's fee on it is not owed, and
     // earlier debt this payment paid off is owed again (the whole payment goes back to the client).
     await this.reverseOwed(claimed);
     if (claimed.simulated) {
-      await this.db.query("UPDATE bookings SET refund_status='simulated',refunded_at=now(),refund_claimed_at=NULL,refund_note='Simulated refund (staging, no money moved).',updated_at=now() WHERE id=$1 AND refund_status='requesting'", [id]);
+      await this.db.query(`UPDATE bookings SET refund_status='simulated',refunded_at=now(),refund_claimed_at=NULL,refund_note='Simulated refund (staging, no money moved).',updated_at=now()
+        WHERE id=$1 AND ${refundOpen([], 2)}`, [id, claim]);
       return 'simulated';
     }
     const paystack = this.paystack();
-    if (!paystack || !claimed.paystack_reference) return this.releaseRefund(id);
+    if (!paystack || !claimed.paystack_reference) return this.releaseRefund(claimed);
     try {
       // An earlier request may have reached Paystack even though its answer did not reach Matlao.
       // A failed earlier refund (staff chose to retry) does not count: a new one is asked for.
       const earlier = await this.paystackRefund(paystack, claimed);
       if (earlier && earlier.status.toLowerCase() !== 'failed') return this.applyRefund(claimed, earlier);
     } catch (error) {
-      if (error instanceof PaystackUnavailable) return this.releaseRefund(id);
+      if (error instanceof PaystackUnavailable) return this.releaseRefund(claimed);
       throw error;
     }
     try {
       const done = await paystack.refund({ reference: claimed.paystack_reference, merchantNote: `Matlao booking ${id}: ${claimed.status}`, customerNote: 'Booking fee refunded because the seller could not keep the booking.' });
       await this.db.transaction(async (client) => {
         const moved = await client.query(`UPDATE bookings SET refund_status='requested',refund_requested_at=now(),refund_claimed_at=NULL,refund_reference=coalesce($3,refund_reference),refund_note=$2,updated_at=now()
-          WHERE id=$1 AND refund_status='requesting' RETURNING id`, [id, `Paystack refund ${done.status}.`, done.id === null ? null : String(done.id)]);
+          WHERE id=$1 AND ${refundOpen([], 4)} RETURNING id`, [id, `Paystack refund ${done.status}.`, done.id === null ? null : String(done.id), claim]);
         if (moved.rows.length) await audit(client, null, claimed.client_account_id, 'booking.refund_requested', id, { paystackRefund: done.id, status: done.status });
       });
       return 'requested';
@@ -793,13 +809,13 @@ export class BookingService {
         return 'failed';
       }
       // No answer: Paystack may or may not have the request. The next attempt asks Paystack first.
-      return this.releaseRefund(id);
+      return this.releaseRefund(claimed);
     }
   }
 
-  /** Gives a refund claim back (due) so the worker tries again. */
-  private async releaseRefund(id: string): Promise<string> {
-    await this.db.query("UPDATE bookings SET refund_status='due',refund_claimed_at=NULL,updated_at=now() WHERE id=$1 AND refund_status='requesting'", [id]);
+  /** Gives this exact refund claim back (due) so the worker tries again. A newer claim is left alone. */
+  private async releaseRefund(row: BookingRow): Promise<string> {
+    await this.db.query(`UPDATE bookings SET refund_status='due',refund_claimed_at=NULL,updated_at=now() WHERE id=$1 AND ${refundOpen([], 2)}`, [row.id, claimOf(row)]);
     return 'due';
   }
 
@@ -811,15 +827,20 @@ export class BookingService {
     return (await paystack.refunds(transactionId))[0] ?? null;
   }
 
-  /** Records what Paystack says about a booking's refund: processed, failed or still on its way. */
+  /**
+   * Records what Paystack says about a booking's refund: processed, failed or still on its way.
+   * `row` is the booking as the caller read it: a requesting booking moves only while it still
+   * holds that same claim.
+   */
   private async applyRefund(row: BookingRow, refund: PaystackRefund): Promise<string> {
     const status = refund.status.toLowerCase();
     const ref = String(refund.id);
+    const claim = claimOf(row);
     if (status === 'processed') {
       const at = refund.refundedAt && Number.isFinite(Date.parse(refund.refundedAt)) ? new Date(refund.refundedAt).toISOString() : new Date(this.now()).toISOString();
       const done = await this.db.transaction(async (client) => {
         const moved = await client.query<BookingRow>(`UPDATE bookings SET refund_status='refunded',refunded_at=coalesce(refunded_at,$3),refund_reference=$2,refund_claimed_at=NULL,refund_checked_at=now(),
-            refund_note='Paystack refunded the booking fee.',updated_at=now() WHERE id=$1 AND refund_status IN ('requesting','requested','failed','due') RETURNING *`, [row.id, ref, at]);
+            refund_note='Paystack refunded the booking fee.',updated_at=now() WHERE id=$1 AND ${refundOpen(['requested', 'failed', 'due'], 4)} RETURNING *`, [row.id, ref, at, claim]);
         const updated = moved.rows[0];
         if (!updated) return false;
         await notify(client, updated.client_account_id, `booking:refunded:${updated.id}`, 'Booking fee refunded',
@@ -835,17 +856,17 @@ export class BookingService {
       return 'refund_failed';
     }
     // pending, processing or needs-attention: on its way. needs-attention means Paystack needs the
-    // client's account details; staff follow it up in Paystack.
-    const note = status === 'needs-attention' ? 'Paystack needs the client’s account details to finish this refund. Follow it up in Paystack.' : `Paystack refund ${status}.`;
+    // client's account details; staff finish it with Paystack's Retry Refund (listed first in Admin › Bookings).
+    const note = status === 'needs-attention' ? REFUND_NEEDS_ATTENTION_NOTE : `Paystack refund ${status}.`;
     await this.db.query(`UPDATE bookings SET refund_status='requested',refund_requested_at=coalesce(refund_requested_at,now()),refund_reference=$2,refund_claimed_at=NULL,refund_checked_at=now(),refund_note=$3,updated_at=now()
-      WHERE id=$1 AND refund_status IN ('requesting','requested','due')`, [row.id, ref, note]);
+      WHERE id=$1 AND ${refundOpen(['requested', 'due'], 4)}`, [row.id, ref, note, claim]);
     return 'refund_pending';
   }
 
   private async refundFailed(row: BookingRow, note: string, reference: string | null = null) {
     await this.db.transaction(async (client) => {
       const moved = await client.query<BookingRow>(`UPDATE bookings SET refund_status='failed',refund_note=$2,refund_reference=coalesce($3,refund_reference),refund_claimed_at=NULL,refund_checked_at=now(),updated_at=now()
-        WHERE id=$1 AND refund_status IN ('requesting','requested') RETURNING *`, [row.id, note, reference]);
+        WHERE id=$1 AND ${refundOpen(['requested'], 4)} RETURNING *`, [row.id, note, reference, claimOf(row)]);
       const updated = moved.rows[0];
       if (!updated) return;
       await notify(client, updated.client_account_id, `booking:refund_failed:${updated.id}:${reference ?? 'request'}`, 'Refund delayed',
@@ -854,7 +875,19 @@ export class BookingService {
     });
   }
 
-  /** Asks Paystack how a booking's refund is going and records it. 'unavailable' when Paystack does not answer. */
+  /** True while `row`'s refund claim is still the booking's claim and younger than REFUND_CLAIM_STALE_MS (database time). */
+  private async freshClaim(row: BookingRow): Promise<boolean> {
+    const found = await this.db.query(`SELECT 1 FROM bookings WHERE id=$1 AND ${refundOpen([], 2)} AND refund_claimed_at >= now() - make_interval(secs => $3)`,
+      [row.id, claimOf(row), REFUND_CLAIM_STALE_MS / 1000]);
+    return found.rows.length > 0;
+  }
+
+  /**
+   * Asks Paystack how a booking's refund is going and records it. 'unavailable' when Paystack does not answer.
+   * Used by the webhook, staff's "Check refund with Paystack" and the worker. A fresh claim
+   * (someone is asking Paystack right now) is left to its holder: only a refund Paystack made
+   * after the claim, and not failed, is recorded. A stale claim is recovered here.
+   */
   private async reconcileRefund(row: BookingRow): Promise<string> {
     if (!['requesting', 'requested'].includes(row.refund_status) || row.simulated) return row.refund_status;
     const paystack = this.paystack();
@@ -864,11 +897,23 @@ export class BookingService {
       if (error instanceof PaystackUnavailable) return 'unavailable';
       throw error;
     }
+    const claimedAt = row.refund_status === 'requesting' ? Date.parse(claimOf(row) ?? '') : NaN;
+    const createdAt = found?.createdAt ? Date.parse(found.createdAt) : NaN;
+    const afterClaim = Number.isFinite(claimedAt) && Number.isFinite(createdAt) && createdAt > claimedAt;
+    if (row.refund_status === 'requesting' && await this.freshClaim(row)) {
+      if (found && found.status.toLowerCase() !== 'failed' && afterClaim) return this.applyRefund(row, found);
+      return 'refund_pending';
+    }
     await this.db.query('UPDATE bookings SET refund_checked_at=now() WHERE id=$1', [row.id]);
+    if (row.refund_status === 'requesting') {
+      // Stale claim. A failed refund from before the claim (staff then retried) is not this claim's
+      // answer: the claim's request never reached Paystack, so it goes back to due.
+      const before = found && found.status.toLowerCase() === 'failed' && Number.isFinite(createdAt) && createdAt <= claimedAt;
+      if (found && !before) return this.applyRefund(row, found);
+      return this.releaseRefund(row);
+    }
     if (found) return this.applyRefund(row, found);
-    // Nothing at Paystack: a lost claim goes back to due (the worker asks again); a refund
-    // Paystack accepted but no longer lists stays for staff to check.
-    if (row.refund_status === 'requesting') return this.releaseRefund(row.id);
+    // Nothing at Paystack: a refund Paystack accepted but no longer lists stays for staff to check.
     return 'refund_pending';
   }
 
@@ -939,7 +984,8 @@ export class BookingService {
       `SELECT b.*,c.display_name AS client_name,s.display_name AS seller_name FROM bookings b
        JOIN accounts c ON c.id=b.client_account_id JOIN accounts s ON s.id=b.seller_account_id
        WHERE b.paid_at IS NOT NULL OR b.status='needs_review'
-       ORDER BY (b.status IN ('disputed','needs_review') OR b.refund_status IN ('due','failed','requesting')) DESC, b.updated_at DESC LIMIT 200`);
+       ORDER BY (b.refund_status='requested' AND b.refund_note=$1) DESC,
+         (b.status IN ('disputed','needs_review') OR b.refund_status IN ('due','failed','requesting')) DESC, b.updated_at DESC LIMIT 200`, [REFUND_NEEDS_ATTENTION_NOTE]);
     const totals = await this.db.query<{ currency: string; simulated: boolean; bookings: string; fees: string; matlao: string; refunded: string; charged: string; free: string }>(
       `SELECT currency,simulated,count(*)::text AS bookings,coalesce(sum(fee_minor),0)::text AS fees,
          coalesce(sum(matlao_fee_minor) FILTER (WHERE status <> ALL($1::text[])),0)::text AS matlao,

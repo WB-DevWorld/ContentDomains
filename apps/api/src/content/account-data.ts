@@ -396,6 +396,7 @@ async function closeCommerce(client: SqlClient, id: string) {
 }
 
 const SPONSOR_GONE = 'The account that paid for this sponsorship was deleted.';
+const SPONSOR_NOT_CREDITED = 'Not credited: the sponsor deleted their account (no wallet to credit).';
 const BOOKING_CLIENT_GONE = 'The client deleted their Matlao account.';
 const BOOKING_SELLER_GONE = 'The seller closed their Matlao account.';
 const BLANK_BILL_TO = JSON.stringify({ name: '', organisation: '', address: '', taxId: '', email: '' });
@@ -447,8 +448,14 @@ async function closeBookingsAndPlans(client: SqlClient, id: string) {
 
   const ads = { cancelled: 0, declined: 0, suspended: 0 };
   ads.cancelled = (await client.query("UPDATE ad_sponsorships SET status='cancelled',decision_reason=$2,version=version+1,updated_at=now() WHERE payer_account_id=$1 AND status='draft' RETURNING id", [id, SPONSOR_GONE])).rows.length;
-  ads.declined = (await client.query("UPDATE ad_sponsorships SET status='declined',reviewed_at=now(),decision_reason=$2,version=version+1,updated_at=now() WHERE payer_account_id=$1 AND status='in_review' RETURNING id", [id, SPONSOR_GONE])).rows.length;
-  ads.suspended = (await client.query("UPDATE ad_sponsorships SET status='suspended',decision_reason=$2,version=version+1,updated_at=now() WHERE payer_account_id=$1 AND status='active' RETURNING id", [id, SPONSOR_GONE])).rows.length;
+  // One rule for the deleted sponsor's own money (as promotion campaigns, M-100; owner to confirm):
+  // nothing is credited back, because the account and its wallet are gone. A paid sponsorship in
+  // review is declined with credited_minor 0 (not NULL), so it never reads as a staff decline that
+  // credited the price; a booked one is stopped (suspended) and the worker settles it with what it
+  // delivered and no credit, as for any suspended sponsorship. The amount paid stays on the row.
+  ads.declined = (await client.query(`UPDATE ad_sponsorships SET status='declined',reviewed_at=now(),decision_reason=$2,credited_minor=0,note=$3,version=version+1,updated_at=now()
+    WHERE payer_account_id=$1 AND status='in_review' RETURNING id`, [id, SPONSOR_GONE, SPONSOR_NOT_CREDITED])).rows.length;
+  ads.suspended = (await client.query("UPDATE ad_sponsorships SET status='suspended',decision_reason=$2,note=$3,version=version+1,updated_at=now() WHERE payer_account_id=$1 AND status='active' RETURNING id", [id, SPONSOR_GONE, SPONSOR_NOT_CREDITED])).rows.length;
   await client.query("UPDATE ad_sponsorships SET sponsor_name=$2,headline='',updated_at=now() WHERE payer_account_id=$1", [id, DELETED_NAME]);
   await client.query('UPDATE ad_sponsor_views SET viewer_account_id=NULL WHERE viewer_account_id=$1', [id]);
 
