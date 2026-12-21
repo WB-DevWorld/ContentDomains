@@ -87,6 +87,8 @@ function MembershipContent() {
     setNotice(state === "paid" ? "Payment received. Your plan is active." : state === "review" ? "Payment received, but it needs a check by Matlao staff before your plan changes. We will let you know." : "We have not had confirmation of this payment yet. This page updates once it is confirmed.");
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
+  // Owner, 21 Dec 2026: a Free member sees only the plans they can upgrade to; a paid member
+  // also sees Free, so they can step down. Both the choices and the comparison table follow this.
   const choices = data ? data.plans.filter(entry => entry.plan !== "Free" || data.plan !== "Free") : [];
   const plan = (choices.find(entry => entry.plan === selection) ?? choices.find(entry => entry.plan !== data?.plan && entry.plan !== "Free") ?? choices[0])?.plan;
 
@@ -244,15 +246,15 @@ function MembershipContent() {
       <p>{AUDIENCE_TEXT[audience]} Every plan includes both; this only changes which rows you see.</p>
       <p className="ct-muted">Prices are {INTERVAL_LABEL[interval].toLowerCase()}. Choose a column to see that plan above.<span className="mb-compare-swipe"> Swipe the table to see every plan.</span></p>
       <div className="ct-table-scroll"><table>
-        <thead><tr><th scope="col"><span className="sf-sr">Allowance</span></th>{data.plans.map(item => <th key={item.plan} scope="col" aria-current={item.plan === data.plan ? "true" : undefined} className={item.plan === plan ? "mb-compare-selected" : undefined}>
+        <thead><tr><th scope="col"><span className="sf-sr">Allowance</span></th>{choices.map(item => <th key={item.plan} scope="col" aria-current={item.plan === data.plan ? "true" : undefined} className={item.plan === plan ? "mb-compare-selected" : undefined}>
           {item.plan === "Free" && data.plan !== "Free" ? item.plan : <button type="button" className="mb-compare-plan" onClick={() => setSelection(item.plan)}>{item.plan}</button>}
           {item.plan === data.plan && <small>Your plan</small>}
         </th>)}</tr></thead>
         <tbody>
-          <tr><th scope="row">Price</th>{data.plans.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{money(shownCurrency, shownPrice(item, interval))}</td>)}</tr>
-          {data.allowances.filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{data.plans.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{(item.allowances[row.key] ?? 0) === 0 ? <span aria-label="Not included">–</span> : (item.allowances[row.key] ?? 0).toLocaleString()}</td>)}</tr>)}
-          {audience === "businesses" && data.business && <tr><th scope="row">Promote credit each month<small>For Promote only. Unused credit ends with the month.</small></th>{data.plans.map(item => { const credit = data.business!.promoteCreditMinor[item.plan] ?? 0; return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{credit > 0 ? money(data.business!.currency, credit / 100) : <span aria-label="Not included">–</span>}</td>; })}</tr>}
-          {(data.features ?? []).filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{data.plans.map(item => { const has = row.from !== null && PLAN_ORDER.indexOf(item.plan) >= PLAN_ORDER.indexOf(row.from); return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{has ? <span aria-label="Included">✓</span> : <span aria-label="Not included">–</span>}</td>; })}</tr>)}
+          <tr><th scope="row">Price</th>{choices.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{money(shownCurrency, shownPrice(item, interval))}</td>)}</tr>
+          {data.allowances.filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{choices.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{(item.allowances[row.key] ?? 0) === 0 ? <span aria-label="Not included">–</span> : (item.allowances[row.key] ?? 0).toLocaleString()}</td>)}</tr>)}
+          {audience === "businesses" && data.business && <tr><th scope="row">Promote credit each month<small>For Promote only. Unused credit ends with the month.</small></th>{choices.map(item => { const credit = data.business!.promoteCreditMinor[item.plan] ?? 0; return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{credit > 0 ? money(data.business!.currency, credit / 100) : <span aria-label="Not included">–</span>}</td>; })}</tr>}
+          {(data.features ?? []).filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{choices.map(item => { const has = row.from !== null && PLAN_ORDER.indexOf(item.plan) >= PLAN_ORDER.indexOf(row.from); return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{has ? <span aria-label="Included">✓</span> : <span aria-label="Not included">–</span>}</td>; })}</tr>)}
         </tbody>
       </table></div>
       {audience === "businesses" && data.business && <p className="mb-fine">Extra team seats will cost {money(data.business.currency, data.business.extraSeatMinor / 100)} a month each{data.business.seatsCharged ? "" : " once team seats open. Nothing is charged for seats yet"}.</p>}
