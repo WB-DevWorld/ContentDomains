@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode, type TouchEvent } from "react";
 import Icon from "@/components/Icon";
 import { api, errorText } from "./api";
-import { dedupeById } from "./feed-page";
+import { carryFirstPage, feedPosts } from "./feed-page";
 import type { FeedPage, Place, Post, PublicPerson } from "./contracts";
 import { feedDomains, styleClassificationAvailable, topicStyles, topicTags } from "./domains";
 import { postPhotoPath, slideGesture, slideIndex, tileImageUrl, visualCountLabel, visualItemLabel, visualMedia } from "./media-selection";
@@ -219,16 +219,29 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
   narrowed: boolean;
 }) {
   const catalog = useCatalog();
+  const { session } = useSession();
+  const scope = viewerScope(session);
   const [extra, setExtra] = useState<Post[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [moreError, setMoreError] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
   const active = useRef<AbortController | null>(null);
+  // EA-049: a follow or comment refreshes only the first page. Posts opened with "Show more
+  // posts" stay, with their cursor, so the member keeps their place. The old first page's posts
+  // stay too: a follow re-ranks For you and the cursor continues after the later pages, so a post
+  // pushed off the new first page could not be reached again. All of it is cleared only for
+  // another viewer; another feed view remounts Results (it is keyed by the request).
+  const [shownFirst, setShownFirst] = useState<FeedPage | null>(page);
+  const [carried, setCarried] = useState<Post[]>([]);
+  if (page && page !== shownFirst) {
+    setShownFirst(page);
+    if (shownFirst) setCarried(current => carryFirstPage(shownFirst.items, current, extra.length > 0));
+  }
   useEffect(() => {
-    setExtra([]); setCursor(undefined); setMoreError(""); setLoadingMore(false);
+    setExtra([]); setCarried([]); setCursor(undefined); setMoreError(""); setLoadingMore(false);
     return () => { active.current?.abort(); active.current = null; };
-  }, [page]);
-  const posts = dedupeById([...(page?.items ?? []), ...extra]);
+  }, [scope]);
+  const posts = feedPosts(page?.items ?? [], carried, extra);
   const next = cursor === undefined ? page?.nextCursor : cursor;
   async function more() {
     if (!next || loadingMore || active.current) return;
