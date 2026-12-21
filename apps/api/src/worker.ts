@@ -36,6 +36,7 @@ import {backfillPlacements,edgeConfig,r2PlacementStore,recordEdgeState,runPlacem
 import {nextUtcDay,pruneWriteLimits,reserveAiArticle} from './content/write-limits.js';
 import {pruneAnalytics} from './analytics/analytics-events.js';
 import {Alerts,type LogWriter,logEvent,revision,scrub} from './observability.js';
+import {type ErrorReporter,errorReporter} from './error-reporting.js';
 
 const exec=promisify(execFile);
 @Module({imports:[DatabaseModule]})class WorkerModule{}
@@ -499,7 +500,7 @@ export function limitBackoffMinutes(pauses:number){return Math.min(30,5*2**Math.
 /** Optional alerts for permanent failures and crashes (M-067); off unless MATLAO_ALERT_WEBHOOK_URL is set. */
 let workerAlerts:Alerts|undefined;
 function defaultAlerts(){return workerAlerts??=new Alerts();}
-export type JobObserver={log?:LogWriter;alerts?:Alerts};
+export type JobObserver={log?:LogWriter;alerts?:Alerts;reporter?:ErrorReporter};
 
 export async function failJob(db:WorkerDatabase,job:Job,error:unknown,observe:JobObserver={}):Promise<void> {
  if(error instanceof LostJobLease)return;
@@ -540,6 +541,7 @@ export async function failJob(db:WorkerDatabase,job:Job,error:unknown,observe:Jo
   const errorName=error instanceof Error?error.name:typeof error;
   log({level:failed?'error':'warn',event:failed?'job_failed_permanently':blocked?'job_blocked':'job_failed',jobId:job.id,kind:job.kind,attempts:job.attempts,
    category,error:scrub(errorName,60),message:scrub(error instanceof Error?error.message:'',200),revision:revision()});
+  if(failed)void (observe.reporter??errorReporter()).capture(error,{source:'worker',kind:job.kind});
   if(failed)void (observe.alerts??defaultAlerts()).send(`worker:failed:${job.kind}:${category}`,
    `Matlao worker: a ${job.kind} job failed permanently after ${job.attempts} attempt${job.attempts===1?'':'s'} (${category}). Job ${job.id}, revision ${revision()}.`);
  }
@@ -720,6 +722,7 @@ async function runWorker() {
 export async function reportWorkerCrash(error:unknown,observe:JobObserver={}){
  const errorName=error instanceof Error?error.name:typeof error;
  (observe.log??(fields=>logEvent(fields)))({level:'fatal',event:'worker_crashed',error:scrub(errorName,60),message:scrub(error instanceof Error?error.message:'',200),revision:revision()});
+ await (observe.reporter??errorReporter()).capture(error,{source:'worker',kind:'crash'});
  await (observe.alerts??defaultAlerts()).send('worker:crashed',`Matlao worker stopped on an unexpected error (${scrub(errorName,60)}), revision ${revision()}. Compose restarts it; check the worker logs.`);
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await runWorker().catch(async error=>{await reportWorkerCrash(error);throw error;});

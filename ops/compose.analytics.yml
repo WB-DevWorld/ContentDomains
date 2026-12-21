@@ -1,0 +1,83 @@
+# Site analytics and error tracking beside Matlao (M-125, phase 1).
+#   Umami: site analytics. The web app passes only /stats/script.js and /stats/api/send to it
+#          (alias matlao-umami on Matlao's private network); its dashboard has no public route.
+#   GlitchTip: error tracking (Sentry format). The API and worker post to it over the private
+#          network (MATLAO_ERROR_DSN=http://<key>@matlao-glitchtip:8000/<project>).
+# Run as its own Compose project, joined to Matlao's internal network:
+#   docker compose -p matlao-analytics -f ops/compose.analytics.yml --env-file /etc/matlao/analytics.env up -d
+# Secrets live only in /etc/matlao/analytics.env on the server, never in this repository.
+# Reach the dashboards through an SSH tunnel (127.0.0.1 ports below) until staff hosts exist.
+x-base: &base
+  restart: unless-stopped
+  init: true
+  security_opt: [no-new-privileges:true]
+  logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+services:
+  umami-db:
+    <<: *base
+    image: ${POSTGRES_IMAGE:-postgres:17-bookworm}
+    environment:
+      POSTGRES_DB: umami
+      POSTGRES_USER: umami
+      POSTGRES_PASSWORD: ${UMAMI_DB_PASSWORD:?Set UMAMI_DB_PASSWORD in analytics.env}
+    volumes: [umami_data:/var/lib/postgresql/data]
+    networks: [analytics]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U umami -d umami"], interval: 10s, timeout: 5s, retries: 10}
+    mem_limit: 384m
+  umami:
+    <<: *base
+    image: ${UMAMI_IMAGE:?Set the Umami image, pinned by digest}
+    environment:
+      DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD}@umami-db:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET:?Set UMAMI_APP_SECRET in analytics.env}
+      DISABLE_TELEMETRY: "1"
+      # Visitors arrive through the Matlao web app; it forwards their address for country counts.
+      CLIENT_IP_HEADER: x-forwarded-for
+    depends_on: {umami-db: {condition: service_healthy}}
+    networks:
+      analytics:
+      matlao:
+        aliases: [matlao-umami]
+    ports: ["127.0.0.1:3300:3000"]
+    mem_limit: 512m
+  glitchtip-db:
+    <<: *base
+    image: ${POSTGRES_IMAGE:-postgres:17-bookworm}
+    environment:
+      POSTGRES_DB: glitchtip
+      POSTGRES_USER: glitchtip
+      POSTGRES_PASSWORD: ${GLITCHTIP_DB_PASSWORD:?Set GLITCHTIP_DB_PASSWORD in analytics.env}
+    command: ["postgres", "-c", "max_locks_per_transaction=512"]
+    volumes: [glitchtip_data:/var/lib/postgresql/data]
+    networks: [analytics]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U glitchtip -d glitchtip"], interval: 10s, timeout: 5s, retries: 10}
+    mem_limit: 384m
+  glitchtip:
+    <<: *base
+    image: ${GLITCHTIP_IMAGE:?Set the GlitchTip image, pinned by digest}
+    command: ["./bin/run-all-in-one.sh"]
+    environment:
+      DATABASE_URL: postgres://glitchtip:${GLITCHTIP_DB_PASSWORD}@glitchtip-db:5432/glitchtip
+      VALKEY_URL: ""
+      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:?Set GLITCHTIP_SECRET_KEY in analytics.env}
+      GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN:-http://127.0.0.1:8300}
+      DEFAULT_FROM_EMAIL: ${GLITCHTIP_FROM_EMAIL:-errors@matlao.com}
+      EMAIL_URL: ${GLITCHTIP_EMAIL_URL:-consolemail://}
+      ENABLE_USER_REGISTRATION: "false"
+      GLITCHTIP_ENABLE_UPTIME: "false"
+      GLITCHTIP_MAX_EVENT_LIFE_DAYS: "90"
+    depends_on: {glitchtip-db: {condition: service_healthy}}
+    networks:
+      analytics:
+      matlao:
+        aliases: [matlao-glitchtip]
+    ports: ["127.0.0.1:8300:8000"]
+    mem_limit: 768m
+networks:
+  analytics:
+  matlao:
+    external: true
+    name: ${MATLAO_NETWORK:-matlao_internal}
+volumes:
+  umami_data:
+  glitchtip_data:

@@ -410,6 +410,64 @@ few minutes, alerting on anything but 200. On staging the host sits behind Cloud
 Access, so the monitor needs an Access service token or a bypass for that one path. No
 monitor account has been created by the agents.
 
+## Metrics, error tracking and site analytics (M-125)
+
+All three are off until their setting is in the protected environment file; nothing in
+the repository holds their secrets.
+
+**Prometheus metrics.** Set `MATLAO_METRICS_TOKEN` (24+ random characters) and recreate
+the API. `GET /api/metrics` then answers in the Prometheus text format to
+`Authorization: Bearer <token>` only (401 otherwise; 404 while unset). It gives
+`matlao_http_requests_total` and `matlao_http_request_duration_seconds` by method, route
+pattern and status class, memory, event-loop delay (p99), uptime, `matlao_build_info`
+(revision), `matlao_jobs` by status, `matlao_jobs_oldest_ready_seconds` and
+`matlao_database_up`. Route labels are patterns, never paths with ids; at most 400
+series per process (`matlao_metrics_series_dropped_total` counts the rest). With
+`API_PROCESSES` above 1 a scrape reaches one process (label `pid`). The existing
+Prometheus scrapes it through the public host, or over a private link, with:
+
+```yaml
+- job_name: matlao-staging
+  scheme: https
+  metrics_path: /api/metrics
+  authorization: {credentials_file: /etc/prometheus/matlao-staging.token}
+  static_configs: [{targets: ["staging.matlao.com"]}]
+```
+
+On staging, Cloudflare Access sits in front of the host: give Prometheus an Access
+service token or a bypass for `/api/metrics` only. Host metrics come from node-exporter
+and postgres-exporter if wanted; neither is installed yet.
+
+**Error tracking (GlitchTip).** `ops/compose.analytics.yml` runs GlitchTip (all-in-one,
+no Valkey, events kept 90 days) and Umami, each with its own Postgres, as the Compose
+project `matlao-analytics` joined to Matlao's internal network (`MATLAO_NETWORK`,
+default `matlao_internal`; production is `matlao-prod_internal`):
+
+```sh
+sudo install -m 600 /dev/null /etc/matlao/analytics.env   # then fill it, see below
+docker compose -p matlao-analytics -f ops/compose.analytics.yml --env-file /etc/matlao/analytics.env up -d
+```
+
+`analytics.env` holds `UMAMI_IMAGE` and `GLITCHTIP_IMAGE` (pinned by digest),
+`UMAMI_DB_PASSWORD`, `UMAMI_APP_SECRET`, `GLITCHTIP_DB_PASSWORD`, `GLITCHTIP_SECRET_KEY`
+and optionally `GLITCHTIP_EMAIL_URL`. Dashboards listen on 127.0.0.1 only (Umami 3300,
+GlitchTip 8300): open them through an SSH tunnel. In GlitchTip create the first user
+(sign-up closes after it), an organisation and a project "matlao-staging"; copy its DSN,
+change the host to `matlao-glitchtip:8000` and the scheme to `http`, and put it in the
+Matlao env file as `MATLAO_ERROR_DSN`; recreate the API and worker. The API then reports
+every 5xx, and the worker every permanently failed job and a crash, with the error type,
+a scrubbed message, the stack, route pattern, method, status, request id and revision.
+At most one report a minute per error and place; a failed delivery logs
+`error_report_failed`. An unusable DSN is ignored and the API logs `error_dsn_ignored`.
+
+**Site analytics (Umami).** In Umami add the website (domain of this server) and copy its
+website id into the Matlao env file as `UMAMI_WEBSITE_ID`; recreate web. Pages then load
+`/stats-loader/`, which adds Umami's tracker from `/stats/script.js`; visits post to
+`/stats/api/send`. Both are rewrites to `matlao-umami:3000` on the private network, so
+the security policy is unchanged, the Umami dashboard has no public route, no cookie is
+set, search strings and #hashes are left out and Do Not Track is respected. Unset means
+an empty loader and no tracking.
+
 Sources:
 [Docker network aliases](https://docs.docker.com/reference/compose-file/services/#aliases),
 [Dokploy Compose](https://docs.dokploy.com/docs/core/docker-compose),

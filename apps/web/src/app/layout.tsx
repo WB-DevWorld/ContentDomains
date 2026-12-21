@@ -33,6 +33,8 @@ export default function RootLayout({
     <html lang="en-GH">
       <body className="ct-app">
         <SessionProvider><ConnectedShell>{children}</ConnectedShell></SessionProvider>
+        {/* Site analytics (M-125): an empty script unless Umami is set up on this server. */}
+        <script src="/stats-loader/" defer />
       </body>
     </html>
   );

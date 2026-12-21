@@ -85,6 +85,10 @@ services:
       ACCESSLOBBY_ACCOUNT_URL: ${ACCESSLOBBY_ACCOUNT_URL:-}
       # Optional alerts on 5xx answers (M-067, docs/OPERATIONS.md#logs-request-ids-and-alerts).
       MATLAO_ALERT_WEBHOOK_URL: ${MATLAO_ALERT_WEBHOOK_URL:-}
+      # Optional Prometheus metrics at /api/metrics, bearer token of 24+ characters (M-125).
+      MATLAO_METRICS_TOKEN: ${MATLAO_METRICS_TOKEN:-}
+      # Optional GlitchTip error reports (M-125, ops/compose.analytics.yml).
+      MATLAO_ERROR_DSN: ${MATLAO_ERROR_DSN:-}
       AUTH_ENCRYPTION_KEY: ${AUTH_ENCRYPTION_KEY:-}
       # Seals AI keys that admins save in Matlao (M-046). API and worker need the same value.
       MATLAO_SETTINGS_ENCRYPTION_KEY: ${MATLAO_SETTINGS_ENCRYPTION_KEY:-}
@@ -156,6 +160,8 @@ services:
       APP_REVISION: ${APP_REVISION:-unreleased}
       # Optional alerts on permanently failed jobs and crashes (M-067).
       MATLAO_ALERT_WEBHOOK_URL: ${MATLAO_ALERT_WEBHOOK_URL:-}
+      # Optional GlitchTip error reports for failed jobs and crashes (M-125).
+      MATLAO_ERROR_DSN: ${MATLAO_ERROR_DSN:-}
       # Waitlist invite emails (M-104): Forward Email over SMTPS (M-120, see apps/api/src/auth/README.md). Unset = invites wait in Admin › Invites.
       MATLAO_SMTP_URL: ${MATLAO_SMTP_URL:-}
       MATLAO_MAIL_FROM: ${MATLAO_MAIL_FROM:-}
@@ -215,6 +221,8 @@ services:
       NEXT_PUBLIC_MATLAO_MODE: connected
       # The matching rewrite is baked into Dockerfile.web at build time.
       INTERNAL_API_ORIGIN: http://matlao-api:3001
+      # Optional Umami site analytics (M-125): the website id from this server's Umami. Unset = off.
+      UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
     depends_on:
       api: {condition: service_healthy}
     networks: [internal, dokploy-network]
