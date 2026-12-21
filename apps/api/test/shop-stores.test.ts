@@ -55,6 +55,8 @@ let cartTotal = 480; let shippingTotal = 30;
 let completeAnswer: any = { type: 'cart', error: { message: 'Payment not yet confirmed.' } };
 let failProducts = false;
 let notSold = false;
+let cartDown = false;
+let payUrl = 'https://checkout.paystack.com/abc';
 let cartNo = 0;
 const fetcher = async (url: string, init: any = {}) => {
   const parsed = new URL(url);
@@ -64,6 +66,7 @@ const fetcher = async (url: string, init: any = {}) => {
     assert.equal(init.headers['x-publishable-api-key'], 'pk_0123456789abcdef0123');
     if (parsed.pathname === '/store/regions') return Response.json({ regions: [{ id: 'reg_gh', currency_code: 'ghs' }] });
     if (parsed.pathname === '/store/products') return failProducts ? new Response('down', { status: 502 }) : Response.json({ products: medusaProducts, count: medusaProducts.length });
+    if (parsed.pathname === '/store/carts' && method === 'POST' && cartDown) return new Response('bad gateway', { status: 502 });
     if (parsed.pathname === '/store/carts' && method === 'POST' && notSold) return Response.json({ type: 'not_allowed', message: 'Not sold in this shop' }, { status: 400 });
     if (parsed.pathname === '/store/carts' && method === 'POST') return Response.json({ cart: { id: `cart_${++cartNo}`, total: 0 } });
     if (parsed.pathname === '/store/shipping-options') return Response.json({ shipping_options: [
@@ -76,7 +79,7 @@ const fetcher = async (url: string, init: any = {}) => {
     if (parsed.pathname === '/store/payment-collections') return Response.json({ payment_collection: { id: 'pay_1' } });
     if (parsed.pathname === '/store/payment-collections/pay_1/payment-sessions') {
       const body = JSON.parse(init.body);
-      return Response.json({ payment_collection: { payment_sessions: [{ provider_id: body.provider_id, data: body.provider_id === 'pp_system_default' ? {} : { paystackTxAuthorizationUrl: 'https://checkout.paystack.com/abc' } }] } });
+      return Response.json({ payment_collection: { payment_sessions: [{ provider_id: body.provider_id, data: body.provider_id === 'pp_system_default' ? {} : { paystackTxAuthorizationUrl: payUrl } }] } });
     }
     if (/^\/store\/carts\/cart_\d+\/complete$/.test(parsed.pathname)) return Response.json(completeAnswer);
   }
@@ -278,4 +281,52 @@ test('M-130: a product Medusa no longer sells here is refused without a charge, 
   const bag: any = await shop.bag(buyer);
   assert.deepEqual(bag.lines.map((l: any) => [l.productId, l.quantity]), [[`med-cetech-${V1}`, 2]]);
   assert.equal(bag.orders[0].stage, 'cancelled');
+});
+
+async function shopper(name: string, n: number) {
+  const buyer = actor(name);
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [buyer.accountId, buyer.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [buyer.identityId, 'https://users.example.test', buyer.identityId, buyer.accountId, buyer.displayName, `stores${n}@example.test`]);
+  await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [buyer.identityId, buyer.accountId]);
+  return buyer;
+}
+
+test('EA-053: any Medusa failure before payment cancels the order and keeps the bag; the member is told so', async () => {
+  const shop = fresh();
+  const buyer = await shopper('Efua Owusu', 11);
+  await shop.setQuantity(buyer, `med-cetech-${V1}`, { quantity: 2 });
+  await shop.setQuantity(buyer, `med-cetech-${P2}-${V2a}`, { quantity: 1 });
+  cartDown = true;
+  try {
+    await assert.rejects(shop.checkout(buyer, { method: 'pickup', market: 'GH', accept: true }), (error: any) => {
+      assert.equal(error.getStatus(), 503);
+      assert.match(error.message, /Nothing was charged and your items are still in your bag/);
+      assert.doesNotMatch(error.message, /cleared/);
+      return true;
+    });
+  } finally { cartDown = false; }
+  const bag: any = await shop.bag(buyer);
+  assert.deepEqual(bag.lines.map((l: any) => [l.productId, l.quantity]).sort(), [[`med-cetech-${P2}-${V2a}`, 1], [`med-cetech-${V1}`, 2]].sort());
+  assert.equal(bag.orders[0].stage, 'cancelled');
+  // Checking out again works with the kept bag.
+  const order: any = await shop.checkout(buyer, { method: 'pickup', market: 'GH', accept: true });
+  assert.equal(order.stage, 'awaiting-payment');
+});
+
+test('EA-054: a payment page that is not on Paystack is never handed out; the order is cancelled and the bag kept', async () => {
+  const shop = fresh();
+  const buyer = await shopper('Kwame Darko', 12);
+  await shop.setQuantity(buyer, `med-cetech-${V1}`, { quantity: 1 });
+  for (const bad of ['https://checkout.paystack.com.evil.example.test/pay', 'https://evil.example.test/checkout.paystack.com', 'http://checkout.paystack.com/abc', 'https://user@checkout.paystack.com/abc']) {
+    payUrl = bad;
+    try {
+      await assert.rejects(shop.checkout(buyer, { method: 'pickup', market: 'GH', accept: true }), /payment page did not open\. Nothing was charged and your items are still in your bag/);
+    } finally { payUrl = 'https://checkout.paystack.com/abc'; }
+    const bag: any = await shop.bag(buyer);
+    assert.deepEqual(bag.lines.map((l: any) => [l.productId, l.quantity]), [[`med-cetech-${V1}`, 1]]);
+    const urls = (await sql.query('SELECT goods_payment_url FROM shop_orders WHERE account_id=$1', [buyer.accountId])).rows;
+    assert.ok(urls.every((r: any) => r.goods_payment_url === null));
+  }
+  const order: any = await shop.checkout(buyer, { method: 'pickup', market: 'GH', accept: true });
+  assert.match(order.paymentUrl ?? order.goodsPaymentUrl ?? '', /^https:\/\/checkout\.paystack\.com\//);
 });

@@ -82,6 +82,14 @@ export class BillingService {
    */
   onPaystackReference(handler: (reference: string) => Promise<string | null>) { this.referenceHandlers.push(handler); }
 
+  private readonly refundHandlers: ((reference: string) => Promise<string | null>)[] = [];
+  /**
+   * Lets payers that refund through Paystack (bookings, EA-049) receive the signed refund.*
+   * events for their transaction references. The handler checks Paystack's own refund list
+   * before changing anything and returns null for a reference that is not its own.
+   */
+  onPaystackRefund(handler: (reference: string) => Promise<string | null>) { this.refundHandlers.push(handler); }
+
   private woo(): WooClient | null {
     const config = wooConfig(this.env);
     return config ? new WooClient(config, this.fetcher) : null;
@@ -424,20 +432,36 @@ export class BillingService {
     const header = (name: string) => { const v = headers[name]; return Array.isArray(v) ? v[0] : v; };
     const body = raw ?? Buffer.alloc(0);
     if (!verifyPaystackSignature(body, header('x-paystack-signature'), config.secretKey)) throw new ForbiddenException('Signature check failed.');
-    let parsed: { event?: unknown; data?: { reference?: unknown } } | null = null;
+    let parsed: { event?: unknown; data?: { reference?: unknown; transaction_reference?: unknown } } | null = null;
     try { parsed = JSON.parse(body.toString('utf8')); } catch { parsed = null; }
     const event = typeof parsed?.event === 'string' ? parsed.event.slice(0, 100) : null;
-    const reference = isPaystackReference(parsed?.data?.reference) ? parsed!.data!.reference as string : null;
+    // refund.* events (pending, processing, needs-attention, processed, failed) name the refunded
+    // transaction in data.transaction_reference; charge events name it in data.reference.
+    const refundEvent = event !== null && event.startsWith('refund.');
+    const rawReference = refundEvent ? parsed?.data?.transaction_reference : parsed?.data?.reference;
+    const reference = isPaystackReference(rawReference) ? rawReference : null;
     // Paystack sends no delivery id; a repeated delivery repeats the same signed body. A repeat
     // is skipped once its first delivery reached a final outcome; an unconfirmed one is checked again.
     const delivery = createHash('sha256').update(body).digest('hex');
     const seen = await this.db.query<{ id: string }>(
       `INSERT INTO billing_events(id,source,delivery_id,topic,reference,outcome) VALUES($1,'paystack',$2,$3,$4,'received')
        ON CONFLICT (source,delivery_id) DO UPDATE SET outcome='received',received_at=now()
-       WHERE billing_events.outcome NOT IN ('paid','already_handled','needs_review','not_matlao','ignored') RETURNING id`,
+       WHERE billing_events.outcome NOT IN ('paid','already_handled','needs_review','not_matlao','ignored','refunded','refund_failed') RETURNING id`,
       [randomUUID(), delivery, event, reference]);
     if (!seen.rows[0]) return { received: true, duplicate: true };
     const record = (outcome: string, invoiceId: string | null = null) => this.db.query('UPDATE billing_events SET outcome=$2,invoice_id=$3 WHERE id=$1', [seen.rows[0].id, outcome, invoiceId]);
+    if (refundEvent && reference) {
+      for (const handler of this.refundHandlers) {
+        let outcome: string | null;
+        try { outcome = await handler(reference); } catch { outcome = 'unavailable'; }
+        if (outcome === null) continue;
+        if (outcome === 'unavailable') return this.retryLater(seen.rows[0].id);
+        await record(outcome);
+        return { received: true };
+      }
+      // Plan, shop and other refunds are made and recorded by staff in Paystack (M-119).
+      await record('ignored'); return { received: true };
+    }
     if (event !== 'charge.success' || !reference) { await record('ignored'); return { received: true }; }
     const txn = (await this.db.query<PaystackRow>('SELECT * FROM paystack_transactions WHERE reference=$1', [reference])).rows[0];
     if (!txn) {

@@ -268,3 +268,27 @@ test('admins see which provider is active and whether keys are set, never the ke
   assert.deepEqual([plain.server.paystack.secretKeySet, plain.server.paystack.ready, plain.server.paystack.problem], [false, false, null]);
   assert.equal(((await billing.catalog()) as any).checkout.provider, 'paystack');
 });
+
+test('EA-054: only Paystack checkout pages count as payment pages, wherever the address comes from', async () => {
+  const { isPaystackCheckoutUrl } = await import('../dist/billing/paystack.js');
+  for (const good of ['https://checkout.paystack.com/abc', 'https://paystack.com/pay/x', 'https://checkout.paystack.co/abc']) assert.equal(isPaystackCheckoutUrl(good), true, good);
+  for (const bad of ['http://checkout.paystack.com/abc', 'https://checkout.paystack.com.evil.example/abc', 'https://evilpaystack.com/x', 'https://evil.example/checkout.paystack.com',
+    'https://user:pw@checkout.paystack.com/abc', 'https://checkout.paystack.com:8443/abc', 'javascript:alert(1)', '', null, 42]) assert.equal(isPaystackCheckoutUrl(bad), false, String(bad));
+});
+
+test('EA-049: refunds are listed per transaction, newest first, and other transactions are dropped', async () => {
+  const { PaystackClient } = await import('../dist/billing/paystack.js');
+  const seen: string[] = [];
+  const paystack = new PaystackClient({ secretKey: 'sk_test_x', publicKey: null, mode: 'test', baseUrl: 'https://api.paystack.co' }, (async (url: string) => {
+    seen.push(url);
+    return Response.json({ status: true, data: [
+      { id: 3, status: 'pending', amount: 500, currency: 'GHS', transaction: 77, created_at: '2027-01-02T00:00:00Z' },
+      { id: 9, status: 'processed', amount: 500, currency: 'GHS', transaction: 77, refunded_at: '2027-01-03T00:00:00Z' },
+      { id: 12, status: 'processed', amount: 500, currency: 'GHS', transaction: 78 },
+    ] });
+  }) as any);
+  const list = await paystack.refunds(77);
+  assert.deepEqual(list.map((r: any) => [r.id, r.status]), [[9, 'processed'], [3, 'pending']]);
+  assert.match(seen[0], /\/refund\?transaction=77&/);
+  assert.deepEqual(await paystack.refunds(0), []);
+});

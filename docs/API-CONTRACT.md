@@ -352,6 +352,11 @@ followerCount, blocked, offerings, enquiryMessages, reports, notifications, and
 (M-079) shopOrders (lines, totals, stages, dates, WooCommerce order number; no payment
 links) and promotionCampaigns the member paid for (post, targeting, budget, status,
 delivery totals, refund outcome). Commerce events are counts only and not exported.
+It also carries (EA-052) bookings {asClient (with the member's own note), asSeller (paid
+bookings, the seller's side only, no client note or identity), payout (business name, kind,
+bank, last four digits; no booking-link key), owedToMatlao (ledger), owedPayments},
+adSponsorships the member paid for, and intelligence {subscription, invoices (as issued,
+no payment links)}.
 GET /me/deletion returns {deletion:{requestedAt,dueAt}|null}. POST /me/deletion with
 {confirm:"DELETE"} needs a recent password (403 reauth_required otherwise) and
 schedules deletion 30 days ahead, personal accounts only; repeating keeps the date.
