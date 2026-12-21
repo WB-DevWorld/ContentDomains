@@ -1,0 +1,120 @@
+"use client";
+import Link from "next/link";
+import { useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { api, errorText } from "./api";
+import type { Offering } from "./contracts";
+import { useResource } from "./resource";
+import { useSession } from "./session";
+import { signInPath } from "./mode";
+import { Loading, Problem } from "./Shell";
+import { bookingMoney, bookingOptionsPath, type BookingOptionsView } from "./bookings-shared";
+import "./v10-promote.css";
+import "./bookings.css";
+
+// Book a service (M-133). /book/?offering=<id> from a service card, or the seller's own link
+// /book/?seller=<id>&key=<key> (clients from it are never charged Matlao's fee). The client
+// prepays the seller's booking fee by card or Mobile Money on Paystack's page; on staging the
+// payment is a labelled simulation recorded on the server.
+type LinkView = { seller: { accountId: string; displayName: string }; rules: string[]; services: { offeringId: string; name: string; description: string; durationMinutes: number | null; price: { minor: number; currency: string } | null; salonFeeMinor: number | null; homeFeeMinor: number | null; currency: string }[] };
+type Created = { id: string; status: string; paymentUrl: string | null; simulated: boolean; feeMinor: number; currency: string };
+type Choice = { offeringId: string; name: string; sellerName: string; price: { minor: number; currency: string } | null; durationMinutes: number | null; salonFeeMinor: number | null; homeFeeMinor: number | null; currency: string };
+
+export default function Book() {
+  const params = useSearchParams();
+  const offeringId = params.get("offering") ?? "";
+  const sellerId = params.get("seller") ?? "";
+  const key = params.get("key") ?? "";
+  const viaLink = Boolean(sellerId && key);
+  const link = useResource<LinkView>(viaLink ? "/api/bookings/link/" + encodeURIComponent(sellerId) + "?key=" + encodeURIComponent(key) : null, "public");
+  const offering = useResource<{ offering: Offering }>(!viaLink && offeringId ? "/api/offerings/" + encodeURIComponent(offeringId) : null, "public");
+  const options = useResource<BookingOptionsView>(!viaLink && offeringId ? bookingOptionsPath([offeringId]) : null, "public");
+  const [picked, setPicked] = useState("");
+
+  if (!viaLink && !offeringId) return <div className="ct-page"><div className="ct-empty"><h1>Choose a service to book.</h1><Link className="ct-button" href="/explore/">Explore</Link></div></div>;
+  const error = link.error || offering.error || options.error;
+  if (error) return <div className="ct-page"><Problem message={error} retry={() => { link.reload(); offering.reload(); options.reload(); }} /></div>;
+  let choices: Choice[] = []; let rules: string[] = []; let sellerName = "";
+  if (viaLink) {
+    if (!link.data) return <div className="ct-page"><Loading text="Opening booking…" /></div>;
+    sellerName = link.data.seller.displayName; rules = link.data.rules;
+    choices = link.data.services.map(s => ({ ...s, sellerName }));
+  } else {
+    if (!offering.data || !options.data) return <div className="ct-page"><Loading text="Opening booking…" /></div>;
+    const o = offering.data.offering; const fees = options.data.services[o.id];
+    sellerName = o.owner.displayName; rules = options.data.rules;
+    if (fees) choices = [{ offeringId: o.id, name: o.name, sellerName, price: o.price ?? null, durationMinutes: o.durationMinutes ?? null, ...fees }];
+  }
+  const chosen = choices.find(c => c.offeringId === picked) ?? (choices.length === 1 ? choices[0] : undefined);
+  return <div className="ct-page mb-page bk-page">
+    <header className="ct-heading"><div><span className="ct-eyebrow">Book</span><h1>{chosen ? chosen.name : `Book with ${sellerName}`}</h1><p>With {sellerName}. Pay the booking fee now to hold your time.</p></div></header>
+    {!choices.length ? <section className="mb-card"><p>This service takes enquiries only for now.</p>{!viaLink && <Link className="ct-button ct-button-soft" href={"/profile/?id=" + encodeURIComponent(offering.data!.offering.owner.id) + "#products"}>Send an enquiry</Link>}</section>
+      : !chosen ? <section className="mb-card"><h2>Choose a service</h2><ul className="bk-choices">{choices.map(c => <li key={c.offeringId}><button type="button" className="bk-choice" onClick={() => setPicked(c.offeringId)}><strong>{c.name}</strong><small>{feeLine(c)}</small></button></li>)}</ul></section>
+      : <BookForm choice={chosen} rules={rules} linkKey={viaLink ? key : undefined} back={choices.length > 1 ? () => setPicked("") : undefined} />}
+  </div>;
+}
+
+function feeLine(c: Pick<Choice, "salonFeeMinor" | "homeFeeMinor" | "currency">) {
+  return [c.salonFeeMinor !== null && `Salon visit fee ${bookingMoney(c.currency, c.salonFeeMinor)}`, c.homeFeeMinor !== null && `Home service fee ${bookingMoney(c.currency, c.homeFeeMinor)}`].filter(Boolean).join(" · ");
+}
+
+function BookForm({ choice, rules, linkKey, back }: { choice: Choice; rules: string[]; linkKey?: string; back?: () => void }) {
+  const { session } = useSession();
+  const [mode, setMode] = useState<"salon" | "home">(choice.salonFeeMinor !== null ? "salon" : "home");
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [note, setNote] = useState("");
+  const [accepted, setAccepted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const [created, setCreated] = useState<Created | null>(null);
+  const request = useRef<string | null>(null);
+  const fee = mode === "home" ? choice.homeFeeMinor : choice.salonFeeMinor;
+  const here = typeof window === "undefined" ? "/book/" : window.location.pathname + window.location.search;
+  if (!session) return <section className="mb-card"><p>{feeLine(choice)}</p><a className="ct-button" href={signInPath(here)}>Sign in to book</a></section>;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!session || busy) return;
+    const startsAt = new Date(`${date}T${time}`);
+    if (!date || !time || Number.isNaN(startsAt.getTime())) { setIssue("Choose a date and time."); return; }
+    request.current ??= crypto.randomUUID();
+    setBusy(true); setIssue("");
+    try {
+      const booking = await api<Created>("/api/bookings", { method: "POST", csrfToken: session.csrfToken, body: { offeringId: choice.offeringId, mode, startsAt: startsAt.toISOString(), note, acceptRules: accepted, clientRequestId: request.current, ...(linkKey ? { linkKey } : {}) } });
+      setCreated(booking);
+      if (booking.paymentUrl) window.location.assign(booking.paymentUrl);
+    } catch (error) { setIssue(errorText(error)); request.current = null; }
+    finally { setBusy(false); }
+  }
+  async function simulate() {
+    if (!session || !created) return;
+    setBusy(true); setIssue("");
+    try { setCreated(await api<Created>("/api/bookings/" + encodeURIComponent(created.id) + "/simulate", { method: "POST", csrfToken: session.csrfToken })); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+
+  if (created && created.status !== "awaiting_payment") return <section className="mb-card" role="status"><h2>Booking sent</h2><p>Your booking fee is paid{created.simulated ? " (simulated on staging, no money moved)" : ""}. {choice.sellerName} will confirm soon; you’ll get a notification.</p><Link className="ct-button" href="/bookings/">See your bookings</Link></section>;
+  if (created && created.simulated) return <section className="mb-card"><p className="mb-test" role="note">Staging preview: this payment is simulated and recorded on the server. No money moves, and production never offers this.</p><button type="button" className="ct-button" disabled={busy} onClick={() => void simulate()}>Simulate paying {bookingMoney(created.currency, created.feeMinor)}</button>{issue && <p className="ct-error-text" role="alert">{issue}</p>}</section>;
+  if (created) return <section className="mb-card" role="status"><p>Opening Paystack… If nothing happens, <a href={created.paymentUrl ?? "/bookings/"}>open the payment page</a>.</p></section>;
+
+  const today = new Date(); const min = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  return <form className="mb-card bk-form" onSubmit={event => void submit(event)}>
+    {back && <button type="button" className="ct-text-button" onClick={back}>‹ Other services</button>}
+    {(choice.price || choice.durationMinutes) && <p className="ct-muted">{choice.price ? `Price ${bookingMoney(choice.price.currency, choice.price.minor)}` : ""}{choice.price && choice.durationMinutes ? " · " : ""}{choice.durationMinutes ? `About ${choice.durationMinutes} minutes` : ""}</p>}
+    <fieldset className="bk-modes"><legend>Where</legend>
+      {choice.salonFeeMinor !== null && <label className={"bk-mode" + (mode === "salon" ? " is-active" : "")}><input type="radio" name="mode" checked={mode === "salon"} onChange={() => setMode("salon")} /> At the salon<small>Booking fee {bookingMoney(choice.currency, choice.salonFeeMinor)}</small></label>}
+      {choice.homeFeeMinor !== null && <label className={"bk-mode" + (mode === "home" ? " is-active" : "")}><input type="radio" name="mode" checked={mode === "home"} onChange={() => setMode("home")} /> Home service<small>Booking fee {bookingMoney(choice.currency, choice.homeFeeMinor)}</small></label>}
+    </fieldset>
+    <div className="ap-grid">
+      <label className="ct-field">Date<input type="date" required min={min} value={date} onChange={e => setDate(e.target.value)} /></label>
+      <label className="ct-field">Time<input type="time" required value={time} onChange={e => setTime(e.target.value)} /></label>
+    </div>
+    <label className="ct-field">Note for {choice.sellerName} (optional)<textarea rows={3} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder={mode === "home" ? "Your area and how to find you" : "Hair length, style details…"} /></label>
+    <div className="mb-model" role="note"><strong>Before you book</strong><ul>{rules.map(rule => <li key={rule}>{rule}</li>)}</ul></div>
+    <label className="wl-accept"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} /> I understand the booking fee is not refundable if I cancel or don’t show.</label>
+    <button type="submit" className="ct-button" disabled={busy || !accepted || fee === null}>{busy ? "Working…" : `Pay ${fee !== null ? bookingMoney(choice.currency, fee) : ""} booking fee`}</button>
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+  </form>;
+}

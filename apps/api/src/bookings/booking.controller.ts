@@ -1,0 +1,65 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { AuthService } from '../auth/auth.service.js';
+import { BookingService } from './booking.service.js';
+
+// Bookings (M-133). Member routes act for the signed-in account. Booking options and a
+// seller's own link are public reads (no personal data). Staff routes need a review or
+// admin role; settings need a recent password.
+@Controller()
+export class BookingController {
+  constructor(private readonly bookings: BookingService, private readonly auth: AuthService) {}
+
+  /** Booking fees for up to 50 services in one read: ?ids=a,b,c */
+  @Get('bookings/options')
+  options(@Query('ids') ids: unknown) { return this.bookings.options(ids); }
+
+  @Get('bookings/link/:sellerId')
+  link(@Param('sellerId') sellerId: string, @Query('key') key: unknown) { return this.bookings.sellerLink(sellerId, key); }
+
+  @Get('bookings/me')
+  async mine(@Req() request: Request) { return this.bookings.mine(await this.auth.requireAccount(request)); }
+
+  @Get('bookings/seller')
+  async seller(@Req() request: Request) { return this.bookings.sellerView(await this.auth.requireAccount(request)); }
+
+  @Get('bookings/payout/banks')
+  async banks(@Req() request: Request) { await this.auth.requireAccount(request); return this.bookings.banks(); }
+
+  @Put('bookings/payout')
+  async setPayout(@Req() request: Request, @Body() body: unknown) { return this.bookings.setPayout(await this.auth.assertRecentPassword(request), body); }
+
+  @Put('bookings/services/:offeringId')
+  async setFees(@Req() request: Request, @Param('offeringId') offeringId: string, @Body() body: unknown) { return this.bookings.setFees(await this.auth.assertMutation(request), offeringId, body); }
+
+  @Delete('bookings/services/:offeringId')
+  async removeFees(@Req() request: Request, @Param('offeringId') offeringId: string) { return this.bookings.removeFees(await this.auth.assertMutation(request), offeringId); }
+
+  @Post('bookings')
+  async create(@Req() request: Request, @Body() body: unknown) { return this.bookings.create(await this.auth.assertMutation(request), body); }
+
+  @Post('bookings/:id/simulate')
+  @HttpCode(200)
+  async simulate(@Req() request: Request, @Param('id') id: string) { return this.bookings.simulatePayment(await this.auth.assertMutation(request), id); }
+
+  @Post('bookings/:id/steps')
+  @HttpCode(200)
+  async act(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.bookings.act(await this.auth.assertMutation(request), id, body); }
+
+  /** Paystack sends the client back here with ?reference=. Verified with Paystack before anything changes. */
+  @Get('bookings/paystack/callback')
+  async paystackReturn(@Query('reference') reference: unknown, @Query('trxref') trxref: unknown, @Res() res: Response) {
+    const result = await this.bookings.paystackReturn(typeof reference === 'string' ? reference : trxref);
+    res.redirect(303, this.bookings.returnUrl(result));
+  }
+
+  @Get('admin/bookings')
+  async adminView(@Req() request: Request) { return this.bookings.adminView(await this.auth.requireFreshAccount(request)); }
+
+  @Put('admin/bookings/settings')
+  async updateSettings(@Req() request: Request, @Body() body: unknown) { return this.bookings.updateSettings(await this.auth.assertRecentPassword(request), body); }
+
+  @Post('admin/bookings/:id/steps')
+  @HttpCode(200)
+  async staffAct(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.bookings.staffAct(await this.auth.assertMutation(request), id, body); }
+}

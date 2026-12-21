@@ -1066,3 +1066,19 @@ Off unless `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY
   API answers with its own address again, and the worker removes the copy and purges its
   address from the Cloudflare cache.
 
+
+## Bookings (M-133)
+
+Any member with an active service can take bookings. Money goes to the seller's Paystack subaccount; Matlao's new-client fee is the split's `transaction_charge`. Amounts are minor units (pesewas).
+
+- `GET /api/bookings/options?ids=a,b` (public, up to 50): `{ enabled, currency, rules, services: { [offeringId]: { salonFeeMinor, homeFeeMinor, currency } } }`. Only services whose seller has a payout account appear.
+- `GET /api/bookings/link/:sellerId?key=` (public): the seller's own link and its services. Clients booking with the key are never charged Matlao's fee.
+- `GET /api/bookings/me`: `{ rules, asClient[], asSeller[] }` (50 each). Each booking has `status`, `statusLabel`, `feeMinor`, `refundStatus` and the `actions` allowed now; seller rows add `matlaoFeeMinor`, `feeReason`, `sellerGetsMinor`.
+- `GET /api/bookings/seller`: payout account (last four digits only), own link path, fee limits, Matlao fee rules with `introLeft`/`monthlyLeft`, and the account's services with their fees.
+- `GET /api/bookings/payout/banks`: `{ bank[], mobile_money[] }` from Paystack (Ghana), cached a day.
+- `PUT /api/bookings/payout` (owner, recent password): `{ settlementKind: 'bank'|'mobile_money', bankCode, accountNumber, businessName }` creates the Paystack subaccount (a labelled test record on simulated staging).
+- `PUT /api/bookings/services/:offeringId` `{ salonFee?, homeFee? }` (major units; a set fee means that visit is offered; home must be higher when both) · `DELETE` turns bookings off.
+- `POST /api/bookings` `{ offeringId, mode: 'salon'|'home', startsAt, note?, linkKey?, acceptRules: true, clientRequestId }`: returns the booking with `paymentUrl` (Paystack) or, on staging, `actions: ['simulate', …]`. Idempotent per `clientRequestId`.
+- `POST /api/bookings/:id/simulate` (staging only) · `POST /api/bookings/:id/steps` `{ action, reason? }`: seller `confirm`, `decline` (reason, refund), `cancel` (reason, refund), `complete`, `client_no_show`; client `cancel` (fee kept), `report_no_show` (reason, goes to staff).
+- `GET /api/bookings/paystack/callback?reference=` verifies with Paystack and redirects to `/bookings/?payment=paid|pending|review`. Paystack webhooks for bookings arrive on `/api/billing/paystack/webhook`.
+- Staff: `GET /api/admin/bookings`, `PUT /api/admin/bookings/settings` (admin, recent password; key `bookings`), `POST /api/admin/bookings/:id/steps` `{ action: 'seller_no_show'|'client_kept'|'check_payment'|'retry_refund'|'mark_refunded', note }`.

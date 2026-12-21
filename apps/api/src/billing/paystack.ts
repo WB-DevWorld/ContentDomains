@@ -83,10 +83,15 @@ export function isPaystackReference(value: unknown): value is string {
 export type PaystackTransaction = {
   id: number; status: string; reference: string; amount: number; currency: string; domain?: string;
   channel?: string | null; gateway_response?: string | null; paid_at?: string | null; paidAt?: string | null;
-  metadata?: unknown;
+  metadata?: unknown; subaccount?: unknown;
 };
 
 export class PaystackUnavailable extends Error {}
+/** Paystack answered, but said no (bad payout details, a refund it will not do). */
+export class PaystackRefused extends Error {}
+
+/** A split payment: the seller's subaccount gets the rest after Matlao's flat charge. */
+export type PaystackSplit = { subaccount: string; transactionChargeMinor: number; bearer: 'subaccount' | 'account' };
 
 export class PaystackClient {
   constructor(private readonly config: PaystackConfig, private readonly fetcher: Fetcher = fetch) {}
@@ -109,11 +114,16 @@ export class PaystackClient {
   }
 
   /** POST /transaction/initialize: amount in pesewas; returns Paystack's hosted checkout page. */
-  async initialize(input: { reference: string; amountMinor: number; currency: string; email: string; callbackUrl: string; metadata: Record<string, string> }) {
+  async initialize(input: { reference: string; amountMinor: number; currency: string; email: string; callbackUrl: string; metadata: Record<string, string>; split?: PaystackSplit }) {
     if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) throw new PaystackUnavailable('Invalid amount.');
+    const split = input.split;
+    if (split && (!Number.isSafeInteger(split.transactionChargeMinor) || split.transactionChargeMinor < 0 || split.transactionChargeMinor > input.amountMinor)) throw new PaystackUnavailable('Invalid split.');
     const answer = await this.call<{ authorization_url?: unknown; access_code?: unknown; reference?: unknown }>('POST', '/transaction/initialize', {
       amount: String(input.amountMinor), currency: input.currency, email: input.email, reference: input.reference,
       callback_url: input.callbackUrl, channels: [...PAYSTACK_CHANNELS], metadata: JSON.stringify(input.metadata),
+      // Split payment (M-133): the money goes to the seller's subaccount and Matlao's flat
+      // transaction_charge to Matlao's main account, so Matlao never holds seller money.
+      ...(split ? { subaccount: split.subaccount, transaction_charge: split.transactionChargeMinor, bearer: split.bearer } : {}),
     });
     const data = answer.data;
     if (!data || typeof data.authorization_url !== 'string' || data.reference !== input.reference) throw new PaystackUnavailable(`Paystack refused the transaction (${answer.status}).`);
@@ -121,6 +131,35 @@ export class PaystackClient {
     try { url = new URL(data.authorization_url); } catch { throw new PaystackUnavailable('Paystack sent an unexpected checkout address.'); }
     if (url.protocol !== 'https:' || !/(^|\.)paystack\.(com|co)$/.test(url.hostname)) throw new PaystackUnavailable('Paystack sent an unexpected checkout address.');
     return { authorizationUrl: url.toString(), accessCode: typeof data.access_code === 'string' ? data.access_code : null };
+  }
+
+  /** GET /bank: Ghana banks (ghipss) or Mobile Money networks for seller payouts (M-133). */
+  async banks(type: 'ghipss' | 'mobile_money'): Promise<{ code: string; name: string }[]> {
+    const answer = await this.call<unknown[]>('GET', `/bank?country=ghana&currency=GHS&type=${type}&perPage=100`);
+    if (!Array.isArray(answer.data)) throw new PaystackUnavailable(`Paystack could not list banks (${answer.status}).`);
+    return answer.data.flatMap((row) => {
+      const bank = row as { code?: unknown; name?: unknown; active?: unknown; is_deleted?: unknown };
+      return typeof bank.code === 'string' && typeof bank.name === 'string' && bank.active !== false && bank.is_deleted !== true ? [{ code: bank.code, name: bank.name }] : [];
+    });
+  }
+
+  /** POST /subaccount: a seller's payout account. percentage_charge 0, because each booking sets Matlao's flat charge. */
+  async createSubaccount(input: { businessName: string; bankCode: string; accountNumber: string; description: string }): Promise<{ code: string; bankName: string | null }> {
+    const answer = await this.call<{ subaccount_code?: unknown; settlement_bank?: unknown }>('POST', '/subaccount', {
+      business_name: input.businessName, settlement_bank: input.bankCode, account_number: input.accountNumber, percentage_charge: 0, description: input.description,
+    });
+    if (answer.status >= 400 && answer.status < 500) throw new PaystackRefused('Paystack could not use these payout details. Check the bank or network and the account number.');
+    const code = answer.data?.subaccount_code;
+    if (typeof code !== 'string' || !/^[A-Za-z0-9_]{3,60}$/.test(code)) throw new PaystackUnavailable(`Paystack did not create the payout account (${answer.status}).`);
+    return { code, bankName: typeof answer.data?.settlement_bank === 'string' ? answer.data.settlement_bank.slice(0, 100) : null };
+  }
+
+  /** POST /refund: a full refund of a transaction. Paystack queues it; the status says how far it got. */
+  async refund(input: { reference: string; merchantNote: string; customerNote: string }): Promise<{ status: string }> {
+    const answer = await this.call<{ status?: unknown }>('POST', '/refund', { transaction: input.reference, merchant_note: input.merchantNote, customer_note: input.customerNote });
+    if (answer.status >= 400 && answer.status < 500) throw new PaystackRefused(`Paystack refused the refund (${answer.status}).`);
+    if (!answer.data) throw new PaystackUnavailable(`Paystack did not accept the refund (${answer.status}).`);
+    return { status: typeof answer.data.status === 'string' ? answer.data.status.slice(0, 40) : 'pending' };
   }
 
   /** GET /transaction/verify/:reference. Null when Paystack does not know the reference. */

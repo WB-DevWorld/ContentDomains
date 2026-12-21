@@ -1,0 +1,216 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { api, errorText } from "./api";
+import { useResource } from "./resource";
+import { AccountRequired, useSession } from "./session";
+import { viewerScope } from "./social-scope";
+import { Loading, Problem } from "./Shell";
+import { bookingMoney } from "./bookings-shared";
+import "./v10-promote.css";
+import "./bookings.css";
+
+// Bookings (M-133): a member's bookings as a client and as a seller, and the seller's set-up
+// (where booking money is paid, booking fees per service, their own booking link and how much
+// of Matlao's free new-client allowance is left). Reads: /api/bookings/me and /api/bookings/seller,
+// in parallel, one round.
+type Booking = {
+  id: string; role: "client" | "seller"; service: { name: string; price?: { minor: number; currency: string } | null }; mode: "salon" | "home"; startsAt: string; note: string;
+  status: string; statusLabel: string; currency: string; feeMinor: number; simulated: boolean; refundStatus: string; cancelReason: string | null; actions: string[];
+  paymentUrl?: string | null; sellerName?: string; clientName?: string; matlaoFeeMinor?: number; feeReason?: string; sellerGetsMinor?: number;
+};
+type Mine = { rules: string[]; asClient: Booking[]; asSeller: Booking[] };
+type Service = { offeringId: string; name: string; price: { minor: number; currency: string } | null; bookingEnabled: boolean; salonFeeMinor: number | null; homeFeeMinor: number | null };
+type Seller = {
+  enabled: boolean; currency: string; canManage: boolean;
+  payout: { businessName: string; settlementKind: "bank" | "mobile_money"; bankName: string | null; bankCode: string; accountLast4: string; simulated: boolean; linkPath: string } | null;
+  payoutSetup: { available: boolean; simulated: boolean; reason: string | null };
+  fees: { minimumMinor: number; maximumMinor: number; homeMustExceedSalon: boolean };
+  matlaoFee: { introFree: number; monthlyFree: number; rateBps: number; minimumMinor: number; maximumMinor: number; introLeft: number; monthlyLeft: number };
+  services: Service[];
+};
+type Banks = { simulated: boolean; bank: { code: string; name: string }[]; mobile_money: { code: string; name: string }[] };
+
+const ACTION_LABEL: Record<string, string> = {
+  confirm: "Confirm", decline: "Decline", cancel: "Cancel", complete: "Mark done", client_no_show: "Client didn’t come", report_no_show: "Seller didn’t show", simulate: "Simulate payment",
+};
+const REASON_LABEL: Record<string, string> = {
+  returning: "returning client, no Matlao fee", seller_link: "came through your link, no Matlao fee", intro_free: "one of your first free new clients", monthly_free: "free new client this month", charged: "new client from Matlao",
+};
+const NEEDS_REASON = new Set(["decline", "report_no_show"]);
+const major = (minor: number | null) => (minor === null ? "" : (minor / 100).toFixed(2).replace(/\.00$/, ""));
+const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+export default function Bookings() {
+  return <AccountRequired><BookingsContent /></AccountRequired>;
+}
+
+function BookingsContent() {
+  const { session } = useSession();
+  const params = useSearchParams();
+  const scope = viewerScope(session);
+  const mine = useResource<Mine>(session ? "/api/bookings/me" : null, scope);
+  const seller = useResource<Seller>(session ? "/api/bookings/seller" : null, scope);
+  const [tab, setTab] = useState<"client" | "seller" | "setup">("client");
+  const payment = params.get("payment");
+  useEffect(() => { if (params.get("tab") === "setup") setTab("setup"); }, [params]);
+  if (mine.error || seller.error) return <div className="ct-page"><Problem message={mine.error || seller.error} retry={() => { mine.reload(); seller.reload(); }} /></div>;
+  if (!mine.data || !seller.data || !session) return <div className="ct-page"><Loading text="Opening your bookings…" /></div>;
+  const reload = () => { mine.reload(); seller.reload(); };
+  const waiting = mine.data.asSeller.filter(b => b.status === "requested").length;
+  return <div className="ct-page mb-page bk-page">
+    <header className="ct-heading"><div><span className="ct-eyebrow">Activity</span><h1>Bookings</h1><p>Book services with a prepaid booking fee, and take bookings for your own services.</p></div></header>
+    {payment === "paid" && <p className="mb-notice" role="status">Payment received. The seller will confirm your booking soon.</p>}
+    {payment === "pending" && <p className="mb-test" role="status">We haven’t seen your payment yet. If you paid, it will show here within a few minutes.</p>}
+    {payment === "review" && <p className="mb-test" role="status">Matlao staff are checking this payment. Nothing more is needed from you.</p>}
+    <div className="bk-tabs" role="tablist">
+      <button role="tab" type="button" aria-selected={tab === "client"} onClick={() => setTab("client")}>My bookings</button>
+      <button role="tab" type="button" aria-selected={tab === "seller"} onClick={() => setTab("seller")}>Clients’ bookings{waiting ? ` (${waiting})` : ""}</button>
+      <button role="tab" type="button" aria-selected={tab === "setup"} onClick={() => setTab("setup")}>Take bookings</button>
+    </div>
+    {tab === "client" && <BookingList items={mine.data.asClient} empty={<>No bookings yet. Look for <strong>Book</strong> on services in posts and profiles.</>} onChanged={reload} />}
+    {tab === "seller" && <BookingList items={mine.data.asSeller} empty={seller.data.payout ? <>No bookings yet. Share your booking link from <button type="button" className="ct-text-button" onClick={() => setTab("setup")}>Take bookings</button>.</> : <>Set up <button type="button" className="ct-text-button" onClick={() => setTab("setup")}>Take bookings</button> first.</>} onChanged={reload} />}
+    {tab === "setup" && <Setup view={seller.data} onChanged={reload} />}
+  </div>;
+}
+
+function BookingList({ items, empty, onChanged }: { items: Booking[]; empty: React.ReactNode; onChanged(): void }) {
+  if (!items.length) return <section className="mb-card"><p className="ct-muted">{empty}</p></section>;
+  return <ul className="bk-list">{items.map(b => <li key={b.id}><BookingCard booking={b} onChanged={onChanged} /></li>)}</ul>;
+}
+
+function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged(): void }) {
+  const { session } = useSession();
+  const [asking, setAsking] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  async function step(action: string) {
+    if (!session) return;
+    if (NEEDS_REASON.has(action) || (action === "cancel" && b.role === "seller")) { if (asking !== action) { setAsking(action); setReason(""); return; } if (!reason.trim()) { setIssue("Add a few words first."); return; } }
+    setBusy(true); setIssue("");
+    try {
+      await api(action === "simulate" ? `/api/bookings/${encodeURIComponent(b.id)}/simulate` : `/api/bookings/${encodeURIComponent(b.id)}/steps`, { method: "POST", csrfToken: session.csrfToken, body: action === "simulate" ? undefined : { action, reason: reason.trim() } });
+      setAsking(""); onChanged();
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  const other = b.role === "client" ? b.sellerName : b.clientName;
+  return <article className="mb-card bk-card">
+    <div className="bk-card-head"><div><strong>{b.service.name}</strong><small>{b.mode === "home" ? "Home service" : "Salon visit"} · {when(b.startsAt)} · {b.role === "client" ? "with" : "for"} {other}</small></div><span className={"bk-status bk-" + b.status}>{b.statusLabel}</span></div>
+    <p className="bk-money">Booking fee {bookingMoney(b.currency, b.feeMinor)}{b.simulated ? " · simulated" : ""}
+      {b.role === "seller" && b.sellerGetsMinor !== undefined && <> · you get {bookingMoney(b.currency, b.sellerGetsMinor)}{b.matlaoFeeMinor ? ` (Matlao fee ${bookingMoney(b.currency, b.matlaoFeeMinor)})` : ""}{b.feeReason ? <small> {REASON_LABEL[b.feeReason] ?? b.feeReason}</small> : null}</>}
+      {b.refundStatus !== "none" && <small> Refund: {b.refundStatus === "simulated" ? "simulated" : b.refundStatus === "requested" ? "sent to Paystack" : b.refundStatus}</small>}</p>
+    {b.note && <p className="ct-preserve-text bk-note">{b.note}</p>}
+    {b.cancelReason && <p className="ct-muted">Reason: {b.cancelReason}</p>}
+    {asking && <label className="ct-field">{asking === "report_no_show" ? "What happened?" : "Tell the client why"}<input autoFocus maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>}
+    {(b.actions.length > 0 || b.paymentUrl) && <div className="mb-actions">
+      {b.paymentUrl && <a className="ct-button" href={b.paymentUrl}>Pay booking fee</a>}
+      {b.actions.map(a => <button key={a} type="button" className={"ct-button" + (["confirm", "complete", "simulate"].includes(a) ? "" : " ct-button-soft")} disabled={busy} onClick={() => void step(a)}>{asking === a ? `Send: ${ACTION_LABEL[a]}` : ACTION_LABEL[a] ?? a}</button>)}
+    </div>}
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+  </article>;
+}
+
+function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
+  const { session } = useSession();
+  const [editingPayout, setEditingPayout] = useState(!view.payout);
+  const f = view.matlaoFee;
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const [copied, setCopied] = useState(false);
+  return <>
+    {!view.enabled && <p className="mb-test" role="note">Bookings are paused by Matlao.</p>}
+    <section className="mb-card"><h2>How it works</h2>
+      <ul className="bk-how">
+        <li>You set a booking fee for each service. Clients pay it when they book, by card or Mobile Money, straight to your account through Paystack.</li>
+        <li>The fee is not refundable if the client cancels or doesn’t come. If you decline, cancel or don’t show, the client gets it back.</li>
+        <li>Matlao’s fee: your first {f.introFree} new clients from Matlao are free, then {f.monthlyFree} more free every month. After that, {f.rateBps / 100}% of the first booking with each new client ({bookingMoney(view.currency, f.minimumMinor)} to {bookingMoney(view.currency, f.maximumMinor)}), taken from that booking fee.</li>
+        <li>Returning clients, and clients who book through your own link, never cost you a Matlao fee.</li>
+      </ul>
+      <p className="bk-allowance"><strong>{f.introLeft}</strong> of {f.introFree} first free new clients left · <strong>{f.monthlyLeft}</strong> of {f.monthlyFree} free this month</p>
+    </section>
+
+    <section className="mb-card"><h2>Where you get paid</h2>
+      {view.payout && !editingPayout ? <>
+        <p>{view.payout.businessName} · {view.payout.settlementKind === "mobile_money" ? "Mobile Money" : "Bank"} {view.payout.bankName ?? view.payout.bankCode} ending {view.payout.accountLast4}{view.payout.simulated ? " · staging test account" : ""}</p>
+        {view.canManage && <button type="button" className="ct-button ct-button-soft" onClick={() => setEditingPayout(true)}>Change</button>}
+        <div className="bk-link"><span className="ct-eyebrow">Your booking link</span><code>{origin + view.payout.linkPath}</code>
+          <button type="button" className="ct-button ct-button-soft" onClick={() => { void navigator.clipboard?.writeText(origin + view.payout!.linkPath).then(() => setCopied(true), () => undefined); }}>{copied ? "Copied" : "Copy link"}</button>
+          <small>Share it on WhatsApp, Instagram or your shop. Clients who book through it never cost you a Matlao fee.</small></div>
+      </> : !view.canManage ? <p className="ct-muted">Only the account owner can set where booking money is paid.</p>
+        : !view.payoutSetup.available ? <p className="ct-muted">{view.payoutSetup.reason}</p>
+        : session && <PayoutForm onSaved={() => { setEditingPayout(false); onChanged(); }} onCancel={view.payout ? () => setEditingPayout(false) : undefined} simulated={view.payoutSetup.simulated} />}
+    </section>
+
+    <section className="mb-card"><h2>Booking fees</h2>
+      {!view.services.length ? <p className="ct-muted">Add a service first. <Link className="ct-text-link" href="/listings/">Add a service</Link></p>
+        : <ul className="bk-services">{view.services.map(s => <li key={s.offeringId}><FeeEditor service={s} view={view} onSaved={onChanged} /></li>)}</ul>}
+      {!view.payout && view.services.length > 0 && <p className="ct-muted">Clients can book once you’ve set where you get paid.</p>}
+    </section>
+  </>;
+}
+
+function PayoutForm({ onSaved, onCancel, simulated }: { onSaved(): void; onCancel?: () => void; simulated: boolean }) {
+  const { session } = useSession();
+  const banks = useResource<Banks>("/api/bookings/payout/banks", viewerScope(session));
+  const [kind, setKind] = useState<"mobile_money" | "bank">("mobile_money");
+  const [bankCode, setBankCode] = useState("");
+  const [number, setNumber] = useState("");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  if (banks.error) return <Problem message={banks.error} retry={banks.reload} />;
+  if (!banks.data) return <Loading text="Opening banks and networks…" />;
+  const list = kind === "bank" ? banks.data.bank : banks.data.mobile_money;
+  async function save() {
+    if (!session) return;
+    setBusy(true); setIssue("");
+    try { await api("/api/bookings/payout", { method: "PUT", csrfToken: session.csrfToken, body: { settlementKind: kind, bankCode, accountNumber: number, businessName: name } }); onSaved(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  return <form className="bk-form" onSubmit={e => { e.preventDefault(); void save(); }}>
+    {simulated && <p className="mb-test" role="note">Staging preview: this payout account is a test record. No Paystack account is made and no money moves.</p>}
+    <fieldset className="bk-modes"><legend>Paid to</legend>
+      <label className={"bk-mode" + (kind === "mobile_money" ? " is-active" : "")}><input type="radio" checked={kind === "mobile_money"} onChange={() => { setKind("mobile_money"); setBankCode(""); }} /> Mobile Money</label>
+      <label className={"bk-mode" + (kind === "bank" ? " is-active" : "")}><input type="radio" checked={kind === "bank"} onChange={() => { setKind("bank"); setBankCode(""); }} /> Bank account</label>
+    </fieldset>
+    <div className="ap-grid">
+      <label className="ct-field">{kind === "bank" ? "Bank" : "Network"}<select required value={bankCode} onChange={e => setBankCode(e.target.value)}><option value="">Choose</option>{list.map(b => <option key={b.code} value={b.code}>{b.name}</option>)}</select></label>
+      <label className="ct-field">{kind === "bank" ? "Account number" : "Mobile Money number"}<input required inputMode="numeric" value={number} onChange={e => setNumber(e.target.value)} /></label>
+      <label className="ct-field">Name on the account<input required maxLength={100} value={name} onChange={e => setName(e.target.value)} /></label>
+    </div>
+    <small className="ap-hint">Paystack pays booking fees into this account. Matlao keeps only the last four digits. You may be asked for your password again.</small>
+    <div className="mb-actions"><button type="submit" className="ct-button" disabled={busy}>{busy ? "Saving…" : "Save payout account"}</button>{onCancel && <button type="button" className="ct-button ct-button-soft" onClick={onCancel}>Cancel</button>}</div>
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+  </form>;
+}
+
+function FeeEditor({ service, view, onSaved }: { service: Service; view: Seller; onSaved(): void }) {
+  const { session } = useSession();
+  const [salon, setSalon] = useState(major(service.salonFeeMinor));
+  const [home, setHome] = useState(major(service.homeFeeMinor));
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const [saved, setSaved] = useState("");
+  async function run(remove: boolean) {
+    if (!session) return;
+    setBusy(true); setIssue(""); setSaved("");
+    try {
+      await api("/api/bookings/services/" + encodeURIComponent(service.offeringId), remove ? { method: "DELETE", csrfToken: session.csrfToken } : { method: "PUT", csrfToken: session.csrfToken, body: { salonFee: salon.trim() || null, homeFee: home.trim() || null } });
+      setSaved(remove ? "Bookings off for this service." : "Saved."); onSaved();
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  return <form className="bk-fee" onSubmit={e => { e.preventDefault(); void run(false); }}>
+    <div><strong>{service.name}</strong><small>{service.bookingEnabled ? "Taking bookings" : "Not taking bookings"}{service.price ? ` · price ${bookingMoney(service.price.currency, service.price.minor)}` : ""}</small></div>
+    <div className="ap-grid">
+      <label className="ct-field">Salon visit fee ({view.currency})<input inputMode="decimal" value={salon} onChange={e => setSalon(e.target.value)} placeholder="Leave empty if not offered" /></label>
+      <label className="ct-field">Home service fee ({view.currency})<input inputMode="decimal" value={home} onChange={e => setHome(e.target.value)} placeholder="Leave empty if not offered" /></label>
+    </div>
+    <small className="ap-hint">Between {bookingMoney(view.currency, view.fees.minimumMinor)} and {bookingMoney(view.currency, view.fees.maximumMinor)}.{view.fees.homeMustExceedSalon ? " If you offer both, home service must cost more." : ""}</small>
+    <div className="mb-actions"><button type="submit" className="ct-button" disabled={busy}>{service.bookingEnabled ? "Save fees" : "Take bookings"}</button>{service.bookingEnabled && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void run(true)}>Stop bookings</button>}</div>
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}{saved && <p className="mb-notice" role="status">{saved}</p>}
+  </form>;
+}

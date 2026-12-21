@@ -15,6 +15,7 @@ import { PlacePicker } from "./Studio";
 import { ArchiveControl, OfferingReviews } from "./Reviews";
 import "./v10-account.css";
 import { useFocusReturn } from "./focus-return";
+import { BookButton, BookingOptions } from "./bookings-shared";
 import "./v10-post-detail.css";
 
 export default function ConnectedOfferings() { return <AccountRequired><OwnOfferings /></AccountRequired>; }
@@ -154,7 +155,7 @@ export function PostOfferings({ post, linkKey, onCount }: { post: Post; linkKey?
   const covers = (offering: Offering) => !desired || [offering.place, ...offering.serviceAreas].some(place => place && areaKey(place) === areaKey(desired));
   const matches = others.filter(item => covers(item.offering));
   const outside = own && desired && own.offering.kind === "service" && !covers(own.offering);
-  return <section className="ld-services ct-post-offerings" aria-label="Products and services">
+  return <BookingOptions offerings={items.map(item => item.offering)}><section className="ld-services ct-post-offerings" aria-label="Products and services">
     {owner && <OwnAttachment postId={post.id} current={own} onChanged={attachments.reload} />}
     {attachments.loading && !attachments.data ? <Loading text="Opening services…" /> : attachments.error ? <Problem message={attachments.error} retry={attachments.reload} /> : <>
       {areas.size > 1 && <div className="ld-filterhead">
@@ -186,7 +187,7 @@ export function PostOfferings({ post, linkKey, onCount }: { post: Post; linkKey?
           : own ? "No other providers have attached a service to this post yet." : "No products or services are attached to this post yet. Nothing here is required to enjoy the post."}
       </div>}
     </>}
-  </section>;
+  </section></BookingOptions>;
 }
 
 /** One offering on a post, in v10's provider card: who and where, what, Enquire and Report. */
@@ -209,6 +210,7 @@ export function PostOfferCard({ offering, postId, attachmentId, original, return
       {source && <img src={source} alt="" loading="lazy" decoding="async" />}
     </div>
     <div className="ld-offer-actions">
+      <BookButton offering={offering} />
       <EnquiryButton offering={offering} postId={postId} returnTo={returnTo} />
       {attachmentId && postId && <ReportPost postId={postId} attachmentId={attachmentId} label={"Report " + offering.name} />}
     </div>
@@ -308,7 +310,7 @@ export function ProfileOfferings({ accountId, name, own }: { accountId: string; 
     <div className="ct-section-heading"><h2 id="profile-offerings-heading">{own ? "Your products and services" : "Products and services"}</h2>{own && <Link className="ct-text-link" href="/listings/">Manage</Link>}</div>
     {list.loading && !list.data ? <Loading text="Opening products and services…" /> : list.error ? <Problem message={list.error} retry={list.reload} />
       : !items.length ? <p className="ct-muted">Add a product or service, then attach it to a post. <Link className="ct-text-link" href="/listings/">Add one</Link></p>
-      : <ul className="ld-offerlist ct-profile-offerlist">{items.map(item => <li key={item.id}><PostOfferCard offering={item} hideOwner returnTo={"/profile/?id=" + encodeURIComponent(accountId) + "#products"} /></li>)}</ul>}
+      : <BookingOptions offerings={items}><ul className="ld-offerlist ct-profile-offerlist">{items.map(item => <li key={item.id}><PostOfferCard offering={item} hideOwner returnTo={"/profile/?id=" + encodeURIComponent(accountId) + "#products"} /></li>)}</ul></BookingOptions>}
     {!own && items.length > 0 && <p className="ld-alternative-intro">Enquiries go to {name}. Their reply arrives in Activity.</p>}
   </section>;
 }

@@ -1,0 +1,100 @@
+import { BadRequestException } from '@nestjs/common';
+import type { SqlClient } from '../database.js';
+
+// Bookings (M-133). Every number is admin-set under commercial_settings key 'bookings'
+// (owner, M-050: every number admin-configurable). Defaults are the owner's 21 Dec 2026 rules.
+
+export type BookingSettings = {
+  enabled: boolean;
+  currency: string;
+  /** Lowest and highest booking fee a seller may set, in pesewas. */
+  minimumFeeMinor: number;
+  maximumFeeMinor: number;
+  /** Each seller's first N new-client bookings carry no Matlao fee. */
+  introFreeNewClients: number;
+  /** After those, this many more each calendar month (Accra time = UTC). */
+  monthlyFreeNewClients: number;
+  /** Matlao's new-client fee, in basis points of the first booking (1000 = 10%). */
+  newClientRateBps: number;
+  newClientMinimumMinor: number;
+  newClientMaximumMinor: number;
+  /** Home service must cost more than the salon visit when both are offered. */
+  homeMustExceedSalon: boolean;
+  /** Who pays Paystack's own charge on a booking: the seller's subaccount or Matlao. */
+  paystackFeeBearer: 'subaccount' | 'account';
+  /** An unpaid booking holds its slot for this long. */
+  paymentWindowMinutes: number;
+  /** How far ahead a client may book, and the shortest notice. */
+  maxDaysAhead: number;
+  minimumNoticeHours: number;
+  /** A client may report a no-show up to this many hours after the booked time. */
+  noShowReportHours: number;
+  /** A requested booking the seller never answers is cancelled (and refunded) after this. */
+  sellerAnswerHours: number;
+};
+
+export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
+  enabled: true,
+  currency: 'GHS',
+  minimumFeeMinor: 500,
+  maximumFeeMinor: 100000,
+  introFreeNewClients: 50,
+  monthlyFreeNewClients: 5,
+  newClientRateBps: 1000,
+  newClientMinimumMinor: 500,
+  newClientMaximumMinor: 3000,
+  homeMustExceedSalon: true,
+  paystackFeeBearer: 'subaccount',
+  paymentWindowMinutes: 30,
+  maxDaysAhead: 90,
+  minimumNoticeHours: 2,
+  noShowReportHours: 48,
+  sellerAnswerHours: 24,
+};
+
+function int(body: Record<string, unknown>, key: string, min: number, max: number): number {
+  const value = body[key];
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) throw new BadRequestException(`${key} must be a whole number from ${min} to ${max}.`);
+  return value;
+}
+function bool(body: Record<string, unknown>, key: string): boolean {
+  if (typeof body[key] !== 'boolean') throw new BadRequestException(`Say whether ${key} is on.`);
+  return body[key] as boolean;
+}
+
+export function parseBookingSettings(value: unknown): BookingSettings {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BadRequestException('Booking settings must be an object.');
+  const body = value as Record<string, unknown>;
+  const currency = typeof body.currency === 'string' ? body.currency.trim().toUpperCase() : '';
+  if (!/^[A-Z]{3}$/.test(currency)) throw new BadRequestException('Currency must be a three-letter code, for example GHS.');
+  const minimumFeeMinor = int(body, 'minimumFeeMinor', 100, 10_000_000);
+  const maximumFeeMinor = int(body, 'maximumFeeMinor', minimumFeeMinor, 10_000_000);
+  const newClientMinimumMinor = int(body, 'newClientMinimumMinor', 0, 10_000_000);
+  const newClientMaximumMinor = int(body, 'newClientMaximumMinor', newClientMinimumMinor, 10_000_000);
+  const bearer = body.paystackFeeBearer;
+  if (bearer !== 'subaccount' && bearer !== 'account') throw new BadRequestException('paystackFeeBearer must be subaccount (the seller) or account (Matlao).');
+  return {
+    enabled: bool(body, 'enabled'), currency, minimumFeeMinor, maximumFeeMinor,
+    introFreeNewClients: int(body, 'introFreeNewClients', 0, 100_000),
+    monthlyFreeNewClients: int(body, 'monthlyFreeNewClients', 0, 100_000),
+    newClientRateBps: int(body, 'newClientRateBps', 0, 5000),
+    newClientMinimumMinor, newClientMaximumMinor,
+    homeMustExceedSalon: bool(body, 'homeMustExceedSalon'),
+    paystackFeeBearer: bearer,
+    paymentWindowMinutes: int(body, 'paymentWindowMinutes', 5, 24 * 60),
+    maxDaysAhead: int(body, 'maxDaysAhead', 1, 365),
+    minimumNoticeHours: int(body, 'minimumNoticeHours', 0, 168),
+    noShowReportHours: int(body, 'noShowReportHours', 1, 24 * 14),
+    sellerAnswerHours: int(body, 'sellerAnswerHours', 1, 24 * 14),
+  };
+}
+
+export async function loadBookingSettings(client: Pick<SqlClient, 'query'>): Promise<{ settings: BookingSettings; updated: { by: string | null; at: string } | null }> {
+  const found = await client.query<{ value: unknown; updated_by: string | null; updated_at: Date | string }>("SELECT value,updated_by,updated_at FROM commercial_settings WHERE key='bookings'");
+  const row = found.rows[0];
+  if (!row) return { settings: DEFAULT_BOOKING_SETTINGS, updated: null };
+  let settings: BookingSettings;
+  try { settings = parseBookingSettings({ ...DEFAULT_BOOKING_SETTINGS, ...(typeof row.value === 'string' ? JSON.parse(row.value) : row.value as object) }); }
+  catch { settings = DEFAULT_BOOKING_SETTINGS; }
+  return { settings, updated: { by: row.updated_by, at: new Date(row.updated_at).toISOString() } };
+}

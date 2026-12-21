@@ -56,6 +56,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
       text: "Where the official shop sells, delivery and pickup, and FLAIROC links." },
     { href: "/admin/wallet/", label: "Wallet", show: admin,
       text: "Member credit for plans and promotions: balances and what Matlao owes as service." },
+    { href: "/admin/bookings/", label: "Bookings", show: staffOrAdmin,
+      text: "Booking fees, Matlao’s new-client fee, no-show reports and refunds." },
     { href: "/admin/promotions/", label: "Promotions", show: staffOrAdmin,
       text: "Paid post promotion: review campaigns, suspend, settle and refund." },
     { href: "/admin/revenue/", label: "Revenue", show: admin,
