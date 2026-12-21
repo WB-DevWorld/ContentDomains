@@ -1297,3 +1297,10 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 - **Unchanged.** Checkout outside Matlao stays the redirect mode of connected stores (M-117). Inside one Medusa, goods of any owner share one cart, one payment and one order.
 - **Decided (owner, 21 December 2026, on a card).** Every business that sells with checkout in Matlao sells through the one Medusa (CETECH_Medusa), so every basket is one cart and one payment whoever owns the goods. Businesses on other systems are listed with checkout on their own site (redirect). Matlao does not collect one payment for several backends. The legacy WooCommerce store and any second sell-mode store keep checking out separately until they are retired or moved into Medusa.
 - **Evidence.** `shop-stores.test.ts` (owner tags on products, lines and cart line metadata), `shop-variations.test.ts`.
+
+## M-128 · 21 December 2026 · Matlao uses the owner's existing monitoring stack and GlitchTip
+
+**Authority:** the owner, 21 December 2026, in the thread "Design Matlao's data, analytics and ads stack". Grafana and Prometheus already run on the OVH monitoring server (`WB-DevWorld/Monitoring-Stack`, Grafana at ops.cetechbpa.com), and GlitchTip is on at errors.cetechbpa.com. The owner asked for a review of that stack and a plan, with no changes to it.
+
+- **Decision.** Matlao's `/api/metrics` reaches that stack through its push agent: one relay per Matlao environment, following its README section "Adding another app". Matlao's errors go to that shared GlitchTip as the projects `matlao-staging` and `matlao-production`. This supersedes M-126's own GlitchTip containers: `ops/compose.analytics.yml` now runs Umami only. Umami stays beside the app, because pages load it from Matlao's own address.
+- **Waiting for the owner.** A Monitoring-Stack pull request for Matlao: relays, scrape file, targets, alert rules, the probe and a dashboard. Staging also needs its own agent.
