@@ -8,6 +8,7 @@ import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import type { Catalog, Product } from "./Shop";
 import { AdminStoreFees } from "./AdminStoreFees";
+import { AdminShopHides } from "./AdminShopHides";
 
 // Admin > Shop (M-057): where the official shop sells, delivery and pickup, FLAIROC
 // links, and the orders that need a staff step (delivery quotes, dispatch, pickup).
@@ -116,6 +117,11 @@ function AdminShopContent() {
           </div></td>
         </tr>)}</tbody>
       </table></div>}
+    </section>
+
+    <section className="ap-section" aria-labelledby="as-hides"><h2 id="as-hides">Hidden on Matlao</h2>
+      <p className="ap-hint">Hide a product, or every product of one owner, from Matlao only: listings, product pages, the bag and checkout. Matlao can hide but never add; what may be sold is set upstream in the PIM, the Commerce Bridge and Medusa. Each hide is recorded under your name with its reason.</p>
+      <AdminShopHides session={session} products={view.products} onChanged={result.reload} />
     </section>
 
     <section className="ap-section" aria-labelledby="as-stores"><h2 id="as-stores">Connected stores</h2>
