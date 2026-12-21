@@ -7,7 +7,7 @@ import { useRouteReturn } from "./route-return";
 import { SignupConsent } from "./legal-links";
 import {
   accountRecoveryView, createSessionMonitor, initialSessionState, isReauthenticationMessage,
-  renewalSoon, sameSessionOwner, sessionExpiry, sessionOwnerKey, sessionRequestEpoch, type SessionState,
+  sameSessionOwner, SESSION_TICK_MS, sessionTickDue, sessionWakeDue, sessionExpiry, sessionOwnerKey, sessionRequestEpoch, type SessionState,
 } from "./session-recovery";
 
 type PasswordCheck = "idle" | "needed" | "done";
@@ -63,6 +63,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    let lastKnownExpiry: number | null = null;
     const sessionMonitor = createSessionMonitor({
       load: async signal => {
         const first = firstLoad.current;
@@ -81,6 +82,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       unauthorized: error => error instanceof ApiError && error.status === 401,
       message: errorText,
       changed: next => {
+        // Kept through a failed check, so the renewal window still counts (see sessionTickDue).
+        if (next.status === "authenticated") lastKnownExpiry = sessionExpiry(next.session);
+        else if (next.status === "guest" || next.status === "expired") lastKnownExpiry = null;
         setState(next);
         const pending = pendingSignIn.current;
         if (pending && next.status === "authenticated" && next.session?.csrfToken !== pending.previousCsrf) {
@@ -92,10 +96,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
     });
     monitor.current = sessionMonitor;
+    let lastCheck = Date.now();
+    const ask = () => { lastCheck = Date.now(); void sessionMonitor.refresh(); };
+    // Focus, return to the tab, pageshow and reconnecting ask at once.
     const check = () => {
       sessionMonitor.expireIfNeeded();
       // Hidden tabs check in near expiry too, so switching tabs does not end the sign-in.
-      if (!document.hidden || renewalSoon(sessionMonitor.getState().session, Date.now())) void sessionMonitor.refresh();
+      if (sessionWakeDue(sessionMonitor.getState(), document.hidden, Date.now(), lastKnownExpiry)) ask();
+    };
+    // The timer asks every 5 minutes while visible, every 30 seconds inside the renewal window
+    // (hidden or not) and while visible with no confirmed session (loading or a failed check),
+    // and never otherwise while hidden.
+    const tick = () => {
+      sessionMonitor.expireIfNeeded();
+      if (sessionTickDue(sessionMonitor.getState(), document.hidden, lastCheck, Date.now(), lastKnownExpiry)) ask();
     };
     const expire = (event: Event) => {
       const epoch = (event as CustomEvent<{ epoch?: number }>).detail?.epoch;
@@ -116,7 +130,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     window.addEventListener("online", check);
     window.addEventListener("message", completed);
     document.addEventListener("visibilitychange", check);
-    const interval = setInterval(check, 30000);
+    const interval = setInterval(tick, SESSION_TICK_MS);
     const signInPoll = setInterval(() => {
       const pending = pendingSignIn.current;
       if (!pending) return;

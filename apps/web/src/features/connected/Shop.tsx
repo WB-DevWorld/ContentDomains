@@ -209,13 +209,16 @@ export default function Shop() {
   // M-117/M-124: a bag can hold items from several shops; one checkout covers one shop.
   const [seller, setSeller] = useState("");
   useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
-  // Real payments are confirmed by WooCommerce, so check open orders every 20 seconds.
+  // Real payments are confirmed by the provider, so check open orders every 20 seconds while the
+  // page is in view, and at once on coming back to it (often from the payment tab).
   const waitingOrder = bag?.orders.some(o => !o.simulated && ["awaiting-payment", "delivery-due", "needs-review", "refund-pending"].includes(o.stage)) ?? false;
   const reloadBag = bagResource.reload;
   useEffect(() => {
     if (!waitingOrder) return;
-    const timer = window.setInterval(() => reloadBag(), 20000);
-    return () => window.clearInterval(timer);
+    const timer = window.setInterval(() => { if (!document.hidden) reloadBag(); }, 20000);
+    const returned = () => { if (!document.hidden) reloadBag(); };
+    document.addEventListener("visibilitychange", returned);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", returned); };
   }, [waitingOrder, reloadBag]);
   useEffect(() => {
     const initial = filtersFromSearch(location.search);
