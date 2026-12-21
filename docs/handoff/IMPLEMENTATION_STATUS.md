@@ -655,5 +655,5 @@ Branch `feat/booking-deposits` from `main` `17103ab` (PR 221 merged). Migration 
 
 - **Recount (staging, owner's Edge, signed in, by start time):** every page carries two shell reads (`/api/install/settings` once per full load, `/api/invites`). Feed, Studio and Account already made their own reads in one round after `/api/auth/me`. Promote made a second round: `SponsorSpots` mounted only after `/api/promotions/me`, and `SeveralAtOnce` read `/api/me/billing-name` a second time. Plans read `/api/billing/pilot` only after `/api/billing/me`.
 - **Change (branch `claude/promote-reads`):** `useSponsorSpotsData` (SponsorSpots.tsx) is started at the top of Promote and passed down; `SeveralAtOnce` takes the page's `billing`; `usePilotOffer` (PilotOffer.tsx) is started at the top of Membership. No API change.
-- **Expected:** Promote 9 → 7 reads, 2 → 1 round after sign-in; Plans keeps 8 reads with the pilot in the first round. Recount on staging after deploy.
+- **Result (PR 232 merged as c29b544, recounted on staging 21 Dec 18:3x UTC):** Promote 9 → 8 reads, 2 → 1 round after sign-in; Plans 8 reads, pilot now in the first round, only the quote (needs the chosen plan) in the second. Save after sign-in (EA-043) and photo retry (EA-044) checked on staging the same evening.
 - **Checks:** web typecheck, web tests, check-experience.
