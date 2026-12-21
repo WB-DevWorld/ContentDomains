@@ -1288,3 +1288,10 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 
 - **Decision.** The app posts uncaught browser errors to `POST /api/client-errors`; the API passes them to GlitchTip as `source: web`. Sent: error type, message (scrubbed again on the server), stack lines, the page path with ids replaced. Not sent: query strings, page content, cookies (the request omits credentials), addresses or accounts. Limits: 5 a page load in the browser, each message once, no errors from extensions or other sites' scripts; 30 a minute from everyone on the server. No consent banner is needed because nothing identifies a person.
 - **Status.** Built, in review. Off in effect until `MATLAO_ERROR_DSN` is set.
+
+## M-128 · 21 December 2026 · Matlao uses the owner's existing monitoring stack and GlitchTip
+
+**Authority:** the owner, 21 December 2026, in the thread "Design Matlao's data, analytics and ads stack". Grafana and Prometheus already run on the OVH monitoring server (`WB-DevWorld/Monitoring-Stack`, Grafana at ops.cetechbpa.com), and GlitchTip is on at errors.cetechbpa.com. The owner asked for a review of that stack and a plan, with no changes to it.
+
+- **Decision.** Matlao's `/api/metrics` reaches that stack through its push agent: one relay per Matlao environment, following its README section "Adding another app". Matlao's errors go to that shared GlitchTip as the projects `matlao-staging` and `matlao-production`. This supersedes M-126's own GlitchTip containers: `ops/compose.analytics.yml` now runs Umami only. Umami stays beside the app, because pages load it from Matlao's own address.
+- **Waiting for the owner.** A Monitoring-Stack pull request for Matlao: relays, scrape file, targets, alert rules, the probe and a dashboard. Staging also needs its own agent.
