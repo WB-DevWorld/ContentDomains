@@ -20,6 +20,7 @@ import { requireDifferentServiceAreas } from './content.attachment-policy.js';
 import { requireOfferingRoom } from './content.reviews.js';
 import { MODERATION_REASONS } from '../admin/moderation.policy.js';
 import { enforceWriteLimit } from './write-limits.js';
+import { loadAdsSettings } from '../promotions/ads-settings.js';
 import { assertOpenDomain } from './content-domains.js';
 import { claimHandle, holdHandle } from './handle-holds.js';
 import {
@@ -39,12 +40,16 @@ export interface ActingAccount {
 export interface SearchContext { userAgent: string | null; address: string | null; edgeCountry: string | null }
 export interface SponsoredRequest {
   q: string; area: string; domain: string; filtered: boolean; viewerAccountId?: string; context?: SearchContext;
-  /** Where the slot shows: matching Explore searches (default) or the Feed's right-hand column. */
-  placement?: 'search' | 'feed';
+  /** Where the slot shows: matching Explore searches (default), the Feed (column and between posts) or people lists (M-132). */
+  placement?: 'search' | 'feed' | 'people';
+  /** How many slots to fill; the placement's admin setting otherwise. */
+  slots?: number;
+  /** The page's own style category, which matches interest targeting for everyone on it. */
+  category?: string;
   /** Of these post ids, the ones the same search would return to this viewer. */
   match: (postIds: string[]) => Promise<string[]>;
 }
-export interface SponsoredRef { campaignId: string; postId: string; token: string; promotedBy: { id: string; displayName: string } | null; viewability: { percent: number; ms: number } }
+export interface SponsoredRef { campaignId: string; postId: string; creatorId?: string; token: string; promotedBy: { id: string; displayName: string } | null; viewability: { percent: number; ms: number } }
 export interface CreatedEnquiry { enquiryId: string; senderAccountId: string; recipientAccountId: string; offeringId: string; postId: string | null }
 
 interface PlaceRow {
@@ -1719,6 +1724,8 @@ export class ContentService {
       posts: projected,
       items: projected,
       sponsored,
+      // M-132: paid results sit among the organic ones, never first; the page places them.
+      sponsoredEvery: sponsored.length ? (await loadAdsSettings(this.db)).settings.listEvery : undefined,
       people: people.rows.map((person) => ({ id: person.id, displayName: person.display_name })),
       places: places.rows.map((place) => ({ id: place.id, name: place.name, parentName: place.parent_name, countryCode: place.country_code.trim() })),
       styleAvailable: !styleRequested,
@@ -1794,7 +1801,13 @@ export class ContentService {
    */
   async feedSponsored(viewerAccountId?: string, context?: SearchContext, query: Record<string, unknown> = {}) {
     const area = typeof query.area === 'string' ? query.area.trim().slice(0, 120) : '';
-    return { sponsored: await this.sponsoredSlots({ q: '', area, domain: 'all', filtered: false, placement: 'feed', viewerAccountId, context, match: async (ids) => ids }) };
+    // M-132: native ads between Feed posts too. One read fills the column (wide screens) and
+    // the cards between posts; the page splits them. Old callers without ?inline get the column only.
+    const { settings: ads } = await loadAdsSettings(this.db);
+    const inline = query.inline === '1' && ads.feedInlineEvery > 0 ? ads.feedInlineSlots : 0;
+    const railSlots = await this.db.query<{ n: number | null }>("SELECT (value->>'feedRailSlots')::int AS n FROM commercial_settings WHERE key='promotion'").then((r) => r.rows[0]?.n ?? 2).catch(() => 2);
+    const sponsored = await this.sponsoredSlots({ q: '', area, domain: 'all', filtered: false, placement: 'feed', slots: railSlots + inline, viewerAccountId, context, match: async (ids) => ids });
+    return { sponsored, railSlots, inlineEvery: inline ? ads.feedInlineEvery : 0 };
   }
 
   /** Up to three labelled sponsored posts that match the search, from paid promotion (M-058). */
@@ -1814,7 +1827,7 @@ export class ContentService {
     }
   }
 
-  async listPeople(query: Record<string, unknown>, viewerAccountId?: string, options: { covers?: boolean } = {}) {
+  async listPeople(query: Record<string, unknown>, viewerAccountId?: string, options: { covers?: boolean; sponsored?: boolean; context?: SearchContext } = {}) {
     const q = textInput(query.q, 'Search', 120, false).trim();
     const escaped = q.replace(/[\\%_]/g, '\\$&');
     const offset = parseOffsetCursor(query.cursor);
@@ -1843,8 +1856,23 @@ export class ContentService {
     const rows = await this.withRecentOwners(recent, offset, run);
     const more = rows.rows.length > 40 && offset + 40 <= MAX_LIST_OFFSET;
     const page = rows.rows.slice(0, 40);
-    // Community cards lead with the person's latest public photos (M-094).
-    const covers = options.covers ? await this.latestCovers('account_id', page.map((row) => row.id), 3) : new Map<string, CoverImage[]>();
+    // M-132: native ads in people lists, on the first page of an unfiltered list only: a
+    // creator promoting their own post is shown as their ordinary card, labelled Sponsored.
+    const refs = options.sponsored && !q && offset === 0 && this.sponsor ? await this.sponsor({ q: '', area: '', domain: 'all', filtered: false, placement: 'people',
+      viewerAccountId, context: options.context, match: async (ids) => ids }).catch(() => [] as SponsoredRef[]) : [];
+    const creatorIds = Array.from(new Set(refs.map((ref) => ref.creatorId).filter((id): id is string => Boolean(id))));
+    const paidRows = creatorIds.length ? (await run(creatorIds)).rows : [];
+    const covers = options.covers ? await this.latestCovers('account_id', [...page, ...paidRows].map((row) => row.id), 3) : new Map<string, CoverImage[]>();
+    const person = (row: typeof page[number]) => ({ id: row.id, displayName: row.display_name, publishedCount: Number(row.published_count), kind: row.kind, curated: row.managed, followedByViewer: row.followed, collections: row.collections ?? [],
+        followerCount: Number(row.follower_count),
+        ...(row.portrait_asset_id && row.profile_status !== 'hidden' ? { portraitUrl: `/api/media/${row.portrait_asset_id}/content` } : {}),
+        ...(options.covers ? { covers: covers.get(row.id) ?? [] } : {}) });
+    const sponsored = refs.flatMap((ref) => {
+      const row = paidRows.find((item) => item.id === ref.creatorId);
+      return row ? [{ campaignId: ref.campaignId, token: ref.token, viewability: ref.viewability, postId: ref.postId, person: person(row) }] : [];
+    });
+    if (options.sponsored) return { items: page.map(person), nextCursor: more ? encodeOffsetCursor(offset + 40) : null, sponsored,
+      sponsoredEvery: sponsored.length ? (await loadAdsSettings(this.db)).settings.listEvery : undefined };
     return { items: page.map((row) => ({ id: row.id, displayName: row.display_name, publishedCount: Number(row.published_count), kind: row.kind, curated: row.managed, followedByViewer: row.followed, collections: row.collections ?? [],
         followerCount: Number(row.follower_count),
         ...(row.portrait_asset_id && row.profile_status !== 'hidden' ? { portraitUrl: `/api/media/${row.portrait_asset_id}/content` } : {}),

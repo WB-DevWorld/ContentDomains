@@ -123,7 +123,8 @@ before(async () => {
   await sql.query("UPDATE accounts SET managed=true WHERE id=$1", [curated.accountId]);
   await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'admin')", [staff.identityId]);
   await sql.query(`INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source) VALUES($1,'Osu','Accra','GH','neighbourhood',true,'approved','test-fixture')`, [osu]);
-  await setSettings({ requireMeasuredAudience: false });
+  // Migration 0080 sets the launch price (GHS 0.025); these money checks keep the M-058 figures.
+  await setSettings({ requireMeasuredAudience: false, baseImpressionMicros: 15000 });
   // M-091: off by default; these creators opt in so others can promote their posts.
   for (const who of [creator, other]) await sql.query('UPDATE accounts SET allow_promotion=true WHERE id=$1', [who.accountId]);
   crownPost = await publishedPost(creator, 'Braided crown for weddings #braids');

@@ -14,6 +14,7 @@ export const LEGAL_PAGES: { key: LegalKey; href: string; label: string }[] = [
 export function LegalLinks({ current }: { current?: LegalKey }) {
   return <nav className="ct-legal-links" aria-label="Help and policies">
     {LEGAL_PAGES.map(page => <Link key={page.key} href={page.href} aria-current={page.key === current ? "page" : undefined}>{page.label}</Link>)}
+    <Link href="/help/rankings/">How Rankings work</Link>
   </nav>;
 }
 

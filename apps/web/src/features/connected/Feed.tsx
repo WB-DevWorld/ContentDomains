@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useRef, useState, type FormEvent, type TouchEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode, type TouchEvent } from "react";
 import Icon from "@/components/Icon";
 import { api, errorText } from "./api";
 import { dedupeById } from "./feed-page";
@@ -14,6 +14,9 @@ import { FollowControl, PostActions, signInHere } from "./PostActions";
 import { MediaCarousel } from "./PostMedia";
 import { setDataSaver, useDataSaver } from "./data-saver";
 import { useCarriedScope, useResource } from "./resource";
+import { useFeedSponsored, type SponsoredSlot } from "./FeedRail";
+import { promotionEvent, useViewabilityBeacon } from "./promotion-beacon";
+import { SponsoredLabel } from "./ads";
 import { useSession } from "./session";
 import { isCurrentSocialScope, socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
@@ -149,7 +152,7 @@ export function openFromCard(target: EventTarget | null, card: Element) {
   return !(window.getSelection()?.toString());
 }
 
-export function ConnectedPostCard({ post, priority = false }: { post: Post; priority?: boolean }) {
+export function ConnectedPostCard({ post, priority = false, label }: { post: Post; priority?: boolean; label?: ReactNode }) {
   const router = useRouter();
   // Only a true tap opens the post: a press that moved (a scroll, swipe or drag) never does.
   const press = useRef<{ x: number; y: number } | null>(null);
@@ -177,6 +180,7 @@ export function ConnectedPostCard({ post, priority = false }: { post: Post; prio
           {place && <span>{place}</span>}
           {place && when && <span>·</span>}
           {when && <Link href={postPhotoPath(post.id, photo)} aria-label={"Open post from " + when}>{when}</Link>}
+          {label && <><span>·</span>{label}</>}
         </div>
       </div>
       <FollowControl accountId={post.author.id} name={post.author.displayName} following={Boolean(post.authorFollowed)} />
@@ -197,6 +201,14 @@ export function ConnectedPostCard({ post, priority = false }: { post: Post; prio
       <FeedConversation post={post} />
     </div>
   </article>;
+}
+
+/** A paid post between Feed posts: the ordinary post card, labelled Sponsored. */
+export function InlineSponsored({ slot }: { slot: SponsoredSlot }) {
+  const ref = useViewabilityBeacon<HTMLDivElement>(slot.token, slot.viewability);
+  return <div ref={ref} className="ad-native" onClickCapture={event => { if (event.target instanceof Element && event.target.closest("a")) promotionEvent("click", { token: slot.token }); }}>
+    <ConnectedPostCard post={slot.post} label={<SponsoredLabel by={slot.promotedBy?.displayName ?? slot.post.author.displayName} byHref={profilePath(slot.promotedBy?.id ?? slot.post.author.id)} />} />
+  </div>;
 }
 
 function Results({ request, page, loading, error, reload, mode, followingCount, style, reset }: {
@@ -230,9 +242,16 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
   }
   // M-087: the product group's spacing is an admin setting (Admin › Shop); 0 turns it off.
   const groupEvery = feedGroupEvery(catalog.data?.settings);
+  // M-132: native ads between posts, never first: after post `every`, 2×every, … (Admin › Ads).
+  const paid = useFeedSponsored();
+  const every = paid.inlineEvery;
+  const organicIds = new Set(posts.map(post => post.id));
+  const inlineSlots = paid.inline.filter(slot => !organicIds.has(slot.post.id));
+  const inlineAfter = (index: number) => every > 0 && (index + 1) % every === 0 && (index + 1) / every <= inlineSlots.length && index < posts.length - 1;
+  const inlineIndex = (index: number) => (index + 1) / every - 1;
   return <>
     {loading && !page ? <Loading text="Opening the feed…" /> : error ? <Problem message={error} retry={reload} /> : <>
-      <div className="sf-posts" id="organic-cards">{posts.map((post, index) => <Fragment key={post.id}><ConnectedPostCard post={post} priority={index === 0} />{index === Math.min(2, posts.length - 1) && <InviteNudge place="feed" />}{feedGroupAfter(index, groupEvery) && <FeedShopRail context={contextStems(posts.slice(index + 1 - groupEvery, index + 1))} />}</Fragment>)}</div>
+      <div className="sf-posts" id="organic-cards">{posts.map((post, index) => <Fragment key={post.id}><ConnectedPostCard post={post} priority={index === 0} />{index === Math.min(2, posts.length - 1) && <InviteNudge place="feed" />}{feedGroupAfter(index, groupEvery) && <FeedShopRail context={contextStems(posts.slice(index + 1 - groupEvery, index + 1))} />}{inlineAfter(index) && <InlineSponsored slot={inlineSlots[inlineIndex(index)]} />}</Fragment>)}</div>
       {next && <button type="button" className="sf-more-posts" aria-controls="organic-cards" disabled={loadingMore} onClick={() => void more()}>{loadingMore ? "Opening more posts…" : "Show more posts"}</button>}
       {moreError && <Problem message={moreError} retry={() => void more()} />}
       {posts.length > (page?.items.length ?? 0) && <span className="sf-sr" role="status">Showing {posts.length} posts.</span>}
