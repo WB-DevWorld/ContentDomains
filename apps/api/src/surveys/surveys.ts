@@ -21,10 +21,10 @@ export const PLACEMENT_LABELS: Record<Placement, string> = {
   plans: 'Plans page',
   promote: 'Promote page',
   business: 'Business profile (organisation settings)',
-  data: 'Data & Intelligence page (not built yet)',
+  data: 'Data & Intelligence page',
   after_post: 'After publishing a post',
   after_save: 'After saving a post',
-  after_booking: 'After a booking (bookings not built yet)',
+  after_booking: 'After a booking is confirmed',
   after_delivery: 'After a shop order arrives',
   rankings: 'Rankings pages',
 };

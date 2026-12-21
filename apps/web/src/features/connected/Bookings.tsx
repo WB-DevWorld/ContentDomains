@@ -9,6 +9,7 @@ import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { BookingPercentFields, bookingMoney, bookingPercent, percentText } from "./bookings-shared";
 import "./v10-promote.css";
+import { QuickQuestion } from "./QuickQuestion";
 import "./bookings.css";
 
 // Bookings (M-133): a member's bookings as a client and as a seller, and the seller's set-up
@@ -77,6 +78,7 @@ function BookingsContent() {
       <button role="tab" type="button" aria-selected={tab === "setup"} onClick={() => setTab("setup")}>Take bookings</button>
     </div>
     {tab === "client" && <BookingList items={mine.data.asClient} empty={<>No bookings yet. Look for <strong>Book</strong> on services in posts and profiles.</>} onChanged={reload} />}
+    {tab === "client" && (() => { const booked = mine.data.asClient.find(b => b.status === "confirmed" || b.status === "completed"); return booked ? <QuickQuestion placement="after_booking" subject={booked.id} /> : null; })()}
     {tab === "seller" && <BookingList items={mine.data.asSeller} empty={seller.data.payout ? <>No bookings yet. Share your booking link from <button type="button" className="ct-text-button" onClick={() => setTab("setup")}>Take bookings</button>.</> : <>Set up <button type="button" className="ct-text-button" onClick={() => setTab("setup")}>Take bookings</button> first.</>} onChanged={reload} />}
     {tab === "setup" && <Setup view={seller.data} onChanged={reload} />}
   </div>;

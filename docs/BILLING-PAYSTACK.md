@@ -2,7 +2,7 @@
 
 **18 December 2026 · M-119.** The owner decided "Paystack live from day one" for the invite-only pilot. Plan payments can now go straight to Paystack's hosted checkout instead of headless WooCommerce. WooCommerce stays available as a provider ([BILLING-WOOCOMMERCE.md](BILLING-WOOCOMMERCE.md), M-052), and Matlao stays the only subscription scheduler. Reasons and limits are in the [decision log](handoff/DECISIONS_LOG.md).
 
-This covers **plans only**. The shop already pays through CETECH's Medusa Paystack provider (M-117, `services/commerce`), which is unchanged. Wallet top-ups (M-100) and Promote's direct checkout (M-058) still use WooCommerce, or simulation on staging. A member can top up the wallet through WooCommerce and pay Promote from the wallet. Moving those two to Paystack is a later slice. `paystack_transactions.purpose` already allows them.
+This covers **plans only**. The shop already pays through CETECH's Medusa Paystack provider (M-117, `services/commerce`), which is unchanged. Wallet top-ups (M-100) use Paystack too when `MATLAO_BILLING_PROVIDER=paystack` (M-142): each top-up is one Paystack transaction with the reference `mtl-wallet-<top-up id>`, Paystack sends the member back to `/api/wallet/paystack/callback`, the shared webhook passes the reference on, and the worker checks waiting ones every 5 minutes and closes unpaid ones after a day. The wallet is credited only after Matlao verified the transaction (status success, same amount, currency and mode). With Paystack as the provider, Promote (M-058) and Matlao Ads (M-132) are paid from the wallet; Promote's direct card checkout stays WooCommerce-only, and declined or unspent campaign money comes back to the wallet as before.
 
 ## How it works
 
