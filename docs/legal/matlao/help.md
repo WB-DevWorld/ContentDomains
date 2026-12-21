@@ -12,9 +12,9 @@
 
 The fastest way to reach us is the [Contact Matlao](/help/contact/) form. Your message goes straight to our team with a reference number, and members can follow it in Matlao. Choose what it is about, tell us what happened, and add a link to the post, profile or order if there is one. Members get our answer in [Activity](/activity/); visitors get it by email. We answer as soon as we can; busy times can take longer. Never send us your password or card number.
 
-If you cannot use the form, you can message us on [WhatsApp +233 59 602 1590](https://wa.me/233596021590) (messages only, no calls). Email is the slowest way to reach us: use [support@matlao.com](mailto:support@matlao.com), or [privacy@matlao.com](mailto:privacy@matlao.com) about your data, only if neither works for you. **[OWNER TO CONFIRM: WhatsApp response hours]**
+If you cannot use the form, you can message us on [WhatsApp +233 59 602 1590](https://wa.me/233596021590) (messages only, no calls). Email is the slowest way to reach us: use [support@matlao.com](mailto:support@matlao.com), or [privacy@matlao.com](mailto:privacy@matlao.com) about your data, only if neither works for you. WhatsApp is answered from 9am to 4pm, Monday to Friday (Ghana time). We receive a lot of messages, so we answer as soon as we can.
 
-Matlao, No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana. **[OWNER TO CONFIRM: registered business name]**
+Matlao is run by BPA CETECH GLOBAL LTD, No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana.
 
 If someone is in immediate danger, contact local emergency services first. In Ghana, call 112.
 

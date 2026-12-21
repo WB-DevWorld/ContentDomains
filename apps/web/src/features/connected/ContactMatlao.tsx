@@ -109,7 +109,7 @@ export default function ContactMatlao() {
       <div className="ct-actions">
         <button className="ct-button" type="submit" disabled={busy || !topic || tooShort || (!session && !email.trim())}>{busy ? "Sending…" : "Send message"}</button>
       </div>
-      <p className="ct-field-note">Can’t use the form? Email and WhatsApp take longer to answer. Write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>, or message us on <a href={WHATSAPP_LINK} target="_blank" rel="noopener noreferrer">WhatsApp {WHATSAPP_NUMBER}<span className="sf-sr"> (opens in a new tab)</span></a> (messages only, no calls). For privacy requests, see the <Link href="/privacy/">privacy notice</Link>.</p>
+      <p className="ct-field-note">Can’t use the form? Email and WhatsApp take longer to answer. Write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>, or message us on <a href={WHATSAPP_LINK} target="_blank" rel="noopener noreferrer">WhatsApp {WHATSAPP_NUMBER}<span className="sf-sr"> (opens in a new tab)</span></a> (messages only, no calls; answered 9am to 4pm, Monday to Friday). For privacy requests, see the <Link href="/privacy/">privacy notice</Link>.</p>
     </form>}
 
     {session && <section className="cm-mine" id="mine" aria-labelledby="cm-mine-title">

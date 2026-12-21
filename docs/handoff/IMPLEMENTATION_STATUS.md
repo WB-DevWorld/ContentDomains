@@ -657,3 +657,9 @@ Branch `feat/booking-deposits` from `main` `17103ab` (PR 221 merged). Migration 
 - **Change (branch `claude/promote-reads`):** `useSponsorSpotsData` (SponsorSpots.tsx) is started at the top of Promote and passed down; `SeveralAtOnce` takes the page's `billing`; `usePilotOffer` (PilotOffer.tsx) is started at the top of Membership. No API change.
 - **Result (PR 232 merged as c29b544, recounted on staging 21 Dec 18:3x UTC):** Promote 9 → 8 reads, 2 → 1 round after sign-in; Plans 8 reads, pilot now in the first round, only the quote (needs the chosen plan) in the second. Save after sign-in (EA-043) and photo retry (EA-044) checked on staging the same evening.
 - **Checks:** web typecheck, web tests, check-experience.
+
+## Session handoff · 21 December 2026 · Company name and WhatsApp hours on Help, Terms and Privacy (M-137)
+
+- **Owner, 21 Dec 18:49 UTC:** Matlao's registered business name is BPA CETECH GLOBAL LTD. WhatsApp reply hours: 9am to 4pm, Monday to Friday; "we receive a lot of messages... we will try to get to you as soon as possible".
+- **Change (branch `claude/legal-name-hours`):** Terms and Privacy name BPA CETECH GLOBAL LTD as provider and data controller (replacing the DesignJenius placeholder); Help names the company with the address and gives the WhatsApp hours; the Contact Matlao form footer gives the hours. Legal sources re-synced. No answer time is promised (owner rule).
+- **Still open on the legal pages:** governing law and courts, effective dates, DPC registration number, refunds, retention periods, hosting and transfer details, lawyer review.
