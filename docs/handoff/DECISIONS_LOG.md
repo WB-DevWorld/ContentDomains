@@ -1431,3 +1431,10 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 - **Open (owner cards).** Who funds a seller-fault refund: Matlao today; recommended recovering the seller's share through the same ledger.
 - **Evidence.** API 454/454 (`bookings.test.ts` 10 tests: split, owed summary, percentages, shortfall and recovery, refund reversals, pause, pay-off by Paystack webhook, staff adjust), web 244/244, typechecks, `next build`, `check-experience` pass. Not verified on staging.
 
+### M-137 · Contact Matlao: an in-app form first, email kept (21 December 2026)
+
+- **Question.** The owner asked (21 Dec, thread "Make Matlao's quality standard permanent"): "must it be an email? … what does google, facebook, instagram, jiji, etc and the rest do?"
+- **Finding.** Google, Facebook and Instagram lead with a help centre, in-app reporting and forms; Meta offers live chat only to Meta Verified subscribers. Jiji leads with in-app chat, keeps support@ for non-urgent issues and calls back Premium sellers. Ghana's Electronic Transactions Act 2008 (Act 772) s.47 still expects a supplier to publish an email, telephone and physical address, and the Data Protection Act 2012 (Act 843) needs a contact for data requests.
+- **Decision (engineering default, built while the owner's card is open).** Help leads with an in-app Contact Matlao form; every message gets a reference; members are answered in Matlao, visitors by email; staff answer from Admin > Contact. support@matlao.com and privacy@matlao.com stay published as the legal addresses (to be confirmed by the owner). A WhatsApp Business number is optional and waits for the owner.
+- **Built.** Migration 0100 (`contact_messages`), `apps/api/src/contact/`, `/help/contact/`, `/admin/contact/`; messages kept 24 months after handling and deleted with the account.
+- **Open.** Owner confirms the addresses, business name, address and phone; Matlao sending visitor answers by email waits for outgoing email (M-120).
