@@ -10,6 +10,7 @@ import { Loading, Problem } from "./Shell";
 import { useProductImpressions } from "./product-impressions";
 import { DEFAULT_FILTERS, SHOP_SORTS, filtersFromSearch, productPath, shopQuery, type ShopFilters, type ShopOption, type ShopVariation } from "./shop-helpers";
 import "./v10-shop.css";
+import { QuickQuestion } from "./QuickQuestion";
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
 // stock come from WooCommerce through the API; the bag and orders live on the server.
@@ -459,6 +460,8 @@ export default function Shop() {
     {session && <section id="ms-orders">
       <div className="ms-heading"><h2>Your orders</h2><small>{session.account.displayName}</small></div>
       {bagProblem ?? (bagLoading ? <Loading text="Opening your orders…" /> : bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} offerCheck={checksDone} />) : <p>No orders yet.</p>)}
+      {/* M-134: one question once an order has reached its buyer (dispatched or collected). */}
+      {(() => { const arrived = bag?.orders.find(o => o.stage === "dispatched" || o.stage === "collected"); return arrived ? <QuickQuestion placement="after_delivery" subject={arrived.id} /> : null; })()}
     </section>}
   </div>;
 }

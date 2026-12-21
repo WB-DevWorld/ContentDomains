@@ -39,6 +39,10 @@ Plan and tool choices: [the data, analytics and ads stack doc](https://claude.ai
 
 Events that already have their own table are read from it, not copied: likes (`post_likes`), saves (`post_saves`), comments (`post_comments`), follows (`account_follows`), enquiries (`enquiries`), sign-ups and their source (`accounts`, `signup_sources`), product events (`commerce_events`), Promote impressions, clicks and spend (`promotion_*`), payments (`billing_invoices`, `shop_orders`, `wallet_entries`).
 
+## Quick questions (M-134)
+
+Answers to Matlao's quick questions live in their own table, `survey_answers` (migration 0096), not in `analytics_events`: an answer is one per person and question, may be a skip, and carries the member's plan, account kind and country at the time. They use the same visitor hash, the same 63-month retention (the worker's hourly prune) and the same deletion and export rules as events. Routes and rules are in `docs/API-CONTRACT.md`, "Quick questions".
+
 ## Planned next (not built)
 
 `search_result_clicked`, `post_shared`, `install_accepted`, `ad_*` views of Promote's own tables for advertiser reports, and daily rollup tables once Metabase arrives (phase 2).

@@ -42,6 +42,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
       text: "Plan changes, curated accounts, renames and cleared handles waiting for an admin." },
     { href: "/admin/insights/", label: "Insights", show: admin,
       text: "Members, activity, searches and where new members came from, against the period before." },
+    { href: "/admin/questions/", label: "Questions", show: admin,
+      text: "Quick questions members and visitors answer: the question bank, where each shows, on/off switches and the answers so far." },
     { href: "/admin/invites/", label: "Invites", show: admin,
       text: "Who can join, and where new members came from: invite codes, shared links and campaigns." },
     { href: "/admin/countries/", label: "Countries", show: admin,

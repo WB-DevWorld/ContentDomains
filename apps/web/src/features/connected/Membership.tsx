@@ -8,6 +8,7 @@ import { viewerScope } from "./social-scope";
 import { BillingNameField, useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
 import "./v10-promote.css";
+import { QuickQuestion } from "./QuickQuestion";
 
 // Membership (M-052): the v10 plans page with real terms. Prices, allowances and
 // renewal rules come from the server, where admins set them. Payment happens on the
@@ -251,6 +252,7 @@ function MembershipContent() {
         <span>{invoice.shownCurrency ? `${money(invoice.shownCurrency, invoice.shownAmount ?? 0)} (${money(invoice.currency, invoice.amount)})` : money(invoice.currency, invoice.amount)} · {invoice.status === "paid" ? `paid${invoice.paymentMethod ? " by " + invoice.paymentMethod : ""}` : invoice.status === "awaiting_payment" ? "waiting" : invoice.status === "needs_review" ? "being checked by staff" : "cancelled"}</span>
       </li>)}</ul>
     </section>}
+    <QuickQuestion placement="plans" />
     <p className="ct-muted"><Link href="/account/">Account settings</Link></p>
   </div>;
 }
