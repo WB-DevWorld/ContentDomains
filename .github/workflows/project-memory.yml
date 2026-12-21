@@ -2,7 +2,7 @@ name: Project memory
 on:
   pull_request:
   push:
-    branches: [main, feat/production-foundation]
+    branches: [main]
 permissions:
   contents: read
 jobs:
@@ -17,8 +17,12 @@ jobs:
       - name: Check shared guidance, decision history and handoff
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$PR_AUTHOR" = "dependabot[bot]" ]; then
+            # Dependency bumps change no behaviour by intent and cannot write a handoff (M-138).
+            node docs/handoff/check-memory.mjs "$BASE_SHA"
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             node docs/handoff/check-memory.mjs "$BASE_SHA" --pr
           else
             node docs/handoff/check-memory.mjs "$BASE_SHA"

@@ -1,8 +1,11 @@
 #!/usr/bin/env node
-// Matlao quality gate for pull requests (M-136). A pull request that changes the product
-// (apps/) must carry the "Quality gate" section of .github/pull_request_template.md with
-// every question answered: ticked "- [x]", or "N/A: <reason>" written on the line.
-// An unticked question without a reason means the work is not finished (QUALITY-GATE.md).
+// Matlao quality gate for pull requests (M-136, Chameleon Q01–Q10 under M-140). A pull request
+// that changes the product (apps/) must carry the "Quality gate" section of
+// .github/pull_request_template.md with every one of the ten questions present by its ID and
+// answered: ticked "- [x]", or "N/A: <reason>" written on the line. An unticked question without
+// a reason means the work is not finished (docs/quality/QUALITY-GATE.md).
+// Pull requests opened by dependency bots are exempt: they change no behaviour by intent, and
+// their safety comes from the cooldown, CI and the patch/minor-only auto-merge rule (M-138).
 // In GitHub Actions it reads the pull request from GITHUB_EVENT_PATH and the changed files
 // from git. Locally: node scripts/quality/check-pr-gate.mjs <body-file> [changed-path ...]
 import { readFileSync } from 'node:fs';
@@ -10,9 +13,18 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const HEADING = '## Quality gate';
+export const QUESTIONS = [
+  ['Q01', 'Need'], ['Q02', 'Fit'], ['Q03', 'Journey'], ['Q04', 'States'], ['Q05', 'Correctness'],
+  ['Q06', 'Inclusion'], ['Q07', 'Adaptation'], ['Q08', 'Performance'], ['Q09', 'Trust'], ['Q10', 'Evidence'],
+];
+export const BOTS = new Set(['dependabot[bot]', 'renovate[bot]', 'github-actions[bot]']);
 
 export function touchesProduct(paths) {
   return paths.some(path => /^apps\//.test(path) && !/(^|\/)(test|tests)\//.test(path) && !/\.test\.[cm]?[jt]sx?$/.test(path));
+}
+
+function answered(line) {
+  return /^\s*[-*] \[[xX]\]/.test(line) || /\bN\/A:\s*\S.{9,}/i.test(line);
 }
 
 export function checkBody(body) {
@@ -23,10 +35,13 @@ export function checkBody(body) {
   const end = lines.findIndex(line => /^#{1,2} /.test(line));
   const section = end < 0 ? lines : lines.slice(0, end);
   const items = section.filter(line => /^\s*[-*] \[[ xX]\]/.test(line));
-  if (items.length < 8) return { ok: false, problems: ['The quality gate section is incomplete: keep all of its questions.'] };
-  const problems = items
-    .filter(line => !/^\s*[-*] \[[xX]\]/.test(line) && !/\bN\/A:\s*\S.{9,}/i.test(line))
-    .map(line => 'Not answered: ' + line.replace(/^\s*[-*] \[ \]\s*/, '').trim());
+  const problems = [];
+  for (const [id, name] of QUESTIONS) {
+    const found = items.filter(line => new RegExp(`\\*\\*${id}\\b`).test(line));
+    if (found.length === 0) { problems.push(`Missing ${id} ${name}: keep all ten questions from the template.`); continue; }
+    if (found.length > 1) { problems.push(`${id} ${name} appears more than once.`); continue; }
+    if (!answered(found[0])) problems.push(`Not answered: ${id} ${name} (tick it only when true, or write "N/A: <reason>").`);
+  }
   const evidence = section.join('\n').match(/Evidence:\s*(.*)/i);
   if (!evidence || evidence[1].replace(/<!--.*?-->/g, '').trim().length < 10) {
     problems.push('Give the evidence (screenshots at 390, 834 and 1440 px, /api counts, tests, or why none apply) on the "Evidence:" line.');
@@ -44,6 +59,7 @@ function main() {
     const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
     const pr = event.pull_request;
     if (!pr) { console.log('Not a pull request; nothing to check.'); return; }
+    if (BOTS.has(pr.user?.login)) { console.log(`Opened by ${pr.user.login}: dependency updates are exempt (M-138).`); return; }
     body = pr.body || '';
     paths = changedFiles(pr.base.sha, pr.head.sha);
   } else {
@@ -54,7 +70,7 @@ function main() {
   }
   if (!touchesProduct(paths)) { console.log('No product files changed; the quality gate does not apply.'); return; }
   const { ok, problems } = checkBody(body);
-  if (ok) { console.log('Quality gate answered (M-136). Reviewers still check that the answers are true.'); return; }
+  if (ok) { console.log('Quality gate answered (M-136, Q01–Q10). The second review checks that the answers are true.'); return; }
   console.error('Matlao quality gate (M-136, docs/quality/QUALITY-GATE.md): this change is not finished yet.');
   for (const p of problems) console.error('  - ' + p);
   process.exitCode = 1;

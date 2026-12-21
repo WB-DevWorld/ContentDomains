@@ -1,0 +1,44 @@
+# How changes reach Matlao members
+
+Owner decisions of 21 December 2026: **M-138** (agent pull requests merge on their own after green checks and an independent AI review, except migrations, money, sign-in, CI and deployment, which wait for the owner) and **M-139** (every production release is approved by the owner, as before). This page describes the pipeline that carries them out. It is the reference for every agent and person who opens a pull request.
+
+## The path of a change
+
+| Step | What happens | Automatic? |
+| --- | --- | --- |
+| 1. Branch | One goal per branch, from fresh `main`, in its own worktree. Unfinished work stays behind a setting or is not linked, so `main` is always releasable. | Agent |
+| 2. Pull request | The template's change notes, the quality gate (Q01–Q10, M-136/M-140) and the project memory section are filled in honestly. | Agent |
+| 3. Checks | `verify` (tests, build, typecheck, migrations twice on real PostgreSQL, grants, API smoke, experience ratchet against the base), `containers (api)`, `containers (web)`, `gate`, `continuity`, `CodeQL`. | CI |
+| 4. Second review | A reviewer that did not write the change reads the final diff and the gate answers. With no blocking finding it adds `ai-review-passed`. Findings are posted on the pull request and fixed first. | Second agent |
+| 5. Owner approval | Only when the change touches an owner path in [.github/CODEOWNERS](../.github/CODEOWNERS). The owner says yes in her thread; the agent then adds `owner-approved`, naming her message in a comment. | Owner |
+| 6. Merge | Auto-merge (squash) as soon as every required check is green. A new commit removes both approval labels, so approvals always cover the code that merges. | GitHub |
+| 7. Staging | The staging timer releases the newest green `main` within about 5 minutes: backup, migrations, health and revision check, automatic rollback of the app (not the database) on failure. | Server |
+| 8. Production | Only on the owner's typed approval of a named commit (M-139), with `scripts/deploy-production.sh --sha <commit> --yes-production`. | Owner + agent |
+
+## What waits for the owner
+
+- **Owner paths (M-138):** `apps/api/migrations/`, money (`billing`, `bookings`, `shop`, `wallet`, `promotions`, `intelligence`, `commerce`), sign-in and staff rights (`auth`, `grant-review-role`), CI and review rules (`.github/`, `scripts/governance/`, the quality and memory checkers), deployment, servers and backups (`ops/`, deploy, backup and host scripts). The list lives in `.github/CODEOWNERS`; the `Owner approval` check reads it.
+- **Production releases (M-139):** every one.
+- **Anything irreversible** outside the repository (live keys, deleting data, messages to members) by the project's standing rules.
+
+Agents open these pull requests as the owner's own GitHub account, so GitHub cannot record her "review". The label is the record: an agent adds `owner-approved` only after the owner approves in her own words, and links that message in a comment. Adding it any other way breaks M-138.
+
+## Dependency updates
+
+Dependabot waits 3 days after a release (14 for majors) before proposing it, so a freshly hijacked package is not picked up. Patch and minor updates merge on their own once the checks pass; majors wait for an agent to adapt the code. Bot pull requests skip the gate questions, the handoff entry and the AI review, but an update that touches an owner path (for example `.github/workflows`) still waits for the owner.
+
+## Switching it on
+
+The settings that enforce this are GitHub repository settings, which agents in this project cannot change through their connection. `scripts/github/apply-repo-settings.sh --apply` sets them once: a ruleset on `main` (pull requests only, no force-push or deletion, the eight required checks, up to date before merge), auto-merge, squash merges, deleting merged branches, secret scanning with push protection and Dependabot security updates. Run it without `--apply` first to see the changes. Until it runs, the checks still report but nothing blocks a merge, so agents follow the rules by hand.
+
+## Kill switch
+
+Pause auto-merge (stop adding `ai-review-passed`) and tell the owner if, in any 7 days, three merged changes are reverted or a staging release rolls back twice. Resume after the cause is fixed and recorded in the decision log.
+
+## Not built yet
+
+- A browser journey suite (Playwright, axe, screenshots at 390/834/1440) in CI and after each staging release, with rollback to the last good image on failure.
+- Staging deploying the exact GHCR image digest that production uses (it rebuilds from source today).
+- Alerts for failed staging releases and backups, and an outside uptime check.
+- Migration linting for locking hazards, and a check that the previous app still runs on the new schema.
+- An in-CI AI review job (needs an API key stored as a repository secret by the owner).

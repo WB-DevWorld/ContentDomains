@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scanTsx, scanCss, compare, countByRule } from '../quality/check-experience.mjs';
-import { checkBody, touchesProduct } from '../quality/check-pr-gate.mjs';
+import { scanTsx, scanCss, compare, countByRule, fingerprints, newFindings } from '../quality/check-experience.mjs';
+import { checkBody, touchesProduct, QUESTIONS } from '../quality/check-pr-gate.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ts = createRequire(join(root, 'apps', 'web', 'package.json'))('typescript');
@@ -48,15 +48,33 @@ test('the ratchet refuses a file that gets worse and reports one that improves',
   assert.deepEqual(better.map(b => b.file + ':' + b.was + '->' + b.now), ['a.tsx:2->1']);
 });
 
-test('the pull request gate: template answered, N/A with a reason, evidence required', () => {
+test('fingerprints: fixing one finding cannot hide a new one of the same rule in the same file', () => {
+  const base = fingerprints({ 'a.css': [{ rule: 'css-raw-colour', line: 1, text: 'color: #fff;' }, { rule: 'css-raw-colour', line: 2, text: 'color: #000;' }] });
+  const swapped = fingerprints({ 'a.css': [{ rule: 'css-raw-colour', line: 1, text: 'color: #fff;' }, { rule: 'css-raw-colour', line: 9, text: 'background: #123456;' }] });
+  const { added, removed } = newFindings(swapped, base);
+  assert.deepEqual(added.map(a => a.text), ['background: #123456;']);
+  assert.deepEqual(removed.map(r => r.text), ['color: #000;']);
+  const moved = fingerprints({ 'a.css': [{ rule: 'css-raw-colour', line: 5, text: 'color: #000;' }, { rule: 'css-raw-colour', line: 7, text: 'color: #fff;' }] });
+  assert.deepEqual(newFindings(moved, base).added, [], 'moving a line is not a new finding');
+  const doubled = fingerprints({ 'a.css': [{ rule: 'css-raw-colour', line: 1, text: 'color: #fff;' }, { rule: 'css-raw-colour', line: 2, text: 'color: #fff;' }, { rule: 'css-raw-colour', line: 3, text: 'color: #000;' }] });
+  assert.equal(newFindings(doubled, base).added.length, 1, 'a copied line is a new finding');
+});
+
+const answer = template => template
+  .replace(/- \[ \] (\*\*Q(0[1-7]|09|10) )/g, '- [x] $1')
+  .replace('- [ ] **Q08 Performance.**', '- [ ] **Q08 Performance.** N/A: wording change only, no requests')
+  .replace(/Evidence: <!--.*?-->/, 'Evidence: screenshots at 390/834/1440 in the PR comments');
+
+test('the pull request gate: all ten questions by ID, N/A with a reason, evidence required', () => {
   const template = readFileSync(join(root, '.github', 'pull_request_template.md'), 'utf8');
+  for (const [id] of QUESTIONS) assert.match(template, new RegExp(`\\*\\*${id} `), `template keeps ${id}`);
   assert.equal(checkBody(template).ok, false, 'the empty template is not an answer');
-  const answered = template.replace(/- \[ \] (\*\*(Need|Fit|Journey|States|Works|Accessible|Responsive|Trust|Evidence)\.)/g, '- [x] $1')
-    .replace('- [ ] **Fast and reliable.**', '- [ ] **Fast and reliable.** N/A: wording change only, no requests')
-    .replace(/Evidence: <!--.*?-->/, 'Evidence: screenshots at 390/834/1440 in the PR comments');
+  const answered = answer(template);
   assert.deepEqual(checkBody(answered), { ok: true, problems: [] });
   assert.equal(checkBody('## Change\nNothing').ok, false);
   assert.equal(checkBody(answered.replace('N/A: wording change only, no requests', '')).ok, false);
+  const dropped = answered.split('\n').filter(line => !/\*\*Q06 /.test(line) && !/\*\*Q07 /.test(line)).join('\n');
+  assert.deepEqual(checkBody(dropped).problems, ['Missing Q06 Inclusion: keep all ten questions from the template.', 'Missing Q07 Adaptation: keep all ten questions from the template.'], 'deleting questions no longer passes');
 });
 
 test('the gate applies to product files only', () => {

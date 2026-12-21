@@ -1,0 +1,71 @@
+name: Governance
+# Merge rules for agent pull requests (M-138). Required on main by the repository ruleset
+# (scripts/github/apply-repo-settings.sh):
+#   - "Owner approval": changes to owner paths in .github/CODEOWNERS wait for the owner;
+#   - "Second review": every agent change needs an independent AI review of its final revision.
+# A new commit removes both approval labels, so an approval always covers the code that merges.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled, ready_for_review, edited]
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: governance-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  clear:
+    name: Clear approvals on new commits
+    if: github.event.action == 'synchronize'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Remove owner-approved and ai-review-passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          for label in owner-approved ai-review-passed; do
+            gh api -X DELETE "repos/$REPO/issues/$NUMBER/labels/$label" >/dev/null 2>&1 && echo "Removed $label" || true
+          done
+  owner:
+    name: Owner approval
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read the current labels
+        id: labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: echo "json=$(gh api "repos/$REPO/issues/$NUMBER/labels" --jq '[.[].name]')" >> "$GITHUB_OUTPUT"
+      - name: Owner paths wait for the owner
+        env:
+          PR_LABELS: ${{ steps.labels.outputs.json }}
+        run: node scripts/governance/check-approvals.mjs owner
+  review:
+    name: Second review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read the current labels
+        id: labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: echo "json=$(gh api "repos/$REPO/issues/$NUMBER/labels" --jq '[.[].name]')" >> "$GITHUB_OUTPUT"
+      - name: An independent review passed this revision
+        env:
+          PR_LABELS: ${{ steps.labels.outputs.json }}
+        run: node scripts/governance/check-approvals.mjs review
