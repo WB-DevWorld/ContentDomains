@@ -174,3 +174,28 @@ test('rows older than 5 years and 3 months are pruned', async () => {
   assert.equal(await pruneAnalytics(sql), 1);
   assert.equal(await pruneAnalytics(sql), 0);
 });
+
+test('admins change the Insights tiers; a table that takes from a higher plan is refused', async () => {
+  const insights = new InsightsService(database);
+  await assert.rejects(insights.adminTiers(ama), /admin role is required/);
+  const start: any = await insights.adminTiers(admin);
+  assert.equal(start.custom, false);
+  assert.deepEqual(start.periods, [7, 28, 90, 365, 1918]);
+  assert.equal(start.parts.length, 7);
+  const tiers = structuredClone(DEFAULT_TIERS) as any;
+  tiers.Basic = { periods: [7, 28], parts: ['totals', 'change'] };
+  await assert.rejects(insights.updateTiers(ama, { tiers }), /admin role is required/);
+  const saved: any = await insights.updateTiers(admin, { tiers });
+  assert.equal(saved.custom, true);
+  assert.deepEqual(((await insights.member({ ...ama, plan: 'Basic' }, '28')) as any).access.periods, [7, 28]);
+  const bad = structuredClone(tiers); bad.Plus = { periods: [7], parts: ['totals'] };
+  await assert.rejects(insights.updateTiers(admin, { tiers: bad }), /Plus must keep everything Basic has/);
+  const odd = structuredClone(tiers); odd.Max = { periods: [7, 28, 90, 30], parts: ['totals'] };
+  await assert.rejects(insights.updateTiers(admin, { tiers: odd }), /periods can only be/);
+  const audit = (await sql.query("SELECT metadata FROM audit_events WHERE action='admin.insight_tiers'")).rows as any[];
+  assert.equal(audit.length, 1);
+  assert.deepEqual(audit[0].metadata.after.Basic, { periods: [7, 28], parts: ['totals', 'change'] });
+  const reset: any = await insights.updateTiers(admin, { reset: true });
+  assert.equal(reset.custom, false);
+  assert.equal(((await insights.adminTiers(admin)) as any).custom, false);
+});

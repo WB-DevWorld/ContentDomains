@@ -265,9 +265,13 @@ On 12 December 2026 the owner asked for every pull request to be merged. PRs 1 t
 
 In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-independent-person-check-safely) once the tester and operator are ready. Keep the public release gate open until a reviewed deployment verifies these changes.
 
-## Session handoff · 21 December 2026 · Browser error reports (M-126)
+## Session handoff · 21 December 2026 · Browser error reports (M-127)
 
 Branch `feat/browser-error-reports` from `main` `e4cbec2`. `apps/api/src/error-reporting.ts` gains `clientErrors` and `pagePattern`; `main.ts` mounts `POST /api/client-errors`; `apps/web/src/features/analytics/error-reports.ts` (started once from `Shell.tsx`); tests in `apps/api/test/metrics.test.ts` and `apps/web/tests/error-reports.test.ts`. No migration. Not verified: a real GlitchTip; staging. Next action unchanged (server setup needs the owner).
+
+## Session handoff · 21 December 2026 · Insights tiers in Admin (M-125, M-050)
+
+Branch `feat/insight-tier-settings` from `main` `e4cbec2`. `insights.ts` gains `checkInsightTiers` (strict, with reasons), `adminTiers` and `updateTiers` (audit `admin.insight_tiers`); `analytics.controller.ts` adds `GET`/`PUT /api/admin/insights/tiers`; `AdminInsights.tsx` adds the tier form; test in `analytics.test.ts` and `tests/insights.test.ts`. No migration. Not verified: staging. Next action unchanged (analytics phase 1, part 2 server setup needs the owner).
 
 ## Session handoff · 21 December 2026 · Analytics phase 1, part 2 (M-126)
 
@@ -275,7 +279,7 @@ Branch `feat/monitoring-and-site-analytics` from `main` `d964292` (PR 208 on `fe
 
 ## Session handoff · 21 December 2026 · Analytics events and Insights (M-125)
 
-Branch `feat/analytics-foundation` from `main` `53eb50f`. Added migration `apps/api/migrations/0074_analytics_events.sql`, `apps/api/src/analytics/{analytics-events,insights,analytics.controller,analytics.module}.ts`, `apps/api/test/analytics.test.ts`, `apps/web/src/features/connected/{view-beacon.ts,insights-view.tsx,insights.css,Insights.tsx,AdminInsights.tsx}`, `apps/web/src/app/{insights,admin/insights}/page.tsx`, `apps/web/tests/insights.test.ts`, `docs/analytics/EVENTS.md`. Changed `content.controller.ts` (records searches), `content.module.ts`, `module.ts`, `account-data.ts` (deletion and export), `worker.ts` (63-month prune: 5 years 3 months, owner 21 December), `Post.tsx`, `ProfilePortfolio.tsx`, `Account.tsx`, `admin-sections.ts` and its test, `billing/plan-features.ts` (four Insights rows) and `billing.service.ts`, `docs/API-CONTRACT.md`. Insights are paid by plan (owner 21 December): Free sees only the plan ladder; tiers in `insights.ts` `DEFAULT_TIERS`, overridable in `commercial_settings` key `insights` (no admin page for it yet). Data & Intelligence plans are planned, not built. Checks on Node 22 (repo pins 24): API 388/388, web 231/231, `pnpm -r typecheck`, `next build`. Not verified: staging, a browser, request counts on staging. Decision M-125. Next action: see Exact next action, 21 December.
+Branch `feat/analytics-foundation` from `main` `53eb50f`. Added migration `apps/api/migrations/0074_analytics_events.sql`, `apps/api/src/analytics/{analytics-events,insights,analytics.controller,analytics.module}.ts`, `apps/api/test/analytics.test.ts`, `apps/web/src/features/connected/{view-beacon.ts,insights-view.tsx,insights.css,Insights.tsx,AdminInsights.tsx}`, `apps/web/src/app/{insights,admin/insights}/page.tsx`, `apps/web/tests/insights.test.ts`, `docs/analytics/EVENTS.md`. Changed `content.controller.ts` (records searches), `content.module.ts`, `module.ts`, `account-data.ts` (deletion and export), `worker.ts` (63-month prune: 5 years 3 months, owner 21 December), `Post.tsx`, `ProfilePortfolio.tsx`, `Account.tsx`, `admin-sections.ts` and its test, `billing/plan-features.ts` (four Insights rows) and `billing.service.ts`, `docs/API-CONTRACT.md`. Insights are paid by plan (owner 21 December): Free sees only the plan ladder; tiers in `insights.ts` `DEFAULT_TIERS`, overridable in `commercial_settings` key `insights` (Admin › Insights tier form since 21 December, PR on `feat/insight-tier-settings`). Data & Intelligence plans are planned, not built. Checks on Node 22 (repo pins 24): API 388/388, web 231/231, `pnpm -r typecheck`, `next build`. Not verified: staging, a browser, request counts on staging. Decision M-125. Next action: see Exact next action, 21 December.
 
 ## Session handoff · 20 December 2026 · One checkout per shop (M-124)
 

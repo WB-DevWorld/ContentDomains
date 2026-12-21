@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
-import { DailyBars, Periods, Tiles, change, type Pair } from "./insights-view";
+import { DailyBars, Periods, Tiles, change, periodLabel, type Pair } from "./insights-view";
 
 // Admin > Insights (M-125): Matlao as a whole. Counts only; nothing names a member, and
 // search words show only when at least three different people searched them.
@@ -79,5 +80,70 @@ function AdminInsightsContent() {
 
       <section className="ap-section"><h2>How this is counted</h2><ul>{view.notes.map(note => <li key={note}>{note}</li>)}</ul></section>
     </>}
+    <TierSettings />
   </div>;
+}
+
+// Insights are paid (M-125): what each plan sees. Admins change it here (M-050); the plans
+// page and the member page read the same table.
+type Ladder = { plan: string; periods: number[]; parts: { part: string; label: string }[] }[];
+type TierView = { tiers: Ladder; custom: boolean; periods: number[]; parts: { part: string; label: string }[]; defaults: Ladder };
+type Draft = Record<string, { longest: number; parts: string[] }>;
+const toDraft = (ladder: Ladder): Draft => Object.fromEntries(ladder.map(t => [t.plan, { longest: t.periods.at(-1) ?? 0, parts: t.parts.map(p => p.part) }]));
+
+function TierSettings() {
+  const { session } = useSession();
+  const result = useResource<TierView>("/api/admin/insights/tiers", viewerScope(session));
+  if (result.error) return <Problem message={result.error} retry={result.reload} />;
+  if (!result.data) return null;
+  return <TierForm key={JSON.stringify(result.data.tiers)} view={result.data} onSaved={result.reload} />;
+}
+
+function TierForm({ view, onSaved }: { view: TierView; onSaved: () => void }) {
+  const { session } = useSession();
+  const initial = toDraft(view.tiers);
+  const [draft, setDraft] = useState<Draft>(initial);
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const [done, setDone] = useState("");
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const extras = view.parts.filter(p => p.part !== "totals");
+  const setLongest = (plan: string, value: string) => setDraft(d => {
+    const longest = Number(value);
+    return { ...d, [plan]: { longest, parts: longest ? Array.from(new Set(["totals", ...d[plan].parts])) : [] } };
+  });
+  const toggle = (plan: string, part: string, on: boolean) => setDraft(d => ({ ...d, [plan]: { ...d[plan], parts: on ? [...d[plan].parts, part] : d[plan].parts.filter(p => p !== part) } }));
+  async function send(body: unknown, message: string) {
+    if (!session || busy) return;
+    setBusy(true); setIssue(""); setDone("");
+    try { await api("/api/admin/insights/tiers", { method: "PUT", csrfToken: session.csrfToken, body }); setDone(message); onSaved(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  function save(event: FormEvent) {
+    event.preventDefault();
+    if (!dirty) return;
+    const tiers = Object.fromEntries(Object.entries(draft).map(([plan, t]) => [plan, { periods: view.periods.filter(d => t.longest && d <= t.longest), parts: t.longest ? t.parts : [] }]));
+    void send({ tiers }, "Saved. Members see the new tiers on their next visit.");
+  }
+  return <details className="ap-section in-tier-settings">
+    <summary>What each plan’s Insights show{view.custom ? " (changed from the defaults)" : ""}</summary>
+    <form onSubmit={save}>
+      <div className="ct-admin-table-wrap"><table className="ct-admin-table">
+        <thead><tr><th scope="col">Plan</th><th scope="col">Longest period</th>{extras.map(p => <th scope="col" key={p.part}>{p.label}</th>)}</tr></thead>
+        <tbody>{view.tiers.map(({ plan }) => <tr key={plan}>
+          <th scope="row">{plan}</th>
+          <td><select aria-label={`Longest period on ${plan}`} value={draft[plan].longest} onChange={e => setLongest(plan, e.target.value)}>
+            <option value={0}>No Insights</option>{view.periods.map(d => <option key={d} value={d}>{periodLabel(d)}</option>)}</select></td>
+          {extras.map(p => <td key={p.part}><input type="checkbox" aria-label={`${p.label} on ${plan}`} disabled={!draft[plan].longest} checked={draft[plan].parts.includes(p.part)} onChange={e => toggle(plan, p.part, e.target.checked)} /></td>)}
+        </tr>)}</tbody>
+      </table></div>
+      <p className="ct-admin-meta">Each plan must keep everything the plan below it has. A plan with Insights always shows views, visits, likes, saves, comments and followers. Saving asks for your password again if you haven’t entered it recently.</p>
+      <button className="ct-button" type="submit" disabled={busy || !dirty}>{busy ? "Saving…" : "Save tiers"}</button>
+      {dirty && <button className="ct-button ct-button-soft" type="button" onClick={() => setDraft(initial)}>Undo changes</button>}
+      {view.custom && !dirty && <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => void send({ reset: true }, "Back to the default tiers.")}>Use the defaults</button>}
+      {done && <p role="status">{done}</p>}
+      {issue && <p role="alert">{issue}</p>}
+    </form>
+  </details>;
 }
