@@ -31,7 +31,7 @@ const P3 = `prod_${U(3)}`; const V3 = `variant_${U(31)}`;
 const price = (amount: number) => ({ calculated_amount: amount, currency_code: 'ghs' });
 const medusaProducts = [
   // CETECH: one variant, so a simple product.
-  { id: P1, title: 'Cordless drill 18 V', status: 'published', handle: 'cordless-drill', metadata: { company: 'cetech', company_name: 'CETECH' }, options: [{ id: 'o1', title: 'Default', values: [{ value: 'Default' }] }],
+  { id: P1, title: 'Cordless drill 18 V', status: 'published', handle: 'cordless-drill', metadata: { company: 'cb', company_name: 'Consolidated Businesses', owner: 'cetech', owner_name: 'CETECH' }, options: [{ id: 'o1', title: 'Default', values: [{ value: 'Default' }] }],
     variants: [{ id: V1, manage_inventory: true, inventory_quantity: 4, calculated_price: price(450), options: [{ value: 'Default', option: { title: 'Default' } }] }], categories: [{ name: 'Tools' }] },
   // Consolidated Businesses: two sizes.
   { id: P2, title: 'Paint', status: 'published', handle: 'paint', metadata: { company: 'cb', company_name: 'Consolidated Businesses', owner: 'kingsales', owner_name: 'KingSales' }, options: [{ id: 'o2', title: 'Volume', values: [{ value: '4 l' }, { value: '10 l' }] }],
@@ -39,6 +39,8 @@ const medusaProducts = [
       { id: V2a, manage_inventory: true, inventory_quantity: 3, calculated_price: price(120), options: [{ value: '4 l', option: { title: 'Volume' } }] },
       { id: V2b, manage_inventory: false, calculated_price: price(260), options: [{ value: '10 l', option: { title: 'Volume' } }] },
     ] },
+  // Sold under another company: a sell store whose seller is cb leaves it out (M-130, Medusa CM-025).
+  { id: `prod_${U(4)}`, title: 'Router', status: 'published', metadata: { company: 'cetech', company_name: 'CETECH' }, variants: [{ id: `variant_${U(41)}`, manage_inventory: false, calculated_price: price(300) }] },
   // No company: left out, never guessed.
   { id: P3, title: 'Unlabelled', status: 'published', metadata: {}, variants: [{ id: V3, calculated_price: price(10) }] },
 ];
@@ -127,7 +129,7 @@ test('one catalogue: sell products from Medusa (company kept) and redirect produ
   const ids = catalog.products.map((p: any) => p.id);
   assert.deepEqual(ids, [`med-cetech-${V1}`, `med-cetech-${P2}`, 'wcs-wigs-7']);
   const drill = catalog.products[0];
-  assert.equal(drill.company, 'cetech');
+  assert.equal(drill.company, 'cb');
   assert.deepEqual(drill.store, { key: 'cetech', label: 'CETECH', mode: 'sell' });
   const paint = catalog.products[1];
   assert.equal(paint.price, 120);
@@ -189,10 +191,11 @@ test('M-124: a mixed basket is one checkout, one payment and one Medusa order, s
   const carts = bodies.filter((b) => b.path === '/store/carts');
   assert.equal(carts.length, 1);
   assert.deepEqual(carts[0].body.items, [
-    { variant_id: V1, quantity: 1, metadata: { matlao_source: 'cetech', owner: 'cetech', owner_name: 'CETECH' } },
-    { variant_id: V2a, quantity: 1, metadata: { matlao_source: 'cetech', owner: 'kingsales', owner_name: 'KingSales' } },
+    { variant_id: V1, quantity: 1, metadata: { seller: 'cb', matlao_source: 'cetech', owner: 'cetech', owner_name: 'CETECH' } },
+    { variant_id: V2a, quantity: 1, metadata: { seller: 'cb', matlao_source: 'cetech', owner: 'kingsales', owner_name: 'KingSales' } },
   ]);
   assert.equal(carts[0].body.metadata.company, 'cb');
+  assert.ok(carts[0].body.items.every((i: any) => i.metadata.seller === 'cb'));
   assert.deepEqual(bodies.filter((b) => b.path.endsWith('/shipping-methods')).map((b) => b.body.option_id), ['so_bd']);
   assert.equal(bodies.filter((b) => b.path.endsWith('/payment-sessions')).length, 1);
   // Nothing is left in the bag.
@@ -223,19 +226,9 @@ test("M-124: a store's seller company can be set; different stores are still pai
   const read = connectedStores({ MATLAO_SHOP_STORES: two } as any).stores;
   assert.deepEqual(read.map((s) => s.medusa?.seller), ['cetech', 'cb']);
   assert.equal(connectedStores({ MATLAO_SHOP_STORES: JSON.stringify([{ key: 'x', kind: 'medusa', mode: 'sell', url: 'https://x.example.test', publishableKey: 'pk_0123456789abcdef0123', seller: 'Not ok!' }]) } as any).stores[0].medusa?.seller, 'cb');
-  // With its seller set to cetech, the store picks CETECH's pickup.
-  completeAnswer = { type: 'cart', error: { message: 'not yet' } };
-  const shop = fresh({ MATLAO_SHOP_STORES: two });
-  const buyer = actor('Esi Owusu');
-  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [buyer.accountId, buyer.displayName]);
-  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [buyer.identityId, 'https://users.example.test', buyer.identityId, buyer.accountId, buyer.displayName, 'stores9@example.test']);
-  await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [buyer.identityId, buyer.accountId]);
-  await shop.setQuantity(buyer, `med-cetech-${V1}`, { quantity: 1 });
-  cartTotal = 450; shippingTotal = 0;
-  try {
-    const order: any = await shop.checkout(buyer, { method: 'pickup', market: 'GH', accept: true });
-    assert.equal(order.company, 'cetech');
-  } finally { cartTotal = 480; shippingTotal = 30; }
+  // With its seller set to cetech, the store lists only what CETECH sells.
+  const listed: any = await fresh({ MATLAO_SHOP_STORES: two }).catalog();
+  assert.deepEqual(listed.products.map((p: any) => p.id), [`med-cetech-variant_${U(41)}`]);
 });
 
 test('a Medusa total that differs from what the member saw goes to staff review', async () => {

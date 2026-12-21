@@ -10,6 +10,7 @@ import { FlairocCatalog, stampProducts } from '../commerce/flairoc.js';
 import type { CommerceEvents } from '../commerce/commerce-events.js';
 import { MEDUSA_PRODUCT_ID, MedusaClient, medusaStoreKey, medusaVariantId, productFromMedusa } from './medusa.js';
 import { StoreBilling } from './store-billing.js';
+import { ShopHides, isHidden } from './shop-hides.js';
 import { WOO_STORE_PRODUCT_ID, connectedStores, listWooStoreProducts, productFromWooStore, sellerGroup, type ConnectedStore } from './stores.js';
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
@@ -333,12 +334,15 @@ export class ShopService {
   private readonly events: CommerceEvents | null;
   /** M-117 addendum: what connected stores pay Matlao. */
   readonly storeBilling: StoreBilling;
+  /** M-130: staff hides; Matlao can hide a product or an owner, never make one sellable. */
+  readonly hides: ShopHides;
   constructor(private readonly db: DatabaseService, billing: BillingService | null, options?: ShopOptions) {
     this.env = options?.env ?? process.env;
     this.fetcher = options?.fetcher;
     this.flairoc = options?.flairoc ?? new FlairocCatalog({ env: this.env });
     this.events = options?.events ?? null;
     this.storeBilling = new StoreBilling(db, options?.now);
+    this.hides = new ShopHides(db);
     billing?.onOtherOrder((orderId) => this.reconcileWooOrder(orderId));
   }
 
@@ -357,6 +361,13 @@ export class ShopService {
    * All stores are read in parallel; a store that fails keeps its last good list.
    */
   async products(): Promise<{ products: Product[]; source: 'woocommerce' | 'stores' | 'sample' | 'none'; reason: string | null }> {
+    // M-130: hidden products leave listings, product pages, the bag and checkout at once.
+    const [all, hides] = await Promise.all([this.allProducts(), this.hides.active()]);
+    return hides.length ? { ...all, products: all.products.filter((p) => !isHidden(p, hides)) } : all;
+  }
+
+  /** Every product the stores offer, before staff hides (M-130). Staff pages read this. */
+  private async allProducts(): Promise<{ products: Product[]; source: 'woocommerce' | 'stores' | 'sample' | 'none'; reason: string | null }> {
     // M-117 addendum: a store that has not paid its fees, or owes commission, is not listed.
     const standing = await this.storeBilling.standings();
     const stores = this.stores().filter((s) => standing.get(s.key)?.listed !== false);
@@ -379,7 +390,10 @@ export class ShopService {
       if (store.kind === 'medusa') {
         const medusa = this.medusaFor(store)!;
         const region = await medusa.region();
-        products = (await medusa.listProducts(region.id)).map((p) => productFromMedusa(p, store)).filter((p): p is Product => p !== null);
+        // M-130: a sell store lists only products its seller company sells (Medusa CM-025: a
+        // product sent under another company would split the order into two Sales Orders).
+        const seller = store.mode === 'sell' ? store.medusa?.seller : null;
+        products = (await medusa.listProducts(region.id)).map((p) => productFromMedusa(p, store)).filter((p): p is Product => p !== null && (!seller || p.company === seller));
       } else {
         products = (await listWooStoreProducts(store.wooStoreUrl!, this.fetcher)).map((p) => productFromWooStore(p, store)).filter((p): p is Product => p !== null);
       }
@@ -650,7 +664,7 @@ export class ShopService {
         regionId: region.id, email: prepared.email,
         // M-124 addendum: each line names its owner and source, so ERPNext can tell the businesses apart.
         items: prepared.lines.map((line) => ({ variantId: medusaVariantId(line.productId)!, quantity: line.quantity,
-          metadata: { matlao_source: line.source ?? store.key, ...(line.owner ? { owner: line.owner, owner_name: line.ownerName ?? line.owner } : {}) } })),
+          metadata: { seller: company, matlao_source: line.source ?? store.key, ...(line.owner ? { owner: line.owner, owner_name: line.ownerName ?? line.owner } : {}) } })),
         address: { firstName: prepared.name.slice(0, 80) || 'Matlao member', address: method === 'pickup' ? settings.pickupDesk : area, city: method === 'pickup' ? settings.pickupDesk : area },
         metadata: { matlao_order: prepared.id, matlao_environment: this.environment(), company },
       });
@@ -1044,17 +1058,40 @@ export class ShopService {
   async adminView(account: ActingAccount) {
     await requireAdmin(this.db, account);
     const { settings, updated } = await loadShopSettings(this.db);
-    const products = await this.products();
+    const [products, hides] = await Promise.all([this.allProducts(), this.hides.active()]);
     const orders = await this.db.query<OrderRow & { display_name: string }>(
       `SELECT o.*,a.display_name FROM shop_orders o JOIN accounts a ON a.id=o.account_id
        ORDER BY (o.stage IN ('needs-review','awaiting-quote','refund-pending','ready-to-dispatch','pickup')) DESC, o.created_at DESC LIMIT 100`);
     return {
-      settings, updated, products: products.products, source: products.source, reason: products.reason,
+      settings, updated, products: products.products.map((p) => (isHidden(p, hides) ? { ...p, hidden: true } : p)), source: products.source, reason: products.reason,
+      // M-130: the active hides; Admin > Shop lists and lifts them.
+      hides,
       payments: { mode: this.mode(), simulated: this.simulated(), woocommerce: wooConfig(this.env)?.baseUrl ?? null },
       // M-117: the connected stores and any entry of MATLAO_SHOP_STORES that could not be read.
       stores: { list: this.stores().map((s) => ({ key: s.key, kind: s.kind, mode: s.mode, label: s.label })), problems: connectedStores(this.env).problems },
       orders: orders.rows.map((row) => ({ ...this.orderView(row), accountId: row.account_id, displayName: row.display_name })),
     };
+  }
+
+  /** M-130: GET /api/shop/hides, the active hides for upstream teams (partner token). */
+  partnerHides(authorization: string | undefined) { return this.hides.partnerList(authorization, this.env); }
+
+  /** M-130: hides, newest first; lifted ones too with ?all=1. */
+  async adminHides(account: ActingAccount, all: boolean) {
+    await requireAdmin(this.db, account);
+    return { hides: await this.hides.list(all) };
+  }
+
+  /** M-130: hides a product or an owner's products in one store, with a reason. */
+  async addHide(account: ActingAccount, body: unknown) {
+    await requireAdmin(this.db, account);
+    const hide = await this.hides.add(account, body, (await this.allProducts()).products);
+    return { hide };
+  }
+
+  async liftHide(account: ActingAccount, id: unknown, body: unknown) {
+    await requireAdmin(this.db, account);
+    return { hide: await this.hides.lift(account, id, body) };
   }
 
   /** M-117 addendum: every connected store with its terms, standing and recent charges. */
