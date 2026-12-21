@@ -81,7 +81,7 @@ function main() {
   const base = existsSync('.github/CODEOWNERS') ? readFileSync('.github/CODEOWNERS', 'utf8') : '';
   const patterns = [...new Set([...ownerPaths(base), ...ownerPaths(process.env.OWNER_PATHS_HEAD || '')])];
   const labels = api(`repos/${repo}/issues/${pr.number}/labels`).map(l => l.name);
-  const paths = execFileSync('git', ['diff', '--name-only', `${pr.base.sha}...${pr.head.sha}`], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  const paths = execFileSync('git', ['diff', '--name-only', '--no-renames', `${pr.base.sha}...${pr.head.sha}`], { encoding: 'utf8' }).split('\n').filter(Boolean);
   const comments = allComments(repo, pr.number);
   const { ok, note } = decide(kind, { labels, paths, author: pr.user?.login || '', patterns, sha: pr.head.sha, comments });
   (ok ? console.log : console.error)(note);

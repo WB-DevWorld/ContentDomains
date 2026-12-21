@@ -17,7 +17,7 @@ Owner decisions of 21 December 2026: **M-138** (agent pull requests merge on the
 
 ## What waits for the owner
 
-- **Owner paths (M-138):** `apps/api/migrations/`, money (`billing`, `bookings`, `shop`, `wallet`, `promotions`, `intelligence`, `commerce`), sign-in and staff rights (`auth`, `grant-review-role`), CI and review rules (`.github/`, `scripts/governance/`, the quality and memory checkers), deployment, servers and backups (`ops/`, deploy, backup and host scripts). The list lives in `.github/CODEOWNERS`; the `Owner approval` check reads it.
+- **Owner paths (M-138):** `apps/api/migrations/`, money (`billing`, `bookings`, `shop`, `wallet`, `promotions`, `intelligence`, `commerce`), sign-in and staff rights (`auth`, `admin`, `grant-review-role`, the web `proxy.ts`), personal data deletion and export (`content/account-data.ts`), the database connection and app entry points (`database.ts`, `main.ts`, `worker.ts`), CI and review rules (`.github/`, `scripts/governance/`, the quality and memory checkers), deployment, servers and backups (`ops/`, deploy, backup and host scripts). The list lives in `.github/CODEOWNERS`; the `Owner approval` check reads it, from the base branch plus the pull request's own additions, and counts a renamed or moved file under both its old and new path.
 - **Production releases (M-139):** every one.
 - **Anything irreversible** outside the repository (live keys, deleting data, messages to members) by the project's standing rules.
 

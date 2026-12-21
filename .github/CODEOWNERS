@@ -15,6 +15,10 @@ apps/api/migrations/ @wbdevworld
 ops/migrate-and-grant.mjs @wbdevworld
 ops/check-database-roles.mjs @wbdevworld
 ops/init-database.sh @wbdevworld
+apps/api/src/database.ts @wbdevworld
+
+# Personal data: account deletion and export
+apps/api/src/content/account-data.ts @wbdevworld
 
 # Money
 apps/api/src/billing/ @wbdevworld
@@ -29,6 +33,7 @@ apps/api/src/commerce/ @wbdevworld
 apps/api/src/auth/ @wbdevworld
 apps/api/src/admin/ @wbdevworld
 apps/api/src/ai-secrets.ts @wbdevworld
+apps/web/src/proxy.ts @wbdevworld
 scripts/grant-review-role.mjs @wbdevworld
 
 # CI, review rules and this file
@@ -50,3 +55,5 @@ scripts/add-swap.sh @wbdevworld
 scripts/host-preflight.sh @wbdevworld
 scripts/check-env.mjs @wbdevworld
 scripts/github/ @wbdevworld
+apps/api/src/main.ts @wbdevworld
+apps/api/src/worker.ts @wbdevworld
