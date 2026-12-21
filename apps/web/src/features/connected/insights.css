@@ -23,3 +23,8 @@
 .in-locked .in-list li { flex-direction: column; gap: 2px; }
 .in-locked .in-list li span { white-space: normal; }
 .in-more { margin: 0 0 14px; }
+.in-tier-settings { margin: 22px 0; }
+.in-tier-settings summary { cursor: pointer; font-weight: 650; padding: 6px 0; }
+.in-tier-settings th[scope="col"] { font-size: var(--text-xs, .75rem); font-weight: 600; }
+.in-tier-settings td { text-align: center; }
+.in-tier-settings form > .ct-button { margin: 0 8px 8px 0; }
