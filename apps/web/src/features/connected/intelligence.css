@@ -1,0 +1,54 @@
+/* Data & Intelligence plans, invoices and the business pilot card (M-135). */
+.di-page { max-width: 1080px; }
+.di-hero h1 { font-size: clamp(1.7rem, 3.4vw, 2.4rem); letter-spacing: -0.02em; line-height: 1.15; margin: 4px 0 10px; }
+.di-hero p { max-width: 62ch; color: var(--muted); line-height: 1.6; }
+.di-plans-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 18px 0 6px; }
+.di-plans-head h2 { margin: 0; font-size: 1.15rem; }
+.di-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.di-plan { position: relative; display: flex; flex-direction: column; gap: 6px; background: var(--color-bg-surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+.di-plan-lead { border-color: var(--plum); box-shadow: var(--shadow-raised); }
+.di-plan h3 { margin: 0; font-size: 1.1rem; }
+.di-plan > p { margin: 0; line-height: 1.55; }
+.di-plan .ct-button { margin-top: auto; align-self: flex-start; }
+.di-price { font-size: 1.6rem; font-weight: 720; letter-spacing: -0.01em; color: var(--ink); }
+.di-price small { font-size: .85rem; font-weight: 500; color: var(--muted); }
+.di-per-month { font-size: .85rem; color: var(--muted); }
+.di-audience { font-size: .88rem; color: var(--muted); }
+.di-features { margin: 4px 0 12px; padding: 0; list-style: none; display: grid; gap: 6px; font-size: .92rem; }
+.di-features li { padding-left: 22px; position: relative; line-height: 1.45; }
+.di-features li::before { content: "✓"; position: absolute; left: 0; color: var(--plum); font-weight: 700; }
+.di-badge { display: inline-block; align-self: flex-start; padding: 3px 10px; border-radius: 99px; background: var(--soft-plum); color: var(--plum); font-size: .75rem; font-weight: 680; letter-spacing: .02em; }
+.di-plan .di-badge { position: absolute; top: -11px; right: 16px; background: var(--plum); color: var(--color-text-on-accent); }
+.di-rules ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 8px; line-height: 1.55; }
+.di-buy .mb-intervals { margin-top: 0; }
+.di-billto { border: 0; padding: 0; margin: 12px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; }
+.di-billto legend { font-weight: 650; margin-bottom: 6px; padding: 0; }
+.di-billto .di-wide { grid-column: 1 / -1; }
+.di-pilot { border-color: var(--plum); }
+.di-pilot .di-badge { margin-bottom: 6px; }
+
+.di-invoice-page { max-width: 820px; }
+.di-invoice-tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.di-invoice { background: var(--color-bg-surface); border: 1px solid var(--line); border-radius: 12px; padding: clamp(20px, 4vw, 40px); }
+.di-invoice-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px; border-bottom: 1px solid var(--line); padding-bottom: 18px; }
+.di-invoice-head > div:first-child { display: grid; gap: 2px; color: var(--muted); font-size: .92rem; }
+.di-invoice-seller { color: var(--ink); font-size: 1.25rem; }
+.di-invoice-meta h1 { font-size: 1.35rem; margin: 0 0 8px; }
+.di-invoice-meta dl { margin: 0; display: grid; gap: 3px; font-size: .9rem; }
+.di-invoice-meta dl div { display: flex; gap: 10px; }
+.di-invoice-meta dt { color: var(--muted); min-width: 64px; }
+.di-invoice-meta dd { margin: 0; }
+.di-invoice-to { margin: 18px 0; }
+.di-invoice-to h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; }
+.di-invoice-to p { margin: 0; line-height: 1.55; }
+.di-invoice-lines { width: 100%; border-collapse: collapse; margin: 10px 0 16px; }
+.di-invoice-lines th, .di-invoice-lines td { text-align: left; padding: 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.di-invoice-lines th:last-child, .di-invoice-lines td:last-child { text-align: right; white-space: nowrap; padding-left: 16px; }
+.di-invoice-lines tfoot th, .di-invoice-lines tfoot td { font-weight: 720; border-bottom: 0; font-size: 1.05rem; }
+.di-invoice-note { color: var(--muted); font-size: .82rem; line-height: 1.5; margin: 6px 0; }
+
+@media print {
+  body * { visibility: hidden; }
+  .di-invoice, .di-invoice * { visibility: visible; }
+  .di-invoice { position: absolute; inset: 0 auto auto 0; width: 100%; border: 0; padding: 0; }
+}
