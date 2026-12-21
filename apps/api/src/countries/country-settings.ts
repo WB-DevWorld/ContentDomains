@@ -40,6 +40,11 @@ export type CountrySettings = {
   /** Rule for a visitor whose country is unknown (no trusted network country). */
   unknownAccess: CountryAccess;
   rules: Record<string, CountryRule>;
+  /**
+   * Cedis for one unit of each other currency, set by an admin (M-129). A currency with no
+   * rate is not charged in: its members see and pay GHS prices.
+   */
+  rates: Record<string, number>;
 };
 
 export const DEFAULT_COUNTRY_SETTINGS: CountrySettings = {
@@ -47,6 +52,7 @@ export const DEFAULT_COUNTRY_SETTINGS: CountrySettings = {
   defaultCurrency: 'USD',
   unknownAccess: 'default',
   rules: { GH: { access: 'default', currency: 'GHS' } },
+  rates: {},
 };
 
 const CURRENCY = /^[A-Z]{3}$/;
@@ -85,7 +91,18 @@ export function parseCountrySettings(value: unknown): CountrySettings {
     if (rule.access !== 'default' || rule.currency !== null) rules[code] = rule;
   }
   if (Object.keys(rules).length > COUNTRY_CODES.length) throw new BadRequestException('Too many country rules.');
-  return { currencies, defaultCurrency, unknownAccess, rules };
+  const rateInput = object(body.rates ?? {}, 'Exchange rates');
+  const rates: Record<string, number> = {};
+  for (const [code, raw] of Object.entries(rateInput)) {
+    if (raw === null || raw === '' || raw === undefined) continue;
+    if (!currencies.includes(code) || code === 'GHS') throw new BadRequestException(`${code} needs to be one of the listed currencies other than GHS to have a rate.`);
+    const rate = typeof raw === 'number' ? raw : Number(raw);
+    if (!Number.isFinite(rate) || rate <= 0 || rate > 100_000 || Math.abs(Math.round(rate * 1_000_000) - rate * 1_000_000) > 1e-6) {
+      throw new BadRequestException(`${code}: the rate is cedis for one ${code}, above zero, with at most six decimals.`);
+    }
+    rates[code] = rate;
+  }
+  return { currencies, defaultCurrency, unknownAccess, rules, rates };
 }
 
 export async function loadCountrySettings(client: Pick<SqlClient, 'query'>): Promise<CountrySettings> {
@@ -101,8 +118,12 @@ export function signupRule(settings: CountrySettings, globalInviteOnly: boolean,
   return chosen;
 }
 
-/** The currency a member in this country sees by default. */
+/**
+ * The currency a member in this country sees by default. With no known country it is GHS,
+ * Matlao's home currency, so members from before countries see no change.
+ */
 export function currencyFor(settings: CountrySettings, country: string | null): string {
+  if (!country) return 'GHS';
   const own = country ? settings.rules[country]?.currency : null;
   return own && settings.currencies.includes(own) ? own : settings.defaultCurrency;
 }

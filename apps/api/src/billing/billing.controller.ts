@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, 
 import type { Request, Response } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { BillingService } from './billing.service.js';
+import { networkCountry } from '../countries/country-settings.js';
 
 // Plans and billing (M-052). Member routes act for the signed-in account; admin routes
 // need the admin role and, for changes, a recent password (M-045).
@@ -9,8 +10,9 @@ import { BillingService } from './billing.service.js';
 export class BillingController {
   constructor(private readonly billing: BillingService, private readonly auth: AuthService) {}
 
+  /** M-129: prices in the visitor's currency when the network country is trusted. Varies by country, so not shared-cached. */
   @Get('plans')
-  catalog() { return this.billing.catalog(); }
+  catalog(@Req() request: Request) { return this.billing.catalog(networkCountry(request)); }
 
   @Get('billing/me')
   async mine(@Req() request: Request) { return this.billing.mine(await this.auth.requireAccount(request)); }
