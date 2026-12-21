@@ -1,0 +1,43 @@
+{
+  "note": "Ratchet baseline for scripts/quality/check-experience.mjs (M-136). Counts may only go down. Lower them with --update after fixing.",
+  "img-alt": {},
+  "button-type": {},
+  "click-needs-keyboard": {},
+  "native-dialog": {},
+  "field-label": {},
+  "positive-tabindex": {},
+  "css-outline-none": {},
+  "css-raw-colour": {
+    "apps/web/src/app/globals.css": 63,
+    "apps/web/src/features/connected/admin.css": 4,
+    "apps/web/src/features/connected/ads.css": 4,
+    "apps/web/src/features/connected/community-cards.css": 2,
+    "apps/web/src/features/connected/connected.css": 138,
+    "apps/web/src/features/connected/insights.css": 2,
+    "apps/web/src/features/connected/install.css": 5,
+    "apps/web/src/features/connected/post-voice.css": 7,
+    "apps/web/src/features/connected/quick-questions.css": 2,
+    "apps/web/src/features/connected/rankings.css": 30,
+    "apps/web/src/features/connected/studio-polish.css": 5,
+    "apps/web/src/features/connected/v10-account.css": 39,
+    "apps/web/src/features/connected/v10-domains.css": 47,
+    "apps/web/src/features/connected/v10-explore.css": 39,
+    "apps/web/src/features/connected/v10-facets.css": 6,
+    "apps/web/src/features/connected/v10-featured.css": 2,
+    "apps/web/src/features/connected/v10-feed.css": 25,
+    "apps/web/src/features/connected/v10-post-detail.css": 9,
+    "apps/web/src/features/connected/v10-post-media.css": 14,
+    "apps/web/src/features/connected/v10-profile.css": 2,
+    "apps/web/src/features/connected/v10-promote.css": 2,
+    "apps/web/src/features/connected/v10-saved.css": 1,
+    "apps/web/src/features/connected/v10-shell.css": 19,
+    "apps/web/src/features/connected/v10-shop.css": 1,
+    "apps/web/src/features/connected/v10-social.css": 22,
+    "apps/web/src/features/connected/v10-studio.css": 4,
+    "apps/web/src/features/studio/writing.css": 8
+  },
+  "css-tiny-text": {
+    "apps/web/src/app/globals.css": 4,
+    "apps/web/src/features/connected/v10-social.css": 1
+  }
+}

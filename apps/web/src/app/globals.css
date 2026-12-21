@@ -110,7 +110,7 @@ main {
   min-width: 0;
 }
 main:focus {
-  outline: none;
+  outline: none; /* experience-ok: main takes focus only from the skip link; it is not a control */
 }
 button[hidden] {
   display: none;
@@ -265,13 +265,13 @@ button[hidden] {
   min-width: 0;
   background: none;
   border: 0;
-  outline: none;
+  outline: none; /* experience-ok: .global-search:focus-within draws the ring */
   font-size: 0.9rem;
   color: var(--ink);
   padding: 8px 0;
 }
 .global-search input:focus-visible {
-  outline: none;
+  outline: none; /* experience-ok: .global-search:focus-within draws the ring */
 }
 .global-search input::placeholder {
   color: #726970;
@@ -376,7 +376,7 @@ button[hidden] {
   gap: 10px;
   color: #f4d2ad;
   letter-spacing: 0.17em;
-  font-size: 0.69rem;
+  font-size: 0.75rem;
 }
 .edit-rule {
   width: 27px;
@@ -545,7 +545,7 @@ button[hidden] {
   border-radius: 16px;
   background: #fffaf1ed;
   color: #312630;
-  font-size: 0.69rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -1017,7 +1017,7 @@ button[hidden] {
     gap: 3px;
     padding: 7px 1px 5px;
     margin: 0 2px;
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     line-height: 1.2;
     min-width: 0;
     min-height: 49px;

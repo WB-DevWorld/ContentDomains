@@ -27,8 +27,8 @@
 .ct-admin-side a, .ct-admin-top a, .ct-admin-panel a { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--color-text-secondary); font-size: .82rem; font-weight: 560; text-decoration: none; border-radius: 7px; }
 .ct-admin-side a:hover, .ct-admin-panel a:hover { color: var(--color-text-primary); background: color-mix(in srgb, var(--color-bg-surface) 70%, transparent); }
 .ct-admin-side a[aria-current="page"], .ct-admin-panel a[aria-current="page"] { color: var(--plum); background: var(--color-bg-surface); font-weight: 680; box-shadow: inset 0 0 0 1px var(--color-border); }
-.ct-admin-count { flex: none; min-width: 20px; padding: 1px 6px; border-radius: var(--radius-pill); background: var(--plum); color: var(--color-text-on-accent); font-size: .7rem; font-weight: 700; line-height: 1.45; text-align: center; font-variant-numeric: tabular-nums; }
-.ct-admin-side h2, .ct-admin-panel h2 { margin: 0; padding: 0 10px 4px; font-size: .7rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+.ct-admin-count { flex: none; min-width: 20px; padding: 1px 6px; border-radius: var(--radius-pill); background: var(--plum); color: var(--color-text-on-accent); font-size: 0.75rem; font-weight: 700; line-height: 1.45; text-align: center; font-variant-numeric: tabular-nums; }
+.ct-admin-side h2, .ct-admin-panel h2 { margin: 0; padding: 0 10px 4px; font-size: 0.75rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
 
 @media (min-width: 1100px) {
   .ct-admin-frame { display: grid; grid-template-columns: 232px minmax(0, 1fr); align-items: start; }
@@ -45,7 +45,7 @@
 .ct-admin-top { position: sticky; top: var(--mast-height, 64px); z-index: 5; background: var(--color-bg-subtle); border-bottom: 1px solid var(--line); }
 .ct-admin-top-bar { width: min(100% - 32px, 1240px); margin: 0 auto; display: flex; align-items: center; gap: 6px; min-height: 44px; }
 .ct-admin-switch { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 10px 4px 0; border: 0; background: none; font: inherit; color: var(--color-text-primary); cursor: pointer; }
-.ct-admin-switch-eyebrow { font-size: .72rem; font-weight: 740; letter-spacing: .13em; text-transform: uppercase; color: var(--plum); }
+.ct-admin-switch-eyebrow { font-size: 0.75rem; font-weight: 740; letter-spacing: .13em; text-transform: uppercase; color: var(--plum); }
 .ct-admin-switch-where { font-size: .84rem; font-weight: 650; }
 .ct-admin-switch[aria-expanded="true"] svg { transform: rotate(180deg); }
 .ct-admin-siblings { --scroll-row-bg: var(--color-bg-subtle); flex: 1; border-left: 1px solid var(--line); padding-left: 4px; }
@@ -61,7 +61,7 @@
 
 /* Overview: work first, then the directory. */
 .ct-admin-attention { margin: 0 0 24px; }
-.ct-admin-attention h2, .ct-admin-directory h2 { margin: 0 0 8px; font-size: .72rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+.ct-admin-attention h2, .ct-admin-directory h2 { margin: 0 0 8px; font-size: 0.75rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
 .ct-admin-attention ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
 .ct-admin-attention a { display: grid; gap: 2px; padding: 12px 14px; background: var(--color-bg-surface); border: 1px solid var(--line); border-radius: 10px; color: var(--color-text-primary); text-decoration: none; transition: border-color var(--duration-fast) var(--ease-standard); }
 .ct-admin-attention a:hover { border-color: var(--plum); }

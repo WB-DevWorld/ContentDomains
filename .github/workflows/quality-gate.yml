@@ -1,0 +1,19 @@
+name: Quality gate
+# Matlao Product Experience and Quality Standard (M-136): a product change is not finished
+# until its pull request answers the quality gate, and no file may gain experience problems.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the pull request answers the quality gate
+        run: node scripts/quality/check-pr-gate.mjs

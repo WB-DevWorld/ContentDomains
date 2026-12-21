@@ -134,7 +134,7 @@
 .ms-products small,
 .ms-receipt header small,
 .ms-external a small {
-  font-size: 0.73rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.065em;
 }

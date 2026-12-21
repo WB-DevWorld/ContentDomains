@@ -174,7 +174,7 @@ export default function ConnectedPost() {
       : missing ? <div className="ct-empty"><h1>This post is unavailable.</h1><p>It may have been removed or made private.</p><Link className="ct-button" href="/">Return to feed</Link></div>
       : result.error ? <Problem message={result.error} retry={result.reload} />
       : post ? <>
-      {post.status !== "published" && <div className="ct-info" role="status"><strong>{publicationMessage(post.status)}</strong>{post.processingMessage && (post.status === "hidden" || post.status === "returned") && <p>Reason: {post.processingMessage}</p>}<p>This post is not visible in the public feed.</p><button className="ct-text-button" onClick={result.reload} disabled={result.loading}>Check status</button></div>}
+      {post.status !== "published" && <div className="ct-info" role="status"><strong>{publicationMessage(post.status)}</strong>{post.processingMessage && (post.status === "hidden" || post.status === "returned") && <p>Reason: {post.processingMessage}</p>}<p>This post is not visible in the public feed.</p><button type="button" className="ct-text-button" onClick={result.reload} disabled={result.loading}>Check status</button></div>}
       <div className={"ld-post-layout" + (post.status === "published" ? "" : " ld-single")}>
         <article className="ld-post" aria-labelledby="ld-post-title">
           <header className="ld-author">

@@ -60,6 +60,8 @@
   border: 1px solid #dedfdd;
 }
 .ct-ex-toolbar form:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
   border-color: #634959;
   background: #fff;
   box-shadow: 0 0 0 3px #efeaed;
@@ -79,7 +81,7 @@
   color: #634959;
 }
 .ct-ex-toolbar input {
-  outline: none;
+  outline: none; /* experience-ok: .ct-ex-toolbar form:focus-within draws the ring */
   border: none;
   background: transparent;
   padding-inline: 0 10px;

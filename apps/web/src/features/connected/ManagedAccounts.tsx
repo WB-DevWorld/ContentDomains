@@ -61,7 +61,7 @@ function Portal() {
     catch (error) { setIssue(errorText(error)); setBusy(""); }
   }
   return <div className="ct-page ct-managed-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Staff</span><h1>Curated accounts</h1><p>Accounts Matlao staff run to seed the community. They are always labelled <CuratedBadge />, cannot sell, buy or send enquiries, and may post without narration. Switching in needs no password, and every action is logged under your name.</p></div><button className="ct-button ct-button-soft" onClick={list.reload} disabled={list.loading}>Refresh</button></header>
+    <header className="ct-heading"><div><span className="ct-eyebrow">Staff</span><h1>Curated accounts</h1><p>Accounts Matlao staff run to seed the community. They are always labelled <CuratedBadge />, cannot sell, buy or send enquiries, and may post without narration. Switching in needs no password, and every action is logged under your name.</p></div><button type="button" className="ct-button ct-button-soft" onClick={list.reload} disabled={list.loading}>Refresh</button></header>
     {list.data?.isAdmin && <CreationSwitch on={list.data.staffCanCreate} onChanged={list.reload} />}
     {list.data && (list.data.isAdmin || list.data.staffCanCreate) ? <form className="ct-form-section ct-managed-create" onSubmit={event => void create(event)}>
       <label className="ct-field">New account’s display name<input value={name} onChange={event => setName(event.target.value)} maxLength={60} required disabled={busy === "create"} /></label>
