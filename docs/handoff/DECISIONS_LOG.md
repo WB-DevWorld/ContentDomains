@@ -1402,3 +1402,11 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 - **Alternatives.** A separate design-system document (rejected: duplicates 03); a blocking lint for all legacy findings (rejected: blocks unrelated work); documentation only (rejected: the owner asked for it to be implemented and mandatory).
 - **Limits.** The owner's Chameleon folder is on their PC and was not reachable; the adoption pack there is not yet updated. CI checks presence of answers, not their truth: reviewers do. The first whole-product journey pass is still to run.
 
+
+### M-131 addendum · 21 December 2026 · The runtime role may run the service-visibility helpers
+
+**Authority:** agent fix of a staging outage under M-131.
+
+- **Problem.** `ops/migrate-and-grant.mjs` revokes EXECUTE on every function from the runtime role. Migration 0078 added `matlao_service_shown` and `matlao_free_service_slots`, which post, profile, offer and media queries call, so on staging every list with posts (Feed discover, Featured) answered 500 "permission denied for function matlao_service_shown". CI's smoke had no posts, so it did not see it.
+- **Decision.** The grant step now grants EXECUTE on exactly those two read-only helpers to `matlao_runtime`; every other function stays revoked. `scripts/database-acceptance.mjs` calls both as the runtime role, so CI fails if a future grant change drops them.
+- **Evidence.** Local PostgreSQL 16 with `ops/init-database.sh` roles: before the fix the runtime call failed with that error; after it, `database-acceptance.mjs` and `check-database-roles.mjs` pass.

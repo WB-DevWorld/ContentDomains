@@ -40,7 +40,9 @@ try {
       GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO matlao_runtime;
       REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
       REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM matlao_runtime;
-      ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;`);
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+      -- Named read-only helpers the API calls in its queries (M-131). Everything else stays revoked.
+      GRANT EXECUTE ON FUNCTION public.matlao_free_service_slots(), public.matlao_service_shown(text,uuid,uuid) TO matlao_runtime;`);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
