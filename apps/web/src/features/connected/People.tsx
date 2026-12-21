@@ -86,7 +86,7 @@ export function ConnectedPeople() {
     </div>}
     <div className="cc-toolbar">
       <label className="cc-search"><span className="sf-sr">Search people by name</span><input type="search" placeholder="Search people by name" value={draft} onChange={event => setDraft(event.target.value)} /></label>
-      <label className="cc-search cc-area"><span className="sf-sr">Area or town</span><input type="search" placeholder="Area or town, such as Madina" value={areaDraft} onChange={event => setAreaDraft(event.target.value)} autoComplete="address-level2" /></label>
+      <label className="cc-search cc-area"><span className="sf-sr">Area or town</span><input type="search" placeholder="Area or town" value={areaDraft} onChange={event => setAreaDraft(event.target.value)} autoComplete="address-level2" /></label>
       <div className="cc-chips" role="group" aria-label="Kind of account">
         {KINDS.map(([value, label]) => <button type="button" className="cc-pill" aria-pressed={kind === value} key={label} onClick={() => setKind(value)}>{label}</button>)}
       </div>
