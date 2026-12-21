@@ -52,7 +52,9 @@ test("the page and whole-app error screens offer Try again and the feed, in Matl
     assert.match(source, /^"use client";/);
     assert.match(source, /reportCaughtError\(error\)/);
     assert.match(source, /Something went wrong on this page\./);
-    assert.match(source, /className="ct-button" type="button" onClick=\{\(\) => reset\(\)\}>Try again</);
+    // Next 16.3+ retry() refetches the page before clearing the boundary; reset() is the fallback.
+    assert.match(source, /\{ error, reset, retry \}: \{ error: unknown; reset: \(\) => void; retry\?: \(\) => void \}/);
+    assert.match(source, /className="ct-button" type="button" onClick=\{\(\) => \(retry \?\? reset\)\(\)\}>Try again</);
     assert.match(source, /className="ct-button ct-button-soft" href="\/"/);
   }
   const global = readFileSync(new URL("../src/app/global-error.tsx", import.meta.url), "utf8");

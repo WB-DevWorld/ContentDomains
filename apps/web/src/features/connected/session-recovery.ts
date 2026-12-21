@@ -30,8 +30,17 @@ export function sessionExpiry(session: (Session & { expiresAt?: string }) | null
 export const RENEWAL_WINDOW_MS = 5 * 60 * 1000;
 /** A hidden tab checks in only when its session is close enough to expiry for the server to renew it. */
 export function renewalSoon(session: (Session & { expiresAt?: string }) | null, now: number): boolean {
-  const expires = sessionExpiry(session);
+  return renewalSoonAt(sessionExpiry(session), now);
+}
+function renewalSoonAt(expires: number | null, now: number): boolean {
   return expires !== null && expires > now && expires - now <= RENEWAL_WINDOW_MS;
+}
+
+/** The expiry a tick should plan around: the confirmed session's, or, while a check has failed
+ *  (status `error`, session null), the last one the server confirmed. */
+export function plannedExpiry(current: Pick<SessionState, "status" | "session">, lastKnownExpiry: number | null): number | null {
+  if (current.session) return sessionExpiry(current.session);
+  return current.status === "error" ? lastKnownExpiry : null;
 }
 
 /** A local timer looks this often; only a tick that is due reaches the network. */
@@ -43,11 +52,22 @@ export const SESSION_TICK_MS = 30 * 1000;
 export const VISIBLE_CHECK_MS = 5 * 60 * 1000;
 /** Whether a timer tick should ask the server. Inside the renewal window every tick asks, hidden
  *  or not (about ten chances in five minutes, enough for the server's 90-second minimum window
- *  even with browsers slowing hidden timers to once a minute). Outside it, only a visible tab
- *  asks, and only every VISIBLE_CHECK_MS. */
-export function sessionTickDue(session: (Session & { expiresAt?: string }) | null, hidden: boolean, lastCheck: number, now: number): boolean {
-  if (renewalSoon(session, now)) return true;
+ *  even with browsers slowing hidden timers to once a minute). With no confirmed session (still
+ *  loading, or the last check failed) a visible tab asks on every tick, so one failed
+ *  /api/auth/me on mobile data does not leave the session to lapse; after a failure the last
+ *  confirmed expiry still counts for the renewal window. Otherwise only a visible tab asks, and
+ *  only every VISIBLE_CHECK_MS. */
+export function sessionTickDue(
+  current: Pick<SessionState, "status" | "session">, hidden: boolean, lastCheck: number, now: number, lastKnownExpiry: number | null = null,
+): boolean {
+  if (!hidden && (current.status === "error" || current.status === "loading")) return true;
+  if (renewalSoonAt(plannedExpiry(current, lastKnownExpiry), now)) return true;
   return !hidden && now - lastCheck >= VISIBLE_CHECK_MS;
+}
+
+/** Whether focus, a return to the tab, pageshow or reconnecting should ask the server. */
+export function sessionWakeDue(current: Pick<SessionState, "status" | "session">, hidden: boolean, now: number, lastKnownExpiry: number | null = null): boolean {
+  return !hidden || renewalSoonAt(plannedExpiry(current, lastKnownExpiry), now);
 }
 
 let requestEpoch = 0;

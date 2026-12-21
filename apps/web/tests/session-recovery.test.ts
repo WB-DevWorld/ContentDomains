@@ -308,15 +308,44 @@ test("the session timer asks every 5 minutes while visible and every tick inside
   assert.equal(VISIBLE_CHECK_MS, 5 * 60 * 1000);
   // At least three ticks fit in the server's smallest renewal window (90 s) and ten in the usual one.
   assert.ok(90000 / SESSION_TICK_MS >= 3 && RENEWAL_WINDOW_MS / SESSION_TICK_MS >= 10);
-  const later = at(60 * 60 * 1000);
+  const signedIn = (session: Session | null) => ({ status: "authenticated" as const, session });
+  const later = signedIn(at(60 * 60 * 1000));
   assert.equal(sessionTickDue(later, false, now - 60 * 1000, now), false, "visible, checked a minute ago");
   assert.equal(sessionTickDue(later, false, now - VISIBLE_CHECK_MS, now), true, "visible, five minutes since the last check");
   assert.equal(sessionTickDue(later, true, now - 60 * 60 * 1000, now), false, "hidden and far from expiry: no request");
-  assert.equal(sessionTickDue(at(4 * 60 * 1000), true, now - 1000, now), true, "hidden inside the renewal window");
-  assert.equal(sessionTickDue(at(4 * 60 * 1000), false, now - 1000, now), true, "visible inside the renewal window");
-  assert.equal(sessionTickDue(null, false, now - VISIBLE_CHECK_MS, now), true, "an older server without expiresAt is still checked");
+  assert.equal(sessionTickDue(signedIn(at(4 * 60 * 1000)), true, now - 1000, now), true, "hidden inside the renewal window");
+  assert.equal(sessionTickDue(signedIn(at(4 * 60 * 1000)), false, now - 1000, now), true, "visible inside the renewal window");
+  assert.equal(sessionTickDue(signedIn(null), false, now - VISIBLE_CHECK_MS, now), true, "an older server without expiresAt is still checked");
   const source = readFileSync(new URL("../src/features/connected/session.tsx", import.meta.url), "utf8");
   assert.match(source, /setInterval\(tick, SESSION_TICK_MS\)/);
   for (const event of ["focus", "pageshow", "online"]) assert.match(source, new RegExp('window.addEventListener\\("' + event + '", check\\)'));
   assert.match(source, /document.addEventListener\("visibilitychange", check\)/);
+});
+
+test("after a failed session check a visible tab asks again on every tick, and the renewal window still counts", async () => {
+  const { sessionTickDue, sessionWakeDue, plannedExpiry, SESSION_TICK_MS } = await import("../src/features/connected/session-recovery.ts");
+  const now = Date.parse("2026-12-21T09:00:00.000Z");
+  const failed = { status: "error" as const, session: null };
+  const loading = { status: "loading" as const, session: null };
+  // Checked just now (the failed request set lastCheck), session far from expiry or unknown.
+  assert.equal(sessionTickDue(failed, false, now - SESSION_TICK_MS, now), true, "visible after an error: every tick");
+  assert.equal(sessionTickDue(loading, false, now - SESSION_TICK_MS, now), true, "visible while still loading: every tick");
+  assert.equal(sessionTickDue(failed, true, now - SESSION_TICK_MS, now), false, "hidden after an error, no known expiry: waits for the tab");
+  // A /api/auth/me failure inside the renewal window: the last confirmed expiry keeps a hidden tab asking too.
+  const soon = now + 2 * 60 * 1000;
+  assert.equal(plannedExpiry(failed, soon), soon);
+  assert.equal(sessionTickDue(failed, true, now - 1000, now, soon), true, "hidden, failed inside the renewal window");
+  assert.equal(sessionWakeDue(failed, true, now, soon), true);
+  assert.equal(sessionTickDue(failed, true, now - 1000, now, now + 60 * 60 * 1000), false, "hidden, failed far from expiry");
+  // The last known expiry is only for a failed check, never for a member who signed out.
+  assert.equal(plannedExpiry({ status: "guest", session: null }, soon), null);
+  assert.equal(plannedExpiry({ status: "expired", session: null }, soon), null);
+  // Simulate an idle visible tab: the check fails 60 s before expiry; the next tick (30 s later) retries.
+  const lastCheck = now;
+  const tick = now + SESSION_TICK_MS;
+  assert.equal(sessionTickDue(failed, false, lastCheck, tick, now + 60 * 1000), true);
+  const source = readFileSync(new URL("../src/features/connected/session.tsx", import.meta.url), "utf8");
+  assert.match(source, /sessionTickDue\(sessionMonitor\.getState\(\), document\.hidden, lastCheck, Date\.now\(\), lastKnownExpiry\)/);
+  assert.match(source, /if \(next\.status === "authenticated"\) lastKnownExpiry = sessionExpiry\(next\.session\);/);
+  assert.match(source, /else if \(next\.status === "guest" \|\| next\.status === "expired"\) lastKnownExpiry = null;/);
 });

@@ -8,8 +8,9 @@ import "./globals.css";
 import "./tokens.css";
 import "@/features/connected/connected.css";
 
-export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function GlobalError({ error, reset, retry }: { error: unknown; reset: () => void; retry?: () => void }) {
   useEffect(() => { reportCaughtError(error); }, [error]);
+  // Next 16.3+: retry() refetches the page and then clears the boundary; reset() only clears it.
   return (
     <html lang="en-GH">
       <head><title>Something went wrong | Matlao</title></head>
@@ -18,7 +19,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
           <h1>Something went wrong on this page.</h1>
           <p>Anything already saved on Matlao is safe. Try again, or go back to the feed. If it keeps happening, let us know through Help.</p>
           <div className="ct-actions">
-            <button className="ct-button" type="button" onClick={() => reset()}>Try again</button>
+            <button className="ct-button" type="button" onClick={() => (retry ?? reset)()}>Try again</button>
             {/* A full page load, since the app's own navigation failed with the layout. */}
             <a className="ct-button ct-button-soft" href="/">Open the feed</a>
           </div>

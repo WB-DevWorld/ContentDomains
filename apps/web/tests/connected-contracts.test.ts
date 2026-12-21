@@ -141,7 +141,7 @@ test("pending files and pending posts are never presented as ready or published"
   assert.match(actions, /confirmPost\(/);
   assert.match(actions, /socialReadDecision\(/);
   assert.match(actions, /post\.commentCount \?\? 0/);
-  assert.match(feed, /dedupeById\(/);
+  assert.match(feed, /feedPosts\(/); // dedupeById inside feed-page.ts
   assert.match(discussion, /await api\([\s\S]*matlao:comment[\s\S]*resource\.reload\(\)/);
   assert.match(post, /detail\.postId === id[\s\S]*result\.reload\(\)/);
   assert.match(renderer, /visualItemLabel/);
