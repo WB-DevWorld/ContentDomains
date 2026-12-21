@@ -289,6 +289,10 @@ On 12 December 2026 the owner asked for every pull request to be merged. PRs 1 t
 
 In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-independent-person-check-safely) once the tester and operator are ready. Keep the public release gate open until a reviewed deployment verifies these changes.
 
+## Session handoff · 21 December 2026 · Runtime grants for M-131 helpers (staging 500 fix)
+
+Branch `fix/runtime-function-grants`. `ops/migrate-and-grant.mjs` grants EXECUTE on `matlao_service_shown` and `matlao_free_service_slots` to the runtime role; `scripts/database-acceptance.mjs` checks it. Next: after merge, staging must re-run its migrate-and-grant job (the release does this); then GET /api/posts?mode=discover&domainId=hair and GET /api/featured signed out return 200.
+
 ## Session handoff · 21 December 2026 · Product Experience and Quality Standard (M-136)
 
 Branch `feat/quality-standard` from `main` `6855080`. The owner's standard is now `docs/quality/README.md`, with the quality gate (`QUALITY-GATE.md`), the living experience audit (`EXPERIENCE-AUDIT.md`, EA-001 to EA-030), the pull request Quality gate section enforced by `.github/workflows/quality-gate.yml`, and the experience ratchet `scripts/quality/check-experience.mjs` in `verify.yml`. Fixed: button types, focus rings, small text, Promote formula. Checked: `node --test scripts/test/*.test.mjs` (15 pass), check-experience pass, check-memory pass, web typecheck, web tests and web build (see the PR). Not checked: anything in a browser; the 13 December Re-check items are unconfirmed on the current build. Next: the first journey pass (audit "Next action"). The owner's Chameleon folder on their PC was not reachable from this session; the standard is recorded in the repo as Matlao's Chameleon addition.

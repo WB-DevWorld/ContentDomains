@@ -25,6 +25,9 @@ try {
  await c.query("INSERT INTO accounts(id,kind,display_name) VALUES($1,'personal','Acceptance fixture')",[accountId]);
  const account=(await c.query('SELECT plan FROM accounts WHERE id=$1',[accountId])).rows[0];
  if(account.plan!=='Free')throw new Error('New accounts must start Free');
+ // M-131: post, profile and offer queries call these helpers as the runtime role.
+ const shown=(await c.query("SELECT matlao_service_shown('Free',$1::uuid,$2::uuid) AS shown, matlao_free_service_slots() AS slots",[randomUUID(),accountId])).rows[0];
+ if(shown.shown!==false||typeof shown.slots!=='number')throw new Error('The runtime role cannot use the service-visibility helpers');
  await c.query('SAVEPOINT invalid_reference');
  let refused=false;
  try {
