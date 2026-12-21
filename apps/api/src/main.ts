@@ -9,6 +9,8 @@ import { DatabaseService } from './database.js';
 import { MediaEdgeInterceptor } from './media-edge.js';
 import { Alerts, alertWebhookUrl, cspReport, logEvent, requestContext } from './observability.js';
 import { paystackStartupProblem } from './billing/paystack.js';
+import { errorReporter } from './error-reporting.js';
+import { Metrics, metricsHandler, metricsToken } from './metrics.js';
 
 if(!process.env.APP_ORIGIN) throw new Error('APP_ORIGIN is required');
 const origin=new URL(process.env.APP_ORIGIN);
@@ -42,6 +44,11 @@ if (cluster.isPrimary && processes > 1) {
   app.setGlobalPrefix('api');
   // M-067: request ids first, so even a rejected body or a slow upload has one.
   app.use(requestContext());
+  // M-125: Prometheus metrics. GET /api/metrics exists only when MATLAO_METRICS_TOKEN is set.
+  const metrics=new Metrics();
+  app.use(metrics.middleware());
+  if(process.env.MATLAO_METRICS_TOKEN?.trim() && !metricsToken()) logEvent({level:'warn',event:'metrics_token_ignored',reason:'MATLAO_METRICS_TOKEN must be at least 24 characters'});
+  if(process.env.MATLAO_ERROR_DSN?.trim() && !errorReporter().enabled) logEvent({level:'warn',event:'error_dsn_ignored',reason:'MATLAO_ERROR_DSN must be a GlitchTip DSN'});
   if(process.env.MATLAO_ALERT_WEBHOOK_URL?.trim() && !alertWebhookUrl()) logEvent({level:'warn',event:'alert_webhook_ignored',reason:'MATLAO_ALERT_WEBHOOK_URL must be an https address'});
   const alerts=new Alerts();
   // WooCommerce signs the exact bytes it sends, so its webhook keeps the raw body (M-052).
@@ -52,6 +59,8 @@ if (cluster.isPrimary && processes > 1) {
   if(paystackProblem) logEvent({level:'error',event:'paystack_refused',reason:paystackProblem});
   // Browsers post security-policy violations here (M-085). Small bodies only, logged without detail.
   app.use('/api/csp-report',json({limit:'16kb',type:()=>true}),cspReport());
+  const database=app.get(DatabaseService);
+  app.use('/api/metrics',metricsHandler(metrics,sql=>database.query(sql)));
   app.use(json({limit:'128kb',type:'application/json'}));
   app.use((req:any,res:any,next:any)=>{
     res.setHeader('X-Content-Type-Options','nosniff');
@@ -59,9 +68,9 @@ if (cluster.isPrimary && processes > 1) {
     res.setHeader('Referrer-Policy','same-origin');
     next();
   });
-  app.useGlobalFilters(new SafeErrorFilter({alerts}));
+  app.useGlobalFilters(new SafeErrorFilter({alerts,reporter:errorReporter()}));
   // M-118: public media addresses point at the fixed R2 copy when that feature is configured.
-  app.useGlobalInterceptors(new MediaEdgeInterceptor(app.get(DatabaseService)));
+  app.useGlobalInterceptors(new MediaEdgeInterceptor(database));
   app.enableShutdownHooks();
   await app.listen(Number(process.env.PORT || 3001),'0.0.0.0');
 }

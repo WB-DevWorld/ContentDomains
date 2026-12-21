@@ -1,11 +1,12 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { type ErrorReporter } from './error-reporting.js';
 import { type Alerts, type LogWriter, logEvent, requestIdOf, revision, routeOf, scrub } from './observability.js';
 
 @Catch()
 export class SafeErrorFilter implements ExceptionFilter {
   // M-067: every 5xx writes one JSON log line and may raise a de-duplicated alert.
-  constructor(private readonly options: { log?: LogWriter; alerts?: Alerts } = {}) {}
+  constructor(private readonly options: { log?: LogWriter; alerts?: Alerts; reporter?: ErrorReporter } = {}) {}
   catch(error:unknown,host:ArgumentsHost) {
     const http=host.switchToHttp();
     const response=http.getResponse<Response>();
@@ -31,6 +32,8 @@ export class SafeErrorFilter implements ExceptionFilter {
       // Never awaited: an alert must not hold the response. Route patterns only, no personal data.
       void this.options.alerts?.send(`api:${status}:${method} ${request?.route?route:'unmatched'}`,
         `Matlao API ${status} on ${method} ${request?.route?route:'an unmatched path'} (${scrub(name,60)}). Reference ${requestId}, revision ${revision()}.`);
+      // M-125: the same failure, with its stack, to GlitchTip when MATLAO_ERROR_DSN is set.
+      void this.options.reporter?.capture(error,{source:'api',route:request?.route?route:'unmatched',method,status,requestId});
     }catch{/* reporting must never change the response */}
   }
 }
