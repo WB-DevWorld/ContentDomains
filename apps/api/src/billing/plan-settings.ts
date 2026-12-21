@@ -55,14 +55,14 @@ const table: Record<AllowanceKey, Record<Plan, number>> = {
   narrationMinutes: row([40, 80, 160, 320, 640, 1200]),
   videoPublications: row([10, 10, 10, 30, 80, 160]),
   activeProducts: row([20, 40, 80, 160, 500, 1000]),
-  activeServices: row([0, 10, 25, 50, 150, 300]),
+  activeServices: row([3, 10, 25, 50, 150, 300]),
   attachmentsOnOthers: row([0, 0, 30, 100, 300, 1000]),
   organizationSeats: row([1, 2, 3, 5, 10, 20]),
   bioCharacters: row([0, 0, 3000, 3000, 5000, 5000]),
 };
 const prices = { monthly: row([0, 40, 80, 150, 300, 600]), quarterly: row([0, 108, 216, 405, 810, 1620]), annual: row([0, 384, 768, 1440, 2880, 5760]) };
 const summaries: Record<Plan, string> = {
-  Free: 'Build collections and attach your own product. Follow 20 eligible accounts to receive new followers.',
+  Free: 'Build collections, list a few services and attach your own product or service. Follow 20 eligible accounts to receive new followers.',
   Basic: 'Introduce services and attach one to your own post.',
   Plus: 'Attach your service to relevant work in a different locality.',
   Pro: 'Choose private narration, add listing video and control service attachments.',

@@ -63,6 +63,9 @@ export class BillingController {
   @Put('admin/billing/settings')
   async updateBilling(@Req() request: Request, @Body() body: unknown) { return this.billing.updateBilling(await this.auth.assertRecentPassword(request), body); }
 
+  @Put('admin/billing/business')
+  async updateBusiness(@Req() request: Request, @Body() body: unknown) { return this.billing.updateBusiness(await this.auth.assertRecentPassword(request), body); }
+
   @Post('admin/billing/invoices/:id/check')
   @HttpCode(200)
   async checkInvoice(@Req() request: Request, @Param('id') id: string) { return this.billing.checkInvoice(await this.auth.assertMutation(request), id); }

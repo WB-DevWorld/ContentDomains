@@ -449,6 +449,39 @@ test('a campaign can be paid from the wallet (M-100); a short balance is refused
   assert.ok(Number(before) >= 0);
 });
 
+test('monthly plan credit (M-131): paid Pro, Max and Ultra only, never the wallet, back to its month on decline, lapses with the month', async () => {
+  const plan = (await sql.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1', [payer.accountId])).rows[0].plan;
+  const walletBefore = (await sql.query<{ n: string }>('SELECT coalesce(sum(amount_minor),0)::text AS n FROM wallet_entries WHERE account_id=$1', [payer.accountId])).rows[0].n;
+  await sql.query("UPDATE accounts SET plan='Pro' WHERE id=$1", [payer.accountId]);
+  let mine: any = await promo.mine(payer);
+  assert.equal(mine.planCredit.availableMinor, 0, 'a plan set without a paid subscription gets no credit');
+  assert.match(mine.planCredit.reason, /paid Pro, Max or Ultra/);
+  await sql.query(`INSERT INTO account_subscriptions(account_id,plan,billing_interval,anchor_at,anniversary_day,paid_periods,paid_through)
+    VALUES($1,'Pro','monthly',now(),14,1,now() + interval '30 days')`, [payer.accountId]);
+  mine = await promo.mine(payer);
+  assert.deepEqual([mine.planCredit.month, mine.planCredit.grantedMinor, mine.planCredit.availableMinor], ['2026-12-01', 3000, 3000]);
+  const big: any = await promo.create(payer, { postId: crownPost, country: 'GH', budget: '40' });
+  await assert.rejects(promo.payFromCredit(payer, big.id), /has GHS 30.00 left/);
+  const draft: any = await promo.create(payer, { postId: crownPost, country: 'GH', budget: '20' });
+  const paid: any = await promo.payFromCredit(payer, draft.id);
+  assert.deepEqual([paid.status, paid.paidFromPlanCredit, paid.paidFromWallet], ['in_review', true, false]);
+  assert.equal((await promo.mine(payer) as any).planCredit.availableMinor, 1000);
+  await promo.staffAct(staff, draft.id, { action: 'decline', reason: 'Image is unclear' });
+  assert.equal((await promo.mine(payer) as any).planCredit.availableMinor, 3000, 'declined budget goes back to the credit');
+  assert.equal((await sql.query<{ n: string }>('SELECT coalesce(sum(amount_minor),0)::text AS n FROM wallet_entries WHERE account_id=$1', [payer.accountId])).rows[0].n, walletBefore, 'the wallet never moves');
+  // An upgrade raises this month's credit; the next month starts fresh.
+  await sql.query("UPDATE accounts SET plan='Max' WHERE id=$1", [payer.accountId]);
+  await sql.query("UPDATE account_subscriptions SET plan='Max' WHERE account_id=$1", [payer.accountId]);
+  assert.equal((await promo.mine(payer) as any).planCredit.availableMinor, 10000);
+  const saved = clock;
+  clock = Date.parse('2027-01-03T10:00:00Z');
+  const next: any = (await promo.mine(payer) as any).planCredit;
+  assert.deepEqual([next.month, next.usedMinor, next.availableMinor], ['2027-01-01', 0, 10000]);
+  clock = saved;
+  await sql.query('DELETE FROM account_subscriptions WHERE account_id=$1', [payer.accountId]);
+  await sql.query('UPDATE accounts SET plan=$2 WHERE id=$1', [payer.accountId, plan]);
+});
+
 test('several posts and places at once from the wallet (M-108): quoted per campaign, paid all or nothing', async () => {
   const second = await publishedPost(payer, 'Short twists for school #twists');
   await sql.query("DELETE FROM wallet_entries WHERE account_id=$1", [payer.accountId]);

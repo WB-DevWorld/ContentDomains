@@ -66,7 +66,7 @@ async function plan(account: { accountId: string }) {
 }
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0078_business_ladder.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   // Checkout write limits (M-065) are tested in write-limits.test.ts.
@@ -133,6 +133,20 @@ test('admins edit prices and rules within safe limits', async () => {
   await billing.updatePlans(admin, draft);
   const audit = await sql.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.plans_changed'");
   assert.equal(audit.rows[0].n, 2);
+});
+
+test('business ladder settings (M-131): Promote credit and seat price are admin-set and shown on the plans page', async () => {
+  let catalog: any = await billing.catalog();
+  assert.deepEqual([catalog.business.promoteCreditMinor, catalog.business.extraSeatMinor, catalog.business.seatsCharged], [{ Pro: 3000, Max: 10000, Ultra: 25000 }, 2000, false]);
+  assert.equal(catalog.plans.find((p: any) => p.plan === 'Free').allowances.activeServices, 3);
+  await assert.rejects(billing.updateBusiness(ama, { promoteCreditMinor: { Pro: 1, Max: 2, Ultra: 3 }, extraSeatMinor: 0 }), /admin role/);
+  await assert.rejects(billing.updateBusiness(admin, { promoteCreditMinor: { Pro: -1, Max: 2, Ultra: 3 }, extraSeatMinor: 0 }), /Pro Promote credit/);
+  await billing.updateBusiness(admin, { promoteCreditMinor: { Pro: 5000, Max: 10000, Ultra: 25000 }, extraSeatMinor: 2500 });
+  catalog = await billing.catalog();
+  assert.deepEqual([catalog.business.promoteCreditMinor.Pro, catalog.business.extraSeatMinor], [5000, 2500]);
+  assert.equal((await sql.query("SELECT 1 FROM audit_events WHERE action='admin.business_changed'")).rows.length, 1);
+  await billing.updateBusiness(admin, { reset: true });
+  assert.equal(((await billing.catalog()) as any).business.promoteCreditMinor.Pro, 3000);
 });
 
 test('checkout stays closed until the server, WooCommerce and the admin switch all allow it', async () => {

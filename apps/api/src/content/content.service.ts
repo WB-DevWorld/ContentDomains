@@ -786,7 +786,7 @@ export class ContentService {
        JOIN content_offerings o ON o.id=pa.offering_id JOIN accounts a ON a.id=o.account_id
        WHERE pa.post_id=ANY($1::uuid[]) AND pa.kind='own' AND pa.status='active' AND o.status='active'
        AND pa.provider_account_id=p.account_id AND o.account_id=p.account_id
-       AND (o.kind='product' OR a.plan IN ('Basic','Plus','Pro','Max','Ultra'))`, [posts.map((post) => post.id)],
+       AND (o.kind='product' OR matlao_service_shown(a.plan,o.id,o.account_id))`, [posts.map((post) => post.id)],
     );
     const ownOfferKind = new Map(ownOffers.rows.map((offer) => [offer.post_id, offer.kind]));
     const postIds = posts.map((post) => post.id);
@@ -1009,7 +1009,7 @@ export class ContentService {
     uuidInput(accountId, 'Account');
     const owner = accountId === viewerAccountId;
     const rows = await this.db.query<OfferingRow>(
-      `${OFFER_SELECT} WHERE o.account_id=$1 ${owner ? '' : "AND o.status='active' AND (o.kind='product' OR a.plan IN ('Basic','Plus','Pro','Max','Ultra'))"}
+      `${OFFER_SELECT} WHERE o.account_id=$1 ${owner ? '' : "AND o.status='active' AND (o.kind='product' OR matlao_service_shown(a.plan,o.id,o.account_id))"}
        ORDER BY o.created_at DESC,o.id DESC LIMIT 100`, [accountId],
     );
     return { items: await this.projectOfferings(this.db, rows.rows, viewerAccountId) };
@@ -2025,7 +2025,7 @@ export class ContentService {
        JOIN accounts creator ON creator.id=p.account_id
        WHERE pa.post_id=$1 AND pa.offering_id=$2 AND pa.status='active' AND p.status='published' AND o.status='active'
        AND o.account_id=pa.provider_account_id
-       AND (o.kind='product' OR provider.plan IN ('Basic','Plus','Pro','Max','Ultra'))
+       AND (o.kind='product' OR matlao_service_shown(provider.plan,o.id,o.account_id))
        AND ((pa.kind='own' AND pa.provider_account_id=p.account_id)
          OR (pa.kind='third_party_service' AND o.kind='service' AND pa.provider_account_id<>p.account_id
           AND pa.reviewed_at IS NOT NULL AND pa.reviewed_by IS NOT NULL

@@ -106,7 +106,8 @@ export interface AssetEvidence {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const PRIVATE_PLANS = new Set(['Pro', 'Max', 'Ultra']);
-const SERVICE_PLANS = new Set(['Basic', 'Plus', 'Pro', 'Max', 'Ultra']);
+// Every plan may list services (M-131); how many comes from the plan's activeServices allowance.
+const SERVICE_PLANS = new Set(['Free', 'Basic', 'Plus', 'Pro', 'Max', 'Ultra']);
 
 export function objectInput(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {

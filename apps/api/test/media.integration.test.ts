@@ -537,7 +537,7 @@ test('media custody, private source authorization, retained quotas and worker fe
     assert.ok(freshReads >= 4);
   });
 
-  await t.test('downgraded services and listing videos lose public asset access without losing owner access', async () => {
+  await t.test('downgraded services past the Free limit and listing videos lose public asset access without losing owner access', async () => {
     const owner = await account('Pro'), narration = await asset(owner, { kind: 'audio' });
     const fixturePost = await post(owner, narration), photo = await asset(owner), video = await asset(owner, { kind: 'video' });
     const offering = randomUUID();
@@ -548,6 +548,12 @@ test('media custody, private source authorization, retained quotas and worker fe
     await assert.rejects(media.content(req(), response(), video));
     assert.equal((await media.content(req(), response(), photo)).status, 302);
     await db.query("UPDATE accounts SET plan='Free' WHERE id=$1", [owner]);
+    // M-131: Free shows its first three active services, so this one stays public.
+    assert.equal((await media.content(req(), response(), photo)).status, 302);
+    for (let n = 0; n < 3; n++) {
+      const older = randomUUID();
+      await db.query("INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id,created_at) VALUES($1::uuid,$2,$1::text,'fixture','service','Older','Description',$3,now() - interval '1 day')", [older, owner, fixturePost.place]);
+    }
     await assert.rejects(media.content(req(), response(), photo));
     assert.equal((await media.content(req(owner), response(), video)).status, 302);
   });
