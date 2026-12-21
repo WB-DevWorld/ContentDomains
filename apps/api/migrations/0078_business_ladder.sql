@@ -47,3 +47,11 @@ CREATE TABLE IF NOT EXISTS promote_plan_credits (
 -- The credit month a campaign was paid from; unspent budget goes back to that month's
 -- credit, never to the wallet.
 ALTER TABLE IF EXISTS promotion_campaigns ADD COLUMN IF NOT EXISTS paid_from_plan_credit date;
+
+-- 3. Promote price approved by the owner on 21 December 2026: GHS 0.025 a view
+--    (GHS 25 per 1,000). Sets the stored price and the approval; the click and enquiry
+--    multiples and every other Promote setting stay as the admin left them.
+UPDATE commercial_settings
+SET value = jsonb_set(jsonb_set(value, '{baseImpressionMicros}', '25000'::jsonb), '{basePriceApproved}', 'true'::jsonb),
+    updated_by = 'migration 0078 (owner-approved Promote price)', updated_at = now()
+WHERE key = 'promotion';

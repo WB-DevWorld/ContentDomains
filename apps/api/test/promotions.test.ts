@@ -123,7 +123,10 @@ before(async () => {
   await sql.query("UPDATE accounts SET managed=true WHERE id=$1", [curated.accountId]);
   await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'admin')", [staff.identityId]);
   await sql.query(`INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source) VALUES($1,'Osu','Accra','GH','neighbourhood',true,'approved','test-fixture')`, [osu]);
-  await setSettings({ requireMeasuredAudience: false });
+  const stored = (await sql.query("SELECT value FROM commercial_settings WHERE key='promotion'")).rows[0].value as any;
+  assert.deepEqual([stored.baseImpressionMicros, stored.basePriceApproved], [25000, true], 'migration 0078 stores the owner-approved Promote price');
+  // These tests check the mechanics at the old placeholder price, unapproved (migration 0078 sets the owner's GHS 0.025, approved).
+  await setSettings({ requireMeasuredAudience: false, baseImpressionMicros: 15000, basePriceApproved: false });
   // M-091: off by default; these creators opt in so others can promote their posts.
   for (const who of [creator, other]) await sql.query('UPDATE accounts SET allow_promotion=true WHERE id=$1', [who.accountId]);
   crownPost = await publishedPost(creator, 'Braided crown for weddings #braids');
@@ -429,7 +432,9 @@ test('settings: admin only, validated, audited', async () => {
   await assert.rejects(promo.updateSettings(staff, { ...DEFAULT_PROMOTION_SETTINGS, enquiryMultiplier: 3 }), /at least as much as a click/);
   await assert.rejects(promo.updateSettings(staff, { ...DEFAULT_PROMOTION_SETTINGS, maxSponsoredSlots: 4 }), /0 to 3/);
   const saved: any = await promo.updateSettings(staff, { ...DEFAULT_PROMOTION_SETTINGS, requireMeasuredAudience: false });
-  assert.equal(saved.settings.basePriceApproved, false);
+  // M-131: the default is the owner-approved GHS 0.025 a view.
+  assert.deepEqual([saved.settings.baseImpressionMicros, saved.settings.basePriceApproved], [25000, true]);
+  await setSettings({ baseImpressionMicros: 15000, basePriceApproved: false });
   const audit = await sql.query("SELECT 1 FROM audit_events WHERE action='admin.promotion_settings_changed'");
   assert.equal(audit.rows.length, 1);
 });
