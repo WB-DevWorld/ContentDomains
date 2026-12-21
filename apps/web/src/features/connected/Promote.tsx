@@ -11,6 +11,7 @@ import { postPath } from "./mode";
 import { budgetMinor, formatMicros, formatMinor, guaranteedImpressions, priceTable, spendFormula, STATUS_HELP } from "./promotion-rules";
 import "./v10-promote.css";
 import { ReachSummary, SponsorSpots, TargetingFields, hoursOf, type Reach, type Targeting } from "./SponsorSpots";
+import { QuickQuestion } from "./QuickQuestion";
 
 // Promote (M-058): the v10 "Promote a post" page on a real server campaign. Prices, the
 // guarantee, review, delivery and refunds are decided and recorded by the server; this
@@ -242,6 +243,7 @@ function PromoteContent() {
       <label className="ap-switch"><input type="checkbox" checked={data.allowOthers} disabled={busy || !data.canBuy} onChange={event => { const allowOthers = event.target.checked; void run(() => api("/api/promotions/permission", { method: "PUT", csrfToken: session.csrfToken, body: { allowOthers } }), allowOthers ? "Others may promote your posts." : "Others can no longer promote your posts."); }} /> Let others promote my posts</label>
       <p className="ct-muted">Off unless you turn it on. When it is on, other members can pay to show your public posts in matching searches, credited to you. When it is off, other members cannot start campaigns on your posts and their running campaigns stop showing. Your own campaigns are unaffected.</p>
     </section>
+    <QuickQuestion placement="promote" />
   </div>;
 }
 

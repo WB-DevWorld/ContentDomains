@@ -36,6 +36,7 @@ import {deleteStoredObjects,retryStorageDeletions} from './storage-deletions.js'
 import {backfillPlacements,edgeConfig,r2PlacementStore,recordEdgeState,runPlacementChecks} from './media-edge.js';
 import {nextUtcDay,pruneWriteLimits,reserveAiArticle} from './content/write-limits.js';
 import {pruneAnalytics} from './analytics/analytics-events.js';
+import {pruneSurveyAnswers} from './surveys/surveys.js';
 import {Alerts,type LogWriter,logEvent,revision,scrub} from './observability.js';
 import {type ErrorReporter,errorReporter} from './error-reporting.js';
 
@@ -707,7 +708,7 @@ async function runWorker() {
   if(Date.now()>=nextBilling){await billing.runCycle().catch(()=>process.stderr.write('Billing cycle failed.\n'));await shop.tick().catch(()=>process.stderr.write('Shop payment check failed.\n'));await promotions.tick().catch(()=>process.stderr.write('Promotion cycle failed.\n'));await ads.tick().catch(()=>process.stderr.write('Ads cycle failed.\n'));await wallet.tick().catch(()=>process.stderr.write('Wallet top-up check failed.\n'));nextBilling=Date.now()+300000;}
   // Finished jobs older than 30 days, hourly and in small batches. Media processing history
   // stays: upload recovery reads it (M-071).
-  if(Date.now()>=nextJobPrune){await db.query("DELETE FROM jobs WHERE id IN (SELECT id FROM jobs WHERE status='completed' AND kind<>'process-media' AND updated_at<now()-interval '30 days' LIMIT 5000)").catch(()=>process.stderr.write('Old jobs could not be pruned.\n'));await pruneAnalytics(db).catch(()=>process.stderr.write('Old analytics events could not be pruned.\n'));nextJobPrune=Date.now()+3600000;}
+  if(Date.now()>=nextJobPrune){await db.query("DELETE FROM jobs WHERE id IN (SELECT id FROM jobs WHERE status='completed' AND kind<>'process-media' AND updated_at<now()-interval '30 days' LIMIT 5000)").catch(()=>process.stderr.write('Old jobs could not be pruned.\n'));await pruneAnalytics(db).catch(()=>process.stderr.write('Old analytics events could not be pruned.\n'));await pruneSurveyAnswers(db).catch(()=>process.stderr.write('Old quick-question answers could not be pruned.\n'));nextJobPrune=Date.now()+3600000;}
   nextSweep=Date.now()+60000;
  }
  // Notifications on phones and computers (M-061): every 15 seconds.
