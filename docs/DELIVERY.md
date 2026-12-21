@@ -8,10 +8,10 @@ Owner decisions of 21 December 2026: **M-138** (agent pull requests merge on the
 | --- | --- | --- |
 | 1. Branch | One goal per branch, from fresh `main`, in its own worktree. Unfinished work stays behind a setting or is not linked, so `main` is always releasable. | Agent |
 | 2. Pull request | The template's change notes, the quality gate (Q01–Q10, M-136/M-140) and the project memory section are filled in honestly. | Agent |
-| 3. Checks | `verify` (tests, build, typecheck, migrations twice on real PostgreSQL, grants, API smoke, experience ratchet against the base), `containers (api)`, `containers (web)`, `gate`, `continuity`, `CodeQL`. | CI |
-| 4. Second review | A reviewer that did not write the change reads the final diff and the gate answers. With no blocking finding it adds `ai-review-passed`. Findings are posted on the pull request and fixed first. | Second agent |
-| 5. Owner approval | Only when the change touches an owner path in [.github/CODEOWNERS](../.github/CODEOWNERS). The owner says yes in her thread; the agent then adds `owner-approved`, naming her message in a comment. | Owner |
-| 6. Merge | Auto-merge (squash) as soon as every required check is green. A new commit removes both approval labels, so approvals always cover the code that merges. | GitHub |
+| 3. Checks | `verify` (tests, build, typecheck, migrations twice on real PostgreSQL, grants, API smoke, experience ratchet against the base), `containers (api)`, `containers (web)`, `gate`, `continuity`, `CodeQL analyze`. | CI |
+| 4. Second review | A reviewer that did not write the change reads the final diff and the gate answers, and posts its findings on the pull request. Blocking findings are fixed first. With none left, it comments `Reviewed-SHA: <final commit>` and adds `ai-review-passed`. | Second agent |
+| 5. Owner approval | Only when the change touches an owner path in [.github/CODEOWNERS](../.github/CODEOWNERS). The owner says yes in her own words; the agent then comments `Approved-SHA: <final commit>` linking her message, and adds `owner-approved`. | Owner |
+| 6. Merge | The agent turns on auto-merge (squash); GitHub merges as soon as every required check is green. Approvals name an exact commit, so any new commit needs new approvals. | GitHub |
 | 7. Staging | The staging timer releases the newest green `main` within about 5 minutes: backup, migrations, health and revision check, automatic rollback of the app (not the database) on failure. | Server |
 | 8. Production | Only on the owner's typed approval of a named commit (M-139), with `scripts/deploy-production.sh --sha <commit> --yes-production`. | Owner + agent |
 
@@ -21,19 +21,21 @@ Owner decisions of 21 December 2026: **M-138** (agent pull requests merge on the
 - **Production releases (M-139):** every one.
 - **Anything irreversible** outside the repository (live keys, deleting data, messages to members) by the project's standing rules.
 
-Agents open these pull requests as the owner's own GitHub account, so GitHub cannot record her "review". The label is the record: an agent adds `owner-approved` only after the owner approves in her own words, and links that message in a comment. Adding it any other way breaks M-138.
+Agents open these pull requests as the owner's own GitHub account, so GitHub cannot record her "review". The `Approved-SHA` comment is the record: an agent writes it only after the owner approves that change in her own words, and links her message. Writing it any other way breaks M-138. Only comments from the repository's owner, members or collaborators count, so strangers on this public repository cannot approve anything.
+
+The `Governance` workflow runs from the base branch (`pull_request_target`) and reads CODEOWNERS from both the base and the pull request, so a pull request cannot switch off its own gate by editing the checker, the workflow or CODEOWNERS. It never runs the pull request's code.
 
 ## Dependency updates
 
-Dependabot waits 3 days after a release (14 for majors) before proposing it, so a freshly hijacked package is not picked up. Patch and minor updates merge on their own once the checks pass; majors wait for an agent to adapt the code. Bot pull requests skip the gate questions, the handoff entry and the AI review, but an update that touches an owner path (for example `.github/workflows`) still waits for the owner.
+Dependabot waits 3 days after a release (14 for majors) before proposing it, so a freshly hijacked package is not picked up. Patch and minor updates merge on their own once the checks pass; majors wait for an agent to adapt the code. Bot pull requests skip the gate questions, the handoff entry and the AI review, but an update that touches an owner path (for example `.github/workflows`) still waits for the owner. A merge made by the workflow's own token starts no workflows on `main`, so a dependency-only merge is built, published and released to staging with the next agent merge.
 
 ## Switching it on
 
-The settings that enforce this are GitHub repository settings, which agents in this project cannot change through their connection. `scripts/github/apply-repo-settings.sh --apply` sets them once: a ruleset on `main` (pull requests only, no force-push or deletion, the eight required checks, up to date before merge), auto-merge, squash merges, deleting merged branches, secret scanning with push protection and Dependabot security updates. Run it without `--apply` first to see the changes. Until it runs, the checks still report but nothing blocks a merge, so agents follow the rules by hand.
+The settings that enforce this are GitHub repository settings, which agents in this project cannot change through their connection. `scripts/github/apply-repo-settings.sh --apply` sets them once: a ruleset on `main` with no bypass (pull requests only, no force-push or deletion, the eight required checks), auto-merge, squash merges, deleting merged branches, secret scanning with push protection, vulnerability alerts and Dependabot security updates. Branches need not be up to date before merging, because approvals are tied to exact commits and every merge would otherwise demand fresh ones. Run it without `--apply` first to see the changes. Until it runs, the checks still report but nothing blocks a merge, so agents follow the rules by hand.
 
 ## Kill switch
 
-Pause auto-merge (stop adding `ai-review-passed`) and tell the owner if, in any 7 days, three merged changes are reverted or a staging release rolls back twice. Resume after the cause is fixed and recorded in the decision log.
+Pause auto-merge (stop writing `Reviewed-SHA` approvals) and tell the owner if, in any 7 days, three merged changes are reverted or a staging release rolls back twice. Resume after the cause is fixed and recorded in the decision log.
 
 ## Not built yet
 

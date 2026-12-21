@@ -17,7 +17,7 @@ export const QUESTIONS = [
   ['Q01', 'Need'], ['Q02', 'Fit'], ['Q03', 'Journey'], ['Q04', 'States'], ['Q05', 'Correctness'],
   ['Q06', 'Inclusion'], ['Q07', 'Adaptation'], ['Q08', 'Performance'], ['Q09', 'Trust'], ['Q10', 'Evidence'],
 ];
-export const BOTS = new Set(['dependabot[bot]', 'renovate[bot]', 'github-actions[bot]']);
+export const BOTS = new Set(['dependabot[bot]', 'renovate[bot]']);
 
 export function touchesProduct(paths) {
   return paths.some(path => /^apps\//.test(path) && !/(^|\/)(test|tests)\//.test(path) && !/\.test\.[cm]?[jt]sx?$/.test(path));

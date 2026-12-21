@@ -7,11 +7,13 @@
 # What it sets:
 #   - main: changes only through pull requests; no force-push or deletion; required checks:
 #     verify, containers (api), containers (web), Quality gate, Project memory, Owner approval,
-#     Second review and CodeQL; branches must be up to date before merging;
+#     Second review and CodeQL analyze (branches need not be up to date: approvals are tied to
+#     exact commits, and requiring updates would demand fresh approvals after every merge);
 #   - auto-merge allowed, squash merges, branches deleted after merge;
 #   - secret scanning with push protection, and Dependabot security updates.
-# No one bypasses the ruleset except a repository admin through a pull request, so the owner can
-# still rescue a stuck release.
+# No one bypasses the ruleset, admins included: agents act through the owner's admin account, so
+# a bypass would let them skip every check. To rescue a stuck release the owner can switch the
+# ruleset to "Evaluate" in Settings > Rules for a moment and back.
 set -euo pipefail
 repo="WB-DevWorld/ContentDomains"
 apply=false
@@ -25,7 +27,7 @@ checks='[
   {"context":"continuity"},
   {"context":"Owner approval"},
   {"context":"Second review"},
-  {"context":"CodeQL"}
+  {"context":"CodeQL analyze"}
 ]'
 
 ruleset=$(cat <<JSON
@@ -34,14 +36,14 @@ ruleset=$(cat <<JSON
   "target": "branch",
   "enforcement": "active",
   "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
-  "bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request"}],
+  "bypass_actors": [],
   "rules": [
     {"type": "deletion"},
     {"type": "non_fast_forward"},
     {"type": "pull_request", "parameters": {"required_approving_review_count": 0, "dismiss_stale_reviews_on_push": false,
       "require_code_owner_review": false, "require_last_push_approval": false, "required_review_thread_resolution": false,
       "allowed_merge_methods": ["squash"]}},
-    {"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": true,
+    {"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": false,
       "required_status_checks": $checks}}
   ]
 }
@@ -59,6 +61,8 @@ if ! $apply; then
   exit 0
 fi
 
+# Dependabot security updates need vulnerability alerts switched on first.
+gh api -X PUT "repos/$repo/vulnerability-alerts" >/dev/null
 gh api -X PATCH "repos/$repo" --input - <<<"$settings" >/dev/null
 echo "Repository settings applied (auto-merge, squash, delete merged branches, secret scanning, push protection)."
 id=$(gh api "repos/$repo/rulesets" --jq '.[] | select(.name | startswith("main: reviewed")) | .id' | head -1)

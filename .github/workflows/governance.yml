@@ -1,34 +1,20 @@
 name: Governance
-# Merge rules for agent pull requests (M-138). Required on main by the repository ruleset
+# Merge rules for agent pull requests (M-138), required on main by the repository ruleset
 # (scripts/github/apply-repo-settings.sh):
-#   - "Owner approval": changes to owner paths in .github/CODEOWNERS wait for the owner;
-#   - "Second review": every agent change needs an independent AI review of its final revision.
-# A new commit removes both approval labels, so an approval always covers the code that merges.
+#   - "Owner approval": changes to owner paths in .github/CODEOWNERS wait for the owner's approval
+#     of the exact final commit;
+#   - "Second review": every agent change needs an independent AI review of the exact final commit.
+# pull_request_target runs this file and the checker from the BASE branch, so a pull request
+# cannot weaken its own gate by editing them or CODEOWNERS. It never runs the pull request's
+# code: it only reads its file list and its CODEOWNERS as data.
 on:
-  pull_request:
-    types: [opened, reopened, synchronize, labeled, unlabeled, ready_for_review, edited]
+  pull_request_target:
+    types: [opened, reopened, synchronize, labeled, unlabeled, ready_for_review]
 permissions:
   contents: read
-  pull-requests: write
-concurrency:
-  group: governance-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  pull-requests: read
+  issues: read
 jobs:
-  clear:
-    name: Clear approvals on new commits
-    if: github.event.action == 'synchronize'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    steps:
-      - name: Remove owner-approved and ai-review-passed
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          for label in owner-approved ai-review-passed; do
-            gh api -X DELETE "repos/$REPO/issues/$NUMBER/labels/$label" >/dev/null 2>&1 && echo "Removed $label" || true
-          done
   owner:
     name: Owner approval
     runs-on: ubuntu-24.04
@@ -36,19 +22,23 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Read the current labels
-        id: labels
+      - name: Fetch the pull request's commits as data (never run)
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           NUMBER: ${{ github.event.pull_request.number }}
-        run: echo "json=$(gh api "repos/$REPO/issues/$NUMBER/labels" --jq '[.[].name]')" >> "$GITHUB_OUTPUT"
+          SERVER: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+        run: git fetch --no-tags "$SERVER/$REPO" "refs/pull/$NUMBER/head" && git cat-file -e "$HEAD_SHA^{commit}"
       - name: Owner paths wait for the owner
         env:
-          PR_LABELS: ${{ steps.labels.outputs.json }}
-        run: node scripts/governance/check-approvals.mjs owner
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          OWNER_PATHS_HEAD="$(git show "$HEAD_SHA:.github/CODEOWNERS" 2>/dev/null || true)" \
+            node scripts/governance/check-approvals.mjs owner
   review:
     name: Second review
     runs-on: ubuntu-24.04
@@ -56,16 +46,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Read the current labels
-        id: labels
+      - name: Fetch the pull request's commits as data (never run)
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          SERVER: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+        run: git fetch --no-tags "$SERVER/$REPO" "refs/pull/$NUMBER/head" && git cat-file -e "$HEAD_SHA^{commit}"
+      - name: An independent review passed this exact commit
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.pull_request.number }}
-        run: echo "json=$(gh api "repos/$REPO/issues/$NUMBER/labels" --jq '[.[].name]')" >> "$GITHUB_OUTPUT"
-      - name: An independent review passed this revision
-        env:
-          PR_LABELS: ${{ steps.labels.outputs.json }}
         run: node scripts/governance/check-approvals.mjs review

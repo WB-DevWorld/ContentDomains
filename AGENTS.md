@@ -47,8 +47,8 @@ On 21 December 2026 the owner made the [Matlao Product Experience and Quality St
 
 ## Delivery and merging (M-138, M-139)
 On 21 December 2026 the owner decided how changes reach members; [docs/DELIVERY.md](docs/DELIVERY.md) is the reference.
-- Agent pull requests merge on their own (auto-merge, squash) once the required checks pass and an independent second AI review, which did not write the change, adds `ai-review-passed`.
-- Changes to owner paths in `.github/CODEOWNERS` (migrations, money, sign-in, CI and deployment) also need `owner-approved`, added only after the owner says yes in her own words.
+- Agent pull requests merge on their own (turn on auto-merge, squash) once the required checks pass and an independent second AI review, which did not write the change, approves the exact final commit (`Reviewed-SHA: <sha>` comment and `ai-review-passed` label).
+- Changes to owner paths in `.github/CODEOWNERS` (migrations, money, sign-in, staff rights, CI and deployment) also need the owner's approval of the exact final commit (`Approved-SHA: <sha>` comment linking her message, and `owner-approved`), given only after she says yes in her own words.
 - Every production release still needs the owner's typed approval of a named commit (M-139).
 
 ## API requests (M-111)
