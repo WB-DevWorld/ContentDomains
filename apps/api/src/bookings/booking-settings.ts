@@ -14,9 +14,14 @@ export type BookingSettings = {
   introFreeNewClients: number;
   /** After those, this many more each calendar month (Accra time = UTC). */
   monthlyFreeNewClients: number;
-  /** Matlao's new-client fee, in basis points of the first booking (1000 = 10%). */
+  /** Matlao's new-client fee, in basis points of the first booking (1000 = 10%), up to the threshold. */
   newClientRateBps: number;
+  /** Booking amount where the lower rate starts (owner, 21 Dec: 10% until the fee reaches GHS 100, i.e. a GHS 1,000 booking). */
+  newClientTierThresholdMinor: number;
+  /** Rate on the part of the booking above the threshold (owner: 5%). */
+  newClientUpperRateBps: number;
   newClientMinimumMinor: number;
+  /** Most Matlao takes from one booking. 0 = no cap (owner, 21 Dec: the GHS 30 cap is gone). */
   newClientMaximumMinor: number;
   /** Home service must cost more than the salon visit when both are offered. */
   homeMustExceedSalon: boolean;
@@ -41,8 +46,10 @@ export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
   introFreeNewClients: 50,
   monthlyFreeNewClients: 5,
   newClientRateBps: 1000,
+  newClientTierThresholdMinor: 100000,
+  newClientUpperRateBps: 500,
   newClientMinimumMinor: 500,
-  newClientMaximumMinor: 3000,
+  newClientMaximumMinor: 0,
   homeMustExceedSalon: true,
   paystackFeeBearer: 'subaccount',
   paymentWindowMinutes: 30,
@@ -70,7 +77,8 @@ export function parseBookingSettings(value: unknown): BookingSettings {
   const minimumFeeMinor = int(body, 'minimumFeeMinor', 100, 10_000_000);
   const maximumFeeMinor = int(body, 'maximumFeeMinor', minimumFeeMinor, 10_000_000);
   const newClientMinimumMinor = int(body, 'newClientMinimumMinor', 0, 10_000_000);
-  const newClientMaximumMinor = int(body, 'newClientMaximumMinor', newClientMinimumMinor, 10_000_000);
+  const newClientMaximumMinor = int(body, 'newClientMaximumMinor', 0, 10_000_000);
+  if (newClientMaximumMinor !== 0 && newClientMaximumMinor < newClientMinimumMinor) throw new BadRequestException('newClientMaximumMinor must be 0 (no cap) or at least newClientMinimumMinor.');
   const bearer = body.paystackFeeBearer;
   if (bearer !== 'subaccount' && bearer !== 'account') throw new BadRequestException('paystackFeeBearer must be subaccount (the seller) or account (Matlao).');
   return {
@@ -78,6 +86,9 @@ export function parseBookingSettings(value: unknown): BookingSettings {
     introFreeNewClients: int(body, 'introFreeNewClients', 0, 100_000),
     monthlyFreeNewClients: int(body, 'monthlyFreeNewClients', 0, 100_000),
     newClientRateBps: int(body, 'newClientRateBps', 0, 5000),
+    // Settings saved before the tiers existed keep the defaults for them.
+    newClientTierThresholdMinor: body.newClientTierThresholdMinor === undefined ? DEFAULT_BOOKING_SETTINGS.newClientTierThresholdMinor : int(body, 'newClientTierThresholdMinor', 0, 100_000_000),
+    newClientUpperRateBps: body.newClientUpperRateBps === undefined ? DEFAULT_BOOKING_SETTINGS.newClientUpperRateBps : int(body, 'newClientUpperRateBps', 0, 5000),
     newClientMinimumMinor, newClientMaximumMinor,
     homeMustExceedSalon: bool(body, 'homeMustExceedSalon'),
     paystackFeeBearer: bearer,

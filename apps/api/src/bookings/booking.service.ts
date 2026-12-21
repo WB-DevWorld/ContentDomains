@@ -15,7 +15,8 @@ import { loadBookingSettings, parseBookingSettings, type BookingSettings } from 
 //   Paystack. Home service must cost more than a salon visit when both are offered.
 // - The fee goes back to the client only when the seller declines, cancels or does not show.
 // - Matlao's new-client fee: each seller's first 50 new-client bookings free, then 5 free
-//   a month, then 10% of the first booking with a new client (GHS 5 to GHS 30). Returning
+//   a month, then 10% of the first booking with a new client up to GHS 1,000 and 5% on the
+//   part above, at least GHS 5, no cap (owner's change the same day). Returning
 //   clients and clients from the seller's own link are never charged.
 // Money goes to the seller's Paystack subaccount; Matlao's fee is the split's flat
 // transaction_charge, so Matlao never holds seller money. A booking counts as paid only
@@ -131,7 +132,7 @@ export class BookingService {
       canManage: await this.role(this.db, account) === 'owner',
       fees: { minimumMinor: settings.minimumFeeMinor, maximumMinor: settings.maximumFeeMinor, homeMustExceedSalon: settings.homeMustExceedSalon },
       matlaoFee: {
-        introFree: settings.introFreeNewClients, monthlyFree: settings.monthlyFreeNewClients, rateBps: settings.newClientRateBps,
+        introFree: settings.introFreeNewClients, monthlyFree: settings.monthlyFreeNewClients, rateBps: settings.newClientRateBps, thresholdMinor: settings.newClientTierThresholdMinor, upperRateBps: settings.newClientUpperRateBps,
         minimumMinor: settings.newClientMinimumMinor, maximumMinor: settings.newClientMaximumMinor, ...allowance,
       },
       services: services.rows.map((row) => ({

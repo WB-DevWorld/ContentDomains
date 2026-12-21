@@ -22,13 +22,15 @@ type View = {
   bookings: Row[];
 };
 
-const MONEY_KEYS = ["minimumFeeMinor", "maximumFeeMinor", "newClientMinimumMinor", "newClientMaximumMinor"];
+const MONEY_KEYS = ["minimumFeeMinor", "maximumFeeMinor", "newClientTierThresholdMinor", "newClientMinimumMinor", "newClientMaximumMinor"];
 const FIELDS: [string, string, string?][] = [
   ["currency", "Currency"],
   ["minimumFeeMinor", "Lowest booking fee a seller may set"], ["maximumFeeMinor", "Highest booking fee a seller may set"],
   ["introFreeNewClients", "First new clients free, per seller", "Owner rule: 50."], ["monthlyFreeNewClients", "Then free new clients each month", "Owner rule: 5."],
   ["newClientRateBps", "Matlao fee, basis points of the first booking", "1000 = 10% (owner rule)."],
-  ["newClientMinimumMinor", "Matlao fee at least"], ["newClientMaximumMinor", "Matlao fee at most"],
+  ["newClientTierThresholdMinor", "Lower rate starts above this booking amount", "Owner rule: 1,000 (where the fee reaches 100)."],
+  ["newClientUpperRateBps", "Matlao fee above that amount, basis points", "500 = 5% (owner rule)."],
+  ["newClientMinimumMinor", "Matlao fee at least"], ["newClientMaximumMinor", "Matlao fee at most", "0 = no cap (owner rule)."],
   ["paymentWindowMinutes", "Minutes to pay before a booking lapses"], ["maxDaysAhead", "Book up to this many days ahead"], ["minimumNoticeHours", "Shortest notice, hours"],
   ["sellerAnswerHours", "Hours a seller has to confirm (then declined and refunded)"], ["noShowReportHours", "Hours after the time a client may report a no-show"],
 ];

@@ -25,18 +25,29 @@ export type MatlaoFeeInput = {
  * Matlao's new-client fee for one booking (owner, 21 Dec 2026): returning clients and
  * clients from the seller's own link are never charged; a new client is free while the
  * seller's first-N allowance lasts, then while this month's allowance lasts; after that
- * 10% of the first booking, at least the minimum and at most the maximum, and never more
- * than the fee the client actually pays (Matlao's share comes out of that payment).
+ * 10% of the first booking up to GHS 1,000 and 5% above, at least the minimum, at most the
+ * cap when one is set, and never more than the fee the client actually pays (Matlao's share comes out of that payment).
  */
 export function matlaoFee(input: MatlaoFeeInput, settings: BookingSettings): { reason: FeeReason; newClient: boolean; feeMinor: number } {
   if (input.returning) return { reason: 'returning', newClient: false, feeMinor: 0 };
   if (input.viaSellerLink) return { reason: 'seller_link', newClient: true, feeMinor: 0 };
   if (input.introUsed < settings.introFreeNewClients) return { reason: 'intro_free', newClient: true, feeMinor: 0 };
   if (input.monthlyUsed < settings.monthlyFreeNewClients) return { reason: 'monthly_free', newClient: true, feeMinor: 0 };
-  const raw = Math.round((input.basisMinor * settings.newClientRateBps) / 10_000);
-  const clamped = Math.min(settings.newClientMaximumMinor, Math.max(settings.newClientMinimumMinor, raw));
+  const raw = tieredFee(input.basisMinor, settings);
+  const floored = Math.max(settings.newClientMinimumMinor, raw);
+  const clamped = settings.newClientMaximumMinor > 0 ? Math.min(settings.newClientMaximumMinor, floored) : floored;
   const fee = Math.min(clamped, input.feeMinor);
   return { reason: 'charged', newClient: true, feeMinor: Math.max(0, fee) };
+}
+
+/**
+ * Matlao's new-client fee before the minimum and cap (owner, 21 Dec 2026): 10% of the booking
+ * up to the threshold (GHS 1,000, where the fee reaches GHS 100), then 5% on the part above it.
+ */
+export function tieredFee(basisMinor: number, settings: Pick<BookingSettings, 'newClientRateBps' | 'newClientTierThresholdMinor' | 'newClientUpperRateBps'>): number {
+  const lower = Math.min(basisMinor, settings.newClientTierThresholdMinor);
+  const upper = Math.max(0, basisMinor - settings.newClientTierThresholdMinor);
+  return Math.round((lower * settings.newClientRateBps + upper * settings.newClientUpperRateBps) / 10_000);
 }
 
 /** Parses "20", "20.5" or 20 (major units) into minor units; null for empty. */

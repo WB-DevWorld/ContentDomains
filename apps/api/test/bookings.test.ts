@@ -109,17 +109,21 @@ before(async () => {
 });
 after(async () => { await pg.close(); });
 
-test('Matlao fee: returning and own-link clients free; first N, then monthly free; then 10% between GHS 5 and 30, never above the fee paid', () => {
+test('Matlao fee: returning and own-link clients free; first N, then monthly free; then 10% to GHS 1,000 and 5% above, at least GHS 5, no cap unless set, never above the fee paid', () => {
   const s = DEFAULT_BOOKING_SETTINGS;
   const base = { returning: false, viaSellerLink: false, introUsed: 50, monthlyUsed: 5, basisMinor: 40000, feeMinor: 5000 };
   assert.deepEqual(matlaoFee({ ...base, returning: true }, s), { reason: 'returning', newClient: false, feeMinor: 0 });
   assert.deepEqual(matlaoFee({ ...base, viaSellerLink: true }, s), { reason: 'seller_link', newClient: true, feeMinor: 0 });
   assert.equal(matlaoFee({ ...base, introUsed: 49 }, s).reason, 'intro_free');
   assert.equal(matlaoFee({ ...base, monthlyUsed: 4 }, s).reason, 'monthly_free');
-  assert.deepEqual(matlaoFee(base, s), { reason: 'charged', newClient: true, feeMinor: 3000 }); // 10% of 400 = 40 → max 30
+  assert.deepEqual(matlaoFee(base, s), { reason: 'charged', newClient: true, feeMinor: 4000 }); // 10% of 400
+  assert.equal(matlaoFee({ ...base, basisMinor: 100000, feeMinor: 1_000_000 }, s).feeMinor, 10000); // 10% of 1,000 = 100
+  assert.equal(matlaoFee({ ...base, basisMinor: 300000, feeMinor: 1_000_000 }, s).feeMinor, 20000); // 100 + 5% of 2,000, no cap
+  assert.equal(matlaoFee({ ...base, basisMinor: 300000, feeMinor: 1_000_000 }, { ...s, newClientMaximumMinor: 3000 }).feeMinor, 3000); // an admin cap still applies
   assert.equal(matlaoFee({ ...base, basisMinor: 20000 }, s).feeMinor, 2000); // 10% of 200
   assert.equal(matlaoFee({ ...base, basisMinor: 2000 }, s).feeMinor, 500); // 10% of 20 = 2 → min 5
   assert.equal(matlaoFee({ ...base, feeMinor: 1000 }, s).feeMinor, 1000); // never above what the client pays
+  assert.deepEqual([0, 3000].map((m) => parseBookingSettings({ ...s, newClientMaximumMinor: m }).newClientMaximumMinor), [0, 3000]);
   assert.equal(monthStart(Date.parse('2027-01-15T10:00:00Z')).toISOString(), '2027-01-01T00:00:00.000Z');
 });
 
@@ -192,7 +196,7 @@ test('allowance: first N new clients free, then N a month, then charged; returni
   const fourth: any = await book(sim, clients[3], braids); await sim.simulatePayment(clients[3], fourth.id);
   const charged = await row(fourth.id);
   assert.equal(charged.fee_reason, 'charged');
-  assert.equal(Number(charged.matlao_fee_minor), 3000); // 10% of GHS 400 capped at GHS 30
+  assert.equal(Number(charged.matlao_fee_minor), 4000); // 10% of GHS 400
   const twistBooking: any = await book(sim, clients[4], twists); await sim.simulatePayment(clients[4], twistBooking.id);
   assert.equal(Number((await row(twistBooking.id)).matlao_fee_minor), 500); // no price: 10% of the GHS 20 fee = 2 → min 5
   const returning: any = await book(sim, clients[3], twists); await sim.simulatePayment(clients[3], returning.id);
@@ -268,7 +272,7 @@ test('Paystack (test mode): subaccount, split with Matlao’s fee, verified paym
   assert.match(b.paymentUrl, /^https:\/\/checkout\.paystack\.com\//);
   const init = inits.at(-1);
   assert.deepEqual({ amount: init.amount, subaccount: init.subaccount, charge: init.transaction_charge, bearer: init.bearer, callback: init.callback_url },
-    { amount: '5000', subaccount: 'ACCT_234567', charge: 3000, bearer: 'subaccount', callback: 'https://staging.example.test/api/bookings/paystack/callback' });
+    { amount: '5000', subaccount: 'ACCT_234567', charge: 4000, bearer: 'subaccount', callback: 'https://staging.example.test/api/bookings/paystack/callback' });
   const reference = `mtl-book-${b.id}`;
   assert.deepEqual(await live.paystackReturn(reference), { outcome: 'abandoned', bookingId: b.id });
   Object.assign(txns.get(reference), { status: 'success', paid_at: '2027-03-01T10:05:00.000Z' });

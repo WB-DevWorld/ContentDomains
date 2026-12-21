@@ -27,7 +27,7 @@ type Seller = {
   payout: { businessName: string; settlementKind: "bank" | "mobile_money"; bankName: string | null; bankCode: string; accountLast4: string; simulated: boolean; linkPath: string } | null;
   payoutSetup: { available: boolean; simulated: boolean; reason: string | null };
   fees: { minimumMinor: number; maximumMinor: number; homeMustExceedSalon: boolean };
-  matlaoFee: { introFree: number; monthlyFree: number; rateBps: number; minimumMinor: number; maximumMinor: number; introLeft: number; monthlyLeft: number };
+  matlaoFee: { introFree: number; monthlyFree: number; rateBps: number; thresholdMinor: number; upperRateBps: number; minimumMinor: number; maximumMinor: number; introLeft: number; monthlyLeft: number };
   services: Service[];
 };
 type Banks = { simulated: boolean; bank: { code: string; name: string }[]; mobile_money: { code: string; name: string }[] };
@@ -125,7 +125,7 @@ function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
       <ul className="bk-how">
         <li>You set a booking fee for each service. Clients pay it when they book, by card or Mobile Money, straight to your account through Paystack.</li>
         <li>The fee is not refundable if the client cancels or doesn’t come. If you decline, cancel or don’t show, the client gets it back.</li>
-        <li>Matlao’s fee: your first {f.introFree} new clients from Matlao are free, then {f.monthlyFree} more free every month. After that, {f.rateBps / 100}% of the first booking with each new client ({bookingMoney(view.currency, f.minimumMinor)} to {bookingMoney(view.currency, f.maximumMinor)}), taken from that booking fee.</li>
+        <li>Matlao’s fee: your first {f.introFree} new clients from Matlao are free, then {f.monthlyFree} more free every month. After that, {f.rateBps / 100}% of the first booking with each new client{f.upperRateBps !== f.rateBps ? ` (${f.upperRateBps / 100}% on the part above ${bookingMoney(view.currency, f.thresholdMinor)})` : ""}, at least {bookingMoney(view.currency, f.minimumMinor)}{f.maximumMinor > 0 ? ` and at most ${bookingMoney(view.currency, f.maximumMinor)}` : ""}, taken from that booking fee.</li>
         <li>Returning clients, and clients who book through your own link, never cost you a Matlao fee.</li>
       </ul>
       <p className="bk-allowance"><strong>{f.introLeft}</strong> of {f.introFree} first free new clients left · <strong>{f.monthlyLeft}</strong> of {f.monthlyFree} free this month</p>
