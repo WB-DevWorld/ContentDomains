@@ -29,7 +29,7 @@ const buyer = actor('Esi Buyer');
 const U = (n: number) => String(n).padStart(26, '0').replace(/^0/, 'A');
 const P1 = `prod_${U(1)}`; const V1 = `variant_${U(11)}`;
 const medusaProducts = [
-  { id: P1, title: 'Cordless drill 18 V', status: 'published', handle: 'cordless-drill', metadata: { company: 'cetech', company_name: 'CETECH' }, options: [{ id: 'o1', title: 'Default', values: [{ value: 'Default' }] }],
+  { id: P1, title: 'Cordless drill 18 V', status: 'published', handle: 'cordless-drill', metadata: { company: 'cb', company_name: 'Consolidated Businesses', owner: 'cetech', owner_name: 'CETECH' }, options: [{ id: 'o1', title: 'Default', values: [{ value: 'Default' }] }],
     variants: [{ id: V1, manage_inventory: true, inventory_quantity: 40, calculated_price: { calculated_amount: 450, currency_code: 'ghs' }, options: [{ value: 'Default', option: { title: 'Default' } }] }] },
 ];
 const wooStoreProducts = [

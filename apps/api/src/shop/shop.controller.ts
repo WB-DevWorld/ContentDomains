@@ -67,6 +67,24 @@ export class ShopController {
   @Get('admin/shop')
   async adminView(@Req() request: Request) { return this.shop.adminView(await this.auth.requireFreshAccount(request)); }
 
+  /** M-130: shop hides. Staff list, add and lift them; upstream teams read the active list with a partner token. */
+  @Get('admin/shop/hides')
+  async adminHides(@Req() request: Request, @Query('all') all?: string) { return this.shop.adminHides(await this.auth.requireFreshAccount(request), all === '1'); }
+
+  @Post('admin/shop/hides')
+  @HttpCode(200)
+  async addHide(@Req() request: Request, @Body() body: unknown) { return this.shop.addHide(await this.auth.assertMutation(request), body); }
+
+  @Post('admin/shop/hides/:id/lift')
+  @HttpCode(200)
+  async liftHide(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.shop.liftHide(await this.auth.assertMutation(request), id, body); }
+
+  @Get('shop/hides')
+  partnerHides(@Req() request: Request) {
+    const header = request.headers.authorization;
+    return this.shop.partnerHides(typeof header === 'string' ? header : undefined);
+  }
+
   @Get('admin/shop/stores')
   async adminStores(@Req() request: Request) { return this.shop.adminStores(await this.auth.requireFreshAccount(request)); }
 
