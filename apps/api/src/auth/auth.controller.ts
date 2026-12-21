@@ -24,6 +24,12 @@ export class AuthController {
   @Get('signup')
   async signup(@Req() req: Request, @Query('returnTo') returnTo: unknown, @Query('invite') invite: unknown, @Res() res: Response) {
     this.privateResponse(res);
+    // M-136: while new people need an invite (or their country is not open yet), send them to
+    // /join/ first instead of making them create an AccessLobby account only to be turned away.
+    if (typeof invite !== 'string' || !invite.trim()) {
+      const { rule } = await this.auth.signupRuleFor(req);
+      if (rule !== 'open') { res.redirect(303, rule === 'closed' ? '/join/?closed=1' : '/join/'); return; }
+    }
     const started = await this.auth.start(req, returnTo, true, false, false, invite);
     res.setHeader('Set-Cookie', started.setCookie);
     res.redirect(303, started.url);

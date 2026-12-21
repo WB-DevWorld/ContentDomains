@@ -375,7 +375,7 @@ export class ShopService {
     if (!stores.length) return own;
     const products = [...own.products, ...others.flatMap((o) => o.products)];
     const answered = others.some((o) => o.ok);
-    if (!products.length) return { products, source: 'none', reason: answered || own.source !== 'none' ? 'Matlao products appear here once the shop is connected.' : 'The shop could not be reached just now.' };
+    if (!products.length) return { products, source: 'none', reason: answered || own.source !== 'none' ? 'More products are coming to the Matlao shop soon.' : 'The shop could not be reached just now.' };
     // The original shop's "not connected yet" note is only said when it has nothing to show itself.
     return { products, source: own.source === 'sample' ? 'sample' : 'stores', reason: !others.every((o) => o.ok) ? 'Some shops could not be reached just now.' : own.products.length ? own.reason : null };
   }
@@ -408,7 +408,7 @@ export class ShopService {
   private async ownProducts(): Promise<{ products: Product[]; source: 'woocommerce' | 'sample' | 'none'; reason: string | null }> {
     if (this.simulated()) return { products: SAMPLE_PRODUCTS, source: 'sample', reason: null };
     const woo = this.woo();
-    if (!woo || this.mode() === 'off') return { products: [], source: 'none', reason: 'Matlao products appear here once the shop is connected.' };
+    if (!woo || this.mode() === 'off') return { products: [], source: 'none', reason: 'More products are coming to the Matlao shop soon.' };
     if (this.cache && Date.now() - this.cache.at < 60_000) return { products: this.cache.products, source: 'woocommerce', reason: null };
     try {
       const listed = await woo.listProducts();

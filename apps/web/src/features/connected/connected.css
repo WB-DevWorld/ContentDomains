@@ -717,10 +717,11 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
   .ct-bottom-scroll {
     flex: 1; min-width: 0; display: flex; overflow-x: auto; overscroll-behavior-inline: contain;
     scroll-snap-type: x proximity; scrollbar-width: none; scroll-padding-inline: 4px;
-    mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 10px), transparent);
   }
   .ct-bottom-scroll::-webkit-scrollbar { display: none; }
-  .ct-bottom-scroll .mn-nav-item { flex: 0 0 max(64px, calc((100vw - 70px) / 5)); scroll-snap-align: start; }
+  /* M-136: five destinations fit beside More on 360–390 px phones; Activity, Saved and Profile scroll in. */
+  .ct-bottom-scroll .mn-nav-item { flex: 0 0 max(56px, 20%); scroll-snap-align: start; }
   .ct-bottom-more {
     position: relative; z-index: 2; flex: 0 0 66px; border: 0; border-left: 1px solid var(--line);
     background: #fffffff9; color: inherit; font: inherit; font-size: 0.75rem; font-weight: 600;

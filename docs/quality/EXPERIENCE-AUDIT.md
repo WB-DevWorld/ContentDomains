@@ -6,25 +6,25 @@ The living, central record required by the [Product Experience and Quality Stand
 
 ## Area scorecard
 
-Score each area 1 to 5 per dimension on the monthly pass (5 = meets the standard, 3 = works with friction, 1 = broken). Record the date and evidence.
+Score each area 1 to 5 per dimension on the monthly pass (5 = meets the standard, 3 = works with friction, 1 = broken). Record the date and evidence. "2→4" means the score before and after a fix in the same pass. Columns: Interface, Experience, Journey, Function, Content, Accessibility, Performance, Trust, Responsive, Operations.
 
 | Area | Interface | Experience | Journey | Function | Content | Access | Performance | Trust | Responsive | Operations | Last pass |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Join, invites and sign-in | — | — | — | — | — | — | — | — | — | — | Not scored |
-| Feed and Featured | — | — | — | — | — | — | — | — | — | — | Not scored |
-| Explore, search and Rankings | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Join, invites and sign-in | 4 | 3 | 2→4 | 4 | 3 | 4 | 5 | 3 | 4 | — | 21 Dec, production signed out, partial |
+| Feed and Featured | 4 | 3 | 2→4 | 4 | 2→4 | 4 | 5 | 4 | 3→4 | — | 21 Dec, production signed out (no posts yet), partial |
+| Explore, search and Rankings | 4 | 4 | 3 | 4 | 4 | 4 | 5 | 4 | 4 | — | 21 Dec, production signed out (empty), partial |
 | Post page, comments, report and block | — | — | — | — | — | — | — | — | — | — | Not scored |
 | Studio, narration and Library | — | — | — | — | — | — | — | — | — | — | Not scored |
-| Profiles, Community and People | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Profiles, Community and People | 4 | 3 | 3 | 4 | 3 | 3 | 5 | 4 | 4 | — | 21 Dec, production signed out (empty), partial |
 | Saved and collections | — | — | — | — | — | — | — | — | — | — | Not scored |
 | Activity, notifications and enquiries | — | — | — | — | — | — | — | — | — | — | Not scored |
-| Shop, bag and checkout | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Shop, bag and checkout | 4 | 3 | 3 | — | 3→4 | 4 | 5 | 4 | 4 | — | 21 Dec, production signed out, shop off; checkout not tried |
 | Plans, billing and wallet | — | — | — | — | — | — | — | — | — | — | Not scored |
 | Promote and Matlao Ads | — | — | — | — | — | — | — | — | — | — | Not scored |
 | Bookings and services | — | — | — | — | — | — | — | — | — | — | Not scored |
 | Insights and quick questions | — | — | — | — | — | — | — | — | — | — | Not scored |
 | Account, settings and data | — | — | — | — | — | — | — | — | — | — | Not scored |
-| Help, rules, terms and privacy | — | — | — | — | — | — | — | — | — | — | Not scored |
+| Help, rules, terms and privacy | 4 | 4 | 2 | 4 | 1 | 4 | 5 | 1 | 4 | — | 21 Dec, production: drafts with OWNER TO CONFIRM, no contact address |
 | Admin and moderation | — | — | — | — | — | — | — | — | — | — | Not scored |
 | Install, offline and notifications | — | — | — | — | — | — | — | — | — | — | Not scored |
 | Operations behind the service (support, staff steps, mail, monitoring) | — | — | — | — | — | — | — | — | — | — | Not scored |
@@ -50,13 +50,13 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-010 | Whole web app | Consistency | 502 hard-coded colours in stylesheets outside the token layer (design system weakness W1); two neutral families (W2). | S3 | Open. Ratchet in `experience-baseline.json`; replace with tokens page by page. |
 | EA-011 | Older home/landing styles, social avatars | Accessibility | Five text styles under 0.75rem remain: `.category-overline` 0.66rem, `.hero-eyebrow` 0.6rem, `.image-category` 0.63rem, phone `.nav-item` 0.66rem (globals.css) and avatar initials 0.67rem (v10-social.css). | S3 | Open. The first three classes are not used by any component: remove them (EA-012). Check `.nav-item` and the avatar size visually before raising. |
 | EA-012 | Web styles | Simplicity, performance | Unused legacy CSS in `globals.css` (for example `.hero-eyebrow`, `.image-category`, `.category-overline` have no users). | S4 | Open. Remove after a page-by-page visual check. |
-| EA-013 | Help, rules, terms, privacy | Trust | Legal pages are drafts "not yet in force", with OWNER TO CONFIRM markers (terms 11, privacy 21, rules 5, help 2 in `docs/legal/matlao`). Production is live, invite-only. | S1 | Open: owner and lawyer (M-069). Blocks opening beyond the invite-only pilot. |
+| EA-013 | Help, rules, terms, privacy | Trust | Legal pages are drafts "not yet in force", with OWNER TO CONFIRM markers (terms 11, privacy 21, rules 5, help 2 in `docs/legal/matlao`). Production is live, invite-only. On matlao.com/help/ the contact line reads "Write to [OWNER TO CONFIRM: Matlao contact email]", so a member has no way to reach Matlao (checked 21 December). | S1 | Open: owner and lawyer (M-069). The contact address is the most urgent part; it blocks opening beyond the invite-only pilot. |
 | EA-014 | Profiles, posts | Consistency | Follow buttons keep separate state per surface and can disagree. | S2 | Re-check (implementation status, 11 December). |
 | EA-015 | Library, profiles, people, collections | Function | Library lists only the newest 200 files; profiles, people and collections stop at 12, 20 and 40 items with no "more". | S2 | Re-check (implementation status, 11 December). |
 | EA-016 | Admin | Operations | Staff have no route to approve third-party service attachments. | S3 | Re-check (implementation status, 11 December). |
-| EA-017 | Community and People | Simplicity, navigation | `/community/` and `/makers/` are near-duplicate pages, and no header item is highlighted on `/makers/`. | S3 | Re-check (click-through 13 December). |
+| EA-017 | Community and People | Simplicity, navigation | `/community/` and `/makers/` are near-duplicate pages, and no header item is highlighted on `/makers/`. | S3 | Open: confirmed on production 21 December (both pages say people appear once they publish; nothing marked current on `/makers/`). Recommend folding People into Community; needs the owner because Community placement was an owner decision (M-093). |
 | EA-018 | Explore | Simplicity | Two clear controls side by side (× and "Clear search and filters"). | S4 | Open: both still in `Explore` source 21 December; keep one. |
-| EA-019 | Join | Interface, first impression | `/join/` was unstyled on desktop, content against the left edge; it is the first page an invited person sees. | S2 | Re-check (click-through 13 December). |
+| EA-019 | Join | Interface, first impression | `/join/` was unstyled on desktop, content against the left edge; it is the first page an invited person sees. | S2 | Fixed: styled and centred on production at 1024 and 375 px, 21 December. |
 | EA-020 | Install card | Responsive | On phones the install card covered the post's like, comment and save row, and the "Added to bag" message. | S2 | Re-check (click-through 13 December; toast clearance test exists in `apps/web/tests/shop-toast-clearance.test.ts`). |
 | EA-021 | Plans | Content, trust | On a higher plan, lower plans read as a new "Pay GHS …" purchase; only Free said "downgrade". | S2 | Re-check (click-through 13 December). |
 | EA-022 | Services | Content | Service price and duration appeared only inside the description text. | S3 | Re-check (click-through 13 December). |
@@ -65,6 +65,13 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-025 | Navigation | Consistency | Back links: own profile says "Explore", other profiles always "Back to feed" even from a post; Activity's Refresh moves between tabs. | S3 | Re-check (click-through 13 December). |
 | EA-026 | Signed-out pages | Content | Signed out, comments still offer "Reply", and the public feed shows "A Max and Ultra benefit" under Featured members. | S3 | Re-check (click-through 13 December). |
 | EA-027 | Staging operations | Operations | Every staging test account is curated, so seller and Promote journeys cannot be tried end to end; Enquiries failed for a test account. | S2 | Re-check (click-through 13 December). |
+| EA-031 | Feed | Content, first impression | On an empty feed with no filter, a first visitor read "No posts in this view yet. Try another filter or return to the full feed." and "Browse all posts" reloaded the same empty view (matlao.com, signed out, 21 December; production has no posts yet). | S2 | Fixed (`fix/experience-audit-1`): the filter message shows only when a filter, person or tab narrows the feed; otherwise "The first looks are on their way" with "Share a look". Test `apps/web/tests/experience-audit.test.ts`. |
+| EA-032 | Join and sign-in | Journey, trust | While Matlao is invite-only, every "Create an account" button (header, plans, saved, profile, account) sent people to AccessLobby to create an account, confirm their email and only then be told they need an invite. | S2 | Fixed (`fix/experience-audit-1`): `/api/auth/signup` without a code sends them to `/join/` (or the closed-country note) before any account is made. Test `apps/api/test/signup-invite-redirect.test.ts`. |
+| EA-033 | Phone navigation | Responsive, discoverability | At 375 px the bottom bar's fifth item was cut ("Rankin…") under More, and worse at 360 px, a common Android width in Ghana. | S2 | Fixed (`fix/experience-audit-1`): items take a fifth of the bar (at least 56 px) and the edge fade is narrower; Feed, Explore, Create, Shop and Rankings fit whole at 360–390 px (checked by injecting the rule on production at 375 px). |
+| EA-034 | Shop | Content | Visitors read system language: "Matlao products appear here once the shop is connected." | S3 | Fixed (`fix/experience-audit-1`): "More products are coming to the Matlao shop soon." |
+| EA-035 | Shop | Simplicity | With the shop off and two partner products, visitors still get the full toolkit: shopping country (Ghana, Nigeria, United States), search, sort, source and stock filters. | S3 | Open: hide filters below a product threshold (for example fewer than 8 products). |
+| EA-036 | Plans | Transparency, trust | Signed out, `/plans/` shows only "Make room for your ideas. Sign in…": a visitor cannot see what the plans cost or include before joining. | S2 | Open: show the plan ladder read-only to visitors, so they see prices and what each plan includes before joining. Needs a public plans read. |
+| EA-037 | Staging operations | Reliability | Staging at `7ae3cb7` answers 500 on `GET /api/posts` and `/api/featured` (feed shows "This request could not be completed"), 21 December 15:35 UTC; health says ready. Blocks every signed-in staging journey in this pass. | S1 | Open: raised with the release owner; likely an unapplied migration from the 21 December merges. |
 | EA-028 | Security headers | Trust | The Content-Security-Policy is report-only; violations must be reviewed before enforcing. | S3 | Open (implementation status). |
 | EA-029 | Whole product | Accessibility | No manual screen-reader, keyboard-only and 200% zoom pass recorded for the current build. | S2 | Open. First quarterly pass due. |
 | EA-030 | Whole product | Evidence | No usability session with pilot members yet. | S2 | Open. Run with the first pilot areas. |
@@ -77,6 +84,13 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | 21 Dec 2026 | Automated experience checks run as a ratchet: no file may get worse; known findings are paid down. | M-136 |
 | 21 Dec 2026 | Member-facing pricing is explained in words and currency, never formulas. | M-136, EA-004 |
 
+## Passes
+
+| Date | Scope | Result |
+| --- | --- | --- |
+| 21 Dec 2026 | Code-level pass with the experience checks | EA-001 to EA-005 fixed; baseline recorded |
+| 21 Dec 2026 | Production (matlao.com) signed out, 1024 and 375 px: feed, explore, rankings, shop, join, plans, help, studio, community, people, 404. Per page: sideways scroll, control names, target sizes, images, headings, text under 12px, placeholders, `/api` reads (3 to 6 per page, one round). | No sideways scroll, unnamed controls, missing alt text or broken images. Found EA-031 to EA-036; EA-019 confirmed fixed, EA-017 and EA-013 confirmed open. Staging signed-in journeys blocked (EA-037). |
+
 ## Next action
 
-Run the first whole-product journey pass on production (signed out and as a pilot member) and staging (seller, Promote and admin) at 390 and 1440 px; score the table above; confirm or close every Re-check entry with a dated screenshot; add new findings.
+When staging answers again (EA-037), run the signed-in pass on staging (member, seller, Promote, bookings, admin) at 390 and 1440 px; score the remaining areas; confirm or close every Re-check entry with a dated screenshot.

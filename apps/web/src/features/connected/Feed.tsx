@@ -212,9 +212,11 @@ export function InlineSponsored({ slot }: { slot: SponsoredSlot }) {
   </div>;
 }
 
-function Results({ request, page, loading, error, reload, mode, followingCount, style, reset }: {
+function Results({ request, page, loading, error, reload, mode, followingCount, style, reset, narrowed }: {
   request: string; page: FeedPage | null; loading: boolean; error: string; reload: () => void;
   mode: "discover" | "following" | "surprise"; followingCount: number; style: string; reset: () => void;
+  /** A filter, person or a tab other than For you is narrowing the feed (M-136: an empty unfiltered feed must not blame filters). */
+  narrowed: boolean;
 }) {
   const catalog = useCatalog();
   const [extra, setExtra] = useState<Post[]>([]);
@@ -256,13 +258,23 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
       {next && <button type="button" className="sf-more-posts" aria-controls="organic-cards" disabled={loadingMore} onClick={() => void more()}>{loadingMore ? "Opening more posts…" : "Show more posts"}</button>}
       {moreError && <Problem message={moreError} retry={() => void more()} />}
       {posts.length > (page?.items.length ?? 0) && <span className="sf-sr" role="status">Showing {posts.length} posts.</span>}
-      {!loading && !posts.length && <div className="sf-empty">
-        <Icon name={mode === "following" ? "makers" : "filter"} size={27} />
-        <h2>{mode === "following" && !followingCount ? "Whose posts do you want to see?" : "No posts in this view yet"}</h2>
-        <p>{mode === "following" && !followingCount ? "Follow someone to see their posts here." : (styleClassificationAvailable ? "Try another style or return to the full feed." : "Try another filter or return to the full feed.")}</p>
+      {!loading && !posts.length && (mode === "following" && !followingCount ? <div className="sf-empty">
+        <Icon name="makers" size={27} />
+        <h2>Whose posts do you want to see?</h2>
+        <p>Follow someone to see their posts here.</p>
+        <button type="button" onClick={reset}>Browse all posts</button>
+      </div> : narrowed ? <div className="sf-empty">
+        <Icon name="filter" size={27} />
+        <h2>No posts in this view yet</h2>
+        <p>{styleClassificationAvailable ? "Try another style or return to the full feed." : "Try another filter or return to the full feed."}</p>
         {style !== allStyles && <p role="status">Posts are not classified by style yet.</p>}
         <button type="button" onClick={reset}>Browse all posts</button>
-      </div>}
+      </div> : <div className="sf-empty">
+        <Icon name="plus" size={27} />
+        <h2>The first looks are on their way</h2>
+        <p>No one has shared a post here yet. Share a look you love, or come back soon to see what people post.</p>
+        <Link className="sf-empty-action" href="/studio/">Share a look</Link>
+      </div>)}
     </>}
   </>;
 }
@@ -425,7 +437,7 @@ function FeedContent() {
         {tag && <button type="button" onClick={() => setTag("")}>#{tag} ×</button>}
       </div>}
       {mode === "discover" && !selected && <FeaturedMembers area={place?.name} />}
-      <Results key={request} request={request} page={feed.data} loading={feed.loading || !ready} error={feed.error} reload={feed.reload} mode={mode} followingCount={feed.data?.followingCount ?? 0} style={style} reset={reset} />
+      <Results key={request} request={request} page={feed.data} loading={feed.loading || !ready} error={feed.error} reload={feed.reload} mode={mode} followingCount={feed.data?.followingCount ?? 0} style={style} reset={reset} narrowed={mode !== "discover" || filterCount > 0 || !!authorId} />
     </section>
     <CommunityAside posts={feed.data?.items ?? []} />
   </div>;

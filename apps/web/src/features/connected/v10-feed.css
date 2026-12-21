@@ -712,7 +712,10 @@
   line-height: 1.5;
   color: var(--sf-muted);
 }
-.sf-empty button {
+.sf-empty button,
+.sf-empty .sf-empty-action {
+  display: inline-block;
+  text-decoration: none;
   background: var(--sf-plum);
   color: #fff;
   padding: 10px 18px;
