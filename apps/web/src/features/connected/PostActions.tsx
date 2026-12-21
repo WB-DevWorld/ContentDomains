@@ -1,4 +1,5 @@
 "use client";
+import { signInFor } from "./pending-action";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Icon from "@/components/Icon";
@@ -99,7 +100,7 @@ export function FollowControl({ accountId, name, following }: { accountId: strin
   }, [accountId, scope, session]);
   if (session?.account.id === accountId) return <Link className="ma-follow" href="/me/">Your profile</Link>;
   async function toggle() {
-    if (!session) { signInHere(); return; }
+    if (!session) { signInFor({ kind: "follow", id: accountId, label: name }); return; }
     const attempt = action.begin();
     if (!attempt) return;
     const next = !state;
@@ -167,7 +168,7 @@ export function PostActions({ post, photoIndex = 0, linkKey, more }: { post: Pos
     };
   }, [post.id, scope, session]);
   async function mutate(kind: "like" | "save", next: boolean) {
-    if (!session) { signInHere(); return; }
+    if (!session) { signInFor({ kind, id: post.id, label: postExploreTitle(post) }); return; }
     if (busy) return;
     const attempt = action.begin();
     if (!attempt) return;
@@ -288,7 +289,7 @@ export function PostSaveButton({ post, returnTo, className = "" }: { post: Post;
     } finally { if (action.finish(attempt)) setBusy(false); }
   }
   if (status === "loading") return <button type="button" className={className} disabled aria-label={"Save " + title}><Icon name="saved" size={19} /></button>;
-  if (!session) return <a className={className} href={signInPath(returnTo)} aria-label={"Sign in to save " + title}><Icon name="saved" size={19} /></a>;
+  if (!session) return <button type="button" className={className} aria-label={"Sign in to save " + title} onClick={() => signInFor({ kind: "save", id: post.id, label: title }, returnTo)}><Icon name="saved" size={19} /></button>;
   return <>
     <button type="button" className={className} aria-pressed={saved} aria-label={(saved ? "Unsave " : "Save ") + title} disabled={busy} onClick={() => void toggle()}><Icon name="saved" size={19} /></button>
     {statusText && <span className="ct-ex-save-status" role="status">{statusText}</span>}

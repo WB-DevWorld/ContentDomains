@@ -175,3 +175,7 @@
     background: #ffffffe0;
   }
 }
+
+/* A photo that failed to load: a note and "Try again" in its place (M-136 EA-044, Chameleon M05). */
+.sf-photo-failed { display: grid; place-content: center; justify-items: center; gap: 12px; min-height: 240px; padding: 32px 24px; text-align: center; background: var(--color-bg-subtle); color: var(--color-text-secondary); }
+.sf-photo-failed p { margin: 0; max-width: 32ch; }

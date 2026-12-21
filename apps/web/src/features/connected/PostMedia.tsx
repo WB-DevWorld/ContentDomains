@@ -12,7 +12,7 @@ import "./v10-post-media.css";
  * and feed tiles load the 720-pixel WebP, wide screens the 1600-pixel one, and Data
  * Saver always the small one. The full-size rendition is the fallback.
  */
-export function PostFrame({ item, label, preview = false, lazy = false, sizes = "(max-width: 760px) 100vw, 680px", fullQuality = false }: { item: MediaItem; label: string; preview?: boolean; lazy?: boolean; sizes?: string; fullQuality?: boolean }) {
+export function PostFrame({ item, label, preview = false, lazy = false, sizes = "(max-width: 760px) 100vw, 680px", fullQuality = false, onFail }: { item: MediaItem; label: string; preview?: boolean; lazy?: boolean; sizes?: string; fullQuality?: boolean; onFail?: () => void }) {
   const saver = useDataSaver() && !fullQuality;
   const source = safeMediaUrl(item.url);
   const small = safeMediaUrl(item.smallUrl);
@@ -24,7 +24,7 @@ export function PostFrame({ item, label, preview = false, lazy = false, sizes = 
   const dimensions = saver && small && item.smallWidth && item.smallHeight ? { width: item.smallWidth, height: item.smallHeight }
     : item.width && item.height ? { width: fullWidth, height: Math.round(item.height * fullWidth / item.width) } : {};
   return <img src={saver && small ? small : source} srcSet={!saver && small ? `${small} ${item.smallWidth ?? 720}w, ${source} ${fullWidth}w` : undefined}
-    sizes={!saver && small ? sizes : undefined} {...dimensions} alt={alt} loading={preview || lazy ? "lazy" : "eager"} decoding="async" />;
+    sizes={!saver && small ? sizes : undefined} {...dimensions} alt={alt} loading={preview || lazy ? "lazy" : "eager"} decoding="async" onError={onFail} />;
 }
 
 /**
@@ -40,6 +40,9 @@ export function MediaCarousel({ items, index, onIndex, authorName, title, priori
   const dialog = useRef<HTMLDialogElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const skipClick = useRef(false);
+  // A photo that failed to load (EA-044, Chameleon M05): a readable note and "Try again" in its place.
+  const [failed, setFailed] = useState("");
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (open && !dialog.current?.open) dialog.current?.showModal();
     if (!open && dialog.current?.open) dialog.current.close();
@@ -69,7 +72,7 @@ export function MediaCarousel({ items, index, onIndex, authorName, title, priori
     <button type="button" aria-label="Previous photo" onClick={() => move(-1)}><Icon name="next" size={21} style={{ transform: "rotate(180deg)" }} /></button>
     <button type="button" aria-label="Next photo" onClick={() => move(1)}><Icon name="next" size={21} /></button>
   </div>;
-  const frame = <PostFrame item={item} label={label} lazy={!priority} fullQuality={full === item.id} />;
+  const frame = <PostFrame key={item.id + ":" + attempt} item={item} label={label} lazy={!priority} fullQuality={full === item.id} onFail={() => setFailed(item.id)} />;
   const aiFramed = item.madeWithAi ? <div className="ct-ai-frame">{frame}<small className="ct-ai-note" title="This photo was made with AI">Made with AI</small></div> : frame;
   const fullQuality = saver && item.kind === "image" && item.smallUrl && full !== item.id && <button type="button" className="ct-full-quality" onClick={() => setFull(item.id)}>Load full quality</button>;
   const playableVideo = item.kind === "video" && item.status !== "failed" && Boolean(safeMediaUrl(item.url));
@@ -78,7 +81,11 @@ export function MediaCarousel({ items, index, onIndex, authorName, title, priori
   return <div className={"sf-media " + (items.length > 1 ? "sf-carousel" : "sf-single")} role="group" aria-roledescription={items.length > 1 ? "carousel" : undefined} aria-label={items.length > 1 ? "Post photos" : "Post photo"}
     onKeyDown={event => { if (!open && items.length > 1 && (event.key === "ArrowRight" || event.key === "ArrowLeft")) { event.preventDefault(); move(event.key === "ArrowRight" ? 1 : -1); } }}>
     <div className="sf-media-panels" data-frame={index} {...swipes}>
-      <button type="button" className="sf-photo-main" aria-label={"View full photo of " + title} onClick={event => { if (skipClick.current && event.detail !== 0) { skipClick.current = false; return; } setOpen(true); }}>{aiFramed}</button>
+      {failed === item.id ? <div className="sf-photo-main sf-photo-failed" role="status">
+        <p>This photo didn’t load. Your connection may be slow, or the photo may have moved.</p>
+        <button type="button" className="ct-button ct-button-soft" onClick={() => { setFailed(""); setAttempt(n => n + 1); }}>Try again</button>
+      </div>
+      : <button type="button" className="sf-photo-main" aria-label={"View full photo of " + title} onClick={event => { if (skipClick.current && event.detail !== 0) { skipClick.current = false; return; } setOpen(true); }}>{aiFramed}</button>}
     </div>
     {count}
     {paging}

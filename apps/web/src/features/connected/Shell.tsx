@@ -9,6 +9,7 @@ import { signOut, type SignOutScope } from "./signout";
 import { safeReturnTo, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
 import { PasswordCheckNotice, SignInExpiredNotice, useSession } from "./session";
+import { PendingActionPrompt } from "./pending-action";
 import "./v10-shell.css";
 import "./connected.css";
 import "./admin.css";
@@ -246,6 +247,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     <CuratedSessionBanner />
     <OrganizationSessionBanner />
     <InstallOffer />
+    <PendingActionPrompt />
     <main className="mn-main" id="content" tabIndex={-1}><AdminFrame><PasswordCheckNotice /><SignInExpiredNotice />{children}</AdminFrame></main>
     <BottomBar items={mobileItems} isActive={isActive} pathname={pathname} />
   </div>;

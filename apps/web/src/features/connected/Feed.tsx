@@ -166,7 +166,7 @@ export function ConnectedPostCard({ post, priority = false, label }: { post: Pos
   const offering = post.ownOfferingKind === "service" ? "1 service" : post.ownOfferingKind === "product" ? "1 product" : "";
   if (blocked) return <p className="ct-safety-gone" role="status">You blocked {post.author.displayName}. Their posts and comments are hidden. <a className="ct-text-link" href="/account/#blocked">Manage blocked accounts</a></p>;
   // experience-ok: a pointer shortcut only; keyboard users open the post with the date and caption links inside the card.
-  return <article className="sf-post sf-feature ct-card-open" aria-label={(post.caption || "Post") + " posted by " + post.author.displayName} onPointerDown={event => { press.current = event.isPrimary ? { x: event.clientX, y: event.clientY } : null; }}
+  return <article id={"post-" + post.id} className="sf-post sf-feature ct-card-open" aria-label={(post.caption || "Post") + " posted by " + post.author.displayName} onPointerDown={event => { press.current = event.isPrimary ? { x: event.clientX, y: event.clientY } : null; }}
     onPointerCancel={() => { press.current = null; }}
     onClick={event => {
       const start = press.current; press.current = null;
