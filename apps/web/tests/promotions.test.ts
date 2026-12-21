@@ -43,9 +43,19 @@ test("Promote and Admin › Promotions are wired, and slots carry the Sponsored 
   assert.match(read("src/features/connected/admin-sections.ts"), /\/admin\/promotions\//);
   assert.match(read("src/app/admin/promotions/page.tsx"), /AdminPromotions/);
   const explore = read("src/features/connected/ExploreGrid.tsx");
-  assert.match(explore, /<strong>Sponsored<\/strong>/);
+  assert.match(explore, /<SponsoredLabel search /);
   assert.match(explore, /Promoted by/);
   assert.match(explore, /useViewabilityBeacon/);
   assert.match(read("src/features/connected/promotion-beacon.ts"), /IntersectionObserver/);
   assert.match(read("src/features/connected/Post.tsx"), /Promote this post/);
+});
+
+test("Matlao Ads: native ads are labelled, never first, and Rankings rules are shown to readers (M-132)", () => {
+  const ads = read("src/features/connected/ads.tsx");
+  assert.match(ads, /Sponsors sit beside lists, never in them/);
+  assert.match(ads, /Paid results never take first place/);
+  assert.match(ads, /Rankings can’t be bought/);
+  assert.match(read("src/features/connected/PublicRankings.tsx"), /<RankingsRulesLine \/>/);
+  assert.match(read("src/features/connected/Feed.tsx"), /<InlineSponsored /);
+  assert.match(read("src/features/connected/People.tsx"), /SponsoredPersonCard/);
 });

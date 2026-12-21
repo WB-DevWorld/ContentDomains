@@ -8,6 +8,7 @@ import { primeResource, useResource } from "./resource";
 import { rankingListsPath, rankingPath } from "./page-paths";
 import { Problem } from "./Shell";
 import "./rankings.css";
+import { RankingsRulesLine, SponsorBand } from "./ads";
 import { ScrollRow } from "../../components/ScrollRow";
 import { RankingCountryPicker, type CountryRow } from "./RankingCountryPicker";
 import { countryName, groupByRegion, localeRegion, preferredCountry, pushRecent, regionOf, RANKINGS_COUNTRY_KEY, RANKINGS_RECENT_KEY, searchCountries } from "./ranking-countries";
@@ -113,6 +114,8 @@ export default function PublicRankings() {
       : <>
         {shown.length ? <RankingTabs lists={shown} selectedId={selected?.id ?? ""} showYear={showYear} showTopic={showTopic} onSelect={id => go({ country, list: id })} />
           : <div className="rk-empty rk-empty-inline"><p>No ranking for {[countryName(country), year].filter(Boolean).join(" in ")} yet.</p>{year && <button type="button" className="ct-button ct-button-soft" onClick={() => go({ country, year: "", list: "" })}>Show every year</button>}</div>}
+        {/* M-132: a sponsor sits beside the lists, never in them, and changes no order. */}
+        {selected && <SponsorBand page="rankings" tab={selected.audience} />}
         {selected && <section id="rk-panel" role="tabpanel" aria-labelledby={"rk-tab-" + selected.id} className="rk-panel"><RankingDetail key={selected.id} summary={selected} /></section>}
         {requested && lists.data && !all.some(list => list.id === requested) && <p className="rk-note" role="status">That ranking is no longer published, so the latest one is shown instead.</p>}
         {countries.length > 1 && <NearbyCountries countries={countries} current={country} onOpen={openCountry} onShowAll={showAll} />}
@@ -189,6 +192,7 @@ function RankingDetail({ summary }: { summary: Summary }) {
         </Link>
       </li>)}
     </ol>}
+    <RankingsRulesLine />
     <details className="rk-method" id="rk-method">
       <summary>How this ranking was made</summary>
       <p>{list.methodology}</p>

@@ -10,6 +10,7 @@ import { Loading, Problem } from "./Shell";
 import { postPath } from "./mode";
 import { budgetMinor, formatMicros, formatMinor, guaranteedImpressions, priceTable, spendFormula, STATUS_HELP } from "./promotion-rules";
 import "./v10-promote.css";
+import { ReachSummary, SponsorSpots, TargetingFields, hoursOf, type Reach, type Targeting } from "./SponsorSpots";
 import { QuickQuestion } from "./QuickQuestion";
 
 // Promote (M-058): the v10 "Promote a post" page on a real server campaign. Prices, the
@@ -41,7 +42,7 @@ type Beneficiary = { offeringId: string; accountId: string; displayName: string;
 type PostOptions = { post: null | { id: string; title: string; creator: { id: string; displayName: string }; place: string; own: boolean }; allowed: boolean; reason: string | null; beneficiaries: Beneficiary[]; defaultBeneficiary: string | null };
 type Place = { id: string; name: string; parentName?: string };
 type WalletBrief = { currency: string; balanceMinor: number; payPlans: boolean; payPromotions: boolean };
-type Quote = { guaranteedImpressions: number; maxMultiple: number; audience: { viewers: number; viewerDays: number; measured: boolean; problem: string | null }; checkout: { reason: string | null; simulated: boolean } };
+type Quote = { reach?: Reach; guaranteedImpressions: number; maxMultiple: number; audience: { viewers: number; viewerDays: number; measured: boolean; problem: string | null }; checkout: { reason: string | null; simulated: boolean } };
 
 const creditEnds = (credit: PlanCredit) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "Africa/Accra" }).format(new Date(Date.parse(credit.lapsesAt) - 1));
 const date = (value: string) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Accra" }).format(new Date(value)) + " GMT";
@@ -63,6 +64,10 @@ function PromoteContent() {
   const [placeId, setPlaceId] = useState("");
   const [budget, setBudget] = useState("");
   const [beneficiary, setBeneficiary] = useState<string | null>(null);
+  // M-132 targeting: where it shows, interests, time of day and days a week per person.
+  const [placements, setPlacements] = useState<string[]>(["search", "feed"]);
+  const [targeting, setTargeting] = useState<Targeting>({ interests: [], dayparts: [] });
+  const [weekly, setWeekly] = useState("7");
   const [quote, setQuote] = useState<Quote | null>(null);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
@@ -74,7 +79,7 @@ function PromoteContent() {
   useEffect(() => { if (data && !budget) setBudget(String(data.terms.minimumBudgetMinor / 100)); }, [data, budget]);
   const options = useResource<PostOptions>(session && /^[0-9a-f-]{36}$/i.test(postId) ? `/api/promotions/posts/${encodeURIComponent(postId)}` : null, viewerScope(session));
   useEffect(() => { setBeneficiary(null); setQuote(null); }, [postId]);
-  useEffect(() => { setQuote(null); }, [country, placeId, budget, beneficiary]);
+  useEffect(() => { setQuote(null); }, [country, placeId, budget, beneficiary, placements, targeting, weekly]);
 
   if (mine.error) return <div className="ct-page"><Problem message={mine.error} retry={mine.reload} /></div>;
   if (!data || !session) return <div className="ct-page"><Loading text="Opening Promote…" /></div>;
@@ -84,7 +89,9 @@ function PromoteContent() {
   const maxMult = chosenBeneficiary ? terms.enquiryMultiplier : terms.clickMultiplier;
   const guarantee = minor === null ? null : guaranteedImpressions(minor, terms.baseImpressionMicros, maxMult);
   const ownPost = data.posts.some(post => post.id === postId);
-  const request = { postId, country, placeId: placeId || null, budget, beneficiaryOfferingId: chosenBeneficiary || null };
+  const shownIn = placements.filter(item => item !== "people" || ownPost);
+  const request = { postId, country, placeId: placeId || null, budget, beneficiaryOfferingId: chosenBeneficiary || null,
+    placements: shownIn.length ? shownIn : ["search"], interests: targeting.interests, hours: hoursOf(targeting.dayparts), frequencyCap: Number(weekly) };
 
   async function run<T>(fn: () => Promise<T>, done: string) {
     setBusy(true); setIssue(""); setNotice("");
@@ -125,7 +132,7 @@ function PromoteContent() {
   const step = (campaign: Campaign, action: string, done: string) => run(() => api(`/api/promotions/${encodeURIComponent(campaign.id)}/${action}`, { method: "POST", csrfToken: session!.csrfToken }), done);
 
   return <div className="ct-page mb-page pr-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Promotions</span><h1>Promote a post</h1><p>Show a post to people exploring a subject or place. It appears, labelled Sponsored, in Explore searches it matches and in the Feed’s side column on wide screens, to people in the country or town you choose.</p></div></header>
+    <header className="ct-heading"><div><span className="ct-eyebrow">Promotions</span><h1>Promote a post</h1><p>Show a post to people exploring a subject or place. It appears, labelled Sponsored and never first, in Explore searches it matches, between Feed posts and in the Feed’s side column, and in people lists, to people in the country or town you choose.</p></div></header>
     <nav aria-label="Post tools" className="pr-links"><Link href="/plans/">Membership</Link><Link href="/promote/" aria-current="page">Promotions</Link><Link href="/account/">Account</Link></nav>
     {data.checkout.simulated && <p className="mb-test" role="note">Staging preview: campaign payments here are simulated and recorded on the server. No money moves, and production never offers this.</p>}
     {!terms.basePriceApproved && <p className="mb-test" role="note">The {terms.currency} impression price is a placeholder awaiting the owner’s approval. {data.checkout.simulated ? "Simulated campaigns can still be tried." : "Nothing can be bought until it is approved."}</p>}
@@ -180,6 +187,11 @@ function PromoteContent() {
           </select>
           <small className="ap-hint">Only the creator or a provider whose offering is attached to this post. Enquiries to them count as outcomes.</small>
         </label>
+        <fieldset className="ct-field pr-chips"><legend>Where it shows</legend><div>
+          {[["search", "Explore results"], ["feed", "Feed"], ["people", "People lists"]].map(([key, label]) => <label key={key} className="pr-chip"><input type="checkbox" disabled={key === "people" && !ownPost} checked={placements.includes(key) && (key !== "people" || ownPost)} onChange={() => setPlacements(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])} /> {label}</label>)}
+        </div><small className="ap-hint">It looks like the posts around it, with a “Sponsored” label, and never takes first place. People lists show your own card, so only your own posts run there.</small></fieldset>
+        <TargetingFields value={targeting} onChange={setTargeting} />
+        <label className="ct-field">Show to each person on at most<select value={weekly} onChange={event => setWeekly(event.target.value)}>{[1, 2, 3, 4, 5, 6, 7].map(n => <option key={n} value={n}>{n === 7 ? "Every day (once a day)" : `${n} ${n === 1 ? "day" : "days"} a week`}</option>)}</select></label>
         {guarantee !== null && <div className="mb-model pr-guarantee">
           <strong>About {guarantee.toLocaleString("en-GB")} impressions or more in {terms.deliveryDays} days</strong>
           <p>This counts every impression at its highest outcome ({maxMult}b), so most campaigns reach more. Your whole budget is used for your post: if {terms.deliveryDays} days end with some of it left, we ask you to extend the campaign for another {terms.deliveryDays} days, as often as it takes. Payments are not refunded; if staff decline a campaign before it runs, the full amount goes to your Matlao wallet.</p>
@@ -197,6 +209,7 @@ function PromoteContent() {
           <div><dt>Enquiries count for</dt><dd>{options.data?.beneficiaries.find(b => b.offeringId === chosenBeneficiary)?.displayName ?? "No one"}</dd></div>
           {quote.audience.measured && <div><dt>People who explored here, last 7 days</dt><dd>{quote.audience.viewers.toLocaleString("en-GB")}</dd></div>}
         </dl>
+        {quote.reach && <ReachSummary reach={quote.reach} perDayLabel="people a day see these pages and match your targeting" />}
         {!quote.audience.problem && creditCan && credit && minor !== null && <div className="pr-wallet">
           <button type="button" className="ct-button" disabled={busy || credit.availableMinor < minor} onClick={() => void payFromCredit()}>Use {formatMinor(credit.currency, minor)} of plan credit</button>
           <small className="mb-fine">{formatMinor(credit.currency, credit.availableMinor)} of this month’s {credit.plan} Promote credit left. It pays for Promote only and ends on {creditEnds(credit)}{credit.availableMinor < minor ? ". Lower the budget to use it" : ""}.</small>
@@ -217,6 +230,8 @@ function PromoteContent() {
 
     {data.canBuy && <SeveralAtOnce terms={terms} walletCan={walletCan} posts={data.posts} extra={options.data?.post && !options.data.post.own && options.data.allowed ? { id: options.data.post.id, title: `${options.data.post.title} · ${options.data.post.creator.displayName}` } : null}
       walletMinor={wallet.data?.balanceMinor ?? 0} csrfToken={session.csrfToken} done={() => { mine.reload(); wallet.reload(); }} />}
+
+    {data.canBuy && <SponsorSpots csrfToken={session.csrfToken} scope={viewerScope(session)} posts={data.posts} walletMinor={wallet.data?.payPromotions ? wallet.data.balanceMinor : null} done={() => { wallet.reload(); }} />}
 
     <section className="mb-card" aria-labelledby="pr-campaigns">
       <h2 id="pr-campaigns">Your campaigns</h2>

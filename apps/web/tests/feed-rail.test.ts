@@ -11,7 +11,7 @@ test("the Feed column shows sponsored campaigns with their beacons, else Matlao'
   assert.match(rail, /\/api\/feed\/sponsored/);
   assert.match(rail, /useViewabilityBeacon/);
   assert.match(rail, /promotionEvent\("click"/);
-  assert.match(rail, /<strong>Sponsored<\/strong>/);
+  assert.match(rail, /<SponsoredLabel /); // M-132: the label opens a panel on who paid and the rules
   assert.match(rail, /From Matlao/);
   assert.match(rail, /min-width: 901px/, "phones never request or count these cards");
   assert.match(css, /\.sf-ads \{ position: sticky/);
