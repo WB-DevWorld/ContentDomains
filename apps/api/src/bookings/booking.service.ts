@@ -6,7 +6,7 @@ import { enforceWriteLimit } from '../content/write-limits.js';
 import type { BillingService } from '../billing/billing.service.js';
 import { billingMode, type Fetcher } from '../billing/woocommerce.js';
 import { PaystackClient, PaystackRefused, PaystackUnavailable, isPaystackReference, paystackConfig, type PaystackTransaction } from '../billing/paystack.js';
-import { COUNTED_STATUSES, REFUNDED_STATUSES, formatMinor, lowestBookingFee, matlaoFee, monthStart, parseFees } from './booking-fees.js';
+import { COUNTED_STATUSES, REFUNDED_STATUSES, bookingFeeFor, formatMinor, formatPercent, matlaoFee, monthStart, owedSummary, parseFees, splitCharge } from './booking-fees.js';
 import { loadBookingSettings, parseBookingSettings, type BookingSettings } from './booking-settings.js';
 
 // Bookings (M-133). Owner, 21 Dec 2026:
@@ -32,7 +32,7 @@ type BookingRow = {
   id: string; client_account_id: string; seller_account_id: string; offering_id: string; client_request_id: string;
   offering_snapshot: { name: string; price?: { minor: number; currency: string } | null; durationMinutes?: number | null };
   mode: Mode; starts_at: Date | string; note: string; status: string; currency: string;
-  fee_minor: string | number; basis_minor: string | number; matlao_fee_minor: string | number; fee_reason: string; new_client: boolean; via_seller_link: boolean;
+  fee_minor: string | number; basis_minor: string | number; matlao_fee_minor: string | number; fee_bps: number | null; matlao_due_minor: string | number; debt_recovered_minor: string | number; fee_reason: string; new_client: boolean; via_seller_link: boolean;
   simulated: boolean; paystack_mode: 'test' | 'live' | null; paystack_reference: string | null; subaccount_code: string | null; payment_url: string | null;
   payment_status: string; paystack_id: string | number | null; paid_at: Date | string | null; payment_expires_at: Date | string;
   refund_status: string; refund_reference: string | null; refund_note: string | null; refunded_at: Date | string | null;
@@ -42,7 +42,18 @@ type PayoutRow = {
   account_id: string; business_name: string; settlement_kind: 'bank' | 'mobile_money'; bank_code: string; bank_name: string | null; account_last4: string;
   subaccount_code: string; mode: 'test' | 'live' | 'simulate'; link_key: string; created_at: Date | string; updated_at: Date | string;
 };
-type FeeRow = { offering_id: string; enabled: boolean; salon_fee_minor: string | number | null; home_fee_minor: string | number | null; currency: string };
+type FeeRow = { offering_id: string; enabled: boolean; salon_fee_bps: number | null; home_fee_bps: number | null; currency: string };
+type DebtPaymentRow = {
+  id: string; seller_account_id: string; amount_minor: string | number; currency: string; status: string; simulated: boolean; paystack_mode: 'test' | 'live' | null;
+  paystack_reference: string; payment_url: string | null; created_at: Date | string; expires_at: Date | string; paid_at: Date | string | null;
+};
+const DEBT_PREFIX = 'mtl-bdebt-';
+
+/** A service's booking fees as the client sees them: the seller's percentage and the amount it comes to. */
+function feeView(row: Pick<FeeRow, 'salon_fee_bps' | 'home_fee_bps' | 'currency'>, priceMinor: number, settings: BookingSettings) {
+  const amount = (bps: number | null) => (bps === null ? null : bookingFeeFor(priceMinor, bps, settings));
+  return { salonFeeBps: row.salon_fee_bps, homeFeeBps: row.home_fee_bps, salonFeeMinor: amount(row.salon_fee_bps), homeFeeMinor: amount(row.home_fee_bps), currency: row.currency };
+}
 
 const iso = (value: Date | string | null) => (value === null ? null : new Date(value).toISOString());
 const num = (value: string | number | null) => (value === null ? null : Number(value));
@@ -61,10 +72,10 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export const BOOKING_RULES = [
-  'The booking fee is set by the seller and paid when you book. It holds your appointment.',
+  'The booking fee is a share of the service price set by the seller, paid when you book. It holds your appointment.',
   'The booking fee is not refundable if you cancel or do not show.',
   'You get the whole fee back if the seller declines, cancels or does not show.',
-  'Pay the rest of the price to the seller as you agree with them.',
+  'The booking fee comes off the price: pay the rest to the seller at the appointment.',
 ];
 
 @Injectable()
@@ -122,7 +133,7 @@ export class BookingService {
     const { settings } = await loadBookingSettings(this.db);
     const payout = (await this.db.query<PayoutRow>('SELECT * FROM booking_payouts WHERE account_id=$1', [account.accountId])).rows[0];
     const services = await this.db.query<{ id: string; name: string; price_minor: string | number | null; price_currency: string | null } & Partial<FeeRow>>(
-      `SELECT o.id,o.name,o.price_minor,o.price_currency,f.enabled,f.salon_fee_minor,f.home_fee_minor,f.currency
+      `SELECT o.id,o.name,o.price_minor,o.price_currency,f.enabled,f.salon_fee_bps,f.home_fee_bps,f.currency
        FROM content_offerings o LEFT JOIN offering_booking_fees f ON f.offering_id=o.id
        WHERE o.account_id=$1 AND o.kind='service' AND o.status='active' ORDER BY o.created_at DESC LIMIT 100`, [account.accountId]);
     const allowance = await this.allowance(this.db, account.accountId, settings);
@@ -130,15 +141,16 @@ export class BookingService {
       enabled: settings.enabled, currency: settings.currency, payout: this.payoutView(payout),
       payoutSetup: { available: this.simulated() || this.paystack() !== null, simulated: this.simulated(), reason: this.simulated() || this.paystack() ? null : 'Payout set-up needs the payment service, which is not connected on this server yet.' },
       canManage: await this.role(this.db, account) === 'owner',
-      fees: { minimumMinor: settings.minimumFeeMinor, maximumMinor: settings.maximumFeeMinor, homeMustExceedSalon: settings.homeMustExceedSalon },
+      fees: { minimumMinor: settings.minimumFeeMinor, maximumMinor: settings.maximumFeeMinor, minimumBps: settings.minimumFeeBps, maximumBps: settings.maximumFeeBps, homeMustExceedSalon: settings.homeMustExceedSalon },
+      owed: await this.owedView(this.db, account.accountId, settings),
       matlaoFee: {
         introFree: settings.introFreeNewClients, monthlyFree: settings.monthlyFreeNewClients, rateBps: settings.newClientRateBps, thresholdMinor: settings.newClientTierThresholdMinor, upperRateBps: settings.newClientUpperRateBps,
         minimumMinor: settings.newClientMinimumMinor, maximumMinor: settings.newClientMaximumMinor, ...allowance,
       },
       services: services.rows.map((row) => ({
         offeringId: row.id, name: row.name, price: row.price_minor === null ? null : { minor: Number(row.price_minor), currency: row.price_currency ?? 'GHS' },
-        bookingEnabled: row.enabled ?? false, salonFeeMinor: num(row.salon_fee_minor ?? null), homeFeeMinor: num(row.home_fee_minor ?? null),
-        lowestFeeMinor: row.price_minor !== null && Number(row.price_minor) > 0 ? lowestBookingFee(Number(row.price_minor), settings) : null,
+        bookingEnabled: row.enabled ?? false,
+        ...feeView({ salon_fee_bps: row.salon_fee_bps ?? null, home_fee_bps: row.home_fee_bps ?? null, currency: row.currency ?? settings.currency }, Number(row.price_minor ?? 0), settings),
       })),
     };
   }
@@ -228,13 +240,14 @@ export class BookingService {
     if (row.status !== 'active') throw new ConflictException('Relist this service before turning on bookings.');
     const priceMinor = row.price_minor === null ? 0 : Number(row.price_minor);
     if (!(priceMinor > 0)) throw new ConflictException('Add a price to this service before taking bookings.');
-    const fees = parseFees(value, settings, priceMinor);
+    const fees = parseFees(value, settings);
     await this.db.query(
-      `INSERT INTO offering_booking_fees(offering_id,enabled,salon_fee_minor,home_fee_minor,currency) VALUES($1,$2,$3,$4,$5)
-       ON CONFLICT(offering_id) DO UPDATE SET enabled=excluded.enabled,salon_fee_minor=excluded.salon_fee_minor,home_fee_minor=excluded.home_fee_minor,currency=excluded.currency,updated_at=now()`,
-      [offeringId, fees.enabled, fees.salonFeeMinor, fees.homeFeeMinor, settings.currency]);
+      `INSERT INTO offering_booking_fees(offering_id,enabled,salon_fee_bps,home_fee_bps,salon_fee_minor,home_fee_minor,currency) VALUES($1,$2,$3,$4,NULL,NULL,$5)
+       ON CONFLICT(offering_id) DO UPDATE SET enabled=excluded.enabled,salon_fee_bps=excluded.salon_fee_bps,home_fee_bps=excluded.home_fee_bps,
+         salon_fee_minor=NULL,home_fee_minor=NULL,currency=excluded.currency,updated_at=now()`,
+      [offeringId, fees.enabled, fees.salonFeeBps, fees.homeFeeBps, settings.currency]);
     await audit(this.db, account.identityId, account.accountId, 'booking.fees_set', offeringId, fees);
-    return { offeringId, ...fees, currency: settings.currency };
+    return { offeringId, enabled: fees.enabled, ...feeView({ salon_fee_bps: fees.salonFeeBps, home_fee_bps: fees.homeFeeBps, currency: settings.currency }, priceMinor, settings) };
   }
 
   /** Turns bookings off for a service. Existing bookings carry on. */
@@ -257,19 +270,21 @@ export class BookingService {
     const raw = typeof idsValue === 'string' ? idsValue.split(',') : Array.isArray(idsValue) ? idsValue : [];
     const ids = Array.from(new Set(raw.filter((v): v is string => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)).map((v) => v.toLowerCase()))).slice(0, 50);
     const { settings } = await loadBookingSettings(this.db);
-    if (!ids.length || !settings.enabled) return { enabled: settings.enabled, currency: settings.currency, rules: BOOKING_RULES, services: {} };
-    const rows = await this.db.query<FeeRow & { account_id: string }>(
-      `SELECT f.*,o.account_id FROM offering_booking_fees f JOIN content_offerings o ON o.id=f.offering_id
+    const percentRange = { minimumBps: settings.minimumFeeBps, maximumBps: settings.maximumFeeBps, minimumMinor: settings.minimumFeeMinor, homeMustExceedSalon: settings.homeMustExceedSalon };
+    if (!ids.length || !settings.enabled) return { enabled: settings.enabled, currency: settings.currency, rules: BOOKING_RULES, percentRange, services: {} };
+    const rows = await this.db.query<FeeRow & { account_id: string; price_minor: string | number }>(
+      `SELECT f.*,o.account_id,o.price_minor FROM offering_booking_fees f JOIN content_offerings o ON o.id=f.offering_id
        JOIN booking_payouts p ON p.account_id=o.account_id
        WHERE f.offering_id = ANY($1::uuid[]) AND f.enabled AND o.status='active' AND o.kind='service' AND o.price_minor > 0`, [ids]);
-    const services: Record<string, { salonFeeMinor: number | null; homeFeeMinor: number | null; currency: string }> = {};
-    for (const row of rows.rows) services[row.offering_id] = { salonFeeMinor: num(row.salon_fee_minor), homeFeeMinor: num(row.home_fee_minor), currency: row.currency };
-    return { enabled: true, currency: settings.currency, rules: BOOKING_RULES, services };
+    const services: Record<string, ReturnType<typeof feeView>> = {};
+    for (const row of rows.rows) services[row.offering_id] = feeView(row, Number(row.price_minor), settings);
+    return { enabled: true, currency: settings.currency, rules: BOOKING_RULES, percentRange, services };
   }
 
   /** A seller's own booking link: which services it covers. The key is checked again when booking. */
   async sellerLink(sellerValue: unknown, keyValue: unknown) {
     const sellerId = uuid(sellerValue, 'Seller');
+    const { settings } = await loadBookingSettings(this.db);
     const payout = (await this.db.query<PayoutRow & { display_name: string }>('SELECT p.*,a.display_name FROM booking_payouts p JOIN accounts a ON a.id=p.account_id WHERE p.account_id=$1', [sellerId])).rows[0];
     if (!payout || typeof keyValue !== 'string' || keyValue !== payout.link_key) throw new NotFoundException('This booking link is not valid.');
     const services = await this.db.query<{ id: string; name: string; description: string; price_minor: string | number | null; price_currency: string | null; duration_minutes: number | null } & FeeRow>(
@@ -279,7 +294,7 @@ export class BookingService {
       seller: { accountId: sellerId, displayName: payout.display_name }, rules: BOOKING_RULES,
       services: services.rows.map((row) => ({ offeringId: row.id, name: row.name, description: row.description, durationMinutes: row.duration_minutes,
         price: row.price_minor === null ? null : { minor: Number(row.price_minor), currency: row.price_currency ?? 'GHS' },
-        salonFeeMinor: num(row.salon_fee_minor), homeFeeMinor: num(row.home_fee_minor), currency: row.currency })),
+        ...feeView(row, Number(row.price_minor), settings) })),
     };
   }
 
@@ -319,8 +334,8 @@ export class BookingService {
       if (!simulated && payout.mode === 'simulate') throw new ConflictException('This seller is not taking bookings yet. Send an enquiry instead.');
       const fees = (await client.query<FeeRow>('SELECT * FROM offering_booking_fees WHERE offering_id=$1', [offeringId])).rows[0];
       if (!fees || !fees.enabled) throw new ConflictException('This service is not taking bookings. Send an enquiry instead.');
-      const feeMinor = num(mode === 'home' ? fees.home_fee_minor : fees.salon_fee_minor);
-      if (!feeMinor) throw new BadRequestException(mode === 'home' ? 'This service is not offered at home.' : 'This service is not offered at the salon.');
+      const feeBps = mode === 'home' ? fees.home_fee_bps : fees.salon_fee_bps;
+      if (!feeBps) throw new BadRequestException(mode === 'home' ? 'This service is not offered at home.' : 'This service is not offered at the salon.');
       const blocked = await client.query(`SELECT 1 FROM account_blocks WHERE (blocker_account_id=$1 AND blocked_account_id=$2) OR (blocker_account_id=$2 AND blocked_account_id=$1)`, [account.accountId, offering.account_id]);
       if (blocked.rows.length) throw new ForbiddenException('You cannot book with this account.');
       await enforceWriteLimit(client, account, 'checkout');
@@ -334,19 +349,27 @@ export class BookingService {
       // without a price cannot be booked.
       if (!priceMinor || priceMinor <= 0) throw new ConflictException('This service has no price yet, so it cannot be booked. Send an enquiry instead.');
       const basisMinor = priceMinor;
-      const fee = matlaoFee({ returning, viaSellerLink, introUsed: allowance.introUsed, monthlyUsed: allowance.monthlyUsed, basisMinor, feeMinor }, settings);
+      const feeMinor = bookingFeeFor(priceMinor, feeBps, settings);
+      // A seller who owes Matlao too much, or for too long, takes no new bookings until it is paid.
+      const owed = await this.owedView(client, offering.account_id, settings);
+      if (owed.paused) throw new ConflictException('This seller is not taking new bookings right now. Send an enquiry instead.');
+      const fee = matlaoFee({ returning, viaSellerLink, introUsed: allowance.introUsed, monthlyUsed: allowance.monthlyUsed, basisMinor }, settings);
+      // Matlao's fee is owed by the seller; the split takes it from this payment as far as it goes,
+      // then earlier debt not already held by another unpaid booking.
+      const split = splitCharge({ feeMinor, dueMinor: fee.dueMinor, debtMinor: owed.owedMinor - owed.heldMinor, sellerBearsPaystack: settings.paystackFeeBearer === 'subaccount' }, settings);
       const id = randomUUID();
       const reference = simulated ? null : `mtl-book-${id}`;
       const snapshot = { name: offering.name, price: priceMinor === null ? null : { minor: priceMinor, currency: offering.price_currency ?? 'GHS' }, durationMinutes: offering.duration_minutes };
       await client.query(
         `INSERT INTO bookings(id,client_account_id,seller_account_id,offering_id,client_request_id,offering_snapshot,mode,starts_at,note,currency,fee_minor,basis_minor,
-           matlao_fee_minor,fee_reason,new_client,via_seller_link,simulated,paystack_mode,paystack_reference,subaccount_code,payment_expires_at,created_at)
-         VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+           matlao_fee_minor,fee_reason,new_client,via_seller_link,simulated,paystack_mode,paystack_reference,subaccount_code,payment_expires_at,created_at,
+           fee_bps,matlao_due_minor,debt_recovered_minor)
+         VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
         [id, account.accountId, offering.account_id, offeringId, clientRequestId, JSON.stringify(snapshot), mode, new Date(startsAt).toISOString(), note, fees.currency,
-          feeMinor, basisMinor, fee.feeMinor, fee.reason, fee.newClient, viaSellerLink, simulated, simulated ? null : this.paystack()!.mode, reference, payout.subaccount_code,
-          new Date(now + settings.paymentWindowMinutes * 60_000).toISOString(), new Date(now).toISOString()]);
-      await audit(client, account.identityId, account.accountId, 'booking.created', id, { offering: offeringId, seller: offering.account_id, mode, feeMinor, matlaoFeeMinor: fee.feeMinor, reason: fee.reason, simulated });
-      return { id, reference, feeMinor, matlaoFeeMinor: fee.feeMinor, currency: fees.currency, subaccount: payout.subaccount_code };
+          feeMinor, basisMinor, split.chargeMinor, fee.reason, fee.newClient, viaSellerLink, simulated, simulated ? null : this.paystack()!.mode, reference, payout.subaccount_code,
+          new Date(now + settings.paymentWindowMinutes * 60_000).toISOString(), new Date(now).toISOString(), feeBps, fee.dueMinor, split.recoveredMinor]);
+      await audit(client, account.identityId, account.accountId, 'booking.created', id, { offering: offeringId, seller: offering.account_id, mode, feeMinor, feeBps, matlaoDueMinor: fee.dueMinor, chargeMinor: split.chargeMinor, recoveredMinor: split.recoveredMinor, reason: fee.reason, simulated });
+      return { id, reference, feeMinor, matlaoFeeMinor: split.chargeMinor, currency: fees.currency, subaccount: payout.subaccount_code };
     });
 
     if (created.reference) {
@@ -386,6 +409,7 @@ export class BookingService {
          WHERE id=$1 AND paid_at IS NULL RETURNING *`, [row.id, input.paystackId, input.at.toISOString()]);
       const paid = done.rows[0];
       if (!paid) return null;
+      await this.recordOwed(client, paid);
       const when = new Date(paid.starts_at).toISOString().slice(0, 16).replace('T', ' ');
       const sim = input.simulated ? ' Simulated payment (staging, no money moved).' : '';
       await notify(client, paid.seller_account_id, `booking:new:${paid.id}`, 'New booking', `${paid.offering_snapshot.name}, ${paid.mode === 'home' ? 'home service' : 'salon visit'}, ${when} UTC. Booking fee ${paid.currency} ${formatMinor(Number(paid.fee_minor))} paid. Confirm or decline in Bookings.${sim}`);
@@ -399,6 +423,11 @@ export class BookingService {
   /** Paystack's return. Verifies the transaction with Paystack itself; never trusts the browser. */
   async paystackReturn(referenceValue: unknown): Promise<{ outcome: string; bookingId: string | null }> {
     if (!isPaystackReference(referenceValue)) return { outcome: 'unknown', bookingId: null };
+    if (referenceValue.startsWith(DEBT_PREFIX)) {
+      const debt = (await this.db.query<DebtPaymentRow>('SELECT * FROM booking_debt_payments WHERE paystack_reference=$1', [referenceValue])).rows[0];
+      if (!debt) return { outcome: 'unknown', bookingId: null };
+      try { return { outcome: 'owed_' + await this.reconcileOwed(debt), bookingId: null }; } catch { return { outcome: 'owed_unavailable', bookingId: null }; }
+    }
     const row = (await this.db.query<BookingRow>('SELECT * FROM bookings WHERE paystack_reference=$1', [referenceValue])).rows[0];
     if (!row) return { outcome: 'unknown', bookingId: null };
     if (row.paid_at) return { outcome: 'paid', bookingId: row.id };
@@ -406,12 +435,20 @@ export class BookingService {
   }
 
   returnUrl(result: { outcome: string; bookingId: string | null }) {
+    if (result.outcome.startsWith('owed_')) return `${this.origin()}/bookings/?tab=setup&owed=${result.outcome === 'owed_paid' ? 'paid' : result.outcome === 'owed_needs_review' ? 'review' : 'pending'}`;
     const state = result.outcome === 'paid' || result.outcome === 'already_handled' ? 'paid' : result.outcome === 'needs_review' ? 'review' : result.outcome === 'unknown' ? 'unknown' : 'pending';
     return `${this.origin()}/bookings/?payment=${state}${result.bookingId ? `&booking=${result.bookingId}` : ''}`;
   }
 
   /** The shared Paystack webhook hands over references it does not know. */
   private async webhookReference(reference: string): Promise<string | null> {
+    if (reference.startsWith(DEBT_PREFIX)) {
+      const debt = (await this.db.query<DebtPaymentRow>('SELECT * FROM booking_debt_payments WHERE paystack_reference=$1', [reference])).rows[0];
+      if (!debt) return null;
+      if (debt.status === 'paid') return 'already_handled';
+      const outcome = await this.reconcileOwed(debt);
+      return outcome === 'unavailable' ? 'unavailable' : outcome === 'paid' || outcome === 'needs_review' ? outcome : 'ignored';
+    }
     const row = (await this.db.query<BookingRow>('SELECT * FROM bookings WHERE paystack_reference=$1', [reference])).rows[0];
     if (!row) return null;
     if (row.paid_at) return 'already_handled';
@@ -444,6 +481,146 @@ export class BookingService {
     return 'paid';
   }
 
+  // ---------- What sellers owe Matlao (owner, 21 Dec 2026) ----------
+
+  /**
+   * The seller's balance with Matlao: what they owe, since when, the part held by their own
+   * unpaid bookings (so two bookings never recover the same debt), any pay-off in progress,
+   * and whether new bookings are paused.
+   */
+  private async owedView(client: Pick<SqlClient, 'query'>, sellerId: string, settings: BookingSettings) {
+    const entries = await client.query<{ amount_minor: string | number; created_at: Date | string }>(
+      'SELECT amount_minor,created_at FROM booking_seller_ledger WHERE seller_account_id=$1 ORDER BY created_at,id LIMIT 5000', [sellerId]);
+    const { owedMinor, owedSince } = owedSummary(entries.rows.map((row) => ({ amountMinor: Number(row.amount_minor), at: new Date(row.created_at).getTime() })));
+    const held = await client.query<{ n: string }>(
+      "SELECT coalesce(sum(debt_recovered_minor),0)::text AS n FROM bookings WHERE seller_account_id=$1 AND status='awaiting_payment' AND paid_at IS NULL AND payment_expires_at > $2",
+      [sellerId, new Date(this.now()).toISOString()]);
+    const pending = (await client.query<DebtPaymentRow>("SELECT * FROM booking_debt_payments WHERE seller_account_id=$1 AND status='pending' AND expires_at > $2 ORDER BY created_at DESC LIMIT 1",
+      [sellerId, new Date(this.now()).toISOString()])).rows[0];
+    const tooMuch = owedMinor > settings.debtPauseMinor;
+    const tooLong = owedSince !== null && this.now() - owedSince > settings.debtPauseDays * 86_400_000;
+    return {
+      currency: settings.currency, owedMinor: Math.max(0, owedMinor), creditMinor: Math.max(0, -owedMinor), owedSince: owedSince === null ? null : new Date(owedSince).toISOString(),
+      heldMinor: Number(held.rows[0]?.n ?? 0), paused: owedMinor > 0 && (tooMuch || tooLong),
+      pauseReason: owedMinor > 0 && tooMuch ? `You owe Matlao more than ${settings.currency} ${formatMinor(settings.debtPauseMinor)}.` : owedMinor > 0 && tooLong ? `You have owed Matlao for more than ${settings.debtPauseDays} days.` : null,
+      limitMinor: settings.debtPauseMinor, limitDays: settings.debtPauseDays,
+      pendingPayment: pending ? { id: pending.id, amountMinor: Number(pending.amount_minor), paymentUrl: pending.simulated ? null : pending.payment_url, simulated: pending.simulated } : null,
+    };
+  }
+
+  /** On a paid booking: records the part of Matlao's fee the payment did not cover, and the earlier debt it paid off. Once per booking. */
+  private async recordOwed(client: Pick<SqlClient, 'query'>, row: BookingRow) {
+    const due = Number(row.matlao_due_minor ?? 0);
+    const recovered = Number(row.debt_recovered_minor ?? 0);
+    const covered = Math.max(0, Number(row.matlao_fee_minor) - recovered);
+    const entries: [string, number, string][] = [];
+    if (due > covered) entries.push(['shortfall', due - covered, `Matlao's new-client fee ${row.currency} ${formatMinor(due)}; the booking fee covered ${row.currency} ${formatMinor(covered)}.`]);
+    if (recovered > 0) entries.push(['recovered', -recovered, 'Taken from this booking payment.']);
+    for (const [kind, amount, note] of entries) {
+      await client.query(`INSERT INTO booking_seller_ledger(id,seller_account_id,booking_id,kind,amount_minor,currency,note) VALUES($1,$2,$3,$4,$5,$6,$7)
+        ON CONFLICT (booking_id,kind) WHERE booking_id IS NOT NULL DO NOTHING`, [randomUUID(), row.seller_account_id, row.id, kind, amount, row.currency, note]);
+    }
+  }
+
+  /** A refunded booking undoes what it added to or took from the seller's debt. Once per booking. */
+  private async reverseOwed(row: BookingRow) {
+    await this.db.transaction(async (client) => {
+      const entries = await client.query<{ kind: string; amount_minor: string | number }>(
+        "SELECT kind,amount_minor FROM booking_seller_ledger WHERE booking_id=$1 AND kind IN ('shortfall','recovered')", [row.id]);
+      for (const entry of entries.rows) {
+        const kind = entry.kind === 'shortfall' ? 'reversed_shortfall' : 'reversed_recovered';
+        await client.query(`INSERT INTO booking_seller_ledger(id,seller_account_id,booking_id,kind,amount_minor,currency,note) VALUES($1,$2,$3,$4,$5,$6,$7)
+          ON CONFLICT (booking_id,kind) WHERE booking_id IS NOT NULL DO NOTHING`,
+          [randomUUID(), row.seller_account_id, row.id, kind, -Number(entry.amount_minor), row.currency, 'Booking refunded to the client.']);
+      }
+    });
+  }
+
+  /** The seller pays off what they owe, through Paystack to Matlao (no split). On staging the payment is simulated. */
+  async payOwed(account: ActingAccount) {
+    const role = await this.role(this.db, account);
+    if (role !== 'owner') throw new ForbiddenException('Only the account owner can pay Matlao for this account.');
+    const { settings } = await loadBookingSettings(this.db);
+    const owed = await this.owedView(this.db, account.accountId, settings);
+    if (owed.pendingPayment && !owed.pendingPayment.simulated && owed.pendingPayment.paymentUrl) return { ...owed, paymentUrl: owed.pendingPayment.paymentUrl };
+    if (owed.owedMinor <= 0) throw new ConflictException('You do not owe Matlao anything.');
+    const simulated = this.simulated();
+    const paystack = simulated ? null : this.paystack();
+    if (!simulated && !paystack) throw new ServiceUnavailableException('Payments are not connected on this server yet.');
+    const email = (await this.db.query<{ email: string | null }>('SELECT email FROM identities WHERE id=$1', [account.identityId])).rows[0]?.email ?? null;
+    if (!simulated && !email) throw new BadRequestException('Paying by card or Mobile Money needs an email address on your sign-in account for the receipt. Add one, then try again.');
+    const id = randomUUID();
+    const reference = `${DEBT_PREFIX}${id}`;
+    await this.db.query(`INSERT INTO booking_debt_payments(id,seller_account_id,amount_minor,currency,simulated,paystack_mode,paystack_reference,created_by_identity_id,expires_at,created_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [id, account.accountId, owed.owedMinor, settings.currency, simulated, paystack?.mode ?? null, reference, account.identityId,
+      new Date(this.now() + settings.paymentWindowMinutes * 60_000).toISOString(), new Date(this.now()).toISOString()]);
+    await audit(this.db, account.identityId, account.accountId, 'booking.owed_payment_started', id, { amountMinor: owed.owedMinor, simulated });
+    if (simulated) {
+      await this.markOwedPaid(id, null);
+      return { ...(await this.owedView(this.db, account.accountId, settings)), paymentUrl: null };
+    }
+    try {
+      const started = await paystack!.initialize({ reference, amountMinor: owed.owedMinor, currency: settings.currency, email: email!, callbackUrl: `${this.origin()}${BOOKING_CALLBACK_PATH}`,
+        metadata: { matlao_debt_payment: id, matlao_account: account.accountId, matlao_environment: this.environment(), purpose: 'booking_owed' } });
+      await this.db.query('UPDATE booking_debt_payments SET payment_url=$2 WHERE id=$1', [id, started.authorizationUrl]);
+      return { ...owed, paymentUrl: started.authorizationUrl };
+    } catch {
+      await this.db.query("UPDATE booking_debt_payments SET status='expired' WHERE id=$1 AND status='pending'", [id]);
+      throw new ServiceUnavailableException('The payment service did not answer. Nothing was charged. Please try again shortly.');
+    }
+  }
+
+  private async markOwedPaid(id: string, paystackId: number | null) {
+    await this.db.transaction(async (client) => {
+      const done = await client.query<DebtPaymentRow>(`UPDATE booking_debt_payments SET status='paid',paid_at=$2,paystack_id=$3 WHERE id=$1 AND status IN ('pending','expired') RETURNING *`,
+        [id, new Date(this.now()).toISOString(), paystackId]);
+      const paid = done.rows[0];
+      if (!paid) return;
+      await client.query(`INSERT INTO booking_seller_ledger(id,seller_account_id,payment_id,kind,amount_minor,currency,note) VALUES($1,$2,$3,'paid',$4,$5,$6)
+        ON CONFLICT (payment_id) WHERE payment_id IS NOT NULL DO NOTHING`,
+        [randomUUID(), paid.seller_account_id, paid.id, -Number(paid.amount_minor), paid.currency, paid.simulated ? 'Paid (simulated on staging, no money moved).' : 'Paid through Paystack.']);
+      await notify(client, paid.seller_account_id, `booking:owed_paid:${paid.id}`, 'Payment received', `Thank you. ${paid.currency} ${formatMinor(Number(paid.amount_minor))} owed to Matlao is paid.${paid.simulated ? ' Simulated payment (staging, no money moved).' : ''}`);
+      await audit(client, null, paid.seller_account_id, 'booking.owed_paid', paid.id, { amountMinor: Number(paid.amount_minor), simulated: paid.simulated });
+    });
+  }
+
+  /** Verifies a pay-off with Paystack and records it once. */
+  private async reconcileOwed(row: DebtPaymentRow): Promise<string> {
+    if (row.status === 'paid') return 'paid';
+    const paystack = this.paystack();
+    if (!paystack) return 'not_connected';
+    let data: PaystackTransaction | null;
+    try { data = await paystack.verify(row.paystack_reference); } catch (error) {
+      if (error instanceof PaystackUnavailable) return 'unavailable';
+      throw error;
+    }
+    if (!data) return 'not_found';
+    if (data.status !== 'success') return data.status;
+    const domainOk = !data.domain || data.domain === row.paystack_mode;
+    if (data.reference !== row.paystack_reference || !domainOk || data.currency !== row.currency || data.amount !== Number(row.amount_minor)) {
+      await this.db.query("UPDATE booking_debt_payments SET status='needs_review' WHERE id=$1 AND status <> 'paid'", [row.id]);
+      return 'needs_review';
+    }
+    await this.markOwedPaid(row.id, Number.isSafeInteger(data.id) ? data.id : null);
+    return 'paid';
+  }
+
+  /** Staff change a seller's balance (write-off, correction), always with a reason. */
+  async staffAdjustOwed(account: ActingAccount, sellerValue: unknown, value: unknown) {
+    await this.requireStaff(this.db, account, true);
+    const sellerId = uuid(sellerValue, 'Seller');
+    const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    const amount = typeof body.amountMinor === 'number' && Number.isSafeInteger(body.amountMinor) && body.amountMinor !== 0 && Math.abs(body.amountMinor) <= 100_000_000 ? body.amountMinor : null;
+    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '';
+    if (amount === null) throw new BadRequestException('Give the change in pesewas: positive adds to what the seller owes, negative reduces it.');
+    if (!note) throw new BadRequestException('Say why the balance changes.');
+    const { settings } = await loadBookingSettings(this.db);
+    await this.db.query(`INSERT INTO booking_seller_ledger(id,seller_account_id,kind,amount_minor,currency,note,actor_identity_id) VALUES($1,$2,'adjusted',$3,$4,$5,$6)`,
+      [randomUUID(), sellerId, amount, settings.currency, note, account.identityId]);
+    await audit(this.db, account.identityId, account.accountId, 'admin.booking_owed_adjusted', sellerId, { amountMinor: amount, note });
+    return { owed: await this.owedView(this.db, sellerId, settings) };
+  }
+
   // ---------- Both sides ----------
 
   private async row(id: string): Promise<BookingRow> {
@@ -455,7 +632,7 @@ export class BookingService {
   private baseView(row: BookingRow) {
     return {
       id: row.id, offeringId: row.offering_id, service: row.offering_snapshot, mode: row.mode, startsAt: iso(row.starts_at), note: row.note,
-      status: row.status, statusLabel: STATUS_LABEL[row.status] ?? row.status, currency: row.currency, feeMinor: Number(row.fee_minor),
+      status: row.status, statusLabel: STATUS_LABEL[row.status] ?? row.status, currency: row.currency, feeMinor: Number(row.fee_minor), feeBps: row.fee_bps,
       simulated: row.simulated, paidAt: iso(row.paid_at), refundStatus: row.refund_status, refundedAt: iso(row.refunded_at), cancelReason: row.cancel_reason,
       createdAt: iso(row.created_at), version: row.version,
     };
@@ -467,7 +644,8 @@ export class BookingService {
   }
 
   private sellerView_(row: BookingRow) {
-    return { ...this.baseView(row), role: 'seller' as const, clientAccountId: row.client_account_id, matlaoFeeMinor: Number(row.matlao_fee_minor), feeReason: row.fee_reason,
+    return { ...this.baseView(row), role: 'seller' as const, clientAccountId: row.client_account_id, matlaoFeeMinor: Number(row.matlao_fee_minor), matlaoDueMinor: Number(row.matlao_due_minor),
+      debtRecoveredMinor: Number(row.debt_recovered_minor), feeBps: row.fee_bps, feeReason: row.fee_reason,
       sellerGetsMinor: Number(row.fee_minor) - Number(row.matlao_fee_minor), actions: this.actions(row, 'seller') };
   }
 
@@ -552,6 +730,9 @@ export class BookingService {
   private async refund(id: string): Promise<string> {
     const row = await this.row(id);
     if (row.refund_status !== 'due' || !row.paid_at) return row.refund_status;
+    // The booking did not happen through the seller's fault: Matlao's fee on it is not owed, and
+    // earlier debt this payment paid off is owed again (the whole payment goes back to the client).
+    await this.reverseOwed(row);
     if (row.simulated) {
       await this.db.query("UPDATE bookings SET refund_status='simulated',refunded_at=now(),refund_note='Simulated refund (staging, no money moved).',updated_at=now() WHERE id=$1 AND refund_status='due'", [id]);
       return 'simulated';
@@ -594,6 +775,13 @@ export class BookingService {
     for (const row of unanswered.rows) {
       await notify(this.db, row.client_account_id, `booking:declined:${row.id}`, 'Booking not confirmed', `The seller did not confirm ${row.offering_snapshot.name} in time. Your booking fee will be refunded.`);
     }
+    const owedPayments = await this.db.query<DebtPaymentRow>("SELECT * FROM booking_debt_payments WHERE status='pending' AND expires_at < $1 ORDER BY expires_at LIMIT 50", [now]);
+    for (const row of owedPayments.rows) {
+      let outcome = 'none';
+      if (!row.simulated) { try { outcome = await this.reconcileOwed(row); } catch { outcome = 'unavailable'; } }
+      if (outcome === 'paid' || outcome === 'needs_review' || outcome === 'unavailable') continue;
+      await this.db.query("UPDATE booking_debt_payments SET status='expired' WHERE id=$1 AND status='pending'", [row.id]);
+    }
     const due = await this.db.query<{ id: string }>("SELECT id FROM bookings WHERE refund_status='due' ORDER BY updated_at LIMIT 50");
     for (const row of due.rows) await this.refund(row.id).catch(() => undefined);
     return { expired: unpaid.rows.length, unanswered: unanswered.rows.length, refunds: due.rows.length };
@@ -617,12 +805,16 @@ export class BookingService {
          count(*) FILTER (WHERE fee_reason IN ('intro_free','monthly_free'))::text AS free
        FROM bookings WHERE paid_at IS NOT NULL GROUP BY currency,simulated`, [[...REFUNDED]]);
     const sellers = await this.db.query<{ n: string }>('SELECT count(*)::text AS n FROM booking_payouts');
+    const owing = await this.db.query<{ seller_account_id: string; display_name: string; owed: string; since: Date | string }>(
+      `SELECT l.seller_account_id,a.display_name,sum(l.amount_minor)::text AS owed,min(l.created_at) AS since FROM booking_seller_ledger l JOIN accounts a ON a.id=l.seller_account_id
+       GROUP BY l.seller_account_id,a.display_name HAVING sum(l.amount_minor) <> 0 ORDER BY sum(l.amount_minor) DESC LIMIT 200`);
     return {
       settings, updated, paymentsClosed: this.paymentsClosed(settings), simulated: this.simulated(), sellers: Number(sellers.rows[0]?.n ?? 0),
+      owing: owing.rows.map((row) => ({ sellerAccountId: row.seller_account_id, sellerName: row.display_name, owedMinor: Number(row.owed), firstEntryAt: iso(row.since) })),
       totals: totals.rows.map((t) => ({ currency: t.currency, simulated: t.simulated, bookings: Number(t.bookings), feesMinor: Number(t.fees), matlaoFeesMinor: Number(t.matlao),
         refundedMinor: Number(t.refunded), charged: Number(t.charged), free: Number(t.free) })),
       bookings: rows.rows.map((row) => ({ ...this.baseView(row), clientName: row.client_name, sellerName: row.seller_name, clientAccountId: row.client_account_id,
-        sellerAccountId: row.seller_account_id, matlaoFeeMinor: Number(row.matlao_fee_minor), feeReason: row.fee_reason, paystackReference: row.paystack_reference,
+        sellerAccountId: row.seller_account_id, matlaoFeeMinor: Number(row.matlao_fee_minor), matlaoDueMinor: Number(row.matlao_due_minor), debtRecoveredMinor: Number(row.debt_recovered_minor), feeBps: row.fee_bps, feeReason: row.fee_reason, paystackReference: row.paystack_reference,
         refundNote: row.refund_note, disputeNote: row.dispute_note, staffNote: row.staff_note })),
     };
   }

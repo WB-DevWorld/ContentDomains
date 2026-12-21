@@ -8,7 +8,7 @@ import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { BillingService } from '../dist/billing/billing.service.js';
 import { BookingService } from '../dist/bookings/booking.service.js';
 import { DEFAULT_BOOKING_SETTINGS, parseBookingSettings } from '../dist/bookings/booking-settings.js';
-import { lowestBookingFee, matlaoFee, parseFees, monthStart } from '../dist/bookings/booking-fees.js';
+import { bookingFeeFor, matlaoFee, owedSummary, parseFees, monthStart, splitCharge } from '../dist/bookings/booking-fees.js';
 
 // M-133: bookings with a seller-set fee and Matlao's new-client fee (owner, 21 Dec 2026).
 const pg = new PGlite();
@@ -110,48 +110,63 @@ before(async () => {
 });
 after(async () => { await pg.close(); });
 
-test('Matlao fee: returning and own-link clients free; first N, then monthly free; then 10% to GHS 1,000 and 5% above, at least GHS 5, no cap unless set, never above the fee paid', () => {
+test('Matlao fee: returning and own-link clients free; first N, then monthly free; then 10% of the service price to GHS 1,000 and 5% above, at least GHS 5, no cap unless set', () => {
   const s = DEFAULT_BOOKING_SETTINGS;
-  const base = { returning: false, viaSellerLink: false, introUsed: 50, monthlyUsed: 5, basisMinor: 40000, feeMinor: 5000 };
-  assert.deepEqual(matlaoFee({ ...base, returning: true }, s), { reason: 'returning', newClient: false, feeMinor: 0 });
-  assert.deepEqual(matlaoFee({ ...base, viaSellerLink: true }, s), { reason: 'seller_link', newClient: true, feeMinor: 0 });
+  const base = { returning: false, viaSellerLink: false, introUsed: 50, monthlyUsed: 5, basisMinor: 40000 };
+  assert.deepEqual(matlaoFee({ ...base, returning: true }, s), { reason: 'returning', newClient: false, dueMinor: 0 });
+  assert.deepEqual(matlaoFee({ ...base, viaSellerLink: true }, s), { reason: 'seller_link', newClient: true, dueMinor: 0 });
   assert.equal(matlaoFee({ ...base, introUsed: 49 }, s).reason, 'intro_free');
   assert.equal(matlaoFee({ ...base, monthlyUsed: 4 }, s).reason, 'monthly_free');
-  assert.deepEqual(matlaoFee(base, s), { reason: 'charged', newClient: true, feeMinor: 4000 }); // 10% of 400
-  assert.equal(matlaoFee({ ...base, basisMinor: 100000, feeMinor: 1_000_000 }, s).feeMinor, 10000); // 10% of 1,000 = 100
-  assert.equal(matlaoFee({ ...base, basisMinor: 300000, feeMinor: 1_000_000 }, s).feeMinor, 20000); // 100 + 5% of 2,000, no cap
-  assert.equal(matlaoFee({ ...base, basisMinor: 300000, feeMinor: 1_000_000 }, { ...s, newClientMaximumMinor: 3000 }).feeMinor, 3000); // an admin cap still applies
-  assert.equal(matlaoFee({ ...base, basisMinor: 20000 }, s).feeMinor, 2000); // 10% of 200
-  assert.equal(matlaoFee({ ...base, basisMinor: 2000 }, s).feeMinor, 500); // 10% of 20 = 2 → min 5
-  assert.equal(matlaoFee({ ...base, feeMinor: 1000 }, s).feeMinor, 1000); // never above what the client pays
+  assert.deepEqual(matlaoFee(base, s), { reason: 'charged', newClient: true, dueMinor: 4000 }); // 10% of 400
+  assert.equal(matlaoFee({ ...base, basisMinor: 100000 }, s).dueMinor, 10000); // 10% of 1,000 = 100
+  assert.equal(matlaoFee({ ...base, basisMinor: 300000 }, s).dueMinor, 20000); // 100 + 5% of 2,000, no cap
+  assert.equal(matlaoFee({ ...base, basisMinor: 300000 }, { ...s, newClientMaximumMinor: 3000 }).dueMinor, 3000); // an admin cap still applies
+  assert.equal(matlaoFee({ ...base, basisMinor: 2000 }, s).dueMinor, 500); // 10% of 20 = 2 → min 5
   assert.deepEqual([0, 3000].map((m) => parseBookingSettings({ ...s, newClientMaximumMinor: m }).newClientMaximumMinor), [0, 3000]);
   assert.equal(monthStart(Date.parse('2027-01-15T10:00:00Z')).toISOString(), '2027-01-01T00:00:00.000Z');
 });
 
-test('fees: seller sets salon and/or home; home must cost more when both are offered; admin range applies', () => {
+test('split: Matlao takes its fee from the booking fee as far as it goes, then earlier debt; the rest is owed', () => {
   const s = DEFAULT_BOOKING_SETTINGS;
-  assert.deepEqual(parseFees({ salonFee: '20', homeFee: '50' }, s), { salonFeeMinor: 2000, homeFeeMinor: 5000, enabled: true });
-  assert.deepEqual(parseFees({ homeFee: 30 }, s), { salonFeeMinor: null, homeFeeMinor: 3000, enabled: true });
-  assert.throws(() => parseFees({ salonFee: '50', homeFee: '50' }, s), /home-service booking fee must be higher/);
+  // Matlao pays Paystack: the whole fee is available.
+  assert.deepEqual(splitCharge({ feeMinor: 4000, dueMinor: 4000, debtMinor: 0, sellerBearsPaystack: false }, s), { chargeMinor: 4000, coveredMinor: 4000, recoveredMinor: 0, shortfallMinor: 0 });
+  // Seller pays Paystack: 3% of the fee stays with them for Paystack's charge.
+  assert.deepEqual(splitCharge({ feeMinor: 4000, dueMinor: 4000, debtMinor: 0, sellerBearsPaystack: true }, s), { chargeMinor: 3880, coveredMinor: 3880, recoveredMinor: 0, shortfallMinor: 120 });
+  // A 5% booking fee on a GHS 400 service: GHS 20 paid, Matlao's GHS 40 → GHS 20 owed.
+  assert.deepEqual(splitCharge({ feeMinor: 2000, dueMinor: 4000, debtMinor: 0, sellerBearsPaystack: false }, s), { chargeMinor: 2000, coveredMinor: 2000, recoveredMinor: 0, shortfallMinor: 2000 });
+  // A free (returning) booking pays off earlier debt.
+  assert.deepEqual(splitCharge({ feeMinor: 5000, dueMinor: 0, debtMinor: 2000, sellerBearsPaystack: false }, s), { chargeMinor: 2000, coveredMinor: 0, recoveredMinor: 2000, shortfallMinor: 0 });
+  assert.deepEqual(splitCharge({ feeMinor: 5000, dueMinor: 0, debtMinor: -300, sellerBearsPaystack: false }, s).chargeMinor, 0); // credit never charged
+  assert.equal(bookingFeeFor(40000, 1250, s), 5000); // 12.5% of GHS 400
+  assert.equal(bookingFeeFor(4000, 500, s), 500); // 5% of GHS 40 = 2 → GHS 5 minimum
+  assert.equal(bookingFeeFor(300, 500, s), 300); // never more than the price
+  assert.equal(bookingFeeFor(40000, 10000, { ...s, maximumFeeMinor: 10000 }), 10000); // admin cap
+  const day = 86_400_000;
+  assert.deepEqual(owedSummary([{ amountMinor: 500, at: 1 * day }, { amountMinor: -500, at: 2 * day }, { amountMinor: 300, at: 3 * day }, { amountMinor: 200, at: 4 * day }]), { owedMinor: 500, owedSince: 3 * day });
+  assert.deepEqual(owedSummary([{ amountMinor: -200, at: day }]), { owedMinor: -200, owedSince: null });
+});
+
+test('fees: seller sets a percentage of the price for salon and/or home; home must be higher when both are offered; admin range applies', () => {
+  const s = DEFAULT_BOOKING_SETTINGS;
+  assert.deepEqual(parseFees({ salonPercent: '20', homePercent: '50' }, s), { salonFeeBps: 2000, homeFeeBps: 5000, enabled: true });
+  assert.deepEqual(parseFees({ homePercent: 12.5 }, s), { salonFeeBps: null, homeFeeBps: 1250, enabled: true });
+  assert.deepEqual(parseFees({ salonPercent: '15%' }, s).salonFeeBps, 1500);
+  assert.throws(() => parseFees({ salonPercent: '50', homePercent: '50' }, s), /home-service booking fee must be higher/);
   assert.throws(() => parseFees({}, s), /Set a booking fee/);
-  assert.throws(() => parseFees({ salonFee: '2' }, s), /from GHS 5.00/);
-  assert.doesNotThrow(() => parseFees({ salonFee: '50', homeFee: '40' }, { ...s, homeMustExceedSalon: false }));
-  assert.throws(() => parseFees({ salonFee: '30' }, s, 40000), /at least GHS 40.00/); // covers 10% of a GHS 400 price
-  assert.doesNotThrow(() => parseFees({ salonFee: '40' }, s, 40000));
-  assert.doesNotThrow(() => parseFees({ salonFee: '30' }, { ...s, feeMustCoverMatlaoFee: false }, 40000));
-  assert.equal(lowestBookingFee(2000, s), 500); // a cheap service still needs the GHS 5 minimum
-  assert.throws(() => parseBookingSettings({ ...s, newClientMaximumMinor: 100 }), /newClientMaximumMinor/);
+  assert.throws(() => parseFees({ salonPercent: '2' }, s), /from 5% to 100% of the price/);
+  assert.throws(() => parseFees({ salonPercent: '101' }, s), /from 5% to 100%/);
+  assert.throws(() => parseFees({ salonPercent: 'ten' }, s), /percentage/);
+  assert.doesNotThrow(() => parseFees({ salonPercent: '50', homePercent: '40' }, { ...s, homeMustExceedSalon: false }));
 });
 
 test('set-up (staging): payout account, fees on services, creators too; products refused; options read', async () => {
-  await assert.rejects(sim.setFees(salon, product, { salonFee: '20' }), /Only services/);
-  await assert.rejects(sim.setFees(clients[0], braids, { salonFee: '20' }), /not found/);
-  await sim.setFees(salon, braids, { salonFee: '50', homeFee: '80' });
-  await sim.setFees(salon, twists, { salonFee: '20' });
-  // No price, no bookings; and a fee must cover Matlao's new-client fee on the price.
-  await assert.rejects(sim.setFees(salon, unpriced, { salonFee: '20' }), /Add a price/);
-  await assert.rejects(sim.setFees(creator, creatorService, { homeFee: '100' }), /at least GHS 125.00/); // 10% of 1,000 + 5% of 500
-  await sim.setFees(creator, creatorService, { homeFee: '150' });
+  await assert.rejects(sim.setFees(salon, product, { salonPercent: '20' }), /Only services/);
+  await assert.rejects(sim.setFees(clients[0], braids, { salonPercent: '20' }), /not found/);
+  await sim.setFees(salon, braids, { salonPercent: '12.5', homePercent: '20' }); // GHS 50 and GHS 80 of GHS 400
+  await sim.setFees(salon, twists, { salonPercent: '5' }); // GHS 7.50 of GHS 150: less than Matlao's GHS 15
+  // No price, no bookings.
+  await assert.rejects(sim.setFees(salon, unpriced, { salonPercent: '20' }), /Add a price/);
+  await sim.setFees(creator, creatorService, { homePercent: '10' }); // GHS 150 of GHS 1,500
   // Not bookable until the seller says where to be paid.
   assert.deepEqual((await sim.options(`${braids},${creatorService}`) as any).services, {});
   await assert.rejects(book(sim, clients[0], braids), /not taking bookings yet/);
@@ -163,8 +178,8 @@ test('set-up (staging): payout account, fees on services, creators too; products
   assert.equal(view.matlaoFee.introLeft, 50);
   await sim.setPayout(creator, { settlementKind: 'bank', bankCode: 'SIM-BANK', accountNumber: '1234567890', businessName: 'Kuukua' });
   const options: any = await sim.options(`${braids},${twists},${creatorService},${product}`);
-  assert.deepEqual(options.services[braids], { salonFeeMinor: 5000, homeFeeMinor: 8000, currency: 'GHS' });
-  assert.deepEqual(options.services[creatorService], { salonFeeMinor: null, homeFeeMinor: 15000, currency: 'GHS' });
+  assert.deepEqual(options.services[braids], { salonFeeBps: 1250, homeFeeBps: 2000, salonFeeMinor: 5000, homeFeeMinor: 8000, currency: 'GHS' });
+  assert.deepEqual(options.services[creatorService], { salonFeeBps: null, homeFeeBps: 1000, salonFeeMinor: null, homeFeeMinor: 15000, currency: 'GHS' });
   assert.equal(options.services[product], undefined);
 });
 
@@ -206,9 +221,19 @@ test('allowance: first N new clients free, then N a month, then charged; returni
   assert.equal(charged.fee_reason, 'charged');
   assert.equal(Number(charged.matlao_fee_minor), 4000); // 10% of GHS 400
   const twistBooking: any = await book(sim, clients[4], twists); await sim.simulatePayment(clients[4], twistBooking.id);
-  assert.equal(Number((await row(twistBooking.id)).matlao_fee_minor), 1500); // 10% of the GHS 150 price, not of the GHS 20 fee
+  // Matlao's fee is 10% of the GHS 150 price (GHS 15); the 5% booking fee (GHS 7.50, less 3% left
+  // for Paystack's charge) covers GHS 7.27, and GHS 7.73 stays on the seller's record as owed.
+  const tb = await row(twistBooking.id);
+  assert.deepEqual([Number(tb.matlao_due_minor), Number(tb.matlao_fee_minor), tb.fee_bps], [1500, 727, 500]);
+  assert.equal((await sim.sellerView(salon) as any).owed.owedMinor, 773);
+  await sim.simulatePayment(clients[4], twistBooking.id); // a repeat never records twice
+  assert.equal((await sim.sellerView(salon) as any).owed.owedMinor, 773);
+  // A returning client's booking carries no Matlao fee, so it pays off the debt instead.
   const returning: any = await book(sim, clients[3], twists); await sim.simulatePayment(clients[3], returning.id);
-  assert.equal((await row(returning.id)).fee_reason, 'returning');
+  const ret = await row(returning.id);
+  assert.equal(ret.fee_reason, 'returning');
+  assert.deepEqual([Number(ret.matlao_due_minor), Number(ret.debt_recovered_minor), Number(ret.matlao_fee_minor)], [0, 727, 727]);
+  assert.equal((await sim.sellerView(salon) as any).owed.owedMinor, 46);
   const key = (await sql.query('SELECT link_key FROM booking_payouts WHERE account_id=$1', [salon.accountId])).rows[0].link_key;
   await assert.rejects(sim.sellerLink(salon.accountId, 'wrong-key'), /not valid/);
   assert.equal((await sim.sellerLink(salon.accountId, key) as any).services.length, 2);
@@ -249,7 +274,13 @@ test('refunds: seller decline or cancel refunds; client cancel keeps the fee; no
   assert.equal(decided.booking.status, 'seller_no_show');
   assert.equal(decided.booking.refundStatus, 'simulated');
   const admin: any = await sim.adminView(staff);
-  assert.ok(admin.totals.find((t: any) => t.simulated).refundedMinor >= 6000);
+  assert.ok(admin.totals.find((t: any) => t.simulated).refundedMinor >= 2250);
+  // Refunded bookings give back the debt they paid off: the ledger always adds up.
+  const ledger = await sql.query('SELECT coalesce(sum(amount_minor),0)::int AS n FROM booking_seller_ledger WHERE seller_account_id=$1', [salon.accountId]);
+  assert.equal((await sim.sellerView(salon) as any).owed.owedMinor, Math.max(0, ledger.rows[0].n));
+  const reversed = await sql.query("SELECT count(*)::int AS n FROM booking_seller_ledger WHERE booking_id = ANY($1::uuid[]) AND kind LIKE 'reversed_%'", [[declined, sellerCancel, noShow]]);
+  const recovered = await sql.query("SELECT count(*)::int AS n FROM booking_seller_ledger WHERE booking_id = ANY($1::uuid[]) AND kind IN ('shortfall','recovered')", [[declined, sellerCancel, noShow]]);
+  assert.equal(reversed.rows[0].n, recovered.rows[0].n);
 });
 
 test('worker: unpaid bookings expire; a booking the seller never answers is declined and refunded', async () => {
@@ -261,6 +292,27 @@ test('worker: unpaid bookings expire; a booking the seller never answers is decl
   const r = await row(unanswered.id);
   assert.equal(r.status, 'declined');
   assert.equal(r.refund_status, 'simulated');
+});
+
+test('owed: bookings pause over the limit or after too long; the seller pays it off; staff can adjust with a reason', async () => {
+  await sql.query("INSERT INTO booking_seller_ledger(id,seller_account_id,kind,amount_minor,note,created_at) VALUES($1,$2,'adjusted',30000,'test debt',$3)", [randomUUID(), salon.accountId, new Date(clock).toISOString()]);
+  const view: any = await sim.sellerView(salon);
+  assert.equal(view.owed.paused, true);
+  assert.match(view.owed.pauseReason, /more than GHS 200.00/);
+  await assert.rejects(book(sim, clients[6], braids), /not taking new bookings right now/);
+  await assert.rejects(sim.staffAdjustOwed(clients[0], salon.accountId, { amountMinor: -100, note: 'x' }), /review role|admin/i);
+  await assert.rejects(sim.staffAdjustOwed(staff, salon.accountId, { amountMinor: -100 }), /Say why/);
+  await sim.staffAdjustOwed(staff, salon.accountId, { amountMinor: -15000, note: 'Goodwill for the pilot' });
+  const lower: any = await sim.sellerView(salon);
+  assert.equal(lower.owed.paused, false); // under the limit and recent
+  clock += 31 * 86_400_000;
+  assert.match((await sim.sellerView(salon) as any).owed.pauseReason, /more than 30 days/);
+  await assert.rejects(sim.payOwed(clients[0]), /do not owe/);
+  const paid: any = await sim.payOwed(salon);
+  assert.equal(paid.owedMinor, 0);
+  assert.equal(paid.paused, false);
+  const admin: any = await sim.adminView(staff);
+  assert.equal(admin.owing.find((o: any) => o.sellerAccountId === salon.accountId), undefined);
 });
 
 test('Paystack (test mode): subaccount, split with Matlao’s fee, verified payment by return and webhook, mismatch to staff, refund', async () => {
@@ -302,5 +354,18 @@ test('Paystack (test mode): subaccount, split with Matlao’s fee, verified paym
   paystackDown = true;
   await assert.rejects(book(live, fresh, twists), /did not answer/);
   paystackDown = false;
+  // The seller pays off what they owe: Paystack to Matlao with no split, recorded once by webhook.
+  await sql.query("INSERT INTO booking_seller_ledger(id,seller_account_id,kind,amount_minor,note) VALUES($1,$2,'adjusted',2500,'test debt')", [randomUUID(), salon.accountId]);
+  const started: any = await live.payOwed(salon);
+  assert.match(started.paymentUrl, /^https:\/\/checkout\.paystack\.com\//);
+  const payInit = inits.at(-1);
+  assert.equal(payInit.amount, '2500');
+  assert.equal(payInit.subaccount, undefined);
+  assert.equal((await live.payOwed(salon) as any).paymentUrl, started.paymentUrl); // one pay-off at a time
+  Object.assign(txns.get(payInit.reference), { status: 'success' });
+  const payBody = JSON.stringify({ event: 'charge.success', data: { reference: payInit.reference } });
+  assert.deepEqual(await billing.paystackWebhook(Buffer.from(payBody), { 'x-paystack-signature': createHmac('sha512', SECRET).update(payBody).digest('hex') }), { received: true });
+  assert.equal((await live.sellerView(salon) as any).owed.owedMinor, 0);
+  assert.match(live.returnUrl(await live.paystackReturn(payInit.reference)), /\/bookings\/\?tab=setup&owed=paid$/);
   await setSettings({});
 });
