@@ -965,6 +965,19 @@ A store with terms pays from its owner's Matlao wallet, in advance. Rates are `{
 | `PUT /api/admin/insights/tiers` | Admin (password re-check) | Body `{tiers: {<plan>: {periods, parts}}}` for all six plans, or `{reset: true}`. 400 with a reason when a plan would have less than the plan below it, a period is not 7/28/90/365/1918, or a plan with periods lacks `totals`. Audited as `admin.insight_tiers` with before and after. |
 | `GET /api/admin/insights?days=7\|28\|90\|365` | Admin (recent sign-in) | Members, new members, active members, posts, enquiries, follows, views, searches and searches with no results (each `{now, before}`), `byDay`, `sources` (sign-up source with how many have paid since), `topSearches`, `emptySearches`, `topPlaces` (only words or places searched by at least 3 people), `notes`. Staff and curated accounts are left out of member counts. |
 
+## Quick questions (M-134)
+
+Short tap-answer questions around Matlao (migrations 0095–0097). Placements: `plans`, `promote`, `business`, `data`, `after_post`, `after_save`, `after_booking`, `after_delivery`, `rankings`. A member gets at most one question every 7 days (answered or skipped); a visitor's week is kept by the browser. Members see shares once 20 people answered (`RESULTS_FLOOR`). Answers are kept 63 months and deleted with the account.
+
+| Route | Who | Answer |
+| --- | --- | --- |
+| `GET /api/surveys/next?placement=` | Anyone | `{question: {id, prompt, choices: [{key,label}], placement} \| null}`; a member inside their week also gets `until`, a member who turned questions off gets `off: true`. Only active questions placed here, for the person's audience (everyone, members, businesses, visitors), not answered before; sensitive ones only after the member's opt-in. 400 for an unknown placement. |
+| `POST /api/surveys/answers` | Anyone (members send the CSRF token) | Body `{question, placement, choice}` or `{question, placement, skip: true}`, optional `subject` (uuid). Answer `{recorded, until, results}`; `results` (`total`, `enough`, `floor`, `shares` with `percent`) only for a choice on a question that shows results. A repeat or an answer inside the member's week is `recorded: false`, not an error. 404 when the question is off or not placed there, 403 when it is not for this person, 400 for an unknown choice, 429 past 30 an hour per address. |
+| `GET /api/surveys/results?page=` | Anyone | Questions that show results, are not sensitive and have at least 20 answers, newest first, 20 a page: `{items: [{id, prompt, active, results}], page, more, floor}`. |
+| `GET /api/surveys/settings` / `PUT` | Signed in (PUT sends the CSRF token) | `{on, sensitive, until, answered}`; PUT body `{on?, sensitive?}`. |
+| `GET /api/admin/surveys` | Admin (recent sign-in) | Every question with `counts` per answer, `answered`, `skipped`, `lastWeek`, `members`, `visitors`; the placements and audiences with labels; the rules. |
+| `POST /api/admin/surveys`, `PUT /api/admin/surveys/:id` | Admin (CSRF token) | Body `{prompt, choices, placements, audience, topic?, sensitive?, showResults?, active?, sort?}`, or `{active}` alone to switch. Once anyone answered, answer keys cannot be added or removed (labels may change). Audited as `admin.survey_question`. |
+
 `GET /api/search` also records `search_performed` for the first page of a search with words or a place, after the answer is ready.
 
 ### Metrics (M-125)

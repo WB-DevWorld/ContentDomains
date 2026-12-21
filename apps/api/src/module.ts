@@ -15,5 +15,6 @@ import { AccountLinksModule } from './account-links.js';
 import { AnalyticsModule } from './analytics/analytics.module.js';
 import { CountriesModule } from './countries/countries.js';
 import { IntelligenceModule } from './intelligence/intelligence.module.js';
-@Module({imports:[DatabaseModule,HealthModule,AuthModule,ContentModule,MediaModule,AdminModule,BillingModule,ShopModule,CommerceModule,PromotionModule,WalletModule,PushModule,AccountLinksModule,AnalyticsModule,CountriesModule,IntelligenceModule]})
+import { SurveyModule } from './surveys/surveys.module.js';
+@Module({imports:[DatabaseModule,HealthModule,AuthModule,ContentModule,MediaModule,AdminModule,BillingModule,ShopModule,CommerceModule,PromotionModule,WalletModule,PushModule,AccountLinksModule,AnalyticsModule,CountriesModule,IntelligenceModule,SurveyModule]})
 export class AppModule {}

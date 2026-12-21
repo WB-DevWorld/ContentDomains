@@ -30,6 +30,7 @@ import { CuratedBadge } from "./Curated";
 import { PostShopSuggestions } from "./ShopRails";
 import "./v10-post-detail.css";
 import { PlanHint } from "./plan-hint";
+import { PostQuickQuestion } from "./QuickQuestion";
 
 type PostTab = "comments" | "services";
 
@@ -198,6 +199,7 @@ export default function ConnectedPost() {
             {owner && post.status === "published" && <FeaturePost postId={post.id} />}
             {post.status === "published" && !post.visibility && canPromote && <p className="ld-promote-owner"><Link className="ct-button ct-button-soft" href={"/promote/?post=" + encodeURIComponent(post.id)}>Promote this post</Link></p>}
             {post.article && <PostArticle post={post} owner={owner} onSaved={result.reload} />}
+            <PostQuickQuestion postId={post.id} owner={owner} />
             {!post.article && post.articlePending && <details className="ld-post-notes ct-article"><summary>Read the full explanation</summary><p className="ct-muted">{owner ? "Your article is on its way, from the AI writer or the Matlao team. We’ll let you know when it’s ready to check." : "The article for this post is on its way."}</p></details>}
             <details className="ld-post-notes">
               <summary>Post details</summary>

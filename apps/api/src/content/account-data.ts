@@ -111,6 +111,9 @@ export class AccountDataService {
     // M-125: what this account did that Matlao measured (its own views and searches, newest 5,000).
     const activity = await q(`SELECT name,surface,subject_id AS "subjectId",props,created_at AS "createdAt" FROM analytics_events
       WHERE account_id=$1 ORDER BY created_at DESC LIMIT 5000`);
+    // M-134: this account's answers to Matlao's quick questions.
+    const quickAnswers = await q(`SELECT q.prompt,a.choice,a.skipped,a.placement,a.created_at AS "createdAt" FROM survey_answers a JOIN survey_questions q ON q.id=a.question_id
+      WHERE a.account_id=$1 ORDER BY a.created_at`);
     // Only a count of the people this account brought in: who they are is their own data.
     const [invited] = await q<{ count: number }>(`SELECT count(*)::int AS count FROM signup_sources WHERE referrer_account_id=$1`);
     return {
@@ -123,7 +126,7 @@ export class AccountDataService {
       followerCount: Number(followers?.count ?? 0),
       blocked, offerings, enquiryMessages: messages, reports, reportAppeals, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
-      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity,
+      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers,
     };
   }
 
@@ -267,6 +270,8 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       await client.query('UPDATE commerce_events SET account_id=NULL WHERE account_id=$1', [id]);
       // M-125: analytics rows the account made, and rows about its posts and profile, are deleted.
       await client.query('DELETE FROM analytics_events WHERE account_id=$1 OR owner_account_id=$1', [id]);
+      // M-134: quick-question answers go with the account.
+      await client.query('DELETE FROM survey_answers WHERE account_id=$1', [id]);
       // M-090: the personal link stops working; sign-up source rows stay as counts for the "Deleted account".
       await client.query('DELETE FROM referral_keys WHERE account_id=$1', [id]);
       await client.query('UPDATE signup_sources SET landing_path=NULL WHERE account_id=$1', [id]);

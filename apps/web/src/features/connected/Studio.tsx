@@ -20,6 +20,7 @@ import "./v10-studio.css";
 import { PlanHint } from "./plan-hint";
 import "./studio-polish.css";
 import "./community-cards.css";
+import { markJustPostedForQuestion } from "./QuickQuestion";
 
 // The map library is large, so it loads only when a member opens a map (M-092).
 const LocationMap = dynamic(() => import("./LocationMap"), { ssr: false, loading: () => <p className="ct-field-note">Loading map…</p> });
@@ -384,6 +385,7 @@ function StudioContent() {
       window.dispatchEvent(new Event("matlao:posted"));
       // M-090: the post page offers to send the new post, with an invite, to friends.
       try { sessionStorage.setItem("matlao.just-posted", result.post.id); } catch { /* Private mode: no card. */ }
+      markJustPostedForQuestion(result.post.id);
       router.push(postPath(result.post.id));
     } catch (error) {
       if (operation.signal.aborted || epoch !== sessionWorkEpoch()) setIssue("Your submission was paused. After signing in, submit again to check the same post.");

@@ -1,0 +1,33 @@
+/* Quick questions (M-134): one quiet card after a page's own content. v10 tokens, plum accent. */
+.qq-card { border: 1px solid var(--line); border-radius: var(--radius-lg, 14px); padding: 16px 18px; margin: 22px 0; background: var(--color-bg-surface, #fff); max-width: 640px; }
+.qq-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.qq-eyebrow { color: var(--plum); font-size: var(--text-xs, .75rem); font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
+.qq-skip { background: none; border: 0; color: var(--muted); font: inherit; font-size: var(--text-sm, .875rem); cursor: pointer; padding: 6px 0 6px 8px; min-height: 36px; }
+.qq-skip:hover { color: inherit; text-decoration: underline; }
+.qq-card h2 { font-size: 1.05rem; font-weight: 650; line-height: 1.35; margin: 0 0 12px; }
+.qq-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.qq-choice { border: 1px solid var(--line); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: var(--text-sm, .875rem); padding: 8px 14px; min-height: 40px; cursor: pointer; }
+.qq-choice:hover:not(:disabled) { border-color: var(--plum); color: var(--plum); }
+.qq-choice:focus-visible, .qq-skip:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
+.qq-choice:disabled { opacity: .6; cursor: default; }
+.qq-note { color: var(--muted); font-size: var(--text-xs, .75rem); margin: 12px 0 0; }
+.qq-note a { color: inherit; text-decoration: underline; }
+.qq-issue { color: var(--color-danger, #b42318); font-size: var(--text-sm, .875rem); margin: 10px 0 0; }
+.qq-thanks { margin: 0 0 10px; font-size: var(--text-sm, .875rem); }
+.qq-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.qq-bar-label { display: flex; justify-content: space-between; gap: 10px; font-size: var(--text-sm, .875rem); }
+.qq-bar-label strong { font-variant-numeric: tabular-nums; font-weight: 650; }
+.qq-bar { display: block; height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; margin-top: 4px; }
+.qq-bar > span { display: block; height: 100%; background: var(--plum); border-radius: inherit; }
+.qq-page-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.qq-page-list > li { border: 1px solid var(--line); border-radius: var(--radius-lg, 14px); padding: 16px 18px; }
+.qq-page-list h2 { font-size: 1rem; font-weight: 650; margin: 0 0 10px; }
+.qq-admin-q { border: 1px solid var(--line); border-radius: var(--radius-md, 9px); padding: 14px 16px; margin: 0 0 12px; }
+.qq-admin-q header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.qq-admin-q h3 { font-size: 1rem; margin: 0 0 4px; }
+.qq-admin-q .qq-bars { margin-top: 10px; }
+.qq-admin-form fieldset { border: 0; padding: 0; margin: 0 0 12px; }
+.qq-admin-form .qq-choice-row { display: flex; gap: 8px; margin-bottom: 6px; }
+.qq-admin-form .qq-choice-row input { flex: 1; }
+.qq-checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.qq-checks label { display: flex; gap: 6px; align-items: center; font-weight: 400; }
