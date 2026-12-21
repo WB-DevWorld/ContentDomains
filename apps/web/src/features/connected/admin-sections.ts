@@ -58,6 +58,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
       text: "Member credit for plans and promotions: balances and what Matlao owes as service." },
     { href: "/admin/promotions/", label: "Promotions", show: staffOrAdmin,
       text: "Paid post promotion: review campaigns, suspend, settle and refund." },
+    { href: "/admin/intelligence/", label: "Data & Intelligence", show: admin,
+      text: "Insight plans for marketers, researchers and investors: prices, invoices and buyers, and the business pilot offer." },
     { href: "/admin/revenue/", label: "Revenue", show: admin,
       text: "Verified plan and shop payments by day and currency, the shop funnel and FLAIROC clicks." },
   ] },

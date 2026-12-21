@@ -74,6 +74,13 @@ export class BillingService {
   /** Lets other WooCommerce order owners (the shop) receive the same verified webhook. */
   onOtherOrder(handler: (orderId: number) => Promise<string | null>) { this.orderHandlers.push(handler); }
 
+  private readonly referenceHandlers: ((reference: string) => Promise<string | null>)[] = [];
+  /**
+   * Lets other Paystack payers (Data & Intelligence plans, M-135) receive the same signed
+   * webhook for references they own. A handler returns null for a reference that is not its own.
+   */
+  onPaystackReference(handler: (reference: string) => Promise<string | null>) { this.referenceHandlers.push(handler); }
+
   private woo(): WooClient | null {
     const config = wooConfig(this.env);
     return config ? new WooClient(config, this.fetcher) : null;
@@ -425,6 +432,16 @@ export class BillingService {
     const record = (outcome: string, invoiceId: string | null = null) => this.db.query('UPDATE billing_events SET outcome=$2,invoice_id=$3 WHERE id=$1', [seen.rows[0].id, outcome, invoiceId]);
     if (event !== 'charge.success' || !reference) { await record('ignored'); return { received: true }; }
     const txn = (await this.db.query<PaystackRow>('SELECT * FROM paystack_transactions WHERE reference=$1', [reference])).rows[0];
+    if (!txn) {
+      for (const handler of this.referenceHandlers) {
+        let outcome: string | null;
+        try { outcome = await handler(reference); } catch { outcome = 'unavailable'; }
+        if (outcome === null) continue;
+        if (outcome === 'unavailable') return this.retryLater(seen.rows[0].id);
+        await record(outcome);
+        return { received: true };
+      }
+    }
     if (!txn || txn.purpose !== 'plan') { await record('not_matlao'); return { received: true }; }
     const invoice = (await this.db.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE id=$1', [txn.target_id])).rows[0];
     if (!invoice) { await record('not_matlao'); return { received: true }; }
