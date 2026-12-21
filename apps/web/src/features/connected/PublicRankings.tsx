@@ -11,6 +11,7 @@ import "./rankings.css";
 import { ScrollRow } from "../../components/ScrollRow";
 import { RankingCountryPicker, type CountryRow } from "./RankingCountryPicker";
 import { countryName, groupByRegion, localeRegion, preferredCountry, pushRecent, regionOf, RANKINGS_COUNTRY_KEY, RANKINGS_RECENT_KEY, searchCountries } from "./ranking-countries";
+import { QuickQuestion } from "./QuickQuestion";
 
 // Published rankings (M-034, M-037), redesigned in M-096: the page opens on a ranked
 // list straight away, groups switch with tabs, and every place shows a picture. Positions
@@ -115,6 +116,7 @@ export default function PublicRankings() {
         {selected && <section id="rk-panel" role="tabpanel" aria-labelledby={"rk-tab-" + selected.id} className="rk-panel"><RankingDetail key={selected.id} summary={selected} /></section>}
         {requested && lists.data && !all.some(list => list.id === requested) && <p className="rk-note" role="status">That ranking is no longer published, so the latest one is shown instead.</p>}
         {countries.length > 1 && <NearbyCountries countries={countries} current={country} onOpen={openCountry} onShowAll={showAll} />}
+        {selected && <QuickQuestion placement="rankings" subject={selected.id} />}
       </>}
   </div>;
 }

@@ -4,6 +4,7 @@ import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { PlanHint } from "./plan-hint";
+import { QuickQuestion } from "./QuickQuestion";
 
 // Organisation accounts (M-027, M-028). Organisations and roles come from AccessLobby and
 // are rechecked live. The owner states the organisation's kind and what it does. Kinds are
@@ -59,7 +60,7 @@ export function OrganizationsPanel() {
   const [busy, setBusy] = useState("");
   const [issue, setIssue] = useState("");
   if (!session || !enabled) return null;
-  if (inside) return session.capabilities.organizationManagement ? <OrganizationTypeForm /> : null;
+  if (inside) return session.capabilities.organizationManagement ? <><OrganizationTypeForm /><QuickQuestion placement="business" /></> : null;
   async function open(id: string) {
     if (!session || busy) return;
     setBusy(id); setIssue("");
