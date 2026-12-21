@@ -269,14 +269,14 @@ test('admins see which provider is active and whether keys are set, never the ke
   assert.equal(((await billing.catalog()) as any).checkout.provider, 'paystack');
 });
 
-test('EA-054: only Paystack checkout pages count as payment pages, wherever the address comes from', async () => {
+test('EA-056: only Paystack checkout pages count as payment pages, wherever the address comes from', async () => {
   const { isPaystackCheckoutUrl } = await import('../dist/billing/paystack.js');
   for (const good of ['https://checkout.paystack.com/abc', 'https://paystack.com/pay/x', 'https://checkout.paystack.co/abc']) assert.equal(isPaystackCheckoutUrl(good), true, good);
   for (const bad of ['http://checkout.paystack.com/abc', 'https://checkout.paystack.com.evil.example/abc', 'https://evilpaystack.com/x', 'https://evil.example/checkout.paystack.com',
     'https://user:pw@checkout.paystack.com/abc', 'https://checkout.paystack.com:8443/abc', 'javascript:alert(1)', '', null, 42]) assert.equal(isPaystackCheckoutUrl(bad), false, String(bad));
 });
 
-test('EA-049: refunds are listed per transaction, newest first, and other transactions are dropped', async () => {
+test('EA-051: refunds are listed per transaction, newest first, and other transactions are dropped', async () => {
   const { PaystackClient } = await import('../dist/billing/paystack.js');
   const seen: string[] = [];
   const paystack = new PaystackClient({ secretKey: 'sk_test_x', publicKey: null, mode: 'test', baseUrl: 'https://api.paystack.co' }, (async (url: string) => {

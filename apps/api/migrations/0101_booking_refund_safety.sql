@@ -1,4 +1,4 @@
--- Booking refunds: one Paystack refund per booking, and every refund reconciled (EA-049, EA-050).
+-- Booking refunds: one Paystack refund per booking, and every refund reconciled (EA-051, EA-052).
 -- requesting: a worker or a person has claimed the refund and is asking Paystack. Only one
 -- caller can move a booking from due to requesting, so a booking is never refunded twice.
 -- A claim whose answer was lost goes back to due only after Paystack's refund list shows

@@ -293,7 +293,7 @@ test('wallet money blocks deletion; owners deactivate and reactivate; staff deac
   assert.deepEqual([after.deletion, after.deactivatedBy, (await sql.query('SELECT status FROM posts WHERE id=$1', [postId])).rows[0].status], [null, 'owner', 'published']);
 });
 
-// EA-052: bookings, payout details, Ads and Data & Intelligence in the download and the purge.
+// EA-054: bookings, payout details, Ads and Data & Intelligence in the download and the purge.
 test('the download includes bookings, payout, Ads and intelligence; the purge cancels open bookings, tells the other side and keeps only money records', async () => {
   const leaver = actor('Free', 'Leaving seller'), partner = actor('Free', 'Booking partner');
   for (const person of [leaver, partner]) {

@@ -291,7 +291,7 @@ async function shopper(name: string, n: number) {
   return buyer;
 }
 
-test('EA-053: any Medusa failure before payment cancels the order and keeps the bag; the member is told so', async () => {
+test('EA-055: any Medusa failure before payment cancels the order and keeps the bag; the member is told so', async () => {
   const shop = fresh();
   const buyer = await shopper('Efua Owusu', 11);
   await shop.setQuantity(buyer, `med-cetech-${V1}`, { quantity: 2 });
@@ -313,7 +313,7 @@ test('EA-053: any Medusa failure before payment cancels the order and keeps the 
   assert.equal(order.stage, 'awaiting-payment');
 });
 
-test('EA-054: a payment page that is not on Paystack is never handed out; the order is cancelled and the bag kept', async () => {
+test('EA-056: a payment page that is not on Paystack is never handed out; the order is cancelled and the bag kept', async () => {
   const shop = fresh();
   const buyer = await shopper('Kwame Darko', 12);
   await shop.setQuantity(buyer, `med-cetech-${V1}`, { quantity: 1 });

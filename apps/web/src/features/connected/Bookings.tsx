@@ -41,7 +41,7 @@ type Banks = { simulated: boolean; bank: { code: string; name: string }[]; mobil
 const ACTION_LABEL: Record<string, string> = {
   confirm: "Confirm", decline: "Decline", cancel: "Cancel", complete: "Mark done", client_no_show: "Client didn’t come", report_no_show: "Seller didn’t show", simulate: "Simulate payment",
 };
-/** How far a refund has got, in the member's words (EA-049). */
+/** How far a refund has got, in the member's words (EA-051). */
 const REFUND_LABEL: Record<string, string> = {
   due: "on its way", requesting: "sent to Paystack", requested: "sent to Paystack, it can take a few working days", refunded: "refunded",
   failed: "delayed, Matlao staff are on it", simulated: "simulated",

@@ -84,7 +84,7 @@ export class BillingService {
 
   private readonly refundHandlers: ((reference: string) => Promise<string | null>)[] = [];
   /**
-   * Lets payers that refund through Paystack (bookings, EA-049) receive the signed refund.*
+   * Lets payers that refund through Paystack (bookings, EA-051) receive the signed refund.*
    * events for their transaction references. The handler checks Paystack's own refund list
    * before changing anything and returns null for a reference that is not its own.
    */

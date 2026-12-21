@@ -262,7 +262,7 @@ export type StoredKey = { Key: string; VersionId?: string };
  * Records other people and staff rely on stay: enquiry messages, reports, moderation,
  * billing, paid shop orders, campaign ledgers and audit history; shop and Promote
  * activity is closed by closeCommerce (M-079), bookings, Ads and Data & Intelligence by
- * closeBookingsAndPlans (EA-052). Returns the storage keys to erase after commit.
+ * closeBookingsAndPlans (EA-054). Returns the storage keys to erase after commit.
  */
 export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T>; query: SqlClient['query'] }, limit = 5) {
   const due = (await db.query<{ account_id: string }>(
@@ -402,7 +402,7 @@ const BOOKING_SELLER_GONE = 'The seller closed their Matlao account.';
 const BLANK_BILL_TO = JSON.stringify({ name: '', organisation: '', address: '', taxId: '', email: '' });
 
 /**
- * Bookings, Ads and Data & Intelligence of an account being purged (EA-052). As in
+ * Bookings, Ads and Data & Intelligence of an account being purged (EA-054). As in
  * closeCommerce, money records stay with their amounts (the account row stays as "Deleted
  * account", M-064) while personal details go and nothing open is left hanging:
  * - bookings as client: unpaid ones expire; paid ones not yet held are cancelled by the client

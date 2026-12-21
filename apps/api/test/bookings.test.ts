@@ -387,7 +387,7 @@ test('Paystack (test mode): subaccount, split with Matlao’s fee, verified paym
   await setSettings({});
 });
 
-// ---------- Money safety (EA-049, EA-050, EA-051) ----------
+// ---------- Money safety (EA-051, EA-052, EA-053) ----------
 
 async function payingClient(name: string) {
   const who = actor(name);
@@ -411,7 +411,7 @@ const signed = (payload: unknown) => {
 const refundOf = (reference: string) => paystackRefunds.filter((r) => r.transaction === txns.get(reference).id);
 const notes = async (accountId: string, title: string) => (await sql.query('SELECT body FROM notifications WHERE account_id=$1 AND title=$2', [accountId, title])).rows;
 
-test('EA-051: the same booking request sent twice at once is one booking, never a server error', async () => {
+test('EA-053: the same booking request sent twice at once is one booking, never a server error', async () => {
   clock = Date.parse('2027-03-02T10:00:00Z');
   const who = await payingClient('Double Tap');
   const requestId = randomUUID();
@@ -434,7 +434,7 @@ test('EA-051: the same booking request sent twice at once is one booking, never 
   assert.equal(hidden, 0);
 });
 
-test('EA-050: a refund is sent to Paystack once, even when the seller, staff and the worker reach it together', async () => {
+test('EA-052: a refund is sent to Paystack once, even when the seller, staff and the worker reach it together', async () => {
   const who = await payingClient('Race Client');
   const { id, reference } = await paidLive(who);
   paystackDown = true;
@@ -449,7 +449,7 @@ test('EA-050: a refund is sent to Paystack once, even when the seller, staff and
   assert.equal(r.refund_reference, String(refundOf(reference)[0].id));
 });
 
-test('EA-050: a refund whose answer was lost is found at Paystack before asking again', async () => {
+test('EA-052: a refund whose answer was lost is found at Paystack before asking again', async () => {
   const who = await payingClient('Lost Answer');
   const { id, reference } = await paidLive(who);
   loseRefundAnswer = true;
@@ -467,7 +467,7 @@ test('EA-050: a refund whose answer was lost is found at Paystack before asking 
   assert.equal((await row(id)).refund_status, 'requested');
 });
 
-test('EA-049: refund.processed and refund.failed webhooks settle the booking, tell the client and are checked with Paystack', async () => {
+test('EA-051: refund.processed and refund.failed webhooks settle the booking, tell the client and are checked with Paystack', async () => {
   const who = await payingClient('Webhook Client');
   const { id, reference } = await paidLive(who);
   await live.act(salon, id, { action: 'decline', reason: 'Closed' });
@@ -504,7 +504,7 @@ test('EA-049: refund.processed and refund.failed webhooks settle the booking, te
   assert.equal((await sql.query("SELECT outcome FROM billing_events WHERE reference='someone-elses-ref'")).rows[0].outcome, 'ignored');
 });
 
-test('EA-049: the worker checks refunds still waiting after some hours (a missed webhook)', async () => {
+test('EA-051: the worker checks refunds still waiting after some hours (a missed webhook)', async () => {
   const who = await payingClient('Missed Webhook');
   const { id, reference } = await paidLive(who);
   await live.act(salon, id, { action: 'decline', reason: 'Closed' });
@@ -517,7 +517,7 @@ test('EA-049: the worker checks refunds still waiting after some hours (a missed
   assert.equal((await notes(who.accountId, 'Booking fee refunded')).length, 1);
 });
 
-test('EA-050: a webhook or a staff check during the claim holder\'s refund request never releases the claim (no second refund)', async () => {
+test('EA-052: a webhook or a staff check during the claim holder\'s refund request never releases the claim (no second refund)', async () => {
   for (const when of ['before', 'after'] as const) {
     const who = await payingClient(`In Flight ${when}`);
     const { id, reference } = await paidLive(who);
@@ -554,7 +554,7 @@ test('EA-050: a webhook or a staff check during the claim holder\'s refund reque
   }
 });
 
-test('EA-050: only the exact claim moves a requesting booking; a stale claim is recovered by the worker only', async () => {
+test('EA-052: only the exact claim moves a requesting booking; a stale claim is recovered by the worker only', async () => {
   const who = await payingClient('Claim Owner');
   const { id, reference } = await paidLive(who);
   await live.act(salon, id, { action: 'decline', reason: 'Closed' });

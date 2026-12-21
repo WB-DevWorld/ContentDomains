@@ -51,7 +51,7 @@ type DebtPaymentRow = {
 const DEBT_PREFIX = 'mtl-bdebt-';
 /** A refund claim older than this whose answer never came back is checked with Paystack, then released. */
 const REFUND_CLAIM_STALE_MS = 15 * 60_000;
-/** A refund Paystack accepted but has not finished after this long is checked by the worker (EA-049). */
+/** A refund Paystack accepted but has not finished after this long is checked by the worker (EA-051). */
 export const REFUND_CHECK_AFTER_HOURS = 6;
 /** ...and then at most once an hour. */
 const REFUND_CHECK_EVERY_MS = 3_600_000;
@@ -760,7 +760,7 @@ export class BookingService {
 
   /**
    * Returns the whole booking fee to the client (seller declined, cancelled or did not show).
-   * Exactly one caller asks Paystack (EA-050): the booking is claimed (due → requesting) before
+   * Exactly one caller asks Paystack (EA-052): the booking is claimed (due → requesting) before
    * Paystack is called, so a person's step and the worker can never both send a refund. A
    * claim whose answer is lost is released to due only after Paystack's own list shows no
    * refund for the transaction, so a retry never refunds twice. Only the claim holder, or the
@@ -961,7 +961,7 @@ export class BookingService {
     }
     const due = await this.db.query<{ id: string }>("SELECT id FROM bookings WHERE refund_status='due' ORDER BY updated_at LIMIT 50");
     for (const row of due.rows) await this.refund(row.id).catch(() => undefined);
-    // Safety net (EA-049): a claim whose answer never came back, and a refund Paystack accepted
+    // Safety net (EA-051): a claim whose answer never came back, and a refund Paystack accepted
     // but has not finished after some hours (a missed webhook), are checked with Paystack.
     // Database time on both sides: the claim and request times are written with now().
     const stuck = await this.db.query<BookingRow>(

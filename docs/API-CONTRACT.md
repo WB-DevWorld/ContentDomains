@@ -352,7 +352,7 @@ followerCount, blocked, offerings, enquiryMessages, reports, notifications, and
 (M-079) shopOrders (lines, totals, stages, dates, WooCommerce order number; no payment
 links) and promotionCampaigns the member paid for (post, targeting, budget, status,
 delivery totals, refund outcome). Commerce events are counts only and not exported.
-It also carries (EA-052) bookings {asClient (with the member's own note), asSeller (paid
+It also carries (EA-054) bookings {asClient (with the member's own note), asSeller (paid
 bookings, the seller's side only, no client note or identity), payout (business name, kind,
 bank, last four digits; no booking-link key), owedToMatlao (ledger), owedPayments},
 adSponsorships the member paid for, and intelligence {subscription, invoices (as issued,
