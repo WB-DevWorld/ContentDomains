@@ -37,8 +37,9 @@ export type PromotionSettings = {
 export const DEFAULT_PROMOTION_SETTINGS: PromotionSettings = {
   enabled: true,
   currency: 'GHS',
-  baseImpressionMicros: 15000,
-  basePriceApproved: false,
+  // Owner-approved 21 December 2026 (M-131): GHS 0.025 a view, GHS 25 per 1,000.
+  baseImpressionMicros: 25000,
+  basePriceApproved: true,
   clickMultiplier: 4,
   enquiryMultiplier: 6,
   minimumBudgetMinor: 1500,

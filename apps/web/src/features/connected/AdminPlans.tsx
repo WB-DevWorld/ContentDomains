@@ -16,7 +16,13 @@ const PLANS = ["Free", "Basic", "Plus", "Pro", "Max", "Ultra"] as const;
 type PlanEntry = { prices: Record<Interval, number>; summary: string; allowances: Record<string, number> };
 type PlanSettings = { currency: string; termsVersion: number; plans: Record<string, PlanEntry>; localPrices?: Record<string, Record<string, Record<Interval, number>>> };
 type Billing = { reminderDays: number[]; graceDays: number; cleanupDays: number; intervals: Record<Interval, boolean>; checkoutEnabled: boolean };
+// M-131: monthly Promote credit per plan and the extra-seat price, in pesewas.
+type Business = { currency: string; promoteCreditMinor: Record<"Pro" | "Max" | "Ultra", number>; extraSeatMinor: number };
+const CREDIT_PLANS = ["Pro", "Max", "Ultra"] as const;
+const cedis = (minor: number) => String(minor / 100);
+const pesewas = (value: string) => Math.round(Number(value) * 100);
 type View = {
+  business?: Business; businessUpdated?: { by: string | null; at: string } | null;
   plans: PlanSettings; billing: Billing; updated: Record<"plans" | "billing", { by: string | null; at: string } | null>;
   allowances: { key: string; label: string; enforced: boolean }[];
   server: { mode: "off" | "simulate" | "test" | "live"; woocommerce: string | null; checkoutOpen: boolean; reason: string | null;
@@ -47,8 +53,10 @@ function AdminPlansContent() {
   const [issue, setIssue] = useState("");
   const [receipt, setReceipt] = useState("");
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [business, setBusiness] = useState<Business | null>(null);
   useEffect(() => {
     if (!result.data) return;
+    setBusiness(result.data.business ? structuredClone(result.data.business) : null);
     setPlans(structuredClone(result.data.plans)); setBilling(structuredClone(result.data.billing)); setReminders(result.data.billing.reminderDays.join(", "));
   }, [result.data]);
 
@@ -73,6 +81,7 @@ function AdminPlansContent() {
   const parsedReminders = reminders.split(/[\s,]+/).filter(Boolean).map(Number);
   const billingDraft = { ...billing, reminderDays: parsedReminders };
   const billingDirty = JSON.stringify(billingDraft) !== JSON.stringify(view.billing);
+  const businessDirty = Boolean(business && view.business) && JSON.stringify(business) !== JSON.stringify(view.business);
   const review = view.invoices.filter(invoice => invoice.status === "needs_review");
 
   return <div className="ct-page ct-settings-page ap-page">
@@ -137,6 +146,21 @@ function AdminPlansContent() {
         <small>Terms version {view.plans.termsVersion}{view.updated.plans ? ` · last changed ${day(view.updated.plans.at)}` : " · owner-approved defaults (12 December 2026)"}</small>
       </div>
     </section>
+
+    {business && <section className="ap-section" aria-labelledby="ap-business">
+      <h2 id="ap-business">Business extras ({business.currency})</h2>
+      <p className="ap-hint">Monthly Promote credit comes with a paid Pro, Max or Ultra plan. It pays for Promote only, is not wallet money, and ends with each calendar month. A plan given by staff without payment gets none.</p>
+      <div className="ap-rules">
+        {CREDIT_PLANS.map(plan => <label key={plan} className="ct-field">{plan} Promote credit a month<input type="number" min={0} step="0.01" value={cedis(business.promoteCreditMinor[plan])} onChange={event => setBusiness({ ...business, promoteCreditMinor: { ...business.promoteCreditMinor, [plan]: pesewas(event.target.value) } })} /></label>)}
+        <label className="ct-field">Extra team seat a month<input type="number" min={0} step="0.01" value={cedis(business.extraSeatMinor)} onChange={event => setBusiness({ ...business, extraSeatMinor: pesewas(event.target.value) })} /></label>
+      </div>
+      <small className="ap-hint">The seat price is shown on the plans page. Nobody is charged for seats until team seats are enforced.</small>
+      <div className="ap-save">
+        <button className="ct-button" type="button" disabled={!businessDirty || busy !== ""} onClick={() => void run("business", "/api/admin/billing/business", "PUT", business, "Business extras saved.")}>{busy === "business" ? "Saving…" : "Save business extras"}</button>
+        {businessDirty && <button className="ct-button ct-button-soft" type="button" onClick={() => setBusiness(structuredClone(view.business!))}>Undo changes</button>}
+        <small>{view.businessUpdated ? `Last changed ${day(view.businessUpdated.at)}` : "Owner-approved defaults (21 December 2026)"}</small>
+      </div>
+    </section>}
 
     <section className="ap-section" aria-labelledby="ap-rules">
       <h2 id="ap-rules">Renewal rules</h2>
