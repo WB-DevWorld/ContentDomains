@@ -6,7 +6,7 @@
 | | |
 | --- | --- |
 | Service | Matlao, a social app for visual ideas, spoken stories and local products and services |
-| Who is responsible for your data | DesignJenius **[OWNER TO CONFIRM: the legal entity for Matlao]** |
+| Who is responsible for your data | BPA CETECH GLOBAL LTD |
 | Address | No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana |
 | Contact | support@matlao.com, WhatsApp +233 59 602 1590 (messages only, no calls), or [Contact Matlao](/help/contact/) |
 | Data-protection contact | privacy@matlao.com **[OWNER TO CONFIRM: name or role]** |

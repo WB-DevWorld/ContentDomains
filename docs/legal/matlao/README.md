@@ -17,7 +17,7 @@ They were adapted from AccessLobby's drafts (DesignJenius, 12 December 2026) and
 
 Search for `[OWNER TO CONFIRM` in these files. Open items:
 
-- The legal entity that runs Matlao. AccessLobby's owner gave DesignJenius, Festac Town, Lagos, Nigeria. On 21 December 2026 the owner gave Matlao's address (No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana), WhatsApp 0596021590 (messages only), support@matlao.com and privacy@matlao.com; the registered business name and WhatsApp response hours are still open.
+- The legal entity that runs Matlao. AccessLobby's owner gave DesignJenius, Festac Town, Lagos, Nigeria. On 21 December 2026 the owner gave Matlao's address (No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana), WhatsApp 0596021590 (messages only), support@matlao.com and privacy@matlao.com. The owner then gave the registered business name, BPA CETECH GLOBAL LTD, and WhatsApp reply hours: 9am to 4pm, Monday to Friday, answered as soon as possible.
 - The Matlao contact email (used for help, privacy requests and appeals).
 - The data-protection contact, and the Data Protection Commission (Ghana) registration number.
 - Governing law and courts, and the effective date.

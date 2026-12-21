@@ -6,7 +6,7 @@
 | | |
 | --- | --- |
 | Service | Matlao |
-| Provider ("we", "us") | DesignJenius **[OWNER TO CONFIRM: the legal entity for Matlao]** |
+| Provider ("we", "us") | BPA CETECH GLOBAL LTD |
 | Address | No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana |
 | Contact | support@matlao.com, WhatsApp +233 59 602 1590 (messages only, no calls), or [Contact Matlao](/help/contact/) |
 | Governing law and courts | **[OWNER TO CONFIRM: governing law and courts; Matlao launches in Ghana]** |
