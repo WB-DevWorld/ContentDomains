@@ -35,7 +35,7 @@ const destinations = [
 const extraDestinations = [
   { href: "/rankings/", label: "Rankings", icon: "rankings" },
   { href: "/saved/", label: "Saved", icon: "saved" },
-  { href: "/community/", label: "Community", icon: "makers" },
+  { href: "/people/", label: "People", icon: "makers" },
   { href: "/shop/", label: "Shop", icon: "bag" },
 ] as const;
 
@@ -53,9 +53,8 @@ function NavItem({ item, active }: { item: Destination; active: boolean }) {
 }
 
 const moreLinks = [
-  { href: "/community/", label: "Community", icon: "makers" },
+  { href: "/people/", label: "People", icon: "makers" },
   { href: "/collections/", label: "Collections", icon: "collection" },
-  { href: "/makers/", label: "People", icon: "user" },
   { href: "/domains/", label: "Fields of inspiration", icon: "grid" },
   { href: "/library/", label: "Media library", icon: "studio" },
   { href: "/listings/", label: "Your products and services", icon: "bag" },
@@ -207,7 +206,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         {session && <Link href="/bookings/"><Icon name="activity" size={19} />Bookings</Link>}
         {session && <Link href="/wallet/"><Icon name="bag" size={19} />Wallet</Link>}
         {session && !session.account.managed && <Link href="/plans/"><Icon name="plus" size={19} />{session.account.plan === "Free" ? "Upgrade" : "Manage membership"}</Link>}
-        <Link href="/community/"><Icon name="makers" size={19} />Community</Link>
+        <Link href="/people/"><Icon name="makers" size={19} />People</Link>
         <Link href="/domains/"><Icon name="grid" size={19} />Fields of inspiration</Link>
         {session && (session.capabilities.editorialReview || session.capabilities.platformSettings || session.capabilities.accountManagement) && <Link href="/admin/"><Icon name="info" size={19} />Admin</Link>}
         <button type="button" role="switch" aria-checked={dataSaver} aria-describedby="mn-data-saver-hint" onClick={() => setDataSaver(!dataSaver)}>

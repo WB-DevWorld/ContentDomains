@@ -403,7 +403,7 @@ function FeedContent() {
             </button>
             <Link href={profilePath(person.id)} aria-label={"Open " + person.displayName + "’s profile"}>Profile <Icon name="next" size={14} /></Link>
           </div>)}
-          <Link href="/community/" className="sf-browse-people">Browse community <Icon name="next" size={17} /></Link>
+          <Link href="/people/" className="sf-browse-people">Find people <Icon name="next" size={17} /></Link>
         </div>
       </dialog>
       {selected && <button type="button" className="sf-clear-maker" aria-label={"Clear " + selected.displayName + " filter"} onClick={() => setAuthorId("")}>{selected.displayName.split(" ")[0]} <Icon name="x" size={13} /></button>}

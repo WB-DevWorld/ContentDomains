@@ -67,6 +67,8 @@
   border-radius: var(--radius-pill);
   background: var(--color-bg-surface);
 }
+.cc-section-title { margin: 0 0 var(--space-4); font-size: var(--text-lg); }
+.cc-search.cc-area { flex-basis: 200px; max-width: 280px; }
 .cc-search:focus-within { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .cc-search input {
   flex: 1;

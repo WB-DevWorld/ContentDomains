@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const read = (path: string) => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
 
@@ -18,9 +18,15 @@ test("either side can close an enquiry, which then takes no replies", () => {
   assert.match(activity, /\["closed", "reported"\]\.includes\(enquiry\.status\) \? <p className="ct-info">/);
 });
 
-test("Explore, Community, Account and your own profile lead to Find your people and Makers", () => {
-  assert.match(read("features/connected/ExploreGrid.tsx"), /href="\/makers\/"/);
-  for (const file of ["Destinations.tsx", "Account.tsx", "ProfilePortfolio.tsx"]) assert.match(read("features/connected/" + file), /href="\/discover-people\/"/, file);
+test("one People page at /people/: Explore, Collections, Account, your own profile, the feed and menus lead there (EA-017)", () => {
+  for (const file of ["ExploreGrid.tsx", "Destinations.tsx", "Account.tsx", "ProfilePortfolio.tsx", "Feed.tsx", "Shell.tsx"]) assert.match(read("features/connected/" + file), /href[=:] ?"\/people\/"/, file);
+  // The three old pages are gone, and nothing links to them.
+  for (const old of ["community", "makers", "discover-people"]) assert.equal(existsSync(new URL("../src/app/" + old + "/page.tsx", import.meta.url)), false, old);
+  for (const file of ["ExploreGrid.tsx", "Destinations.tsx", "Account.tsx", "ProfilePortfolio.tsx", "Feed.tsx", "Shell.tsx", "People.tsx"]) assert.doesNotMatch(read("features/connected/" + file), /"\/(community|makers|discover-people)\//, file);
+  const people = read("features/connected/People.tsx");
+  assert.match(people, /export function ConnectedPeople\(/);
+  // Sponsored people only on the unfiltered list (M-132).
+  assert.match(people, /const sponsored = filtered \? \[\] :/);
 });
 
 test("offering price and time read like v10's Services card, and profiles show a member's offerings (M-081)", async () => {
@@ -28,7 +34,7 @@ test("offering price and time read like v10's Services card, and profiles show a
   const profile = read("features/connected/ProfilePortfolio.tsx");
   assert.match(offerings, /"\/api\/offerings\?accountId=" \+ encodeURIComponent\(accountId\)/);
   assert.match(profile, /<ProfileOfferings accountId=\{profile\.account\.id\}/);
-  assert.match(profile, /href="\/discover-people\/">[^]*Find accounts to follow/);
+  assert.match(profile, /href="\/people\/">[^]*Find accounts to follow/);
   assert.match(profile, /href="\/listings\/">[^]*Your products and services/);
   assert.match(offerings, /<dt>From<\/dt>/);
   assert.match(offerings, /<dt>Approx\. time<\/dt>/);
@@ -57,7 +63,7 @@ test("header shows Feed, Explore, Shop and Rankings; phones get a scrolling bar 
   const shell = read("features/connected/Shell.tsx");
   const extras = shell.slice(shell.indexOf("const extraDestinations"));
   assert.ok(extras.indexOf('href: "/rankings/"') < extras.indexOf('href: "/saved/"'));
-  assert.ok(extras.indexOf('href: "/saved/"') < extras.indexOf('href: "/community/"'));
+  assert.ok(extras.indexOf('href: "/saved/"') < extras.indexOf('href: "/people/"'));
   assert.ok(shell.includes("const desktopItems = [destinations[0], destinations[1], extraDestinations[3], extraDestinations[0]];"));
   assert.ok(extras.indexOf('href: "/shop/"') > 0);
   assert.ok(shell.includes('<Link href="/saved/"><Icon name="saved" size={19} />Saved posts</Link>'));
@@ -72,7 +78,7 @@ test("header shows Feed, Explore, Shop and Rankings; phones get a scrolling bar 
   assert.ok(!feed.includes("touch-action"));
   assert.ok(feed.includes('<Link className="ct-caption-open" href={postPhotoPath(post.id, photo)}>{post.title ? post.title + (post.caption ? " · " + post.caption : "") : post.caption}</Link>'));
   assert.ok(read("features/connected/ProfilePortfolio.tsx").includes('<Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>'));
-  assert.ok(read("features/connected/Destinations.tsx").includes('href="/rankings/">Rankings</Link>'));
+  assert.ok(read("features/connected/People.tsx").includes('href="/rankings/">Rankings</Link>'));
 });
 
 test("staging click-through fixes: blocked profile, ••• after report, photo counter, badge wrap", () => {

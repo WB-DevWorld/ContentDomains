@@ -296,6 +296,8 @@ Continuation uses the published time and post id. The first page also returns
 places that have a matching published post, and people only when text was
 searched. Ready media includes width and height when those were measured.
 A style value reports styleAvailable:false and does not remove posts.
+GET /people takes optional filters for the one People page (EA-017, 21 Dec 2026): `q` (name), `kind` (`business` or `personal`), `style` (one of the eight style categories, matched against any public post) and `area` (a place or parent-area name, as Explore's area). Sponsored people come only with an unfiltered first page.
+
 GET /people lists accounts with a published post. A block also denies the
 published media bytes to the blocked member; the owner and an anonymous reader
 keep the existing public rule.

@@ -64,7 +64,7 @@ const config: NextConfig = {
       ...["/fonts/:path*", "/icons/:path*"].map(source => ({ source, headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }] })),
       // The app worker must be re-checked on every visit so a fix reaches installed apps quickly (M-053).
       { source: "/app-sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }, { key: "Service-Worker-Allowed", value: "/" }] },
-      ...["/api/:path*", "/auth-complete/:path*", "/account/:path*", "/studio/:path*", "/library/:path*", "/activity/:path*", "/me/:path*", "/review-queue/:path*", "/admin/:path*", "/moderation/:path*", "/curated-accounts/:path*", "/makers/:path*", "/discover-people/:path*", "/listings/:path*", "/settings/:path*", "/offerings/:path*", "/saved/:path*", "/explore/:path*", "/profile/:path*", "/collection/:path*", "/collections/:path*", "/community/:path*", "/domains/:path*", "/shop/:path*", "/promote/:path*"].map(source => ({ source, headers: [{ key: "Cache-Control", value: "private, no-store" }] })),
+      ...["/api/:path*", "/auth-complete/:path*", "/account/:path*", "/studio/:path*", "/library/:path*", "/activity/:path*", "/me/:path*", "/review-queue/:path*", "/admin/:path*", "/moderation/:path*", "/curated-accounts/:path*", "/listings/:path*", "/settings/:path*", "/offerings/:path*", "/saved/:path*", "/explore/:path*", "/profile/:path*", "/collection/:path*", "/collections/:path*", "/people/:path*", "/domains/:path*", "/shop/:path*", "/promote/:path*"].map(source => ({ source, headers: [{ key: "Cache-Control", value: "private, no-store" }] })),
     ];
   },
 };

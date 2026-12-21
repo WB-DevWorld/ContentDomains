@@ -663,3 +663,10 @@ Branch `feat/booking-deposits` from `main` `17103ab` (PR 221 merged). Migration 
 - **Owner, 21 Dec 18:49 UTC:** Matlao's registered business name is BPA CETECH GLOBAL LTD. WhatsApp reply hours: 9am to 4pm, Monday to Friday; "we receive a lot of messages... we will try to get to you as soon as possible".
 - **Change (branch `claude/legal-name-hours`):** Terms and Privacy name BPA CETECH GLOBAL LTD as provider and data controller (replacing the DesignJenius placeholder); Help names the company with the address and gives the WhatsApp hours; the Contact Matlao form footer gives the hours. Legal sources re-synced. No answer time is promised (owner rule).
 - **Still open on the legal pages:** governing law and courts, effective dates, DPC registration number, refunds, retention periods, hosting and transfer details, lawyer review.
+
+## Session handoff · 21 December 2026 · One People page (EA-017)
+
+- **Owner:** one page called People at `/people/`; old addresses removed, not redirected; everything from the three pages kept.
+- **Change (branch `claude/one-people-page`):** `ConnectedPeople` (People.tsx) replaces `ConnectedCommunity`, `ConnectedMakers` and `ConnectedDiscoverPeople`. App routes `community/`, `community/editorial/`, `makers/`, `discover-people/` deleted; `app/people/page.tsx` added. Links updated in Shell (extra destinations, More, account menu), ExploreGrid, Feed people dialog, Account, ProfilePortfolio, Collections page, `/views/` index and next.config cache headers. API `listPeople` filters `kind`/`style`/`area` (filtered lists skip the recent-owners shortcut and sponsored slots). Dead `.ct-makers` CSS removed.
+- **Checks:** API 464/464 (new filter test), web 250/250, typecheck, check-experience (`--update`, raw colours 138 → 136).
+- **Next:** count `/people/` reads on staging; signed-in and visitor look at 390 and 1440 px.

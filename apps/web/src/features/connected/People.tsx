@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { PublicPerson, PublicProfile } from "./contracts";
 import { MorePosts, usePages } from "./post-pages";
 import { useResource } from "./resource";
@@ -36,52 +36,72 @@ import "./v10-account.css";
 
 const FREE_FOLLOW_TARGET = 20;
 
-/** v10 /makers/: "People to follow", with real accounts that have public posts. */
-export function ConnectedMakers() {
-  const { session } = useSession();
-  const people = usePages<PublicPerson, PeoplePage>("/api/people", viewerScope(session));
-  return <div className="ct-page cc-page ct-makers">
-    <header className="ct-heading cc-head ct-type-editorial"><div><span className="ct-eyebrow">Matlao community</span><h1>People to follow</h1><p>Open a profile to see their collections.</p></div>
-      <nav className="cc-head-actions" aria-label="More ways to browse"><Link className="cc-pill is-primary" href="/community/">Explore the community</Link></nav></header>
-    {people.loading && !people.data ? <><Loading text="Opening people…" /><CardSkeletons /></> : people.error ? <Problem message={people.error} retry={people.reload} /> : people.items.length ? <>
-      <PeopleGrid people={people.items} sponsored={people.data?.sponsored ?? []} every={people.data?.sponsoredEvery ?? 6} />
-      <div className="cc-more"><MorePosts nextCursor={people.nextCursor} more={people.more} busy={people.loading || people.moreBusy} error={people.moreError} count={people.items.length} label="Show more people" noun={["person", "people"]} /></div>
-    </> : <div className="cc-empty"><strong>No one has published yet.</strong>People appear here once they publish a post.</div>}
-  </div>;
+const STYLES = ["Braids", "Natural", "Cuts", "Locs", "Silk press", "Colour", "Wigs", "Hair care"] as const;
+const KINDS = [["", "Everyone"], ["business", "Businesses and salons"], ["personal", "Individuals"]] as const;
+
+/** The address of one filtered people list. Each filter is left out when empty. */
+export function peoplePath(filters: { q?: string; style?: string; kind?: string; area?: string }) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+  const query = params.toString();
+  return "/api/people" + (query ? "?" + query : "");
 }
 
-/** v10 /discover-people/: "Find your people". Interests filter this visit only; nothing is stored in the browser (M-016). */
-export function ConnectedDiscoverPeople() {
+/**
+ * /people/: the one page for finding people (owner, 21 Dec 2026, EA-017). It replaces
+ * Community, People to follow and Find your people, which listed the same accounts three ways.
+ * Search by name; filter by style, kind of account and area. Sponsored people appear only on
+ * the unfiltered list (M-132). Filters last for this visit only (M-016).
+ */
+export function ConnectedPeople() {
   const { session } = useSession();
   const scope = viewerScope(session);
-  const people = usePages<PublicPerson, PeoplePage>("/api/people", scope);
+  const [draft, setDraft] = useState("");
+  const [query, setQuery] = useState("");
+  const [areaDraft, setAreaDraft] = useState("");
+  const [area, setArea] = useState("");
+  const [style, setStyle] = useState("");
+  const [kind, setKind] = useState("");
+  useEffect(() => { const timer = setTimeout(() => setQuery(draft.trim()), 300); return () => clearTimeout(timer); }, [draft]);
+  useEffect(() => { const timer = setTimeout(() => setArea(areaDraft.trim()), 400); return () => clearTimeout(timer); }, [areaDraft]);
+  const filtered = Boolean(query || area || style || kind);
+  const people = usePages<PublicPerson, PeoplePage>(peoplePath({ q: query, style, kind, area }), scope);
   const own = useResource<PublicProfile>(session ? `/api/accounts/${encodeURIComponent(session.account.id)}/profile` : null, scope);
-  const [focus, setFocus] = useState<string[]>([]);
   // The "follow N more" count follows the follows made on this page.
   const reloadOwn = own.reload;
   useEffect(() => { window.addEventListener("matlao:follow", reloadOwn); return () => window.removeEventListener("matlao:follow", reloadOwn); }, [reloadOwn]);
-  const interests = useMemo(() => [...new Set(people.items.flatMap(person => person.collections ?? []))].sort().slice(0, 12), [people.items]);
-  const choices = people.items.filter(person => person.id !== session?.account.id && (!focus.length || person.collections?.some(name => focus.includes(name))));
+  const choices = people.items.filter(person => person.id !== session?.account.id);
+  const sponsored = filtered ? [] : (people.data?.sponsored ?? []).filter(slot => slot.person.id !== session?.account.id);
   const following = own.data?.followingCount ?? 0;
   const followers = own.data?.followerCount ?? 0;
-  function change(value: string) { setFocus(current => current.includes(value) ? current.filter(item => item !== value) : [...current, value]); }
+  const clear = () => { setDraft(""); setQuery(""); setAreaDraft(""); setArea(""); setStyle(""); setKind(""); };
   return <div className="ct-page cc-page">
-    <header className="ct-heading cc-head ct-type-editorial"><div><span className="ct-eyebrow">People</span><h1>Find your people</h1><p>Choose styles you enjoy and follow accounts at your own pace. You can return here anytime.</p></div>
-      <nav className="cc-head-actions" aria-label="More ways to browse"><Link className="cc-pill" href="/community/">Community</Link><Link className="cc-pill" href="/collections/">Collections</Link></nav></header>
+    <header className="ct-heading cc-head ct-type-editorial"><div><span className="ct-eyebrow">People</span><h1>Find your people</h1><p>Stylists, salons and hair lovers sharing their work on Matlao. Follow them for their new posts, or open a profile to see their collections.</p></div>
+      <nav className="cc-head-actions" aria-label="More ways to browse"><Link className="cc-pill" href="/collections/">Collections</Link><Link className="cc-pill" href="/rankings/">Rankings</Link></nav></header>
     {session && own.data && <div className="cc-banner" role="status">
       <strong>{following} following · {followers} followers</strong>
       <p>{session.account.plan === "Free" && following < FREE_FOLLOW_TARGET
         ? `Follow ${FREE_FOLLOW_TARGET - following} more eligible accounts to receive new follows on Free. You can publish now.`
         : "Your account can receive new follows."}</p>
     </div>}
-    {!!interests.length && <div className="cc-toolbar"><div className="cc-chips" role="group" aria-label="Style interests">
-      <button type="button" className="cc-pill" aria-pressed={!focus.length} onClick={() => setFocus([])}>All styles</button>
-      {interests.map(name => <button type="button" className="cc-pill" aria-pressed={focus.includes(name)} key={name} onClick={() => change(name)}>{name}</button>)}
-    </div></div>}
-    {people.loading && !people.data ? <><Loading text="Finding people…" /><CardSkeletons /></> : people.error ? <Problem message={people.error} retry={people.reload} /> : choices.length
-      ? <PeopleGrid people={choices} sponsored={focus.length ? [] : (people.data?.sponsored ?? []).filter(slot => slot.person.id !== session?.account.id)} every={people.data?.sponsoredEvery ?? 6} />
-      : <div className="cc-empty"><strong>No one matches these styles yet.</strong>Choose another style, or see <Link href="/community/">everyone in the community</Link>.</div>}
-    <div className="cc-more"><MorePosts nextCursor={people.nextCursor} more={people.more} busy={people.loading || people.moreBusy} error={people.moreError} count={people.items.length} label="Show more people" noun={["person", "people"]} /></div>
-    <Link className="cc-pill is-primary cc-done" href="/">Done, back to my feed</Link>
+    <div className="cc-toolbar">
+      <label className="cc-search"><span className="sf-sr">Search people by name</span><input type="search" placeholder="Search people by name" value={draft} onChange={event => setDraft(event.target.value)} /></label>
+      <label className="cc-search cc-area"><span className="sf-sr">Area or town</span><input type="search" placeholder="Area or town, such as Madina" value={areaDraft} onChange={event => setAreaDraft(event.target.value)} autoComplete="address-level2" /></label>
+      <div className="cc-chips" role="group" aria-label="Kind of account">
+        {KINDS.map(([value, label]) => <button type="button" className="cc-pill" aria-pressed={kind === value} key={label} onClick={() => setKind(value)}>{label}</button>)}
+      </div>
+    </div>
+    <div className="cc-toolbar"><div className="cc-chips" role="group" aria-label="Style">
+      <button type="button" className="cc-pill" aria-pressed={!style} onClick={() => setStyle("")}>All styles</button>
+      {STYLES.map(name => <button type="button" className="cc-pill" aria-pressed={style === name} key={name} onClick={() => setStyle(style === name ? "" : name)}>{name}</button>)}
+    </div></div>
+    {people.loading && !people.data ? <><Loading text="Finding people…" /><CardSkeletons /></> : people.error ? <Problem message={people.error} retry={people.reload} /> : choices.length || sponsored.length
+      ? <><h2 className="cc-section-title">{filtered ? "People who match" : "People to follow"}</h2>
+        <PeopleGrid people={choices} sponsored={sponsored} every={people.data?.sponsoredEvery ?? 6} />
+        <div className="cc-more"><MorePosts nextCursor={people.nextCursor} more={people.more} busy={people.loading || people.moreBusy} error={people.moreError} count={people.items.length} label="Show more people" noun={["person", "people"]} /></div></>
+      : <div className="cc-empty">{filtered
+        ? <><strong>No one matches these choices yet.</strong>Try another name, style or area, <button type="button" className="ct-text-link" onClick={clear}>show everyone</button>, or browse <Link href="/collections/">collections</Link>.</>
+        : <><strong>No one has published yet.</strong>People appear here once they publish a post.</>}</div>}
+    {session && <Link className="cc-pill is-primary cc-done" href="/">Done, back to my feed</Link>}
   </div>;
 }
