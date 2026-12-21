@@ -37,6 +37,14 @@ This repository belongs to Eco MVP of Peers Apps. Matlao is an inclusive, social
 - Record what was run and what remains unverified. Never mark a deployment or login accepted from an unreachable provider or skipped CI step.
 - Do not bypass existing AccessLobby deployment/restore gates.
 
+## Product experience and quality standard (M-136)
+On 21 December 2026 the owner made the [Matlao Product Experience and Quality Standard](docs/quality/README.md) permanent and part of Matlao's Chameleon adoption. It applies to everything that exists and everything added later, and it is never optional, temporary or complete.
+- Every part of Matlao must be exceptional, seamless, intuitive and trustworthy, not only good-looking. Removing a step is often the best improvement. New functionality must never come at the expense of the overall experience.
+- Before building, follow [the quality gate](docs/quality/QUALITY-GATE.md): need, fit, whole journey, design system, every state, accessibility, responsiveness, performance, trust, tests.
+- Work is not finished until it passes the gate. Answer the "Quality gate" section of the pull request template; CI refuses an unanswered one for changes under `apps/`.
+- `node scripts/quality/check-experience.mjs` must pass: no file may gain experience findings. After fixing findings run it with `--update`. Accept a finding only with an `experience-ok: <reason>` comment.
+- Record what you find, fix or knowingly leave in the [experience audit](docs/quality/EXPERIENCE-AUDIT.md).
+
 ## API requests (M-111)
 The owner asked on 14 December 2026 that the API always be handled well. Members use slow mobile data, so:
 - The API stays REST only, with no GraphQL. A page that needs many requests gets one combined REST endpoint.

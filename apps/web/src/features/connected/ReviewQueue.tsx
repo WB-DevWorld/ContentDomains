@@ -86,7 +86,7 @@ function ReviewContent() {
     requestAnimationFrame(() => receiptLine.current?.focus());
   }, [reloadQueue]);
   if (!enabled) return <div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div>;
-  return <div className="ct-page ct-review-page"><header className="ct-heading"><div><span className="ct-eyebrow">Editorial review</span><h1>Human review and publication.</h1><p>Check the recording, permissions and supporting context before making a post public.</p></div><button className="ct-button ct-button-soft" onClick={queue.reload} disabled={queue.loading}>Refresh queue</button></header>
+  return <div className="ct-page ct-review-page"><header className="ct-heading"><div><span className="ct-eyebrow">Editorial review</span><h1>Human review and publication.</h1><p>Check the recording, permissions and supporting context before making a post public.</p></div><button type="button" className="ct-button ct-button-soft" onClick={queue.reload} disabled={queue.loading}>Refresh queue</button></header>
     {receipt && <p className="ct-success-text" role="status" ref={receiptLine} tabIndex={-1}>{receipt}</p>}
     {queue.error && <Problem message={queue.error} retry={queue.reload} />}
     <p className="ct-field-note">Unsent review text stays in this tab during sign-in recovery. Reloading, closing this tab or choosing another post discards unsent changes.</p>

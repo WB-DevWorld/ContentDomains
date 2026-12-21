@@ -108,9 +108,12 @@ html {
 .mn-search:focus-within {
   border-color: #838781;
   background: white;
+  /* Keyboard focus must be visible (M-136): the colour change alone was too faint. */
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 .mn-search input {
-  outline: none;
+  outline: none; /* experience-ok: .mn-search:focus-within draws the ring */
   border: none;
   flex: 1;
   width: 0;
@@ -730,6 +733,6 @@ html {
     padding-inline: 16px 9px;
   }
   .mn-mobile-nav .mn-nav-item {
-    font-size: 0.735rem;
+    font-size: 0.75rem;
   }
 }

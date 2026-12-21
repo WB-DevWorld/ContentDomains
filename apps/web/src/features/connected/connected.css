@@ -34,7 +34,7 @@ body.ct-app {
 .ct-post-byline { display: flex; align-items: center; gap: 12px; padding: 18px 20px; }
 .ct-avatar { width: 39px; height: 39px; flex: 0 0 39px; background: #eadde3; color: var(--plum); display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-size: .76rem; font-weight: 750; }
 .ct-post-byline strong { font-size: .87rem; }
-.ct-post-byline p { font-size: .74rem; color: var(--muted); margin: 4px 0 0; }
+.ct-post-byline p { font-size: 0.75rem; color: var(--muted); margin: 4px 0 0; }
 .ct-post-domain { margin-left: auto; font-size: var(--text-xs); color: var(--plum); }
 .ct-post-visual { position: relative; display: block; background: #eee8e4; }
 .ct-post-visual > img, .ct-post-visual > video { width: 100%; max-height: 740px; aspect-ratio: 4 / 5; object-fit: cover; }
@@ -188,7 +188,7 @@ body.ct-app {
 .ct-thread-row.selected { border-color: #a1768e; background: #f7f0f5; }
 .ct-thread-row strong { font-size: .9rem; }
 .ct-thread-row span { color: var(--muted); font-size: .8rem; }
-.ct-thread-row small { color: var(--muted); font-size: .71rem; }
+.ct-thread-row small { color: var(--muted); font-size: 0.75rem; }
 .ct-thread-panel { padding: 28px; background: white; border: 1px solid var(--line); border-radius: 12px; min-height: 360px; }
 .ct-thread-panel h2 { font-size: 1.2rem; font-weight: 650; margin: 10px 0; }
 .ct-thread-panel header > p { color: var(--muted); font-size: .86rem; }
@@ -244,7 +244,7 @@ body.ct-app {
 .ct-offering-copy { min-width: 0; flex: 1; }
 .ct-offering-copy > h3 { font-size: 1.08rem; margin: 9px 0; }
 .ct-offering-copy > p { font-size: .86rem; line-height: 1.7; }
-.ct-offering-provider { color: var(--muted); font-size: .74rem !important; }
+.ct-offering-provider { color: var(--muted); font-size: 0.75rem !important; }
 .ct-post-offerings { margin: 28px 0; }
 .ct-post-offerings > h2 { font-size: 1.2rem; font-weight: 650; }
 .ct-attached-offerings { display: grid; gap: 15px; max-height: 680px; overflow-y: auto; position: relative; padding: 2px; }
@@ -272,7 +272,7 @@ body.ct-app {
 .ct-choice-row { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0 24px; }
 .ct-choice-row legend { font-weight: 600; margin-bottom: 4px; }
 .ct-choice-row .ct-check { margin: 8px 0; }
-.ct-session-recovery h1:focus { outline: none; }
+.ct-session-recovery h1:focus { outline: none; } /* experience-ok: heading takes focus only to be announced */
 .ct-session-recovery .ct-session-retained { padding: 16px 20px; border: 1px solid var(--line); border-radius: 10px; background: white; }
 .ct-session-recovery .ct-actions { justify-content: center; flex-wrap: wrap; }
 .ct-session-recovery .ct-session-discard { margin-top: 18px; }
@@ -304,7 +304,7 @@ button.mn-continue { display: inline-flex; align-items: center; gap: 8px; min-he
 .ct-plain-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; font-size: .84rem; }
 .ct-research .ct-settings-prices { display: block; overflow-x: auto; }
 .ct-research .ct-inline-fields { align-items: end; }
-.ct-article-label { display: inline-block; margin: 0 0 12px; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #6d6761); }
+.ct-article-label { display: inline-block; margin: 0 0 12px; font-size: 0.75rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #6d6761); }
 .ct-article-editor textarea { width: 100%; min-height: 22rem; font: inherit; line-height: 1.7; padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
 /* Staff moderation (M-020). */
 .ct-moderation { margin-top: 18px; }
@@ -723,7 +723,7 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
   .ct-bottom-scroll .mn-nav-item { flex: 0 0 max(64px, calc((100vw - 70px) / 5)); scroll-snap-align: start; }
   .ct-bottom-more {
     position: relative; z-index: 2; flex: 0 0 66px; border: 0; border-left: 1px solid var(--line);
-    background: #fffffff9; color: inherit; font: inherit; font-size: 0.735rem; font-weight: 600;
+    background: #fffffff9; color: inherit; font: inherit; font-size: 0.75rem; font-weight: 600;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 53px;
     box-shadow: -10px 0 14px -10px rgba(32, 35, 34, 0.25);
   }

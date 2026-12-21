@@ -12,7 +12,7 @@
 .in-chart .in-bar-hit { fill: transparent; }
 .in-chart .in-bar-hit:hover + .in-bar, .in-chart .in-bar:hover { fill: var(--plum-dark, var(--plum)); }
 .in-chart .in-axis { stroke: var(--line); stroke-width: 1; }
-.in-chart text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.in-chart text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .in-list { list-style: none; margin: 0; padding: 0; }
 .in-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .in-list li span { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
