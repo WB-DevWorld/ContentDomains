@@ -92,3 +92,29 @@ test('stack frames keep file and line, oldest first, without home paths', () => 
   const list = frames('Error: x\n    at inner (/srv/app/apps/api/dist/a.js:10:5)\n    at outer (/srv/app/node_modules/x/b.js:2:1)');
   assert.deepEqual(list.map(f => [f.function, f.filename, f.lineno, f.in_app]), [['outer', 'node_modules/x/b.js', 2, false], ['inner', 'apps/api/dist/a.js', 10, true]]);
 });
+
+test('browser errors are passed on with the page pattern only, at most 30 a minute', async () => {
+  const { clientErrors, pagePattern, CLIENT_ERRORS_PER_MINUTE } = await import('../dist/error-reporting.js');
+  assert.equal(pagePattern('/post/11111111-1111-4111-8111-111111111111/?x=ama@example.com'), '/post/:id/');
+  assert.equal(pagePattern('https://staging.matlao.com/profile/42'), '/profile/:n');
+  const captured: { error: Error; context: any }[] = [];
+  let now = 0;
+  const handler = clientErrors({ enabled: true, capture: async (error: Error, context: any) => { captured.push({ error, context }); return true; } } as any, () => now);
+  const statuses: number[] = [];
+  const res = { status(code: number) { statuses.push(code); return { end() {} }; } };
+  handler({ body: { type: 'TypeError', message: 'x is undefined', page: '/post/11111111-1111-4111-8111-111111111111/', stack: 'TypeError: x\n    at render (https://staging.matlao.com/_next/static/chunks/a.js:1:200)\nsecret line' } }, res);
+  assert.equal(captured.length, 1);
+  assert.equal(captured[0].error.name, 'TypeError');
+  assert.deepEqual(captured[0].context, { source: 'web', route: '/post/:id/' });
+  assert.doesNotMatch(captured[0].error.stack!, /secret line/);
+  assert.deepEqual(frames(captured[0].error.stack).map(f => f.filename), ['/_next/static/chunks/a.js']);
+  handler({ body: { type: '<script>', message: 'm', page: '/' } }, res);
+  assert.equal(captured[1].error.name, 'Error');
+  for (let i = 0; i < 40; i++) handler({ body: { message: 'm' + i } }, res);
+  assert.equal(captured.length, CLIENT_ERRORS_PER_MINUTE);
+  now += 60_000;
+  handler({ body: { message: 'later' } }, res);
+  assert.equal(captured.length, CLIENT_ERRORS_PER_MINUTE + 1);
+  handler({ body: 'nonsense' }, res);
+  assert.ok(statuses.every(code => code === 204));
+});

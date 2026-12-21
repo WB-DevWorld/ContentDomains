@@ -943,6 +943,12 @@ A store with terms pays from its owner's Matlao wallet, in advance. Rates are `{
 |---|---|---|
 | `GET /api/metrics` | `Authorization: Bearer <MATLAO_METRICS_TOKEN>` | Prometheus text format. 404 when the token is not configured, 401 for a wrong token. Request counts and durations by method, route pattern and status class; memory, event-loop delay, uptime, build revision, background jobs by status and the oldest ready job's wait. No ids, paths or accounts in labels. See docs/OPERATIONS.md. |
 
+### Browser errors (M-126)
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `POST /api/client-errors` | Anyone | Body `{type, message, stack, page}` (8 KB at most). Passed to GlitchTip when `MATLAO_ERROR_DSN` is set: type, scrubbed message, stack lines only, page path with ids replaced. At most 30 a minute from everyone. Always 204. |
+
 ### App install (M-053, M-060)
 
 Settings live in `commercial_settings` key `install` (migration 0039): `{ bar,

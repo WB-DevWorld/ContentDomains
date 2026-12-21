@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { startErrorReports } from "../analytics/error-reports";
 import Icon, { BrandMark, type IconName } from "@/components/Icon";
 import { errorText, splitReference } from "./api";
 import { signOut, type SignOutScope } from "./signout";
@@ -105,6 +106,8 @@ function GuestRouteLinks({ pathname }: { pathname: string }) {
 
 export default function ConnectedShell({ children }: { children: ReactNode }) {
   useMediaFallback();
+  // M-126: uncaught browser errors go to the API, which passes them to GlitchTip when set up.
+  useEffect(() => { startErrorReports(); }, []);
   const pathname = usePathname();
   const { session, status, reauthenticating, reauthenticate, refresh } = useSession();
   const recovering = status === "expired" || status === "error" || reauthenticating;

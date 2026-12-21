@@ -265,6 +265,10 @@ On 12 December 2026 the owner asked for every pull request to be merged. PRs 1 t
 
 In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-independent-person-check-safely) once the tester and operator are ready. Keep the public release gate open until a reviewed deployment verifies these changes.
 
+## Session handoff · 21 December 2026 · Browser error reports (M-126)
+
+Branch `feat/browser-error-reports` from `main` `e4cbec2`. `apps/api/src/error-reporting.ts` gains `clientErrors` and `pagePattern`; `main.ts` mounts `POST /api/client-errors`; `apps/web/src/features/analytics/error-reports.ts` (started once from `Shell.tsx`); tests in `apps/api/test/metrics.test.ts` and `apps/web/tests/error-reports.test.ts`. No migration. Not verified: a real GlitchTip; staging. Next action unchanged (server setup needs the owner).
+
 ## Session handoff · 21 December 2026 · Analytics phase 1, part 2 (M-126)
 
 Branch `feat/monitoring-and-site-analytics` from `main` `d964292` (PR 208 on `feat/observability-metrics` was closed: GitGuardian flagged password placeholders in its compose file; secrets now live in per-service env files). Added `apps/api/src/{metrics,error-reporting}.ts`, `apps/api/test/metrics.test.ts`, `apps/web/src/features/analytics/site-stats.ts`, `apps/web/src/app/stats-loader/route.ts`, `apps/web/tests/site-stats.test.ts`, `ops/compose.analytics.yml`. Changed `main.ts` (metrics middleware and `/api/metrics`, reporter on the error filter), `errors.ts`, `worker.ts` (reports permanent failures and crashes), `apps/web/next.config.ts` (two `/stats/` rewrites), `layout.tsx` (loader script), `ops/compose.yml` (three optional settings), `docs/OPERATIONS.md`, `docs/API-CONTRACT.md`. Checks on Node 22: API 394/394, web 234/234, `pnpm -r typecheck`, `next build`. Not verified: a real GlitchTip, Umami or Prometheus; staging. Next action: see Exact next action, 21 December, part 2.
