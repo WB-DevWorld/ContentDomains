@@ -66,9 +66,18 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const isoDay = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
 /** "Sponsor a page": book a Presented-by band for chosen days, paid from the wallet before review. */
-export function SponsorSpots({ csrfToken, scope, posts, walletMinor, done }: { csrfToken: string; scope: string; posts: { id: string; title: string }[]; walletMinor: number | null; done: () => void }) {
+/**
+ * The reads behind SponsorSpots. Promote calls this at the top of the page so they start with
+ * its own reads instead of after them (M-111, EA-041). Pass null as the scope until signed in.
+ */
+export function useSponsorSpotsData(scope: string | null) {
   const catalogue = useResource<Catalogue>("/api/ads/catalogue");
-  const mine = useResource<{ sponsorships: Sponsorship[] }>("/api/ads/sponsorships", scope);
+  const mine = useResource<{ sponsorships: Sponsorship[] }>(scope ? "/api/ads/sponsorships" : null, scope ?? "guest");
+  return { catalogue, mine };
+}
+
+export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { csrfToken: string; reads: ReturnType<typeof useSponsorSpotsData>; posts: { id: string; title: string }[]; walletMinor: number | null; done: () => void }) {
+  const { catalogue, mine } = reads;
   const [spotKey, setSpotKey] = useState("");
   const [start, setStart] = useState(isoDay(1));
   const [end, setEnd] = useState(isoDay(7));

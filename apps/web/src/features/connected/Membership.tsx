@@ -7,7 +7,7 @@ import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { BillingNameField, useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
-import PilotOffer from "./PilotOffer";
+import PilotOffer, { usePilotOffer } from "./PilotOffer";
 import "./v10-promote.css";
 import { QuickQuestion } from "./QuickQuestion";
 
@@ -64,6 +64,7 @@ export default function Membership() {
 function MembershipContent() {
   const { session, refresh } = useSession();
   const view = useResource<View>(session ? "/api/billing/me" : null, viewerScope(session));
+  const pilot = usePilotOffer();
   const [interval, setInterval] = useState<Interval>("monthly");
   const [audience, setAudience] = useState<Audience>("creators");
   const [selection, setSelection] = useState<PlanName | "">("");
@@ -187,7 +188,7 @@ function MembershipContent() {
   return <div className="ct-page mb-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Membership</span><h1>{data.plan === "Free" ? "Upgrade" : "Manage membership"}</h1><p>Find a plan for the way you create. You are on <strong>{data.plan}</strong>.</p></div></header>
     <nav aria-label="Post tools" className="pr-links"><Link href="/plans/" aria-current="page">Membership</Link><Link href="/promote/">Promotions</Link><Link href="/account/">Account</Link></nav>
-    <PilotOffer onClaimed={view.reload} />
+    <PilotOffer pilot={pilot} onClaimed={view.reload} />
     {data.checkout.simulated && <p className="mb-test" role="note">Staging preview: payments here are simulated and recorded on the server. No money moves, and production never offers this.</p>}
     {data.checkout.testPayments && <p className="mb-test" role="note">Test payments: this server uses {data.checkout.provider === "paystack" ? "Paystack’s test mode" : "WooCommerce’s test settings"}. No real money moves.</p>}
 

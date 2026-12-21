@@ -10,7 +10,7 @@ import { Loading, Problem } from "./Shell";
 import { postPath } from "./mode";
 import { budgetMinor, formatMicros, formatMinor, guaranteedImpressions, priceTable, STATUS_HELP } from "./promotion-rules";
 import "./v10-promote.css";
-import { ReachSummary, SponsorSpots, TargetingFields, hoursOf, type Reach, type Targeting } from "./SponsorSpots";
+import { ReachSummary, SponsorSpots, TargetingFields, hoursOf, useSponsorSpotsData, type Reach, type Targeting } from "./SponsorSpots";
 import { QuickQuestion } from "./QuickQuestion";
 
 // Promote (M-058): the v10 "Promote a post" page on a real server campaign. Prices, the
@@ -57,6 +57,8 @@ function PromoteContent() {
   // M-100: the Matlao wallet can pay for a campaign.
   const wallet = useResource<WalletBrief>(session ? "/api/wallet" : null, viewerScope(session));
   const billing = useBillingName();
+  // Started here, with the page's own reads, so "Sponsor a page" adds no second round (EA-041).
+  const sponsorReads = useSponsorSpotsData(session ? viewerScope(session) : null);
   const [postId, setPostId] = useState("");
   const [country, setCountry] = useState("GH");
   const [placeQuery, setPlaceQuery] = useState("");
@@ -229,9 +231,9 @@ function PromoteContent() {
     </section>
 
     {data.canBuy && <SeveralAtOnce terms={terms} walletCan={walletCan} posts={data.posts} extra={options.data?.post && !options.data.post.own && options.data.allowed ? { id: options.data.post.id, title: `${options.data.post.title} · ${options.data.post.creator.displayName}` } : null}
-      walletMinor={wallet.data?.balanceMinor ?? 0} csrfToken={session.csrfToken} done={() => { mine.reload(); wallet.reload(); }} />}
+      walletMinor={wallet.data?.balanceMinor ?? 0} csrfToken={session.csrfToken} billing={billing} done={() => { mine.reload(); wallet.reload(); }} />}
 
-    {data.canBuy && <SponsorSpots csrfToken={session.csrfToken} scope={viewerScope(session)} posts={data.posts} walletMinor={wallet.data?.payPromotions ? wallet.data.balanceMinor : null} done={() => { wallet.reload(); }} />}
+    {data.canBuy && <SponsorSpots csrfToken={session.csrfToken} reads={sponsorReads} posts={data.posts} walletMinor={wallet.data?.payPromotions ? wallet.data.balanceMinor : null} done={() => { wallet.reload(); }} />}
 
     <section className="mb-card" aria-labelledby="pr-campaigns">
       <h2 id="pr-campaigns">Your campaigns</h2>
@@ -304,8 +306,10 @@ export function postIdFrom(text: string): string | null {
  * post and place, each with the same budget and reviewed by staff as usual. Paid in advance
  * in one payment: from the wallet, or by card or mobile money in one checkout.
  */
-function SeveralAtOnce({ terms, walletCan, posts, extra, walletMinor, csrfToken, done }: {
-  terms: Terms; walletCan: boolean; posts: { id: string; title: string; place: string }[]; extra: { id: string; title: string } | null; walletMinor: number; csrfToken: string; done: () => void;
+function SeveralAtOnce({ terms, walletCan, posts, extra, walletMinor, csrfToken, billing, done }: {
+  terms: Terms; walletCan: boolean; posts: { id: string; title: string; place: string }[]; extra: { id: string; title: string } | null; walletMinor: number; csrfToken: string;
+  /** The page's own receipt name, so the page asks for it once (EA-041). */
+  billing: ReturnType<typeof useBillingName>; done: () => void;
 }) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [added, setAdded] = useState<{ id: string; title: string }[]>([]);
@@ -321,7 +325,6 @@ function SeveralAtOnce({ terms, walletCan, posts, extra, walletMinor, csrfToken,
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState<{ bundleId: string; paymentUrl: string | null; simulated: boolean; total: string } | null>(null);
-  const billing = useBillingName();
   useEffect(() => { setQuote(null); }, [chosen, targets, budget]);
   const options = [...(extra ? [extra] : []), ...added, ...posts.map(post => ({ id: post.id, title: `${post.title} · ${post.place}` }))]
     .filter((item, index, all) => all.findIndex(other => other.id === item.id) === index);
