@@ -34,6 +34,22 @@ export function renewalSoon(session: (Session & { expiresAt?: string }) | null, 
   return expires !== null && expires > now && expires - now <= RENEWAL_WINDOW_MS;
 }
 
+/** A local timer looks this often; only a tick that is due reaches the network. */
+export const SESSION_TICK_MS = 30 * 1000;
+/** A visible tab asks /api/auth/me at least this often when nothing else has. Focus, return to
+ *  the tab, reconnecting and every API request check sooner, and the server rechecks AccessLobby
+ *  on any request once check_after_seconds (at most 30 s) has passed, so this only sets how soon
+ *  an idle screen learns of a sign-out made elsewhere. */
+export const VISIBLE_CHECK_MS = 5 * 60 * 1000;
+/** Whether a timer tick should ask the server. Inside the renewal window every tick asks, hidden
+ *  or not (about ten chances in five minutes, enough for the server's 90-second minimum window
+ *  even with browsers slowing hidden timers to once a minute). Outside it, only a visible tab
+ *  asks, and only every VISIBLE_CHECK_MS. */
+export function sessionTickDue(session: (Session & { expiresAt?: string }) | null, hidden: boolean, lastCheck: number, now: number): boolean {
+  if (renewalSoon(session, now)) return true;
+  return !hidden && now - lastCheck >= VISIBLE_CHECK_MS;
+}
+
 let requestEpoch = 0;
 let workEpoch = 0;
 /** Responses from older authority may be ignored without cancelling same-account work. */

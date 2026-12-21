@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { api, ApiError } from "../src/features/connected/api.ts";
 import type { Session } from "../src/features/connected/contracts.ts";
 import {
@@ -297,4 +298,25 @@ test("a hidden tab checks in only inside the server's renewal window", async () 
   assert.equal(renewalSoon(at(6 * 60 * 1000), now), false);
   assert.equal(renewalSoon(at(-1000), now), false, "an expired session waits for the person");
   assert.equal(renewalSoon(null, now), false);
+});
+
+test("the session timer asks every 5 minutes while visible and every tick inside the renewal window", async () => {
+  const { sessionTickDue, SESSION_TICK_MS, VISIBLE_CHECK_MS, RENEWAL_WINDOW_MS } = await import("../src/features/connected/session-recovery.ts");
+  const now = Date.parse("2026-12-21T09:00:00.000Z");
+  const at = (ms: number) => ({ expiresAt: new Date(now + ms).toISOString() }) as unknown as Session;
+  assert.equal(SESSION_TICK_MS, 30 * 1000);
+  assert.equal(VISIBLE_CHECK_MS, 5 * 60 * 1000);
+  // At least three ticks fit in the server's smallest renewal window (90 s) and ten in the usual one.
+  assert.ok(90000 / SESSION_TICK_MS >= 3 && RENEWAL_WINDOW_MS / SESSION_TICK_MS >= 10);
+  const later = at(60 * 60 * 1000);
+  assert.equal(sessionTickDue(later, false, now - 60 * 1000, now), false, "visible, checked a minute ago");
+  assert.equal(sessionTickDue(later, false, now - VISIBLE_CHECK_MS, now), true, "visible, five minutes since the last check");
+  assert.equal(sessionTickDue(later, true, now - 60 * 60 * 1000, now), false, "hidden and far from expiry: no request");
+  assert.equal(sessionTickDue(at(4 * 60 * 1000), true, now - 1000, now), true, "hidden inside the renewal window");
+  assert.equal(sessionTickDue(at(4 * 60 * 1000), false, now - 1000, now), true, "visible inside the renewal window");
+  assert.equal(sessionTickDue(null, false, now - VISIBLE_CHECK_MS, now), true, "an older server without expiresAt is still checked");
+  const source = readFileSync(new URL("../src/features/connected/session.tsx", import.meta.url), "utf8");
+  assert.match(source, /setInterval\(tick, SESSION_TICK_MS\)/);
+  for (const event of ["focus", "pageshow", "online"]) assert.match(source, new RegExp('window.addEventListener\\("' + event + '", check\\)'));
+  assert.match(source, /document.addEventListener\("visibilitychange", check\)/);
 });

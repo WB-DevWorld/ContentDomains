@@ -219,15 +219,20 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
   narrowed: boolean;
 }) {
   const catalog = useCatalog();
+  const { session } = useSession();
+  const scope = viewerScope(session);
   const [extra, setExtra] = useState<Post[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [moreError, setMoreError] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
   const active = useRef<AbortController | null>(null);
+  // EA-049: a follow or comment refreshes only the first page. Posts opened with "Show more
+  // posts" stay, with their cursor, so the member keeps their place. They are cleared only for
+  // another viewer; another feed view remounts Results (it is keyed by the request).
   useEffect(() => {
     setExtra([]); setCursor(undefined); setMoreError(""); setLoadingMore(false);
     return () => { active.current?.abort(); active.current = null; };
-  }, [page]);
+  }, [scope]);
   const posts = dedupeById([...(page?.items ?? []), ...extra]);
   const next = cursor === undefined ? page?.nextCursor : cursor;
   async function more() {

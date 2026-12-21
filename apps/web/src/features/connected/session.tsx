@@ -7,7 +7,7 @@ import { useRouteReturn } from "./route-return";
 import { SignupConsent } from "./legal-links";
 import {
   accountRecoveryView, createSessionMonitor, initialSessionState, isReauthenticationMessage,
-  renewalSoon, sameSessionOwner, sessionExpiry, sessionOwnerKey, sessionRequestEpoch, type SessionState,
+  renewalSoon, sameSessionOwner, SESSION_TICK_MS, sessionTickDue, sessionExpiry, sessionOwnerKey, sessionRequestEpoch, type SessionState,
 } from "./session-recovery";
 
 type PasswordCheck = "idle" | "needed" | "done";
@@ -92,10 +92,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
     });
     monitor.current = sessionMonitor;
+    let lastCheck = Date.now();
+    const ask = () => { lastCheck = Date.now(); void sessionMonitor.refresh(); };
+    // Focus, return to the tab, pageshow and reconnecting ask at once.
     const check = () => {
       sessionMonitor.expireIfNeeded();
       // Hidden tabs check in near expiry too, so switching tabs does not end the sign-in.
-      if (!document.hidden || renewalSoon(sessionMonitor.getState().session, Date.now())) void sessionMonitor.refresh();
+      if (!document.hidden || renewalSoon(sessionMonitor.getState().session, Date.now())) ask();
+    };
+    // The timer asks every 5 minutes while visible, every 30 seconds inside the renewal window
+    // (hidden or not), and never otherwise while hidden (was every 30 seconds while visible).
+    const tick = () => {
+      sessionMonitor.expireIfNeeded();
+      if (sessionTickDue(sessionMonitor.getState().session, document.hidden, lastCheck, Date.now())) ask();
     };
     const expire = (event: Event) => {
       const epoch = (event as CustomEvent<{ epoch?: number }>).detail?.epoch;
@@ -116,7 +125,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     window.addEventListener("online", check);
     window.addEventListener("message", completed);
     document.addEventListener("visibilitychange", check);
-    const interval = setInterval(check, 30000);
+    const interval = setInterval(tick, SESSION_TICK_MS);
     const signInPoll = setInterval(() => {
       const pending = pendingSignIn.current;
       if (!pending) return;
