@@ -8,6 +8,7 @@ import { api, errorText } from "./api";
 import type { MediaItem, Post, ProfileCover, PublicProfile } from "./contracts";
 import { collectionPath, postPath, profilePath, signInPath, signupPath } from "./mode";
 import { FollowControl, PostActions } from "./PostActions";
+import { useView } from "./view-beacon";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { socialEventDetail, viewerScope } from "./social-scope";
@@ -182,6 +183,8 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
     setEditing(false);
   }, [profile]);
   const own = Boolean(session && profile && session.account.id === profile.account.id && profile.editable);
+  // M-125: a visit to someone else's profile counts for that member's insights.
+  useView("profile_viewed", profile && !owner && session?.account.id !== profile.account.id ? profile.account.id : null, "profile");
   async function showMore() {
     if (!cursor || moreBusy) return;
     setMoreBusy(true);

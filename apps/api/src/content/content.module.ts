@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
+import { AnalyticsModule } from '../analytics/analytics.module.js';
 import { ContentController } from './content.controller.js';
 import { ContentService } from './content.service.js';
 import { ContentEngagementService } from './content.engagement.js';
@@ -16,5 +17,5 @@ import { WriteLimitsService } from './write-limits.js';
 import { ShareController } from './share.controller.js';
 import { ShareService } from './share.service.js';
 
-@Module({ imports: [AuthModule], controllers: [ContentController, AccountDataController, FeaturedController, InstallController, ShareController, WriteLimitsController, ContentDomainsController], providers: [ContentDomainsService, AccountDataService, ContentService, ContentEngagementService, ContentReviewService, FeaturedService, InstallService, ShareService, WriteLimitsService], exports: [ContentService, ContentEngagementService] })
+@Module({ imports: [AuthModule, AnalyticsModule], controllers: [ContentController, AccountDataController, FeaturedController, InstallController, ShareController, WriteLimitsController, ContentDomainsController], providers: [ContentDomainsService, AccountDataService, ContentService, ContentEngagementService, ContentReviewService, FeaturedService, InstallService, ShareService, WriteLimitsService], exports: [ContentService, ContentEngagementService] })
 export class ContentModule {}

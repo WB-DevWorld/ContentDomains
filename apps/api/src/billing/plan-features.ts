@@ -4,6 +4,7 @@ import { COLLECTION_PLAN } from '../content/privacy.js';
 import { PRIVATE_PLANS, minimumNarrationSeconds } from '../content/content.policy.js';
 import { ATTACHMENT_PLANS, CONTROL_PLANS } from '../content/content.engagement.js';
 import { storedFeaturedSettings } from '../content/featured.policy.js';
+import { PERIODS, parseInsightTiers, type Part } from '../analytics/insights.js';
 
 const ORDER = ['Free', 'Basic', 'Plus', 'Pro', 'Max', 'Ultra'] as const;
 type Plan = (typeof ORDER)[number];
@@ -11,8 +12,12 @@ const first = (test: (plan: Plan) => boolean): Plan | null => ORDER.find(test) ?
 
 export type PlanFeature = { key: string; label: string; from: Plan | null };
 
-export function planFeatures(featuredSettings: unknown): PlanFeature[] {
+export function planFeatures(featuredSettings: unknown, insightSettings?: unknown): PlanFeature[] {
   const featured = storedFeaturedSettings(featuredSettings);
+  // Insights are paid (M-125): each row starts at the first plan whose tier has it.
+  const tiers = parseInsightTiers(insightSettings);
+  const insights = (part: Part) => first((plan) => tiers[plan].periods.length > 0 && tiers[plan].parts.includes(part));
+  const longest = PERIODS[PERIODS.length - 1];
   const features: PlanFeature[] = [
     { key: 'privatePosts', label: 'Private collections and posts', from: COLLECTION_PLAN.private as Plan },
     { key: 'chosenPeople', label: 'Share with chosen people', from: COLLECTION_PLAN.person as Plan },
@@ -22,6 +27,10 @@ export function planFeatures(featuredSettings: unknown): PlanFeature[] {
     { key: 'attachOthers', label: 'Attach your services to others’ posts', from: first((plan) => ATTACHMENT_PLANS.has(plan)) },
     { key: 'controlAttachments', label: 'Choose who attaches services to your posts', from: first((plan) => CONTROL_PLANS.has(plan)) },
     { key: 'featured', label: 'Featured members', from: first((plan) => featured.monthly[plan] > 0) },
+    { key: 'insights', label: 'Insights: views, visits, likes and saves', from: insights('totals') },
+    { key: 'insightsTrends', label: 'Insights: day-by-day trends and change', from: insights('change') },
+    { key: 'insightsAudience', label: 'Insights: viewers, enquiries, best posts', from: insights('viewers') },
+    { key: 'insightsHistory', label: 'Insights: all 5 years and 3 months', from: first((plan) => tiers[plan].periods.includes(longest)) },
   ];
   return features;
 }

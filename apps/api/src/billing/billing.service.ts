@@ -108,8 +108,9 @@ export class BillingService {
 
   /** What each plan unlocks beyond its numbers, from the rules that enforce it (M-095). */
   private async features() {
-    const featured = (await this.db.query<{ value: unknown }>("SELECT value FROM commercial_settings WHERE key='featured'").catch(() => ({ rows: [] as { value: unknown }[] }))).rows[0]?.value;
-    return planFeatures(featured);
+    const rows = (await this.db.query<{ key: string; value: unknown }>("SELECT key, value FROM commercial_settings WHERE key IN ('featured','insights')").catch(() => ({ rows: [] as { key: string; value: unknown }[] }))).rows;
+    const setting = (key: string) => rows.find(row => row.key === key)?.value;
+    return planFeatures(setting('featured'), setting('insights'));
   }
 
   private catalogView(settings: LoadedSettings) {

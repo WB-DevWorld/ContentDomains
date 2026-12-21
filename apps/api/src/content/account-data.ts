@@ -22,7 +22,8 @@ export const DELETED_NAME = 'Deleted account';
 export const EXPORT_NOTE = 'Everything you added to Matlao. Photos, videos and recordings are listed here; open them in your library to save copies. '
   + 'Your shop orders and the Promote campaigns you paid for are included with their amounts, stages and dates; membership payments are on the receipts WooCommerce sent you. '
   + 'Campaign money is in minor units (pesewas for GHS) and charges in millionths of the currency. '
-  + 'Shop views, impressions and clicks are used only as counts in Matlao\'s reports, so they are not part of this download; deleting your account removes their link to you.';
+  + 'Shop views, impressions and clicks are used only as counts in Matlao\'s reports, so they are not part of this download; deleting your account removes their link to you. '
+  + 'The post and profile views and searches Matlao measured while you were signed in are under measuredActivity; they are kept 5 years and 3 months.';
 
 const iso = (value: Date | string | null | undefined) => (value ? new Date(value).toISOString() : null);
 
@@ -107,6 +108,9 @@ export class AccountDataService {
     // M-090: how this account joined, and how many people joined from its invites.
     const [signupSource] = await q(`SELECT s.via,r.display_name AS "invitedBy",s.utm_source AS "source",s.utm_medium AS "medium",s.utm_campaign AS "campaign",
         s.landing_path AS "landingPath",s.created_at AS "createdAt" FROM signup_sources s LEFT JOIN accounts r ON r.id=s.referrer_account_id WHERE s.account_id=$1`);
+    // M-125: what this account did that Matlao measured (its own views and searches, newest 5,000).
+    const activity = await q(`SELECT name,surface,subject_id AS "subjectId",props,created_at AS "createdAt" FROM analytics_events
+      WHERE account_id=$1 ORDER BY created_at DESC LIMIT 5000`);
     // Only a count of the people this account brought in: who they are is their own data.
     const [invited] = await q<{ count: number }>(`SELECT count(*)::int AS count FROM signup_sources WHERE referrer_account_id=$1`);
     return {
@@ -119,7 +123,7 @@ export class AccountDataService {
       followerCount: Number(followers?.count ?? 0),
       blocked, offerings, enquiryMessages: messages, reports, reportAppeals, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
-      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0),
+      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity,
     };
   }
 
@@ -261,6 +265,8 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       await client.query('DELETE FROM account_follow_grace WHERE account_id=$1', [id]);
       // Commerce events (M-074) stay as anonymous counts: only the link to the account is cleared.
       await client.query('UPDATE commerce_events SET account_id=NULL WHERE account_id=$1', [id]);
+      // M-125: analytics rows the account made, and rows about its posts and profile, are deleted.
+      await client.query('DELETE FROM analytics_events WHERE account_id=$1 OR owner_account_id=$1', [id]);
       // M-090: the personal link stops working; sign-up source rows stay as counts for the "Deleted account".
       await client.query('DELETE FROM referral_keys WHERE account_id=$1', [id]);
       await client.query('UPDATE signup_sources SET landing_path=NULL WHERE account_id=$1', [id]);
