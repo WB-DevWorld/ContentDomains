@@ -53,5 +53,6 @@ test("Insights pages: member page from the account page, admin page in the admin
   assert.match(member, /href="\/plans\/">See plans/);
   assert.match(member, /options={view.access.periods}/, "periods come from the plan");
   assert.match(read("../src/features/connected/AdminInsights.tsx"), /\/api\/admin\/insights\?days=/);
+  assert.match(read("../src/features/connected/AdminInsights.tsx"), /api\("\/api\/admin\/insights\/tiers", \{ method: "PUT"/, "admins change the tiers (M-050)");
   assert.match(read("../src/app/insights/page.tsx"), /robots: \{ index: false/);
 });

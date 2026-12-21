@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Put, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { installSourceKey } from '../content/install.controller.js';
@@ -30,6 +30,16 @@ export class AnalyticsController {
   @Get('insights')
   async mine(@Req() request: Request, @Query('days') days?: string) {
     return this.insights.member(await this.auth.requireAccount(request), days);
+  }
+
+  @Get('admin/insights/tiers')
+  async tiers(@Req() request: Request) {
+    return this.insights.adminTiers(await this.auth.requireFreshAccount(request));
+  }
+
+  @Put('admin/insights/tiers')
+  async updateTiers(@Req() request: Request, @Body() body: unknown) {
+    return this.insights.updateTiers(await this.auth.assertRecentPassword(request), body);
   }
 
   @Get('admin/insights')
