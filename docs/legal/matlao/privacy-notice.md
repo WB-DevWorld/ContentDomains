@@ -7,9 +7,9 @@
 | --- | --- |
 | Service | Matlao, a social app for visual ideas, spoken stories and local products and services |
 | Who is responsible for your data | DesignJenius **[OWNER TO CONFIRM: the legal entity for Matlao]** |
-| Address | Festac Town, Lagos, Nigeria **[OWNER TO CONFIRM for Matlao]** |
-| Contact | **[OWNER TO CONFIRM: Matlao contact email]** |
-| Data-protection contact | **[OWNER TO CONFIRM: name or role, and email]** |
+| Address | No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana |
+| Contact | support@matlao.com, WhatsApp +233 59 602 1590 (messages only, no calls), or [Contact Matlao](/help/contact/) |
+| Data-protection contact | privacy@matlao.com **[OWNER TO CONFIRM: name or role]** |
 | Data Protection Commission registration | **[OWNER TO CONFIRM: registration number]** |
 | Version | Draft 0.1 |
 | Date of this draft | 13 December 2026 |
@@ -154,8 +154,8 @@ We will update this notice when Matlao changes. We will change the version and d
 
 ## 16. Contact and complaints
 
-- Matlao: **[OWNER TO CONFIRM: Matlao contact email]**
-- Data-protection contact: **[OWNER TO CONFIRM]**
+- Matlao: support@matlao.com
+- Data-protection contact: privacy@matlao.com
 - Data Protection Commission, Ghana: [dataprotection.org.gh](https://www.dataprotection.org.gh)
 
 See also the [terms of service](terms-of-service.md), the [community rules](community-rules.md) and [how to get help](help.md).

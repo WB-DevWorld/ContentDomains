@@ -293,6 +293,10 @@ On 12 December 2026 the owner asked for every pull request to be merged. PRs 1 t
 
 In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-independent-person-check-safely) once the tester and operator are ready. Keep the public release gate open until a reviewed deployment verifies these changes.
 
+## Session handoff · 21 December 2026 · Contact details and signed-in audit (M-136, M-137)
+
+Branch `claude/contact-details`. The owner gave Matlao's address (No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana), WhatsApp 0596021590 (messages only), support@matlao.com and privacy@matlao.com; they are now in `docs/legal/matlao/` (help, terms, privacy, community rules, README) and on Contact Matlao. Still open: registered business name, WhatsApp response hours, governing law, lawyer review. Signed-in staging pass in the owner's Edge (25 pages, 390 and 1440 px) and Contact Matlao end to end (MT-JP533T) recorded in `docs/quality/EXPERIENCE-AUDIT.md`; Shop picture link fixed (EA-040); first-screen `/api` reads above target on feed, Promote, Plans, Studio, Account (EA-041, next). Duplicate audit IDs EA-031/032 from the bookings thread renumbered to EA-038/039.
+
 ## Session handoff · 21 December 2026 · Contact Matlao (M-137)
 
 Branch `claude/contact-matlao-m137` from `main` `421e3f6`. The owner asked whether Help contact must be an email; research (Google, Meta, Jiji; Ghana Act 772 s.47 and Act 843) led to an in-app form first with support@ and privacy@ kept as published addresses. Built: migration `0100_contact_messages.sql`, `apps/api/src/contact/`, `/help/contact/`, `/admin/contact/`, export/deletion/worker sweep. Not checked on staging yet: needs a signed-in pass after deploy (form as member and visitor, admin answer reaching Activity). The owner still has to confirm the addresses, business name, address and phone; then fill `docs/legal/matlao/*.md` and run `node apps/web/scripts/sync-legal.mjs`. Runtime grants: plain table, covered by `GRANT ... ON ALL TABLES` in `ops/migrate-and-grant.mjs`.

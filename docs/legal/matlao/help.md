@@ -12,7 +12,9 @@
 
 Use the [Contact Matlao](/help/contact/) form. Choose what it is about, tell us what happened, and add a link to the post, profile or order if there is one. You get a reference number straight away. Members get our answer in Matlao, under **Activity**; visitors get it by email. Never send us your password or card number.
 
-You can also write to **support@matlao.com**, or to **privacy@matlao.com** about your data. **[OWNER TO CONFIRM: both addresses, Matlao's registered business name, postal address and phone number]**
+You can also write to **support@matlao.com**, or to **privacy@matlao.com** about your data, or send a message on WhatsApp +233 59 602 1590 (messages only, no calls). We answer WhatsApp messages **[OWNER TO CONFIRM: response hours]**.
+
+Matlao, No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana. **[OWNER TO CONFIRM: registered business name]**
 
 If someone is in immediate danger, contact local emergency services first. In Ghana, call 112.
 

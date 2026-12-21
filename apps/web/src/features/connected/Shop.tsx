@@ -374,8 +374,9 @@ export default function Shop() {
         {products.map(p => {
           const inBag = lines.find(l => l.productId === p.id)?.quantity ?? 0;
           return <article id={"item-" + p.id} key={p.id} ref={impression(p.id)}>
-            <Link href={productPath(p.id)} className="ms-card-link">
-              {p.image ? <img src={p.image} alt={p.title} width={400} height={400} loading="lazy" /> : <div className="ms-noimage" aria-hidden="true" />}
+            {/* The picture repeats the title link below, so it is skipped by keyboards and screen readers (M-136). */}
+            <Link href={productPath(p.id)} className="ms-card-link" tabIndex={-1} aria-hidden="true">
+              {p.image ? <img src={p.image} alt="" width={400} height={400} loading="lazy" /> : <div className="ms-noimage" />}
             </Link>
             <div>
               <small>{p.category}{sellerName(p) && <> · {p.store?.mode === "redirect" ? "On " : "From "}{sellerName(p)}</>}</small>

@@ -16,6 +16,9 @@ type Sent = { reference: string; answerIn: "matlao" | "email" };
 type Mine = { items: { reference: string; topic: string; message: string; status: string; reply: string | null; sentAt: string; answeredAt: string | null }[] };
 
 const SUPPORT_EMAIL = "support@matlao.com";
+// Owner, 21 Dec 2026: WhatsApp Business, messages only (M-137).
+const WHATSAPP_NUMBER = "+233 59 602 1590";
+const WHATSAPP_LINK = "https://wa.me/233596021590";
 
 export default function ContactMatlao() {
   const { session, status } = useSession();
@@ -106,7 +109,7 @@ export default function ContactMatlao() {
       <div className="ct-actions">
         <button className="ct-button" type="submit" disabled={busy || !topic || tooShort || (!session && !email.trim())}>{busy ? "Sending…" : "Send message"}</button>
       </div>
-      <p className="ct-field-note">Prefer email? Write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. For privacy requests, see the <Link href="/privacy/">privacy notice</Link>.</p>
+      <p className="ct-field-note">Prefer email? Write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>, or message us on <a href={WHATSAPP_LINK} target="_blank" rel="noopener noreferrer">WhatsApp {WHATSAPP_NUMBER}<span className="sf-sr"> (opens in a new tab)</span></a> (messages only, no calls). For privacy requests, see the <Link href="/privacy/">privacy notice</Link>.</p>
     </form>}
 
     {session && <section className="cm-mine" id="mine" aria-labelledby="cm-mine-title">
