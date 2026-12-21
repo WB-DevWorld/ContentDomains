@@ -25,6 +25,9 @@ export type BookingSettings = {
   newClientMaximumMinor: number;
   /** Home service must cost more than the salon visit when both are offered. */
   homeMustExceedSalon: boolean;
+  /** A booking fee must be at least Matlao's new-client fee for that service's price, so Matlao's
+   *  share is always collected from the prepaid booking fee (M-133 addendum, 21 Dec 2026). */
+  feeMustCoverMatlaoFee: boolean;
   /** Who pays Paystack's own charge on a booking: the seller's subaccount or Matlao. */
   paystackFeeBearer: 'subaccount' | 'account';
   /** An unpaid booking holds its slot for this long. */
@@ -51,6 +54,7 @@ export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
   newClientMinimumMinor: 500,
   newClientMaximumMinor: 0,
   homeMustExceedSalon: true,
+  feeMustCoverMatlaoFee: true,
   paystackFeeBearer: 'subaccount',
   paymentWindowMinutes: 30,
   maxDaysAhead: 90,
@@ -91,6 +95,7 @@ export function parseBookingSettings(value: unknown): BookingSettings {
     newClientUpperRateBps: body.newClientUpperRateBps === undefined ? DEFAULT_BOOKING_SETTINGS.newClientUpperRateBps : int(body, 'newClientUpperRateBps', 0, 5000),
     newClientMinimumMinor, newClientMaximumMinor,
     homeMustExceedSalon: bool(body, 'homeMustExceedSalon'),
+    feeMustCoverMatlaoFee: body.feeMustCoverMatlaoFee === undefined ? DEFAULT_BOOKING_SETTINGS.feeMustCoverMatlaoFee : bool(body, 'feeMustCoverMatlaoFee'),
     paystackFeeBearer: bearer,
     paymentWindowMinutes: int(body, 'paymentWindowMinutes', 5, 24 * 60),
     maxDaysAhead: int(body, 'maxDaysAhead', 1, 365),

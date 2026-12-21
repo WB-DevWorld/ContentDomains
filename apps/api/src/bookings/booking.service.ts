@@ -6,7 +6,7 @@ import { enforceWriteLimit } from '../content/write-limits.js';
 import type { BillingService } from '../billing/billing.service.js';
 import { billingMode, type Fetcher } from '../billing/woocommerce.js';
 import { PaystackClient, PaystackRefused, PaystackUnavailable, isPaystackReference, paystackConfig, type PaystackTransaction } from '../billing/paystack.js';
-import { COUNTED_STATUSES, REFUNDED_STATUSES, formatMinor, matlaoFee, monthStart, parseFees } from './booking-fees.js';
+import { COUNTED_STATUSES, REFUNDED_STATUSES, formatMinor, lowestBookingFee, matlaoFee, monthStart, parseFees } from './booking-fees.js';
 import { loadBookingSettings, parseBookingSettings, type BookingSettings } from './booking-settings.js';
 
 // Bookings (M-133). Owner, 21 Dec 2026:
@@ -138,6 +138,7 @@ export class BookingService {
       services: services.rows.map((row) => ({
         offeringId: row.id, name: row.name, price: row.price_minor === null ? null : { minor: Number(row.price_minor), currency: row.price_currency ?? 'GHS' },
         bookingEnabled: row.enabled ?? false, salonFeeMinor: num(row.salon_fee_minor ?? null), homeFeeMinor: num(row.home_fee_minor ?? null),
+        lowestFeeMinor: row.price_minor !== null && Number(row.price_minor) > 0 ? lowestBookingFee(Number(row.price_minor), settings) : null,
       })),
     };
   }
@@ -218,14 +219,16 @@ export class BookingService {
   async setFees(account: ActingAccount, offeringValue: unknown, value: unknown) {
     const offeringId = uuid(offeringValue, 'Service');
     const { settings } = await loadBookingSettings(this.db);
-    const fees = parseFees(value, settings);
     const role = await this.role(this.db, account);
     if (role !== 'owner' && role !== 'editor') throw new ForbiddenException('You cannot change this account’s services.');
-    const offering = await this.db.query<{ account_id: string; kind: string; status: string }>('SELECT account_id,kind,status FROM content_offerings WHERE id=$1', [offeringId]);
+    const offering = await this.db.query<{ account_id: string; kind: string; status: string; price_minor: string | number | null }>('SELECT account_id,kind,status,price_minor FROM content_offerings WHERE id=$1', [offeringId]);
     const row = offering.rows[0];
     if (!row || row.account_id !== account.accountId) throw new NotFoundException('Service not found.');
     if (row.kind !== 'service') throw new BadRequestException('Only services take bookings.');
     if (row.status !== 'active') throw new ConflictException('Relist this service before turning on bookings.');
+    const priceMinor = row.price_minor === null ? 0 : Number(row.price_minor);
+    if (!(priceMinor > 0)) throw new ConflictException('Add a price to this service before taking bookings.');
+    const fees = parseFees(value, settings, priceMinor);
     await this.db.query(
       `INSERT INTO offering_booking_fees(offering_id,enabled,salon_fee_minor,home_fee_minor,currency) VALUES($1,$2,$3,$4,$5)
        ON CONFLICT(offering_id) DO UPDATE SET enabled=excluded.enabled,salon_fee_minor=excluded.salon_fee_minor,home_fee_minor=excluded.home_fee_minor,currency=excluded.currency,updated_at=now()`,
@@ -258,7 +261,7 @@ export class BookingService {
     const rows = await this.db.query<FeeRow & { account_id: string }>(
       `SELECT f.*,o.account_id FROM offering_booking_fees f JOIN content_offerings o ON o.id=f.offering_id
        JOIN booking_payouts p ON p.account_id=o.account_id
-       WHERE f.offering_id = ANY($1::uuid[]) AND f.enabled AND o.status='active' AND o.kind='service'`, [ids]);
+       WHERE f.offering_id = ANY($1::uuid[]) AND f.enabled AND o.status='active' AND o.kind='service' AND o.price_minor > 0`, [ids]);
     const services: Record<string, { salonFeeMinor: number | null; homeFeeMinor: number | null; currency: string }> = {};
     for (const row of rows.rows) services[row.offering_id] = { salonFeeMinor: num(row.salon_fee_minor), homeFeeMinor: num(row.home_fee_minor), currency: row.currency };
     return { enabled: true, currency: settings.currency, rules: BOOKING_RULES, services };
@@ -271,7 +274,7 @@ export class BookingService {
     if (!payout || typeof keyValue !== 'string' || keyValue !== payout.link_key) throw new NotFoundException('This booking link is not valid.');
     const services = await this.db.query<{ id: string; name: string; description: string; price_minor: string | number | null; price_currency: string | null; duration_minutes: number | null } & FeeRow>(
       `SELECT o.id,o.name,o.description,o.price_minor,o.price_currency,o.duration_minutes,f.* FROM content_offerings o JOIN offering_booking_fees f ON f.offering_id=o.id
-       WHERE o.account_id=$1 AND o.status='active' AND o.kind='service' AND f.enabled ORDER BY o.created_at DESC LIMIT 50`, [sellerId]);
+       WHERE o.account_id=$1 AND o.status='active' AND o.kind='service' AND f.enabled AND o.price_minor > 0 ORDER BY o.created_at DESC LIMIT 50`, [sellerId]);
     return {
       seller: { accountId: sellerId, displayName: payout.display_name }, rules: BOOKING_RULES,
       services: services.rows.map((row) => ({ offeringId: row.id, name: row.name, description: row.description, durationMinutes: row.duration_minutes,
@@ -327,7 +330,10 @@ export class BookingService {
       const viaSellerLink = typeof body.linkKey === 'string' && body.linkKey === payout.link_key;
       const allowance = await this.allowance(client, offering.account_id, settings);
       const priceMinor = offering.price_minor === null ? null : Number(offering.price_minor);
-      const basisMinor = priceMinor && priceMinor > 0 ? priceMinor : feeMinor;
+      // Matlao's fee is always worked out from the service price (owner, 21 Dec 2026); a service
+      // without a price cannot be booked.
+      if (!priceMinor || priceMinor <= 0) throw new ConflictException('This service has no price yet, so it cannot be booked. Send an enquiry instead.');
+      const basisMinor = priceMinor;
       const fee = matlaoFee({ returning, viaSellerLink, introUsed: allowance.introUsed, monthlyUsed: allowance.monthlyUsed, basisMinor, feeMinor }, settings);
       const id = randomUUID();
       const reference = simulated ? null : `mtl-book-${id}`;

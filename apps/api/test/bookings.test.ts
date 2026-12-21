@@ -8,7 +8,7 @@ import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { BillingService } from '../dist/billing/billing.service.js';
 import { BookingService } from '../dist/bookings/booking.service.js';
 import { DEFAULT_BOOKING_SETTINGS, parseBookingSettings } from '../dist/bookings/booking-settings.js';
-import { matlaoFee, parseFees, monthStart } from '../dist/bookings/booking-fees.js';
+import { lowestBookingFee, matlaoFee, parseFees, monthStart } from '../dist/bookings/booking-fees.js';
 
 // M-133: bookings with a seller-set fee and Matlao's new-client fee (owner, 21 Dec 2026).
 const pg = new PGlite();
@@ -75,7 +75,7 @@ const creator = actor('Kuukua Creator');
 const staff = actor('Booking staff');
 const clients = Array.from({ length: 8 }, (_, i) => actor(`Client ${i}`));
 const osu = randomUUID();
-let braids: string; let twists: string; let creatorService: string; let product: string;
+let unpriced: string; let braids: string; let twists: string; let creatorService: string; let product: string;
 
 async function offering(owner: { accountId: string }, kind: 'service' | 'product', name: string, priceMinor: number | null) {
   const id = randomUUID();
@@ -103,7 +103,8 @@ before(async () => {
   await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'admin')", [staff.identityId]);
   await sql.query(`INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source) VALUES($1,'Osu','Accra','GH','neighbourhood',true,'approved','test-fixture')`, [osu]);
   braids = await offering(salon, 'service', 'Knotless braids', 40000);
-  twists = await offering(salon, 'service', 'Twists', null);
+  twists = await offering(salon, 'service', 'Twists', 15000);
+  unpriced = await offering(salon, 'service', 'Consultation', null);
   creatorService = await offering(creator, 'service', 'Bridal styling', 150000);
   product = await offering(salon, 'product', 'Edge control', 3000);
 });
@@ -135,6 +136,10 @@ test('fees: seller sets salon and/or home; home must cost more when both are off
   assert.throws(() => parseFees({}, s), /Set a booking fee/);
   assert.throws(() => parseFees({ salonFee: '2' }, s), /from GHS 5.00/);
   assert.doesNotThrow(() => parseFees({ salonFee: '50', homeFee: '40' }, { ...s, homeMustExceedSalon: false }));
+  assert.throws(() => parseFees({ salonFee: '30' }, s, 40000), /at least GHS 40.00/); // covers 10% of a GHS 400 price
+  assert.doesNotThrow(() => parseFees({ salonFee: '40' }, s, 40000));
+  assert.doesNotThrow(() => parseFees({ salonFee: '30' }, { ...s, feeMustCoverMatlaoFee: false }, 40000));
+  assert.equal(lowestBookingFee(2000, s), 500); // a cheap service still needs the GHS 5 minimum
   assert.throws(() => parseBookingSettings({ ...s, newClientMaximumMinor: 100 }), /newClientMaximumMinor/);
 });
 
@@ -143,7 +148,10 @@ test('set-up (staging): payout account, fees on services, creators too; products
   await assert.rejects(sim.setFees(clients[0], braids, { salonFee: '20' }), /not found/);
   await sim.setFees(salon, braids, { salonFee: '50', homeFee: '80' });
   await sim.setFees(salon, twists, { salonFee: '20' });
-  await sim.setFees(creator, creatorService, { homeFee: '100' });
+  // No price, no bookings; and a fee must cover Matlao's new-client fee on the price.
+  await assert.rejects(sim.setFees(salon, unpriced, { salonFee: '20' }), /Add a price/);
+  await assert.rejects(sim.setFees(creator, creatorService, { homeFee: '100' }), /at least GHS 125.00/); // 10% of 1,000 + 5% of 500
+  await sim.setFees(creator, creatorService, { homeFee: '150' });
   // Not bookable until the seller says where to be paid.
   assert.deepEqual((await sim.options(`${braids},${creatorService}`) as any).services, {});
   await assert.rejects(book(sim, clients[0], braids), /not taking bookings yet/);
@@ -156,7 +164,7 @@ test('set-up (staging): payout account, fees on services, creators too; products
   await sim.setPayout(creator, { settlementKind: 'bank', bankCode: 'SIM-BANK', accountNumber: '1234567890', businessName: 'Kuukua' });
   const options: any = await sim.options(`${braids},${twists},${creatorService},${product}`);
   assert.deepEqual(options.services[braids], { salonFeeMinor: 5000, homeFeeMinor: 8000, currency: 'GHS' });
-  assert.deepEqual(options.services[creatorService], { salonFeeMinor: null, homeFeeMinor: 10000, currency: 'GHS' });
+  assert.deepEqual(options.services[creatorService], { salonFeeMinor: null, homeFeeMinor: 15000, currency: 'GHS' });
   assert.equal(options.services[product], undefined);
 });
 
@@ -198,7 +206,7 @@ test('allowance: first N new clients free, then N a month, then charged; returni
   assert.equal(charged.fee_reason, 'charged');
   assert.equal(Number(charged.matlao_fee_minor), 4000); // 10% of GHS 400
   const twistBooking: any = await book(sim, clients[4], twists); await sim.simulatePayment(clients[4], twistBooking.id);
-  assert.equal(Number((await row(twistBooking.id)).matlao_fee_minor), 500); // no price: 10% of the GHS 20 fee = 2 → min 5
+  assert.equal(Number((await row(twistBooking.id)).matlao_fee_minor), 1500); // 10% of the GHS 150 price, not of the GHS 20 fee
   const returning: any = await book(sim, clients[3], twists); await sim.simulatePayment(clients[3], returning.id);
   assert.equal((await row(returning.id)).fee_reason, 'returning');
   const key = (await sql.query('SELECT link_key FROM booking_payouts WHERE account_id=$1', [salon.accountId])).rows[0].link_key;

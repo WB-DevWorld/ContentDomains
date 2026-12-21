@@ -21,7 +21,7 @@ type Booking = {
   paymentUrl?: string | null; sellerName?: string; clientName?: string; matlaoFeeMinor?: number; feeReason?: string; sellerGetsMinor?: number;
 };
 type Mine = { rules: string[]; asClient: Booking[]; asSeller: Booking[] };
-type Service = { offeringId: string; name: string; price: { minor: number; currency: string } | null; bookingEnabled: boolean; salonFeeMinor: number | null; homeFeeMinor: number | null };
+type Service = { offeringId: string; name: string; price: { minor: number; currency: string } | null; bookingEnabled: boolean; salonFeeMinor: number | null; homeFeeMinor: number | null; lowestFeeMinor?: number | null };
 type Seller = {
   enabled: boolean; currency: string; canManage: boolean;
   payout: { businessName: string; settlementKind: "bank" | "mobile_money"; bankName: string | null; bankCode: string; accountLast4: string; simulated: boolean; linkPath: string } | null;
@@ -125,7 +125,7 @@ function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
       <ul className="bk-how">
         <li>You set a booking fee for each service. Clients pay it when they book, by card or Mobile Money, straight to your account through Paystack.</li>
         <li>The fee is not refundable if the client cancels or doesn’t come. If you decline, cancel or don’t show, the client gets it back.</li>
-        <li>Matlao’s fee: your first {f.introFree} new clients from Matlao are free, then {f.monthlyFree} more free every month. After that, {f.rateBps / 100}% of the first booking with each new client{f.upperRateBps !== f.rateBps ? ` (${f.upperRateBps / 100}% on the part above ${bookingMoney(view.currency, f.thresholdMinor)})` : ""}, at least {bookingMoney(view.currency, f.minimumMinor)}{f.maximumMinor > 0 ? ` and at most ${bookingMoney(view.currency, f.maximumMinor)}` : ""}, taken from that booking fee.</li>
+        <li>Matlao’s fee: your first {f.introFree} new clients from Matlao are free, then {f.monthlyFree} more free every month. After that, {f.rateBps / 100}% of the service price on the first booking with each new client{f.upperRateBps !== f.rateBps ? ` (${f.upperRateBps / 100}% on the part above ${bookingMoney(view.currency, f.thresholdMinor)})` : ""}, at least {bookingMoney(view.currency, f.minimumMinor)}{f.maximumMinor > 0 ? ` and at most ${bookingMoney(view.currency, f.maximumMinor)}` : ""}, taken from that booking fee.</li>
         <li>Returning clients, and clients who book through your own link, never cost you a Matlao fee.</li>
       </ul>
       <p className="bk-allowance"><strong>{f.introLeft}</strong> of {f.introFree} first free new clients left · <strong>{f.monthlyLeft}</strong> of {f.monthlyFree} free this month</p>
@@ -209,8 +209,9 @@ function FeeEditor({ service, view, onSaved }: { service: Service; view: Seller;
       <label className="ct-field">Salon visit fee ({view.currency})<input inputMode="decimal" value={salon} onChange={e => setSalon(e.target.value)} placeholder="Leave empty if not offered" /></label>
       <label className="ct-field">Home service fee ({view.currency})<input inputMode="decimal" value={home} onChange={e => setHome(e.target.value)} placeholder="Leave empty if not offered" /></label>
     </div>
-    <small className="ap-hint">Between {bookingMoney(view.currency, view.fees.minimumMinor)} and {bookingMoney(view.currency, view.fees.maximumMinor)}.{view.fees.homeMustExceedSalon ? " If you offer both, home service must cost more." : ""}</small>
-    <div className="mb-actions"><button type="submit" className="ct-button" disabled={busy}>{service.bookingEnabled ? "Save fees" : "Take bookings"}</button>{service.bookingEnabled && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void run(true)}>Stop bookings</button>}</div>
+    {!service.price && <p className="mb-notice" role="status">Add a price to this service first. Services without a price can’t be booked.</p>}
+    <small className="ap-hint">Between {bookingMoney(view.currency, service.lowestFeeMinor ?? view.fees.minimumMinor)} and {bookingMoney(view.currency, view.fees.maximumMinor)}.{view.fees.homeMustExceedSalon ? " If you offer both, home service must cost more." : ""}</small>
+    <div className="mb-actions"><button type="submit" className="ct-button" disabled={busy || !service.price}>{service.bookingEnabled ? "Save fees" : "Take bookings"}</button>{service.bookingEnabled && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void run(true)}>Stop bookings</button>}</div>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}{saved && <p className="mb-notice" role="status">{saved}</p>}
   </form>;
 }

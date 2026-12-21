@@ -115,6 +115,7 @@ function Content() {
       {!admin ? <p className="ct-muted">Only admins change these.</p> : <>
         <label className="ap-switch"><input type="checkbox" checked={draft.enabled === true} onChange={e => setDraft({ ...draft, enabled: e.target.checked })} /> Bookings on</label>
         <label className="ap-switch"><input type="checkbox" checked={draft.homeMustExceedSalon === true} onChange={e => setDraft({ ...draft, homeMustExceedSalon: e.target.checked })} /> Home service fee must be higher than the salon fee (owner rule)</label>
+        <label className="ap-switch"><input type="checkbox" checked={draft.feeMustCoverMatlaoFee !== false} onChange={e => setDraft({ ...draft, feeMustCoverMatlaoFee: e.target.checked })} /> A booking fee must be at least Matlao’s new-client fee for that service’s price</label>
         <div className="ap-grid">
           {FIELDS.map(([key, label, hint]) => <label className="ct-field" key={key}>{label}<input value={String(draft[key] ?? "")} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />{hint && <small className="ap-hint">{hint}</small>}</label>)}
           <label className="ct-field">Who pays Paystack’s charge<select value={String(draft.paystackFeeBearer)} onChange={e => setDraft({ ...draft, paystackFeeBearer: e.target.value })}><option value="subaccount">The seller</option><option value="account">Matlao</option></select></label>

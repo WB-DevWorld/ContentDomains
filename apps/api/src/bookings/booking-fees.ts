@@ -33,11 +33,19 @@ export function matlaoFee(input: MatlaoFeeInput, settings: BookingSettings): { r
   if (input.viaSellerLink) return { reason: 'seller_link', newClient: true, feeMinor: 0 };
   if (input.introUsed < settings.introFreeNewClients) return { reason: 'intro_free', newClient: true, feeMinor: 0 };
   if (input.monthlyUsed < settings.monthlyFreeNewClients) return { reason: 'monthly_free', newClient: true, feeMinor: 0 };
-  const raw = tieredFee(input.basisMinor, settings);
-  const floored = Math.max(settings.newClientMinimumMinor, raw);
-  const clamped = settings.newClientMaximumMinor > 0 ? Math.min(settings.newClientMaximumMinor, floored) : floored;
-  const fee = Math.min(clamped, input.feeMinor);
+  const fee = Math.min(newClientFeeFor(input.basisMinor, settings), input.feeMinor);
   return { reason: 'charged', newClient: true, feeMinor: Math.max(0, fee) };
+}
+
+/** Matlao's full new-client fee on a service price: the tiers, then the minimum and any cap. */
+export function newClientFeeFor(priceMinor: number, settings: BookingSettings): number {
+  const floored = Math.max(settings.newClientMinimumMinor, tieredFee(priceMinor, settings));
+  return settings.newClientMaximumMinor > 0 ? Math.min(settings.newClientMaximumMinor, floored) : floored;
+}
+
+/** The lowest booking fee a seller may set for a service at this price. */
+export function lowestBookingFee(priceMinor: number, settings: BookingSettings): number {
+  return settings.feeMustCoverMatlaoFee ? Math.max(settings.minimumFeeMinor, newClientFeeFor(priceMinor, settings)) : settings.minimumFeeMinor;
 }
 
 /**
@@ -65,7 +73,7 @@ export const formatMinor = (minor: number) => (minor / 100).toFixed(2);
  * A seller's booking fees for one service. A set fee means that kind of visit is offered.
  * Home service must cost more than the salon visit when both are offered (owner rule).
  */
-export function parseFees(value: unknown, settings: BookingSettings): { salonFeeMinor: number | null; homeFeeMinor: number | null; enabled: boolean } {
+export function parseFees(value: unknown, settings: BookingSettings, priceMinor?: number): { salonFeeMinor: number | null; homeFeeMinor: number | null; enabled: boolean } {
   const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   const salon = parseMoney(body.salonFee, 'The salon booking fee');
   const home = parseMoney(body.homeFee, 'The home-service booking fee');
@@ -74,6 +82,12 @@ export function parseFees(value: unknown, settings: BookingSettings): { salonFee
   const range = `${settings.currency} ${formatMinor(settings.minimumFeeMinor)} to ${settings.currency} ${formatMinor(settings.maximumFeeMinor)}`;
   for (const fee of [salon, home]) {
     if (fee !== null && (fee < settings.minimumFeeMinor || fee > settings.maximumFeeMinor)) throw new BadRequestException(`A booking fee must be from ${range}.`);
+  }
+  if (priceMinor !== undefined) {
+    const lowest = lowestBookingFee(priceMinor, settings);
+    if ([salon, home].some((fee) => fee !== null && fee < lowest)) {
+      throw new BadRequestException(`For this service, a booking fee must be at least ${settings.currency} ${formatMinor(lowest)}, so it covers Matlao’s fee when a new client books.`);
+    }
   }
   if (settings.homeMustExceedSalon && salon !== null && home !== null && home <= salon) {
     throw new BadRequestException('The home-service booking fee must be higher than the salon booking fee.');
