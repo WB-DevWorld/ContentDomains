@@ -119,3 +119,6 @@ The standard is not to make Matlao merely good, but to make every part of it as 
 - Nielsen Norman Group, [10 usability heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/): consistency, user control, error prevention, system feedback, simplicity.
 - GOV.UK [Service Standard](https://www.gov.uk/service-manual/service-standard) and [designing good services](https://www.gov.uk/service-manual/design): real needs, whole journeys, the systems behind the front end, measurable quality.
 - GOV.UK [user research](https://www.gov.uk/service-manual/user-research): research with real people throughout development.
+
+
+**Across the portfolio (M-140, 21 December 2026).** The owner adopted Chameleon's experience standard for every app at once. The shared method, review questions Q01–Q10 and evidence words are in [CHAMELEON-PORTFOLIO.md](CHAMELEON-PORTFOLIO.md); lessons between apps go in [CROSS-APP-LEARNING.md](CROSS-APP-LEARNING.md).

@@ -1455,3 +1455,35 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 - **Decision.** Wallet top-ups use Paystack's hosted page when `MATLAO_BILLING_PROVIDER=paystack`; the reference is `mtl-wallet-<top-up id>` (no migration); credit only after `GET /transaction/verify` shows success with the same amount, currency and mode, once; failed payments close the top-up; unpaid ones close after a day; mismatches and late payments go to staff review. Promote and Ads are paid from the wallet with Paystack; Promote's direct card checkout stays WooCommerce-only (engineering choice: refunds of declined campaigns already go back to the wallet, so one Paystack path is enough). `/intelligence/` shows the `data` question; Bookings › My bookings shows the `after_booking` question once a booking is confirmed or completed.
 - **Not changed.** Production keys, live mode and Paystack's public key; the shop (Medusa's Paystack, M-117); pickup wording (EA-046: no "Ready for pickup" before the shop confirms the item is set aside).
 - **Evidence.** API `wallet-paystack.test.ts` (10 tests: hosted page, browser return before payment, verified credit once, repeated and forged webhooks, mismatch, live payment on a test server, failure, Paystack down, worker read-back and day-old close, no email, WooCommerce provider); wallet, Promote, Ads and surveys tests pass; web typecheck and tests pass; `check-experience` pass.
+
+## M-138 · 21 December 2026 · Agent pull requests merge on their own, except owner paths
+
+**Owner decision, 21 December 2026 (19:23 UTC, takeover review):** "agent PRs merge on their own after green checks and a second AI review, except changes to migrations, money, auth, workflows and deploy, which wait for me."
+
+- **Decision.** Every agent pull request auto-merges (squash) once the required checks pass and an independent AI reviewer, which did not write the change, adds `ai-review-passed` to its final revision. A pull request touching an owner path in `.github/CODEOWNERS` (migrations and grants, money modules, sign-in and staff rights, CI and review rules, deployment, servers and backups) also needs `owner-approved`, added only after the owner approves in the owner's own words. Each approval is tied to one exact revision: a trusted comment `Approved-SHA: <sha>` (owner) or `Reviewed-SHA: <sha>` (AI reviewer) next to the label, so a new commit needs a new approval. The agent that opens the pull request turns on auto-merge itself. Dependency bots: 3-day cooldown, patch and minor auto-merge, exempt from the gate questions, handoff entry and AI review, but not from owner paths. Reference: [docs/DELIVERY.md](../DELIVERY.md).
+- **Supersedes in part** the 14 December standing go-ahead for routine merges: routine merges still need no owner message, but now need the second review; owner paths now always wait.
+- **Why.** The owner wants only important things to reach her. The takeover review found about 200 pull requests merged in two weeks with no branch protection, no browser tests and gates that could be passed without proof (DORA 2025: AI raises throughput and instability together; risk-tiered auto-merge as at Vercel and Red Hat's "earned autonomy").
+- **Alternatives.** Owner approves every merge (rejected by the owner); full auto-merge with no owner paths (rejected: money, data and deployment mistakes are the costly ones).
+- **Kill switch.** Pause auto-merge if three merged changes are reverted, or staging rolls back twice, within 7 days.
+- **Open.** GitHub settings (ruleset, auto-merge, secret scanning) are applied by `scripts/github/apply-repo-settings.sh --apply` with admin rights; this project's connection cannot write repository settings.
+
+## M-139 · 21 December 2026 · Every production release is approved by the owner
+
+**Owner decision, 21 December 2026 (19:23 UTC):** "every production release is approved by me, as today."
+
+- **Decision.** Staging keeps releasing the newest green `main` automatically. Production moves only on the owner's typed approval of a named commit, with `scripts/deploy-production.sh` (M-121). The recommended daily automatic release of low-risk builds was declined; it can be revisited once browser journey tests and automatic rollback exist.
+
+## M-140 · 21 December 2026 · Chameleon's experience standard is adopted across every app at once
+
+**Owner decision, 21 December 2026 (19:23 UTC):** adopt the Chameleon Experience Standard Proposal "portfolio-wide at once and along the way, all the other apps should learn from each others' results."
+
+- **Decision.** The three practices (one maintained reference, one experience audit, one completion review), the hand-off check, the review questions Q01–Q10 and the evidence words Verified, Failed, Unknown and Not applicable apply to every Chameleon product now, not after a Matlao pilot. Matlao's gate uses the Q01–Q10 IDs and maps all 20 pillars and 34 requirements (the earlier table missed P04, CA-08, CE-06, CE-08 and CE-10). The shared method and the cross-app learning record are in [docs/quality/CHAMELEON-PORTFOLIO.md](../quality/CHAMELEON-PORTFOLIO.md) and [docs/quality/CROSS-APP-LEARNING.md](../quality/CROSS-APP-LEARNING.md); Matlao is the worked example.
+- **Scope.** Each other app adopts it in its own repository and project; this repository holds only Matlao's adoption and the shared lessons. The Constitution stays unchanged.
+- **Alternative.** Matlao first, others later (recommended, declined by the owner).
+
+## M-141 · 21 December 2026 · The repository stays public and is made safe to be public
+
+**Owner decision, 21 December 2026 (19:23 UTC):** "keep public and clean up. make it safe to be public."
+
+- **Decision.** The repository stays public (free secret scanning, push protection and CodeQL). The current tree carries no personal names, local machine paths, private conversation links, root SSH examples, internal monitoring hosts or other infrastructure details useful to an attacker; the real values live in the owner's private operations record. `docs/SECURITY.md` explains reporting and what must never be committed. Lines of this log that held such details are marked `[redacted M-141]`, which the history check allows.
+- **Not done.** Git history still holds the removed text; rewriting it is destructive and was not done. Rotating or moving the exposed infrastructure details is for the owner to decide.
