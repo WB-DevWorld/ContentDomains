@@ -265,6 +265,10 @@ On 12 December 2026 the owner asked for every pull request to be merged. PRs 1 t
 
 In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-independent-person-check-safely) once the tester and operator are ready. Keep the public release gate open until a reviewed deployment verifies these changes.
 
+## Session handoff · 21 December 2026 · Browser error reports (M-127)
+
+Branch `feat/browser-error-reports` from `main` `e4cbec2`. `apps/api/src/error-reporting.ts` gains `clientErrors` and `pagePattern`; `main.ts` mounts `POST /api/client-errors`; `apps/web/src/features/analytics/error-reports.ts` (started once from `Shell.tsx`); tests in `apps/api/test/metrics.test.ts` and `apps/web/tests/error-reports.test.ts`. No migration. Not verified: a real GlitchTip; staging. Next action unchanged (server setup needs the owner).
+
 ## Session handoff · 21 December 2026 · Insights tiers in Admin (M-125, M-050)
 
 Branch `feat/insight-tier-settings` from `main` `e4cbec2`. `insights.ts` gains `checkInsightTiers` (strict, with reasons), `adminTiers` and `updateTiers` (audit `admin.insight_tiers`); `analytics.controller.ts` adds `GET`/`PUT /api/admin/insights/tiers`; `AdminInsights.tsx` adds the tier form; test in `analytics.test.ts` and `tests/insights.test.ts`. No migration. Not verified: staging. Next action unchanged (analytics phase 1, part 2 server setup needs the owner).

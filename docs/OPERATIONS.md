@@ -456,7 +456,7 @@ Matlao env file as `MATLAO_ERROR_DSN`; recreate the API and worker. The API then
 every 5xx, and the worker every permanently failed job and a crash, with the error type,
 a scrubbed message, the stack, route pattern, method, status, request id and revision.
 At most one report a minute per error and place; a failed delivery logs
-`error_report_failed`. An unusable DSN is ignored and the API logs `error_dsn_ignored`.
+`error_report_failed`. An unusable DSN is ignored and the API logs `error_dsn_ignored`. The app also posts uncaught browser errors to `POST /api/client-errors` (at most 5 a page load, each message once, none from extensions or other sites' scripts); the API passes them on as `source: web` with the page path pattern (ids replaced), at most 30 a minute from everyone, and answers 204 whether GlitchTip is set up or not.
 
 **Site analytics (Umami).** In Umami add the website (domain of this server) and copy its
 website id into the Matlao env file as `UMAMI_WEBSITE_ID`; recreate web. Pages then load

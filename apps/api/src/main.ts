@@ -9,7 +9,7 @@ import { DatabaseService } from './database.js';
 import { MediaEdgeInterceptor } from './media-edge.js';
 import { Alerts, alertWebhookUrl, cspReport, logEvent, requestContext } from './observability.js';
 import { paystackStartupProblem } from './billing/paystack.js';
-import { errorReporter } from './error-reporting.js';
+import { clientErrors, errorReporter } from './error-reporting.js';
 import { Metrics, metricsHandler, metricsToken } from './metrics.js';
 
 if(!process.env.APP_ORIGIN) throw new Error('APP_ORIGIN is required');
@@ -59,6 +59,8 @@ if (cluster.isPrimary && processes > 1) {
   if(paystackProblem) logEvent({level:'error',event:'paystack_refused',reason:paystackProblem});
   // Browsers post security-policy violations here (M-085). Small bodies only, logged without detail.
   app.use('/api/csp-report',json({limit:'16kb',type:()=>true}),cspReport());
+  // M-126: uncaught browser errors, passed to GlitchTip when MATLAO_ERROR_DSN is set.
+  app.use('/api/client-errors',json({limit:'8kb',type:()=>true}),clientErrors());
   const database=app.get(DatabaseService);
   app.use('/api/metrics',metricsHandler(metrics,sql=>database.query(sql)));
   app.use(json({limit:'128kb',type:'application/json'}));

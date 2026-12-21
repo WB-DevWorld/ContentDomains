@@ -31,7 +31,7 @@ export function frames(stack: string | undefined) {
   for (const line of (stack ?? '').split('\n').slice(1, 40)) {
     const match = /^\s*at (?:(.+?) \()?(.+?):(\d+):(\d+)\)?$/.exec(line);
     if (!match) continue;
-    const filename = scrub(match[2].replace(/^file:\/\//, '').replace(/^.*\/(apps|node_modules)\//, '$1/'), 160);
+    const filename = scrub(match[2].replace(/^file:\/\//, '').replace(/^https?:\/\/[^/]+/, '').replace(/^.*\/(apps|node_modules)\//, '$1/'), 160);
     out.push({ function: scrub(match[1] ?? '?', 80), filename, lineno: Number(match[3]), colno: Number(match[4]), in_app: !filename.includes('node_modules') });
   }
   return out.reverse();
@@ -96,3 +96,37 @@ export function environmentName(env: NodeJS.ProcessEnv = process.env): string {
 let shared: ErrorReporter | undefined;
 /** One reporter per process, created on first use. */
 export function errorReporter(): ErrorReporter { return shared ??= new ErrorReporter(); }
+
+/** Browser errors relayed by POST /api/client-errors: at most this many a minute from everyone together. */
+export const CLIENT_ERRORS_PER_MINUTE = 30;
+
+/** A page path with ids replaced, so one error on many posts groups as one place. */
+export function pagePattern(value: unknown): string {
+  let path = '/';
+  try { path = new URL(String(value), 'https://x.invalid').pathname; } catch { /* keep / */ }
+  return scrub(path
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ':id')
+    .replace(/\/\d+(?=\/|$)/g, '/:n'), 120);
+}
+
+/**
+ * POST /api/client-errors (M-126): the app posts an uncaught browser error here and the API
+ * passes it to GlitchTip. Only the error's type, a scrubbed message, the stack and the page
+ * path pattern go on; no address, account, query string or page content. Always answers 204.
+ */
+export function clientErrors(reporter: Pick<ErrorReporter, 'capture' | 'enabled'> = errorReporter(), now: () => number = Date.now) {
+  let minute = 0, count = 0;
+  return (req: { body?: unknown }, res: { status(code: number): { end(): void } }) => {
+    const m = Math.floor(now() / 60_000);
+    if (m !== minute) { minute = m; count = 0; }
+    const body = req.body && typeof req.body === 'object' ? req.body as Record<string, unknown> : null;
+    if (reporter.enabled && body && count < CLIENT_ERRORS_PER_MINUTE && typeof body.message === 'string') {
+      count += 1;
+      const error = new Error(body.message.slice(0, 300));
+      error.name = typeof body.type === 'string' && /^[A-Za-z]{1,40}$/.test(body.type) ? body.type : 'Error';
+      error.stack = `${error.name}: ${error.message}\n` + (typeof body.stack === 'string' ? body.stack.slice(0, 4000).split('\n').filter(line => /^\s*at /.test(line)).join('\n') : '');
+      void reporter.capture(error, { source: 'web', route: pagePattern(body.page) });
+    }
+    res.status(204).end();
+  };
+}
