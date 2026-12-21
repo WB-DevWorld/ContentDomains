@@ -244,7 +244,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
         </div>
         {own && <nav className="mn-me-links ct-me-links" aria-label="Your account">
           <Link href="/account/#invite"><Icon name="gift" size={19} /> Invite friends</Link>
-          <Link href="/discover-people/"><Icon name="makers" size={19} /> Find accounts to follow</Link>
+          <Link href="/people/"><Icon name="makers" size={19} /> Find accounts to follow</Link>
           <Link href="/listings/"><Icon name="bag" size={19} /> Your products and services</Link>
           <Link href="/activity/"><Icon name="activity" size={19} /> Activity and enquiries</Link>
           <Link href="/library/"><Icon name="collection" size={19} /> Your library</Link>

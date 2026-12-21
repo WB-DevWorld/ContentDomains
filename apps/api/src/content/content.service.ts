@@ -10,7 +10,7 @@ import { placeKey } from './place-key.js';
 import { distanceMeters } from '../places/places-import.js';
 import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed-rank.js';
 import {
-  biographyParts, ContentValidationError, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
+  biographyParts, ContentValidationError, STYLE_CATEGORIES, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
   MAX_LIST_OFFSET, encodeOffsetCursor, parseOffsetCursor, parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput, parseProfilePatch, DISPLAY_NAME_DAYS,
   parseOptionalTag, parsePostInput, parseRankCursor, hashtagsInput, publicBiography, textInput, uuidInput, validateOfferingAssets, validatePostAssets,
 } from './content.policy.js';
@@ -1831,7 +1831,16 @@ export class ContentService {
     const q = textInput(query.q, 'Search', 120, false).trim();
     const escaped = q.replace(/[\\%_]/g, '\\$&');
     const offset = parseOffsetCursor(query.cursor);
-    const recent = q ? null : await this.recentOwners('account_id', offset + 41);
+    // One People page (owner, 21 Dec 2026, EA-017): filters by kind of account, style and area.
+    const kind = query.kind === 'business' ? 'organization' : query.kind === 'personal' ? 'personal' : null;
+    if (query.kind !== undefined && query.kind !== '' && !kind) throw new ContentValidationError('Choose business or personal.');
+    const style = typeof query.style === 'string' && query.style ? query.style : null;
+    if (style && !(STYLE_CATEGORIES as readonly string[]).includes(style)) throw new ContentValidationError('Choose a style category from the list.');
+    const area = textInput(query.area, 'Location', 160, false).trim();
+    const areaPlaces = area ? (await this.db.query<{ ids: string[] }>(
+      `SELECT ARRAY(SELECT id FROM places WHERE lower(name)=lower($1) OR lower(coalesce(parent_name,''))=lower($1)) AS ids`, [area])).rows[0].ids : null;
+    const filtered = Boolean(q || kind || style || area);
+    const recent = filtered ? null : await this.recentOwners('account_id', offset + 41);
     const run = (ids: string[] | null) => this.db.query<{ id: string; display_name: string; published_count: string; kind: string; managed: boolean; followed: boolean; collections: string[] | null; portrait_asset_id: string | null; profile_status: string | null; follower_count: string }>(
       `SELECT a.id, a.display_name, count(p.id)::text AS published_count, a.kind, coalesce(a.managed, false) AS managed,
          a.portrait_asset_id, a.profile_status,
@@ -1844,6 +1853,11 @@ export class ContentService {
        JOIN posts p ON p.account_id=a.id AND p.status='published' AND p.visibility='public'
        WHERE ($1::text IS NULL OR a.display_name ILIKE $1)
          AND ($4::uuid[] IS NULL OR a.id = ANY($4::uuid[]))
+         AND ($5::text IS NULL OR a.kind = $5)
+         AND (($6::text IS NULL AND $7::uuid[] IS NULL) OR EXISTS (
+           SELECT 1 FROM posts fp WHERE fp.account_id=a.id AND fp.status='published' AND fp.visibility='public'
+             AND ($6::text IS NULL OR fp.style_category = $6)
+             AND ($7::uuid[] IS NULL OR fp.place_id = ANY($7::uuid[]))))
          AND ($2::uuid IS NULL OR NOT EXISTS (
            SELECT 1 FROM account_blocks b
            WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$2)
@@ -1851,14 +1865,14 @@ export class ContentService {
        GROUP BY a.id, a.display_name, a.kind, a.managed, a.portrait_asset_id, a.profile_status
        ORDER BY max(p.published_at) DESC NULLS LAST, a.id
        LIMIT 41 OFFSET $3`,
-      [q ? `%${escaped}%` : null, viewerAccountId ?? null, offset, ids],
+      [q ? `%${escaped}%` : null, viewerAccountId ?? null, offset, ids, kind, style, areaPlaces],
     );
     const rows = await this.withRecentOwners(recent, offset, run);
     const more = rows.rows.length > 40 && offset + 40 <= MAX_LIST_OFFSET;
     const page = rows.rows.slice(0, 40);
     // M-132: native ads in people lists, on the first page of an unfiltered list only: a
     // creator promoting their own post is shown as their ordinary card, labelled Sponsored.
-    const refs = options.sponsored && !q && offset === 0 && this.sponsor ? await this.sponsor({ q: '', area: '', domain: 'all', filtered: false, placement: 'people',
+    const refs = options.sponsored && !filtered && offset === 0 && this.sponsor ? await this.sponsor({ q: '', area: '', domain: 'all', filtered: false, placement: 'people',
       viewerAccountId, context: options.context, match: async (ids) => ids }).catch(() => [] as SponsoredRef[]) : [];
     const creatorIds = Array.from(new Set(refs.map((ref) => ref.creatorId).filter((id): id is string => Boolean(id))));
     const paidRows = creatorIds.length ? (await run(creatorIds)).rows : [];

@@ -1233,6 +1233,26 @@ test('people list says who the viewer follows and names public collections only'
   }
 });
 
+test('people list filters by kind of account, style and area (one People page, EA-017)', async () => {
+  const { post } = await publishedPost();
+  const place = (await sql.query('SELECT l.name FROM posts p JOIN places l ON l.id=p.place_id WHERE p.id=$1', [post.id])).rows[0].name as string;
+  await sql.query("UPDATE posts SET style_category='Braids' WHERE id=$1", [post.id]);
+  const has = async (query: Record<string, unknown>) => ((await content.listPeople(query) as any).items as any[]).some((item) => item.id === creator.accountId);
+  try {
+    assert.equal(await has({ kind: 'personal' }), true);
+    assert.equal(await has({ kind: 'business' }), false);
+    assert.equal(await has({ style: 'Braids' }), true);
+    assert.equal(await has({ style: 'Locs' }), false);
+    assert.equal(await has({ area: place }), true);
+    assert.equal(await has({ area: 'Nowhere at all' }), false);
+    assert.equal(await has({ kind: 'personal', style: 'Braids', area: place }), true);
+    await assert.rejects(content.listPeople({ kind: 'robot' }), /business or personal/);
+    await assert.rejects(content.listPeople({ style: 'Mohawk' }), /style category/);
+  } finally {
+    await sql.query('UPDATE posts SET style_category=NULL WHERE id=$1', [post.id]);
+  }
+});
+
 test('collection visibility follows the plan and limits who can open the collection', async () => {
   const { post } = await publishedPost();
   const collectionId = (await sql.query('SELECT collection_id FROM posts WHERE id=$1', [post.id])).rows[0].collection_id as string;
