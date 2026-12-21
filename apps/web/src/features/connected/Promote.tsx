@@ -32,13 +32,17 @@ type Campaign = {
 type Mine = {
   terms: Terms; checkout: { reason: string | null; simulated: boolean; mode: string }; canBuy: boolean; buyReason: string | null; allowOthers: boolean;
   posts: { id: string; title: string; place: string }[]; campaigns: Campaign[];
+  /** M-131: this month's Promote credit from a paid Pro, Max or Ultra plan. */
+  planCredit?: PlanCredit | null;
 };
+type PlanCredit = { month: string; plan: string | null; currency: string; grantedMinor: number; usedMinor: number; availableMinor: number; reason: string | null; lapsesAt: string };
 type Beneficiary = { offeringId: string; accountId: string; displayName: string; offeringName: string; kind: string; own: boolean };
 type PostOptions = { post: null | { id: string; title: string; creator: { id: string; displayName: string }; place: string; own: boolean }; allowed: boolean; reason: string | null; beneficiaries: Beneficiary[]; defaultBeneficiary: string | null };
 type Place = { id: string; name: string; parentName?: string };
 type WalletBrief = { currency: string; balanceMinor: number; payPlans: boolean; payPromotions: boolean };
 type Quote = { guaranteedImpressions: number; maxMultiple: number; audience: { viewers: number; viewerDays: number; measured: boolean; problem: string | null }; checkout: { reason: string | null; simulated: boolean } };
 
+const creditEnds = (credit: PlanCredit) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "Africa/Accra" }).format(new Date(Date.parse(credit.lapsesAt) - 1));
 const date = (value: string) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Accra" }).format(new Date(value)) + " GMT";
 
 export default function Promote() {
@@ -109,6 +113,13 @@ function PromoteContent() {
     await api<Campaign>(`/api/promotions/${encodeURIComponent(draft.id)}/wallet`, { method: "POST", csrfToken: session!.csrfToken });
     setQuote(null); wallet.reload();
   }, "Paid from your wallet. Staff will review the campaign.");
+  const payFromCredit = () => run(async () => {
+    const draft = await api<Campaign>("/api/promotions", { method: "POST", csrfToken: session!.csrfToken, body: request });
+    await api<Campaign>(`/api/promotions/${encodeURIComponent(draft.id)}/credit`, { method: "POST", csrfToken: session!.csrfToken });
+    setQuote(null);
+  }, "Paid from this month’s Promote credit. Staff will review the campaign.");
+  const credit = data.planCredit ?? null;
+  const creditCan = Boolean(credit && credit.grantedMinor > 0) && (terms.basePriceApproved || data.checkout.simulated);
   const walletCan = Boolean(wallet.data?.payPromotions) && (terms.basePriceApproved || data.checkout.simulated);
   const step = (campaign: Campaign, action: string, done: string) => run(() => api(`/api/promotions/${encodeURIComponent(campaign.id)}/${action}`, { method: "POST", csrfToken: session!.csrfToken }), done);
 
@@ -134,6 +145,7 @@ function PromoteContent() {
 
     <section className="mb-card" aria-labelledby="pr-new">
       <h2 id="pr-new">New campaign</h2>
+      {credit && credit.grantedMinor > 0 && <p className="mb-fine">Your {credit.plan} plan includes {formatMinor(credit.currency, credit.grantedMinor)} of Promote credit each month. {formatMinor(credit.currency, credit.availableMinor)} is left until {creditEnds(credit)}. Unused credit does not carry over.</p>}
       {!data.canBuy ? <p className="ct-muted">{data.buyReason}</p> : !postId ? <div className="pr-empty"><p>You don’t have a public post to promote yet. Publish one, or open anyone’s public post and choose “Promote this post”. Others’ posts can be promoted only when their creator allows it.</p><div className="mb-actions"><Link className="ct-button" href="/studio/">Create a post</Link><Link className="ct-button ct-button-soft" href="/explore/">Explore posts</Link></div></div> : <form onSubmit={event => { event.preventDefault(); void review(); }}>
         <label className="ct-field">Post
           <select value={postId} onChange={event => setPostId(event.target.value)}>
@@ -184,6 +196,10 @@ function PromoteContent() {
           <div><dt>Enquiries count for</dt><dd>{options.data?.beneficiaries.find(b => b.offeringId === chosenBeneficiary)?.displayName ?? "No one"}</dd></div>
           {quote.audience.measured && <div><dt>People who explored here, last 7 days</dt><dd>{quote.audience.viewers.toLocaleString("en-GB")}</dd></div>}
         </dl>
+        {!quote.audience.problem && creditCan && credit && minor !== null && <div className="pr-wallet">
+          <button type="button" className="ct-button" disabled={busy || credit.availableMinor < minor} onClick={() => void payFromCredit()}>Use {formatMinor(credit.currency, minor)} of plan credit</button>
+          <small className="mb-fine">{formatMinor(credit.currency, credit.availableMinor)} of this month’s {credit.plan} Promote credit left. It pays for Promote only and ends on {creditEnds(credit)}{credit.availableMinor < minor ? ". Lower the budget to use it" : ""}.</small>
+        </div>}
         {!quote.audience.problem && walletCan && wallet.data && minor !== null && <div className="pr-wallet">
           <button type="button" className="ct-button" disabled={busy || wallet.data.balanceMinor < minor} onClick={() => void payFromWallet()}>Pay {formatMinor(terms.currency, minor)} from wallet</button>
           <small className="mb-fine">Wallet balance {formatMinor(wallet.data.currency, wallet.data.balanceMinor)}{wallet.data.balanceMinor < minor ? <> · <Link href="/wallet/">Top up your wallet</Link></> : null}</small>

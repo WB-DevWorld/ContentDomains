@@ -54,6 +54,10 @@ export class PromotionController {
   @HttpCode(200)
   async payFromWallet(@Req() request: Request, @Param('id') id: string) { return this.promotions.payFromWallet(await this.auth.assertMutation(request), id); }
 
+  @Post('promotions/:id/credit')
+  @HttpCode(200)
+  async payFromCredit(@Req() request: Request, @Param('id') id: string) { return this.promotions.payFromCredit(await this.auth.assertMutation(request), id); }
+
   @Post('promotions/:id/simulate')
   @HttpCode(200)
   async simulate(@Req() request: Request, @Param('id') id: string) { return this.promotions.simulatePayment(await this.auth.assertMutation(request), id); }

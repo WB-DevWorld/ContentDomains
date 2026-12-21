@@ -56,11 +56,11 @@ test('the idempotency fingerprint changes when private context or visibility cha
   assert.notEqual(fingerprint(post), fingerprint({ ...post, narrationVisibility: 'private' }));
 });
 
-test('services require Basic+, every offering needs images, and listing video requires Pro+', () => {
+test('Free may list services (M-131), every offering needs images, and listing video requires Pro+', () => {
   const product = parseOfferingInput({ clientRequestId: 'offer-one', kind: 'product', name: 'Hair comb', description: 'A reusable comb.', placeId: place, imageIds: [photo] });
   const service = parseOfferingInput({ ...product, kind: 'service', serviceAreaIds: [place] });
   assert.doesNotThrow(() => validateOfferingAssets(product, 'Free', assets));
-  assert.throws(() => validateOfferingAssets(service, 'Free', assets), ContentValidationError);
+  assert.doesNotThrow(() => validateOfferingAssets(service, 'Free', assets));
   assert.doesNotThrow(() => validateOfferingAssets(service, 'Basic', assets));
   assert.throws(() => parseOfferingInput({ ...product, imageIds: [], videoId: video }), ContentValidationError);
   const withVideo = parseOfferingInput({ ...product, videoId: video });
