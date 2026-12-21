@@ -15,7 +15,7 @@ import { PlacePicker } from "./Studio";
 import { ArchiveControl, OfferingReviews } from "./Reviews";
 import "./v10-account.css";
 import { useFocusReturn } from "./focus-return";
-import { BookButton, BookingOptions } from "./bookings-shared";
+import { BookButton, BookingOptions, BookingPercentFields, bookingOptionsPath, percentText, type BookingOptionsView } from "./bookings-shared";
 import "./v10-post-detail.css";
 
 export default function ConnectedOfferings() { return <AccountRequired><OwnOfferings /></AccountRequired>; }
@@ -97,11 +97,30 @@ function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offer
   const request = useRef<{ payload: string; id: string } | null>(null);
   const videoAllowed = ["Pro", "Max", "Ultra"].includes(session!.account.plan);
   const ready = (library.data?.items ?? []).filter(item => item.status === "ready");
+  // Services carry their booking fee as a share of the price (owner, 21 Dec 2026, M-133).
+  const isService = (existing?.kind ?? kind) === "service";
+  const booking = useResource<BookingOptionsView>(isService ? (existing ? bookingOptionsPath([existing.id]) : "/api/bookings/options") : null, "public");
+  const existingFees = existing ? booking.data?.services[existing.id] : undefined;
+  const [salonPercent, setSalonPercent] = useState("");
+  const [homePercent, setHomePercent] = useState("");
+  const [feesTouched, setFeesTouched] = useState(false);
+  useEffect(() => {
+    if (feesTouched || !existingFees) return;
+    setSalonPercent(percentText(existingFees.salonFeeBps)); setHomePercent(percentText(existingFees.homeFeeBps));
+  }, [existingFees, feesTouched]);
+  const priceMinor = (() => { const terms = offeringTerms(price, "", ""); return typeof terms === "string" ? null : terms.priceMinor; })();
+  async function saveBookingFees(offeringId: string, wanted: boolean, had: boolean) {
+    const path = "/api/bookings/services/" + encodeURIComponent(offeringId);
+    if (wanted) await api(path, { method: "PUT", csrfToken: session!.csrfToken, body: { salonPercent: salonPercent.trim() || null, homePercent: homePercent.trim() || null } });
+    else if (had) await api(path, { method: "DELETE", csrfToken: session!.csrfToken });
+  }
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy || !name.trim() || !description.trim() || !place || !images.length || !permission) return;
     const terms = offeringTerms(price, kind === "service" ? hours : "", kind === "service" ? minutes : "");
     if (typeof terms === "string") { setIssue(terms); return; }
+    if (isService && !(terms.priceMinor && terms.priceMinor > 0)) { setIssue("Add the price of this service. Bookings and fees are worked out from it."); return; }
+    const wantsBookings = Boolean(salonPercent.trim() || homePercent.trim());
     const value = { kind, name: name.trim(), description: description.trim(), placeId: place.id, imageIds: images, ...terms, ...(kind === "service" ? { serviceAreaIds: [place.id] } : {}), ...(videoAllowed && videoId ? { videoId } : {}) };
     const payload = JSON.stringify(value);
     if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
@@ -109,9 +128,12 @@ function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offer
     try {
       if (existing) {
         const edited = await api<{ offering: Offering }>("/api/offerings/" + encodeURIComponent(existing.id), { method: "PATCH", csrfToken: session!.csrfToken, body: { version: existing.version, name: value.name, description: value.description, imageIds: value.imageIds, ...terms, ...(videoAllowed && videoId ? { videoId } : {}) } });
+        if (isService) await saveBookingFees(edited.offering.id, wantsBookings, Boolean(existingFees));
         onSaved(edited.offering); return;
       }
       const result = await api<{ offering: Offering }>("/api/offerings", { method: "POST", csrfToken: session!.csrfToken, body: { ...value, clientRequestId: request.current.id } });
+      // A failed fee leaves the service saved; sending the form again reuses the same service.
+      if (isService) await saveBookingFees(result.offering.id, wantsBookings, false);
       onSaved(result.offering);
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
@@ -120,10 +142,17 @@ function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offer
     {existing ? <p className="ct-field-note">{existing.kind === "service" ? "Service" : "Product"} in {existing.place.name}. To change the type or place, archive this one and add a new one.</p> : <label className="ct-field">What are you adding?<select value={kind} onChange={event => setKind(event.target.value as "product" | "service")}><option value="product">Product</option><option value="service">Service</option></select></label>}
     <label className="ct-field">Name<input value={name} maxLength={160} onChange={event => setName(event.target.value)} required /></label><label className="ct-field">Description<textarea rows={5} value={description} maxLength={12000} onChange={event => setDescription(event.target.value)} required /></label>
     <div className="ct-offering-terms">
-      <label className="ct-field">From price, GHS <span className="ct-optional">Optional</span><input inputMode="decimal" value={price} onChange={event => setPrice(event.target.value)} placeholder="e.g. 320" /></label>
+      <label className="ct-field">{isService ? <>Price, GHS</> : <>From price, GHS <span className="ct-optional">Optional</span></>}<input inputMode="decimal" value={price} onChange={event => setPrice(event.target.value)} placeholder="e.g. 320" required={isService} /></label>
       {(existing?.kind ?? kind) === "service" && <fieldset className="ct-offering-duration"><legend>Approximate time <span className="ct-optional">Optional</span></legend><label>Hours<input inputMode="numeric" value={hours} onChange={event => setHours(event.target.value)} placeholder="0" /></label><label>Minutes<input inputMode="numeric" value={minutes} onChange={event => setMinutes(event.target.value)} placeholder="0" /></label></fieldset>}
     </div>
-    <p className="ct-field-note">Shown on posts as “From GHS …” and “Approx. time”. Leave them empty and people will see “Ask the provider”.</p>
+    <p className="ct-field-note">{isService ? "Shown on posts as “From GHS …” and “Approx. time”. A service needs a price; leave the time empty and people will see “Ask the provider”." : "Shown on posts as “From GHS …”. Leave it empty and people will see “Ask the provider”."}</p>
+    {isService && <fieldset className="ct-form-fields bk-offering-fees"><legend className="ct-small-heading">Booking fee <span className="ct-optional">Optional</span></legend>
+      <p className="ct-field-note">Let clients book this service by paying a share of the price upfront. Leave both empty to take enquiries only.</p>
+      {priceMinor && priceMinor > 0 && booking.data?.percentRange
+        ? <BookingPercentFields price={{ minor: priceMinor, currency: "GHS" }} salon={salonPercent} home={homePercent} onSalon={value => { setFeesTouched(true); setSalonPercent(value); }} onHome={value => { setFeesTouched(true); setHomePercent(value); }} range={booking.data.percentRange} homeMustExceedSalon={booking.data.percentRange.homeMustExceedSalon !== false} />
+        : booking.error ? <Problem message={booking.error} retry={booking.reload} /> : <p className="ct-field-note">Enter the price first.</p>}
+      <p className="ct-field-note">Clients can book once you’ve set where you get paid in <Link className="ct-text-link" href="/bookings/?tab=setup">Bookings</Link>.</p>
+    </fieldset>}
     <h2 className="ct-small-heading">Choose at least one photo</h2><p className="ct-field-note">Use up to eight ready photos from <Link className="ct-text-link" href="/library/">your library</Link>. Photos added here become visible with the offering.</p>
     {library.loading && !library.data ? <Loading text="Opening your photos…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : <div className="ct-asset-choices">{ready.filter(item => item.kind === "image").map(item => <label className={"ct-asset-choice" + (images.includes(item.id) ? " selected" : "")} key={item.id}><input type="checkbox" checked={images.includes(item.id)} disabled={!images.includes(item.id) && images.length >= 8} onChange={event => setImages(previous => event.target.checked ? [...previous, item.id] : previous.filter(id => id !== item.id))} /><span>{item.fileName || "Photo"}</span></label>)}</div>}
     {videoAllowed && <label className="ct-field">Video <span className="ct-optional">Optional</span><select value={videoId} onChange={event => setVideoId(event.target.value)}><option value="">No video</option>{ready.filter(item => item.kind === "video").map(item => <option key={item.id} value={item.id}>{item.fileName || "Video"}</option>)}</select></label>}

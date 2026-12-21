@@ -7,7 +7,7 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
-import { bookingMoney } from "./bookings-shared";
+import { BookingPercentFields, bookingMoney, bookingPercent, percentText } from "./bookings-shared";
 import "./v10-promote.css";
 import "./bookings.css";
 
@@ -18,17 +18,22 @@ import "./bookings.css";
 type Booking = {
   id: string; role: "client" | "seller"; service: { name: string; price?: { minor: number; currency: string } | null }; mode: "salon" | "home"; startsAt: string; note: string;
   status: string; statusLabel: string; currency: string; feeMinor: number; simulated: boolean; refundStatus: string; cancelReason: string | null; actions: string[];
-  paymentUrl?: string | null; sellerName?: string; clientName?: string; matlaoFeeMinor?: number; feeReason?: string; sellerGetsMinor?: number;
+  paymentUrl?: string | null; sellerName?: string; clientName?: string; matlaoFeeMinor?: number; matlaoDueMinor?: number; debtRecoveredMinor?: number; feeBps?: number | null; feeReason?: string; sellerGetsMinor?: number;
 };
 type Mine = { rules: string[]; asClient: Booking[]; asSeller: Booking[] };
-type Service = { offeringId: string; name: string; price: { minor: number; currency: string } | null; bookingEnabled: boolean; salonFeeMinor: number | null; homeFeeMinor: number | null; lowestFeeMinor?: number | null };
+type Service = { offeringId: string; name: string; price: { minor: number; currency: string } | null; bookingEnabled: boolean; salonFeeBps: number | null; homeFeeBps: number | null; salonFeeMinor: number | null; homeFeeMinor: number | null };
 type Seller = {
   enabled: boolean; currency: string; canManage: boolean;
   payout: { businessName: string; settlementKind: "bank" | "mobile_money"; bankName: string | null; bankCode: string; accountLast4: string; simulated: boolean; linkPath: string } | null;
   payoutSetup: { available: boolean; simulated: boolean; reason: string | null };
-  fees: { minimumMinor: number; maximumMinor: number; homeMustExceedSalon: boolean };
+  fees: { minimumMinor: number; maximumMinor: number; minimumBps: number; maximumBps: number; homeMustExceedSalon: boolean };
+  owed: Owed;
   matlaoFee: { introFree: number; monthlyFree: number; rateBps: number; thresholdMinor: number; upperRateBps: number; minimumMinor: number; maximumMinor: number; introLeft: number; monthlyLeft: number };
   services: Service[];
+};
+type Owed = {
+  currency: string; owedMinor: number; creditMinor: number; owedSince: string | null; heldMinor: number; paused: boolean; pauseReason: string | null; limitMinor: number; limitDays: number;
+  pendingPayment: { id: string; amountMinor: number; paymentUrl: string | null; simulated: boolean } | null;
 };
 type Banks = { simulated: boolean; bank: { code: string; name: string }[]; mobile_money: { code: string; name: string }[] };
 
@@ -39,7 +44,6 @@ const REASON_LABEL: Record<string, string> = {
   returning: "returning client, no Matlao fee", seller_link: "came through your link, no Matlao fee", intro_free: "one of your first free new clients", monthly_free: "free new client this month", charged: "new client from Matlao",
 };
 const NEEDS_REASON = new Set(["decline", "report_no_show"]);
-const major = (minor: number | null) => (minor === null ? "" : (minor / 100).toFixed(2).replace(/\.00$/, ""));
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export default function Bookings() {
@@ -64,6 +68,9 @@ function BookingsContent() {
     {payment === "paid" && <p className="mb-notice" role="status">Payment received. The seller will confirm your booking soon.</p>}
     {payment === "pending" && <p className="mb-test" role="status">We haven’t seen your payment yet. If you paid, it will show here within a few minutes.</p>}
     {payment === "review" && <p className="mb-test" role="status">Matlao staff are checking this payment. Nothing more is needed from you.</p>}
+    {params.get("owed") === "paid" && <p className="mb-notice" role="status">Thank you. Your payment to Matlao is received.</p>}
+    {params.get("owed") === "pending" && <p className="mb-test" role="status">We haven’t seen your payment to Matlao yet. If you paid, it will show here within a few minutes.</p>}
+    {params.get("owed") === "review" && <p className="mb-test" role="status">Matlao staff are checking your payment. Nothing more is needed from you.</p>}
     <div className="bk-tabs" role="tablist">
       <button role="tab" type="button" aria-selected={tab === "client"} onClick={() => setTab("client")}>My bookings</button>
       <button role="tab" type="button" aria-selected={tab === "seller"} onClick={() => setTab("seller")}>Clients’ bookings{waiting ? ` (${waiting})` : ""}</button>
@@ -100,7 +107,9 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
   return <article className="mb-card bk-card">
     <div className="bk-card-head"><div><strong>{b.service.name}</strong><small>{b.mode === "home" ? "Home service" : "Salon visit"} · {when(b.startsAt)} · {b.role === "client" ? "with" : "for"} {other}</small></div><span className={"bk-status bk-" + b.status}>{b.statusLabel}</span></div>
     <p className="bk-money">Booking fee {bookingMoney(b.currency, b.feeMinor)}{b.simulated ? " · simulated" : ""}
-      {b.role === "seller" && b.sellerGetsMinor !== undefined && <> · you get {bookingMoney(b.currency, b.sellerGetsMinor)}{b.matlaoFeeMinor ? ` (Matlao fee ${bookingMoney(b.currency, b.matlaoFeeMinor)})` : ""}{b.feeReason ? <small> {REASON_LABEL[b.feeReason] ?? b.feeReason}</small> : null}</>}
+      {b.feeBps ? ` (${bookingPercent(b.feeBps)} of the price)` : ""}
+      {b.role === "seller" && b.sellerGetsMinor !== undefined && <> · you get {bookingMoney(b.currency, b.sellerGetsMinor)}{b.feeReason ? <small> {REASON_LABEL[b.feeReason] ?? b.feeReason}</small> : null}</>}
+      {b.role === "seller" && <MatlaoShare b={b} />}
       {b.refundStatus !== "none" && <small> Refund: {b.refundStatus === "simulated" ? "simulated" : b.refundStatus === "requested" ? "sent to Paystack" : b.refundStatus}</small>}</p>
     {b.note && <p className="ct-preserve-text bk-note">{b.note}</p>}
     {b.cancelReason && <p className="ct-muted">Reason: {b.cancelReason}</p>}
@@ -113,6 +122,46 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
   </article>;
 }
 
+/** On a seller's booking: Matlao's fee, how much the payment covered, and any earlier debt it paid off. */
+function MatlaoShare({ b }: { b: Booking }) {
+  const due = b.matlaoDueMinor ?? 0; const recovered = b.debtRecoveredMinor ?? 0;
+  const covered = Math.max(0, (b.matlaoFeeMinor ?? 0) - recovered);
+  if (!due && !recovered) return null;
+  return <small className="bk-share">
+    {due > 0 && <>Matlao fee {bookingMoney(b.currency, due)}{due > covered ? `: ${bookingMoney(b.currency, covered)} taken from this payment, ${bookingMoney(b.currency, due - covered)} added to what you owe Matlao` : ", taken from this payment"}. </>}
+    {recovered > 0 && <>{bookingMoney(b.currency, recovered)} of what you owed Matlao was taken from this payment.</>}
+  </small>;
+}
+
+/** What the seller owes Matlao: the balance, why bookings may be paused, and a way to pay it off. */
+function OwedCard({ owed, canPay, onChanged }: { owed: Owed; canPay: boolean; onChanged(): void }) {
+  const { session } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  if (owed.owedMinor <= 0 && owed.creditMinor <= 0) return null;
+  async function pay() {
+    if (!session) return;
+    setBusy(true); setIssue("");
+    try {
+      const result = await api<Owed & { paymentUrl: string | null }>("/api/bookings/owed/pay", { method: "POST", csrfToken: session.csrfToken });
+      if (result.paymentUrl) { window.location.assign(result.paymentUrl); return; }
+      onChanged();
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  if (owed.owedMinor <= 0) return <section className="mb-card"><h2>Your balance with Matlao</h2><p>Matlao owes you {bookingMoney(owed.currency, owed.creditMinor)}. It is used up against Matlao’s next fees.</p></section>;
+  return <section className={"mb-card" + (owed.paused ? " bk-owed-paused" : "")} aria-labelledby="bk-owed">
+    <h2 id="bk-owed">You owe Matlao {bookingMoney(owed.currency, owed.owedMinor)}</h2>
+    {owed.paused ? <p className="ct-error-text" role="alert">New bookings are paused. {owed.pauseReason} Pay it off to take bookings again.</p>
+      : <p>This is Matlao’s fee that your booking fees didn’t cover. It is taken from your next bookings automatically, or you can pay it now. New bookings pause if it goes over {bookingMoney(owed.currency, owed.limitMinor)} or stays unpaid for {owed.limitDays} days.</p>}
+    {owed.owedSince && <small className="ap-hint">Owed since {new Date(owed.owedSince).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.</small>}
+    {canPay ? <div className="mb-actions"><button type="button" className="ct-button" disabled={busy} onClick={() => void pay()}>{busy ? "Opening payment…" : `Pay ${bookingMoney(owed.currency, owed.owedMinor)} now`}</button></div>
+      : <p className="ct-muted">Only the account owner can pay Matlao.</p>}
+    {owed.pendingPayment?.simulated === false && <small className="ap-hint">A payment of {bookingMoney(owed.currency, owed.pendingPayment.amountMinor)} is waiting to be finished.</small>}
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+  </section>;
+}
+
 function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
   const { session } = useSession();
   const [editingPayout, setEditingPayout] = useState(!view.payout);
@@ -121,11 +170,12 @@ function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
   const [copied, setCopied] = useState(false);
   return <>
     {!view.enabled && <p className="mb-test" role="note">Bookings are paused by Matlao.</p>}
+    <OwedCard owed={view.owed} canPay={view.canManage} onChanged={onChanged} />
     <section className="mb-card"><h2>How it works</h2>
       <ul className="bk-how">
-        <li>You set a booking fee for each service. Clients pay it when they book, by card or Mobile Money, straight to your account through Paystack.</li>
+        <li>For each service you choose a booking fee as a share of its price, for example 20%. Clients see the amount before they book and pay it by card or Mobile Money, straight to your account through Paystack. It comes off the price, so they pay you the rest at the appointment.</li>
         <li>The fee is not refundable if the client cancels or doesn’t come. If you decline, cancel or don’t show, the client gets it back.</li>
-        <li>Matlao’s fee: your first {f.introFree} new clients from Matlao are free, then {f.monthlyFree} more free every month. After that, {f.rateBps / 100}% of the service price on the first booking with each new client{f.upperRateBps !== f.rateBps ? ` (${f.upperRateBps / 100}% on the part above ${bookingMoney(view.currency, f.thresholdMinor)})` : ""}, at least {bookingMoney(view.currency, f.minimumMinor)}{f.maximumMinor > 0 ? ` and at most ${bookingMoney(view.currency, f.maximumMinor)}` : ""}, taken from that booking fee.</li>
+        <li>Matlao’s fee: your first {f.introFree} new clients from Matlao are free, then {f.monthlyFree} more free every month. After that, {f.rateBps / 100}% of the service price on the first booking with each new client{f.upperRateBps !== f.rateBps ? ` (${f.upperRateBps / 100}% on the part above ${bookingMoney(view.currency, f.thresholdMinor)})` : ""}, at least {bookingMoney(view.currency, f.minimumMinor)}{f.maximumMinor > 0 ? ` and at most ${bookingMoney(view.currency, f.maximumMinor)}` : ""}. It is taken from that booking fee. If the booking fee is smaller, the rest is added to what you owe Matlao and taken from your next bookings.</li>
         <li>Returning clients, and clients who book through your own link, never cost you a Matlao fee.</li>
       </ul>
       <p className="bk-allowance"><strong>{f.introLeft}</strong> of {f.introFree} first free new clients left · <strong>{f.monthlyLeft}</strong> of {f.monthlyFree} free this month</p>
@@ -189,8 +239,8 @@ function PayoutForm({ onSaved, onCancel, simulated }: { onSaved(): void; onCance
 
 function FeeEditor({ service, view, onSaved }: { service: Service; view: Seller; onSaved(): void }) {
   const { session } = useSession();
-  const [salon, setSalon] = useState(major(service.salonFeeMinor));
-  const [home, setHome] = useState(major(service.homeFeeMinor));
+  const [salon, setSalon] = useState(percentText(service.salonFeeBps));
+  const [home, setHome] = useState(percentText(service.homeFeeBps));
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [saved, setSaved] = useState("");
@@ -198,20 +248,17 @@ function FeeEditor({ service, view, onSaved }: { service: Service; view: Seller;
     if (!session) return;
     setBusy(true); setIssue(""); setSaved("");
     try {
-      await api("/api/bookings/services/" + encodeURIComponent(service.offeringId), remove ? { method: "DELETE", csrfToken: session.csrfToken } : { method: "PUT", csrfToken: session.csrfToken, body: { salonFee: salon.trim() || null, homeFee: home.trim() || null } });
+      await api("/api/bookings/services/" + encodeURIComponent(service.offeringId), remove ? { method: "DELETE", csrfToken: session.csrfToken } : { method: "PUT", csrfToken: session.csrfToken, body: { salonPercent: salon.trim() || null, homePercent: home.trim() || null } });
       setSaved(remove ? "Bookings off for this service." : "Saved."); onSaved();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
   return <form className="bk-fee" onSubmit={e => { e.preventDefault(); void run(false); }}>
     <div><strong>{service.name}</strong><small>{service.bookingEnabled ? "Taking bookings" : "Not taking bookings"}{service.price ? ` · price ${bookingMoney(service.price.currency, service.price.minor)}` : ""}</small></div>
-    <div className="ap-grid">
-      <label className="ct-field">Salon visit fee ({view.currency})<input inputMode="decimal" value={salon} onChange={e => setSalon(e.target.value)} placeholder="Leave empty if not offered" /></label>
-      <label className="ct-field">Home service fee ({view.currency})<input inputMode="decimal" value={home} onChange={e => setHome(e.target.value)} placeholder="Leave empty if not offered" /></label>
-    </div>
-    {!service.price && <p className="mb-notice" role="status">Add a price to this service first. Services without a price can’t be booked.</p>}
-    <small className="ap-hint">Between {bookingMoney(view.currency, service.lowestFeeMinor ?? view.fees.minimumMinor)} and {bookingMoney(view.currency, view.fees.maximumMinor)}.{view.fees.homeMustExceedSalon ? " If you offer both, home service must cost more." : ""}</small>
-    <div className="mb-actions"><button type="submit" className="ct-button" disabled={busy || !service.price}>{service.bookingEnabled ? "Save fees" : "Take bookings"}</button>{service.bookingEnabled && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void run(true)}>Stop bookings</button>}</div>
+    {!service.price ? <p className="mb-notice" role="status">Add a price to this service first. Services without a price can’t be booked.</p> : <>
+      <BookingPercentFields price={service.price} salon={salon} home={home} onSalon={setSalon} onHome={setHome} range={{ minimumBps: view.fees.minimumBps, maximumBps: view.fees.maximumBps, minimumMinor: view.fees.minimumMinor }} homeMustExceedSalon={view.fees.homeMustExceedSalon} />
+      <div className="mb-actions"><button type="submit" className="ct-button" disabled={busy}>{service.bookingEnabled ? "Save booking fee" : "Take bookings"}</button>{service.bookingEnabled && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void run(true)}>Stop bookings</button>}</div>
+    </>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}{saved && <p className="mb-notice" role="status">{saved}</p>}
   </form>;
 }

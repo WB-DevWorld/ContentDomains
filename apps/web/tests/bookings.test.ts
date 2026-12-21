@@ -34,3 +34,20 @@ test("bookings page reads in one round and admins find Bookings under Money", ()
   assert.match(sections, /href: "\/admin\/bookings\/", label: "Bookings"/);
   for (const route of ["app/book/page.tsx", "app/bookings/page.tsx", "app/admin/bookings/page.tsx"]) assert.ok(read(route).length > 0);
 });
+
+test("booking fee is a share of the price set on the service form; clients see the percentage and amount; sellers see what they owe Matlao", () => {
+  const offerings = read("features/connected/Offerings.tsx");
+  assert.match(offerings, /<BookingPercentFields /);
+  assert.match(offerings, /Add the price of this service/);
+  assert.match(offerings, /"\/api\/bookings\/services\/"/);
+  const book = read("features/connected/Book.tsx");
+  assert.match(book, /bookingFeeText\(/);
+  assert.match(book, /It comes off the price/);
+  const page = read("features/connected/Bookings.tsx");
+  assert.match(page, /function OwedCard/);
+  assert.match(page, /"\/api\/bookings\/owed\/pay"/);
+  assert.match(page, /salonPercent/);
+  const admin = read("features/connected/AdminBookings.tsx");
+  assert.match(admin, /\/owed`/);
+  assert.ok(!/feeMustCoverMatlaoFee/.test(admin));
+});

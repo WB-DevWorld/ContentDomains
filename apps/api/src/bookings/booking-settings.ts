@@ -7,9 +7,14 @@ import type { SqlClient } from '../database.js';
 export type BookingSettings = {
   enabled: boolean;
   currency: string;
-  /** Lowest and highest booking fee a seller may set, in pesewas. */
+  /** The lowest booking fee a client pays, in pesewas, whatever the percentage gives (Paystack's
+   *  charges make tiny payments pointless). maximumFeeMinor caps it; 0 = no cap. */
   minimumFeeMinor: number;
   maximumFeeMinor: number;
+  /** The booking fee is a percentage of the service price (owner, 21 Dec 2026): the lowest and
+   *  highest percentage a seller may choose, in basis points (500 = 5%, 10000 = the full price). */
+  minimumFeeBps: number;
+  maximumFeeBps: number;
   /** Each seller's first N new-client bookings carry no Matlao fee. */
   introFreeNewClients: number;
   /** After those, this many more each calendar month (Accra time = UTC). */
@@ -25,9 +30,14 @@ export type BookingSettings = {
   newClientMaximumMinor: number;
   /** Home service must cost more than the salon visit when both are offered. */
   homeMustExceedSalon: boolean;
-  /** A booking fee must be at least Matlao's new-client fee for that service's price, so Matlao's
-   *  share is always collected from the prepaid booking fee (M-133 addendum, 21 Dec 2026). */
-  feeMustCoverMatlaoFee: boolean;
+  /** Owed to Matlao (owner, 21 Dec 2026): Matlao's fee the booking fee does not cover is kept on
+   *  the seller's record. New bookings pause while a seller owes more than this (pesewas)… */
+  debtPauseMinor: number;
+  /** …or has owed anything for longer than this many days. */
+  debtPauseDays: number;
+  /** When the seller pays Paystack's charge, Matlao leaves this share of the booking fee
+   *  (basis points) to the seller so Paystack can take its charge from it. */
+  paystackChargeRoomBps: number;
   /** Who pays Paystack's own charge on a booking: the seller's subaccount or Matlao. */
   paystackFeeBearer: 'subaccount' | 'account';
   /** An unpaid booking holds its slot for this long. */
@@ -45,7 +55,9 @@ export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
   enabled: true,
   currency: 'GHS',
   minimumFeeMinor: 500,
-  maximumFeeMinor: 100000,
+  maximumFeeMinor: 0,
+  minimumFeeBps: 500,
+  maximumFeeBps: 10000,
   introFreeNewClients: 50,
   monthlyFreeNewClients: 5,
   newClientRateBps: 1000,
@@ -54,7 +66,9 @@ export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
   newClientMinimumMinor: 500,
   newClientMaximumMinor: 0,
   homeMustExceedSalon: true,
-  feeMustCoverMatlaoFee: true,
+  debtPauseMinor: 20000,
+  debtPauseDays: 30,
+  paystackChargeRoomBps: 300,
   paystackFeeBearer: 'subaccount',
   paymentWindowMinutes: 30,
   maxDaysAhead: 90,
@@ -79,14 +93,17 @@ export function parseBookingSettings(value: unknown): BookingSettings {
   const currency = typeof body.currency === 'string' ? body.currency.trim().toUpperCase() : '';
   if (!/^[A-Z]{3}$/.test(currency)) throw new BadRequestException('Currency must be a three-letter code, for example GHS.');
   const minimumFeeMinor = int(body, 'minimumFeeMinor', 100, 10_000_000);
-  const maximumFeeMinor = int(body, 'maximumFeeMinor', minimumFeeMinor, 10_000_000);
+  const maximumFeeMinor = int(body, 'maximumFeeMinor', 0, 10_000_000);
+  if (maximumFeeMinor !== 0 && maximumFeeMinor < minimumFeeMinor) throw new BadRequestException('maximumFeeMinor must be 0 (no cap) or at least minimumFeeMinor.');
+  const minimumFeeBps = body.minimumFeeBps === undefined ? DEFAULT_BOOKING_SETTINGS.minimumFeeBps : int(body, 'minimumFeeBps', 1, 10_000);
+  const maximumFeeBps = body.maximumFeeBps === undefined ? DEFAULT_BOOKING_SETTINGS.maximumFeeBps : int(body, 'maximumFeeBps', minimumFeeBps, 10_000);
   const newClientMinimumMinor = int(body, 'newClientMinimumMinor', 0, 10_000_000);
   const newClientMaximumMinor = int(body, 'newClientMaximumMinor', 0, 10_000_000);
   if (newClientMaximumMinor !== 0 && newClientMaximumMinor < newClientMinimumMinor) throw new BadRequestException('newClientMaximumMinor must be 0 (no cap) or at least newClientMinimumMinor.');
   const bearer = body.paystackFeeBearer;
   if (bearer !== 'subaccount' && bearer !== 'account') throw new BadRequestException('paystackFeeBearer must be subaccount (the seller) or account (Matlao).');
   return {
-    enabled: bool(body, 'enabled'), currency, minimumFeeMinor, maximumFeeMinor,
+    enabled: bool(body, 'enabled'), currency, minimumFeeMinor, maximumFeeMinor, minimumFeeBps, maximumFeeBps,
     introFreeNewClients: int(body, 'introFreeNewClients', 0, 100_000),
     monthlyFreeNewClients: int(body, 'monthlyFreeNewClients', 0, 100_000),
     newClientRateBps: int(body, 'newClientRateBps', 0, 5000),
@@ -95,7 +112,9 @@ export function parseBookingSettings(value: unknown): BookingSettings {
     newClientUpperRateBps: body.newClientUpperRateBps === undefined ? DEFAULT_BOOKING_SETTINGS.newClientUpperRateBps : int(body, 'newClientUpperRateBps', 0, 5000),
     newClientMinimumMinor, newClientMaximumMinor,
     homeMustExceedSalon: bool(body, 'homeMustExceedSalon'),
-    feeMustCoverMatlaoFee: body.feeMustCoverMatlaoFee === undefined ? DEFAULT_BOOKING_SETTINGS.feeMustCoverMatlaoFee : bool(body, 'feeMustCoverMatlaoFee'),
+    debtPauseMinor: body.debtPauseMinor === undefined ? DEFAULT_BOOKING_SETTINGS.debtPauseMinor : int(body, 'debtPauseMinor', 0, 100_000_000),
+    debtPauseDays: body.debtPauseDays === undefined ? DEFAULT_BOOKING_SETTINGS.debtPauseDays : int(body, 'debtPauseDays', 1, 365),
+    paystackChargeRoomBps: body.paystackChargeRoomBps === undefined ? DEFAULT_BOOKING_SETTINGS.paystackChargeRoomBps : int(body, 'paystackChargeRoomBps', 0, 2000),
     paystackFeeBearer: bearer,
     paymentWindowMinutes: int(body, 'paymentWindowMinutes', 5, 24 * 60),
     maxDaysAhead: int(body, 'maxDaysAhead', 1, 365),
