@@ -64,6 +64,18 @@ export function productCompany(product: Pick<MedusaProduct, 'metadata'>): { code
 }
 
 /**
+ * M-124 addendum: the business that owns the goods, which may differ from the company that
+ * sells them (Consolidated Businesses sells everything today, ERPNext ADR-0011). Read from
+ * metadata.owner and metadata.owner_name when the Bridge or a seller sets them, else the
+ * selling company, so every product always names an owner. Never shown as the seller.
+ */
+export function productOwner(product: Pick<MedusaProduct, 'metadata'>, company: { code: string; name: string }): { code: string; name: string } {
+  const code = text(product.metadata?.owner, 40).toLowerCase();
+  if (!code || !/^[a-z0-9-]+$/.test(code)) return company;
+  return { code, name: text(product.metadata?.owner_name, 80) || code.toUpperCase() };
+}
+
+/**
  * A Medusa product as an official product. One variant: a simple product whose id names
  * the variant. Several: a variable product whose variations are Medusa's variants with a
  * price in the region. A product without a price or a company is left out, not guessed.
@@ -81,7 +93,7 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
     image: images[0] ?? null, pickup: product.metadata?.no_pickup !== true, sample: false,
     images: images.map((src) => ({ src, alt: text(product.title, 200) })), details: text(product.description, 4000), attributes: [] as ProductAttribute[], categories,
     createdAt: product.created_at && Number.isFinite(Date.parse(product.created_at)) ? new Date(product.created_at).toISOString() : null,
-    company: company.code, companyName: company.name,
+    company: company.code, companyName: company.name, owner: productOwner(product, company),
     store: { key: store.key, label: store.label, mode: store.mode },
     ...(store.mode === 'redirect' && store.productUrl && product.handle && /^[a-z0-9-]{1,200}$/.test(product.handle) ? { outUrl: store.productUrl.replace('{handle}', product.handle) } : {}),
   };
@@ -159,10 +171,10 @@ export class MedusaClient {
     return products.slice(0, cap);
   }
 
-  async createCart(input: { regionId: string; email: string; items: { variantId: string; quantity: number }[]; address: { firstName: string; address: string; city: string }; metadata: Record<string, string> }): Promise<MedusaCart> {
+  async createCart(input: { regionId: string; email: string; items: { variantId: string; quantity: number; metadata?: Record<string, string> }[]; address: { firstName: string; address: string; city: string }; metadata: Record<string, string> }): Promise<MedusaCart> {
     const { cart } = await this.call<{ cart: MedusaCart }>('/store/carts', { method: 'POST', body: {
       region_id: input.regionId, email: input.email, metadata: input.metadata,
-      items: input.items.map((item) => ({ variant_id: item.variantId, quantity: item.quantity })),
+      items: input.items.map((item) => ({ variant_id: item.variantId, quantity: item.quantity, ...(item.metadata ? { metadata: item.metadata } : {}) })),
       shipping_address: { first_name: input.address.firstName, address_1: input.address.address, city: input.address.city, country_code: 'gh' },
     } });
     return cart;

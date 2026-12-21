@@ -34,7 +34,7 @@ const medusaProducts = [
   { id: P1, title: 'Cordless drill 18 V', status: 'published', handle: 'cordless-drill', metadata: { company: 'cetech', company_name: 'CETECH' }, options: [{ id: 'o1', title: 'Default', values: [{ value: 'Default' }] }],
     variants: [{ id: V1, manage_inventory: true, inventory_quantity: 4, calculated_price: price(450), options: [{ value: 'Default', option: { title: 'Default' } }] }], categories: [{ name: 'Tools' }] },
   // Consolidated Businesses: two sizes.
-  { id: P2, title: 'Paint', status: 'published', handle: 'paint', metadata: { company: 'cb', company_name: 'Consolidated Businesses' }, options: [{ id: 'o2', title: 'Volume', values: [{ value: '4 l' }, { value: '10 l' }] }],
+  { id: P2, title: 'Paint', status: 'published', handle: 'paint', metadata: { company: 'cb', company_name: 'Consolidated Businesses', owner: 'kingsales', owner_name: 'KingSales' }, options: [{ id: 'o2', title: 'Volume', values: [{ value: '4 l' }, { value: '10 l' }] }],
     variants: [
       { id: V2a, manage_inventory: true, inventory_quantity: 3, calculated_price: price(120), options: [{ value: '4 l', option: { title: 'Volume' } }] },
       { id: V2b, manage_inventory: false, calculated_price: price(260), options: [{ value: '10 l', option: { title: 'Volume' } }] },
@@ -131,6 +131,8 @@ test('one catalogue: sell products from Medusa (company kept) and redirect produ
   assert.deepEqual(drill.store, { key: 'cetech', label: 'CETECH', mode: 'sell' });
   const paint = catalog.products[1];
   assert.equal(paint.price, 120);
+  assert.deepEqual(paint.owner, { code: 'kingsales', name: 'KingSales' });
+  assert.deepEqual(drill.owner, { code: 'cetech', name: 'CETECH' });
   assert.deepEqual(paint.variations.map((v: any) => v.id), [`med-cetech-${P2}-${V2a}`, `med-cetech-${P2}-${V2b}`]);
   const wig = catalog.products[2];
   assert.equal(wig.price, 1250);
@@ -176,6 +178,8 @@ test('M-124: a mixed basket is one checkout, one payment and one Medusa order, s
   assert.equal(order.company, 'cb');
   assert.equal(order.lines.length, 2);
   assert.equal(order.lines.some((l: any) => 'company' in l), false);
+  // Every line keeps who owns it and where it came from (owner falls back to the company).
+  assert.deepEqual(order.lines.map((l: any) => [l.owner, l.ownerName, l.source]), [['cetech', 'CETECH', 'cetech'], ['kingsales', 'KingSales', 'cetech']]);
   assert.equal(order.goods, 450);
   assert.equal(order.quote, 30);
   assert.equal(order.amountDue, 480);
@@ -184,7 +188,10 @@ test('M-124: a mixed basket is one checkout, one payment and one Medusa order, s
   // One cart with both items, the shop company's delivery, one payment session.
   const carts = bodies.filter((b) => b.path === '/store/carts');
   assert.equal(carts.length, 1);
-  assert.deepEqual(carts[0].body.items, [{ variant_id: V1, quantity: 1 }, { variant_id: V2a, quantity: 1 }]);
+  assert.deepEqual(carts[0].body.items, [
+    { variant_id: V1, quantity: 1, metadata: { matlao_source: 'cetech', owner: 'cetech', owner_name: 'CETECH' } },
+    { variant_id: V2a, quantity: 1, metadata: { matlao_source: 'cetech', owner: 'kingsales', owner_name: 'KingSales' } },
+  ]);
   assert.equal(carts[0].body.metadata.company, 'cb');
   assert.deepEqual(bodies.filter((b) => b.path.endsWith('/shipping-methods')).map((b) => b.body.option_id), ['so_bd']);
   assert.equal(bodies.filter((b) => b.path.endsWith('/payment-sessions')).length, 1);
