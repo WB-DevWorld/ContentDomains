@@ -147,7 +147,7 @@ export class ContentController {
 
   @Get('people')
   async people(@Req() request: Request, @Query() query: Record<string, unknown>) {
-    return this.content.listPeople(query, await this.optionalAccount(request), { covers: true });
+    return this.content.listPeople(query, await this.optionalAccount(request), { covers: true, sponsored: true, context: searchContext(request) });
   }
 
   @Get('saved')

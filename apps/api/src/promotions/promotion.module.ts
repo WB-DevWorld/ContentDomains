@@ -7,10 +7,13 @@ import { ContentModule } from '../content/content.module.js';
 import { ContentService } from '../content/content.service.js';
 import { PromotionController } from './promotion.controller.js';
 import { PromotionService } from './promotion.service.js';
+import { AdsController } from './ads.controller.js';
+import { AdsService } from './ads.service.js';
 
 @Module({
   imports: [AuthModule, BillingModule, ContentModule],
-  controllers: [PromotionController],
-  providers: [{ provide: PromotionService, inject: [DatabaseService, BillingService, ContentService], useFactory: (db: DatabaseService, billing: BillingService, content: ContentService) => new PromotionService(db, billing, content) }],
+  controllers: [PromotionController, AdsController],
+  providers: [{ provide: PromotionService, inject: [DatabaseService, BillingService, ContentService], useFactory: (db: DatabaseService, billing: BillingService, content: ContentService) => new PromotionService(db, billing, content) },
+    { provide: AdsService, inject: [DatabaseService], useFactory: (db: DatabaseService) => new AdsService(db) }],
 })
 export class PromotionModule {}
