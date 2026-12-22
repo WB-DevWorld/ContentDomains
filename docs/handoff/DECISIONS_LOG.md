@@ -1576,3 +1576,12 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Decision.** Replaces proposed rule (1) for hair and beauty: 14 days to change your mind while the product's own pack is sealed. Opening the delivery box is fine; breaking the pack's numbered seal is not. Wrong, damaged, faulty or late goods are still covered when opened. Other goods keep 14 days, opened but unused.
 - **Consequences.** Hair ships in a clear pack with a numbered seal, so buyers can look before they open it, and the product page and checkout say the rule before payment.
 - **Risk recorded.** Act 772 s.49 names no exception for opened or hygiene goods. The rule is not published until a Ghana lawyer clears it. The other M-147 rules are still proposed.
+
+### M-147 addendum · 22 December 2026 · Trust pages (proposed)
+
+**Status:** proposed; drafts only, nothing published and no code changed.
+
+- **Pages.** Five Matlao-wide pages: Trust Centre (`/trust/`), About (`/about/`), Paying safely with the official channels (`/trust/paying-safely/`), Questions before you pay (`/trust/questions/`), and Reviews and labels (`/trust/reviews-and-labels/`). The last is held until reviews or checked labels exist. "How it works", "Why shop here", "Payment and security" and "Verified sellers" are sections, not pages, so no rule is written twice.
+- **Rules for the words.** State only what is true today. No invented seal, no "100% secure", "verified seller" or "guaranteed by Paystack". Matlao never takes payment in a chat or to a personal number.
+- **Gaps before publication.** The M-147 rules approved; a deliver-by date; company details at the foot of shop pages (none exists); the payee name on a real Mobile Money prompt; and the drafts in `docs/legal/matlao/` corrected, because the terms and the privacy notice still say WooCommerce takes payments.
+- **Owner to supply.** Official social accounts, company registration number, a named person for the shop, and which company the shop's seller is.
