@@ -1,5 +1,6 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { DatabaseService, type SqlClient } from '../database.js';
+import { requireDuty } from '../auth/staff-duties.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { billingMode } from '../billing/woocommerce.js';
 import { loadShopSettings } from '../shop/shop-settings.js';
@@ -50,7 +51,7 @@ export class RevenueService {
   async report(account: ActingAccount, fromValue: unknown, toValue: unknown) {
     const range = parseRange(fromValue, toValue);
     const client = this.db;
-    await requireAdmin(client, account);
+    await requireDuty(client, account.identityId, 'revenue.view');
     const params = [range.start, range.end];
 
     // Each money line, tagged: counted (real, members), simulated, or excluded (staff or curated).
@@ -194,9 +195,4 @@ export class RevenueService {
       ],
     };
   }
-}
-
-async function requireAdmin(client: Pick<SqlClient, 'query'>, account: ActingAccount) {
-  const role = await client.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin'", [account.identityId]);
-  if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao admin role is required.');
 }

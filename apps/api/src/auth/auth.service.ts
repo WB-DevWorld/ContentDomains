@@ -15,6 +15,7 @@ import {
 import {
   AccessLobbyClient, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type VerifiedLogin,
 } from './accesslobby.client.js';
+import { dutiesOf } from './staff-duties.js';
 import { deviceName } from './device-name.js';
 import { clearSourceCookie, parseSourceCookie, recordSignupSource } from './signup-source.js';
 import { ORGANIZATION_TYPES, cleanBusinessCategory, organizationTypeView } from './organization-types.js';
@@ -791,10 +792,7 @@ export class AuthService {
   async me(req: AuthRequest) {
     const { session, token, config } = await this.authenticate(req, false);
     const managed = (session as SessionRow & { managed?: boolean }).managed === true;
-    const editorial = await this.db.query<{ allowed: boolean; admin: boolean; manager: boolean }>(
-      "SELECT EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role IN('admin','moderator')) AS allowed,EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin') AS admin,EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='account_manager') AS manager",
-      [session.identity_id],
-    );
+    const roles = (await this.db.query<{ role: string }>('SELECT role FROM staff_roles WHERE identity_id=$1', [session.identity_id])).rows.map(row => row.role);
     return {
       expiresAt: new Date(effectiveExpiry(session)).toISOString(),
       account: { id: session.active_account_id, displayName: session.account_display_name, kind: session.kind, plan: session.plan, ...(managed ? { managed: true } : {}),
@@ -804,9 +802,10 @@ export class AuthService {
       capabilities: {
         publishing: ['owner', 'editor'].includes(session.role),
         media: ['B2_ENDPOINT', 'B2_REGION', 'B2_BUCKET', 'B2_ACCESS_KEY_ID', 'B2_SECRET_ACCESS_KEY'].every(key => Boolean(process.env[key])),
-        editorialReview: editorial.rows[0]?.allowed === true,
-        platformSettings: editorial.rows[0]?.admin === true,
-        accountManagement: editorial.rows[0]?.manager === true,
+        editorialReview: roles.includes('admin') || roles.includes('moderator'),
+        platformSettings: roles.includes('admin'),
+        accountManagement: roles.includes('account_manager'),
+        ...(roles.length ? { staffDuties: dutiesOf(roles) } : {}),
         enquiries: !managed, commerce: false, promotions: false, organizationManagement: session.kind === 'organization' && session.role === 'owner',
         organizations: organizationsEnabled(),
       },

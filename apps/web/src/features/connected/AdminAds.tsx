@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
+import { hasDuty } from "./admin-sections";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
@@ -37,7 +38,7 @@ export default function AdminAds() {
 
 function AdminAdsContent() {
   const { session } = useSession();
-  const allowed = session?.capabilities.editorialReview === true || session?.capabilities.platformSettings === true;
+  const allowed = hasDuty(session, "ads.review");
   const admin = session?.capabilities.platformSettings === true;
   const result = useResource<View>(allowed ? "/api/admin/ads" : null, viewerScope(session));
   const [draft, setDraft] = useState<Record<string, string | boolean> | null>(null);

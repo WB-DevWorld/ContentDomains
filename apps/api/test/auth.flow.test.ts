@@ -237,6 +237,11 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
   await t.test('editorial capability follows the current staff identity grant, not the paid plan', async () => {
     const me = await service.me(first.req);
     assert.equal(me.capabilities.editorialReview, false);
+    assert.equal('staffDuties' in me.capabilities, false);
+    await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'shop')", [me.user.id]);
+    const shopStaff = (await service.me(first.req)).capabilities;
+    assert.deepEqual([shopStaff.staffDuties, shopStaff.editorialReview, shopStaff.platformSettings], [['shop.orders'], false, false]);
+    await db.query('DELETE FROM staff_roles WHERE identity_id=$1', [me.user.id]);
     await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [me.user.id]);
     assert.equal((await service.me(first.req)).capabilities.editorialReview, true);
     await db.query('DELETE FROM staff_roles WHERE identity_id=$1', [me.user.id]);

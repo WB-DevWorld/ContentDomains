@@ -619,6 +619,9 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   account it changes the plan at once; for any other account it opens a request
   (M-109) -> {pending:true,request:{id,kind,status}}, 409 when one is already open.
   Approval records admin.plan_changed with {from,to,reason,paid:false,request,requestedBy,approvedBy}.
+  Staff roles are admin, moderator, account_manager, finance, campaigns and shop. For staff,
+  /auth/me capabilities.staffDuties lists the money, campaign and shop work their roles cover
+  (apps/api/src/auth/staff-duties.ts); other staff get 403 (M-146).
   There is no API that grants or removes staff roles; the runtime database role
   cannot write staff_roles.
 - M-109 staff approvals and names. GET /admin/requests (any staff role; admins see all,

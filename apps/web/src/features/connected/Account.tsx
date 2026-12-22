@@ -48,7 +48,7 @@ export default function ConnectedAccount() {
       <AccountSettings managed={session.account.managed === true} plan={session.account.plan} />
       <BlockedAccounts />
       {!session.account.managed && session.account.kind.toLowerCase() === "personal" && <YourData />}
-      {(session.capabilities.editorialReview || session.capabilities.platformSettings || (session.capabilities.accountManagement && !session.account.managed)) && <p><Link className="ct-text-link" href="/admin/">Admin: settings, review, moderation and curated accounts</Link></p>}
+      {(session.capabilities.editorialReview || session.capabilities.platformSettings || Boolean(session.capabilities.staffDuties?.length) || (session.capabilities.accountManagement && !session.account.managed)) && <p><Link className="ct-text-link" href="/admin/">Admin: settings, review, moderation and curated accounts</Link></p>}
       <div className="ct-sign-out">
         <button type="button" className="ct-text-button" onClick={() => void leave("this_app")} disabled={busy}>{busy ? "Signing out…" : "Sign out of Matlao"}</button>
         <button type="button" className="ct-text-button" onClick={() => void leave("all_connected_apps")} disabled={busy}>Sign out of all apps</button>

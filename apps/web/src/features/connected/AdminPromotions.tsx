@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
+import { hasDuty } from "./admin-sections";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
@@ -49,7 +50,9 @@ export default function AdminPromotions() {
 
 function AdminPromotionsContent() {
   const { session } = useSession();
-  const allowed = session?.capabilities.editorialReview === true || session?.capabilities.platformSettings === true;
+  const allowed = hasDuty(session, "promotions.view");
+  const reviews = hasDuty(session, "promotions.review");
+  const settles = hasDuty(session, "promotions.settle");
   const admin = session?.capabilities.platformSettings === true;
   const result = useResource<View>(allowed ? "/api/admin/promotions" : null, viewerScope(session));
   const [draft, setDraft] = useState<Record<string, string | boolean> | null>(null);
@@ -134,11 +137,11 @@ function AdminPromotionsContent() {
         <tbody>{queue.map(c => <tr key={c.id}>
           <td><Link href={postPath(c.post.id)}><strong>{c.post.title}</strong></Link><small>By {c.post.creator.displayName}{c.payer.id !== c.post.creator.id ? ` · promoted by ${c.payer.displayName}` : ""} · {money(c)}{c.simulated ? " · simulated" : ""}{c.wooOrderId ? ` · WooCommerce ${c.wooOrderId}` : ""}</small>{c.note && <small>{c.note}</small>}</td>
           <td>{c.place?.name ?? c.country}<small>At least {c.guaranteedImpressions.toLocaleString("en-GB")} impressions{c.audienceMeasured ? ` · ${c.audienceViewers ?? 0} searchers last week` : " · audience not measured"}{c.beneficiary ? ` · enquiries for ${c.beneficiary.displayName}` : ""}</small></td>
-          <td><div className="ct-admin-plan-form">
+          <td>{!reviews ? <small>Someone who reviews campaigns decides this.</small> : <div className="ct-admin-plan-form">
             {reason(c, "Reason shown to the member")}
             {c.status === "in_review" && <button className="ct-button" type="button" disabled={busy} onClick={() => void step(c, "approve", "Campaign approved; delivery has started.")}>Approve</button>}
             <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => void step(c, "decline", "Campaign declined; a full refund is recorded.")}>Decline and refund</button>
-          </div></td>
+          </div>}</td>
         </tr>)}</tbody>
       </table></div>}
     </section>
@@ -146,7 +149,7 @@ function AdminPromotionsContent() {
     <section className="ap-section" aria-labelledby="apr-refunds"><h2 id="apr-refunds">Refunds to make in WooCommerce ({refunds.length})</h2>
       {refunds.length === 0 ? <p className="ct-muted">No refunds owed.</p> : <ul className="ap-list">{refunds.map(c => <li key={c.id}>
         <strong>{c.payer.displayName}</strong> · {c.settlement?.refundMinor === null ? "what WooCommerce received" : formatMinor(c.currency, c.settlement?.refundMinor ?? 0)} · {c.settlement?.refundReason?.replace(/_/g, " ")}{c.wooOrderId ? ` · order ${c.wooOrderId}` : ""}
-        {admin && c.wooOrderId && <button className="ct-text-button" type="button" disabled={busy} onClick={() => void step(c, "check-refund", "Checked with WooCommerce.")}>Check WooCommerce</button>}
+        {settles && c.wooOrderId && <button className="ct-text-button" type="button" disabled={busy} onClick={() => void step(c, "check-refund", "Checked with WooCommerce.")}>Check WooCommerce</button>}
       </li>)}</ul>}
       <small className="ap-hint">Make the refund on the WooCommerce order. It is marked refunded here once WooCommerce reports it.</small>
     </section>
@@ -160,8 +163,8 @@ function AdminPromotionsContent() {
           <td>{c.delivery.impressions.toLocaleString("en-GB")} / {c.guaranteedImpressions.toLocaleString("en-GB")} impressions<small>{c.delivery.clicks} clicks · {c.delivery.enquiries} enquiries · spent {formatMicros(c.currency, c.delivery.spentMicros)} · reserved {formatMicros(c.currency, c.delivery.reservedMicros)}</small></td>
           <td>{Object.keys(c.invalidTraffic).length ? Object.entries(c.invalidTraffic).map(([k, n]) => `${k.replace(/_/g, " ")} ${n}`).join(", ") : "None"}</td>
           <td><div className="ct-admin-plan-form">
-            {c.status === "active" && <>{reason(c, "Reason for suspending")}<button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => void step(c, "suspend", "Campaign suspended.")}>Suspend</button></>}
-            {admin && ["ended", "suspended"].includes(c.status) && <button className="ct-button" type="button" disabled={busy} onClick={() => void step(c, "settle", "Campaign settled.")}>Settle now</button>}
+            {reviews && c.status === "active" && <>{reason(c, "Reason for suspending")}<button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => void step(c, "suspend", "Campaign suspended.")}>Suspend</button></>}
+            {settles && ["ended", "suspended"].includes(c.status) && <button className="ct-button" type="button" disabled={busy} onClick={() => void step(c, "settle", "Campaign settled.")}>Settle now</button>}
             <button className="ct-text-button" type="button" onClick={() => void openLedger(c)}>Ledger</button>
           </div>
           {ledgers[c.id] && <details open><summary>Ledger ({ledgers[c.id].entries.length})</summary><ul className="ap-list">{ledgers[c.id].entries.slice(0, 100).map(e => <li key={e.id}>{new Date(e.at).toLocaleString("en-GB")} · {e.kind} · {formatMicros(c.currency, e.amountMicros)}</li>)}</ul></details>}

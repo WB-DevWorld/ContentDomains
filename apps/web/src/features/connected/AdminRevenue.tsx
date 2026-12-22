@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useResource } from "./resource";
+import { hasDuty } from "./admin-sections";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
@@ -40,7 +41,7 @@ export default function AdminRevenue() {
 
 function AdminRevenueContent() {
   const { session } = useSession();
-  const allowed = session?.capabilities.platformSettings === true;
+  const allowed = hasDuty(session, "revenue.view");
   const [from, setFrom] = useState(() => isoDay(29));
   const [to, setTo] = useState(() => isoDay(0));
   const [range, setRange] = useState({ from, to });

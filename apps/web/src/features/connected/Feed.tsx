@@ -268,7 +268,7 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
   return <>
     {loading && !page ? <Loading text="Opening the feed…" /> : error ? <Problem message={error} retry={reload} /> : <>
       <div className="sf-posts" id="organic-cards">{posts.map((post, index) => <Fragment key={post.id}><ConnectedPostCard post={post} priority={index === 0} />{index === Math.min(2, posts.length - 1) && <InviteNudge place="feed" />}{feedGroupAfter(index, groupEvery) && <FeedShopRail context={contextStems(posts.slice(index + 1 - groupEvery, index + 1))} />}{inlineAfter(index) && <InlineSponsored slot={inlineSlots[inlineIndex(index)]} />}</Fragment>)}</div>
-      {next && <button type="button" className="sf-more-posts" aria-controls="organic-cards" disabled={loadingMore} onClick={() => void more()}>{loadingMore ? "Opening more posts…" : "Show more posts"}</button>}
+      {next && <button type="button" className="sf-more-posts" aria-controls="organic-cards" disabled={loadingMore || loading} onClick={() => void more()}>{loadingMore ? "Opening more posts…" : "Show more posts"}</button>}
       {moreError && <Problem message={moreError} retry={() => void more()} />}
       {posts.length > (page?.items.length ?? 0) && <span className="sf-sr" role="status">Showing {posts.length} posts.</span>}
       {!loading && !posts.length && (mode === "following" && !followingCount ? <div className="sf-empty">

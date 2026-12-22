@@ -302,7 +302,9 @@ The owner must first sign in with the intended, verified AccessLobby identity.
 Identify that exact local identity UUID from the authenticated session and
 confirm it belongs to the intended person. An operator with protected database
 access can use scripts/grant-review-role.mjs; it creates an audit record. The role is
-`admin`, `moderator` or `account_manager` (switching into curated accounts, M-022).
+`admin`, `moderator`, `account_manager` (switching into curated accounts, M-022), or one
+of the narrower roles `finance`, `campaigns` and `shop` (M-146; what each may do is in
+`apps/api/src/auth/staff-duties.ts`). One person can hold several.
 
 ```bash
 node --env-file=/protected/path/.env scripts/grant-review-role.mjs IDENTITY_UUID admin "Owner approved initial Matlao review access"

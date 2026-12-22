@@ -13,6 +13,7 @@ import { StoreBilling } from './store-billing.js';
 import { parseDeliveryContact } from './delivery-contact.js';
 import { ShopHides, isHidden } from './shop-hides.js';
 import { WOO_STORE_PRODUCT_ID, connectedStores, listWooStoreProducts, productFromWooStore, sellerGroup, type ConnectedStore } from './stores.js';
+import { requireDuty } from '../auth/staff-duties.js';
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
 // stock come from WooCommerce; Matlao keeps the bag and the v10 order stages, and creates
@@ -944,7 +945,7 @@ export class ShopService {
     const id = uuid(idValue);
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     const action = typeof body.action === 'string' ? body.action : '';
-    if (staff) await requireAdmin(this.db, account);
+    if (staff) await requireDuty(this.db, account.identityId, 'shop.orders');
     if (action === 'resume') return this.resume(account, id, staff);
     const { settings } = await loadShopSettings(this.db);
     // M-087: switching to pickup checks each item still allows pickup (the no-pickup tag).
@@ -1296,7 +1297,7 @@ export class ShopService {
   // ---------- Admin ----------
 
   async adminView(account: ActingAccount) {
-    await requireAdmin(this.db, account);
+    await requireDuty(this.db, account.identityId, 'shop.orders');
     const { settings, updated } = await loadShopSettings(this.db);
     const [products, hides] = await Promise.all([this.allProducts(), this.hides.active()]);
     const orders = await this.db.query<OrderRow & { display_name: string }>(
@@ -1318,19 +1319,19 @@ export class ShopService {
 
   /** M-130: hides, newest first; lifted ones too with ?all=1. */
   async adminHides(account: ActingAccount, all: boolean) {
-    await requireAdmin(this.db, account);
+    await requireDuty(this.db, account.identityId, 'shop.orders');
     return { hides: await this.hides.list(all) };
   }
 
   /** M-130: hides a product or an owner's products in one store, with a reason. */
   async addHide(account: ActingAccount, body: unknown) {
-    await requireAdmin(this.db, account);
+    await requireDuty(this.db, account.identityId, 'shop.orders');
     const hide = await this.hides.add(account, body, (await this.allProducts()).products);
     return { hide };
   }
 
   async liftHide(account: ActingAccount, id: unknown, body: unknown) {
-    await requireAdmin(this.db, account);
+    await requireDuty(this.db, account.identityId, 'shop.orders');
     return { hide: await this.hides.lift(account, id, body) };
   }
 

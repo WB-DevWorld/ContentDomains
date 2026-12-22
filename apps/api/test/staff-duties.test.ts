@@ -1,0 +1,97 @@
+import 'reflect-metadata';
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+import { dutiesOf } from '../dist/auth/staff-duties.js';
+import { BookingService } from '../dist/bookings/booking.service.js';
+import { FlairocCatalog } from '../dist/commerce/flairoc.js';
+import { RevenueService } from '../dist/commerce/revenue.js';
+import { ContentService } from '../dist/content/content.service.js';
+import { AdsService } from '../dist/promotions/ads.service.js';
+import { PromotionService } from '../dist/promotions/promotion.service.js';
+import { ShopService } from '../dist/shop/shop.service.js';
+import { WalletService } from '../dist/wallet/wallet.service.js';
+
+// M-146: finance, campaigns and shop staff do their own work without being admins.
+const pg = new PGlite();
+const wrap = (connection: any) => ({ query: async (statement: string, params: unknown[] = []) => {
+  const result = await connection.query(statement, params);
+  return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length };
+} });
+const sql = wrap(pg);
+const db = { ...sql, transaction: (fn: any) => pg.transaction(tx => fn(wrap(tx))) } as any;
+const env = { MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://staging.example.test', PROMOTION_TOKEN_SECRET: 'x'.repeat(40) };
+const ROLES = ['admin', 'moderator', 'account_manager', 'finance', 'campaigns', 'shop'] as const;
+const people = Object.fromEntries([...ROLES, 'nobody'].map(role => [role, { identityId: randomUUID(), accountId: randomUUID(), plan: 'Free', displayName: role }]));
+
+before(async () => {
+  const folder = new URL('../migrations/', import.meta.url);
+  for (const name of (await readdir(folder)).filter(file => /^\d{4}_.*\.sql$/.test(file)).sort()) await pg.exec(await readFile(new URL(name, folder), 'utf8'));
+  for (const [role, who] of Object.entries(people)) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name) VALUES($1,'personal',$2)", [who.accountId, role]);
+    await sql.query("INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,'https://issuer.test',$2,$3,$2)", [who.identityId, role, who.accountId]);
+    if (role !== 'nobody') await sql.query('INSERT INTO staff_roles(identity_id,role) VALUES($1,$2)', [who.identityId, role]);
+  }
+});
+after(() => pg.close());
+
+test('each staff action answers only the roles that cover it; prices, switches and balances stay with admins', async () => {
+  const shop = new ShopService(db, null, { env });
+  const wallet = new WalletService(db, null, { env } as any);
+  const bookings = new BookingService(db, null, { env });
+  const promotions = new PromotionService(db, null, new ContentService(db), { env });
+  const ads = new AdsService(db, { env });
+  const revenue = new RevenueService(db, new FlairocCatalog({} as any), env);
+  const id = randomUUID();
+  type Who = (typeof people)[string];
+  const step = (action: string) => ({ action, reason: 'A reason' });
+  const actions: [string, string[], (who: Who) => Promise<unknown>][] = [
+    ['revenue report', ['finance'], who => revenue.report(who, '2026-12-01', '2026-12-02')],
+    ['wallet page', ['finance'], who => wallet.adminView(who)],
+    ['wallet settings', [], who => wallet.updateSettings(who, {})],
+    ['wallet correction', [], who => wallet.adjust(who, {})],
+    ['bookings page', ['moderator', 'finance'], who => bookings.adminView(who)],
+    ['booking settings', [], who => bookings.updateSettings(who, {})],
+    ['seller balance', [], who => bookings.staffAdjustOwed(who, id, {})],
+    ['booking payment check', ['moderator', 'finance'], who => bookings.staffAct(who, id, step('check_payment'))],
+    ['booking refund retry', ['moderator', 'finance'], who => bookings.staffAct(who, id, step('retry_refund'))],
+    ['booking refunded by hand', ['finance'], who => bookings.staffAct(who, id, step('mark_refunded'))],
+    ['no-show decision', ['moderator'], who => bookings.staffAct(who, id, step('seller_no_show'))],
+    ['unknown booking step', ['moderator'], who => bookings.staffAct(who, id, step('anything'))],
+    ['promotions page', ['moderator', 'campaigns', 'finance'], who => promotions.adminView(who)],
+    ['promotion ledger', ['moderator', 'campaigns', 'finance'], who => promotions.ledger(who, id)],
+    ['promotion settings', [], who => promotions.updateSettings(who, {})],
+    ['promotion approval', ['moderator', 'campaigns'], who => promotions.staffAct(who, id, step('approve'))],
+    ['promotion decline', ['moderator', 'campaigns'], who => promotions.staffAct(who, id, step('decline'))],
+    ['promotion settlement', ['finance'], who => promotions.staffAct(who, id, step('settle'))],
+    ['promotion refund check', ['finance'], who => promotions.staffAct(who, id, step('check-refund'))],
+    ['ads page', ['moderator', 'campaigns'], who => ads.adminView(who)],
+    ['ads decision', ['moderator', 'campaigns'], who => ads.staffAct(who, id, step('approve'))],
+    ['ads settings', [], who => ads.updateSettings(who, {})],
+    ['shop page', ['shop'], who => shop.adminView(who)],
+    ['shop order step', ['shop'], who => shop.act(who, id, step('dispatch'), true)],
+    ['shop hides', ['shop'], who => shop.adminHides(who, false)],
+    ['hide a product', ['shop'], who => shop.addHide(who, {})],
+    ['show it again', ['shop'], who => shop.liftHide(who, id, {})],
+    ['shop settings', [], who => shop.updateSettings(who, {})],
+    ['store terms', [], who => shop.adminStores(who)],
+    ['store fees', [], who => shop.storeStep(who, 'x', step('settle'))],
+  ];
+  for (const [name, roles, run] of actions) for (const [role, who] of Object.entries(people)) {
+    // Past the role check an action may still fail on this empty database, but never as forbidden.
+    let status = 200;
+    try { await run(who); } catch (error: any) { assert.equal(typeof error.getStatus, 'function', `${name} as ${role}: ${error.stack}`); status = error.getStatus(); }
+    assert.equal(status !== 403, role === 'admin' || roles.includes(role), `${name} as ${role} answered ${status}`);
+  }
+});
+
+test('the pages are told the same duties, and the database refuses an unknown role', async () => {
+  assert.deepEqual(dutiesOf([]), []);
+  assert.deepEqual(dutiesOf(['account_manager']), []);
+  assert.deepEqual(dutiesOf(['shop']), ['shop.orders']);
+  assert.deepEqual(dutiesOf(['campaigns']), ['promotions.view', 'promotions.review', 'ads.review']);
+  assert.ok(dutiesOf(['admin']).length > dutiesOf(['finance', 'campaigns', 'moderator']).length);
+  await assert.rejects(() => sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'owner')", [people.nobody!.identityId]), /staff_roles_role_check/);
+});

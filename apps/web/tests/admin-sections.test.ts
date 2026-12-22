@@ -34,6 +34,12 @@ test("roles see only their pages; empty groups disappear", () => {
   const moderator = visibleGroups(session({ editorialReview: true })).map(group => group.id);
   assert.ok(moderator.includes("review"));
   assert.ok(!moderator.includes("system"));
+  // M-146: finance, campaigns and shop staff see only the pages their duties cover.
+  const pages = (...staffDuties: string[]) => visibleGroups(session({ staffDuties } as any)).flatMap(group => group.pages.map(page => page.href));
+  assert.deepEqual(pages("shop.orders"), ["/admin/shop/"]);
+  assert.deepEqual(pages("promotions.view", "promotions.review", "ads.review"), ["/admin/promotions/", "/admin/ads/"]);
+  assert.deepEqual(pages("revenue.view", "wallet.view", "bookings.view", "promotions.view"), ["/admin/wallet/", "/admin/bookings/", "/admin/promotions/", "/admin/revenue/"]);
+  assert.deepEqual(pages(), []);
   const manager = visibleGroups(session({ accountManagement: true }));
   // M-109: account managers follow their own requests for curated accounts.
   assert.deepEqual(manager.flatMap(group => group.pages.map(page => page.href)), ["/admin/requests/", "/curated-accounts/", "/admin/articles/"]);

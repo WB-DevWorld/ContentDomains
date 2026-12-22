@@ -169,7 +169,7 @@ test('with WooCommerce the shelf, prices and orders come from WooCommerce and th
   assert.equal(((await shop.order(yaw, order.id)) as any).stage, 'ready-to-dispatch');
   const view: any = await shop.adminView(admin);
   assert.ok(view.orders.some((o: any) => o.id === order.id && o.displayName === 'Yaw Darko'));
-  await assert.rejects(shop.adminView(yaw), /admin role/);
+  await assert.rejects(shop.adminView(yaw), /staff role/);
 });
 
 test('admins change markets and FLAIROC links, only to flairoc.com', async () => {
