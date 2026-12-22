@@ -1,0 +1,42 @@
+"use client";
+import Link from "next/link";
+import { BackLink, type Mine } from "./promote-shared";
+import { formatMicros } from "./promotion-rules";
+import { useResource } from "./resource";
+import { useSession } from "./session";
+import { viewerScope } from "./social-scope";
+
+// How promoting works and what it costs (M-148): the detail that used to stand in front of the
+// first tap. Numbers come from the server; signed-out visitors read the same page without them.
+export default function PromoteHow() {
+  const { session } = useSession();
+  const mine = useResource<Mine>(session ? "/api/promotions/me" : null, viewerScope(session));
+  const t = mine.data?.terms;
+  const days = t?.deliveryDays;
+  const price = (times: number) => t ? formatMicros(t.currency, t.baseImpressionMicros * times) : "";
+  return <div className="ct-page prm-page prm-narrow prm-how">
+    <BackLink href="/promote/">Promote</BackLink>
+    <header className="prm-head"><h1>How promoting works</h1><p>You pay to show a post to more people. It looks like any other post, with a small “Sponsored” label.</p></header>
+    <section><h2>What happens</h2><ol className="prm-steps-list">
+      <li><strong>You pay once</strong><span>Your budget is the most you can ever spend.</span></li>
+      <li><strong>We check it</strong><span>A person at Matlao looks at every promotion. We send a notice when it’s approved.</span></li>
+      <li><strong>It runs{days ? ` for ${days} days` : ""}</strong><span>See your views and opens in <Link href="/promote/results/">Your promotions</Link>.</span></li>
+    </ol></section>
+    {t && <section><h2>What you pay for</h2>
+      <dl className="prm-summary">
+        <div><dt>Someone sees your post</dt><dd>{price(1)}</dd></div>
+        <div><dt>They see it and open it</dt><dd>{price(t.clickMultiplier)} in all</dd></div>
+        <div><dt>They see it and send an enquiry</dt><dd>{price(t.enquiryMultiplier)} in all</dd></div>
+      </dl>
+      <p className="prm-fine">Each view is charged once, for the best result it leads to within {t.attributionHours} hours.</p>
+    </section>}
+    <section><h2>Good to know</h2>
+      <details className="prm-details"><summary>What if some budget is left?</summary><p>You can run the promotion for longer at no extra cost until the budget is used.</p></details>
+      <details className="prm-details"><summary>Can I get my money back?</summary><p>If we don’t approve your promotion, the full amount goes to your Matlao wallet. Payments are not refunded as cash.</p></details>
+      <details className="prm-details"><summary>Where does it show?</summary><p>In Explore results that match your post, between posts in the Feed and beside it on big screens. It never takes first place. If you choose one area, people see it when they look at posts from there.</p></details>
+      <details className="prm-details"><summary>What counts as a view?</summary><p>{t ? `At least ${t.viewabilityPercent}% of your post was on screen for ${t.viewabilityMs / 1000} second${t.viewabilityMs === 1000 ? "" : "s"}, at most once a day for each person.` : "Your post was properly on screen, at most once a day for each person."} Your own views and Matlao staff’s never count.</p></details>
+      <details className="prm-details"><summary>Does paying change Rankings?</summary><p>No. Rankings can’t be bought. <Link href="/help/rankings/">How Rankings work</Link></p></details>
+    </section>
+    <Link className="ct-button prm-main" href="/promote/">Choose a post</Link>
+  </div>;
+}

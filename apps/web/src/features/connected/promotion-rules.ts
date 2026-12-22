@@ -57,16 +57,16 @@ export function viewable(ratio: number, percent: number, hidden: boolean, preren
 }
 
 export const STATUS_HELP: Record<string, string> = {
-  draft: "Review the details, then pay.",
-  awaiting_payment: "Waiting for your payment.",
-  in_review: "Paid. Staff check every campaign before it runs.",
-  active: "Showing in matching searches.",
-  ended: "Delivery has ended. Clicks and enquiries can still count until settlement.",
-  settled: "Delivery finished. If budget is left, you can extend it.",
-  declined: "Declined by staff. The full payment is refunded.",
+  draft: "Pay to send it to us for a check.",
+  awaiting_payment: "We’re waiting for your payment.",
+  in_review: "Paid. We check every promotion before it runs.",
+  active: "People are seeing your post now.",
+  ended: "The run is over. Late opens and enquiries can still be counted for a day.",
+  settled: "The run is over.",
+  declined: "We didn’t approve this one.",
   cancelled: "Cancelled before payment. Nothing was charged.",
-  suspended: "Stopped by staff. It will be settled with what it delivered.",
-  needs_review: "Staff are checking the payment.",
+  suspended: "Matlao stopped this promotion.",
+  needs_review: "We’re checking your payment. You don’t need to do anything.",
 };
 
 /** "0.015" to 15000 micro units (up to six decimals); null otherwise. */

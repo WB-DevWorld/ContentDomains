@@ -1556,3 +1556,16 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Shown:** Membership shows this month's use. Studio mentions narration only when a quarter or less is left.
 - **Months** are calendar months in UTC, as for post videos. The numbers stay in Admin › Plans.
 - **Not enforced yet:** organisation seats, because membership of an organisation is managed in AccessLobby.
+
+## M-148 · 22 December 2026 · Promoting a post is three short steps, and everything else has its own page
+
+**Authority:** the owner asked on 22 December 2026 for the whole Promote journey to be rethought, so that promoting feels as simple as creating a social media post and a 16-year-old who never used Matlao could follow it. Choices below are engineering choices and can be changed.
+
+- **Start from the post.** `/promote/` asks one question, "Which post?", and shows the member's own posts as pictures. Instagram, Facebook, TikTok and X all start from the post and then ask for audience, budget and payment; none shows every price or setting first.
+- **Three steps, one question each:** who should see it, how much, check and pay. Each has its own address, so Back works. Sensible choices are already made: the whole country, the smallest budget, Explore results and the Feed.
+- **Nothing was removed.** Country, interests, time of day, placements, how often one person sees it and enquiry counting are under "More options" with the same defaults as before. Promoting several posts, sponsoring a page, results and prices each have a page. Old `#several` and `#sponsor` links still arrive.
+- **Views are shown as a range**, from every view becoming the dearest result to none doing so. Matlao says before payment when it is too quiet to use a budget in one run.
+- **Not enough in the wallet** no longer means starting again: the pay step adds exactly what is missing, and the wallet page leads back. The choices wait on the device for a day, for that account only, and are cleared at sign-out. Every retry reuses the same unpaid promotion, and an unanswered payment is read back before anything is said about it.
+- **Unchanged:** prices, limits, prepaid only, staff review, wallet credit after a decline, no cash refunds (M-058, M-099, M-100, M-108, M-131, M-132, M-142). The server still decides every amount. The API's rules and endpoints did not change; promotion notices now open Your promotions and sponsorship notices open the sponsor page.
+- **"16-year-old" is a test of clarity, not an audience.** Matlao's Terms still require members to be 18 or older.
+- **The install offer keeps quiet on Promote**, as in Studio, because it covered the choices and the pay button.

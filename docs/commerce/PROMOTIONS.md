@@ -4,6 +4,19 @@ Promote lets a member pay for a post to appear, labelled **Sponsored**, at the t
 
 Code: [service](../../apps/api/src/promotions/promotion.service.ts), [money and token rules](../../apps/api/src/promotions/promotion-math.ts), [settings](../../apps/api/src/promotions/promotion-settings.ts), [routes](../../apps/api/src/promotions/promotion.controller.ts), migration [`0037_promotions.sql`](../../apps/api/migrations/0037_promotions.sql), [tests](../../apps/api/test/promotions.test.ts). Web: [`/promote/`](../../apps/web/src/features/connected/Promote.tsx), [sponsored slots](../../apps/web/src/features/connected/ExploreGrid.tsx), [Admin › Promotions](../../apps/web/src/features/connected/AdminPromotions.tsx).
 
+## Pages (M-148)
+
+| Page | One job |
+| --- | --- |
+| `/promote/` | Choose one of your posts. Links to the rest, and the switch to let others promote your posts |
+| `/promote/?post=ID`, `&step=budget`, `&step=pay` | Who should see it, how much, check and pay |
+| `/promote/results/` | Your promotions: waiting for you, in progress, finished |
+| `/promote/several/` | Many posts or places, one payment (M-108) |
+| `/promote/sponsor/` | Sponsor a page (M-132) |
+| `/promote/how-it-works/` | Prices in words and common questions |
+
+The choices of an unfinished promotion stay in `localStorage` (`matlao:promote`) for a day, tied to the account, so adding money to the wallet can come back to the pay step. They are cleared after paying and at sign-out. The unpaid promotion is made only when the member presses Pay and is reused by each retry with the same choices.
+
 ## Rules
 
 - **What can be promoted.** A post only, never a product or service. The payer's own post, or anyone's public, published, unflagged post whose creator's profile is visible, only when the creator turned on **Let others promote my posts** (Promote page, off by default, M-091), and not when either of them has blocked the other. Turning the setting off, a block, moderation or the post leaving public view also stops running campaigns from showing.

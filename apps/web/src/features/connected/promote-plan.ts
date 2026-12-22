@@ -1,0 +1,83 @@
+import { MICROS_PER_MINOR, formatMinor } from "./promotion-rules.ts";
+
+// Promote, step by step (M-148): the plain rules behind the short pages, apart from React so
+// tests can import them. The server still decides every price, limit and payment.
+
+export type PromoteStep = "who" | "budget" | "pay";
+export const PROMOTE_STEPS: PromoteStep[] = ["who", "budget", "pay"];
+export const promoteStep = (value: string | null): PromoteStep => (PROMOTE_STEPS.includes(value as PromoteStep) ? value as PromoteStep : "who");
+export function promoteHref(postId: string, step: PromoteStep = "who") {
+  return "/promote/?post=" + encodeURIComponent(postId) + (step === "who" ? "" : "&step=" + step);
+}
+
+/** Up to three ready-made budgets, starting from the smallest allowed one. */
+export function budgetChoices(minimumMinor: number, maximumMinor: number): number[] {
+  return [1, 2, 5].map(times => minimumMinor * times).filter((minor, index) => index === 0 || minor <= maximumMinor);
+}
+
+/** GHS 15 rather than GHS 15.00 where nothing is being charged yet. */
+export function shortMoney(currency: string, minor: number): string {
+  return minor % 100 === 0 ? `${currency} ${(minor / 100).toLocaleString("en-GB")}` : formatMinor(currency, minor);
+}
+/** Minor units as the plain decimal the server reads: 1550 → "15.50". */
+export const moneyInput = (minor: number) => minor % 100 === 0 ? String(minor / 100) : `${Math.floor(minor / 100)}.${String(minor % 100).padStart(2, "0")}`;
+
+/** Fewest views a budget buys (everyone acts on it) and most (nobody does). */
+export function viewRange(minor: number, baseMicros: number, maxMultiple: number): { least: number; most: number } {
+  const micros = minor * MICROS_PER_MINOR;
+  return { least: Math.floor(micros / (baseMicros * maxMultiple)), most: Math.floor(micros / baseMicros) };
+}
+const count = (value: number) => value.toLocaleString("en-GB");
+export function viewsText(minor: number, baseMicros: number, maxMultiple: number): string {
+  const { least, most } = viewRange(minor, baseMicros, maxMultiple);
+  return least === most ? `about ${count(least)} views` : `about ${count(least)} to ${count(most)} views`;
+}
+
+/** Said before paying when Matlao is too quiet for the budget to be used in one run. */
+export function quietNote(reach: { basis: string; forecastImpressions?: number } | undefined, least: number, days: number): string | null {
+  if (!reach) return null;
+  if (reach.basis !== "measured" || !reach.forecastImpressions) return `We can’t yet tell how many people will see it in ${days} days. If some of your budget is left, you can run it for longer at no extra cost.`;
+  if (reach.forecastImpressions >= least) return null;
+  return `Matlao is still growing. Right now we expect about ${count(reach.forecastImpressions)} views in ${days} days, so this budget may need longer. You can keep it running at no extra cost.`;
+}
+
+/** What a member reads for each stage of a promotion. */
+export const STATUS_WORD: Record<string, string> = {
+  draft: "Not paid yet", awaiting_payment: "Not paid yet", in_review: "Being checked", active: "Running", ended: "Finished", settled: "Finished",
+  declined: "Not approved", cancelled: "Cancelled", suspended: "Stopped", needs_review: "Checking payment",
+};
+export const isUnpaid = (status: string) => status === "draft" || status === "awaiting_payment";
+export const isLive = (status: string) => status === "active" || status === "in_review" || status === "needs_review";
+
+// ---------- Progress kept on this device ----------
+// Adding money happens on the payment company's page, so the choices wait here for a day.
+
+export type PromoteChoices = {
+  postId: string; country: string; place: { id: string; name: string } | null; budget: string;
+  /** null: the post's own service, when it has one. "" : count no enquiries. */
+  beneficiary: string | null; interests: string[]; dayparts: string[]; placements: string[]; weekly: number;
+};
+export type PromoteProgress = { owner: string; at: number; choices: PromoteChoices; draft: { id: string; key: string } | null };
+const KEY = "matlao:promote";
+export const PROGRESS_MS = 24 * 3_600_000;
+const ID = /^[0-9a-f-]{36}$/i;
+const strings = (value: unknown): value is string[] => Array.isArray(value) && value.length <= 20 && value.every(item => typeof item === "string" && item.length <= 60);
+
+export function parseProgress(raw: string | null, owner: string, now: number): PromoteProgress | null {
+  try {
+    const saved = JSON.parse(raw ?? "") as PromoteProgress;
+    const c = saved?.choices;
+    if (!saved || saved.owner !== owner || typeof saved.at !== "number" || now - saved.at > PROGRESS_MS || saved.at - now > 60_000) return null;
+    if (!c || !ID.test(c.postId) || !/^[A-Z]{2}$/.test(c.country) || typeof c.budget !== "string" || c.budget.length > 12) return null;
+    if (c.place !== null && (!c.place || !ID.test(c.place.id) || typeof c.place.name !== "string")) return null;
+    if (c.beneficiary !== null && typeof c.beneficiary !== "string") return null;
+    if (!strings(c.interests) || !strings(c.dayparts) || !strings(c.placements) || !Number.isInteger(c.weekly) || c.weekly < 1 || c.weekly > 7) return null;
+    if (saved.draft && (!ID.test(saved.draft.id) || typeof saved.draft.key !== "string")) return null;
+    return { owner, at: saved.at, choices: c, draft: saved.draft ?? null };
+  } catch { return null; }
+}
+export function readProgress(owner: string, now = Date.now()): PromoteProgress | null {
+  try { return parseProgress(localStorage.getItem(KEY), owner, now); } catch { return null; }
+}
+export function saveProgress(progress: PromoteProgress) { try { localStorage.setItem(KEY, JSON.stringify(progress)); } catch { /* private mode: the page still works */ } }
+export function clearProgress() { try { localStorage.removeItem(KEY); } catch { /* nothing kept */ } }

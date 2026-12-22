@@ -114,6 +114,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-074 | Explore, search | Correctness | Searching for someone by @handle found nothing. | S2 | Fixed in source 22 Dec (M-146). |
 | EA-075 | Activity, pushes | Journey | Shop, booking, billing, campaign, follower and review notices said something happened but led nowhere. | S2 | Fixed in source 22 Dec (M-146). |
 | EA-076 | Membership, Studio | Trust | Membership promised monthly articles and narration minutes that nothing counted or applied. | S2 | Fixed in source 22 Dec (M-146): counted, shown and applied. |
+| EA-077 | Promote | Journey | One page held campaigns, a long form, bundles, sponsorship, prices and rules: 9.4 phone screens, 1,181 words and 76 controls before anything was chosen. A short wallet balance meant leaving and starting again, and the install offer covered the pay button. | S2 | Fixed in source 22 Dec (M-148): choose a post, then three steps; other jobs have their own pages. Not yet seen on staging. |
 
 ## Design decisions recorded here
 
@@ -132,6 +133,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | 21 Dec 2026 | Staging signed in (staff admin account, Free plan) in the owner's Edge, 25 pages at 390 and 1440 px in same-origin frames: feed, explore, studio, activity, profile, account, saved, library, promote, bookings, offerings, wallet, insights, plans, shop, community, Contact Matlao, Admin home, Admin › Contact, editorial review, moderation, Admin › Questions, Ads, Bookings, Users. Then Contact Matlao end to end. | No sideways scroll, text under 12px, broken images or missing alt text on any page. Checkboxes are inside labels 32 to 42 px tall (pass). Community cover links are hidden duplicates (pass). Found EA-040 (fixed) and EA-041. Contact Matlao: a member message got reference MT-JP533T, appeared in Admin › Contact, the answer reached Activity › Updates and "Your messages". |
 | 21 Dec 2026 | Production (matlao.com) signed out, 1024 and 375 px: feed, explore, rankings, shop, join, plans, help, studio, community, people, 404. Per page: sideways scroll, control names, target sizes, images, headings, text under 12px, placeholders, `/api` reads (3 to 6 per page, one round). | No sideways scroll, unnamed controls, missing alt text or broken images. Found EA-031 to EA-036; EA-019 confirmed fixed, EA-017 and EA-013 confirmed open. Staging signed-in journeys blocked (EA-037). |
 | 22 Dec 2026 | Shop shelf, product, bag and orders, production build with a stand-in API, signed in and signed out, 320 to 2560 px, plus a phone held sideways (M-144) | No overflow, cut text, unnamed or covered control; keyboard order and focus ring checked with 70 Tab presses per page. `/api` reads: shelf 1 plus the session, product 1 plus looks when scrolled near. Not checked: a screen reader, real phones, a real catalogue. |
+| 22 Dec 2026 | Promote, all six pages, against a stand-in API at 320, 390, 834 and 1440 px, with keyboard-only and payment failure runs | No sideways scroll or page errors. Not checked: a screen reader, a real payment, staging. |
 
 ## Next action
 
