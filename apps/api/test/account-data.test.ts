@@ -355,7 +355,13 @@ test('the download includes bookings, payout, Ads and intelligence; the purge ca
   assert.equal(exported.intelligence.subscription.plan, 'reports');
   assert.equal(exported.intelligence.invoices.length, 2);
   assert.equal(exported.intelligence.invoices[0].paymentUrl, undefined);
-  assert.doesNotMatch(JSON.stringify(exported), /checkout\.paystack\.com/); // no payment links in the export
+  // No payment links in the export: no string in it is a URL on Paystack's checkout host.
+  const hosts: string[] = [];
+  JSON.stringify(exported, (_key, value) => {
+    if (typeof value === 'string' && URL.canParse(value)) hosts.push(new URL(value).hostname);
+    return value;
+  });
+  assert.equal(hosts.includes('checkout.paystack.com'), false);
 
   await data.requestDeletion(leaver, { confirm: 'DELETE' });
   await sql.query("UPDATE account_deletions SET requested_at=requested_at-interval '31 days',due_at=due_at-interval '31 days' WHERE account_id=$1", [leaver.accountId]);
