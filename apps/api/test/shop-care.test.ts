@@ -28,7 +28,7 @@ const V = `variant_${'A'.padEnd(26, '0')}`; const ITEM = `med-cetech-${V}`;
 const product = { id: `prod_${'B'.padEnd(26, '0')}`, title: 'Lace glue', status: 'published', metadata: { company: 'cb' }, variants: [{ id: V, manage_inventory: false, calculated_price: { calculated_amount: 100, currency_code: 'ghs' } }] };
 
 // One fake Medusa: carts by number, each paid or not; one order per paid cart.
-let carts = 0; let down = false; let bodies: any[] = []; let orderReads = 0; let completes = 0;
+let carts = 0; let down = false; let busy = false; let bodies: any[] = []; let orderReads = 0; let completes = 0;
 const paidCarts = new Set<string>(); const broken = new Set<string>(); const soldOut = new Set<string>(); const placed = new Map<string, any>(); const shipping = new Map<string, number>();
 const fetcher = async (url: string, init: any = {}) => {
   const path = new URL(url).pathname; const body = init.body ? JSON.parse(init.body) : null;
@@ -44,7 +44,7 @@ const fetcher = async (url: string, init: any = {}) => {
   if (cart?.[2] === 'complete') {
     completes++;
     if (broken.has(cart[1])) return Response.json({ message: 'An unknown error occurred.' }, { status: 500 });
-    if (soldOut.has(cart[1])) return Response.json({ message: 'Some variant does not have the required inventory' }, { status: 400 });
+    if (soldOut.has(cart[1])) return busy ? Response.json({ message: 'Too many requests' }, { status: 429 }) : Response.json({ message: 'Some variant does not have the required inventory' }, { status: 400 });
     if (!paidCarts.has(cart[1])) return Response.json({ type: 'cart', error: { message: 'not paid' } });
     const id = `order_${cart[1]}`; const total = 100 + shipping.get(cart[1])!;
     if (!placed.has(id)) placed.set(id, { id, display_id: carts, total, currency_code: 'ghs', status: 'pending', payment_status: 'captured', fulfillment_status: 'not_fulfilled', payment_collections: [{ captured_amount: total, refunded_amount: 0 }] });
@@ -247,6 +247,9 @@ test('an order cancelled with part of its money back stops being dispatchable at
   await shop.readBackMedusa();
   const held = await row(o.id);
   assert.deepEqual([held.stage, Number(held.refunded_total), Number(held.refund_amount)], ['refund-pending', 40, 90]);
+  assert.ok((await notices(o.buyer)).includes('Order cancelled'));
+  Object.assign(o.medusa, { payment_collections: [{ captured_amount: 130, refunded_amount: 80 }] }); await again();
+  await shop.readBackMedusa(); assert.equal(Number((await row(o.id)).refund_amount), 50, 'what is still due');
   await assert.rejects(shop.act(staff, o.id, { action: 'dispatch' }, true), /waits for both payments/);
   Object.assign(o.medusa, { payment_status: 'refunded', payment_collections: [{ captured_amount: 130, refunded_amount: 130 }] }); await again();
   await shop.readBackMedusa(); const done = await row(o.id);
@@ -268,6 +271,9 @@ test('a closed order Medusa refuses to place is put in front of staff, and the m
   assert.match(seen.paymentRefusal, /inventory/); assert.equal(seen.checkingPayment, true);
   const member = await shop.order(o.buyer, o.id);
   assert.equal('paymentRefusal' in member, false); assert.equal(member.checkingPayment, true);
+  // A busy answer says nothing, so the staff alert stays.
+  busy = true; await again(); await shop.recheckClosed(); busy = false;
+  assert.match((await row(o.id)).payment_refusal, /inventory/);
   await age(o.id, 24 * 15); assert.equal((await shop.order(o.buyer, o.id)).checkingPayment, false);
 });
 

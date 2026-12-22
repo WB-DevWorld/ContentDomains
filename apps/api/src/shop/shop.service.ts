@@ -738,8 +738,8 @@ export class ShopService {
     try { result = await medusa.complete(row.medusa_cart_id); } catch { return 'unavailable'; }
     if (!result.order) {
       // Sold out after the member paid, for example: Medusa stops before it asks Paystack, so staff look.
-      if (late) await this.db.query('UPDATE shop_orders SET payment_refusal=$2 WHERE id=$1', [row.id, result.refused ? (result.error ?? 'No reason given.').slice(0, 300) : null]);
-      else await this.db.query('UPDATE shop_orders SET updated_at=now() WHERE id=$1', [row.id]);
+      if (late && !result.busy) await this.db.query('UPDATE shop_orders SET payment_refusal=$2 WHERE id=$1', [row.id, result.refused ? (result.error ?? 'No reason given.').slice(0, 300) : null]);
+      if (!late) await this.db.query('UPDATE shop_orders SET updated_at=now() WHERE id=$1', [row.id]);
       return 'waiting';
     }
     if (late) return this.latePayment(row, result.order.id, displayId(result.order));
@@ -838,10 +838,11 @@ export class ShopService {
         if (row.store) await this.storeBilling.returnSaleCommission(row.store, row.id, goodsMinor, refunded ? Math.max(goodsMinor, amount) : amount);
         // Cancelled with only part of the money back: stop dispatch in the same step.
         const to: Stage = refunded ? 'refunded' : state.cancelled ? 'refund-pending' : row.stage;
+        const settling = to === 'refunded' || to === 'refund-pending';
         const due = refunded ? amount : (state.capturedMinor || totalMinor) - amount;
-        const moved = await this.moveFromMedusa(row, to, `,refunded_total=$4${to === row.stage ? '' : ',refund_amount=$5,note=NULL'}`, [round(amount / 100), ...(to === row.stage ? [] : [round(due / 100)])], {
-          key: `shop:refunded:${row.id}:${amount}`, title: refunded ? 'Order refunded' : 'Part of your order was refunded',
-          body: `${cedis(amount)} was refunded to how you paid. Your bank or Mobile Money provider may take a few days to show it.`,
+        const moved = await this.moveFromMedusa(row, to, `,refunded_total=$4${settling ? ',refund_amount=$5,note=NULL' : ''}`, [round(amount / 100), ...(settling ? [round(due / 100)] : [])], {
+          key: `shop:refunded:${row.id}:${amount}`, title: refunded ? 'Order refunded' : state.cancelled ? 'Order cancelled' : 'Part of your order was refunded',
+          body: `${state.cancelled && !refunded ? `The shop cancelled your order. ${cedis(due)} is still to come. ` : ''}${cedis(amount)} was refunded to how you paid. Your bank or Mobile Money provider may take a few days to show it.`,
         }, round((amount - known) / 100));
         return moved ? 'changed' : 'same';
       }

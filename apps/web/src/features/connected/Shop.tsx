@@ -159,7 +159,7 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
     <dl>
       <div><dt>{stage === "awaiting-payment" ? "Goods to pay" : order.goodsPaidAt ? "Goods paid" : "Goods"}</dt><dd>{money(order.goods)}</dd></div>
       {order.quote !== null && <div><dt>{order.deliveryPaidAt ? "Delivery paid" : order.backend === "medusa" ? (order.method === "pickup" ? "Pickup" : "Delivery") : "Delivery quote"}</dt><dd>{money(order.quote)}</dd></div>}
-      {(stage === "refund-pending" || stage === "refunded") && order.refund !== null && <div><dt>{stage === "refunded" ? "Full refund confirmed" : "Full refund initiated"}</dt><dd>{money(order.refund)}</dd></div>}
+      {(stage === "refund-pending" || stage === "refunded") && order.refund !== null && <div><dt>{stage === "refunded" ? "Full refund confirmed" : order.refunded ? "Still to be refunded" : "Full refund initiated"}</dt><dd>{money(order.refund)}</dd></div>}
       {Boolean(order.refunded) && stage !== "refunded" && <div><dt>Refunded so far</dt><dd>{money(order.refunded!)}</dd></div>}
     </dl>
     {stage === "awaiting-payment" && order.backend === "medusa" && <>

@@ -237,14 +237,14 @@ export class MedusaClient {
   /**
    * Completes a cart. Medusa asks the provider (Paystack verifies) before it makes an order.
    * `refused` means Medusa would not place the order for another reason than an unconfirmed
-   * payment, such as stock (not a busy or signed-out answer), so it says nothing about whether the member paid.
+   * payment, such as stock so it says nothing about whether the member paid. `busy` is no answer at all: ask again later.
    */
-  async complete(cartId: string): Promise<{ order: MedusaOrder | null; error: string | null; refused?: boolean }> {
+  async complete(cartId: string): Promise<{ order: MedusaOrder | null; error: string | null; refused?: boolean; busy?: boolean }> {
     try {
       const result = await this.call<{ type: 'order' | 'cart'; order?: MedusaOrder; error?: { message?: string } }>(`/store/carts/${encodeURIComponent(cartId)}/complete`, { method: 'POST', body: {} });
       return result.type === 'order' && result.order ? { order: result.order, error: null } : { order: null, error: text(result.error?.message, 300) || 'Payment not confirmed yet.' };
     } catch (error) {
-      if (error instanceof MedusaError && error.status < 500) return { order: null, error: error.message, refused: ![401, 409, 429].includes(error.status) };
+      if (error instanceof MedusaError && error.status < 500) return { order: null, error: error.message, ...([401, 409, 429].includes(error.status) ? { busy: true } : { refused: true }) };
       throw error;
     }
   }
