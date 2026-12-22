@@ -570,7 +570,7 @@
 .ld-tags a { color: var(--ld-accent); font-weight: 620; }
 .ld-post > .ct-narration, .ld-post > .mv-inline, .ld-post > section { margin: 14px 16px 4px; }
 .ld-post-notes .ct-text-button { margin: 4px 0 10px; }
-.ld-post-notes select { min-height: 40px; padding: 0 10px; border: 1px solid var(--ld-line); border-radius: 10px; background: #fff; font: inherit; }
+.ld-post-notes select { min-height: 40px; padding: 0 10px; border: 1px solid var(--ld-line); border-radius: 10px; background: white; font: inherit; }
 .ld-related-grid a { color: inherit; text-decoration: none; }
 .ld-related-empty {
   display: grid; place-items: center; aspect-ratio: 4 / 5; border-radius: 14px;
