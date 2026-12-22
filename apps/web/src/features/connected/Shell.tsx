@@ -128,6 +128,8 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     const path = pathname.replace(/\/$/, "");
     if (item.href === "/") return path === "" || path.startsWith("/post");
     if (item.href === "/explore/") return /^\/(?:explore|domains|collection|collections|profile)(?:\/|$)/.test(path);
+    // The bag, orders and product pages are part of the shop (M-144).
+    if (item.href === "/shop/") return /^\/shop(?:\/|$)/.test(path);
     return path === item.href.slice(0, -1);
   }
   useEffect(() => {
@@ -202,6 +204,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         {session && <InviteMenuItem />}
         <Link href="/library/"><Icon name="collection" size={19} />Media library</Link>
         <Link href="/shop/"><Icon name="bag" size={19} />Shop</Link>
+        {session && <Link href="/shop/orders/"><Icon name="activity" size={19} />Your orders</Link>}
         {session && <Link href="/promote/"><Icon name="discover" size={19} />Promote a post</Link>}
         {session && <Link href="/bookings/"><Icon name="activity" size={19} />Bookings</Link>}
         {session && <Link href="/wallet/"><Icon name="bag" size={19} />Wallet</Link>}

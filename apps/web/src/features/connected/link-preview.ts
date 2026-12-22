@@ -188,6 +188,30 @@ export async function fetchShareAccount(id: unknown, deps: PreviewDeps = {}): Pr
   };
 }
 
+export type ShareProduct = { id: string; title: string; description: string; price: number; variable: boolean; stock: number; image: string | null };
+const PRODUCT_ID = /^[A-Za-z0-9_-]{1,200}$/;
+
+/** A shop product (M-144) from the same public read its page makes; null when it is not offered. */
+export async function fetchShareProduct(id: unknown, deps: PreviewDeps = {}): Promise<ShareProduct | null> {
+  if (typeof id !== "string" || !PRODUCT_ID.test(id)) return null;
+  const record = (await readShare("/api/shop/products/" + encodeURIComponent(id), deps))?.product as Record<string, unknown> | undefined;
+  if (!record || typeof record.id !== "string" || !PRODUCT_ID.test(record.id) || typeof record.title !== "string" || typeof record.price !== "number") return null;
+  let picture: string | null = null;
+  try { const url = new URL(String(record.image ?? "")); if (url.protocol === "https:" && !url.username && !url.password) picture = url.href; } catch { /* no usable photo */ }
+  return { id: record.id, title: record.title, description: typeof record.description === "string" ? record.description : "", price: record.price, variable: record.variable === true, stock: Number(record.stock) || 0, image: picture };
+}
+
+/** "Body wave wig · From GHS 450": the price is what someone asks first when a product is shared. */
+export function productMetadata(product: ShareProduct | null, origin: string | null): Metadata {
+  if (!product) return genericMetadata(origin, "Shop");
+  const name = plainText(product.title) || "Shop product";
+  const amount = product.price.toLocaleString("en-GH", { minimumFractionDigits: Number.isInteger(product.price) ? 0 : 2, maximumFractionDigits: 2 });
+  const price = product.stock > 0 ? (product.variable ? "From GHS " : "GHS ") + amount : "Out of stock";
+  const base = specificMetadata(origin, { pageTitle: name, title: `${name} · ${price}`, description: truncateText(product.description || "In the Matlao shop."), path: "/shop/product/?id=" + encodeURIComponent(product.id), image: null, alt: name, type: "website" });
+  if (!product.image) return base;
+  return { ...base, openGraph: { ...base.openGraph, images: [{ url: product.image, alt: name }] }, twitter: { ...base.twitter, card: "summary_large_image", images: [product.image] } } as Metadata;
+}
+
 const INVITE_TOKEN = /^[A-HJ-NP-Z2-9]{8}(?:[A-HJ-NP-Z2-9]{2})?$/;
 export const INVITE_DESCRIPTION = "Share the looks you love and the story behind them. Use this link to join.";
 
