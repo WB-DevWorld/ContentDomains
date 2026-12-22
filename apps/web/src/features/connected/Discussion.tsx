@@ -5,7 +5,7 @@ import { api, errorText } from "./api";
 import { orderComments, reportReasons, type Comment } from "./comment-model";
 import type { Page } from "./contracts";
 import { MentionPicker } from "./MentionPicker";
-import { mentionBeingTyped, mentionParts, withMention } from "./mentions";
+import { MAX_MENTIONS, mentionBeingTyped, mentionParts, mentionsFull, withMention } from "./mentions";
 import { postPath, profilePath, signInPath } from "./mode";
 import { useResource } from "./resource";
 import { postCommentsPath } from "./page-paths";
@@ -125,7 +125,7 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
     {session ? <form onSubmit={event => void submit(event)} className="ma-comment-compose" onKeyDown={event => { if (event.key === "Escape" && typing) { setTyping(null); editor.current?.focus(); } }}>
       {replyTo && <div className="ma-reply-target">Replying to {replyTo.author.displayName}<button type="button" onClick={() => { setReplyTo(null); editor.current?.focus(); }}>Cancel reply</button></div>}
       <label className="ma-comment-field"><span className="ma-social-sr">{replyTo ? "Write a reply" : "Write a comment"}</span><textarea ref={editor} rows={2} maxLength={3000} value={body} placeholder={replyTo ? "Write a reply…" : "Add a comment…"} onChange={event => { setBody(event.target.value); setPosted(""); setTyping(mentionBeingTyped(event.target.value, event.target.selectionStart)); }} required disabled={busy} /></label>
-      {typing && !busy && <MentionPicker query={typing.query} onPick={mention} />}
+      {typing && !busy && (mentionsFull(body, typing) ? <p className="ma-mention-full" role="status">A comment can mention up to {MAX_MENTIONS} people.</p> : <MentionPicker query={typing.query} onPick={mention} />)}
       <div className="ma-compose-foot"><small>Be kind. Comments are public on public posts. Type @ to mention someone.</small><button className="ma-post-comment" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : replyTo ? "Post reply" : "Post comment"}</button></div>
       {issue ? <Problem message={issue} /> : <span className={posted ? "ma-social-feedback" : "ma-social-sr"} role="status" aria-live="polite">{posted}</span>}
     </form> : status !== "loading" && <a className="ma-follow ct-comment-signin" href={signInPath(postPath(postId) + "#comments")}>{replyTo ? "Sign in to reply" : "Sign in to comment"}</a>}

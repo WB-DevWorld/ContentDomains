@@ -323,6 +323,11 @@
 .ma-note-body .ma-mention:hover {
   text-decoration: underline;
 }
+.ma-mention-full {
+  margin: 6px 0 0;
+  color: var(--ma-social-muted);
+  font-size: 0.82rem;
+}
 .ma-mention-list {
   margin: 6px 0 0;
   padding: 0;

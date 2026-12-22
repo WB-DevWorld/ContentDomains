@@ -19,6 +19,15 @@ export function mentionParts(text: string, mentions: Mention[] = []): MentionPar
   return parts;
 }
 
+/** The most people one comment can mention; the server keeps the same limit. */
+export const MAX_MENTIONS = 5;
+
+/** Whether the rest of the text already names as many people as a comment can mention. */
+export function mentionsFull(text: string, typing: { start: number; query: string }): boolean {
+  const rest = text.slice(0, typing.start) + " " + text.slice(typing.start + typing.query.length + 1);
+  return new Set([...rest.matchAll(/(^|[^\p{L}\p{N}_@/])@([a-z][a-z0-9_]{2,29})(?![a-z0-9_])/giu)].map(match => match[2]!.toLowerCase())).size >= MAX_MENTIONS;
+}
+
 /** The @name being typed at the caret, once it has two letters; null anywhere else. */
 export function mentionBeingTyped(text: string, caret: number): { start: number; query: string } | null {
   const match = /(?:^|[^\p{L}\p{N}_@/])@([a-z][a-z0-9_]{1,29})$/iu.exec(text.slice(0, caret));

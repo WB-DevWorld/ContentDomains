@@ -323,6 +323,8 @@ function FeedContent() {
   const dataSaver = useDataSaver();
   const [mode, setMode] = useState<"discover" | "following" | "surprise">("discover");
   const [surprise, setSurprise] = useState(0);
+  // Choosing styles gives For you a new order, so pages opened in the old one start again.
+  const [ranked, setRanked] = useState(0);
   const [authorId, setAuthorId] = useState("");
   const [style, setStyle] = useState<string>(allStyles);
   const [placeId, setPlaceId] = useState("");
@@ -446,8 +448,8 @@ function FeedContent() {
         {tag && <button type="button" onClick={() => setTag("")}>#{tag} ×</button>}
       </div>}
       {mode === "discover" && !selected && <FeaturedMembers area={place?.name} />}
-      {session && mode === "discover" && !selected && filterCount === 0 && <InterestsCard asked={feed.data?.interestsAsked !== false} onSaved={feed.reload} />}
-      <Results key={request} request={request} page={feed.data} loading={feed.loading || !ready} error={feed.error} reload={feed.reload} mode={mode} followingCount={feed.data?.followingCount ?? 0} style={style} reset={reset} narrowed={mode !== "discover" || filterCount > 0 || !!authorId} />
+      {session && mode === "discover" && !selected && filterCount === 0 && <InterestsCard asked={feed.data?.interestsAsked !== false} onSaved={() => { setRanked(value => value + 1); feed.reload(); }} />}
+      <Results key={request + "#" + ranked} request={request} page={feed.data} loading={feed.loading || !ready} error={feed.error} reload={feed.reload} mode={mode} followingCount={feed.data?.followingCount ?? 0} style={style} reset={reset} narrowed={mode !== "discover" || filterCount > 0 || !!authorId} />
     </section>
     <CommunityAside posts={feed.data?.items ?? []} />
   </div>;

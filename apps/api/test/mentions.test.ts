@@ -92,6 +92,11 @@ test('no mention across a block, on a post the person cannot open, or of a close
   assert.deepEqual((await content.findPeopleToShare(writer as any, { q: '@adwoa', handles: '1' })).items.map((person: any) => person.handle), ['adwoa_1']);
 });
 
+test('the picker puts a handle that starts with the letters before a name that only contains them', async () => {
+  await sql.query("UPDATE accounts SET display_name='A person with yaw inside' WHERE id=$1", [adwoa.accountId]);
+  assert.deepEqual((await content.findPeopleToShare(writer as any, { q: 'yaw', handles: '1' })).items.map((person: any) => person.handle), ['yaw_k', 'adwoa_1']);
+});
+
 test('deleting an account removes the mentions of it', async () => {
   await sql.query("INSERT INTO account_deletions(id,account_id,requested_by,requested_at,due_at) VALUES($1,$2,$3,now()-interval '31 days',now()-interval '1 day')", [randomUUID(), adwoa.accountId, adwoa.identityId]);
   await purgeDueAccounts(database);

@@ -101,7 +101,8 @@ export class ContentEngagementService {
     const clientRequestId = textInput(body.clientRequestId, 'Comment reference', 128);
     const requestedParentId = body.parentId ? uuidInput(body.parentId, 'Parent comment') : null;
     return this.db.transaction(async (client) => {
-      await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      // Not a full lock: two members mentioning each other at once must not wait for one another.
+      await client.query('SELECT id FROM accounts WHERE id=$1 FOR NO KEY UPDATE', [account.accountId]);
       const post = await client.query<{ account_id: string }>(`SELECT account_id FROM posts p WHERE p.id=$1 AND p.status='published' AND ${postSeenSql('$2')} FOR SHARE`, [postId, account.accountId]);
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);

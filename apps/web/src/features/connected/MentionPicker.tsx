@@ -11,20 +11,20 @@ type Person = { id: string; displayName: string; handle: string | null };
  */
 export function MentionPicker({ query, onPick }: { query: string; onPick: (handle: string) => void }) {
   const { session } = useSession();
-  const [found, setFound] = useState<{ query: string; people: Person[] }>({ query: "", people: [] });
+  const [found, setFound] = useState<{ query: string; people: Person[]; failed?: boolean }>({ query: "", people: [] });
   useEffect(() => {
     if (!session) return;
     const request = new AbortController();
     const timer = setTimeout(() => {
       api<{ items: Person[] }>("/api/people/share-search?handles=1&q=" + encodeURIComponent(query), { signal: request.signal })
         .then(answer => setFound({ query, people: answer.items.slice(0, 5) }))
-        .catch(() => { if (!request.signal.aborted) setFound({ query, people: [] }); });
+        .catch(() => { if (!request.signal.aborted) setFound({ query, people: [], failed: true }); });
     }, 250);
     return () => { clearTimeout(timer); request.abort(); };
   }, [query, session]);
   const people = found.people;
   return <>
-    <span className="ma-social-sr" role="status">{found.query !== query ? "" : people.length ? `${people.length} ${people.length === 1 ? "person" : "people"} to mention. Press Tab to choose.` : "No one found with that name."}</span>
+    <span className="ma-social-sr" role="status">{found.query !== query || found.failed ? "" : people.length ? `${people.length} ${people.length === 1 ? "person" : "people"} to mention. Press Tab to choose.` : "No one found with that name."}</span>
     {people.length > 0 && <ul className="ma-mention-list" aria-label="People to mention">
       {people.map(person => <li key={person.id}><button type="button" onClick={() => onPick(person.handle!)}><strong>{person.displayName}</strong> <span>@{person.handle}</span></button></li>)}
     </ul>}
