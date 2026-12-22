@@ -35,12 +35,12 @@ export class ShopSaves {
   /** GET /api/shop/saves: the account's saved products, newest first; hidden ones left out. */
   async list(account: ActingAccount) {
     const rows = await this.db.query<SaveRow>('SELECT * FROM shop_saves WHERE account_id=$1 ORDER BY created_at DESC, product_id LIMIT $2', [account.accountId, MAX_SAVES]);
-    const { products, source, down } = await this.shop.products();
+    const { products, source, down, hiddenIds = [] } = await this.shop.products();
     const byId = new Map(products.map((p) => [p.id, p]));
     const shown = rows.rows.flatMap((row): { row: SaveRow; product: Product | null }[] => {
       const product = byId.get(row.product_id);
       // While the shop, or this product's own store, cannot be reached, keep the id so the buttons stay right.
-      if (!product) return source === 'none' || down.includes(storeOf(row.product_id)) ? [{ row, product: null }] : [];
+      if (!product) return !hiddenIds.includes(row.product_id) && (source === 'none' || down.includes(storeOf(row.product_id))) ? [{ row, product: null }] : [];
       return [{ row, product }];
     });
     return {
@@ -56,9 +56,9 @@ export class ShopSaves {
     if (!isProductId(productId)) throw new BadRequestException('Choose a product.');
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     for (const key of ['notifyStock', 'notifyPrice']) if (body[key] !== undefined && typeof body[key] !== 'boolean') throw new BadRequestException('Notices are either on or off.');
-    const { products, down } = await this.shop.products();
+    const { products, down, hiddenIds = [] } = await this.shop.products();
     const product = products.find((p) => p.id === productId);
-    if (!product && down.includes(storeOf(productId))) throw new ServiceUnavailableException('This product’s shop can’t be reached just now. Please try again later.');
+    if (!product && !hiddenIds.includes(productId) && down.includes(storeOf(productId))) throw new ServiceUnavailableException('This product’s shop can’t be reached just now. Please try again later.');
     if (!product) throw new NotFoundException('This product is not offered.');
     await this.db.transaction(async (client) => {
       const count = await client.query<{ n: number }>('SELECT count(*)::int AS n FROM shop_saves WHERE account_id=$1 AND product_id<>$2', [account.accountId, productId]);

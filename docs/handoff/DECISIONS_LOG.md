@@ -1543,5 +1543,6 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **A notice links to what it is about**, in Activity and in pushes. The page is worked out from the notice's own event key (`apps/api/src/push/notification-link.ts`), so older notices get a link too and nothing new is stored. Reports and account safety notices without a page of their own have none.
 - **An enquiry notice opens the conversation**, not the post it began on.
 - **Price sorting keeps currencies apart:** cedis first, then other currencies by code, each sorted on its own. Matlao does not convert for sorting, because the seller charges in the listed currency.
-- **A saved product whose store does not answer stays saved** and is reported in `unreachableIds`. Hidden and withdrawn products still leave the list (M-130, M-145).
+- **A saved product whose store does not answer stays saved** and is reported in `unreachableIds`. Withdrawn products and products staff hid still leave the list (M-130, M-145); while a store is down, a product hidden through its owner cannot be told apart and waits with the rest.
+- **Both sides of a checked no-show report are told.** The seller's notice shared the client's key and was dropped; it now has its own.
 - **Migration 0108** adds an index for the style filter. It changes no data; dropping the index undoes it.

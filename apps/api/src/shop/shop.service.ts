@@ -328,7 +328,7 @@ export function discoverProducts<E extends Listed>(products: Product[], external
 }
 
 /** down: the connected stores that did not answer ('' is the original shop), so what is missing can be told apart from what is gone. */
-export type Listing = { products: Product[]; source: 'woocommerce' | 'stores' | 'sample' | 'none'; reason: string | null; down: string[] };
+export type Listing = { products: Product[]; source: 'woocommerce' | 'stores' | 'sample' | 'none'; reason: string | null; down: string[]; /** Products staff hid (M-130), known even while their store is down. */ hiddenIds?: string[] };
 
 export type ShopOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: () => number; flairoc?: FlairocCatalog; events?: CommerceEvents | null };
 
@@ -373,7 +373,7 @@ export class ShopService {
   async products(): Promise<Listing> {
     // M-130: hidden products leave listings, product pages, the bag and checkout at once.
     const [all, hides] = await Promise.all([this.allProducts(), this.hides.active()]);
-    return hides.length ? { ...all, products: all.products.filter((p) => !isHidden(p, hides)) } : all;
+    return hides.length ? { ...all, hiddenIds: hides.filter((h) => h.kind === 'product').map((h) => h.target), products: all.products.filter((p) => !isHidden(p, hides)) } : all;
   }
 
   /** Every product the stores offer, before staff hides (M-130). Staff pages read this. */

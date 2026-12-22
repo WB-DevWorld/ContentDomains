@@ -24,7 +24,8 @@ const product = (id: string, price: number, stock: number) => ({ id, title: `Pro
 let catalogue: any[] = [];
 let source = 'sample';
 let down: string[] = [];
-const shop = { products: async () => ({ products: catalogue, source, reason: null, down }) };
+let hiddenIds: string[] = [];
+const shop = { products: async () => ({ products: catalogue, source, reason: null, down, hiddenIds }) };
 let clock = Date.parse('2026-12-22T08:00:00Z');
 const saves = new ShopSaves(database as any, shop as any, () => clock);
 const notices = async (who: { accountId: string }) => (await sql.query("SELECT title,body FROM notifications WHERE account_id=$1 AND kind='shop' ORDER BY created_at", [who.accountId])).rows;
@@ -61,7 +62,10 @@ test('a store that does not answer keeps its saves; the others still lose what i
   const listed = await saves.list(ama as any) as any;
   assert.deepEqual([listed.ids.sort(), listed.products.map((p: any) => p.id), listed.unreachableIds, listed.reachable], [['sample-comb', wig], ['sample-comb'], [wig], true]);
   await assert.rejects(saves.save(ama as any, wig, {}), /can’t be reached/);
-  down = [];
+  hiddenIds = [wig];
+  assert.deepEqual((await saves.list(ama as any) as any).ids, ['sample-comb'], 'a product staff hid stays out, even while its store is down');
+  await assert.rejects(saves.save(ama as any, wig, {}), /not offered/);
+  hiddenIds = []; down = [];
   assert.deepEqual((await saves.list(ama as any) as any).unreachableIds, []);
   for (const id of [wig, 'sample-gone']) await saves.remove(ama as any, id);
 });

@@ -290,6 +290,7 @@ test('refunds: seller decline or cancel refunds; client cancel keeps the fee; no
   const decided: any = await sim.staffAct(staff, noShow, { action: 'seller_no_show', note: 'Seller confirmed absence' });
   assert.equal(decided.booking.status, 'seller_no_show');
   assert.equal(decided.booking.refundStatus, 'simulated');
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM notifications WHERE event_key IN ($1,$2)", [`booking:decided:${noShow}`, `booking:decided-seller:${noShow}`])).rows[0].n, 2, 'both sides hear the decision');
   const admin: any = await sim.adminView(staff);
   assert.ok(admin.totals.find((t: any) => t.simulated).refundedMinor >= 2250);
   // Refunded bookings give back the debt they paid off: the ledger always adds up.

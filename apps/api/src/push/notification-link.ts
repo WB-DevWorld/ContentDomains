@@ -14,7 +14,7 @@ const RULES: [RegExp, (match: RegExpExecArray) => NotificationLink][] = [
   [/^shop:save:(?:stock|price):([a-zA-Z0-9_-]+):/, (m) => to(withId('/shop/product/', m[1]!), 'Open product')],
   [/^shop-store:/, () => to('/wallet/', 'Open your wallet')],
   [/^shop:/, () => to('/shop/orders/', 'Open your orders')],
-  [/^booking:(?:new|owed_paid|cancelled_by_client):/, () => to('/bookings/?tab=seller', 'Open bookings from clients')],
+  [/^booking:(?:new|owed_paid|cancelled_by_client|disputed|decided-seller):/, () => to('/bookings/?tab=seller', 'Open bookings from clients')],
   [/^booking:/, () => to('/bookings/', 'Open your bookings')],
   [/^(?:wallet|account-deactivated-wallet):/, () => to('/wallet/', 'Open your wallet')],
   [/^(?:promotion|ads):/, () => to('/promote/', 'Open your campaigns')],
@@ -24,7 +24,8 @@ const RULES: [RegExp, (match: RegExpExecArray) => NotificationLink][] = [
   [new RegExp(`^follow:(${UUID}):`), (m) => to(withId('/profile/', m[1]!), 'Open their profile')],
   [/^follow-limited:/, () => to('/people/', 'Find people to follow')],
   [new RegExp(`^share:collection:(${UUID}):`), (m) => to(withId('/collection/', m[1]!), 'Open collection')],
-  [/^review:/, () => to('/offerings/', 'Open your products & services')],
+  [/^(?:review|offering):/, () => to('/offerings/', 'Open your products & services')],
+  [/^profile:/, () => to('/me/', 'Open your profile')],
   [/^(?:account-deletion|account-restored|staff-rename|staff-clear-handle):/, () => to('/account/', 'Open your account')],
 ];
 
