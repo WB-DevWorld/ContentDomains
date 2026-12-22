@@ -326,7 +326,7 @@ export default function Shop({ view = "shelf" }: { view?: ShopView }) {
   const categories = data?.categories ?? Array.from(new Set(pool.map(p => p.category)));
   const marketOpen = Boolean(settings?.officialEnabled && settings.officialCountries.includes(market) && settings.domains.includes("Hair"));
   if (data && !marketOpen) offered.current = [];
-  else if (data && !catalog.loading && !shopQuery({ ...filters, sort: "featured", inStock: true })) offered.current = pool;
+  else if (catalog.data && !catalog.loading && (!offered.current.length || !shopQuery({ ...filters, sort: "featured", inStock: true }))) offered.current = pool;
   const filtered = Boolean(withRefine(shopQuery({ ...filters, sort: "featured" }), refine));
   const clearFilters = () => { setTyped(""); setFilters(DEFAULT_FILTERS); setRefine(NO_REFINE); };
   const hasStore = pool.length > 0 || Boolean(marketOpen && data?.reason);
