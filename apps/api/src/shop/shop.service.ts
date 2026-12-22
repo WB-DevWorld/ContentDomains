@@ -850,8 +850,9 @@ export class ShopService {
         const settling = to === 'refunded' || to === 'refund-pending';
         const due = refunded ? amount : (state.capturedMinor || totalMinor) - amount;
         // The refund replaces the stage, so what arrived is written down: its buyer may still review it (M-146).
-        const arrived = !row.delivered_at && (row.stage === 'collected' || state.fulfilment === 'delivered');
-        const moved = await this.moveFromMedusa(row, to, `${arrived ? ',delivered_at=now()' : ''},refunded_total=$4${settling ? ',refund_amount=$5,note=NULL' : ''}`, [round(amount / 100), ...(settling ? [round(due / 100)] : [])], {
+        // A refund that keeps the stage leaves arrival to the next read, which moves the order on too.
+        const arrived = settling && !row.delivered_at && (row.stage === 'collected' || state.fulfilment === 'delivered');
+        const moved = await this.moveFromMedusa(row, to, `,refunded_total=$4${settling ? ',refund_amount=$5,note=NULL' : ''}${arrived ? ',delivered_at=now()' : ''}`, [round(amount / 100), ...(settling ? [round(due / 100)] : [])], {
           key: `shop:refunded:${row.id}:${amount}`, title: refunded ? 'Order refunded' : state.cancelled ? 'Order cancelled' : 'Part of your order was refunded',
           body: `${state.cancelled && !refunded ? `The shop cancelled your order. ${cedis(due)} is still to come. ` : ''}${cedis(amount)} was refunded to how you paid. Your bank or Mobile Money provider may take a few days to show it.`,
         }, round((amount - known) / 100));

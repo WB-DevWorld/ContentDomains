@@ -59,7 +59,7 @@ function ReviewForm({ path, mine, onSaved, onClose }: { path: string; mine?: Rev
   const [issue, setIssue] = useState("");
   const [deleting, setDeleting] = useState(false);
   const form = useRef<HTMLFormElement>(null);
-  useEffect(() => { form.current?.querySelector<HTMLInputElement>("input:checked, input")?.focus(); }, []);
+  useEffect(() => { (form.current?.querySelector<HTMLInputElement>("input:checked") ?? form.current?.querySelector("input"))?.focus(); }, []);
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!session || busy) return;

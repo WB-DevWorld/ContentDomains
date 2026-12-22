@@ -57,12 +57,13 @@ function CompareFor() {
   const missing = (data?.missing ?? []).filter(id => chosen.includes(id));
   const rows = compareRows(products);
   const remove = (id: string, title: string) => { setCompared(id, false); setMessage(`${title} is out of Compare.`); heading.current?.focus({ preventScroll: true }); };
+  const dropMissing = () => { missing.forEach(id => setCompared(id, false)); setMessage("Products no longer offered are out of Compare."); heading.current?.focus({ preventScroll: true }); };
   const body = () => {
     if (!chosen.length) return <div className="shp-empty"><h2>Nothing to compare yet</h2><p>Open a product and choose Compare. Add up to {COMPARE_LIMIT} to see their prices, options and reviews side by side.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>;
     if (answer.error && !products.length) return <Problem message={answer.error} retry={answer.reload} />;
     if (!data) return <Loading text="Opening your comparison…" />;
     return <>
-      {missing.length > 0 && <p role="status">{data.incomplete ? "Some products’ shop can’t be reached just now." : missing.length === 1 ? "One product you chose is no longer offered." : `${missing.length} products you chose are no longer offered.`} <button type="button" className="ms-linkish" onClick={() => data.incomplete ? answer.reload() : missing.forEach(id => setCompared(id, false))}>{data.incomplete ? "Try again" : "Remove"}</button></p>}
+      {missing.length > 0 && <p role="status">{data.incomplete ? "Some products’ shop can’t be reached just now." : missing.length === 1 ? "One product you chose is no longer offered." : `${missing.length} products you chose are no longer offered.`} <button type="button" className="ms-linkish" onClick={() => data.incomplete ? answer.reload() : dropMissing()}>{data.incomplete ? "Try again" : "Remove"}</button></p>}
       {products.length > 0 && <div className="shp-compare" role="region" aria-label="Comparison table" tabIndex={0}><table>
         <thead><tr><th scope="col"><span className="ms-sr">Detail</span></th>{products.map(product => <th key={product.id} scope="col">
           <Link href={productPath(product.id)}><ShopPhoto src={product.image} category={product.category} /><span>{product.title}</span></Link>

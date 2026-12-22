@@ -1578,5 +1578,5 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **A member can delete their own review**, unless staff are looking at it or moderated it. Then it stays on record.
 - **A deactivated account's reviews are hidden and not counted** until it is back, for shop products and for members' offers. Deleting an account deletes the reviews it wrote, like its comments; the privacy notice draft and the account page say so.
 - **The day a pickup was collected is now written in `delivered_at`**, and a refund that finds the goods delivered writes it too. A refund replaces the stage, so without it a refunded buyer lost the right to review.
-- **Known limit:** reviews are kept by product id. If a store gives a product a new id, its reviews stay with the old one.
+- **Known limit:** reviews are kept by product id. If a store gives a product a new id, its reviews stay with the old one and earlier buyers cannot review the new one. A Medusa product changes id here when its first extra option is added.
 - **Migration 0110** adds the table `shop_product_reviews` and one more kind to the moderation history.
