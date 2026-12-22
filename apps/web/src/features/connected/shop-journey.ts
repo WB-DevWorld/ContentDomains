@@ -64,3 +64,22 @@ export function isNew(createdAt: string | null | undefined, now: number): boolea
   const at = createdAt ? Date.parse(createdAt) : NaN;
   return Number.isFinite(at) && now - at >= 0 && now - at < NEW_DAYS * 86_400_000;
 }
+
+type Tracked = { stage: string; method: "pickup" | "delivery"; backend?: "woocommerce" | "medusa"; readyAt?: string | null; deliveredAt?: string | null };
+export type OrderStep = { label: string; state: "done" | "now" | "next" };
+/** Where a live order is, as four or five steps; null once it is cancelled, refunded or under review. */
+export function orderSteps(order: Tracked): OrderStep[] | null {
+  const pickup = order.method === "pickup";
+  const labels = pickup ? ["Paid", "Being prepared", "Ready to collect", "Collected"]
+    : order.backend === "medusa" ? ["Paid", "Being prepared", "On its way", "Delivered"]
+    : ["Goods paid", "Delivery paid", "Being prepared", "On its way", "Delivered"];
+  const quoted = !pickup && order.backend !== "medusa";
+  // How many steps are behind the order. The step after them is the one happening now.
+  const done = order.stage === "awaiting-payment" ? 0
+    : ["awaiting-quote", "quote-ready", "delivery-due", "quote-expired"].includes(order.stage) ? 1
+    : order.stage === "ready-to-dispatch" ? (quoted ? 2 : 1)
+    : order.stage === "pickup" ? (order.readyAt ? 2 : 1)
+    : order.stage === "dispatched" ? (order.deliveredAt ? labels.length : labels.length - 2)
+    : order.stage === "collected" ? labels.length : -1;
+  return done < 0 ? null : labels.map((label, at) => ({ label: at === 0 && !done ? "Payment" : label, state: at < done ? "done" : at === done ? "now" : "next" }));
+}

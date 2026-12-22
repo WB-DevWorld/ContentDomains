@@ -12,6 +12,26 @@
 | Delivery quote and its validity | Matlao (staff enter it) | `delivery_quote`, `quote_expires_at`. |
 | Stock decrease and restock | WooCommerce | Matlao reserves nothing. See [Stock](#stock). |
 
+## Connected Medusa store (M-117, M-143)
+
+The rest of this page describes the original WooCommerce shop. An order from the connected Medusa store is priced with delivery and paid once, so it has no quote stages.
+
+| Event | How Matlao learns it | What happens |
+| --- | --- | --- |
+| Checkout for delivery | Member | Needs an area from Admin > Shop > Delivery areas (`deliveryAreas`; empty means pickup only), a Ghana phone number and an address. They go to Medusa's shipping address (`city`, `phone`, `address_1`). Prices stay in Medusa. |
+| Paid | Medusa completes the cart after Paystack verifies | `ready-to-dispatch` or `pickup` ("being prepared"). |
+| Not paid in 24 hours | Worker | `cancelled`. The order is asked about again for 14 days, hourly at first, then less often. |
+| Paid after that | Worker | `needs-review`, and the member is told not to pay again. Staff press **Paid, continue order**, or refund it in Medusa. Matlao never continues it by itself, because the member may have ordered again. |
+| Packed (pickup) | Staff press **Ready to collect**, or Medusa `fulfilled` | `ready_at` is set and the member is told to come. The stage stays `pickup`. |
+| Shipped / delivered / collected | Staff, or Medusa `shipped` / `delivered` | `dispatched`, then `delivered_at`; a pickup becomes `collected`. A part-packed or part-shipped order changes nothing. |
+| Part refund | Medusa `refunded_amount` | The stage stays; the amount shows as "Refunded so far". |
+| Cancelled in Medusa, money not yet back | Medusa `canceled` | `refund-pending`; it can no longer be dispatched. |
+| Full refund | Medusa `refunded` | `refunded`. |
+
+Refunds are made in Medusa, never in Matlao. Open orders are read every 10 minutes and finished ones twice a day for 60 days. Matlao's commission is returned in proportion to the goods refunded: a refund up to the goods total counts as goods, because Medusa does not say which part was delivery. A commission already paid goes back to the store owner's wallet; one still owed is reduced.
+
+**Not covered:** An order in review that has had any refund cannot be continued; refund the rest in Medusa. A payment Medusa refuses for stock reaches staff only after the order closes (24 hours). Matlao does not write back to Medusa, so staff who press Mark dispatched here must also ship the order there. If Medusa refuses to place a late order (for example out of stock), it stops before asking Paystack, and refunds by itself only when Paystack's webhook had already recorded the payment. Matlao therefore lists the order in Admin > Shop with Medusa's reason, and staff check Paystack.
+
 ## States
 
 ```mermaid

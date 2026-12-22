@@ -28,7 +28,7 @@ export default function ShopGallery({ images, title, category, show }: { images:
   }, [wanted]);
   return <section className="sf-gallery" aria-label="Product photos">
     <div className="sf-stage">
-      <div className="sf-track" ref={track} onScroll={event => { const box = event.currentTarget; if (box.clientWidth) setIndex(Math.max(0, Math.min(last, Math.round(box.scrollLeft / box.clientWidth)))); }}>
+      <div className="sf-track" role="group" aria-label={title + " photos"} ref={track} onScroll={event => { const box = event.currentTarget; if (box.clientWidth) setIndex(Math.max(0, Math.min(last, Math.round(box.scrollLeft / box.clientWidth)))); }}>
         {images.length ? images.map((image, at) => <div key={image.src} className="sf-slide" aria-hidden={at !== index || undefined}><ShopPhoto src={image.src} alt={image.alt || title} category={category} size={800} eager={at === 0} /></div>)
           : <div className="sf-slide"><ShopPhoto src={null} alt={title} category={category} size={800} /></div>}
       </div>

@@ -177,7 +177,7 @@ test('M-124: a mixed basket is one checkout, one payment and one Medusa order, s
   const order: any = await new ShopService(database as any, null, { env, fetcher: (async (url: string, init: any = {}) => {
     if (init.body) bodies.push({ path: new URL(url).pathname, body: JSON.parse(init.body) });
     return fetcher(url, init);
-  }) as any }).checkout(ama, { method: 'delivery', market: 'GH', country: 'GH', area: 'Osu', accept: true, bagSnapshot: JSON.stringify([[`med-cetech-${V1}`, 1, 450], [`med-cetech-${P2}-${V2a}`, 1, 120]]) });
+  }) as any }).checkout(ama, { method: 'delivery', market: 'GH', country: 'GH', area: 'Labone', phone: '024 123 4567', address: '12 Palm Street', accept: true, bagSnapshot: JSON.stringify([[`med-cetech-${V1}`, 1, 450], [`med-cetech-${P2}-${V2a}`, 1, 120]]) });
   assert.equal(order.stage, 'awaiting-payment');
   assert.equal(order.backend, 'medusa');
   assert.equal(order.store, 'cetech');

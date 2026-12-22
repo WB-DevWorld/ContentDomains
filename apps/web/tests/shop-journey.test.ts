@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { NO_REFINE, facetsOf, refineFromSearch, refineProducts, withRefine } from "../src/features/connected/shop-refine.ts";
 import { guestBagRaw, moveGuestBag, movedMessage, parseGuestBag, parseSeen, rememberSeen, seenRaw, setGuestQuantity } from "../src/features/connected/shop-local.ts";
-import { choicesLine, deliverySentence, isNew, lengthInches, lengthPlace, lookTag, lowStock } from "../src/features/connected/shop-journey.ts";
+import { choicesLine, deliverySentence, isNew, lengthInches, lengthPlace, lookTag, lowStock, orderSteps } from "../src/features/connected/shop-journey.ts";
 import { fetchShareProduct, productMetadata } from "../src/features/connected/link-preview.ts";
 
 // M-144: the shop's shelf, bag, orders and product pages.
@@ -119,4 +119,16 @@ test("looks under a product come from the feed, never from recorded searches, an
   const looks = read("src/features/connected/ShopLooks.tsx");
   assert.doesNotMatch(looks, /api\/search/);
   assert.match(looks, /may not have used this product/);
+});
+
+test("order progress shows only what the shop has confirmed", () => {
+  const now = (order: Parameters<typeof orderSteps>[0]) => orderSteps(order)?.find(step => step.state === "now")?.label;
+  assert.equal(now({ stage: "awaiting-payment", method: "delivery", backend: "medusa" }), "Payment", "never says paid before it is");
+  assert.equal(now({ stage: "pickup", method: "pickup", backend: "medusa" }), "Being prepared");
+  assert.equal(now({ stage: "pickup", method: "pickup", backend: "medusa", readyAt: "2026-12-22" }), "Ready to collect");
+  assert.equal(now({ stage: "delivery-due", method: "delivery" }), "Delivery paid");
+  assert.equal(now({ stage: "ready-to-dispatch", method: "delivery" }), "Being prepared");
+  assert.equal(now({ stage: "dispatched", method: "delivery", backend: "medusa" }), "On its way");
+  assert.ok(orderSteps({ stage: "dispatched", method: "delivery", deliveredAt: "2026-12-22" })?.every(step => step.state === "done"));
+  for (const stage of ["cancelled", "refunded", "refund-pending", "needs-review"]) assert.equal(orderSteps({ stage, method: "pickup" }), null);
 });

@@ -15,7 +15,7 @@ import { walletBalance, walletCredit, walletDebit } from '../wallet/wallet-ledge
 export type RateKind = 'percent' | 'fixed';
 export type Rate = { kind: RateKind; value: number };
 export type OutModel = 'none' | 'click' | 'tracked' | 'both';
-export type ChargeKind = 'monthly' | 'click' | 'tracked_sale' | 'tracked_refund' | 'sale_commission';
+export type ChargeKind = 'monthly' | 'click' | 'tracked_sale' | 'tracked_refund' | 'sale_commission' | 'sale_refund';
 type Query = Pick<SqlClient, 'query'>;
 type Db = Query & { transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T> };
 type Acting = { identityId: string; accountId: string };
@@ -266,6 +266,43 @@ export class StoreBilling {
     });
     if (status) this.forget();
     return status;
+  }
+
+  /**
+   * M-143: gives back the commission on a refunded order, in proportion to the goods refunded so
+   * far (all of it once the goods are fully refunded). Safe to repeat: only what an earlier call
+   * has not yet returned is returned now. A paid commission goes back to the owner's wallet; one
+   * still owed is reduced. Returns the amount given back by this call.
+   */
+  async returnSaleCommission(storeKey: string, orderId: string, goodsMinor: number, refundedMinor: number): Promise<number> {
+    if (goodsMinor <= 0 || refundedMinor <= 0) return 0;
+    const returned = await this.db.transaction(async (client) => {
+      const reference = `order:${orderId}`;
+      const found = await client.query<{ id: string; status: string; amount_minor: string; currency: string; account_id: string | null; simulated: boolean }>(
+        "SELECT id,status,amount_minor::text,currency,account_id,simulated FROM shop_store_charges WHERE store_key=$1 AND kind='sale_commission' AND reference=$2 FOR UPDATE", [storeKey, reference]);
+      const charge = found.rows[0];
+      if (!charge) return 0;
+      const back = await client.query<{ credited: string; waived: string }>(
+        `SELECT coalesce(-sum(amount_minor) FILTER (WHERE status='credited'),0)::text AS credited, coalesce(-sum(amount_minor) FILTER (WHERE status='waived'),0)::text AS waived
+           FROM shop_store_charges WHERE store_key=$1 AND kind='sale_refund' AND reference LIKE $2`, [storeKey, `${reference}:%`]);
+      const credited = Number(back.rows[0].credited); const waived = Number(back.rows[0].waived);
+      // Reducing an owed commission lowers the charge itself, so add that back to find the original.
+      const original = Number(charge.amount_minor) + waived;
+      const due = Math.round(original * Math.min(1, refundedMinor / goodsMinor)) - credited - waived;
+      if (due <= 0) return 0;
+      const wasPaid = charge.status === 'paid';
+      if (wasPaid && !charge.account_id) return 0;
+      const note = `Commission returned: Matlao order ${orderId.slice(0, 8).toUpperCase()} refunded`;
+      const id = randomUUID();
+      await client.query(`INSERT INTO shop_store_charges(id,store_key,kind,reference,base_minor,amount_minor,currency,status,account_id,simulated,note,settled_at)
+        VALUES($1,$2,'sale_refund',$3,$4,$5,$6,$7,$8,$9,$10,now())`,
+        [id, storeKey, `${reference}:${refundedMinor}`, Math.min(goodsMinor, refundedMinor), -due, charge.currency, wasPaid ? 'credited' : 'waived', charge.account_id, charge.simulated, note]);
+      if (wasPaid) await walletCredit(client, { accountId: charge.account_id!, kind: 'store_fee_refund', amountMinor: due, currency: charge.currency, referenceType: 'shop_store_charge', referenceId: id, simulated: charge.simulated, note: `${storeKey}: ${note}` });
+      else await client.query("UPDATE shop_store_charges SET amount_minor=amount_minor-$2,status=CASE WHEN amount_minor-$2<=0 THEN 'waived' ELSE status END,settled_at=CASE WHEN amount_minor-$2<=0 THEN now() ELSE settled_at END WHERE id=$1", [charge.id, due]);
+      return due;
+    });
+    if (returned) this.forget();
+    return returned;
   }
 
   /**

@@ -1487,3 +1487,21 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 
 - **Decision.** The repository stays public (free secret scanning, push protection and CodeQL). The current tree carries no personal names, local machine paths, private conversation links, root SSH examples, internal monitoring hosts or other infrastructure details useful to an attacker; the real values live in the owner's private operations record. `docs/SECURITY.md` explains reporting and what must never be committed. Lines of this log that held such details are marked `[redacted M-141]`, which the history check allows.
 - **Not done.** Git history still holds the removed text; rewriting it is destructive and was not done. Rotating or moving the exposed infrastructure details is for the owner to decide.
+
+## M-143 · 22 December 2026 · The connected shop keeps its promises after payment
+
+**Owner decision, 22 December 2026 (05:13 UTC, decision card):** "Start with the shop gaps": build the fixes on staging in small steps; each money change still waits for the owner's yes before it merges.
+
+- **Decision.** Migration 0102. (1) A Medusa delivery needs a listed area, a Ghana phone number and an address. (2) Areas are an admin setting; the default is the owner's pilot areas of 18 December (Madina, Adenta, Haatso, Legon, Spintex, Tema, East Legon, Labone, Cantonments). An empty list means pickup only, never everywhere. (3) A closed order is asked about for 14 days; a late payment goes to staff, not straight to dispatch, because the member may have ordered again. (4) Refunds, cancellation, packing and dispatch are read back from Medusa. (5) Matlao's sale commission is returned in proportion to the goods refunded. (6) "Ready to collect" is a separate, confirmed step.
+- **Assumptions to confirm.** That the pilot areas are also the delivery areas. That the shop marks a pickup order fulfilled in Medusa only when it is packed and set aside.
+- **Alternatives.** Continue late payments automatically (rejected for now: risk of a double order). A Medusa webhook to Matlao instead of reading back (later: needs a change in CETECH_Medusa). Asking pickup members for a phone number (not needed: they are told in the app).
+- **Not changed.** WooCommerce checkout, prices, and who can refund (staff, in Medusa).
+
+## M-144 · 22 December 2026 · The shop gets its own bag and orders pages, and helps people choose
+
+**Owner request, 22 December 2026 (05:27 UTC):** research how others do it, then improve the shop's design, customer journey and layout on every page and screen size without losing what is Matlao's own; build and merge what does not need the owner.
+
+- **Decision.** (1) Four pages: shelf `/shop/`, product, bag with checkout `/shop/bag/`, orders `/shop/orders/`, joined by one shop bar. (2) Visitors can fill a bag; it stays on their device and joins the account bag once, at sign-in. Checkout still needs an account. (3) Price and option filters run in the browser on the list already loaded, match one buyable variation, and never offer a sold-out choice. (4) Delivery and payment wording follows how each shop charges. (5) Hair help that is Matlao's own: a length guide in inches, and members' looks under a product, labelled as ideas that may not use the product. (6) "Recently viewed" stays on the device and can be cleared. (7) Orders show only steps the shop has confirmed.
+- **Why.** Baymard's research puts most abandoned baskets down to extra costs, slow delivery, lack of trust and forced accounts; most shops hide the total and returns near the buy button. In Ghana fear of fraud is the main reason people hesitate online. Specialist hair shops lead with length and shade help.
+- **Alternatives.** A slide-in bag (rejected: one more layer on small phones, and checkout needs room). Buying without an account (not done: orders, refunds and notices rest on the account; an owner decision). Filters on the server (later, with paging, when the catalogue is large).
+- **Not decided.** The shop's returns policy; nothing about returns is promised. Reviews and comparing products are not built.
