@@ -321,7 +321,7 @@ function StudioContent() {
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   const complete = [mediaIds.length > 0, curated || (Boolean(narration) && !knownTooShort && !allowanceNote?.blocked), Boolean(collectionId && place && rights), false];
-  const stepMessages = ["Choose at least one photo or clip to continue.", `Choose a spoken explanation of at least ${minimum} seconds to continue.`, "Choose a collection and a place, and confirm you have permission to share, to continue."];
+  const stepMessages = ["Choose at least one photo or clip to continue.", allowanceNote?.blocked ? allowanceNote.text : `Choose a spoken explanation of at least ${minimum} seconds to continue.`, "Choose a collection and a place, and confirm you have permission to share, to continue."];
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
