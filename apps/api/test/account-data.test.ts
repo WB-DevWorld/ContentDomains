@@ -355,7 +355,7 @@ test('the download includes bookings, payout, Ads and intelligence; the purge ca
   assert.equal(exported.intelligence.subscription.plan, 'reports');
   assert.equal(exported.intelligence.invoices.length, 2);
   assert.equal(exported.intelligence.invoices[0].paymentUrl, undefined);
-  assert.equal(JSON.stringify(exported).includes('checkout.paystack.com'), false);
+  assert.doesNotMatch(JSON.stringify(exported), /checkout\.paystack\.com/); // no payment links in the export
 
   await data.requestDeletion(leaver, { confirm: 'DELETE' });
   await sql.query("UPDATE account_deletions SET requested_at=requested_at-interval '31 days',due_at=due_at-interval '31 days' WHERE account_id=$1", [leaver.accountId]);
