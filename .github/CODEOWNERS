@@ -1,0 +1,59 @@
+# Changes here wait for the owner (M-138): migrations, money, sign-in, CI and deployment.
+# Agents' pull requests come from the owner's own account, so GitHub cannot ask the owner to
+# "review" them. The "Owner approval" check (scripts/governance/check-approvals.mjs) reads this
+# file instead, from the base branch and the pull request together: a pull request that touches
+# any path below needs the owner's approval of its exact final commit ("Approved-SHA: <sha>"
+# comment plus the owner-approved label), given only on the owner's word. Everything else merges
+# on its own after green checks and an independent AI review ("Reviewed-SHA: <sha>" plus
+# ai-review-passed).
+#
+# Keep one path per line. A trailing slash means the whole folder.
+
+# Database: migrations, the migration runner and the grants the app runs with
+apps/api/src/migrate.ts @wbdevworld
+apps/api/migrations/ @wbdevworld
+ops/migrate-and-grant.mjs @wbdevworld
+ops/check-database-roles.mjs @wbdevworld
+ops/init-database.sh @wbdevworld
+apps/api/src/database.ts @wbdevworld
+
+# Personal data: account deletion and export
+apps/api/src/content/account-data.ts @wbdevworld
+
+# Money
+apps/api/src/billing/ @wbdevworld
+apps/api/src/bookings/ @wbdevworld
+apps/api/src/shop/ @wbdevworld
+apps/api/src/wallet/ @wbdevworld
+apps/api/src/promotions/ @wbdevworld
+apps/api/src/intelligence/ @wbdevworld
+apps/api/src/commerce/ @wbdevworld
+
+# Sign-in, sessions, staff rights and AI keys
+apps/api/src/auth/ @wbdevworld
+apps/api/src/admin/ @wbdevworld
+apps/api/src/ai-secrets.ts @wbdevworld
+apps/web/src/proxy.ts @wbdevworld
+scripts/grant-review-role.mjs @wbdevworld
+
+# CI, review rules and this file
+.github/ @wbdevworld
+scripts/governance/ @wbdevworld
+scripts/quality/check-pr-gate.mjs @wbdevworld
+scripts/quality/check-experience.mjs @wbdevworld
+docs/handoff/check-memory.mjs @wbdevworld
+docs/handoff/history-rule.mjs @wbdevworld
+
+# Deployment, servers and backups
+ops/ @wbdevworld
+scripts/deploy-staging.sh @wbdevworld
+scripts/deploy-production.sh @wbdevworld
+scripts/backup.sh @wbdevworld
+scripts/backup-nightly.sh @wbdevworld
+scripts/restore-check.sh @wbdevworld
+scripts/add-swap.sh @wbdevworld
+scripts/host-preflight.sh @wbdevworld
+scripts/check-env.mjs @wbdevworld
+scripts/github/ @wbdevworld
+apps/api/src/main.ts @wbdevworld
+apps/api/src/worker.ts @wbdevworld

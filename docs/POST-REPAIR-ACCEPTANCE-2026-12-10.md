@@ -12,8 +12,8 @@ Keep Cursor's local, uncommitted setup-record changes and reconcile them normall
 | --- | --- |
 | Source | `6e29986e2af70cf79e9477b2a13022bb09617c90` |
 | Source CI | [48454054097](https://github.com/WB-DevWorld/ContentDomains/actions/runs/48454054097); verify and both containers passed; publication skipped |
-| API and worker | `127.0.0.1:5000/matlao-api@sha256:f3a351262f4538678e8216edd091b0e7e6ec1cba0bc825a4cad0dd4e1f21267b` |
-| Web | `127.0.0.1:5000/matlao-web@sha256:e2ef82033e4b743c790a09976023eb62ea977637c149729a09aa0bac48d01e14` |
+| API and worker | `<local-registry>/matlao-api@sha256:f3a351262f4538678e8216edd091b0e7e6ec1cba0bc825a4cad0dd4e1f21267b` |
+| Web | `<local-registry>/matlao-web@sha256:e2ef82033e4b743c790a09976023eb62ea977637c149729a09aa0bac48d01e14` |
 | Readiness | Returns the repair source revision |
 | Database | Existing `matlao_postgres_data`, seven migrations; original five checksums unchanged |
 | Renewal | `ACCESSLOBBY_SESSION_RENEWAL_ENABLED=false` |
@@ -24,8 +24,8 @@ Keep Cursor's local, uncommitted setup-record changes and reconcile them normall
 The corrected SSH arrangements supplied by the owner remain:
 
 ```text
-Staging:    ssh -i <staging-key> root@<staging-host>
-Production: ssh -i <production-key> root@<production-host>
+Staging:    ssh -i <staging-key> <admin-user>@<staging-host>
+Production: ssh -i <production-key> <admin-user>@<production-host>
 ```
 
 Use the operator's environment and protected keys. Do not copy credentials into
