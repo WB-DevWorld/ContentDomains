@@ -53,7 +53,9 @@ test("the shop, the feed group, Explore shop results and post suggestions watch 
   const shop = read("../src/features/connected/Shop.tsx");
   const rails = read("../src/features/connected/ShopRails.tsx");
   assert.match(shop, /useProductImpressions\("shop"\)/);
-  assert.match(shop, /<article id=\{"item-" \+ p\.id\} key=\{p\.id\} ref=\{impression\(p\.id\)\}>/);
+  // M-144: the shelf's cards are ShopCard, which hands the watcher to its own <article>.
+  assert.match(shop, /<ShopCard key=\{p\.id\}[^\n]*impression=\{impression\(p\.id\)\}/);
+  assert.match(read("../src/features/connected/ShopParts.tsx"), /<article id=\{"item-" \+ product\.id\} ref=\{impression\}/);
   for (const surface of ["feed", "post", "explore"]) assert.match(rails, new RegExp(`useProductImpressions\\("${surface}"\\)`));
   assert.equal((rails.match(/ref=\{impression\(/g) ?? []).length, 3);
   // FLAIROC links carry no impression ref.

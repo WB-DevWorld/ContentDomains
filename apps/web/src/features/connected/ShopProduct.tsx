@@ -1,14 +1,20 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
-import { money, productPrice, sellerName, storeHref, useMarket, type Bag, type Product, revealToast } from "./Shop";
+import { money, productPrice, sellerName, storeHref, useMarket, type Bag, type Catalog, type Product } from "./Shop";
 import { addable, choiceReason, chosenVariation, initialChoice, optionState, productPath, sendProductView, type Choice } from "./shop-helpers";
+import LengthGuide from "./LengthGuide";
+import ShopGallery from "./ShopGallery";
+import ShopLooks from "./ShopLooks";
+import { RecentlyViewed, ShopBar, ShopCard, ShopToast, useGuestBag, useGuestBagMove } from "./ShopParts";
+import { deliverySentence, lengthInches, lookTag, pricedBeforePayment } from "./shop-journey";
+import { rememberSeen, setGuestQuantity } from "./shop-local";
 import "./v10-shop.css";
 
 // An official product's page (M-075): /shop/product/?id=woo-123. Everything shown comes
@@ -21,7 +27,7 @@ type Detail = {
   related: Product[];
   /** M-077: the variation named in the address (woo-<parent>-<variation>), chosen on opening. */
   selected?: string | null;
-  settings: { officialEnabled: boolean; officialCountries: string[]; deliveryCountries: string[]; pickupEnabled: boolean; pickupDesk: string; domains: string[]; countries: Record<string, string> };
+  settings: Catalog["settings"];
   payments: { simulated: boolean; mode: string };
 };
 
@@ -33,68 +39,81 @@ export default function ShopProduct() {
   const detail = useResource<Detail>(id ? "/api/shop/products/" + encodeURIComponent(id) : null, "shop");
   const bagResource = useResource<Bag>(session ? "/api/shop/bag" : null, viewerScope(session));
   const [bag, setBag] = useState<Bag | null>(null);
-  const [photo, setPhoto] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
-  const toastRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (status) revealToast(toastRef.current); }, [status]);
-  // M-077: the options chosen on a variable product, and a variation photo shown until a thumbnail is picked.
+  const [now, setNow] = useState(0);
+  useEffect(() => { setNow(Date.now()); }, []);
+  const guestLines = useGuestBag();
+  useGuestBagMove(bag, message => { setStatus(message); bagResource.reload(); });
+  // M-077: the options chosen on a variable product.
   const [choice, setChoice] = useState<Choice>({});
-  const [variationPhoto, setVariationPhoto] = useState<string | null>(null);
   useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
-  useEffect(() => { setPhoto(0); setQuantity(1); setStatus(""); }, [id]);
+  useEffect(() => { setQuantity(1); setStatus(""); }, [id]);
   const product = detail.data?.product;
   const attributes = useMemo(() => product?.variable ? product.variationAttributes ?? [] : [], [product]);
   const variations = useMemo(() => product?.variable ? product.variations ?? [] : [], [product]);
   const selected = detail.data?.selected ?? null;
   useEffect(() => { setChoice(initialChoice(attributes, variations, selected)); }, [attributes, variations, selected]);
   const chosen = product?.variable ? chosenVariation(attributes, variations, choice) : null;
-  const chosenImage = chosen?.image ?? null;
-  useEffect(() => { setVariationPhoto(chosenImage); }, [chosenImage]);
   const loadedId = product?.id;
   useEffect(() => { if (loadedId) sendProductView(loadedId); }, [loadedId]);
-  useEffect(() => { if (product) document.title = product.title + " · Matlao Shop"; }, [product]);
+  useEffect(() => { if (product) { document.title = product.title + " · Matlao Shop"; rememberSeen({ id: product.id, title: product.title, image: product.image, price: product.price, variable: Boolean(product.variable) }); } }, [product]);
+  const buyRow = useRef<HTMLDivElement>(null);
+  const count = (session ? bag?.lines ?? [] : guestLines).reduce((sum, line) => sum + line.quantity, 0);
 
-  const back = <Link href="/shop/" className="ms-back"><span aria-hidden="true">‹</span> Back to the shop</Link>;
-  if (!id) return <div className="ms-shop ms-product-page">{back}<div className="ct-empty"><h1>Open a product from the shop.</h1><Link className="ct-button" href="/shop/">Go to the shop</Link></div></div>;
-  if (detail.loading && !detail.data) return <div className="ms-shop ms-product-page">{back}<Loading text="Opening the product…" /></div>;
+  const back = <ShopBar current="product" count={count} />;
+  if (!id) return <div className="ms-shop shp-shop ms-product-page">{back}<div className="ct-empty"><h1>Open a product from the shop.</h1><Link className="ct-button" href="/shop/">Go to the shop</Link></div></div>;
+  if (detail.loading && !detail.data) return <div className="ms-shop shp-shop ms-product-page">{back}<Loading text="Opening the product…" /></div>;
   if (detail.error) {
     const missing = /not offered|closed/i.test(detail.error);
-    return <div className="ms-shop ms-product-page">{back}{missing
+    return <div className="ms-shop shp-shop ms-product-page">{back}{missing
       ? <div className="ct-empty"><h1>This product isn’t available.</h1><p>{detail.error}</p><Link className="ct-button" href="/shop/">See the shop</Link></div>
       : <Problem message={detail.error} retry={detail.reload} />}</div>;
   }
   if (!detail.data || !product) return null;
   const { settings, related, payments } = detail.data;
-  const images = product.images?.length ? product.images : product.image ? [{ src: product.image, alt: product.title }] : [];
-  const current = variationPhoto ? { src: variationPhoto, alt: product.title } : images[Math.min(photo, images.length - 1)];
+  // Photos of options that the shop did not repeat in the main set come after it.
+  const own = product.images?.length ? product.images : product.image ? [{ src: product.image, alt: product.title }] : [];
+  const images = [...own, ...variations.filter(v => v.image).map(v => ({ src: v.image!, alt: `${product.title}, ${Object.values(v.attributes).join(", ")}` }))].filter((image, at, all) => all.findIndex(other => other.src === image.src) === at);
   const sellsHere = settings.officialEnabled && settings.officialCountries.includes(market) && settings.domains.includes("Hair");
   // A variable product is bought one variation at a time; until one is chosen nothing can be added.
   const reason = product.variable ? choiceReason(attributes, variations, choice) : null;
   const itemId = product.variable ? chosen?.id ?? null : product.id;
   const itemStock = product.variable ? chosen?.stock ?? 0 : product.stock;
-  const inBag = itemId ? bag?.lines.find(l => l.productId === itemId)?.quantity ?? 0 : 0;
+  const bagged = (key: string) => (session ? bag?.lines.find(l => l.productId === key) : guestLines.find(l => l.id === key))?.quantity ?? 0;
+  const inBag = itemId ? bagged(itemId) : 0;
   const room = itemId && !reason ? addable(itemStock, inBag) : 0;
   const sku = chosen?.sku ?? product.sku;
   const specAttributes = (product.attributes ?? []).filter(a => !attributes.some(v => v.name === a.name));
   const amount = Math.max(1, Math.min(quantity, room || 1));
   const countryName = settings.countries[market] ?? market;
-  const deliveryNames = settings.deliveryCountries.map(code => settings.countries[code] ?? code).join(", ");
+  const redirect = product.store?.mode === "redirect";
   const pickup = settings.pickupEnabled && product.pickup;
+  const delivery = deliverySentence([product], settings);
+  const lengths = attributes.find(a => a.options.filter(option => lengthInches(option) !== null).length > 1);
+  const tag = lookTag(product);
 
-  async function add(thenBag: boolean) {
-    if (busy || !product || !itemId) return;
-    if (!session) { setStatus("Sign in to use your bag."); return; }
-    setBusy(true); setStatus("");
+  async function put(key: string, next: number, message: string, thenBag = false) {
+    if (busy) return;
+    setStatus("");
+    if (!session) {
+      if (!setGuestQuantity(key, next)) { setStatus("This device couldn’t keep your bag. Sign in to add things."); return; }
+      if (thenBag) router.push("/shop/bag/"); else setStatus(message);
+      return;
+    }
+    setBusy(true);
     try {
-      const next = await api<Bag>("/api/shop/bag/" + encodeURIComponent(itemId), { method: "PUT", csrfToken: session.csrfToken, body: { quantity: inBag + amount } });
-      setBag(next);
-      setQuantity(1);
-      if (thenBag) { router.push("/shop/#ms-bag"); return; }
-      setStatus(`Added ${amount} × ${product.title}${chosen ? " (" + attributes.map(a => chosen.attributes[a.name]).join(", ") + ")" : ""} to your bag.`);
+      setBag(await api<Bag>("/api/shop/bag/" + encodeURIComponent(key), { method: "PUT", csrfToken: session.csrfToken, body: { quantity: next } }));
+      if (thenBag) { router.push("/shop/bag/"); return; }
+      setStatus(message);
     } catch (error) { setStatus(errorText(error)); }
     finally { setBusy(false); }
+  }
+  async function add(thenBag: boolean) {
+    if (!product || !itemId) return;
+    await put(itemId, inBag + amount, `Added ${amount} × ${product.title}${chosen ? " (" + attributes.map(a => chosen.attributes[a.name]).join(", ") + ")" : ""} to your bag.`, thenBag);
+    setQuantity(1);
   }
   async function share() {
     if (!product) return;
@@ -108,20 +127,14 @@ export default function ShopProduct() {
     }
   }
 
-  return <div className="ms-shop ms-product-page">
+  return <div className="ms-shop shp-shop ms-product-page">
     {back}
+    <nav className="shp-crumbs" aria-label="You are here"><Link href="/shop/">Shop</Link><span aria-hidden="true">›</span><Link href={"/shop/?category=" + encodeURIComponent(product.category)}>{product.category}</Link></nav>
     {payments.simulated && <p className="ms-preview">Staging preview: a v10 sample product with simulated payments. No money moves.</p>}
     <div className="ms-product">
-      <section className="ms-gallery" aria-label="Product photos">
-        {current ? <img src={current.src} alt={current.alt || product.title} width={800} height={800} /> : <div className="ms-noimage ms-gallery-empty" aria-hidden="true" />}
-        {images.length > 1 && <div className="ms-thumbs" role="group" aria-label="Choose a photo">
-          {images.map((image, index) => <button type="button" key={image.src + index} aria-pressed={!variationPhoto && index === photo} aria-label={`Photo ${index + 1} of ${images.length}`} onClick={() => { setPhoto(index); setVariationPhoto(null); }}>
-            <img src={image.src} alt="" width={72} height={72} loading="lazy" />
-          </button>)}
-        </div>}
-      </section>
+      <ShopGallery key={product.id} images={images} title={product.title} category={product.category} show={chosen?.image ?? null} />
       <section className="ms-product-info" aria-labelledby="ms-product-title">
-        <small>{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""} · {product.category}</small>
+        <small>{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""}</small>
         <h1 id="ms-product-title">{product.title}</h1>
         <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price) : productPrice(product)}</strong></p>
         {product.description && <p>{product.description}</p>}
@@ -140,9 +153,10 @@ export default function ShopProduct() {
             </div>
           </fieldset>)}
           {Object.keys(choice).length > 0 && attributes.some(a => a.options.length > 1) && <button type="button" className="ms-linkish" onClick={() => { setChoice(initialChoice(attributes, variations, null)); setStatus(""); }}>Clear choices</button>}
+          {lengths && <LengthGuide options={lengths.options} chosen={choice[lengths.name]} />}
         </div>}
-        {product.store?.mode === "redirect"
-          ? <div className="ms-buy-row"><a className="ms-primary" href={storeHref(product.id, "shop")} target="_blank" rel="noopener noreferrer">Buy on {product.store.label} <span aria-hidden="true">↗</span><span className="ms-sr"> (opens in a new tab)</span></a></div>
+        {redirect
+          ? <div className="ms-buy-row" ref={buyRow}><a className="ms-primary" href={storeHref(product.id, "shop")} target="_blank" rel="noopener noreferrer">Buy on {product.store?.label} <span aria-hidden="true">↗</span><span className="ms-sr"> (opens in a new tab)</span></a></div>
           : product.stock <= 0
           ? <p className="ms-stock ms-stock-out" role="status">Out of stock. It can’t be added to the bag right now.</p>
           : !sellsHere
@@ -150,8 +164,8 @@ export default function ShopProduct() {
             : <>
               {reason
                 ? <p className={"ms-stock ms-stock-choose" + (/out of stock/.test(reason) ? " ms-stock-out" : "")} role="status">{reason}</p>
-                : <p className="ms-stock" role="status">{product.variable && itemStock < 10 ? `${itemStock} left` : "In stock"}{inBag ? ` · ${inBag} in your bag` : ""}</p>}
-              <div className="ms-buy-row">
+                : <p className="ms-stock" role="status">{itemStock < 10 ? `${itemStock} left` : "In stock"}{inBag ? ` · ${inBag} in your bag` : ""}</p>}
+              <div className="ms-buy-row" ref={buyRow}>
                 <div className="ms-stepper" role="group" aria-label="Quantity">
                   <button type="button" disabled={busy || amount <= 1} aria-label="One fewer" onClick={() => setQuantity(amount - 1)}>−</button>
                   <span aria-live="polite">{amount}</span>
@@ -160,16 +174,18 @@ export default function ShopProduct() {
                 <button type="button" disabled={busy || room <= 0} onClick={() => void add(false)}>{!reason && itemId && room <= 0 ? "All in your bag" : "Add to bag"}</button>
                 <button type="button" className="ms-primary" disabled={busy || room <= 0} onClick={() => void add(true)}>Buy now</button>
               </div>
-              {!session && <p className="ms-fine"><Link href="/account/">Sign in</Link> to use your bag and buy.</p>}
             </>}
-        <button type="button" className="ms-share" onClick={() => void share()}>Share</button>
-        <div ref={toastRef} role="status" aria-live="polite" className={status ? "ms-toast" : ""}>{status}{status === "Sign in to use your bag." && <> <Link href="/account/">Sign in</Link></>}</div>
-        <section className="ms-receive" aria-label="Pickup and delivery">
+        <section className="ms-receive" aria-label="Paying, pickup and delivery">
           <h2>Getting your order</h2>
-          {pickup ? <p><strong>Pickup</strong> at the {settings.pickupDesk}, once the goods are paid.</p> : <p><strong>Pickup</strong> is not offered for this item.</p>}
-          {settings.deliveryCountries.length > 0 && <p><strong>Delivery</strong> to {deliveryNames}. You pay for the goods first; the shop then quotes delivery, which you pay separately. Nothing is dispatched until both are paid, and declining the quote cancels the order with a full goods refund.</p>}
+          {redirect ? <p>{product.store?.label} sells, delivers and supports this product on its own site.</p> : <>
+            {delivery && <p><strong>{delivery.split(". ")[0]}.</strong> {pricedBeforePayment(product) ? delivery.split(". ").slice(1).join(". ") : "You pay for the goods first; the shop then quotes delivery, which you pay separately. Nothing is dispatched until both are paid, and declining the quote cancels the order with a full goods refund."}</p>}
+            {pickup ? <p><strong>Pickup</strong> at the {settings.pickupDesk}, once the shop says your order is ready.</p> : <p><strong>Pickup</strong> is not offered for this item.</p>}
+            {!payments.simulated && pricedBeforePayment(product) && <p><strong>Pay by card or Mobile Money</strong> on Paystack’s secure page.</p>}
+          </>}
+          <p>Question about this item, or something wrong with an order? <Link href="/help/contact/">Contact Matlao</Link></p>
         </section>
-        {product.details && product.details !== product.description && <section className="ms-details"><h2>Details</h2>{product.details.split("\n").map((line, index) => <p key={index}>{line}</p>)}</section>}
+        <button type="button" className="ms-share" onClick={() => void share()}>Share</button>
+        {product.details && product.details !== product.description && <section className="ms-details"><h2>Details</h2>{product.details.split("\n").filter(line => line.trim() && line.trim() !== product.description.trim()).map((line, index) => <p key={index}>{line}</p>)}</section>}
         {(specAttributes.length > 0 || sku || Boolean(product.categories?.length)) && <dl className="ms-specs">
           {specAttributes.map(a => <div key={a.name}><dt>{a.name}</dt><dd>{a.options.join(", ")}</dd></div>)}
           {Boolean(product.categories?.length) && <div><dt>Category</dt><dd>{product.categories!.map((c, i) => <span key={c}>{i > 0 && ", "}<Link href={"/shop/?category=" + encodeURIComponent(c)}>{c}</Link></span>)}</dd></div>}
@@ -177,16 +193,29 @@ export default function ShopProduct() {
         </dl>}
       </section>
     </div>
+    {tag && <ShopLooks key={tag} tag={tag} />}
     {related.length > 0 && <section className="ms-related" aria-labelledby="ms-related-title">
       <div className="ms-heading"><h2 id="ms-related-title">More in {product.category}</h2></div>
-      <div className="ms-products">
-        {related.map(p => <article key={p.id}>
-          <Link href={productPath(p.id)} className="ms-card-link">
-            {p.image ? <img src={p.image} alt={p.title} width={400} height={400} loading="lazy" /> : <div className="ms-noimage" aria-hidden="true" />}
-            <div><small>{p.category}</small><h3>{p.title}</h3><strong>{productPrice(p)}</strong></div>
-          </Link>
-        </article>)}
-      </div>
+      <div className="ms-products shp-products">{related.map(p => <ShopCard key={p.id} product={p} inBag={bagged(p.id)} busy={busy} now={now} onAdd={item => void put(item.id, bagged(item.id) + 1, `${item.title} is in your bag.`)} />)}</div>
     </section>}
+    <RecentlyViewed except={product.id} />
+    {!redirect && product.stock > 0 && sellsHere && <BuyBar watch={buyRow}>
+      <span><strong>{chosen ? money(chosen.price) : productPrice(product)}</strong><small>{chosen ? attributes.map(a => chosen.attributes[a.name]).join(", ") : product.title}</small></span>
+      {reason ? <button type="button" className="ms-primary" onClick={() => { const first = document.querySelector<HTMLElement>(".ms-options input:checked, .ms-options input:not(:disabled)"); first?.focus({ preventScroll: true }); document.querySelector(".ms-options")?.scrollIntoView({ block: "center", behavior: "instant" }); }}>Choose options</button>
+        : <button type="button" className="ms-primary" disabled={busy || room <= 0} onClick={() => void add(false)}>{room <= 0 ? "All in your bag" : "Add to bag"}</button>}
+    </BuyBar>}
+    <ShopToast message={status} onClose={() => setStatus("")}>{status.includes("in your bag") || status.includes("to your bag") ? <Link href="/shop/bag/">View bag</Link> : null}</ShopToast>
   </div>;
+}
+
+/** On phones, the price and the button stay within reach once the main button has scrolled away (M-144). */
+function BuyBar({ watch, children }: { watch: RefObject<HTMLDivElement | null>; children: ReactNode }) {
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    if (!watch.current || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(entries => setAway(!entries[entries.length - 1].isIntersecting));
+    observer.observe(watch.current);
+    return () => observer.disconnect();
+  }, [watch]);
+  return away ? <div className="shp-buybar" role="group" aria-label="Buy this product">{children}</div> : null;
 }

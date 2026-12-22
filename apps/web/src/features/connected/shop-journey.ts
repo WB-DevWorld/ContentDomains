@@ -1,0 +1,88 @@
+// Words and small rules for the shop's pages (M-144), apart from React so tests import them.
+type PromiseProduct = { store?: { mode: "sell" | "redirect" }; pickup?: boolean };
+type PromiseSettings = { deliveryCountries: string[]; pickupEnabled: boolean; pickupDesk: string; countries: Record<string, string>; deliveryAreas?: string[] };
+
+/** A connected store prices delivery before payment (M-117); the original shop quotes it afterwards. */
+export const pricedBeforePayment = (product: PromiseProduct) => product.store?.mode === "sell";
+
+/**
+ * How delivery and payment work for the products on show, one plain sentence each. Only what is
+ * true today: nothing about dates, returns or packing time, which the shop has not promised.
+ */
+export function deliverySentence(products: PromiseProduct[], settings: PromiseSettings): string {
+  const here = products.filter(product => product.store?.mode !== "redirect");
+  if (!here.length || !settings.deliveryCountries.length) return "";
+  if (settings.deliveryAreas && !settings.deliveryAreas.length && here.every(pricedBeforePayment)) return "";
+  const where = settings.deliveryCountries.map(code => settings.countries[code] ?? code).join(", ");
+  // The product page's answer does not list the areas. Unknown is not "everywhere" (M-143).
+  if (!settings.deliveryAreas && here.every(pricedBeforePayment)) return `Delivery to selected areas in ${where}. Your bag lists them and shows the delivery price before you pay.`;
+  const areas = settings.deliveryAreas?.length ? `${settings.deliveryAreas.length} ${settings.deliveryAreas.length === 1 ? "area" : "areas"} in ${where}` : where;
+  if (here.every(pricedBeforePayment)) return `Delivery to ${areas}. You see the delivery price before you pay.`;
+  if (here.some(pricedBeforePayment)) return `Delivery to ${areas}. Your bag shows how delivery is priced.`;
+  return `Delivery to ${areas}. You pay for the goods, then approve a delivery price.`;
+}
+
+/** Tags members use for looks, by the word in a product's title or category that points to them. */
+const LOOK_TAGS: [RegExp, string][] = [
+  [/\b(braid(s|ing)?|knotless|cornrows?)\b/i, "braids"], [/\b(wigs?|lace[- ]front|frontals?)\b/i, "wigs"], [/\b(locs?|dreadlocks?)\b/i, "locs"],
+  [/\btwists?\b/i, "twists"], [/\b(curls?|curly|coily)\b/i, "curls"], [/\b(ponytails?)\b/i, "ponytail"], [/\b(silk press|straighten(er|ing)?)\b/i, "silkpress"],
+];
+/** The hashtag whose posts could give ideas for this product; null when nothing clearly fits. */
+export function lookTag(product: { title: string; category: string; categories?: string[] }): string | null {
+  for (const text of [[product.category, ...(product.categories ?? [])].join(" "), product.title]) {
+    const found = LOOK_TAGS.find(([pattern]) => pattern.test(text));
+    if (found) return found[1];
+  }
+  return null;
+}
+
+/** Inches in an option such as "18 in", "18 inches" or 18"; null for anything else. */
+export function lengthInches(option: string): number | null {
+  const found = /^\s*(\d{1,2}(?:\.\d)?)\s*(?:in|inch|inches|["”″])\s*$/i.exec(option);
+  const value = found ? Number(found[1]) : NaN;
+  return value >= 4 && value <= 40 ? value : null;
+}
+/** Where straight hair of this length usually ends, measured from the crown. */
+export function lengthPlace(value: number): string {
+  if (value < 9) return "around the ears and jaw";
+  if (value < 13) return "between the chin and the shoulders";
+  if (value < 16) return "at the shoulders";
+  if (value < 19) return "on the upper back";
+  if (value < 23) return "at the middle of the back";
+  if (value < 28) return "near the waist";
+  return "below the waist";
+}
+
+/** "4 lengths · 2 colours": what a card says is there to choose. */
+export function choicesLine(attributes: { name: string; options: string[] }[] | undefined): string {
+  const plural: Record<string, string> = { length: "lengths", colour: "colours", color: "colours", size: "sizes", texture: "textures", style: "styles", density: "densities" };
+  const parts = (attributes ?? []).filter(a => a.options.length > 1).slice(0, 2).map(a => `${a.options.length} ${plural[a.name.trim().toLowerCase()] ?? a.name.trim().toLowerCase() + " options"}`);
+  return parts.join(" · ");
+}
+/** A real, small stock count, said plainly; unmanaged stock (99) and healthy counts say nothing. */
+export const lowStock = (stock: number) => stock > 0 && stock <= 3 ? `Only ${stock} left` : "";
+const NEW_DAYS = 21;
+export function isNew(createdAt: string | null | undefined, now: number): boolean {
+  const at = createdAt ? Date.parse(createdAt) : NaN;
+  return Number.isFinite(at) && now - at >= 0 && now - at < NEW_DAYS * 86_400_000;
+}
+
+type Tracked = { stage: string; method: "pickup" | "delivery"; backend?: "woocommerce" | "medusa"; readyAt?: string | null; deliveredAt?: string | null };
+export type OrderStep = { label: string; state: "done" | "now" | "next" };
+/** Where a live order is, as four or five steps; null once it is cancelled, refunded or under review. */
+export function orderSteps(order: Tracked): OrderStep[] | null {
+  const pickup = order.method === "pickup";
+  // Only a connected store reports that a delivery arrived, so the others end at "On its way".
+  const labels = pickup ? ["Paid", "Being prepared", "Ready to collect", "Collected"]
+    : order.backend === "medusa" ? ["Paid", "Being prepared", "On its way", "Delivered"]
+    : ["Goods paid", "Delivery paid", "Being prepared", "On its way"];
+  const quoted = !pickup && order.backend !== "medusa";
+  // How many steps are behind the order. The step after them is the one happening now.
+  const done = order.stage === "awaiting-payment" ? 0
+    : ["awaiting-quote", "quote-ready", "delivery-due", "quote-expired"].includes(order.stage) ? 1
+    : order.stage === "ready-to-dispatch" ? (quoted ? 2 : 1)
+    : order.stage === "pickup" ? (order.readyAt ? 2 : 1)
+    : order.stage === "dispatched" ? (order.deliveredAt ? labels.length : labels.indexOf("On its way"))
+    : order.stage === "collected" ? labels.length : -1;
+  return done < 0 ? null : labels.map((label, at) => ({ label: at === done && label.endsWith("aid") ? (at ? "Delivery payment" : "Payment") : label, state: at < done ? "done" : at === done ? "now" : "next" }));
+}

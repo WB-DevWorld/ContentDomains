@@ -5,6 +5,7 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { startErrorReports } from "../analytics/error-reports";
 import Icon, { BrandMark, type IconName } from "@/components/Icon";
 import { errorText, splitReference } from "./api";
+import { clearShopLocal } from "./shop-local";
 import { signOut, type SignOutScope } from "./signout";
 import { safeReturnTo, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
@@ -128,6 +129,8 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     const path = pathname.replace(/\/$/, "");
     if (item.href === "/") return path === "" || path.startsWith("/post");
     if (item.href === "/explore/") return /^\/(?:explore|domains|collection|collections|profile)(?:\/|$)/.test(path);
+    // The bag, orders and product pages are part of the shop (M-144).
+    if (item.href === "/shop/") return /^\/shop(?:\/|$)/.test(path);
     return path === item.href.slice(0, -1);
   }
   useEffect(() => {
@@ -180,7 +183,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   async function leave(scope: SignOutScope) {
     if (!session || signingOut) return;
     setSigningOut(true); setSignOutIssue("");
-    try { const issue = await signOut(scope, session.csrfToken); if (issue) { setSignOutIssue(issue); refresh(); } }
+    try { const issue = await signOut(scope, session.csrfToken); clearShopLocal(); if (issue) { setSignOutIssue(issue); refresh(); } }
     catch (error) { setSignOutIssue(errorText(error)); setSigningOut(false); }
   }
   const kind = session?.account.kind.toLowerCase() === "organization" ? "Organization" : "Personal";
@@ -202,6 +205,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         {session && <InviteMenuItem />}
         <Link href="/library/"><Icon name="collection" size={19} />Media library</Link>
         <Link href="/shop/"><Icon name="bag" size={19} />Shop</Link>
+        {session && <Link href="/shop/orders/"><Icon name="activity" size={19} />Your orders</Link>}
         {session && <Link href="/promote/"><Icon name="discover" size={19} />Promote a post</Link>}
         {session && <Link href="/bookings/"><Icon name="activity" size={19} />Bookings</Link>}
         {session && <Link href="/wallet/"><Icon name="bag" size={19} />Wallet</Link>}
