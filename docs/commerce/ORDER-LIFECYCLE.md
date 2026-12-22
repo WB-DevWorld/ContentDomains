@@ -30,7 +30,7 @@ The rest of this page describes the original WooCommerce shop. An order from the
 
 Refunds are made in Medusa, never in Matlao. Open orders are read every 10 minutes and finished ones twice a day for 60 days. Matlao's commission is returned in proportion to the goods refunded: a refund up to the goods total counts as goods, because Medusa does not say which part was delivery. A commission already paid goes back to the store owner's wallet; one still owed is reduced.
 
-**Not covered:** Matlao does not write back to Medusa, so staff who press Mark dispatched here must also ship the order there. If Medusa cannot place a late order (for example out of stock) it refunds the payment itself, and Matlao keeps showing the order as cancelled.
+**Not covered:** Matlao does not write back to Medusa, so staff who press Mark dispatched here must also ship the order there. If Medusa refuses to place a late order (for example out of stock), it stops before asking Paystack, and refunds by itself only when Paystack's webhook had already recorded the payment. Matlao therefore lists the order in Admin > Shop with Medusa's reason, and staff check Paystack.
 
 ## States
 

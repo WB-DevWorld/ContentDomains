@@ -137,7 +137,7 @@ export type MedusaPlacedOrder = MedusaOrder & {
 export type MedusaOrderState = { paid: boolean; cancelled: boolean; refunded: boolean; capturedMinor: number; refundedMinor: number; fulfilment: 'none' | 'packed' | 'shipped' | 'delivered' };
 
 /**
- * What a placed order says about money and goods. A part-packed or part-shipped order still
+ * What a placed order says about money and goods. A part-packed, -shipped or -delivered order still
  * counts as not there yet, so a member is never told that everything is ready or on its way
  * while some of it is not.
  */
@@ -150,7 +150,7 @@ export function medusaOrderState(order: MedusaPlacedOrder): MedusaOrderState {
     cancelled: order.status === 'canceled',
     refunded: order.payment_status === 'refunded' || (refundedMinor > 0 && refundedMinor >= capturedMinor),
     capturedMinor, refundedMinor,
-    fulfilment: f === 'delivered' ? 'delivered' : f === 'shipped' || f === 'partially_delivered' ? 'shipped' : f === 'fulfilled' ? 'packed' : 'none',
+    fulfilment: f === 'delivered' ? 'delivered' : f === 'shipped' ? 'shipped' : f === 'fulfilled' ? 'packed' : 'none',
   };
 }
 export type ShippingOption = { id: string; name: string; amount: number; code: string };
@@ -234,13 +234,17 @@ export class MedusaClient {
     return order;
   }
 
-  /** Completes a cart. Medusa asks the provider (Paystack verifies) before it makes an order. */
-  async complete(cartId: string): Promise<{ order: MedusaOrder | null; error: string | null }> {
+  /**
+   * Completes a cart. Medusa asks the provider (Paystack verifies) before it makes an order.
+   * `refused` means Medusa would not place the order for another reason than an unconfirmed
+   * payment, such as stock, so it says nothing about whether the member paid.
+   */
+  async complete(cartId: string): Promise<{ order: MedusaOrder | null; error: string | null; refused?: boolean }> {
     try {
       const result = await this.call<{ type: 'order' | 'cart'; order?: MedusaOrder; error?: { message?: string } }>(`/store/carts/${encodeURIComponent(cartId)}/complete`, { method: 'POST', body: {} });
       return result.type === 'order' && result.order ? { order: result.order, error: null } : { order: null, error: text(result.error?.message, 300) || 'Payment not confirmed yet.' };
     } catch (error) {
-      if (error instanceof MedusaError && error.status < 500) return { order: null, error: error.message };
+      if (error instanceof MedusaError && error.status < 500) return { order: null, error: error.message, refused: true };
       throw error;
     }
   }

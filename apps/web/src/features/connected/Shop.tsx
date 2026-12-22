@@ -57,7 +57,9 @@ type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; country:
   /** M-124: Medusa's order number once the order is placed; the number on the shop's own records. */
   orderNumber?: string | null;
   /** M-143: the courier's phone number and address, and what the shop has confirmed since payment. */
-  phone?: string | null; address?: string | null; readyAt?: string | null; deliveredAt?: string | null; refundedAt?: string | null };
+  phone?: string | null; address?: string | null; readyAt?: string | null; deliveredAt?: string | null; refunded?: number;
+  /** M-143: closed unpaid, but a late payment is still being looked for. */
+  checkingPayment?: boolean };
 export type Bag = { lines: Line[]; total: number; orders: Order[] };
 
 const stages: Record<Stage, string> = {
@@ -158,7 +160,7 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
       <div><dt>{stage === "awaiting-payment" ? "Goods to pay" : order.goodsPaidAt ? "Goods paid" : "Goods"}</dt><dd>{money(order.goods)}</dd></div>
       {order.quote !== null && <div><dt>{order.deliveryPaidAt ? "Delivery paid" : order.backend === "medusa" ? (order.method === "pickup" ? "Pickup" : "Delivery") : "Delivery quote"}</dt><dd>{money(order.quote)}</dd></div>}
       {(stage === "refund-pending" || stage === "refunded") && order.refund !== null && <div><dt>{stage === "refunded" ? "Full refund confirmed" : "Full refund initiated"}</dt><dd>{money(order.refund)}</dd></div>}
-      {order.refundedAt && stage !== "refunded" && stage !== "refund-pending" && order.refund !== null && <div><dt>Refunded so far</dt><dd>{money(order.refund)}</dd></div>}
+      {Boolean(order.refunded) && stage !== "refunded" && <div><dt>Refunded so far</dt><dd>{money(order.refunded!)}</dd></div>}
     </dl>
     {stage === "awaiting-payment" && order.backend === "medusa" && <>
       {order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl}>Pay {money(order.amountDue ?? order.goods)} on Paystack</a>}
@@ -187,13 +189,13 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
     {stage === "pickup" && (order.readyAt
       ? <p>Collect it at {order.area}. Bring the order number.</p>
       : <p className="ms-fine">The shop is preparing it. Please don’t travel yet: we’ll tell you when it’s ready to collect at {order.area}.</p>)}
-    {stage === "cancelled" && order.backend === "medusa" && order.note === "Not paid within a day." && <p className="ms-fine">It wasn’t paid within a day. If you did pay, don’t pay again: we keep checking and will tell you here when it arrives.</p>}
+    {stage === "cancelled" && order.checkingPayment && <p className="ms-fine">This order closed without a confirmed payment. If you did pay, please don’t pay again: we’re still checking. If nothing changes, <Link href="/help/contact/">contact Matlao</Link> with this order number.</p>}
     {stage === "needs-review" && <p>{order.note ?? "The shop is checking this payment."}</p>}
     <details><summary>Payment record</summary>
       <p>Goods · {money(order.goods)}</p>
       {order.deliveryPaidAt && order.quote !== null && <p>Delivery · {money(order.quote)}</p>}
       {stage === "refunded" && order.refund !== null && <p>Refund · {money(order.refund)}</p>}
-      <small>Final net payment · {money(stage === "refunded" || !order.goodsPaidAt ? 0 : order.refundedAt && order.refund !== null ? Math.max(0, paid - order.refund) : paid)}</small>
+      <small>Final net payment · {money(stage === "refunded" || !order.goodsPaidAt ? 0 : Math.max(0, paid - (order.refunded ?? 0)))}</small>
     </details>
   </article>;
 }

@@ -29,7 +29,7 @@ const product = { id: `prod_${'B'.padEnd(26, '0')}`, title: 'Lace glue', status:
 
 // One fake Medusa: carts by number, each paid or not; one order per paid cart.
 let carts = 0; let down = false; let bodies: any[] = []; let orderReads = 0; let completes = 0;
-const paidCarts = new Set<string>(); const placed = new Map<string, any>(); const shipping = new Map<string, number>();
+const paidCarts = new Set<string>(); const broken = new Set<string>(); const soldOut = new Set<string>(); const placed = new Map<string, any>(); const shipping = new Map<string, number>();
 const fetcher = async (url: string, init: any = {}) => {
   const path = new URL(url).pathname; const body = init.body ? JSON.parse(init.body) : null;
   if (path === '/store/regions') return Response.json({ regions: [{ id: 'reg', currency_code: 'ghs' }] });
@@ -43,6 +43,8 @@ const fetcher = async (url: string, init: any = {}) => {
   if (path.endsWith('/payment-sessions')) return Response.json({ payment_collection: { payment_sessions: [{ provider_id: body.provider_id, data: { paystackTxAuthorizationUrl: 'https://checkout.paystack.com/x' } }] } });
   if (cart?.[2] === 'complete') {
     completes++;
+    if (broken.has(cart[1])) return Response.json({ message: 'An unknown error occurred.' }, { status: 500 });
+    if (soldOut.has(cart[1])) return Response.json({ message: 'Some variant does not have the required inventory' }, { status: 400 });
     if (!paidCarts.has(cart[1])) return Response.json({ type: 'cart', error: { message: 'not paid' } });
     const id = `order_${cart[1]}`; const total = 100 + shipping.get(cart[1])!;
     if (!placed.has(id)) placed.set(id, { id, display_id: carts, total, currency_code: 'ghs', status: 'pending', payment_status: 'captured', fulfillment_status: 'not_fulfilled', payment_collections: [{ captured_amount: total, refunded_amount: 0 }] });
@@ -205,7 +207,7 @@ test('refunds are read back and the commission goes back in step, never more tha
   Object.assign(o.medusa, { payment_status: 'partially_refunded', payment_collections: [{ captured_amount: 130, refunded_amount: 40 }] }); await again();
   assert.equal(await shop.readBackMedusa(), 1);
   let now = await row(o.id);
-  assert.deepEqual([now.stage, Number(now.refund_amount)], ['ready-to-dispatch', 40]);
+  assert.deepEqual([now.stage, Number(now.refunded_total)], ['ready-to-dispatch', 40]);
   assert.equal(await balance(), 4400);
   await again(); assert.equal(await shop.readBackMedusa(), 0); assert.equal(await balance(), 4400);
   Object.assign(o.medusa, { payment_status: 'refunded', payment_collections: [{ captured_amount: 130, refunded_amount: 130 }] }); await again();
@@ -215,6 +217,8 @@ test('refunds are read back and the commission goes back in step, never more tha
   assert.equal(await balance(), 5000);
   assert.equal(await shop.storeBilling.returnSaleCommission('cetech', o.id, 10000, 13000), 0);
   assert.deepEqual((await notices(o.buyer)).sort(), ['Order refunded', 'Part of your order was refunded', 'Payment received']);
+  // Each refund keeps its own amount and day.
+  assert.deepEqual((await sql.query('SELECT amount::float8 AS a,total_after::float8 AS t FROM shop_order_refunds WHERE order_id=$1 ORDER BY total_after', [o.id])).rows, [{ a: 40, t: 40 }, { a: 90, t: 130 }]);
   // A commission the wallet never covered is reduced, then waived, and no money appears.
   const id = randomUUID();
   await sql.query("INSERT INTO shop_store_charges(id,store_key,kind,reference,base_minor,amount_minor,currency,status,account_id) VALUES($1,'cetech','sale_commission',$2,10000,1000,'GHS','owed',$3)", [randomUUID(), `order:${id}`, owner.accountId]);
@@ -230,14 +234,41 @@ test('an order the shop cancels waits for its refund and is not dispatched', asy
   Object.assign(o.medusa, { status: 'canceled' }); await again();
   await shop.readBackMedusa();
   const held = await row(o.id);
-  assert.deepEqual([held.stage, Number(held.refund_amount), held.refunded_at], ['refund-pending', 130, null]);
+  assert.deepEqual([held.stage, Number(held.refund_amount), Number(held.refunded_total)], ['refund-pending', 130, 0]);
   await assert.rejects(shop.act(staff, o.id, { action: 'dispatch' }, true), /waits for both payments/);
   await again(); assert.equal(await shop.readBackMedusa(), 0);
   Object.assign(o.medusa, { payment_status: 'refunded', payment_collections: [{ captured_amount: 130, refunded_amount: 130 }] }); await again();
   await shop.readBackMedusa(); assert.equal((await row(o.id)).stage, 'refunded');
 });
 
-test('when Medusa is down the worker stops after one try and nothing changes; an unknown order blocks no other', async () => {
+test('a closed order Medusa always fails on does not hide a late payment behind it', async () => {
+  const bad = await ordered(pickup); const good = await ordered(pickup);
+  for (const o of [bad, good]) await sql.query("UPDATE shop_orders SET stage='cancelled' WHERE id=$1", [o.id]);
+  broken.add(bad.cart); paidCarts.add(good.cart);
+  assert.equal(await shop.recheckClosed(), 1);
+  assert.equal((await row(good.id)).stage, 'needs-review'); assert.equal((await row(bad.id)).stage, 'cancelled');
+});
+
+test('a closed order Medusa refuses to place is put in front of staff, and the member keeps an honest message', async () => {
+  const o = await ordered(pickup); await sql.query("UPDATE shop_orders SET stage='cancelled' WHERE id=$1", [o.id]);
+  soldOut.add(o.cart); await shop.recheckClosed();
+  const seen = (await shop.adminView(staff)).orders.find((x: any) => x.id === o.id);
+  assert.match(seen.paymentRefusal, /inventory/); assert.equal(seen.checkingPayment, true);
+  const member = await shop.order(o.buyer, o.id);
+  assert.equal('paymentRefusal' in member, false); assert.equal(member.checkingPayment, true);
+  await age(o.id, 24 * 15); assert.equal((await shop.order(o.buyer, o.id)).checkingPayment, false);
+});
+
+test('an order that finishes after its account was deleted loses its address and phone', async () => {
+  const o = await paid(delivery);
+  await sql.query('INSERT INTO account_deletions(id,account_id,requested_by,requested_at,due_at,completed_at) VALUES($1,$2,$3,now()-interval \'30 days\',now(),now())', [randomUUID(), o.buyer.accountId, o.buyer.identityId]);
+  await shop.clearDeletedContacts(); assert.equal((await row(o.id)).contact_phone, '+233241234567', 'still needed');
+  o.medusa.fulfillment_status = 'delivered'; await again(); await shop.readBackMedusa(); await shop.clearDeletedContacts();
+  const done = await row(o.id);
+  assert.deepEqual([done.stage, done.area, done.contact_phone, done.delivery_address], ['dispatched', '', null, null]);
+});
+
+test('when Medusa is down nothing changes; an unknown order blocks no other', async () => {
   const a = await paid(delivery); const b = await paid(delivery);
   placed.delete(`order_${a.cart}`); b.medusa.fulfillment_status = 'shipped';
   down = true; assert.equal(await shop.readBackMedusa(), 0); assert.equal((await row(b.id)).stage, 'ready-to-dispatch');
@@ -248,5 +279,6 @@ test('when Medusa is down the worker stops after one try and nothing changes; an
 test('Medusa statuses are read cautiously', () => {
   assert.equal(medusaOrderState({ id: 'x' }).paid, false);
   assert.equal(medusaOrderState({ id: 'x', payment_status: 'captured', fulfillment_status: 'partially_fulfilled' }).fulfilment, 'none');
+  assert.equal(medusaOrderState({ id: 'x', fulfillment_status: 'partially_delivered' }).fulfilment, 'none');
   assert.equal(medusaOrderState({ id: 'x', payment_status: 'partially_refunded', payment_collections: [{ captured_amount: 10, refunded_amount: 2.5 }] }).refunded, false);
 });
