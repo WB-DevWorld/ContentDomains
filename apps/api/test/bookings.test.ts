@@ -32,7 +32,11 @@ const simEnv = { MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://staging.e
 const txns = new Map<string, any>();
 const inits: any[] = [];
 const refunds: any[] = [];
+const paystackRefunds: { id: number; status: string; amount: number; currency: string; transaction: number; created_at: string }[] = [];
 let paystackDown = false;
+let loseRefundAnswer = false;
+/** Runs while a POST /refund is in flight: before Paystack makes the refund, or after it made it but before it answers. */
+let duringRefund: { when: 'before' | 'after'; run: () => Promise<void> } | null = null;
 const fetcher = async (url: string, init: any) => {
   if (paystackDown) return new Response('down', { status: 503 });
   assert.equal(init.headers.Authorization, `Bearer ${SECRET}`);
@@ -59,7 +63,20 @@ const fetcher = async (url: string, init: any) => {
   }
   if (init.method === 'POST' && pathname === '/refund') {
     refunds.push(body);
-    return Response.json({ status: true, data: { status: 'pending' } });
+    const hook = duringRefund; duringRefund = null;
+    if (hook?.when === 'before') await hook.run();
+    const txn = txns.get(body.transaction);
+    // Paystack's own clock: real time, like the database's now() that stamps Matlao's claims.
+    const made = { id: 9000 + refunds.length, status: 'pending', amount: txn?.amount ?? 0, currency: 'GHS', transaction: txn?.id ?? 0, created_at: new Date().toISOString() };
+    paystackRefunds.push(made);
+    if (hook?.when === 'after') await hook.run();
+    // The refund reaches Paystack but its answer is lost on the way back.
+    if (loseRefundAnswer) throw new TypeError('socket hang up');
+    return Response.json({ status: true, data: { ...made, transaction: { id: made.transaction, reference: body.transaction } } });
+  }
+  if (init.method === 'GET' && pathname === '/refund') {
+    const id = Number(searchParams.get('transaction'));
+    return Response.json({ status: true, data: paystackRefunds.filter((r) => r.transaction === id) });
   }
   return new Response('missing', { status: 404 });
 };
@@ -368,4 +385,209 @@ test('Paystack (test mode): subaccount, split with Matlao’s fee, verified paym
   assert.equal((await live.sellerView(salon) as any).owed.owedMinor, 0);
   assert.match(live.returnUrl(await live.paystackReturn(payInit.reference)), /\/bookings\/\?tab=setup&owed=paid$/);
   await setSettings({});
+});
+
+// ---------- Money safety (EA-051, EA-052, EA-053) ----------
+
+async function payingClient(name: string) {
+  const who = actor(name);
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [who.accountId, who.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [who.identityId, 'https://book.example.test', who.identityId, who.accountId, who.displayName, `${who.identityId.slice(0, 8)}@pay.example.test`]);
+  await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [who.identityId, who.accountId]);
+  return who;
+}
+/** A booking paid through (mock) Paystack and verified. */
+async function paidLive(who: typeof salon) {
+  const b: any = await book(live, who, twists);
+  const reference = `mtl-book-${b.id}`;
+  Object.assign(txns.get(reference), { status: 'success', paid_at: new Date(clock).toISOString() });
+  assert.equal((await live.paystackReturn(reference)).outcome, 'paid');
+  return { id: b.id as string, reference };
+}
+const signed = (payload: unknown) => {
+  const body = JSON.stringify(payload);
+  return billing.paystackWebhook(Buffer.from(body), { 'x-paystack-signature': createHmac('sha512', SECRET).update(body).digest('hex') });
+};
+const refundOf = (reference: string) => paystackRefunds.filter((r) => r.transaction === txns.get(reference).id);
+const notes = async (accountId: string, title: string) => (await sql.query('SELECT body FROM notifications WHERE account_id=$1 AND title=$2', [accountId, title])).rows;
+
+test('EA-053: the same booking request sent twice at once is one booking, never a server error', async () => {
+  clock = Date.parse('2027-03-02T10:00:00Z');
+  const who = await payingClient('Double Tap');
+  const requestId = randomUUID();
+  const send = () => live.create(who, { offeringId: twists, mode: 'salon', startsAt: later(), clientRequestId: requestId, acceptRules: true }) as Promise<any>;
+  const [a, b] = await Promise.all([send(), send()]);
+  assert.equal(a.id, b.id);
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM bookings WHERE client_account_id=$1', [who.accountId])).rows[0].n, 1);
+  // A race the seller's lock cannot see ends on the unique key, and still answers with the first booking.
+  let hidden = 2;
+  const blind = { ...database, query: async (statement: string, params: unknown[] = []) => {
+    if (hidden > 0 && /client_request_id=\$2/.test(statement)) { hidden--; return { rows: [], rowCount: 0 }; }
+    return sql.query(statement, params);
+  }, transaction: (fn: any) => pg.transaction((tx) => { const inner = client(tx); return fn({ query: async (statement: string, params: unknown[] = []) => {
+    if (hidden > 0 && /client_request_id=\$2/.test(statement)) { hidden--; return { rows: [], rowCount: 0 }; }
+    return inner.query(statement, params);
+  } }); }) };
+  const racer = new BookingService(blind as any, null, { env: psEnv, fetcher: fetcher as any, now });
+  const again: any = await racer.create(who, { offeringId: twists, mode: 'salon', startsAt: later(), clientRequestId: requestId, acceptRules: true });
+  assert.equal(again.id, a.id);
+  assert.equal(hidden, 0);
+});
+
+test('EA-052: a refund is sent to Paystack once, even when the seller, staff and the worker reach it together', async () => {
+  const who = await payingClient('Race Client');
+  const { id, reference } = await paidLive(who);
+  paystackDown = true;
+  await live.act(salon, id, { action: 'decline', reason: 'Closed' });
+  paystackDown = false;
+  assert.equal((await row(id)).refund_status, 'due'); // no answer: the claim was given back
+  const before = refunds.length;
+  await Promise.all([live.tick(), live.tick(), live.staffAct(staff, id, { action: 'retry_refund' })]);
+  assert.equal(refunds.length - before, 1);
+  const r = await row(id);
+  assert.equal(r.refund_status, 'requested');
+  assert.equal(r.refund_reference, String(refundOf(reference)[0].id));
+});
+
+test('EA-052: a refund whose answer was lost is found at Paystack before asking again', async () => {
+  const who = await payingClient('Lost Answer');
+  const { id, reference } = await paidLive(who);
+  loseRefundAnswer = true;
+  try { await live.act(salon, id, { action: 'decline', reason: 'Closed' }); } finally { loseRefundAnswer = false; }
+  assert.equal((await row(id)).refund_status, 'due');
+  assert.equal(refundOf(reference).length, 1); // Paystack has it
+  const before = refunds.length;
+  await live.tick();
+  assert.equal(refunds.length, before); // not asked twice
+  assert.equal((await row(id)).refund_status, 'requested');
+  // A claim left behind by a crash is checked with Paystack, not re-sent.
+  await sql.query("UPDATE bookings SET refund_status='requesting',refund_claimed_at=now()-interval '1 hour' WHERE id=$1", [id]);
+  await live.tick();
+  assert.equal(refunds.length, before);
+  assert.equal((await row(id)).refund_status, 'requested');
+});
+
+test('EA-051: refund.processed and refund.failed webhooks settle the booking, tell the client and are checked with Paystack', async () => {
+  const who = await payingClient('Webhook Client');
+  const { id, reference } = await paidLive(who);
+  await live.act(salon, id, { action: 'decline', reason: 'Closed' });
+  assert.equal((await row(id)).refund_status, 'requested');
+  // A forged or early "processed" body changes nothing while Paystack still says pending.
+  assert.deepEqual(await signed({ event: 'refund.processed', data: { status: 'processed', transaction_reference: reference } }), { received: true });
+  assert.equal((await row(id)).refund_status, 'requested');
+  refundOf(reference)[0].status = 'processed';
+  assert.deepEqual(await signed({ event: 'refund.processed', data: { status: 'processed', transaction_reference: reference, refund_reference: null } }), { received: true });
+  const done = await row(id);
+  assert.equal(done.refund_status, 'refunded');
+  assert.ok(done.refunded_at);
+  assert.equal((await notes(who.accountId, 'Booking fee refunded')).length, 1);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM audit_events WHERE resource_id=$1 AND action='booking.refund_processed'", [id])).rows[0].n, 1);
+  assert.equal((await sql.query("SELECT outcome FROM billing_events WHERE topic='refund.processed' AND reference=$1 ORDER BY received_at DESC LIMIT 1", [reference])).rows[0].outcome, 'refunded');
+  // A repeat is harmless.
+  await signed({ event: 'refund.processed', data: { status: 'processed', transaction_reference: reference, refund_reference: null } });
+  assert.equal((await notes(who.accountId, 'Booking fee refunded')).length, 1);
+
+  // refund.failed: staff are shown it, the client is told, and a retry asks Paystack for a new refund.
+  const other = await payingClient('Failed Refund');
+  const failed = await paidLive(other);
+  await live.act(salon, failed.id, { action: 'decline', reason: 'Closed' });
+  refundOf(failed.reference)[0].status = 'failed';
+  await signed({ event: 'refund.failed', data: { status: 'failed', transaction_reference: failed.reference } });
+  assert.equal((await row(failed.id)).refund_status, 'failed');
+  assert.equal((await notes(other.accountId, 'Refund delayed')).length, 1);
+  const before = refunds.length;
+  await live.staffAct(staff, failed.id, { action: 'retry_refund' });
+  assert.equal(refunds.length - before, 1);
+  assert.equal((await row(failed.id)).refund_status, 'requested');
+  // Refunds of transactions Matlao did not make for bookings are recorded and ignored.
+  await signed({ event: 'refund.processed', data: { status: 'processed', transaction_reference: 'someone-elses-ref' } });
+  assert.equal((await sql.query("SELECT outcome FROM billing_events WHERE reference='someone-elses-ref'")).rows[0].outcome, 'ignored');
+});
+
+test('EA-051: the worker checks refunds still waiting after some hours (a missed webhook)', async () => {
+  const who = await payingClient('Missed Webhook');
+  const { id, reference } = await paidLive(who);
+  await live.act(salon, id, { action: 'decline', reason: 'Closed' });
+  refundOf(reference)[0].status = 'processed';
+  await live.tick();
+  assert.equal((await row(id)).refund_status, 'requested'); // too early to ask
+  await sql.query("UPDATE bookings SET refund_requested_at=now()-interval '7 hours' WHERE id=$1", [id]);
+  await live.tick();
+  assert.equal((await row(id)).refund_status, 'refunded');
+  assert.equal((await notes(who.accountId, 'Booking fee refunded')).length, 1);
+});
+
+test('EA-052: a webhook or a staff check during the claim holder\'s refund request never releases the claim (no second refund)', async () => {
+  for (const when of ['before', 'after'] as const) {
+    const who = await payingClient(`In Flight ${when}`);
+    const { id, reference } = await paidLive(who);
+    // An earlier refund failed and Paystack still lists it; staff press Try refund again.
+    await live.act(salon, id, { action: 'decline', reason: 'Closed' });
+    refundOf(reference)[0].status = 'failed';
+    await signed({ event: 'refund.failed', data: { status: 'failed', transaction_reference: reference } });
+    assert.equal((await row(id)).refund_status, 'failed');
+    const before = refunds.length;
+    const seen: string[] = [];
+    duringRefund = { when, run: async () => {
+      // While the POST is in flight: Paystack re-delivers the old refund.failed, staff press
+      // Check refund with Paystack, and the worker runs. None of them may touch the claim.
+      await signed({ event: 'refund.failed', data: { status: 'failed', transaction_reference: reference } });
+      await live.staffAct(staff, id, { action: 'check_payment' });
+      await live.tick();
+      seen.push((await row(id)).refund_status);
+    } };
+    await live.staffAct(staff, id, { action: 'retry_refund' });
+    assert.equal(duringRefund, null);
+    // Before Paystack has the new refund the claim stays; once Paystack lists it, a check may record it.
+    assert.deepEqual(seen, [when === 'before' ? 'requesting' : 'requested']);
+    assert.equal(refunds.length - before, 1);
+    const done = await row(id);
+    assert.equal(done.refund_status, 'requested');
+    assert.equal(done.refund_claimed_at, null);
+    assert.equal(done.refund_reference, String(refundOf(reference).at(-1)!.id));
+    assert.equal((await notes(who.accountId, 'Refund delayed')).length, 1); // the old failure only, once
+    assert.equal((await sql.query("SELECT count(*)::int AS n FROM audit_events WHERE resource_id=$1 AND action='booking.refund_requested'", [id])).rows[0].n, when === 'before' ? 2 : 1);
+    // Later worker runs and checks send nothing more.
+    await live.tick();
+    await live.staffAct(staff, id, { action: 'check_payment' });
+    assert.equal(refunds.length - before, 1);
+  }
+});
+
+test('EA-052: only the exact claim moves a requesting booking; a stale claim is recovered by the worker only', async () => {
+  const who = await payingClient('Claim Owner');
+  const { id, reference } = await paidLive(who);
+  await live.act(salon, id, { action: 'decline', reason: 'Closed' });
+  Object.assign(refundOf(reference)[0], { status: 'failed', created_at: new Date(Date.now() - HOUR).toISOString() });
+  await signed({ event: 'refund.failed', data: { status: 'failed', transaction_reference: reference } });
+  // A fresh claim (as if a holder were sending its request now) with only the old failed refund at Paystack.
+  await sql.query("UPDATE bookings SET refund_status='requesting',refund_claimed_at=date_trunc('milliseconds',now()) WHERE id=$1", [id]);
+  await signed({ event: 'refund.failed', data: { status: 'failed', transaction_reference: reference } });
+  await live.staffAct(staff, id, { action: 'check_payment' });
+  await live.tick();
+  assert.equal((await row(id)).refund_status, 'requesting');
+  // The same claim gone stale: the old failed refund came before it, so the claim's request never
+  // reached Paystack and the booking goes back to due, then the worker asks once.
+  await sql.query("UPDATE bookings SET refund_claimed_at=date_trunc('milliseconds',now())-interval '20 minutes' WHERE id=$1", [id]);
+  const before = refunds.length;
+  await live.tick();
+  assert.equal((await row(id)).refund_status, 'due');
+  await live.tick();
+  assert.equal(refunds.length - before, 1);
+  assert.equal((await row(id)).refund_status, 'requested');
+});
+
+test('refund.needs-attention: listed first for staff with a note to use Paystack\'s Retry Refund with the client\'s account details', async () => {
+  const who = await payingClient('Needs Attention');
+  const { id, reference } = await paidLive(who);
+  await live.act(salon, id, { action: 'decline', reason: 'Closed' });
+  refundOf(reference)[0].status = 'needs-attention';
+  await signed({ event: 'refund.needs-attention', data: { status: 'needs-attention', transaction_reference: reference } });
+  const r = await row(id);
+  assert.equal(r.refund_status, 'requested');
+  assert.match(r.refund_note, /Retry Refund/);
+  assert.match(r.refund_note, /account details/);
+  const view: any = await live.adminView(staff);
+  assert.equal(view.bookings[0].id, id);
+  assert.match(view.bookings[0].refundNote, /Retry Refund/);
 });

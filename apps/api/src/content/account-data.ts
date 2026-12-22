@@ -23,7 +23,9 @@ export const EXPORT_NOTE = 'Everything you added to Matlao. Photos, videos and r
   + 'Your shop orders and the Promote campaigns you paid for are included with their amounts, stages and dates; membership payments are on the receipts WooCommerce sent you. '
   + 'Campaign money is in minor units (pesewas for GHS) and charges in millionths of the currency. '
   + 'Shop views, impressions and clicks are used only as counts in Matlao\'s reports, so they are not part of this download; deleting your account removes their link to you. '
-  + 'The post and profile views and searches Matlao measured while you were signed in are under measuredActivity; they are kept 5 years and 3 months.';
+  + 'The post and profile views and searches Matlao measured while you were signed in are under measuredActivity; they are kept 5 years and 3 months. '
+  + 'Bookings you made and took are under bookings (booking money in minor units); as a seller you get your side only, without the client\'s note. '
+  + 'Your booking payout details, what you owe Matlao from bookings, your Ads sponsorships and your Data & Intelligence plan and invoices are included too.';
 
 const iso = (value: Date | string | null | undefined) => (value ? new Date(value).toISOString() : null);
 
@@ -117,6 +119,31 @@ export class AccountDataService {
     // M-137: messages this account sent to Matlao and the answers.
     const contactMessages = await q(`SELECT reference,topic,message,link,status,reply,created_at AS "sentAt",handled_at AS "answeredAt" FROM contact_messages
       WHERE account_id=$1 ORDER BY created_at`);
+    // M-133: bookings on both sides. As a client the member's own note; as a seller only the
+    // seller's side (the client's identity and note are the client's data). No payment links.
+    const bookingsAsClient = await q(`SELECT id,offering_snapshot->>'name' AS service,mode,starts_at AS "startsAt",note,status,currency,fee_minor::float8 AS "feeMinor",
+        simulated,paid_at AS "paidAt",refund_status AS "refundStatus",refunded_at AS "refundedAt",cancel_reason AS "cancelReason",dispute_note AS "reportNote",created_at AS "createdAt"
+      FROM bookings WHERE client_account_id=$1 ORDER BY created_at`);
+    const bookingsAsSeller = await q(`SELECT id,offering_id AS "offeringId",offering_snapshot->>'name' AS service,mode,starts_at AS "startsAt",status,currency,fee_minor::float8 AS "feeMinor",
+        matlao_fee_minor::float8 AS "matlaoFeeMinor",matlao_due_minor::float8 AS "matlaoDueMinor",fee_reason AS "feeReason",simulated,paid_at AS "paidAt",
+        refund_status AS "refundStatus",cancel_reason AS "cancelReason",created_at AS "createdAt"
+      FROM bookings WHERE seller_account_id=$1 AND paid_at IS NOT NULL ORDER BY created_at`);
+    const [bookingPayout] = await q(`SELECT business_name AS "businessName",settlement_kind AS "settlementKind",bank_name AS "bankName",account_last4 AS "accountLast4",
+        mode,created_at AS "createdAt",updated_at AS "updatedAt" FROM booking_payouts WHERE account_id=$1`);
+    const bookingBalance = await q(`SELECT kind,amount_minor::float8 AS "amountMinor",currency,note,booking_id AS "bookingId",created_at AS "createdAt"
+      FROM booking_seller_ledger WHERE seller_account_id=$1 ORDER BY created_at`);
+    const bookingBalancePayments = await q(`SELECT amount_minor::float8 AS "amountMinor",currency,status,simulated,created_at AS "createdAt",paid_at AS "paidAt"
+      FROM booking_debt_payments WHERE seller_account_id=$1 ORDER BY created_at`);
+    // Matlao Ads (M-131): sponsorships this account paid for.
+    const adSponsorships = await q(`SELECT id,spot_key AS "spot",sponsor_name AS "sponsorName",headline,country,days::text[] AS days,mode,pricing,
+        price_minor::float8 AS "priceMinor",currency,status,simulated,paid_at AS "paidAt",delivered_views AS "deliveredViews",spent_micros::float8 AS "spentMicros",
+        credited_minor::float8 AS "creditedMinor",settled_at AS "settledAt",decision_reason AS "decisionReason",created_at AS "createdAt"
+      FROM ad_sponsorships WHERE payer_account_id=$1 ORDER BY created_at`);
+    // Data & Intelligence (M-135): the plan and its invoices, as issued. No payment links.
+    const [intelSubscription] = await q(`SELECT plan,started_at AS "startedAt",paid_through AS "paidThrough",status FROM intel_subscriptions WHERE account_id=$1`);
+    const intelInvoices = await q(`SELECT number,plan,months,amount::float8 AS amount,currency,period_start AS "periodStart",period_end AS "periodEnd",status,simulated,
+        bill_to AS "billTo",payment_method AS "paymentMethod",created_at AS "createdAt",paid_at AS "paidAt"
+      FROM intel_invoices WHERE account_id=$1 ORDER BY created_at`);
     // Only a count of the people this account brought in: who they are is their own data.
     const [invited] = await q<{ count: number }>(`SELECT count(*)::int AS count FROM signup_sources WHERE referrer_account_id=$1`);
     return {
@@ -130,6 +157,8 @@ export class AccountDataService {
       blocked, offerings, enquiryMessages: messages, reports, reportAppeals, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
       signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages,
+      bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, payout: bookingPayout ?? null, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
+      adSponsorships, intelligence: { subscription: intelSubscription ?? null, invoices: intelInvoices },
     };
   }
 
@@ -232,7 +261,8 @@ export type StoredKey = { Key: string; VersionId?: string };
  * stored files are erased); social links go; the profile becomes "Deleted account".
  * Records other people and staff rely on stay: enquiry messages, reports, moderation,
  * billing, paid shop orders, campaign ledgers and audit history; shop and Promote
- * activity is closed by closeCommerce (M-079). Returns the storage keys to erase after commit.
+ * activity is closed by closeCommerce (M-079), bookings, Ads and Data & Intelligence by
+ * closeBookingsAndPlans (EA-054). Returns the storage keys to erase after commit.
  */
 export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T>; query: SqlClient['query'] }, limit = 5) {
   const due = (await db.query<{ account_id: string }>(
@@ -281,6 +311,7 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       await client.query('DELETE FROM referral_keys WHERE account_id=$1', [id]);
       await client.query('UPDATE signup_sources SET landing_path=NULL WHERE account_id=$1', [id]);
       const commerce = await closeCommerce(client, id);
+      const bookings = await closeBookingsAndPlans(client, id);
       // M-109: the handle stays held for 30 days; the person can take it back from a fresh account.
       const freed = (await client.query<{ handle: string | null; owner: string | null }>(
         "SELECT a.handle,(SELECT i.id FROM identities i WHERE i.account_id=a.id ORDER BY i.created_at LIMIT 1) AS owner FROM accounts a WHERE a.id=$1", [id])).rows[0];
@@ -290,7 +321,7 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       await client.query('UPDATE auth_sessions SET revoked_at=now() WHERE active_account_id=$1 AND revoked_at IS NULL', [id]);
       await client.query('UPDATE account_deletions SET completed_at=now() WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [id]);
       await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,NULL,$2,$3,$4,$5::jsonb)',
-        [randomUUID(), id, 'account.deleted_after_grace', id, JSON.stringify({ files: assets.length, ...commerce })]);
+        [randomUUID(), id, 'account.deleted_after_grace', id, JSON.stringify({ files: assets.length, ...commerce, ...bookings })]);
       return assets.flatMap((a) => [
         ...(a.object_key ? [{ Key: a.object_key, ...(a.original_version_id ? { VersionId: a.original_version_id } : {}) }] : []),
         ...[a.upload_key, a.derivative_key, a.small_key, a.share_key].filter((k): k is string => Boolean(k)).map((Key) => ({ Key })),
@@ -362,6 +393,76 @@ async function closeCommerce(client: SqlClient, id: string) {
     }
   }
   return { cancelledOrders: cancelledOrders.rows.length, campaigns };
+}
+
+const SPONSOR_GONE = 'The account that paid for this sponsorship was deleted.';
+const SPONSOR_NOT_CREDITED = 'Not credited: the sponsor deleted their account (no wallet to credit).';
+const BOOKING_CLIENT_GONE = 'The client deleted their Matlao account.';
+const BOOKING_SELLER_GONE = 'The seller closed their Matlao account.';
+const BLANK_BILL_TO = JSON.stringify({ name: '', organisation: '', address: '', taxId: '', email: '' });
+
+/**
+ * Bookings, Ads and Data & Intelligence of an account being purged (EA-054). As in
+ * closeCommerce, money records stay with their amounts (the account row stays as "Deleted
+ * account", M-064) while personal details go and nothing open is left hanging:
+ * - bookings as client: unpaid ones expire; paid ones not yet held are cancelled by the client
+ *   (the fee is kept, as for any client cancellation) and the seller is told; the client's note
+ *   is cleared on every booking (a report note stays while staff decide it);
+ * - bookings as seller: unpaid ones expire; paid ones not yet held are cancelled by the seller,
+ *   the client is told and the worker refunds the fee in full; the payout details (business
+ *   name, bank, last four digits, booking link) are deleted and booking fees switched off;
+ *   unfinished pay-offs to Matlao expire. The seller's balance with Matlao stays for staff;
+ * - reported bookings (disputed, needs_review) are left to staff, as campaigns are;
+ * - Ads sponsorships: drafts are cancelled, ones in review declined (the deleted account's own
+ *   payment is not credited, as for Promote), running ones suspended so delivery stops and the
+ *   worker settles them; the sponsor name and headline are cleared; views lose the viewer link;
+ * - Data & Intelligence: the plan ends; unpaid invoices are voided and their bill-to cleared;
+ *   issued (paid) invoices stay as tax records without the email address.
+ */
+async function closeBookingsAndPlans(client: SqlClient, id: string) {
+  const notifyOther = (accountId: string, key: string, title: string, body: string) =>
+    client.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,$3,'booking',$4,$5) ON CONFLICT (event_key) DO NOTHING", [randomUUID(), accountId, key, title, body]);
+  const auditBooking = (accountId: string, bookingId: string, metadata: Record<string, unknown>) =>
+    client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,NULL,$2,$3,$4,$5::jsonb)',
+      [randomUUID(), accountId, 'booking.closed_account_deleted', bookingId, JSON.stringify({ deletedAccount: id, ...metadata })]);
+  type Open = { id: string; client_account_id: string; seller_account_id: string; status: string; offering_snapshot: { name?: string } };
+  await client.query("UPDATE bookings SET status='expired',payment_url=NULL,version=version+1,updated_at=now() WHERE (client_account_id=$1 OR seller_account_id=$1) AND status='awaiting_payment' AND paid_at IS NULL", [id]);
+  const asClient = (await client.query<Open>(
+    `UPDATE bookings SET status='cancelled_by_client',cancel_reason=$2,version=version+1,updated_at=now()
+     WHERE client_account_id=$1 AND status IN ('requested','confirmed') RETURNING id,client_account_id,seller_account_id,status,offering_snapshot`, [id, BOOKING_CLIENT_GONE])).rows;
+  for (const row of asClient) {
+    await notifyOther(row.seller_account_id, `booking:cancelled_by_client:${row.id}`, 'Booking cancelled', `${row.offering_snapshot.name ?? 'A booking'} is cancelled: ${BOOKING_CLIENT_GONE} The booking fee is not refunded.`);
+    await auditBooking(row.seller_account_id, row.id, { side: 'client', to: 'cancelled_by_client' });
+  }
+  const asSeller = (await client.query<Open>(
+    `UPDATE bookings SET status='cancelled_by_seller',cancel_reason=$2,refund_status=CASE WHEN paid_at IS NOT NULL AND refund_status='none' THEN 'due' ELSE refund_status END,version=version+1,updated_at=now()
+     WHERE seller_account_id=$1 AND status IN ('requested','confirmed') RETURNING id,client_account_id,seller_account_id,status,offering_snapshot`, [id, BOOKING_SELLER_GONE])).rows;
+  for (const row of asSeller) {
+    await notifyOther(row.client_account_id, `booking:cancelled_by_seller:${row.id}`, 'Booking cancelled', `${row.offering_snapshot.name ?? 'Your booking'} is cancelled: ${BOOKING_SELLER_GONE} Your booking fee will be refunded.`);
+    await auditBooking(row.client_account_id, row.id, { side: 'seller', to: 'cancelled_by_seller', refund: 'due' });
+  }
+  await client.query("UPDATE bookings SET note='',dispute_note=CASE WHEN status='disputed' THEN dispute_note ELSE NULL END WHERE client_account_id=$1 AND (note<>'' OR dispute_note IS NOT NULL)", [id]);
+  await client.query('DELETE FROM booking_payouts WHERE account_id=$1', [id]);
+  await client.query('UPDATE offering_booking_fees f SET enabled=false,updated_at=now() FROM content_offerings o WHERE o.id=f.offering_id AND o.account_id=$1 AND f.enabled', [id]);
+  await client.query("UPDATE booking_debt_payments SET status='expired',payment_url=NULL WHERE seller_account_id=$1 AND status='pending'", [id]);
+
+  const ads = { cancelled: 0, declined: 0, suspended: 0 };
+  ads.cancelled = (await client.query("UPDATE ad_sponsorships SET status='cancelled',decision_reason=$2,version=version+1,updated_at=now() WHERE payer_account_id=$1 AND status='draft' RETURNING id", [id, SPONSOR_GONE])).rows.length;
+  // One rule for the deleted sponsor's own money (as promotion campaigns, M-100; owner to confirm):
+  // nothing is credited back, because the account and its wallet are gone. A paid sponsorship in
+  // review is declined with credited_minor 0 (not NULL), so it never reads as a staff decline that
+  // credited the price; a booked one is stopped (suspended) and the worker settles it with what it
+  // delivered and no credit, as for any suspended sponsorship. The amount paid stays on the row.
+  ads.declined = (await client.query(`UPDATE ad_sponsorships SET status='declined',reviewed_at=now(),decision_reason=$2,credited_minor=0,note=$3,version=version+1,updated_at=now()
+    WHERE payer_account_id=$1 AND status='in_review' RETURNING id`, [id, SPONSOR_GONE, SPONSOR_NOT_CREDITED])).rows.length;
+  ads.suspended = (await client.query("UPDATE ad_sponsorships SET status='suspended',decision_reason=$2,note=$3,version=version+1,updated_at=now() WHERE payer_account_id=$1 AND status='active' RETURNING id", [id, SPONSOR_GONE, SPONSOR_NOT_CREDITED])).rows.length;
+  await client.query("UPDATE ad_sponsorships SET sponsor_name=$2,headline='',updated_at=now() WHERE payer_account_id=$1", [id, DELETED_NAME]);
+  await client.query('UPDATE ad_sponsor_views SET viewer_account_id=NULL WHERE viewer_account_id=$1', [id]);
+
+  await client.query('DELETE FROM intel_subscriptions WHERE account_id=$1', [id]);
+  const voided = (await client.query("UPDATE intel_invoices SET status='void',note='Account deleted.',payment_url=NULL,bill_to=$2::jsonb,updated_at=now() WHERE account_id=$1 AND status IN ('open','awaiting_payment') RETURNING id", [id, BLANK_BILL_TO])).rows.length;
+  await client.query("UPDATE intel_invoices SET bill_to=jsonb_set(bill_to,'{email}','\"\"'::jsonb),payment_url=NULL WHERE account_id=$1 AND bill_to ? 'email'", [id]);
+  return { bookings: { asClient: asClient.length, asSeller: asSeller.length }, ads, intelInvoicesVoided: voided };
 }
 
 /**

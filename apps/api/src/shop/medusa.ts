@@ -1,4 +1,5 @@
 import type { Fetcher } from '../billing/woocommerce.js';
+import { isPaystackCheckoutUrl } from '../billing/paystack.js';
 import type { Product, ProductAttribute, ProductVariation } from './shop.service.js';
 
 // CETECH's Medusa commerce core as the Matlao shop's catalogue, cart and payment authority
@@ -190,13 +191,16 @@ export class MedusaClient {
     return cart;
   }
 
-  /** Starts payment and returns Paystack's hosted page, or null for the manual provider. */
+  /** Starts payment and returns Paystack's hosted page, or null for the manual provider or any other address. */
   async startPayment(cartId: string, providerId: string, email: string): Promise<{ url: string | null }> {
     const { payment_collection } = await this.call<{ payment_collection: { id: string } }>('/store/payment-collections', { method: 'POST', body: { cart_id: cartId } });
     const { payment_collection: withSession } = await this.call<{ payment_collection: { payment_sessions?: { provider_id: string; data?: Record<string, unknown> }[] } }>(
       `/store/payment-collections/${encodeURIComponent(payment_collection.id)}/payment-sessions`, { method: 'POST', body: { provider_id: providerId, data: { email } } });
     const session = withSession.payment_sessions?.find((s) => s.provider_id === providerId);
-    return { url: httpsUrl(session?.data?.paystackTxAuthorizationUrl) };
+    // Members are only ever sent to Paystack's own checkout to pay, never to any other https
+    // address the commerce service might return (same check as Matlao's own Paystack client).
+    const url = session?.data?.paystackTxAuthorizationUrl;
+    return { url: isPaystackCheckoutUrl(url) ? url : null };
   }
 
   /** Completes a cart. Medusa asks the provider (Paystack verifies) before it makes an order. */

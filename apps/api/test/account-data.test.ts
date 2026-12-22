@@ -292,3 +292,110 @@ test('wallet money blocks deletion; owners deactivate and reactivate; staff deac
   const after: any = await data.accountState(keeper);
   assert.deepEqual([after.deletion, after.deactivatedBy, (await sql.query('SELECT status FROM posts WHERE id=$1', [postId])).rows[0].status], [null, 'owner', 'published']);
 });
+
+// EA-054: bookings, payout details, Ads and Data & Intelligence in the download and the purge.
+test('the download includes bookings, payout, Ads and intelligence; the purge cancels open bookings, tells the other side and keeps only money records', async () => {
+  const leaver = actor('Free', 'Leaving seller'), partner = actor('Free', 'Booking partner');
+  for (const person of [leaver, partner]) {
+    await sql.query('INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,$2,$3,$4)', [person.accountId, person.kind, person.displayName, person.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [person.identityId, 'https://data.example.test', person.identityId, person.accountId, person.displayName]);
+  }
+  const service = async (owner: typeof leaver) => {
+    const id = randomUUID();
+    await sql.query(`INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id,price_minor,price_currency)
+      VALUES($1,$2,$3,'x','service','Braids','A service.',$4,40000,'GHS')`, [id, owner.accountId, randomUUID(), placeId]);
+    return id;
+  };
+  const leaverService = await service(leaver), partnerService = await service(partner);
+  await sql.query("INSERT INTO offering_booking_fees(offering_id,enabled,salon_fee_bps,currency) VALUES($1,true,1000,'GHS')", [leaverService]);
+  const booking = async (seller: typeof leaver, clientAccount: typeof leaver, offering: string, status: string, paid: boolean, note = '') => {
+    const id = randomUUID();
+    await sql.query(`INSERT INTO bookings(id,client_account_id,seller_account_id,offering_id,client_request_id,offering_snapshot,mode,starts_at,note,status,currency,fee_minor,basis_minor,
+        fee_reason,new_client,paystack_reference,paid_at,payment_expires_at)
+      VALUES($1,$2,$3,$4,$5,'{"name":"Braids"}'::jsonb,'salon',now()+interval '3 days',$6,$7,'GHS',4000,40000,'intro_free',true,$8,$9,now()+interval '30 minutes')`,
+      [id, clientAccount.accountId, seller.accountId, offering, randomUUID(), note, status, `mtl-book-${id}`, paid ? new Date().toISOString() : null]);
+    return id;
+  };
+  const sellerOpen = await booking(leaver, partner, leaverService, 'requested', true, 'Ring twice');
+  const sellerUnpaid = await booking(leaver, partner, leaverService, 'awaiting_payment', false);
+  const clientOpen = await booking(partner, leaver, partnerService, 'confirmed', true, 'Gate code 1234');
+  const clientDone = await booking(partner, leaver, partnerService, 'completed', true, 'Allergic to latex');
+  await sql.query(`INSERT INTO booking_payouts(account_id,business_name,settlement_kind,bank_code,bank_name,account_last4,subaccount_code,mode,link_key)
+    VALUES($1,'Leaving Seller Ltd','mobile_money','MTN','MTN','4567','ACCT_leaver','test',$2)`, [leaver.accountId, 'k'.repeat(24)]);
+  await sql.query("INSERT INTO booking_seller_ledger(id,seller_account_id,booking_id,kind,amount_minor,note) VALUES($1,$2,$3,'shortfall',700,'Matlao fee not covered')", [randomUUID(), leaver.accountId, sellerOpen]);
+  const spot = (await sql.query('SELECT key FROM ad_spots ORDER BY key LIMIT 1')).rows[0].key;
+  const sponsorship = async (status: string) => {
+    const id = randomUUID();
+    await sql.query(`INSERT INTO ad_sponsorships(id,spot_key,payer_account_id,payer_identity_id,sponsor_name,headline,country,days,mode,pricing,rate_micros,forecast_views,price_minor,currency,status,paid_at)
+      VALUES($1,$2,$3,$4,'Leaving Seller Ltd','Fresh braids every day','GH',ARRAY[current_date + 2]::date[],'co','guaranteed',25000,1000,2500,'GHS',$5,now())`, [id, spot, leaver.accountId, leaver.identityId, status]);
+    return id;
+  };
+  const adDraft = await sponsorship('draft'), adActive = await sponsorship('active'), adReview = await sponsorship('in_review');
+  await sql.query("INSERT INTO intel_subscriptions(account_id,plan,paid_through) VALUES($1,'reports',now()+interval '20 days')", [leaver.accountId]);
+  const billTo = JSON.stringify({ name: 'L. Seller', organisation: 'Leaving Seller Ltd', address: 'Osu, Accra', taxId: 'C000', email: 'leaver@example.test' });
+  const invoice = async (status: string) => {
+    const id = randomUUID();
+    await sql.query(`INSERT INTO intel_invoices(id,number,account_id,plan,months,amount,currency,period_start,period_end,status,bill_to,issuer,payment_url,paid_at)
+      VALUES($1,$2,$3,'reports',1,100,'GHS',now(),now()+interval '30 days',$4,$5::jsonb,'{}'::jsonb,'https://checkout.paystack.com/i',$6)`,
+      [id, 'MDI-TEST-' + id.slice(0, 6), leaver.accountId, status, billTo, status === 'paid' ? new Date().toISOString() : null]);
+    return id;
+  };
+  const paidInvoice = await invoice('paid'), openInvoice = await invoice('awaiting_payment');
+
+  const exported: any = await data.exportData(leaver);
+  assert.match(EXPORT_NOTE, /bookings/);
+  assert.deepEqual(exported.bookings.asClient.map((b: any) => b.note).sort(), ['Allergic to latex', 'Gate code 1234']);
+  assert.deepEqual(exported.bookings.asSeller.map((b: any) => b.id), [sellerOpen]); // paid ones only
+  assert.equal(exported.bookings.asSeller[0].note, undefined); // the client's note is the client's data
+  assert.equal(exported.bookings.asSeller[0].clientAccountId, undefined);
+  assert.equal(exported.bookings.payout.accountLast4, '4567');
+  assert.equal(exported.bookings.payout.linkKey, undefined);
+  assert.equal(exported.bookings.owedToMatlao[0].amountMinor, 700);
+  assert.equal(exported.adSponsorships.length, 3);
+  assert.equal(exported.intelligence.subscription.plan, 'reports');
+  assert.equal(exported.intelligence.invoices.length, 2);
+  assert.equal(exported.intelligence.invoices[0].paymentUrl, undefined);
+  // No payment links in the export: no string in it is a URL on Paystack's checkout host.
+  const hosts: string[] = [];
+  JSON.stringify(exported, (_key, value) => {
+    if (typeof value === 'string' && URL.canParse(value)) hosts.push(new URL(value).hostname);
+    return value;
+  });
+  assert.deepEqual(hosts.filter(host => host === 'checkout.paystack.com'), []);
+
+  await data.requestDeletion(leaver, { confirm: 'DELETE' });
+  await sql.query("UPDATE account_deletions SET requested_at=requested_at-interval '31 days',due_at=due_at-interval '31 days' WHERE account_id=$1", [leaver.accountId]);
+  await purgeDueAccounts(database as any);
+  const b = async (id: string) => (await sql.query('SELECT status,refund_status,note,fee_minor FROM bookings WHERE id=$1', [id])).rows[0];
+  // As seller: the paid open booking is cancelled and refunded in full by the worker; the client is told.
+  assert.deepEqual({ ...(await b(sellerOpen)), fee_minor: Number((await b(sellerOpen)).fee_minor) }, { status: 'cancelled_by_seller', refund_status: 'due', note: 'Ring twice', fee_minor: 4000 });
+  assert.equal((await b(sellerUnpaid)).status, 'expired');
+  const toPartner = (await sql.query("SELECT title,body FROM notifications WHERE account_id=$1 AND kind='booking' ORDER BY created_at", [partner.accountId])).rows as any[];
+  assert.ok(toPartner.some((n) => /closed their Matlao account.*will be refunded/.test(n.body)));
+  assert.ok(toPartner.some((n) => /client deleted their Matlao account.*not refunded/.test(n.body)));
+  // As client: the open booking is cancelled (fee kept, as any client cancellation); notes are gone; amounts stay.
+  assert.deepEqual(await b(clientOpen), { status: 'cancelled_by_client', refund_status: 'none', note: '', fee_minor: (await b(clientOpen)).fee_minor });
+  assert.equal((await b(clientDone)).note, '');
+  assert.equal(Number((await b(clientDone)).fee_minor), 4000);
+  // Payout details go; fees off; the seller's balance with Matlao stays for staff.
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM booking_payouts WHERE account_id=$1', [leaver.accountId])).rows[0].n, 0);
+  assert.equal((await sql.query('SELECT enabled FROM offering_booking_fees WHERE offering_id=$1', [leaverService])).rows[0].enabled, false);
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM booking_seller_ledger WHERE seller_account_id=$1', [leaver.accountId])).rows[0].n, 1);
+  // Ads: stopped, sponsor details cleared, price kept.
+  // Nothing is credited to the deleted account: in review is declined with credit 0, booked is stopped (settled later with no credit).
+  const ads = (await sql.query('SELECT id,status,sponsor_name,headline,price_minor,credited_minor FROM ad_sponsorships WHERE payer_account_id=$1', [leaver.accountId])).rows as any[];
+  const adName = (id: string) => (id === adDraft ? 'draft' : id === adActive ? 'active' : id === adReview ? 'in_review' : '?');
+  assert.deepEqual(ads.map((a) => [adName(a.id), a.status, a.sponsor_name, a.headline, Number(a.price_minor), a.credited_minor === null ? null : Number(a.credited_minor)]).sort(),
+    [['active', 'suspended', DELETED_NAME, '', 2500, null], ['draft', 'cancelled', DELETED_NAME, '', 2500, null], ['in_review', 'declined', DELETED_NAME, '', 2500, 0]]);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM wallet_entries WHERE account_id=$1 AND reference_type='ad_sponsorship'", [leaver.accountId])).rows[0].n, 0);
+  // Intelligence: the plan ends; the unpaid invoice is voided and blanked; the issued one keeps its buyer but not the email.
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM intel_subscriptions WHERE account_id=$1', [leaver.accountId])).rows[0].n, 0);
+  const inv = async (id: string) => (await sql.query('SELECT status,bill_to,payment_url,amount FROM intel_invoices WHERE id=$1', [id])).rows[0] as any;
+  const open = await inv(openInvoice), paid = await inv(paidInvoice);
+  assert.equal(open.status, 'void');
+  assert.equal(open.bill_to.name, '');
+  assert.equal(open.payment_url, null);
+  assert.deepEqual([paid.status, paid.bill_to.organisation, paid.bill_to.email, Number(paid.amount)], ['paid', 'Leaving Seller Ltd', '', 100]);
+  const purgeAudit = (await sql.query("SELECT metadata FROM audit_events WHERE account_id=$1 AND action='account.deleted_after_grace'", [leaver.accountId])).rows[0] as any;
+  assert.deepEqual(purgeAudit.metadata.bookings, { asClient: 1, asSeller: 1 });
+});
