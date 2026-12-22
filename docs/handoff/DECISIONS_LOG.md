@@ -1496,3 +1496,12 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 - **Assumptions to confirm.** That the pilot areas are also the delivery areas. That the shop marks a pickup order fulfilled in Medusa only when it is packed and set aside.
 - **Alternatives.** Continue late payments automatically (rejected for now: risk of a double order). A Medusa webhook to Matlao instead of reading back (later: needs a change in CETECH_Medusa). Asking pickup members for a phone number (not needed: they are told in the app).
 - **Not changed.** WooCommerce checkout, prices, and who can refund (staff, in Medusa).
+
+## M-144 · 22 December 2026 · The shop gets its own bag and orders pages, and helps people choose
+
+**Owner request, 22 December 2026 (05:27 UTC):** research how others do it, then improve the shop's design, customer journey and layout on every page and screen size without losing what is Matlao's own; build and merge what does not need the owner.
+
+- **Decision.** (1) Four pages: shelf `/shop/`, product, bag with checkout `/shop/bag/`, orders `/shop/orders/`, joined by one shop bar. (2) Visitors can fill a bag; it stays on their device and joins the account bag once, at sign-in. Checkout still needs an account. (3) Price and option filters run in the browser on the list already loaded, match one buyable variation, and never offer a sold-out choice. (4) Delivery and payment wording follows how each shop charges. (5) Hair help that is Matlao's own: a length guide in inches, and members' looks under a product, labelled as ideas that may not use the product. (6) "Recently viewed" stays on the device and can be cleared. (7) Orders show only steps the shop has confirmed.
+- **Why.** Baymard's research puts most abandoned baskets down to extra costs, slow delivery, lack of trust and forced accounts; most shops hide the total and returns near the buy button. In Ghana fear of fraud is the main reason people hesitate online. Specialist hair shops lead with length and shade help.
+- **Alternatives.** A slide-in bag (rejected: one more layer on small phones, and checkout needs room). Buying without an account (not done: orders, refunds and notices rest on the account; an owner decision). Filters on the server (later, with paging, when the catalogue is large).
+- **Not decided.** The shop's returns policy; nothing about returns is promised. Reviews and comparing products are not built.

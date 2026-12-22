@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { signInPath } from "./mode";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
@@ -8,9 +10,14 @@ import { viewerScope } from "./social-scope";
 import { BillingNameField, useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
 import { useProductImpressions } from "./product-impressions";
-import { DEFAULT_FILTERS, SHOP_SORTS, filtersFromSearch, productPath, isGhanaPhone, shopQuery, type ShopFilters, type ShopOption, type ShopVariation } from "./shop-helpers";
+import { DEFAULT_FILTERS, filtersFromSearch, productPath, isGhanaPhone, shopQuery, type ShopFilters, type ShopOption, type ShopVariation } from "./shop-helpers";
 import "./v10-shop.css";
 import { QuickQuestion } from "./QuickQuestion";
+import ShopFilterBar from "./ShopFilters";
+import { EmptyBag, GuestBag, RecentlyViewed, ShopBar, ShopCard, ShopFacts, ShopPhoto, ShopToast, catalogItem, useGuestBag, useGuestBagMove } from "./ShopParts";
+import { NO_REFINE, refineFromSearch, refineProducts, withRefine, type Refine } from "./shop-refine";
+import { setGuestQuantity } from "./shop-local";
+import { orderSteps } from "./shop-journey";
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
 // stock come from WooCommerce through the API; the bag and orders live on the server.
@@ -84,7 +91,8 @@ export function stageText(order: Pick<Order, "stage" | "readyAt" | "deliveredAt"
   if (order.stage === "dispatched" && order.deliveredAt) return "Delivered";
   return stages[order.stage];
 }
-export const money = (total: number) => "GHS " + total.toLocaleString("en-GH");
+/** Whole cedis stay short; pesewas always show both digits ("GHS 1,250.50"). */
+export const money = (total: number) => "GHS " + total.toLocaleString("en-GH", { minimumFractionDigits: Number.isInteger(total) ? 0 : 2, maximumFractionDigits: 2 });
 /** A card's price: "From GHS 650" for a variable product (M-077), the price otherwise. */
 export const productPrice = (product: Pick<Product, "price" | "variable">) => (product.variable ? "From " : "") + money(product.price);
 
@@ -151,9 +159,11 @@ export function flairocHref(id: string, src: "shop" | "feed" | "explore" | "post
 function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; act(order: Order, action: string): void; busy: boolean; offerCheck?: boolean }) {
   const stage = order.stage;
   const [confirmDecline, setConfirmDecline] = useState(false);
+  const steps = orderSteps(order);
   const paid = order.goods + (order.deliveryPaidAt && order.quote ? order.quote : 0);
   return <article className="ms-receipt">
-    <header><small>{order.simulated ? "Simulated order" : "Order"} · {order.orderNumber ? `No. ${order.orderNumber}` : order.id.slice(0, 8).toUpperCase()}</small><h3>{stageText(order)}</h3></header>
+    <header><small>{order.simulated ? "Simulated order" : "Order"} · {order.orderNumber ? `No. ${order.orderNumber}` : order.id.slice(0, 8).toUpperCase()}</small><h2>{stageText(order)}</h2><small className="shp-ordered">Ordered {new Date(order.createdAt).toLocaleDateString("en-GH", { dateStyle: "medium" })}</small></header>
+    {steps && <ol className="shp-steps" aria-label="Order progress">{steps.map(step => <li key={step.label} data-state={step.state} aria-current={step.state === "now" ? "step" : undefined}>{step.label}{step.state === "done" && <span className="ms-sr"> (done)</span>}</li>)}</ol>}
     <p>{order.lines.map(l => l.quantity + " × " + l.title + (l.options ? ` (${l.options})` : "")).join(", ")}</p>
     <small>{[order.address, order.area].filter(Boolean).join(", ")}{order.phone ? ` · Courier calls ${order.phone}` : ""}</small>
     <dl>
@@ -191,6 +201,7 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
       : <p className="ms-fine">The shop is preparing it. Please don’t travel yet: we’ll tell you when it’s ready to collect at {order.area}.</p>)}
     {stage === "cancelled" && order.checkingPayment && <p className="ms-fine">This order closed without a confirmed payment. If you did pay, please don’t pay again: we’re still checking. If nothing changes, <Link href="/help/contact/">contact Matlao</Link> with this order number.</p>}
     {stage === "needs-review" && <p>{order.note ?? "The shop is checking this payment."}</p>}
+    {order.goodsPaidAt && <p className="ms-fine">Something wrong with this order? <Link href="/help/contact/">Contact Matlao</Link> with the order number above.</p>}
     <details><summary>Payment record</summary>
       <p>Goods · {money(order.goods)}</p>
       {order.deliveryPaidAt && order.quote !== null && <p>Delivery · {money(order.quote)}</p>}
@@ -200,14 +211,27 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
   </article>;
 }
 
-export default function Shop() {
-  const { session } = useSession();
+export type ShopView = "shelf" | "bag" | "orders";
+/** Cards drawn at first and with each "Show more", so a long shelf stays light on slow phones. */
+const SHELF_STEP = 24;
+/** Under this many products the shelf needs no filters or sorting (EA-035). */
+const FEW_PRODUCTS = 8;
+
+/** M-144: the shelf, the bag with checkout, and orders are separate pages over one state. */
+export default function Shop({ view = "shelf" }: { view?: ShopView }) {
+  const { session, status: sessionStatus } = useSession();
+  const router = useRouter();
   const market = useMarket();
   // M-075: search, category, sort, stock and source are filtered by the API; the address keeps them.
   const [filters, setFilters] = useState<ShopFilters>(DEFAULT_FILTERS);
   const impression = useProductImpressions("shop");
   const [typed, setTyped] = useState("");
-  const catalog = useResource<Catalog>("/api/shop" + shopQuery(filters), "shop");
+  const [refine, setRefine] = useState<Refine>(NO_REFINE);
+  // The address is read once before the first request, so a filtered link asks only once.
+  const [ready, setReady] = useState(false);
+  const [limit, setLimit] = useState(SHELF_STEP);
+  const [now, setNow] = useState(0);
+  const catalog = useResource<Catalog>(ready && view !== "orders" ? "/api/shop" + shopQuery(filters) : null, "shop");
   // Keep showing the last shelf while a new filter loads, instead of flashing "Opening".
   const shown = useRef<Catalog | null>(null);
   if (catalog.data) shown.current = catalog.data;
@@ -216,6 +240,9 @@ export default function Shop() {
   const [status, setStatus] = useState("");
   const toastRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (status) revealToast(toastRef.current); }, [status]);
+  const [added, setAdded] = useState("");
+  const [removed, setRemoved] = useState<{ id: string; title: string; quantity: number } | null>(null);
+  const guestLines = useGuestBag();
   const [busy, setBusy] = useState(false);
   const [method, setMethod] = useState<"delivery" | "pickup">("delivery");
   const [destination, setDestination] = useState("GH");
@@ -248,32 +275,65 @@ export default function Shop() {
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", returned); };
   }, [waitingOrder, reloadBag]);
   useEffect(() => {
-    const initial = filtersFromSearch(location.search);
-    setFilters(initial); setTyped(initial.q);
-  }, []);
+    if (view === "shelf") {
+      const initial = filtersFromSearch(location.search);
+      setFilters(initial); setTyped(initial.q); setRefine(refineFromSearch(location.search));
+    } else setFilters({ ...DEFAULT_FILTERS, inStock: false }); // A sold-out item in the bag still has a name and a photo.
+    setNow(Date.now());
+    setReady(true);
+  }, [view]);
+  // Older links pointed at the bag and orders on this page.
+  useEffect(() => {
+    if (view !== "shelf") return;
+    const follow = () => {
+      if (location.hash === "#ms-bag") router.replace("/shop/bag/");
+      else if (location.hash === "#ms-orders") router.replace("/shop/orders/" + location.search);
+    };
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, [view, router]);
   // Search waits for a pause in typing.
   useEffect(() => {
     const timer = window.setTimeout(() => setFilters(current => current.q === typed ? current : { ...current, q: typed }), 300);
     return () => window.clearTimeout(timer);
   }, [typed]);
   useEffect(() => {
-    const query = shopQuery(filters);
+    if (!ready || view !== "shelf" || location.hash === "#ms-orders") return;
+    const query = withRefine(shopQuery(filters), refine);
     if (location.search !== query) history.replaceState(history.state, "", location.pathname + query + location.hash);
-  }, [filters]);
+  }, [filters, refine, ready, view]);
+  useEffect(() => { setLimit(SHELF_STEP); }, [filters, refine]);
+  // Coming from checkout: say what is next once the new order is on the page.
+  const newest = bag?.orders[0];
+  useEffect(() => {
+    if (view !== "orders" || !newest || !new URLSearchParams(location.search).has("placed")) return;
+    history.replaceState(history.state, "", location.pathname);
+    setStatus(newest.simulated ? "Simulated payment recorded. No money moved."
+      : newest.stage !== "awaiting-payment" ? "Your order is in."
+      : newest.backend === "medusa" ? "Your order is priced. Check the total below, then pay it on Paystack."
+      : "Your order is ready. Choose Pay on checkout below. It updates here once the payment is confirmed.");
+  }, [view, newest]);
   const change = (next: Partial<ShopFilters>) => setFilters(current => ({ ...current, ...next }));
   const category = filters.category;
-  const setCategory = (value: string) => change({ category: value });
   const data = catalog.data ?? shown.current;
   const settings = data?.settings;
-  const products = permitted(data, market);
+  const pool = permitted(data, market);
+  const products = refineProducts(pool, refine, filters.inStock);
+  // The payment and delivery facts describe the shop, so a search that finds nothing does not change them.
+  const offered = useRef<Product[]>([]);
   const external = externalFor(data, market);
-  const categories = data?.categories ?? Array.from(new Set(products.map(p => p.category)));
+  const categories = data?.categories ?? Array.from(new Set(pool.map(p => p.category)));
   const marketOpen = Boolean(settings?.officialEnabled && settings.officialCountries.includes(market) && settings.domains.includes("Hair"));
-  const filtered = Boolean(shopQuery({ ...filters, sort: "featured" }));
-  const hasStore = products.length > 0 || Boolean(marketOpen && data?.reason);
+  if (data && !marketOpen) offered.current = [];
+  else if (data && !catalog.loading && !shopQuery({ ...filters, sort: "featured", inStock: true })) offered.current = pool;
+  const filtered = Boolean(withRefine(shopQuery({ ...filters, sort: "featured" }), refine));
+  const clearFilters = () => { setTyped(""); setFilters(DEFAULT_FILTERS); setRefine(NO_REFINE); };
+  const hasStore = pool.length > 0 || Boolean(marketOpen && data?.reason);
   const hasExternal = external.length > 0;
   const lines = bag?.lines ?? [];
-  const qty = lines.reduce((sum, l) => sum + l.quantity, 0);
+  const guest = !session && sessionStatus !== "loading";
+  const qty = (session ? lines : guestLines).reduce((sum, l) => sum + l.quantity, 0);
   const sellers = Array.from(new Map(lines.map(l => [l.seller?.group ?? "woo", l.seller?.label ?? "Matlao"])).entries());
   const sellerGroup = sellers.some(([group]) => group === seller) ? seller : sellers[0]?.[0] ?? "woo";
   const checkoutLines = sellers.length > 1 ? lines.filter(l => (l.seller?.group ?? "woo") === sellerGroup) : lines;
@@ -305,15 +365,35 @@ export default function Shop() {
     const next = await api<Bag>(`/api/shop/bag/${encodeURIComponent(id)}`, { method: "PUT", csrfToken: session!.csrfToken, body: { quantity } });
     setBag(next);
   }, message);
+  const inBagOf = (id: string) => (session ? lines.find(l => l.productId === id) : guestLines.find(l => l.id === id))?.quantity ?? 0;
+  /** From a shelf card: into the account's bag, or a visitor's bag on this device (M-144). */
+  async function addOne(product: Product) {
+    if (busy) return;
+    const quantity = inBagOf(product.id) + 1;
+    if (!session) { setAdded(setGuestQuantity(product.id, quantity) ? `${product.title} is in your bag.` : "This device couldn’t keep your bag. Sign in to add things."); return; }
+    setBusy(true); setAdded("");
+    try {
+      setBag(await api<Bag>(`/api/shop/bag/${encodeURIComponent(product.id)}`, { method: "PUT", csrfToken: session.csrfToken, body: { quantity } }));
+      setAdded(`${product.title} is in your bag.`);
+    } catch (error) { setAdded(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  function removeLine(line: Line) {
+    setRemoved(null);
+    void run(async () => {
+      setBag(await api<Bag>(`/api/shop/bag/${encodeURIComponent(line.productId)}`, { method: "PUT", csrfToken: session!.csrfToken, body: { quantity: 0 } }));
+      if (line.available) setRemoved({ id: line.productId, title: line.title, quantity: line.quantity });
+    });
+  }
+  useGuestBagMove(bag, message => { setAdded(message); reloadBag(); });
   async function checkout() {
     if (needSignIn()) return;
     await run(async () => {
       if (!simulated) await billing.save();
       await api<Order>("/api/shop/checkout", { method: "POST", csrfToken: session!.csrfToken, body: { method, market, country: destination, area, ...(pricedNow && method === "delivery" ? { phone, address } : {}), accept, seller: sellerGroup, bagSnapshot: JSON.stringify(checkoutLines.map(l => [l.productId, l.quantity, l.unitPrice])) } });
       setAccept(false);
-      bagResource.reload();
-      requestAnimationFrame(() => document.getElementById("ms-orders")?.scrollIntoView({ behavior: "instant" }));
-    }, simulated ? "Simulated payment recorded. No money moved." : pricedNow ? "Your order is priced. Check the total in Your orders, then pay it on Paystack." : "Your order is ready. Choose Pay on checkout in Your orders. It updates here once the payment is confirmed.");
+      router.push("/shop/orders/?placed=1");
+    });
   }
   function act(order: Order, action: string) {
     void run(async () => {
@@ -360,99 +440,99 @@ export default function Shop() {
     return () => { window.clearTimeout(retry); window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); };
   }, [session, bag, bagResource]);
 
-  if (catalog.error && !data) return <div className="ms-shop"><Problem message={catalog.error} retry={catalog.reload} /></div>;
-  if (!data) return <div className="ms-shop"><Loading text="Opening the shop…" /></div>;
   const bagProblem = session && bagResource.error ? <Problem message={bagResource.error} retry={bagResource.reload} /> : null;
   const bagLoading = session && !bagResource.error && !bag;
+  // Orders need only the bag, so they open even when the catalogue is slow or down.
+  if (view === "orders") return <div className="ms-shop shp-shop">
+    <ShopToast message={added} onClose={() => setAdded("")} />
+    <ShopBar current="orders" count={qty} />
+    <div ref={toastRef} role="status" aria-live="polite" className={status ? "ms-toast" : ""}>{status}</div>
+    {!session && <section id="ms-orders">
+      <div className="ms-heading"><h1>Your orders</h1></div>
+      {guest ? <div className="shp-empty"><h2>Sign in to see your orders</h2><p>Your orders, payments and delivery updates are kept in your account.</p><a className="ms-primary" href={signInPath("/shop/orders/")}>Sign in</a></div> : <Loading text="Opening your orders…" />}
+    </section>}
+    {session && <section id="ms-orders">
+      <div className="ms-heading"><h1>Your orders</h1><small>{session.account.displayName}</small></div>
+      {bagProblem ?? (bagLoading ? <Loading text="Opening your orders…" /> : bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} offerCheck={checksDone} />) : <div className="shp-empty"><h2>No orders yet</h2><p>When you buy something, you can pay, follow and collect it from here.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>)}
+      {/* M-134: one question once an order has reached its buyer (dispatched or collected). */}
+      {(() => { const arrived = bag?.orders.find(o => o.stage === "dispatched" || o.stage === "collected"); return arrived ? <QuickQuestion placement="after_delivery" subject={arrived.id} /> : null; })()}
+    </section>}
+  </div>;
 
-  // The shell already provides the page's <main>.
-  return <div className="ms-shop">
-    <header className="ms-hero">
-      <div><small>MATLAO SHOP</small><h1>The styling shelf</h1><p>Tools and finishing touches for your next look.</p></div>
-      <label>Shopping country
-        <select value={market} onChange={event => { writeMarket(event.target.value); setCategory("All"); setAccept(false); }}>
-          {Object.entries(countries).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        </select>
-      </label>
-    </header>
+  if (catalog.error && !data) return <div className="ms-shop"><Problem message={catalog.error} retry={catalog.reload} /></div>;
+  if (!data) return <div className="ms-shop"><Loading text="Opening the shop…" /></div>;
+
+  const everything = pool.length + external.length;
+  const simple = !filtered && everything < FEW_PRODUCTS;
+  const waitingToPay = bag?.orders.filter(o => o.stage === "awaiting-payment" || o.stage === "delivery-due").length ?? 0;
+  const countrySelect = <label className="shp-country">Shopping in
+    <select value={market} onChange={event => { writeMarket(event.target.value); change({ category: "All" }); setRefine(NO_REFINE); setAccept(false); }}>
+      {Object.entries(countries).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+    </select>
+  </label>;
+  const notes = <>
     {simulated && <p className="ms-preview">Staging preview: products are v10 samples and payments are simulated on the server. No money moves.</p>}
     {data?.reason && <p className="ms-preview">{data.reason}</p>}
-    {(marketOpen || hasExternal || filtered) && <nav className="ms-tabs" aria-label="Shop categories">
-      {["All", ...categories].map(c => <button type="button" aria-pressed={category === c} key={c} onClick={() => setCategory(c)}>{c}</button>)}
-      {qty > 0 && <a href="#ms-bag">Bag ({qty})</a>}
-    </nav>}
-    {(marketOpen || hasExternal || filtered) && <form className="ms-discover" role="search" aria-label="Search the shop" onSubmit={event => { event.preventDefault(); change({ q: typed }); }}>
-      <label className="ms-discover-search">Search the shop
-        <input type="search" value={typed} maxLength={80} placeholder="Comb, satin, wig…" onChange={event => setTyped(event.target.value)} />
-      </label>
-      <label>Sort
-        <select value={filters.sort} onChange={event => change({ sort: event.target.value as ShopFilters["sort"] })}>
-          {SHOP_SORTS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-        </select>
-      </label>
-      <label>Shop
-        <select value={filters.source} onChange={event => change({ source: event.target.value as ShopFilters["source"] })}>
-          <option value="all">Matlao and FLAIROC</option>
-          <option value="matlao">Matlao only</option>
-          <option value="flairoc">FLAIROC only</option>
-        </select>
-      </label>
-      <label className="ms-consent"><input type="checkbox" checked={filters.inStock} onChange={event => change({ inStock: event.target.checked })} /> In stock only</label>
-      {filters.sort.startsWith("price") && hasExternal && <small className="ms-discover-note">Price order applies to Matlao products. FLAIROC prices are on FLAIROC.</small>}
-      {catalog.loading && <small className="ms-discover-note" role="status">Updating…</small>}
-      {catalog.error && <small className="ms-discover-note" role="alert">{catalog.error}</small>}
-    </form>}
-    {products.length > 0 && <section>
-      <div className="ms-heading"><h2>Matlao essentials</h2><small>Official shop · {countries[market] ?? market}</small></div>
-      <div className="ms-products">
-        {products.map(p => {
-          const inBag = lines.find(l => l.productId === p.id)?.quantity ?? 0;
-          return <article id={"item-" + p.id} key={p.id} ref={impression(p.id)}>
-            {/* The picture repeats the title link below, so it is skipped by keyboards and screen readers (M-136). */}
-            <Link href={productPath(p.id)} className="ms-card-link" tabIndex={-1} aria-hidden="true">
-              {p.image ? <img src={p.image} alt="" width={400} height={400} loading="lazy" /> : <div className="ms-noimage" />}
-            </Link>
-            <div>
-              <small>{p.category}{sellerName(p) && <> · {p.store?.mode === "redirect" ? "On " : "From "}{sellerName(p)}</>}</small>
-              <h3><Link href={productPath(p.id)} className="ms-card-link">{p.title}</Link></h3>
-              <p>{p.description}</p>
-              <div className="ms-buy">
-                <strong>{productPrice(p)}</strong>
-                {p.store?.mode === "redirect"
-                  ? <a className="ms-choose" href={storeHref(p.id, "shop")} target="_blank" rel="noopener noreferrer">Buy on {p.store.label} <span aria-hidden="true">↗</span><span className="ms-sr"> (opens in a new tab)</span></a>
-                  : p.stock > 0 && p.variable
-                  ? <Link className="ms-choose" href={productPath(p.id)} aria-label={"Choose options for " + p.title}>Options <span aria-hidden="true">›</span></Link>
-                  : p.stock > 0
-                  ? <button type="button" disabled={busy || inBag >= p.stock} aria-label={"Add " + p.title + " to bag"} onClick={() => { if (!needSignIn()) void setQuantity(p.id, inBag + 1, "Added " + p.title + " to your bag."); }}>Add <span aria-hidden="true">+</span></button>
-                  : <span className="ms-soldout">Out of stock</span>}
-              </div>
-            </div>
-          </article>;
-        })}
+  </>;
+
+  // The shell already provides the page's <main>.
+  if (view === "shelf") return <div className="ms-shop shp-shop">
+    <ShopBar current="shelf" count={qty} onShelf={clearFilters} />
+    <header className="shp-hero">
+      <div><small>MATLAO SHOP</small><h1>The styling shelf</h1><p>Tools and finishing touches for your next look.</p></div>
+      {countrySelect}
+    </header>
+    {notes}
+    {waitingToPay > 0 && <p className="shp-nudge"><span>{waitingToPay === 1 ? "An order is" : waitingToPay + " orders are"} waiting for your payment.</span> <Link href="/shop/orders/">Finish paying</Link></p>}
+    {(marketOpen || hasExternal || filtered) && <ShopFilterBar filters={filters} refine={refine} typed={typed} categories={categories} pool={pool} count={products.length + external.length} busy={catalog.loading} error={catalog.error}
+      simple={simple} partner={Boolean(settings?.externalEnabled && settings.externalCountries.includes(market))}
+      onType={setTyped} onSearch={() => change({ q: typed })} change={change} onRefine={setRefine} onClear={clearFilters} />}
+    {products.length > 0 && <section aria-labelledby="shp-shelf-title">
+      <div className="ms-heading"><h2 id="shp-shelf-title">{category !== "All" ? category : "Matlao essentials"}</h2><small>Official shop · {countries[market] ?? market}</small></div>
+      <div className="ms-products shp-products">
+        {products.slice(0, limit).map((p, index) => <ShopCard key={p.id} product={p} inBag={inBagOf(p.id)} busy={busy} onAdd={product => void addOne(product)} impression={impression(p.id)} eager={index < 4} now={now} />)}
       </div>
-    </section>}
-    {filtered && marketOpen && !products.length && filters.source !== "flairoc" && <p className="ms-preview" role="status">No Matlao products match. <button type="button" className="ms-linkish" onClick={() => { setTyped(""); setFilters(DEFAULT_FILTERS); }}>Clear filters</button></p>}
+      </section>}
+    {filtered && marketOpen && !products.length && !catalog.loading && filters.source !== "flairoc" && <div className="shp-empty" role="status"><h2>Nothing matches{filters.q ? ` “${filters.q}”` : " these filters"}</h2><p>Try fewer filters or another word{filters.q ? ", or see looks that members shared" : ""}.</p><button type="button" className="ms-primary" onClick={clearFilters}>Show everything</button>{filters.q && <Link href={"/explore/?q=" + encodeURIComponent(filters.q)}>See looks for “{filters.q}”</Link>}</div>}
     {hasExternal && <section className="ms-external">
       <div className="ms-heading"><h2>From FLAIROC</h2><small>External shop · {settings?.externalCategories.join(", ")}</small></div>
-      {external.map(p => <a key={p.id} href={flairocHref(p.id, "shop", market)} target="_blank" rel="noopener noreferrer">
+      <div className="shp-partners">{external.slice(0, limit).map(p => <a key={p.id} href={flairocHref(p.id, "shop", market)} target="_blank" rel="noopener noreferrer">
         <span><small>FLAIROC International</small><strong>{p.title}</strong></span>
-        <span>View on FLAIROC ↗<span className="ms-sr"> (opens in a new tab)</span></span>
-      </a>)}
+        <span>View on FLAIROC <span aria-hidden="true">↗</span><span className="ms-sr"> (opens in a new tab)</span></span>
+      </a>)}</div>
     </section>}
-    {data && !hasStore && !hasExternal && !filtered && <p className="ms-preview">The shop hasn’t opened in {countries[market] ?? market}. You can still review previous orders below.</p>}
-    {(marketOpen || lines.length > 0) && <section id="ms-bag" className="ms-bag">
-      <div className="ms-heading"><h2>Your bag</h2><small>{qty} {qty === 1 ? "item" : "items"}</small></div>
-      {!session ? <p><Link href="/account/">Sign in</Link> to use your bag.</p> : bagProblem ?? (bagLoading ? <Loading text="Opening your bag…" /> : !lines.length ? <p>Your bag is empty.</p> : <>
+    {Math.max(products.length, external.length) > limit && <div className="shp-more"><p>{Math.min(limit, products.length) + Math.min(limit, external.length)} of {products.length + external.length} products shown</p><button type="button" onClick={() => setLimit(value => value + SHELF_STEP)}>Show more</button></div>}
+    {data && !hasStore && !hasExternal && !filtered && <div className="shp-empty"><h2>The shop hasn’t opened in {countries[market] ?? market} yet</h2><p>You can still see your earlier orders, or choose another shopping country above.</p><Link href="/explore/">Explore looks</Link></div>}
+    <RecentlyViewed />
+    <ShopFacts catalog={data} products={offered.current} />
+    <ShopToast message={added} onClose={() => setAdded("")}>{qty > 0 && <Link href="/shop/bag/">View bag</Link>}</ShopToast>
+  </div>;
+
+  return <div className="ms-shop shp-shop">
+    <ShopBar current="bag" count={qty} />
+    {notes}
+    <section id="ms-bag" className="ms-bag shp-bag" data-empty={!qty}>
+      <div className="ms-heading"><h1>Your bag</h1><small>{qty} {qty === 1 ? "item" : "items"}</small></div>
+      {removed && <p className="shp-undo" role="status">{removed.title} was removed. <button type="button" className="ms-linkish" disabled={busy} onClick={() => void run(async () => {
+        setBag(await api<Bag>(`/api/shop/bag/${encodeURIComponent(removed.id)}`, { method: "PUT", csrfToken: session!.csrfToken, body: { quantity: removed.quantity } }));
+        setRemoved(null);
+      })}>Undo</button></p>}
+      {!session ? guest ? <GuestBag lines={guestLines} products={data?.products ?? []} closed={data && !marketOpen ? countries[market] ?? market : ""} loading={!data} /> : <Loading text="Opening your bag…" /> : bagProblem ?? (bagLoading ? <Loading text="Opening your bag…" /> : !lines.length ? <EmptyBag /> : <>
         <ul>{lines.map(l => <li key={l.productId}>
-          <span><strong>{l.pageId ? <Link href={productPath(l.productId)} className="ms-card-link">{l.title}</Link> : l.title}</strong>{l.options && <small className="ms-line-options">{l.options}</small>}<small>{money(l.unitPrice)} each{sellers.length > 1 && l.seller ? ` · ${l.seller.label}` : ""}</small></span>
+          <span className="shp-line">
+            <ShopPhoto src={catalogItem(data?.products ?? [], l.productId)?.variation?.image ?? catalogItem(data?.products ?? [], l.productId)?.product.image ?? null} category={catalogItem(data?.products ?? [], l.productId)?.product.category ?? "Shop"} size={72} />
+            <span><strong>{l.pageId ? <Link href={productPath(l.productId)} className="ms-card-link">{l.title}</Link> : l.title}</strong>{l.options && <small className="ms-line-options">{l.options}</small>}<small>{money(l.unitPrice)} each{sellers.length > 1 && l.seller ? ` · ${l.seller.label}` : ""}</small>
+              {!l.available && <small className="shp-line-issue">{l.stock > 0 ? `Only ${l.stock} left` : l.unitPrice > 0 ? "Out of stock" : "No longer offered"}</small>}
+              <button type="button" className="ms-linkish" disabled={busy} aria-label={`Remove ${l.title}${l.options ? ", " + l.options : ""}`} onClick={() => removeLine(l)}>Remove</button></span>
+          </span>
           <div className="ms-stepper">
-            <button type="button" disabled={busy} aria-label={"Remove one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity - 1)}>−</button>
+            <button type="button" disabled={busy} aria-label={"Remove one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => l.quantity === 1 ? removeLine(l) : void setQuantity(l.productId, l.quantity - 1)}>−</button>
             <span>{l.quantity}</span>
             <button type="button" disabled={busy || l.quantity >= l.stock} aria-label={"Add one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity + 1)}>+</button>
           </div>
           <strong>{money(l.quantity * l.unitPrice)}</strong>
         </li>)}</ul>
-        {unavailableLines && <p role="status">An item is no longer offered in this market. Remove it from the bag to continue.</p>}
+        {unavailableLines && <p role="status" className="shp-bag-note">{marketOpen ? "Something in your bag can’t be bought as it is. Lower the number or remove it to continue." : `The shop isn’t open in ${countries[market] ?? market}. Choose another shopping country on the shop page to continue.`}</p>}
         <form onSubmit={event => { event.preventDefault(); void checkout(); }}>
           {sellers.length > 1 && <label>Check out items from
             <select value={sellerGroup} onChange={event => { setSeller(event.target.value); setAccept(false); }}>
@@ -508,13 +588,10 @@ export default function Shop() {
           </button>
         </form>
       </>)}
-    </section>}
+    </section>
+    <RecentlyViewed />
+    <ShopFacts catalog={data} products={offered.current} />
     <div ref={toastRef} role="status" aria-live="polite" className={status ? "ms-toast" : ""}>{status}</div>
-    {session && <section id="ms-orders">
-      <div className="ms-heading"><h2>Your orders</h2><small>{session.account.displayName}</small></div>
-      {bagProblem ?? (bagLoading ? <Loading text="Opening your orders…" /> : bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} offerCheck={checksDone} />) : <p>No orders yet.</p>)}
-      {/* M-134: one question once an order has reached its buyer (dispatched or collected). */}
-      {(() => { const arrived = bag?.orders.find(o => o.stage === "dispatched" || o.stage === "collected"); return arrived ? <QuickQuestion placement="after_delivery" subject={arrived.id} /> : null; })()}
-    </section>}
+    <ShopToast message={added} onClose={() => setAdded("")} />
   </div>;
 }

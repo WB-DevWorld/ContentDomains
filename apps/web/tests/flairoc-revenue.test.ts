@@ -12,7 +12,7 @@ test("FLAIROC links go through /api/out/flairoc in a new tab, never straight to 
   for (const source of [shop, rails]) {
     assert.doesNotMatch(source, /href=\{p\.url\}/);
     assert.match(source, /href=\{flairocHref\(p\.id, "(shop|explore)", market\)\} target="_blank" rel="noopener noreferrer"/);
-    assert.match(source, /View on FLAIROC ↗/);
+    assert.match(source, /View on FLAIROC (?:<span aria-hidden="true">)?↗/);
   }
 });
 
