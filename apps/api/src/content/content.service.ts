@@ -1,6 +1,7 @@
 import { deactivatedAmong, deactivationNotice } from './deactivation.js';
 import { organizationTypeView } from '../auth/organization-types.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
+import { narrationSeconds, videosUsed } from '../billing/monthly-use.js';
 import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/enrichment.js';
 import { ConflictException, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -458,15 +459,17 @@ export class ContentService {
       // Monthly video publications come from the admin's plan settings (M-052).
       const videoLimit = videoCount ? allowance((await loadSettings(client)).plans, plan, 'videoPublications') : 0;
       if (videoCount) {
-        const used = await client.query<{ count: string }>(
-          `SELECT count(*)::text AS count FROM post_media pm JOIN posts p ON p.id=pm.post_id
-           JOIN media_assets m ON m.id=pm.asset_id
-           WHERE p.account_id=$1 AND m.kind='video' AND p.status IN ('processing','needs_review','published','removed','hidden','returned')
-           AND p.created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')`,
-          [account.accountId],
-        );
-        if (Number(used.rows[0]?.count ?? 0) + videoCount > videoLimit) {
+        if (await videosUsed(client, account.accountId) + videoCount > videoLimit) {
           throw new ContentValidationError(`Your plan allows ${videoLimit} post video uses per month. Processing submissions reserve a use until they succeed or fail.`);
+        }
+      }
+      // M-146: narration minutes a month. A recording still being checked has no length yet, so it counts from the next post on.
+      const narration = managed ? undefined : assets.find((asset) => asset.id === input.narrationId);
+      if (narration?.duration_seconds) {
+        const minutes = allowance((await loadSettings(client)).plans, plan, 'narrationMinutes');
+        const left = minutes * 60 - await narrationSeconds(client, account.accountId);
+        if (Number(narration.duration_seconds) > left) {
+          throw new ContentValidationError(`Your plan includes ${minutes} minutes of narration a month, and ${left >= 60 ? `about ${Math.floor(left / 60)} ${left < 120 ? 'minute is' : 'minutes are'}` : 'less than a minute is'} left. Use a shorter recording, or see Membership for more.`, 'narration_allowance');
         }
       }
       await refuseWhileDeactivated(client, account.accountId, 'Reactivate your account in Account and settings before posting.');

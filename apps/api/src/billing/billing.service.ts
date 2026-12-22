@@ -8,6 +8,7 @@ import {
   ALLOWANCES, INTERVALS, PLANS, isInterval, isPlan, loadSettings, parseBillingSettings, parsePlanSettings,
   type BillingSettings, type Interval, type LoadedSettings, type Plan,
 } from './plan-settings.js';
+import { monthlyUse } from './monthly-use.js';
 import { planFeatures } from './plan-features.js';
 import { loadWalletSettings, walletDebit } from '../wallet/wallet-ledger.js';
 import { memberPricing, shownAmount, visitorPricing, type Pricing } from './pricing.js';
@@ -178,6 +179,7 @@ export class BillingService {
       ...this.catalogView(settings, pricing),
       features: await this.features(),
       business: await this.businessView(),
+      use: await monthlyUse(this.db, account.accountId),
       plan: row.account_plan,
       canManage: owner && !row.managed,
       manageReason: row.managed ? 'Curated accounts do not buy plans; an account manager sets them.' : owner ? null : 'Only the account owner can change its plan.',
@@ -189,6 +191,9 @@ export class BillingService {
       invoices: invoices.rows.map((invoice) => this.invoiceView(invoice)),
     };
   }
+
+  /** GET /billing/use: this month's use, for Studio. */
+  async use(account: ActingAccount) { return { use: await monthlyUse(this.db, account.accountId) }; }
 
   private invoiceView(row: InvoiceRow) {
     return {

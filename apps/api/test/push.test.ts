@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { createDecipheriv, createECDH, createHmac, createPublicKey, randomBytes, randomUUID, verify } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { allowedEndpoint, encryptPayload, newIdentityKeys, identityFrom, vapidHeader } from '../dist/push/web-push.js';
+import { linkFor } from '../dist/push/notification-link.js';
 import { plan, messageFor, digestFor, readPushSettings, parsePushSettings, hiddenKinds, groupOf, isQuiet, parsePushRules, readPushRules, DEFAULT_PUSH_RULES, DEFAULT_PUSH_SETTINGS } from '../dist/push/push-policy.js';
 import { deliverPushes, pushIdentity } from '../dist/push/push-delivery.js';
 import { PushService } from '../dist/push/push.service.js';
@@ -87,7 +88,7 @@ test('only browser push services are contacted', () => {
 });
 
 const at = (hour: number, minute = 0) => new Date(Date.UTC(2026, 11, 12, hour, minute));
-const item = (kind: string, created: Date, id = randomUUID()) => ({ id, kind, title: kind + ' title', body: 'body', postId: null, createdAt: created });
+const item = (kind: string, created: Date, id = randomUUID()) => ({ id, kind, title: kind + ' title', body: 'body', postId: null, eventKey: `${kind}:${id}`, createdAt: created });
 
 test('quiet hours, the daily limit, follower summaries and switched-off groups', () => {
   const settings = DEFAULT_PUSH_SETTINGS;
@@ -200,4 +201,27 @@ test('only staff read the rules, only admins change them, and off means nothing 
   assert.equal(sent.length, 0);
   assert.equal((await sql.query("SELECT push_state FROM notifications WHERE event_key='off1'")).rows[0].push_state, 'skipped');
   await service.updateRules(admin, DEFAULT_PUSH_RULES);
+});
+
+test('every notice leads to the page it is about (M-146)', () => {
+  const id = '95622b24-e369-4bc1-9f72-d0141039c0bc';
+  const href = (kind: string, eventKey: string, postId: string | null = null) => linkFor({ kind, eventKey, postId })?.href ?? null;
+  assert.equal(href('shop', 'shop:save:stock:med-main-prod_01ABC:2026-12-22'), '/shop/product/?id=med-main-prod_01ABC');
+  assert.equal(href('shop', `shop:dispatched:${id}`), '/shop/orders/');
+  assert.equal(href('shop', 'shop-store:fee:main:period:2026-12-01'), '/wallet/');
+  assert.equal(href('booking', `booking:new:${id}`), '/bookings/?tab=seller');
+  for (const step of ['disputed', 'decided-seller']) assert.equal(href('booking', `booking:${step}:${id}`), '/bookings/?tab=seller');
+  assert.equal(href('content_moderated', `offering:${id}:moderation:2`), '/offerings/');
+  assert.equal(href('booking', `booking:refunded:${id}`), '/bookings/');
+  assert.equal(href('billing', `wallet:topup:${id}`), '/wallet/');
+  assert.equal(href('billing', `intel:paid:${id}`), `/intelligence/invoice/?id=${id}`);
+  assert.equal(href('billing', `billing:lapsed:${id}:2026-12-22`), '/plans/');
+  assert.equal(href('promotion', `ads:approved:${id}`), '/promote/');
+  assert.equal(href('follow', `follow:${id}:${id}`), `/profile/?id=${id}`);
+  assert.equal(href('follow', `follow-limited:${id}:2026-12-22`), '/people/');
+  assert.equal(href('share', `share:collection:${id}:${id}`), `/collection/?id=${id}`);
+  assert.equal(href('comment', 'x', id), `/post/?id=${id}`);
+  assert.equal(href('enquiry', `enquiry:${id}`, id), '/activity/?tab=enquiries');
+  assert.equal(href('contact', 'contact:MT-ABC:1'), '/help/contact/#mine');
+  assert.equal(href('report_reviewed', `report:${id}:resolved`), null);
 });

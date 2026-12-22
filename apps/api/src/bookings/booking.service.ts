@@ -1043,7 +1043,8 @@ export class BookingService {
         const refunded = status === 'seller_no_show';
         await notify(client, row.client_account_id, `booking:decided:${id}`, refunded ? 'Booking fee refunded' : 'Report checked',
           refunded ? `Matlao checked your report on ${row.offering_snapshot.name}. Your booking fee will be refunded.` : `Matlao checked your report on ${row.offering_snapshot.name} and the booking fee stays with the seller.${note ? ` ${note}` : ''}`);
-        await notify(client, row.seller_account_id, `booking:decided:${id}`, 'Report checked', refunded ? `Matlao refunded the booking fee for ${row.offering_snapshot.name} after a no-show report.` : `Matlao closed the no-show report on ${row.offering_snapshot.name}.`);
+        // Its own key: event keys are unique, so sharing the client's key dropped this notice (M-146).
+        await notify(client, row.seller_account_id, `booking:decided-seller:${id}`, 'Report checked', refunded ? `Matlao refunded the booking fee for ${row.offering_snapshot.name} after a no-show report.` : `Matlao closed the no-show report on ${row.offering_snapshot.name}.`);
         await audit(client, account.identityId, account.accountId, `admin.booking_${action}`, id, { note: note || null });
       });
       if (status === 'seller_no_show') await this.refund(id);

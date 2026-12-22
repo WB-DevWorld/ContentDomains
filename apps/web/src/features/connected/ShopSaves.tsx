@@ -21,7 +21,9 @@ export type ShopSaves = ReturnType<typeof useShopSaves>;
 export function useShopSaves(say: (message: string) => void, wanted = true) {
   const { session, status } = useSession();
   const resource = useResource<Answer>(session && wanted ? "/api/shop/saves" : null, viewerScope(session));
-  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [held, setAnswer] = useState<Answer | null>(null);
+  // A list belongs to the signed-in member: once the session ends it is not shown.
+  const answer = session ? held : null;
   const [busy, setBusy] = useState(false);
   useEffect(() => { setAnswer(resource.data ?? null); }, [resource.data]);
   // Something saved elsewhere on the page, after a visitor signed in.
@@ -132,6 +134,8 @@ function SavedFor() {
     else setRemoved(back); // The message now says why; Undo stays to try again.
   }
   const { answer } = saves;
+  const away = answer?.reachable ? answer.unreachableIds?.length ?? 0 : 0;
+  const waiting = away ? `${away === 1 ? "One saved product’s shop" : `The shops of ${away} saved products`} can’t be reached just now. ${away === 1 ? "It is" : "They are"} still saved.` : "";
   // On this page the bookmark removes the card, so it offers Undo.
   const cardSaves: ShopSaves = { ...saves, toggle: product => { const found = answer?.products.find(item => item.id === product.id); if (found) void remove(found); } };
   const body = () => {
@@ -141,6 +145,7 @@ function SavedFor() {
     if (saves.error && !answer) return <Problem message={saves.error} retry={saves.reload} />;
     if (!answer) return <Loading text="Opening your saved products…" />;
     if (!answer.reachable && answer.ids.length) return <Problem message={`The shop can’t be reached just now. ${answer.ids.length === 1 ? "Your saved product is" : `Your ${answer.ids.length} saved products are`} safe.`} retry={saves.reload} />;
+    if (!answer.products.length && waiting) return <Problem message={waiting} retry={saves.reload} />;
     if (!answer.products.length) return <div className="shp-empty"><Icon name="saved" size={30} /><h2>No saved products to show</h2><p>Tap the bookmark on a product to keep it here, and ask to hear when it’s back in stock or its price drops. If something you saved is missing, its shop may be closed for a moment or may have stopped offering it.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>;
     return <ul className="ms-products shp-products shp-saved">{answer.products.map((product, index) => {
       const notices = saves.notices(product.id);
@@ -156,6 +161,7 @@ function SavedFor() {
   return <div className="ms-shop shp-shop">
     <ShopBar current="saved" count={count} />
     <div className="ms-heading"><h1 ref={heading} tabIndex={-1}>Saved products</h1>{Boolean(answer?.products.length) && <small>{answer!.products.length} {answer!.products.length === 1 ? "product" : "products"}</small>}</div>
+    {Boolean(answer?.products.length) && waiting && <p className="ms-fine" role="status">{waiting} <button type="button" className="ms-linkish" onClick={saves.reload}>Try again</button></p>}
     {body()}
     {Boolean(answer?.products.length) && <p className="ms-fine">Notices appear in your Matlao notifications, at most one a day for each product. Looking for posts? They’re in <Link href="/saved/">Saved posts</Link>.</p>}
     <ShopToast message={message} onClose={() => say("")}>{session && removed

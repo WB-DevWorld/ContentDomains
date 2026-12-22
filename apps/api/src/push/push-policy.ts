@@ -3,6 +3,7 @@
  * (12 December 2026); these defaults follow that suggestion and members can switch each
  * group off. Ghana keeps UTC all year, so Accra hours are UTC hours.
  */
+import { linkFor } from './notification-link.js';
 export type PushGroup = 'comments' | 'likes' | 'follows' | 'enquiries' | 'shares' | 'updates';
 export type PushSettings = Record<PushGroup, boolean>;
 export const PUSH_GROUPS: PushGroup[] = ['comments', 'likes', 'follows', 'enquiries', 'shares', 'updates'];
@@ -103,7 +104,7 @@ export function startOfAccraDay(now: Date) {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 }
 
-export type Pending = { id: string; kind: string; title: string; body: string; postId: string | null; createdAt: Date };
+export type Pending = { id: string; kind: string; title: string; body: string; postId: string | null; eventKey: string; createdAt: Date };
 export type Plan = { skip: string[]; send: Pending[]; digest: Pending[] };
 
 /** Splits one member's pending notifications into what to drop, send now, and summarise as new followers and likes. Anything else waits. */
@@ -129,7 +130,7 @@ export type PushMessage = { title: string; body: string; url: string; tag: strin
 /** One message for several updates at once, so a quiet night or a busy hour does not buzz the phone repeatedly. */
 export function messageFor(items: Pending[]): PushMessage {
   const latest = [...items].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]!;
-  if (items.length === 1) return { title: latest.title, body: latest.body, url: latest.postId ? `/post/?id=${latest.postId}` : latest.kind.startsWith('enquiry') ? '/activity/?tab=enquiries' : '/activity/', tag: 'matlao-' + latest.id };
+  if (items.length === 1) return { title: latest.title, body: latest.body, url: linkFor(latest)?.href ?? '/activity/', tag: 'matlao-' + latest.id };
   return { title: `${items.length} new updates on Matlao`, body: latest.title, url: '/activity/', tag: 'matlao-updates' };
 }
 
@@ -138,6 +139,6 @@ export function digestFor(items: Pending[]): PushMessage {
   const likes = items.length - follows;
   const parts = [follows ? (follows === 1 ? 'a new follower' : `${follows} new followers`) : '', likes ? (likes === 1 ? 'a like' : `${likes} likes`) : ''].filter(Boolean);
   const title = parts.join(' and ');
-  if (items.length === 1) return { title: title[0]!.toUpperCase() + title.slice(1), body: items[0]!.body, url: items[0]!.postId ? `/post/?id=${items[0]!.postId}` : '/activity/', tag: 'matlao-summary' };
+  if (items.length === 1) return { title: title[0]!.toUpperCase() + title.slice(1), body: items[0]!.body, url: linkFor(items[0]!)?.href ?? '/activity/', tag: 'matlao-summary' };
   return { title: title[0]!.toUpperCase() + title.slice(1), body: 'See today\'s activity.', url: '/activity/', tag: 'matlao-summary' };
 }

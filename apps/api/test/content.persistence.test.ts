@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
+import { monthlyUse } from '../dist/billing/monthly-use.js';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService, POST_PAGE_PART_BUDGET_MS, withinBudget } from '../dist/content/content.engagement.js';
@@ -870,6 +871,22 @@ test('reusing one video ten times consumes ten lower-tier publication reservatio
   await assert.rejects(content.createPost(viewer, eleventh), /allows 10 post video uses/);
   await sql.query("UPDATE posts SET status='failed' WHERE id=$1", [first.result.post.id]);
   assert.equal((await content.createPost(viewer, eleventh)).post.status, 'processing');
+});
+
+test('narration minutes are a monthly allowance; a deleted post gives its minutes back (M-146)', async () => {
+  const member = actor('Free', 'Narration member');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [member.accountId, member.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [member.identityId, 'https://identity.example.test', member.identityId, member.accountId, member.displayName]);
+  const long = (await content.createPost(member, await postInput(member, { narrationId: await media(member, 'audio', 38 * 60) }))).post;
+  const next = await postInput(member, { narrationId: await media(member, 'audio', 150) });
+  await assert.rejects(content.createPost(member, next), /40 minutes of narration a month, and about 2 minutes are left/);
+  const use = await monthlyUse(sql as any, member.accountId);
+  assert.deepEqual(use?.narrationMinutes, { used: 38, limit: 40 });
+  assert.equal((await content.createPost(member, await postInput(member, { narrationId: await media(member, 'audio', 90) }))).post.status, 'processing', 'a shorter one still fits');
+  await sql.query("UPDATE posts SET status='deleted' WHERE id=$1", [long.id]);
+  assert.equal((await content.createPost(member, next)).post.status, 'processing');
+  await sql.query('UPDATE accounts SET managed=true WHERE id=$1', [member.accountId]);
+  assert.equal(await monthlyUse(sql as any, member.accountId), null, 'curated accounts have no monthly limit');
 });
 
 function pageIds(page: { items: { id: string }[] }) {

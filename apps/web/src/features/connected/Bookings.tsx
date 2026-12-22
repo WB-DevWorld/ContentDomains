@@ -64,7 +64,7 @@ function BookingsContent() {
   const seller = useResource<Seller>(session ? "/api/bookings/seller" : null, scope);
   const [tab, setTab] = useState<"client" | "seller" | "setup">("client");
   const payment = params.get("payment");
-  useEffect(() => { if (params.get("tab") === "setup") setTab("setup"); }, [params]);
+  useEffect(() => { const tab = params.get("tab"); if (tab === "setup" || tab === "seller") setTab(tab); }, [params]);
   if (mine.error || seller.error) return <div className="ct-page"><Problem message={mine.error || seller.error} retry={() => { mine.reload(); seller.reload(); }} /></div>;
   if (!mine.data || !seller.data || !session) return <div className="ct-page"><Loading text="Opening your bookings…" /></div>;
   const reload = () => { mine.reload(); seller.reload(); };

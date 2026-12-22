@@ -17,6 +17,9 @@ export class BillingController {
   @Get('billing/me')
   async mine(@Req() request: Request) { return this.billing.mine(await this.auth.requireAccount(request)); }
 
+  @Get('billing/use')
+  async use(@Req() request: Request) { return this.billing.use(await this.auth.requireAccount(request)); }
+
   @Post('billing/quote')
   @HttpCode(200)
   async quote(@Req() request: Request, @Body() body: unknown) { return this.billing.quote(await this.auth.requireAccount(request), body); }

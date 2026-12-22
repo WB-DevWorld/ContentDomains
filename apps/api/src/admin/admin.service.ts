@@ -21,6 +21,7 @@ import { applyStoredPrices, runPriceCheck, storedPriceCheck } from '../enrichmen
 import { IMAGE_MODELS } from '../enrichment/images.js';
 import { ArticleSettingsError, PRICES_CHECKED_ON, TRANSCRIPTION, TYPICAL_ARTICLE, articleEstimates, parseArticleSettings, storedArticleSettings } from '../enrichment/settings.js';
 import { hiddenKinds, readPushSettings } from '../push/push-policy.js';
+import { linkFor } from '../push/notification-link.js';
 
 const FINE_KINDS = new Set(['town', 'village', 'hamlet', 'suburb', 'neighbourhood', 'locality']);
 const REVIEWABLE = new Set(['processing', 'needs_review', 'failed']);
@@ -429,9 +430,10 @@ export class AdminService {
         creator_locked_at=CASE WHEN $4 THEN coalesce(creator_locked_at,now()) ELSE creator_locked_at END WHERE id=$1`,
         [id, article ?? null, keywords ?? null, post.manager]);
       if (article !== undefined) await client.query("INSERT INTO article_versions(post_id,article,keywords,source,actor_identity_id) SELECT id,article,article_keywords,'staff',$2 FROM posts WHERE id=$1", [id, account.identityId]);
-      // M-023: the AI writer could not ground this live post's article, so staff wrote it.
+      // M-023: the AI writer could not ground this live post's article, so staff wrote it. A post past
+      // its plan's monthly AI articles (M-146) has no status, only the note saying why.
       if (article !== undefined) {
-        const finished = await client.query("UPDATE posts SET article_status='ready',article_origin=coalesce(article_origin,'human_reviewed'),processing_message=NULL WHERE id=$1 AND article_status IN ('needs_staff','writing') RETURNING version", [id]);
+        const finished = await client.query("UPDATE posts SET article_status='ready',article_origin=coalesce(article_origin,'human_reviewed'),processing_message=NULL WHERE id=$1 AND (article_status IN ('needs_staff','writing') OR (article_status IS NULL AND article_origin IS NULL AND status='published' AND processing_message IS NOT NULL)) RETURNING version", [id]);
         if (finished.rows.length) await this.notify(client, post.account_id, `post:${id}:article:staff`, 'article_ready', 'Your article is ready', 'The AI writer added the article to your post. Open the post to check it, then approve it or edit it.', id);
       }
       await this.audit(client, account.identityId, post.account_id, 'staff.article_edited', id, { article: article !== undefined, keywords: keywords ?? undefined, version: version + 1 });
@@ -870,11 +872,11 @@ export class AdminService {
   }
 
   async notifications(account: ActingAccount) {
-    const result = await this.db.query<{ id: string; kind: string; title: string; body: string; post_id: string | null; created_at: Date; read_at: Date | null }>(
-      'SELECT id,kind,title,body,post_id,created_at,read_at FROM notifications WHERE account_id=$1 AND NOT (kind = ANY($2::text[])) ORDER BY created_at DESC,id DESC LIMIT 100',
+    const result = await this.db.query<{ id: string; kind: string; title: string; body: string; post_id: string | null; event_key: string; created_at: Date; read_at: Date | null }>(
+      'SELECT id,kind,title,body,post_id,event_key,created_at,read_at FROM notifications WHERE account_id=$1 AND NOT (kind = ANY($2::text[])) ORDER BY created_at DESC,id DESC LIMIT 100',
       [account.accountId, await this.hiddenNotificationKinds(account.accountId)],
     );
-    return { items: result.rows.map((notification) => ({ id: notification.id, kind: notification.kind, title: notification.title, body: notification.body, postId: notification.post_id, createdAt: new Date(notification.created_at).toISOString(), readAt: notification.read_at ? new Date(notification.read_at).toISOString() : null })) };
+    return { items: result.rows.map((notification) => ({ id: notification.id, kind: notification.kind, title: notification.title, body: notification.body, postId: notification.post_id, link: linkFor({ kind: notification.kind, eventKey: notification.event_key, postId: notification.post_id }), createdAt: new Date(notification.created_at).toISOString(), readAt: notification.read_at ? new Date(notification.read_at).toISOString() : null })) };
   }
 
   /** Kinds the member switched off in notification settings (M-062); safety, moderation and billing notices always show. */
