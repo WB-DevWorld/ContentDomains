@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { keepsHistory } from './history-rule.mjs';
 
 const cwd = fileURLToPath(new URL('../../', import.meta.url));
 const read = path => readFileSync(new URL('../../' + path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
@@ -49,7 +50,7 @@ if (base && !/^0+$/.test(base)) {
   const log = files[2];
   if (git('ls-tree', '--name-only', base, '--', log).trim() === log) {
     const prior = git('show', base + ':' + log).replaceAll('\r\n', '\n');
-    requireText(decisions.startsWith(prior), 'append a new decision instead of changing recorded history');
+    requireText(keepsHistory(prior, decisions), 'append a new decision instead of changing recorded history');
   }
   if (process.argv.includes('--pr')) {
     const changed = git('diff', '--name-only', base + '...HEAD').split('\n');
