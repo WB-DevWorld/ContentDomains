@@ -43,6 +43,7 @@ const LABEL = `left(CASE m.target_kind
   WHEN 'offering' THEN (SELECT name FROM content_offerings WHERE id=m.target_id)
   WHEN 'comment' THEN (SELECT body FROM post_comments WHERE id=m.target_id)
   WHEN 'review' THEN (SELECT body FROM offering_reviews WHERE id=m.target_id)
+  WHEN 'product_review' THEN (SELECT body FROM shop_product_reviews WHERE id=m.target_id)
   WHEN 'message' THEN (SELECT body FROM enquiry_messages WHERE id=m.target_id) END,200)`;
 const POST = `CASE m.target_kind WHEN 'post' THEN m.target_id WHEN 'comment' THEN (SELECT post_id FROM post_comments WHERE id=m.target_id) END`;
 

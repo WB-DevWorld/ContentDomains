@@ -68,6 +68,7 @@ export class AdminService {
            + (SELECT count(*)::int FROM accounts a WHERE a.profile_status NOT IN ('removed','deleted') AND (a.profile_flagged_at IS NOT NULL
                OR EXISTS(SELECT 1 FROM member_reports r WHERE r.target_kind='profile' AND r.target_id=a.id AND r.status='pending')))
            + (SELECT count(*)::int FROM offering_reviews WHERE flagged_at IS NOT NULL AND status NOT IN ('removed','deleted'))
+           + (SELECT count(*)::int FROM shop_product_reviews WHERE flagged_at IS NOT NULL AND status<>'removed')
            + (SELECT count(*)::int FROM enquiry_messages m WHERE m.status NOT IN ('removed','deleted') AND EXISTS(SELECT 1 FROM message_reports r WHERE r.message_id=m.id)
                AND (m.flagged_at IS NOT NULL OR EXISTS(SELECT 1 FROM message_reports r WHERE r.message_id=m.id AND r.status='pending'))) AS moderation`)).rows[0] ?? {};
       const n = (key: string) => Number(row[key] ?? 0);
@@ -686,6 +687,9 @@ export class AdminService {
            UNION ALL
            SELECT 'review',r.id,r.body,r.status,r.flagged_at IS NOT NULL,a.display_name,${touched('review', 'r', 'r.created_at')},NULL::uuid,NULL::text[]
            FROM offering_reviews r JOIN accounts a ON a.id=r.reviewer_account_id WHERE r.flagged_at IS NOT NULL OR r.status='hidden'
+           UNION ALL
+           SELECT 'product_review',r.id,r.body,r.status,r.flagged_at IS NOT NULL,a.display_name,${touched('product_review', 'r', 'r.created_at')},NULL::uuid,NULL::text[]
+           FROM shop_product_reviews r JOIN accounts a ON a.id=r.reviewer_account_id WHERE r.flagged_at IS NOT NULL OR r.status='hidden'
            UNION ALL
            SELECT 'message',m.id,m.body,m.status,m.flagged_at IS NOT NULL,a.display_name,${touched('message', 'm', 'm.created_at')},NULL::uuid,
              ARRAY(SELECT r.reason FROM message_reports r WHERE r.message_id=m.id AND r.status='pending' ORDER BY r.created_at)

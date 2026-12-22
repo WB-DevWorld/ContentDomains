@@ -1566,3 +1566,13 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Matlao emails staff's answers to visitors** (M-137 left this for later). The worker sends them because only it holds the mail settings. Saving the same words again sends nothing; only a worker that stops between sending and noting it can repeat one. Where mail is not set up, staff write by hand as before.
 - **The site map stays closed with indexing** (launch checklist 4.8). One build setting, `MATLAO_INDEXING_ENABLED`, opens posts, profiles, products, public pages and the site map together. The repository variable of that name reaches only the published (production) image; staging builds its own without it. Turning it on is the owner's launch decision. Legal pages stay out until a lawyer approves them. This supersedes the note that posts stay non-indexable even when indexing is on.
 - **Migration 0109** adds the table `moderation_reviews`, an index, and four empty columns on `contact_messages`, and lists posts removed from the review queue earlier with the other decisions, from the audit history. Undo: drop them; the listed rows are true history and can stay.
+
+### M-146 addendum · 22 December 2026 · Shop product reviews, and comparing products
+
+- **Only someone who received a product from a Matlao shop order can review it**, once, and may change it later. The original shop has no delivery signal, so its orders count once dispatched; a connected store's once its records say the delivery arrived; a pickup once collected. A refund after arrival does not take the right away: a faulty product is worth a review.
+- **A review belongs to the product, not to one option** (a length or colour), and stays when the product is no longer sold.
+- **Products bought on a store's own site have no reviews here**, because Matlao cannot know who bought them. Matlao shows no ratings brought from elsewhere.
+- **Reviews are moderated like the rest** (kind `product_review`), and their writer can ask for another look. Sellers cannot reply yet: the shop's products have no seller account in Matlao.
+- **Comparing** takes up to four products, chosen on the product page and kept on the device only; signing out clears them.
+- **The data export now holds the reviews a member wrote**, of shop products and of members' offers, which it had left out.
+- **Migration 0110** adds the table `shop_product_reviews` and one more kind to the moderation history.

@@ -10,6 +10,8 @@ import { useStillHere, useViewerKey } from "./use-viewer-key";
 import { Loading, Problem } from "./Shell";
 import { money, productPrice, sellerName, storeHref, useMarket, type Bag, type Catalog, type Product } from "./Shop";
 import { addable, choiceReason, chosenVariation, initialChoice, optionState, productPath, sendProductView, type Choice } from "./shop-helpers";
+import ProductReviews from "./ProductReviews";
+import { CompareProduct, isCompareMessage } from "./ShopCompare";
 import LengthGuide from "./LengthGuide";
 import ShopGallery from "./ShopGallery";
 import ShopLooks from "./ShopLooks";
@@ -193,7 +195,7 @@ function ProductFor() {
           </>}
           <p>Question about this item, or something wrong with an order? <Link href="/help/contact/">Contact Matlao</Link></p>
         </section>
-        <div className="shp-keep"><SaveProduct product={product} saves={saves} word /><button type="button" className="ms-share" onClick={() => void share()}>Share</button></div>
+        <div className="shp-keep"><SaveProduct product={product} saves={saves} word /><CompareProduct product={product} say={setStatus} /><button type="button" className="ms-share" onClick={() => void share()}>Share</button></div>
         {product.details && product.details !== product.description && <section className="ms-details"><h2>Details</h2>{product.details.split("\n").filter(line => line.trim() && line.trim() !== product.description.trim()).map((line, index) => <p key={index}>{line}</p>)}</section>}
         {(specAttributes.length > 0 || sku || Boolean(product.categories?.length)) && <dl className="ms-specs">
           {specAttributes.map(a => <div key={a.name}><dt>{a.name}</dt><dd>{a.options.join(", ")}</dd></div>)}
@@ -202,6 +204,7 @@ function ProductFor() {
         </dl>}
       </section>
     </div>
+    {!redirect && <ProductReviews key={"reviews-" + product.id} productId={product.id} />}
     {tag && <ShopLooks key={tag} tag={tag} />}
     {related.length > 0 && <section className="ms-related" aria-labelledby="ms-related-title">
       <div className="ms-heading"><h2 id="ms-related-title">More in {product.category}</h2></div>
@@ -213,7 +216,7 @@ function ProductFor() {
       {reason ? <button type="button" className="ms-primary" onClick={() => { const first = document.querySelector<HTMLElement>(".ms-options input:checked, .ms-options input:not(:disabled)"); first?.focus({ preventScroll: true }); document.querySelector(".ms-options")?.scrollIntoView({ block: "center", behavior: "instant" }); }}>Choose options</button>
         : <button type="button" className="ms-primary" disabled={busy || room <= 0} onClick={() => void add(false)}>{room <= 0 ? "All in your bag" : "Add to bag"}</button>}
     </BuyBar>}
-    <ShopToast message={status} onClose={() => setStatus("")}>{isSavedMessage(status) ? <Link href="/shop/saved/">See saved</Link> : status.includes("in your bag") || status.includes("to your bag") ? <Link href="/shop/bag/">View bag</Link> : null}</ShopToast>
+    <ShopToast message={status} onClose={() => setStatus("")}>{isCompareMessage(status) ? <Link href="/shop/compare/">Compare</Link> : isSavedMessage(status) ? <Link href="/shop/saved/">See saved</Link> : status.includes("in your bag") || status.includes("to your bag") ? <Link href="/shop/bag/">View bag</Link> : null}</ShopToast>
   </div>;
 }
 

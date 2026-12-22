@@ -18,11 +18,11 @@ export type ModerationReason = typeof MODERATION_REASONS[number]['code'];
 
 export const MODERATION_ACTIONS = ['flag', 'unflag', 'return_to_draft', 'hide', 'restore', 'delete'] as const;
 export type ModerationAction = typeof MODERATION_ACTIONS[number];
-export type ModerationTarget = 'post' | 'offering' | 'comment' | 'profile' | 'message' | 'review';
-export const MODERATION_TARGETS: readonly ModerationTarget[] = ['post', 'offering', 'comment', 'profile', 'message', 'review'];
+export type ModerationTarget = 'post' | 'offering' | 'comment' | 'profile' | 'message' | 'review' | 'product_review';
+export const MODERATION_TARGETS: readonly ModerationTarget[] = ['post', 'offering', 'comment', 'profile', 'message', 'review', 'product_review'];
 
 /** The public state of each kind of content. */
-export const PUBLIC_STATUS: Record<ModerationTarget, string> = { post: 'published', offering: 'active', comment: 'visible', profile: 'visible', message: 'visible', review: 'visible' };
+export const PUBLIC_STATUS: Record<ModerationTarget, string> = { post: 'published', offering: 'active', comment: 'visible', profile: 'visible', message: 'visible', review: 'visible', product_review: 'visible' };
 /** Only posts and offerings have a draft to go back to. */
 const HAS_DRAFT = new Set<ModerationTarget>(['post', 'offering']);
 
@@ -73,5 +73,6 @@ export const TARGETS: Record<ModerationTarget, { table: string; owner: string; s
   comment: { table: 'post_comments', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'post_id', touch: false, label: 'Comment', noun: 'comment' },
   profile: { table: 'accounts', owner: 'id', status: 'profile_status', flag: 'profile_flagged_at', version: 'profile_version', post: 'NULL::uuid', touch: false, label: 'Profile', noun: 'profile photo and bio' },
   review: { table: 'offering_reviews', owner: 'reviewer_account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'NULL::uuid', touch: false, label: 'Review', noun: 'review' },
+  product_review: { table: 'shop_product_reviews', owner: 'reviewer_account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'NULL::uuid', touch: false, label: 'Review', noun: 'shop review' },
   message: { table: 'enquiry_messages', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'NULL::uuid', touch: false, label: 'Message', noun: 'message' },
 };

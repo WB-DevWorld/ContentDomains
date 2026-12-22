@@ -117,6 +117,8 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-077 | Activity, Moderation | Trust | A member whose post was removed was told why but had no way in Matlao to ask again; the rules said to write an email. | S2 | Fixed in source 22 Dec (M-146): Request another review on the decision; staff can put it back. |
 | EA-078 | Contact, Admin › Contact | Journey | The form promised visitors an answer by email, which staff had to write by hand elsewhere. | S2 | Fixed in source 22 Dec (M-146): Matlao emails it and shows staff whether it went. |
 | EA-079 | Admin home | Journey | "Report appeals" opened Editorial review, where there are none. | S3 | Fixed in source 22 Dec: opens Moderation, and the menu count moved with it. |
+| EA-080 | Shop product | Trust | A shopper could not see what earlier buyers thought of a product, or tell others. | S2 | Fixed in source 22 Dec (M-146): reviews by people who received it. |
+| EA-081 | Shop | Journey | Comparing two products meant going back and forth between their pages. | S3 | Fixed in source 22 Dec (M-146): Compare, up to four side by side. |
 
 ## Design decisions recorded here
 

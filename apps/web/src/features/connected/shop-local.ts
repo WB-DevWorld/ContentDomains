@@ -7,9 +7,11 @@ export type SeenProduct = { id: string; title: string; image: string | null; pri
 
 const BAG_KEY = "matlao:guest-bag";
 const SEEN_KEY = "matlao:shop-seen";
+const COMPARE_KEY = "matlao:shop-compare";
 export const SHOP_LOCAL_EVENT = "matlao:shop-local";
 export const GUEST_LINES = 30;
 export const SEEN_LIMIT = 12;
+export const COMPARE_LIMIT = 4;
 const MAX_QUANTITY = 99;
 const ID = /^[A-Za-z0-9_-]{1,200}$/;
 
@@ -40,6 +42,15 @@ export function parseSeen(raw: string): SeenProduct[] {
 
 export const guestBagRaw = () => read(BAG_KEY);
 export const seenRaw = () => read(SEEN_KEY);
+/** The products chosen for comparing (M-146), oldest first. */
+export const compareRaw = () => read(COMPARE_KEY);
+export const parseCompare = (raw: string): string[] => [...new Set(list(raw).filter((id): id is string => typeof id === "string" && ID.test(id)))].slice(0, COMPARE_LIMIT);
+/** Adds or removes one product. False when the list is full or this device cannot keep it. */
+export function setCompared(id: string, on: boolean): boolean {
+  const others = parseCompare(compareRaw()).filter(item => item !== id);
+  if (on && others.length >= COMPARE_LIMIT) return false;
+  return write(COMPARE_KEY, on ? [...others, id] : others);
+}
 export function subscribeShopLocal(refresh: () => void) {
   window.addEventListener(SHOP_LOCAL_EVENT, refresh); window.addEventListener("storage", refresh);
   return () => { window.removeEventListener(SHOP_LOCAL_EVENT, refresh); window.removeEventListener("storage", refresh); };
@@ -81,7 +92,7 @@ export function moveGuestBag(server: { productId: string; quantity: number; stoc
   });
 }
 /** Signing out leaves nothing of one person's shopping for the next person on this device. */
-export function clearShopLocal() { write(BAG_KEY, []); write(SEEN_KEY, []); }
+export function clearShopLocal() { write(BAG_KEY, []); write(SEEN_KEY, []); write(COMPARE_KEY, []); }
 export function movedMessage(result: { moved: number; refused: number; kept: number }): string {
   const items = (n: number) => n === 1 ? "1 item" : n + " items";
   const parts = [];

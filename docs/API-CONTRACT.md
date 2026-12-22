@@ -699,7 +699,7 @@ Staff capability is an operator-assigned identity grant, independent of plan.
 - GET /admin/moderation/reasons -> {reasons:[{code,label}]}.
 - GET /admin/moderation -> {items} flagged, hidden and returned posts and
   offerings, newest change first, at most 100.
-- POST /admin/moderation/:kind/:id, kind post, offering, comment, profile or
+- POST /admin/moderation/:kind/:id, kind post, offering, comment, profile, product_review or
   message (M-023), with {action,reason,
   note,version}. action is flag, unflag, return_to_draft, hide, restore or
   delete. reason is a listed code; other needs a note. Hidden and returned
@@ -952,6 +952,9 @@ A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise
 | `GET /api/shop/saves` | Signed in | M-145: saved products, newest first, at most 200: `{ids, products, saves:[{productId,notifyStock,notifyPrice,savedAt}], reachable, max}`. Sold-out products stay (stock 0); hidden or no longer offered ones leave the list. M-146: when only a product's own store does not answer, its id stays in `ids` and `saves` and is listed in `unreachableIds`. While the shop cannot be read (`reachable:false`), `ids` keeps every saved id except products staff hid, and `products` is empty. |
 | `PUT /api/shop/saves/:productId` `{notifyStock?, notifyPrice?}` | Signed in, CSRF | M-145: saves a product, or changes its notices; omitted notices keep their value (off for a new save). Answers like `GET`. 400 bad id or non-boolean notice, 404 not offered, 409 over 200, 503 when the product's store does not answer (M-146). The worker sends at most one notice a day per saved product: "Back in stock" when a sold-out product returns, "Price dropped" when an in-stock price falls in the same currency. |
 | `DELETE /api/shop/saves/:productId` | Signed in, CSRF | M-145: removes a saved product. Answers like `GET`. |
+| `GET /api/shop/products/:id/reviews` | Anyone | M-146: `{productId, summary:{count,average}, items:[{id,reviewer,mine,rating,body,createdAt,editedAt}], mayReview}`, the viewer's own first, then newest, at most 100. An option's id gives its product's reviews. People who blocked each other do not see each other's; the summary is the same for everyone. |
+| `PUT /api/shop/products/:id/review` `{rating, body}` | Signed in, CSRF | M-146: writes or changes the account's one review (1 to 5, up to 3,000 characters). Answers like `GET`. 403 unless the account received the product, 409 once staff moderated the review. |
+| `GET /api/shop/compare?ids=a,b` | Anyone | M-146: up to 4 products in the order given, sold out or not: `{products, reviews:{id:{count,average}}, missing, incomplete}`. |
 | `POST /api/shop/checkout` `{method, market, country, area, accept, bagSnapshot}` | Signed in, CSRF | Rechecks the bag and makes the order: a WooCommerce goods order with `goodsPaymentUrl`, or on simulated staging an order already paid. M-077: a variation line is sent to WooCommerce with `product_id`, `variation_id` and `quantity`, and stored with its `options`. |
 | `POST /api/shop/orders/:id/steps` `{action}` | Order owner, CSRF | `accept-quote` (makes the WooCommerce delivery order; 409 once the quote has expired), `decline-quote`, `switch-pickup` (409 when an item carries `no-pickup`), and after expiry `request-quote` (M-087); on simulated orders also `issue-quote`, `pay-delivery`, `confirm-refund`. Orders carry `quoteExpiresAt` and may be in stage `quote-expired` (M-087). |
 | `GET /api/admin/shop` · `PUT /api/admin/shop/settings` | Admin (settings: recent password) | Settings, catalogue source and orders; saves settings, audited `admin.shop_changed`. |

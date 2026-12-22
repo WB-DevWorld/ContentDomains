@@ -1,0 +1,85 @@
+"use client";
+import Link from "next/link";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import Icon from "@/components/Icon";
+import { useResource } from "./resource";
+import { ReviewSummary } from "./Reviews";
+import { useSession } from "./session";
+import { viewerScope } from "./social-scope";
+import { useViewerKey } from "./use-viewer-key";
+import { Loading, Problem } from "./Shell";
+import { productPrice, sellerName, type Bag, type Product } from "./Shop";
+import { ShopBar, ShopPhoto, useGuestBag } from "./ShopParts";
+import { compareRows } from "./shop-compare";
+import { productPath } from "./shop-helpers";
+import { COMPARE_LIMIT, compareRaw, parseCompare, setCompared, subscribeShopLocal } from "./shop-local";
+
+const none = () => "";
+function useCompared() {
+  const raw = useSyncExternalStore(subscribeShopLocal, compareRaw, none);
+  return useMemo(() => parseCompare(raw), [raw]);
+}
+
+/** On a product's page: keeps it for comparing, on this device only. */
+export function CompareProduct({ product, say }: { product: Pick<Product, "id" | "title">; say: (message: string) => void }) {
+  const chosen = useCompared();
+  const on = chosen.includes(product.id);
+  function toggle() {
+    if (!on && chosen.length >= COMPARE_LIMIT) { say(`You can compare ${COMPARE_LIMIT} products. Remove one from Compare first.`); return; }
+    if (!setCompared(product.id, !on)) { say("This device couldn’t keep your choice."); return; }
+    const count = chosen.length + (on ? -1 : 1);
+    say(on ? `${product.title} is out of Compare.` : count === 1 ? "Added to Compare. Add another product to see them side by side." : `Added to Compare: ${count} products.`);
+  }
+  return <button type="button" className="ms-share" aria-pressed={on} onClick={toggle}>{on ? "In Compare" : "Compare"}</button>;
+}
+export const isCompareMessage = (message: string) => message.startsWith("Added to Compare") || message.startsWith("You can compare");
+
+type Answer = { products: Product[]; reviews: Record<string, { count: number; average: number | null }>; missing: string[]; incomplete: boolean };
+
+/** /shop/compare/: up to four products side by side. */
+export default function ShopCompare() {
+  return <CompareFor key={useViewerKey()} />;
+}
+function CompareFor() {
+  const { session } = useSession();
+  const chosen = useCompared();
+  const [message, setMessage] = useState("");
+  const answer = useResource<Answer>(chosen.length ? "/api/shop/compare?ids=" + chosen.map(encodeURIComponent).join(",") : null, "shop");
+  const bag = useResource<Bag>(session ? "/api/shop/bag" : null, viewerScope(session));
+  const guest = useGuestBag();
+  const count = (session ? bag.data?.lines ?? [] : guest).reduce((sum, line) => sum + line.quantity, 0);
+  // While a new answer loads after one is removed, the rest stay on screen.
+  const products = (answer.data?.products ?? []).filter(product => chosen.includes(product.id));
+  const missing = (answer.data?.missing ?? []).filter(id => chosen.includes(id));
+  const rows = compareRows(products);
+  const remove = (id: string, title: string) => { setCompared(id, false); setMessage(`${title} is out of Compare.`); };
+  const body = () => {
+    if (!chosen.length) return <div className="shp-empty"><h2>Nothing to compare yet</h2><p>Open a product and choose Compare. Add up to {COMPARE_LIMIT} to see their prices, options and reviews side by side.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>;
+    if (answer.error && !answer.data) return <Problem message={answer.error} retry={answer.reload} />;
+    if (!answer.data) return <Loading text="Opening your comparison…" />;
+    return <>
+      {missing.length > 0 && <p role="status">{answer.data.incomplete ? "Some products’ shop can’t be reached just now." : missing.length === 1 ? "One product you chose is no longer offered." : `${missing.length} products you chose are no longer offered.`} <button type="button" className="ms-linkish" onClick={() => answer.data!.incomplete ? answer.reload() : missing.forEach(id => setCompared(id, false))}>{answer.data.incomplete ? "Try again" : "Remove"}</button></p>}
+      {products.length > 0 && <div className="shp-compare" role="region" aria-label="Comparison table" tabIndex={0}><table>
+        <thead><tr><th scope="col"><span className="ms-sr">Detail</span></th>{products.map(product => <th key={product.id} scope="col">
+          <Link href={productPath(product.id)}><ShopPhoto src={product.image} category={product.category} /><span>{product.title}</span></Link>
+          <button type="button" className="ms-linkish" aria-label={"Remove " + product.title + " from Compare"} onClick={() => remove(product.id, product.title)}><Icon name="x" size={16} />Remove</button>
+        </th>)}</tr></thead>
+        <tbody>
+          <tr><th scope="row">Price</th>{products.map(product => <td key={product.id}><strong>{productPrice(product)}</strong></td>)}</tr>
+          <tr><th scope="row">Reviews</th>{products.map(product => <td key={product.id}>{product.store?.mode === "redirect" ? "Not reviewed on Matlao" : <ReviewSummary summary={answer.data!.reviews[product.id] ?? { count: 0, average: null }} />}</td>)}</tr>
+          <tr><th scope="row">Availability</th>{products.map(product => <td key={product.id}>{product.stock > 0 ? "In stock" : "Out of stock"}</td>)}</tr>
+          <tr><th scope="row">Sold by</th>{products.map(product => <td key={product.id}>{sellerName(product) || "Matlao"}{product.store?.mode === "redirect" && ", on its own site"}</td>)}</tr>
+          <tr><th scope="row">Category</th>{products.map(product => <td key={product.id}>{product.category}</td>)}</tr>
+          {rows.map(row => <tr key={row.name}><th scope="row">{row.name}</th>{row.values.map((value, at) => <td key={products[at].id}>{value || "Not stated"}</td>)}</tr>)}
+        </tbody>
+      </table></div>}
+      {products.length === 1 && <p>Add another product to see them side by side. <Link href="/shop/">Browse the shop</Link></p>}
+    </>;
+  };
+  return <div className="ms-shop shp-shop">
+    <ShopBar current="compare" count={count} />
+    <div className="ms-heading"><h1>Compare products</h1></div>
+    <p className="ms-sr" role="status">{message}</p>
+    {body()}
+  </div>;
+}
