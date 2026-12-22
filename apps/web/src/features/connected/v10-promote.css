@@ -32,3 +32,6 @@
 .pr-reach { margin: 10px 0; line-height: 1.5; }
 .pr-sponsorships { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 10px; }
 .pr-sponsorships p { margin: 4px 0 0; }
+
+/* The way back to an unfinished promotion after adding money (M-148) */
+.wl-continue { margin: 0 0 var(--space-4); }

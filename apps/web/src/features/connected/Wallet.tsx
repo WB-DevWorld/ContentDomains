@@ -6,6 +6,8 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
+import { promoteHref, readProgress } from "./promote-plan";
+import { budgetMinor } from "./promotion-rules";
 import "./v10-promote.css";
 
 // Matlao wallet (M-100). Credit for plans and promotions. Top-ups go through Paystack's or
@@ -46,6 +48,13 @@ function WalletContent() {
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
   const [returned, setReturned] = useState("");
+  // A promotion waiting for this money (M-148): the choices are kept on this device for a day.
+  const [promoting, setPromoting] = useState<{ postId: string; needMinor: number } | null>(null);
+  const accountId = session?.account.id;
+  useEffect(() => {
+    const saved = accountId ? readProgress(accountId) : null;
+    setPromoting(saved?.adding ? { postId: saved.choices.postId, needMinor: budgetMinor(saved.choices.budget) ?? 0 } : null);
+  }, [accountId]);
   useEffect(() => {
     const state = new URLSearchParams(window.location.search).get("payment");
     if (state && RETURNED[state]) { setReturned(RETURNED[state]); window.history.replaceState(null, "", "/wallet/"); }
@@ -74,6 +83,7 @@ function WalletContent() {
     {t.simulated && <p className="mb-test" role="note">Staging preview: top-ups here are simulated and recorded on the server. No money moves, and production never offers this.</p>}
     {!data.enabled && <p className="mb-test" role="note">The wallet is paused by Matlao. Your balance is kept.</p>}
     {returned && <p className="ct-notice" role="status">{returned}</p>}
+    {promoting && data.payPromotions && !data.pending.some(top => top.status !== "needs_review") && data.balanceMinor >= promoting.needMinor && <p className="wl-continue"><Link className="ct-button" href={promoteHref(promoting.postId, "pay")}>Finish promoting your post</Link></p>}
 
     <section className="mb-card wl-balance" aria-labelledby="wl-balance">
       <span className="ct-eyebrow" id="wl-balance">Balance</span>
@@ -81,7 +91,7 @@ function WalletContent() {
       {data.simulatedMinor > 0 && <small className="mb-fine">{walletMoney(data.currency, data.simulatedMinor)} of this is simulated staging money.</small>}
       <div className="mb-actions">
         {data.payPlans && <Link className="ct-button ct-button-soft" href="/plans/">Pay for a plan</Link>}
-        {data.payPromotions && <Link className="ct-button ct-button-soft" href="/promote/">Promote a post</Link>}{data.payPromotions && <Link className="ct-button ct-button-soft" href="/promote/#several">Promote several at once</Link>}
+        {data.payPromotions && <Link className="ct-button ct-button-soft" href="/promote/">Promote a post</Link>}{data.payPromotions && <Link className="ct-button ct-button-soft" href="/promote/several/">Promote several at once</Link>}
       </div>
     </section>
 

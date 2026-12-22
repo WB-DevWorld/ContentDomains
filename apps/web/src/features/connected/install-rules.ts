@@ -95,7 +95,7 @@ export function isInstalled(state: Pick<InstallState, "now" | "standalone" | "in
 }
 
 // Never over work in progress or staff tools, and never during sign-in.
-const quietPaths = /^\/(?:studio|admin|review-queue|moderation|curated-accounts|auth-complete|signin-problem)(?:\/|$)/;
+const quietPaths = /^\/(?:studio|promote|admin|review-queue|moderation|curated-accounts|auth-complete|signin-problem)(?:\/|$)/;
 
 export function showsOffer(state: InstallState) {
   if (isInstalled(state) || !state.online || quietPaths.test(state.pathname)) return false;
