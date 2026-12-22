@@ -131,7 +131,7 @@ test("the share read sends no cookies or key, and any failure gives null", async
   assert.equal(odd?.image, null);
 
   const account = await fetchShareAccount(accountId, deps(json(200, { account: { id: accountId, displayName: "Ama", handle: null, bio: "Hi", image: null } })));
-  assert.deepEqual(account, { id: accountId, displayName: "Ama", handle: null, bio: "Hi", image: null });
+  assert.deepEqual(account, { id: accountId, displayName: "Ama", handle: null, bio: "Hi", image: null, listed: false });
   assert.equal(await fetchShareAccount(accountId, deps(json(404, {}))), null);
   assert.equal(firstParam(["a", "b"]), "a");
 });
