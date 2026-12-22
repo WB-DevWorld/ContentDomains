@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
+import { styleCategories } from "../src/features/connected/domains.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/features/connected/" + path, import.meta.url), "utf8");
 
 test("Studio offers v10's optional title, style, credit, transcript and photo descriptions to every member (M-105)", () => {
   const studio = read("Studio.tsx");
   for (const label of ["Post title", "Style category", "Content domain", "Name to credit", "Exact words of your recording", "Describe your photos and clips"]) assert.match(studio, new RegExp(label));
-  assert.match(studio, /const STYLE_CATEGORIES = \["Braids", "Natural", "Cuts", "Locs", "Silk press", "Colour", "Wigs", "Hair care"\]/);
+  assert.match(studio, /styleCategories\.map/);
+  assert.deepEqual([...styleCategories], ["Braids", "Natural", "Cuts", "Locs", "Silk press", "Colour", "Wigs", "Hair care"]);
   // Descriptions are no longer limited to curated accounts.
   assert.doesNotMatch(studio, /descriptions=\{descriptions\} setDescriptions/);
   assert.match(studio, /title: fields\.details\.title/);

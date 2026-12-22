@@ -178,6 +178,9 @@ any post, including a deleted one, returns 400 narration_already_used, public or
 private. Only a submission whose processing failed releases its recording.
 allowPublicNarrationReuse is ignored.
 
+PATCH /posts/:id/style {styleCategory} -> {post:{id,styleCategory}}. Owner only
+(M-146). One of the eight style categories, or null to clear it.
+
 DELETE /posts/:id -> {deleted:true}. Owner only. The post leaves every feed,
 profile, collection and direct link at once; its transcript and private context
 are cleared. Its narration can then be deleted from the Library.
@@ -216,9 +219,11 @@ eligible post. A post published or newly boosted into a position before the
 anchor waits for a fresh first page. An unfollow removes that account from an
 open Following continuation. A newly followed account's posts appear only when
 they sort after the anchor. An older offset cursor, a different viewer, or a
-changed mode, seed or filter is rejected. A style other than empty or
-"All styles" returns an empty page: posts are not classified by style, so
-interest weight, saved-style weight and kind mixing are not invented.
+changed mode, seed or filter is rejected. style keeps the posts
+whose creator chose that style category (Braids, Natural, Cuts, Locs, Silk
+press, Colour, Wigs or Hair care, in any case; M-146); empty or "All styles"
+keeps every post, and any other word finds nothing. Interest weight, saved-style
+weight and kind mixing are not invented.
 domainId may name a known content field or all. Publishing a non-Hair domain
 stays closed. Blocked pairs are excluded. A guest Following feed is empty.
 
@@ -295,7 +300,11 @@ posts and posts that are still processing, failed or removed are left out.
 Continuation uses the published time and post id. The first page also returns
 places that have a matching published post, and people only when text was
 searched. Ready media includes width and height when those were measured.
-A style value reports styleAvailable:false and does not remove posts.
+style keeps the posts with that style category, as in the feed (M-146);
+styleAvailable is false only for a word that is not one of the eight.
+"@ama" as q finds only people whose handle starts with it, and their posts. A
+word that is exactly a handle also finds that person. A person in people carries
+handle when they have one; a hidden profile is never found by its handle.
 GET /people takes optional filters for the one People page (EA-017, 21 Dec 2026): `q` (name), `kind` (`business` or `personal`), `style` (one of the eight style categories, matched against any public post) and `area` (a place or parent-area name, as Explore's area). Sponsored people come only with an unfiltered first page.
 
 GET /people lists accounts with a published post. A block also denies the

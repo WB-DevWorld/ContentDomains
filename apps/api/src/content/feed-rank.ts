@@ -23,8 +23,7 @@ export function captionTags(text: string): string[] {
 
 /**
  * For you currently applies the reference's follow weight (+2).
- * Style interests, saved-style weight and source-kind mixing need a style
- * field and more than one post source; they are not invented here.
+ * Style interests, saved-style weight and source-kind mixing are not invented here.
  * Following is chronological. Surprise me keeps one seed's relative order.
  */
 export function rankFeedRows<T extends RankRow>(

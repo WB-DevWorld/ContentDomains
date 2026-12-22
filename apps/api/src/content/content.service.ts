@@ -131,6 +131,8 @@ const POST_SEARCH_DOCUMENT = `to_tsvector('simple'::regconfig, coalesce(p.captio
 type SearchMatch = {
   text?: string | null; collections: string[]; places: string[]; accounts: string[];
   areaPlaces: string[] | null; viewerAccountId: string | null; domain: string;
+  /** One of the style categories, or null for every style (M-146). */
+  style: string | null;
   /** Filled by searchPostIds: the word matches as ids, or null when too many to list. */
   textIds?: string[] | null;
 };
@@ -741,6 +743,17 @@ export class ContentService {
     });
   }
 
+  /** PATCH /posts/:id/style {styleCategory}: the creator sets or clears the style people filter by (M-146). */
+  async setPostStyle(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = uuidInput(idValue, 'Post');
+    const { styleCategory } = objectInput(value);
+    if (styleCategory !== null && !(STYLE_CATEGORIES as readonly unknown[]).includes(styleCategory)) throw new ContentValidationError('Choose a style category from the list.');
+    const saved = await this.db.query<{ id: string }>(
+      "UPDATE posts SET style_category=$3,updated_at=now() WHERE id=$1 AND account_id=$2 AND status<>'deleted' RETURNING id", [id, account.accountId, styleCategory]);
+    if (!saved.rows[0]) throw new NotFoundException('Post not found.');
+    return { post: { id, styleCategory } };
+  }
+
   /** What a change to this post's setting would touch, so the owner is told first. */
   async postPrivacyImpact(account: ActingAccount, idValue: unknown) {
     const id = uuidInput(idValue, 'Post');
@@ -1244,7 +1257,8 @@ export class ContentService {
     const limit = query.limit === undefined || query.limit === '' ? 12 : parseLimit(query.limit);
     const following = await this.followingAccounts(viewerAccountId);
     const facets = cursor ? {} : await this.feedFacets(viewerAccountId);
-    if (requested.style && requested.style !== 'All styles') {
+    // A style outside the list can match nothing, so no post is read for it.
+    if (requested.style && !(STYLE_CATEGORIES as readonly string[]).includes(requested.style)) {
       return { items: [], nextCursor: null, mode, seed: requested.seed, followingCount: following.length, following, ...facets };
     }
     // Following reads each followed person's newest posts through their own index instead of
@@ -1255,7 +1269,7 @@ export class ContentService {
       id: string; account_id: string; created_at: Date | string; published_at: Date | string | null; caption: string;
     }>(
       `SELECT p.id, p.account_id, p.created_at, p.published_at, p.caption
-       FROM ${followingIds ? `unnest($7::uuid[]) AS followed(id) CROSS JOIN LATERAL (
+       FROM ${followingIds ? `unnest($8::uuid[]) AS followed(id) CROSS JOIN LATERAL (
          SELECT * FROM posts fp WHERE fp.account_id=followed.id AND fp.status='published' AND fp.visibility='public'
          ORDER BY fp.published_at DESC NULLS LAST, fp.id DESC LIMIT ${FEED_CANDIDATE_LIMIT}) p` : 'posts p'}
        WHERE p.status='published' AND p.visibility='public'
@@ -1270,9 +1284,10 @@ export class ContentService {
          AND ($6::text <> 'following' OR EXISTS (
            SELECT 1 FROM account_follows f
            WHERE f.follower_account_id=$5 AND f.followee_account_id=p.account_id))
+         AND ($7::text IS NULL OR p.style_category=$7)
        ORDER BY p.published_at DESC NULLS LAST, p.id DESC
        LIMIT ${FEED_CANDIDATE_LIMIT}`,
-      [requested.domainId, requested.placeId, requested.authorId, requested.tag || null, viewerAccountId ?? null, mode, ...(followingIds ? [followingIds] : [])],
+      [requested.domainId, requested.placeId, requested.authorId, requested.tag || null, viewerAccountId ?? null, mode, requested.style || null, ...(followingIds ? [followingIds] : [])],
     );
     const follows = new Set(following.map((account) => account.id));
     const eligible = candidates.rows.filter((row) => !requested.tag || captionTags(row.caption).includes(requested.tag));
@@ -1301,8 +1316,9 @@ export class ContentService {
                 OR (b.blocker_account_id=$5 AND b.blocked_account_id=p.account_id)))
            AND ($6::text <> 'following' OR EXISTS (
              SELECT 1 FROM account_follows f
-             WHERE f.follower_account_id=$5 AND f.followee_account_id=p.account_id))`,
-        [take.map((row) => row.id), requested.domainId, requested.placeId, requested.authorId, viewerAccountId ?? null, mode],
+             WHERE f.follower_account_id=$5 AND f.followee_account_id=p.account_id))
+           AND ($7::text IS NULL OR p.style_category=$7)`,
+        [take.map((row) => row.id), requested.domainId, requested.placeId, requested.authorId, viewerAccountId ?? null, mode, requested.style || null],
       );
       const byId = new Map(hydrated.rows.map((row) => [row.id, row]));
       for (const candidate of take) {
@@ -1643,7 +1659,6 @@ export class ContentService {
     const area = textInput(query.area, 'Location', 160, false).trim();
     const domain = query.domain === undefined || query.domain === '' ? 'hair' : parseFeedDomain(query.domain);
     const style = parseFeedStyle(query.style);
-    const styleRequested = Boolean(style && style !== 'All styles');
     const cursor = parseCursor(query.cursor);
     const limit = parseLimit(query.limit);
     const escaped = q.replace(/[\\%_]/g, '\\$&');
@@ -1651,14 +1666,20 @@ export class ContentService {
     // M-116: words go through the posts_public_search index (migration 0067); names of
     // collections, places and people are matched first and passed in as ids, so no search
     // reads every post. Words match whole words or their start ("knot" finds "knotless").
-    const words = q.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.slice(0, 8) ?? [];
+    // "@ama" looks for people by handle only: those starting with it, and their posts.
+    const handle = /^@[a-z0-9_]+$/i.test(q) ? q.slice(1).toLowerCase() : null;
+    const words = handle ? [] : q.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.slice(0, 8) ?? [];
     const tsQuery = words.length ? words.map((word) => `${word}:*`).join(' & ') : null;
-    const names = tsQuery || area ? (await this.db.query<{ collections: string[]; places: string[]; accounts: string[]; area_places: string[] }>(
+    // A plain word that is exactly someone's handle finds them too.
+    const exactHandle = handle ?? (/^[a-z0-9_]+$/i.test(q) ? q.toLowerCase() : null);
+    const names = tsQuery || handle || area ? (await this.db.query<{ collections: string[]; places: string[]; accounts: string[]; area_places: string[] }>(
       `SELECT ARRAY(SELECT id FROM collections WHERE $1::text IS NOT NULL AND to_tsvector('simple'::regconfig, name) @@ to_tsquery('simple', $1) LIMIT ${SEARCH_NAME_MATCHES}) AS collections,
               ARRAY(SELECT id FROM places WHERE $1::text IS NOT NULL AND to_tsvector('simple'::regconfig, name || ' ' || coalesce(parent_name, '')) @@ to_tsquery('simple', $1) LIMIT ${SEARCH_NAME_MATCHES}) AS places,
-              ARRAY(SELECT id FROM accounts WHERE $1::text IS NOT NULL AND to_tsvector('simple'::regconfig, display_name) @@ to_tsquery('simple', $1) LIMIT ${SEARCH_NAME_MATCHES}) AS accounts,
+              ARRAY((SELECT id FROM accounts WHERE $1::text IS NOT NULL AND to_tsvector('simple'::regconfig, display_name) @@ to_tsquery('simple', $1) LIMIT ${SEARCH_NAME_MATCHES})
+                    UNION SELECT id FROM accounts WHERE $3::text IS NOT NULL AND lower(handle) = $3 AND coalesce(profile_status,'visible')<>'hidden'
+                    UNION (SELECT id FROM accounts WHERE $4::text IS NOT NULL AND lower(handle) LIKE $4 AND coalesce(profile_status,'visible')<>'hidden' ORDER BY lower(handle) LIMIT ${SEARCH_NAME_MATCHES})) AS accounts,
               ARRAY(SELECT id FROM places WHERE $2::text IS NOT NULL AND (lower(name)=lower($2) OR lower(coalesce(parent_name,''))=lower($2))) AS area_places`,
-      [tsQuery, area || null],
+      [tsQuery, area || null, exactHandle, handle ? handle.replace(/[\\%_]/g, '\\$&') + '%' : null],
     )).rows[0] : { collections: [], places: [], accounts: [], area_places: [] };
     const nameIds = [tsQuery, names.collections, names.places, names.accounts, names.area_places];
     /** Text conditions; n is the number of the first of the five nameIds parameters. */
@@ -1671,7 +1692,7 @@ export class ContentService {
               OR (b.blocker_account_id=$3 AND b.blocked_account_id=p.account_id)))`;
     const match: SearchMatch = {
       text: pattern === null ? undefined : tsQuery, collections: names.collections, places: names.places, accounts: names.accounts,
-      areaPlaces: area ? names.area_places : null, viewerAccountId: viewerAccountId ?? null, domain,
+      areaPlaces: area ? names.area_places : null, viewerAccountId: viewerAccountId ?? null, domain, style: style || null,
     };
     const ids = await this.searchPostIds(match, cursor, limit + 1);
     const posts = ids.length ? await this.db.query<PostRow>(
@@ -1680,7 +1701,7 @@ export class ContentService {
     const selected = posts.rows.slice(0, limit);
     const last = selected.at(-1);
     const sponsored = cursor ? [] : await this.sponsoredSlots({
-      q, area, domain, filtered: Boolean(q || area || domain !== 'hair'), viewerAccountId, context,
+      q, area, domain, filtered: Boolean(q || area || style || domain !== 'hair'), viewerAccountId, context,
       match: async (ids) => {
         if (!ids.length) return [];
         const found = await this.db.query<{ id: string }>(
@@ -1690,8 +1711,9 @@ export class ContentService {
              AND ${textMatch(6)}
              AND ${areaMatch(6)}
              AND ${blockMatch}
-             AND ($5::text = 'all' OR p.domain_id = $5)`,
-          [pattern, area || null, viewerAccountId ?? null, ids, domain, ...nameIds],
+             AND ($5::text = 'all' OR p.domain_id = $5)
+             AND ($11::text IS NULL OR p.style_category = $11)`,
+          [pattern, area || null, viewerAccountId ?? null, ids, domain, ...nameIds, style || null],
         );
         return found.rows.map((row) => row.id);
       },
@@ -1699,8 +1721,8 @@ export class ContentService {
     // A sponsored post is not repeated among the organic results of the same page.
     const sponsoredIds = new Set(sponsored.map((slot) => slot.post.id));
     const projected = (await this.projectPosts(this.db, selected, undefined, viewerAccountId)).filter((post) => !sponsoredIds.has(post.id));
-    const people = pattern && !cursor && names.accounts.length ? await this.db.query<{ id: string; display_name: string }>(
-      `SELECT a.id, a.display_name
+    const people = pattern && !cursor && names.accounts.length ? await this.db.query<{ id: string; display_name: string; handle: string | null }>(
+      `SELECT a.id, a.display_name, CASE WHEN coalesce(a.profile_status,'visible')<>'hidden' THEN a.handle END AS handle
        FROM accounts a
        WHERE a.id = ANY($1::uuid[])
          AND EXISTS (SELECT 1 FROM posts p WHERE p.account_id=a.id AND p.status='published' AND p.visibility='public' AND ($3::text = 'all' OR p.domain_id = $3))
@@ -1708,9 +1730,9 @@ export class ContentService {
            SELECT 1 FROM account_blocks b
            WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$2)
               OR (b.blocker_account_id=$2 AND b.blocked_account_id=a.id)))
-       ORDER BY lower(a.display_name), a.id LIMIT 20`,
-      [names.accounts, viewerAccountId ?? null, domain],
-    ) : { rows: [] as { id: string; display_name: string }[] };
+       ORDER BY coalesce(lower(a.handle) = $4 AND coalesce(a.profile_status,'visible')<>'hidden', false) DESC, lower(a.display_name), a.id LIMIT 20`,
+      [names.accounts, viewerAccountId ?? null, domain, exactHandle],
+    ) : { rows: [] as { id: string; display_name: string; handle: string | null }[] };
     // Places named among the newest matching posts (M-116: not every match, which read every post).
     const placePosts = cursor ? [] : await this.searchPostIds({ ...match, areaPlaces: null }, null, SEARCH_PLACE_POSTS);
     const places = !placePosts.length ? { rows: [] as { id: string; name: string; parent_name: string | null; country_code: string }[] } : await this.db.query<{ id: string; name: string; parent_name: string | null; country_code: string }>(
@@ -1726,9 +1748,10 @@ export class ContentService {
       sponsored,
       // M-132: paid results sit among the organic ones, never first; the page places them.
       sponsoredEvery: sponsored.length ? (await loadAdsSettings(this.db)).settings.listEvery : undefined,
-      people: people.rows.map((person) => ({ id: person.id, displayName: person.display_name })),
+      people: people.rows.map((person) => ({ id: person.id, displayName: person.display_name, ...(person.handle ? { handle: person.handle } : {}) })),
       places: places.rows.map((place) => ({ id: place.id, name: place.name, parentName: place.parent_name, countryCode: place.country_code.trim() })),
-      styleAvailable: !styleRequested,
+      // Every style in the list filters; any other word finds nothing and says so.
+      styleAvailable: !style || (STYLE_CATEGORIES as readonly string[]).includes(style),
       nextCursor: posts.rows.length > limit && last?.published_at ? encodeCursor(last.published_at, last.id) : null,
     };
   }
@@ -1742,6 +1765,7 @@ export class ContentService {
    * posts finds a page of it at once.
    */
   private async searchPostIds(match: SearchMatch, cursor: { createdAt: string; id: string } | null, take: number): Promise<string[]> {
+    if (match.style && !(STYLE_CATEGORIES as readonly string[]).includes(match.style)) return [];
     const filters = `p.status='published' AND p.visibility='public'
          AND ($1::uuid[] IS NULL OR p.place_id = ANY($1::uuid[]))
          AND ($2::text = 'all' OR p.domain_id = $2)
@@ -1749,8 +1773,9 @@ export class ContentService {
          AND ($5::uuid IS NULL OR NOT EXISTS (
            SELECT 1 FROM account_blocks b
            WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$5)
-              OR (b.blocker_account_id=$5 AND b.blocked_account_id=p.account_id)))`;
-    const base = [match.areaPlaces, match.domain, cursor?.createdAt ?? null, cursor?.id ?? null, match.viewerAccountId];
+              OR (b.blocker_account_id=$5 AND b.blocked_account_id=p.account_id)))
+         AND ($6::text IS NULL OR p.style_category = $6)`;
+    const base = [match.areaPlaces, match.domain, cursor?.createdAt ?? null, cursor?.id ?? null, match.viewerAccountId, match.style];
     type Found = { id: string; published_at: Date | string | null };
     const branch = (condition: string, value: unknown) => this.db.query<Found>(
       `SELECT p.id, p.published_at FROM posts p WHERE ${filters} ${condition}
@@ -1763,12 +1788,12 @@ export class ContentService {
         // Looked up once per search and shared by the page and its places list.
         match.textIds ??= await this.searchTextIds(match.text);
         const textIds = match.textIds;
-        branches.push(textIds ? branch('AND p.id = ANY($6::uuid[])', textIds)
-          : branch(`AND ${POST_SEARCH_DOCUMENT} @@ to_tsquery('simple', $6)`, match.text));
+        branches.push(textIds ? branch('AND p.id = ANY($7::uuid[])', textIds)
+          : branch(`AND ${POST_SEARCH_DOCUMENT} @@ to_tsquery('simple', $7)`, match.text));
       }
-      if (match.collections.length) branches.push(branch('AND p.collection_id = ANY($6::uuid[])', match.collections));
-      if (match.places.length) branches.push(branch('AND p.place_id = ANY($6::uuid[])', match.places));
-      if (match.accounts.length) branches.push(branch('AND p.account_id = ANY($6::uuid[])', match.accounts));
+      if (match.collections.length) branches.push(branch('AND p.collection_id = ANY($7::uuid[])', match.collections));
+      if (match.places.length) branches.push(branch('AND p.place_id = ANY($7::uuid[])', match.places));
+      if (match.accounts.length) branches.push(branch('AND p.account_id = ANY($7::uuid[])', match.accounts));
     }
     const time = (row: Found) => row.published_at === null ? -Infinity : new Date(row.published_at).getTime();
     const merged = new Map<string, Found>();

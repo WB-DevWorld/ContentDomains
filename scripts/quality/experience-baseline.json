@@ -408,7 +408,6 @@
     },
     "apps/web/src/features/connected/v10-explore.css": {
       "css-raw-colour": [
-        "#explore-style-note { color: #626669; font: 450 0.86rem/1.45 var(--sans); margin-top: -8px; }",
         ".ct-ex-collection { display: block; margin: 4px 0 0 32px; color: #64686b; font: 500 0.77rem/1.4 var(--sans); text-decoration: none; }",
         ".ct-ex-credit a { display: inline-flex; align-items: center; gap: 7px; min-width: 0; color: #36393a; font-weight: 650; text-decoration: none; }",
         ".ct-ex-empty button { border: 0; background: transparent; color: #634959; text-decoration: underline; padding: 0; min-height: 36px; }",
@@ -420,7 +419,6 @@
         ".ct-ex-initial { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; background: #ece7eb; color: #634959; font-size: 0.8rem; flex: none; }",
         ".ct-ex-place { color: #626669; font-size: 0.82rem; font-weight: 500; max-width: 44%; }",
         ".ct-ex-save[aria-pressed=\"true\"] { background: #202322; color: white; }",
-        ".ct-ex-styles button:disabled { color: #8b8683; }",
         ".ct-ex-styles button[aria-pressed=\"true\"] { color: #fff; background: #202322; }",
         ".ct-ex-styles button[aria-pressed=\"true\"] { color: #fff; background: #202322; }",
         "background: #634959;",

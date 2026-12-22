@@ -31,6 +31,7 @@ import { PostShopSuggestions } from "./ShopRails";
 import "./v10-post-detail.css";
 import { PlanHint } from "./plan-hint";
 import { PostQuickQuestion } from "./QuickQuestion";
+import { styleCategories } from "./domains";
 
 type PostTab = "comments" | "services";
 
@@ -116,6 +117,32 @@ function RelatedPosts({ postId }: { postId: string }) {
       </div>
     </section>)}
   </div>;
+}
+
+/** The creator sets or changes the style Feed and Explore filter by, also on posts made before styles worked (M-146). */
+function PostStyle({ post, onSaved }: { post: Post; onSaved: () => void }) {
+  const { session } = useSession();
+  const [style, setStyle] = useState(post.styleCategory ?? "");
+  const [kept, setKept] = useState(style);
+  const field = useRef<HTMLSelectElement>(null);
+  const [state, setState] = useState<"" | "saving" | "saved">("");
+  const [issue, setIssue] = useState("");
+  async function save() {
+    if (state === "saving") return;
+    const next = style;
+    setState("saving"); setIssue("");
+    try {
+      await api("/api/posts/" + encodeURIComponent(post.id) + "/style", { method: "PATCH", csrfToken: session!.csrfToken, body: { styleCategory: next || null } });
+      setKept(next); setState("saved"); onSaved();
+      field.current?.focus({ preventScroll: true }); // The Save button has gone.
+    } catch (error) { setState(""); setIssue(errorText(error)); }
+  }
+  return <div><dt><label htmlFor="post-style">Style</label></dt><dd>
+    <select id="post-style" ref={field} value={style} aria-disabled={state === "saving" || undefined} onChange={event => { if (state === "saving") return; setStyle(event.target.value); setState(""); setIssue(""); }}><option value="">No style</option>{styleCategories.map(name => <option key={name}>{name}</option>)}</select>
+    {/* Saved by a button: arrow keys change a closed list at once, and each step would publish a style. */}
+    {style !== kept && <button type="button" className="ct-text-button" aria-disabled={state === "saving" || undefined} onClick={() => void save()}>{state === "saving" ? "Saving…" : "Save style"}</button>}
+    <span role="status">{state === "saved" ? " Saved" : ""}</span>{issue && <span role="alert"> {issue}</span>}
+  </dd></div>;
 }
 
 export default function ConnectedPost() {
@@ -206,7 +233,7 @@ export default function ConnectedPost() {
               <dl>
                 {place && <div><dt>Post location</dt><dd>{place}</dd></div>}
                 {post.collection && <div><dt>Collection</dt><dd>{post.collection.name}</dd></div>}
-                {post.styleCategory && <div><dt>Style</dt><dd>{post.styleCategory}</dd></div>}
+                {owner ? <PostStyle key={post.id} post={post} onSaved={result.reload} /> : post.styleCategory && <div><dt>Style</dt><dd><Link href={"/explore/?style=" + encodeURIComponent(post.styleCategory)}>{post.styleCategory}</Link></dd></div>}
                 {post.stylingCredit && <div><dt>Credit</dt><dd>{post.stylingCredit}</dd></div>}
                 {post.publishedAt && <div><dt>{post.status === "published" ? "Published" : "Submitted"}</dt><dd>{publishedOn(post.publishedAt)}</dd></div>}
                 {post.visibility && <div><dt>Who can see it</dt><dd>{VISIBILITY_LABEL[post.visibility]}</dd></div>}

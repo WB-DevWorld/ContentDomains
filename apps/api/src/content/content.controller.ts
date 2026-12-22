@@ -221,6 +221,11 @@ export class ContentController {
     return this.content.relatedPosts(id, await this.optionalAccount(request), key);
   }
 
+  @Patch('posts/:id/style')
+  async setPostStyle(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.content.setPostStyle(await this.auth.assertMutation(request), id, body);
+  }
+
   @Patch('posts/:id/visibility')
   async setPostVisibility(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
     return this.content.setPostVisibility(await this.auth.assertMutation(request), id, body);

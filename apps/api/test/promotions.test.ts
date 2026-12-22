@@ -254,6 +254,11 @@ test('a full simulated campaign: review, relevant sponsored slot with organic de
   assert.equal(page.sponsored[0].post.id, crownPost);
   assert.deepEqual(page.sponsored[0].promotedBy, { id: payer.accountId, displayName: payer.displayName });
   assert.equal(page.items.some((post: any) => post.id === crownPost), false, 'the organic copy is removed');
+  // M-146: a style filter applies to paid results too.
+  await sql.query("UPDATE posts SET style_category='Braids' WHERE id=$1", [crownPost]);
+  assert.equal((await search(viewer, 'braids', { style: 'Braids' })).sponsored.length, 1);
+  assert.equal((await search(viewer, 'braids', { style: 'Locs' })).sponsored.length, 0);
+  await sql.query('UPDATE posts SET style_category=NULL WHERE id=$1', [crownPost]);
   const token = page.sponsored[0].token;
 
   assert.deepEqual(await promo.recordImpression(as(viewer), { token, visible: false }), { counted: false, reason: 'hidden_tab' });

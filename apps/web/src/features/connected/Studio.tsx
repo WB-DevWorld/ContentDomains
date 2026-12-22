@@ -21,6 +21,7 @@ import { PlanHint } from "./plan-hint";
 import "./studio-polish.css";
 import "./community-cards.css";
 import { markJustPostedForQuestion } from "./QuickQuestion";
+import { styleCategories } from "./domains";
 
 // The map library is large, so it loads only when a member opens a map (M-092).
 const LocationMap = dynamic(() => import("./LocationMap"), { ssr: false, loading: () => <p className="ct-field-note">Loading map…</p> });
@@ -32,7 +33,6 @@ const countries = countryCodes.map(code => ({ code, name: regionNames.of(code) |
 type Credit = { kind: "self" } | { kind: "other"; name: string } | null;
 type Details = { title: string; styleCategory: string; stylingCredit: Credit; transcript: string; mediaDescriptions: Record<string, string> };
 const emptyDetails: Details = { title: "", styleCategory: "", stylingCredit: null, transcript: "", mediaDescriptions: {} };
-const STYLE_CATEGORIES = ["Braids", "Natural", "Cuts", "Locs", "Silk press", "Colour", "Wigs", "Hair care"] as const;
 function detailsOf(value?: Partial<Details> | null): Details {
   const credit = value?.stylingCredit;
   return {
@@ -442,7 +442,7 @@ function StudioContent() {
           <label className="ct-field">Post title <span className="ct-optional">Optional</span><input value={details.title} maxLength={100} onChange={event => changeDetails({ title: event.target.value })} placeholder="e.g. Shoulder-length copper twists" /></label>
         <label className="ct-field">Caption <span className="ct-optional">Optional</span><textarea rows={3} maxLength={5000} value={caption} onChange={event => setCaption(event.target.value)} placeholder="Tell people about this look. Add any #tags you use." /></label>
           <div className="st-pair">
-            <label className="ct-field">Style category <span className="ct-optional">Optional</span><select value={details.styleCategory} onChange={event => changeDetails({ styleCategory: event.target.value })}><option value="">Choose a category</option>{STYLE_CATEGORIES.map(item => <option key={item}>{item}</option>)}</select></label>
+            <label className="ct-field">Style category <span className="ct-optional">Optional</span><select value={details.styleCategory} onChange={event => changeDetails({ styleCategory: event.target.value })}><option value="">Choose a category</option>{styleCategories.map(item => <option key={item}>{item}</option>)}</select></label>
             <label className="ct-field">Content domain<select value={domainId} disabled={openDomains.length < 2} aria-describedby={openDomains.length < 2 ? "st-domain-note" : undefined} onChange={event => setDomainChoice(event.target.value)}>{openDomains.map(domain => <option key={domain.id} value={domain.id}>{domain.name}</option>)}</select>{openDomains.length < 2 && <small id="st-domain-note" className="ct-field-note">{openDomains[0]!.name} is the only domain open for now.</small>}</label>
           </div>
           <label className="ct-field">Credit <span className="ct-optional">Optional · public</span><select value={details.stylingCredit?.kind ?? ""} onChange={event => { const kind = event.target.value; changeDetails({ stylingCredit: kind === "self" ? { kind: "self" } : kind === "other" ? { kind: "other", name: "" } : null }); }}><option value="">No credit</option><option value="self">{account.displayName} (this account)</option><option value="other">Someone else</option></select></label>
