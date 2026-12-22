@@ -8,7 +8,7 @@ import { signInFor } from "./pending-action";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
-import { useOwned } from "./use-owned";
+import { useViewerKey } from "./use-viewer-key";
 import { Loading, Problem } from "./Shell";
 import type { Bag, Product } from "./Shop";
 import { ShopBar, ShopCard, ShopToast, useGuestBag, useGuestBagMove } from "./ShopParts";
@@ -17,31 +17,29 @@ import { noticesOf, removedMessage, savedMessage, savePath, waitingMessage, with
 type Answer = SavesAnswer<Product>;
 export type ShopSaves = ReturnType<typeof useShopSaves>;
 
-/** One read of the member's saved products for a whole page, shared by every save button on it. */
+/** One read of the member's saved products for a whole page, shared by every save button on it. The page must be keyed by useViewerKey. */
 export function useShopSaves(say: (message: string) => void, wanted = true) {
   const { session, status } = useSession();
-  const scope = viewerScope(session);
-  const resource = useResource<Answer>(session && wanted ? "/api/shop/saves" : null, scope);
-  const [answer, setAnswer, mine] = useOwned<Answer>(scope, resource.data);
-  const [working, setWorking] = useState<string | null>(null);
-  const busy = working === scope;
+  const resource = useResource<Answer>(session && wanted ? "/api/shop/saves" : null, viewerScope(session));
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setAnswer(resource.data ?? null); }, [resource.data]);
   // Something saved elsewhere on the page, after a visitor signed in.
   const { reload } = resource;
   useEffect(() => { window.addEventListener("matlao:shop-saves", reload); return () => window.removeEventListener("matlao:shop-saves", reload); }, [reload]);
 
-  /** Every change answers with the whole list, so one runs at a time and the last answer is the truth. An answer for a viewer who has since left is dropped. */
+  /** Every change answers with the whole list, so one runs at a time and the last answer is the truth. */
   async function write(id: string, method: "PUT" | "DELETE", body: Partial<SaveNotices> | undefined, message: string) {
     if (!session || busy) return false;
     const before = answer;
-    setWorking(scope);
+    setBusy(true);
     if (answer && body) setAnswer(withNotices(answer, id, body));
     try {
       setAnswer(await api<Answer>(savePath(id), { method, csrfToken: session.csrfToken, ...(method === "PUT" ? { body: body ?? {} } : {}) }));
-      if (!mine()) return false;
       if (message) say(message);
       return true;
-    } catch (error) { setAnswer(before); if (mine()) say(errorText(error)); return false; }
-    finally { setWorking(current => current === scope ? null : current); }
+    } catch (error) { setAnswer(before); say(errorText(error)); return false; }
+    finally { setBusy(false); }
   }
   /** Asks a visitor to sign in first. A session that could not be checked is not a visitor. */
   function visitor(kind: "product" | "restock", product: Pick<Product, "id" | "title">) {
@@ -91,16 +89,17 @@ export function BackInStock({ product, saves }: { product: Pick<Product, "id" | 
 
 /** /shop/saved/: what the member saved, whether it can be bought now, and which notices they want. */
 export default function ShopSaved() {
+  return <SavedFor key={useViewerKey()} />;
+}
+function SavedFor() {
   const { session, status } = useSession();
   const [message, setMessage] = useState("");
   const [removed, setRemoved] = useState<{ id: string; title: string; notices: SaveNotices } | null>(null);
   const say = (text: string) => { setRemoved(null); setMessage(text); };
   const saves = useShopSaves(say);
-  const scope = viewerScope(session);
-  const bagResource = useResource<Bag>(session ? "/api/shop/bag" : null, scope);
-  const [bag, setBag, mine] = useOwned<Bag>(scope, bagResource.data);
-  // A message or an Undo about one account's products goes when the account does.
-  useEffect(() => { setMessage(""); setRemoved(null); }, [scope]);
+  const bagResource = useResource<Bag>(session ? "/api/shop/bag" : null, viewerScope(session));
+  const [bag, setBag] = useState<Bag | null>(null);
+  useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
   const guestLines = useGuestBag();
   useGuestBagMove(bag, text => { say(text); bagResource.reload(); });
   const [busy, setBusy] = useState(false);
@@ -116,8 +115,8 @@ export default function ShopSaved() {
     setBusy(true); say("");
     try {
       setBag(await api<Bag>("/api/shop/bag/" + encodeURIComponent(product.id), { method: "PUT", csrfToken: session.csrfToken, body: { quantity: inBag(product.id) + 1 } }));
-      if (mine()) say(`${product.title} is in your bag.`);
-    } catch (error) { if (mine()) say(errorText(error)); }
+      say(`${product.title} is in your bag.`);
+    } catch (error) { say(errorText(error)); }
     finally { setBusy(false); }
   }
   async function remove(product: Product) {
@@ -126,6 +125,11 @@ export default function ShopSaved() {
     setMessage(removedMessage(product.title));
     setRemoved({ id: product.id, title: product.title, notices });
     heading.current?.focus({ preventScroll: true }); // The button that was used has gone with its card.
+  }
+  async function undo(back: NonNullable<typeof removed>) {
+    if (saves.busy) return;
+    if (await saves.restore(back.id, back.notices)) { say(""); heading.current?.focus({ preventScroll: true }); }
+    else setRemoved(back); // The message now says why; Undo stays to try again.
   }
   const { answer } = saves;
   // On this page the bookmark removes the card, so it offers Undo.
@@ -155,7 +159,7 @@ export default function ShopSaved() {
     {body()}
     {Boolean(answer?.products.length) && <p className="ms-fine">Notices appear in your Matlao notifications, at most one a day for each product. Looking for posts? They’re in <Link href="/saved/">Saved posts</Link>.</p>}
     <ShopToast message={message} onClose={() => say("")}>{removed
-      ? <button type="button" className="shp-toast-action" aria-disabled={saves.busy || undefined} onClick={async () => { const back = removed; if (await saves.restore(back.id, back.notices)) { say(""); heading.current?.focus({ preventScroll: true }); } }}>Undo</button>
+      ? <button type="button" className="shp-toast-action" aria-disabled={saves.busy || undefined} onClick={() => void undo(removed)}>Undo</button>
       : message.includes("in your bag.") ? <Link href="/shop/bag/">View bag</Link> : null}</ShopToast>
   </div>;
 }

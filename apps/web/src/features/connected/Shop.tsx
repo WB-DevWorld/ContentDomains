@@ -7,7 +7,7 @@ import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
-import { useOwned } from "./use-owned";
+import { useViewerKey } from "./use-viewer-key";
 import { BillingNameField, useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
 import { useProductImpressions } from "./product-impressions";
@@ -222,6 +222,9 @@ const FEW_PRODUCTS = 8;
 
 /** M-144: the shelf, the bag with checkout, and orders are separate pages over one state. */
 export default function Shop({ view = "shelf" }: { view?: ShopView }) {
+  return <ShopFor key={useViewerKey()} view={view} />;
+}
+function ShopFor({ view }: { view: ShopView }) {
   const { session, status: sessionStatus } = useSession();
   const router = useRouter();
   const market = useMarket();
@@ -239,7 +242,8 @@ export default function Shop({ view = "shelf" }: { view?: ShopView }) {
   const shown = useRef<Catalog | null>(null);
   if (catalog.data) shown.current = catalog.data;
   const bagResource = useResource<Bag>(session ? "/api/shop/bag" : null, viewerScope(session));
-  const [bag, setBag] = useOwned<Bag>(viewerScope(session), bagResource.data);
+  const [bag, setBag] = useState<Bag | null>(null);
+  useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
   const [status, setStatus] = useState("");
   const toastRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (status) revealToast(toastRef.current); }, [status]);

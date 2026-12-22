@@ -6,7 +6,7 @@ import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
-import { useOwned } from "./use-owned";
+import { useViewerKey } from "./use-viewer-key";
 import { Loading, Problem } from "./Shell";
 import { money, productPrice, sellerName, storeHref, useMarket, type Bag, type Catalog, type Product } from "./Shop";
 import { addable, choiceReason, chosenVariation, initialChoice, optionState, productPath, sendProductView, type Choice } from "./shop-helpers";
@@ -35,13 +35,17 @@ type Detail = {
 };
 
 export default function ShopProduct() {
+  return <ProductFor key={useViewerKey()} />;
+}
+function ProductFor() {
   const id = useSearchParams().get("id") ?? "";
   const { session } = useSession();
   const router = useRouter();
   const market = useMarket();
   const detail = useResource<Detail>(id ? "/api/shop/products/" + encodeURIComponent(id) : null, "shop");
   const bagResource = useResource<Bag>(session ? "/api/shop/bag" : null, viewerScope(session));
-  const [bag, setBag] = useOwned<Bag>(viewerScope(session), bagResource.data);
+  const [bag, setBag] = useState<Bag | null>(null);
+  useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");

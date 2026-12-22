@@ -3,6 +3,7 @@ import test from "node:test";
 import { isSavedMessage, noticesOf, removedMessage, savedMessage, savePath, waitingMessage, withNotices } from "../src/features/connected/shop-saves.ts";
 import { facetsOf, refineProducts } from "../src/features/connected/shop-refine.ts";
 import { parseSeen } from "../src/features/connected/shop-local.ts";
+import { NO_VIEWER, nextViewer } from "../src/features/connected/viewer-key.ts";
 import { productMetadata, type ShareProduct } from "../src/features/connected/link-preview.ts";
 
 const answer = { ids: ["a", "b"], products: [], reachable: true, max: 200, saves: [
@@ -46,7 +47,19 @@ test("dollar prices are never read as cedis", () => {
   assert.equal(refineProducts(products, { prices: [], options: [] }, true).length, 3);
   assert.deepEqual(facetsOf([products[0], { price: 700, currency: "USD", stock: 1 }], true).bands, [], "no cedi bands for a dollar-only shelf");
   const seen = { id: "a", title: "Wig", image: null, price: 72, variable: false, currency: "USD" };
-  assert.deepEqual(parseSeen(JSON.stringify([seen, { ...seen, currency: 5 }])), [seen]);
+  assert.deepEqual(parseSeen(JSON.stringify([seen, { ...seen, currency: 5 }, { ...seen, currency: undefined }])), [seen]);
   const share: ShareProduct = { id: "a", title: "Wig", description: "", price: 72.18, currency: "USD", variable: true, stock: 9, image: null };
   assert.match(JSON.stringify(productMetadata(share, "https://matlao.com")), /Wig · From USD 72\.18/);
+});
+
+test("a shop page starts afresh for another account, and only then", () => {
+  let viewer = nextViewer(NO_VIEWER, "loading", "nobody");
+  viewer = nextViewer(viewer, "authenticated", "A");
+  assert.equal(viewer.turn, 0, "learning who the first viewer is repeats no reads");
+  viewer = nextViewer(viewer, "error", "nobody");
+  viewer = nextViewer(viewer, "authenticated", "A");
+  assert.equal(viewer.turn, 0, "a failed check or renewal keeps a half-typed form");
+  assert.equal(nextViewer(viewer, "authenticated", "B").turn, 1);
+  assert.equal(nextViewer(nextViewer(viewer, "error", "nobody"), "authenticated", "B").turn, 1, "also when a failed check came between");
+  assert.equal(nextViewer(viewer, "expired", "nobody").turn, 1);
 });
