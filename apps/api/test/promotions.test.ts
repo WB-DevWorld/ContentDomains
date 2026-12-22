@@ -201,7 +201,7 @@ test('letting others promote is on by default (M-148 addendum, supersedes M-091)
 });
 
 test('migration 0116 turns the switch on, but never against a member\'s own choice or for an account that left', async () => {
-  const names = ['never', 'choseOff', 'offThenOn', 'deactivated', 'leaving', 'stayed'] as const;
+  const names = ['never', 'choseOff', 'offThenOn', 'deactivated', 'leaving', 'stayed', 'gone'] as const;
   const ids = Object.fromEntries(names.map((name) => [name, randomUUID()])) as Record<typeof names[number], string>;
   for (const name of names) await sql.query("INSERT INTO accounts(id,kind,display_name,plan,allow_promotion) VALUES($1,'personal',$2,'Free',false)", [ids[name], name]);
   const deletionOf = (id: string, cancelled: boolean) => sql.query("INSERT INTO account_deletions(id,account_id,due_at,cancelled_at) VALUES($1,$2,now()+interval '30 days',$3)", [randomUUID(), id, cancelled ? new Date().toISOString() : null]);
@@ -214,9 +214,11 @@ test('migration 0116 turns the switch on, but never against a member\'s own choi
   await sql.query('UPDATE accounts SET deactivated_at=now() WHERE id=$1', [ids.deactivated]);
   await deletionOf(ids.leaving, false);
   await deletionOf(ids.stayed, true);
+  await deletionOf(ids.gone, false);
+  await sql.query('UPDATE account_deletions SET completed_at=now() WHERE account_id=$1', [ids.gone]);
   await pg.exec(await readFile(new URL('../migrations/0116_promotion_default_on.sql', import.meta.url), 'utf8'));
   const on = async (id: string) => (await sql.query('SELECT allow_promotion FROM accounts WHERE id=$1', [id])).rows[0].allow_promotion;
-  assert.deepEqual(await Promise.all(names.map((name) => on(ids[name]))), [true, false, true, false, false, true]);
+  assert.deepEqual(await Promise.all(names.map((name) => on(ids[name]))), [true, false, true, false, false, true, false]);
 });
 
 test('any member can promote (any plan, staff and curated too); viewers of an account cannot; products are never promoted, only public posts', async () => {

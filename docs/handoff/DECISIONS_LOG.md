@@ -1617,4 +1617,4 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - New accounts start with it on (migration `0116_promotion_default_on.sql`).
 - Existing accounts turn on too, as M-091 did in the other direction, except where the member's last recorded choice was off, or the account is deactivated, being deleted or deleted.
 - Unchanged: only public, published posts, never products or services; the creator is always credited; blocks and moderation still apply; turning it off stops other people's promotions of those posts.
-- Account and settings now says that others can promote your public posts and where to turn it off. A restored account stays off until its owner turns it on.
+- Account and settings now says that others can promote your public posts and where to turn it off. An account deactivated and restored after this release stays off until its owner turns it on.
