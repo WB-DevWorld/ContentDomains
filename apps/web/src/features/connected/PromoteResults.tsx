@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import { postPath } from "./mode";
-import { STATUS_WORD, isLive, isUnpaid, promoteHref, shortMoney } from "./promote-plan";
+import { STATUS_WORD, isLive, isPaused, isUnpaid, promoteHref, shortMoney } from "./promote-plan";
 import { BackLink, PayingNotice, PostPicture, usePostPictures, type Campaign, type Mine, type WalletBrief } from "./promote-shared";
 import { MICROS_PER_MINOR, STATUS_HELP, formatMicros, formatMinor } from "./promotion-rules";
 import { QuickQuestion } from "./QuickQuestion";
@@ -36,6 +36,7 @@ function Results() {
   if (!mine.data || !session) return <div className="ct-page"><Loading text="Opening your promotions…" /></div>;
   const { campaigns, terms, checkout } = mine.data;
   const open = terms.basePriceApproved || checkout.simulated;
+  const paused = isPaused(checkout.reason);
   const step: Step = async (campaign, action, done) => {
     if (working.current) return;
     working.current = true; setBusy(true); setIssue(""); setNotice("");
@@ -46,8 +47,8 @@ function Results() {
   const live = campaigns.filter(c => isLive(c.status));
   const past = campaigns.filter(c => !isUnpaid(c.status) && !isLive(c.status));
   const added = campaigns.find(c => c.id === fresh);
-  const card = (c: Campaign) => <PromotionCard key={c.id} campaign={c} picture={pictures[c.post.id]} busy={busy} step={step} canCard={!checkout.reason}
-    walletMinor={open && wallet.data?.payPromotions ? wallet.data.balanceMinor : null} />;
+  const card = (c: Campaign) => <PromotionCard key={c.id} campaign={c} picture={pictures[c.post.id]} busy={busy} step={step} canCard={!checkout.reason} checkAgain={mine.reload}
+    walletMinor={open && !paused && wallet.data?.payPromotions ? wallet.data.balanceMinor : null} />;
   return <div className="ct-page prm-page prm-narrow">
     <BackLink href="/promote/">Promote</BackLink>
     <header className="prm-head"><h1>Your promotions</h1></header>
@@ -68,36 +69,40 @@ function Results() {
 function JustAdded({ campaign, days }: { campaign: Campaign; days: number }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
-  if (campaign.status === "awaiting_payment" || campaign.status === "draft") return <section className="prm-done"><h2 ref={heading} tabIndex={-1}>One thing left: pay</h2><p>Your promotion is saved below. It goes to our team once the payment is confirmed.</p></section>;
+  if (campaign.status === "awaiting_payment" && !campaign.simulated) return <section className="prm-done"><h2 ref={heading} tabIndex={-1}>Waiting for your payment</h2><p>Your promotion is saved below. If you haven’t paid yet, pay there. If you have, this updates within a few minutes.</p></section>;
+  if (isUnpaid(campaign.status)) return <section className="prm-done"><h2 ref={heading} tabIndex={-1}>One thing left: pay</h2><p>Your promotion is saved below. It goes to our team once the payment is confirmed.</p></section>;
   if (!isLive(campaign.status)) return null;
   return <section className="prm-done"><h2 ref={heading} tabIndex={-1}>{campaign.status === "active" ? "Your promotion is running" : campaign.status === "needs_review" ? "We’re checking your payment" : "Paid. We’ve got it from here"}</h2>
-    {campaign.status === "in_review" && <ol className="prm-next"><li className="is-done">You paid {formatMinor(campaign.currency, campaign.budgetMinor)}</li><li>We check it</li><li>It runs for {days} days</li></ol>}
+    {campaign.status === "in_review" && <ol className="prm-next"><li className="is-done">You paid {formatMinor(campaign.currency, campaign.budgetMinor)}{campaign.paidFromPlanCredit ? " with plan credit" : ""}</li><li>We check it</li><li>It runs for {days} days</li></ol>}
     {campaign.status === "in_review" && <p>We’ll send you a notice in Activity when it’s approved.</p>}
   </section>;
 }
 
-function PromotionCard({ campaign: c, picture, busy, step, walletMinor, canCard }: { campaign: Campaign; picture?: string; busy: boolean; step: Step; walletMinor: number | null; canCard: boolean }) {
+function PromotionCard({ campaign: c, picture, busy, step, walletMinor, canCard, checkAgain }: { campaign: Campaign; picture?: string; busy: boolean; step: Step; walletMinor: number | null; canCard: boolean; checkAgain: () => void }) {
+  // A stopped promotion is settled later like any other, but it did not simply finish.
+  const status = c.status === "settled" && c.settlement?.refundReason === "suspended" ? "suspended" : c.status;
   const d = c.delivery;
   const ran = ["active", "ended", "settled", "suspended"].includes(c.status);
   const used = Math.min(100, Math.round(d.spentMicros / (c.budgetMinor * MICROS_PER_MINOR) * 100));
   return <article className="prm-card">
     <div className="prm-card-head"><PostPicture url={picture} size="small" />
       <div><Link href={postPath(c.post.id)}><strong>{c.post.title}</strong></Link><small>{shortMoney(c.currency, c.budgetMinor)}{c.place ? ` · ${c.place.name}` : ""}{c.simulated ? " · simulated" : ""}</small></div>
-      <span className={"prm-status is-" + c.status}>{STATUS_WORD[c.status] ?? "In progress"}</span></div>
-    <p>{STATUS_HELP[c.status] ?? ""}{c.endsAt && c.status === "active" ? ` Ends ${day(c.endsAt)}.` : ""}{c.decisionReason ? ` Reason: ${c.decisionReason}` : ""}{c.settlement ? ` ${settlementText(c)}` : ""}</p>
+      <span className={"prm-status is-" + status}>{STATUS_WORD[status] ?? "In progress"}</span></div>
+    <p>{STATUS_HELP[status] ?? ""}{c.endsAt && c.status === "active" ? ` Ends ${day(c.endsAt)}.` : c.endsAt && ["ended", "settled"].includes(c.status) ? ` Ended ${day(c.endsAt)}.` : ""}{c.decisionReason ? ` Reason: ${c.decisionReason}` : ""}{c.settlement ? ` ${settlementText(c)}` : ""}</p>
     {ran && <>
       <dl className="prm-numbers"><div><dt>Views</dt><dd>{d.impressions.toLocaleString("en-GB")}</dd></div><div><dt>Opens</dt><dd>{d.clicks.toLocaleString("en-GB")}</dd></div>{(c.beneficiary || d.enquiries > 0) && <div><dt>Enquiries</dt><dd>{d.enquiries.toLocaleString("en-GB")}</dd></div>}</dl>
-      <div className="prm-spent"><progress max={100} value={used} aria-label="Budget used">{used}%</progress><small>{formatMicros(c.currency, d.spentMicros)} of {shortMoney(c.currency, c.budgetMinor)} used{d.reservedMicros > 0 ? `. ${formatMicros(c.currency, d.reservedMicros)} is held for a day in case recent viewers open your post` : ""}</small></div>
+      <div className="prm-spent"><progress max={100} value={used} aria-label="Budget used">{used}%</progress><small>{formatMicros(c.currency, d.spentMicros)} of {shortMoney(c.currency, c.budgetMinor)} used, {formatMinor(c.currency, c.unspentMinor)} left{d.reservedMicros > 0 ? `. ${formatMicros(c.currency, d.reservedMicros)} is held for a while in case recent viewers open your post` : ""}{c.beneficiary ? `. Enquiries count for ${c.beneficiary.offeringName}` : ""}</small></div>
     </>}
     <div className="mb-actions">
-      {isUnpaid(c.status) && walletMinor !== null && walletMinor >= c.budgetMinor && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "wallet", "Paid from your wallet. We’ll check it and let you know.")}>Pay {formatMinor(c.currency, c.budgetMinor)} from wallet</button>}
+      {isUnpaid(c.status) && !c.paymentUrl && walletMinor !== null && walletMinor >= c.budgetMinor && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "wallet", "Paid from your wallet. We’ll check it and let you know.")}>Pay {formatMinor(c.currency, c.budgetMinor)} from wallet</button>}
       {isUnpaid(c.status) && walletMinor !== null && walletMinor < c.budgetMinor && !canCard && <Link className="ct-button" href="/wallet/">Add money to your wallet</Link>}
       {c.status === "draft" && canCard && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "checkout", "Ready to pay. Use the button on the promotion.")}>Continue to payment</button>}
       {c.status === "awaiting_payment" && c.simulated && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "simulate", "Simulated payment recorded. No money moved.")}>Simulate payment of {formatMinor(c.currency, c.budgetMinor)}</button>}
       {c.status === "awaiting_payment" && c.paymentUrl && <a className="ct-button" href={c.paymentUrl} target="_blank" rel="noopener">Pay {formatMinor(c.currency, c.budgetMinor)}<span className="sf-sr"> (opens the payment page)</span></a>}
+      {c.status === "awaiting_payment" && !c.simulated && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={checkAgain}>Check again</button>}
       {isUnpaid(c.status) && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void step(c, "cancel", "Cancelled. Nothing was charged.")}>Cancel</button>}
       {c.canExtend && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "extend", `Running for another ${c.deliveryDays} days.`)}>Run {c.deliveryDays} more days to use the {formatMinor(c.currency, c.unspentMinor)} left</button>}
-      {["settled", "declined", "cancelled"].includes(c.status) && !c.canExtend && <Link className="ct-button ct-button-soft" href={promoteHref(c.post.id)}>Promote again</Link>}
+      {["settled", "declined", "cancelled"].includes(status) && !c.canExtend && <Link className="ct-button ct-button-soft" href={promoteHref(c.post.id)}>Promote again</Link>}
     </div>
   </article>;
 }
@@ -106,12 +111,12 @@ function PromotionCard({ campaign: c, picture, busy, step, walletMinor, canCard 
 function settlementText(c: Campaign): string {
   const s = c.settlement!;
   if (s.refundReason === "declined") {
-    if (s.refundStatus === "credited") return `${formatMinor(c.currency, s.refundMinor ?? c.budgetMinor)} is back in your Matlao wallet.`;
+    if (s.refundStatus === "credited") return `${formatMinor(c.currency, s.refundMinor ?? c.budgetMinor)} went back to your ${c.paidFromPlanCredit ? "plan credit for that month" : "Matlao wallet"}.`;
     if (s.refundStatus === "none") return "Nothing was charged.";
     return s.refundStatus === "refunded" ? "Your refund was sent." : "We’re checking the payment.";
   }
   if (s.refundReason === "suspended") return "";
-  if (s.refundStatus === "credited") return `The post can no longer be promoted, so the ${formatMinor(c.currency, s.refundMinor ?? 0)} left went to your Matlao wallet.`;
+  if (s.refundStatus === "credited") return `The post can no longer be promoted, so the ${formatMinor(c.currency, s.refundMinor ?? 0)} left went back to your ${c.paidFromPlanCredit ? "plan credit for that month" : "Matlao wallet"}.`;
   if (c.canExtend) return "";
   return "The whole budget was used.";
 }

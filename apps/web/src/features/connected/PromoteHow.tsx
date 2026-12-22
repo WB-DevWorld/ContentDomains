@@ -32,8 +32,8 @@ export default function PromoteHow() {
     </section>}
     <section><h2>Good to know</h2>
       <details className="prm-details"><summary>What if some budget is left?</summary><p>You can run the promotion for longer at no extra cost until the budget is used.</p></details>
-      <details className="prm-details"><summary>Can I get my money back?</summary><p>If we don’t approve your promotion, the full amount goes to your Matlao wallet. Payments are not refunded as cash.</p></details>
-      <details className="prm-details"><summary>Where does it show?</summary><p>In Explore results that match your post, between posts in the Feed and beside it on big screens. It never takes first place. If you choose one area, people see it when they look at posts from there.</p></details>
+      <details className="prm-details"><summary>Can I get my money back?</summary><p>If we don’t approve your promotion, the full amount goes to your Matlao wallet, or back to your plan credit if you used that. Payments are not refunded as cash.</p></details>
+      <details className="prm-details"><summary>Where does it show?</summary><p>In Explore results that match your post, between posts in the Feed and beside it on big screens. You can add People lists for your own posts. It never takes first place. If you choose one area, people see it when they look at posts from there.</p></details>
       <details className="prm-details"><summary>What counts as a view?</summary><p>{t ? `At least ${t.viewabilityPercent}% of your post was on screen for ${t.viewabilityMs / 1000} second${t.viewabilityMs === 1000 ? "" : "s"}, at most once a day for each person.` : "Your post was properly on screen, at most once a day for each person."} Your own views and Matlao staff’s never count.</p></details>
       <details className="prm-details"><summary>Does paying change Rankings?</summary><p>No. Rankings can’t be bought. <Link href="/help/rankings/">How Rankings work</Link></p></details>
     </section>

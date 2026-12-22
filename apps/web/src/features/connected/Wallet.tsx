@@ -7,6 +7,7 @@ import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { promoteHref, readProgress } from "./promote-plan";
+import { budgetMinor } from "./promotion-rules";
 import "./v10-promote.css";
 
 // Matlao wallet (M-100). Credit for plans and promotions. Top-ups go through Paystack's or
@@ -48,9 +49,12 @@ function WalletContent() {
   const [notice, setNotice] = useState("");
   const [returned, setReturned] = useState("");
   // A promotion waiting for this money (M-148): the choices are kept on this device for a day.
-  const [promoting, setPromoting] = useState("");
+  const [promoting, setPromoting] = useState<{ postId: string; needMinor: number } | null>(null);
   const accountId = session?.account.id;
-  useEffect(() => { setPromoting(accountId ? readProgress(accountId)?.choices.postId ?? "" : ""); }, [accountId]);
+  useEffect(() => {
+    const saved = accountId ? readProgress(accountId) : null;
+    setPromoting(saved?.adding ? { postId: saved.choices.postId, needMinor: budgetMinor(saved.choices.budget) ?? 0 } : null);
+  }, [accountId]);
   useEffect(() => {
     const state = new URLSearchParams(window.location.search).get("payment");
     if (state && RETURNED[state]) { setReturned(RETURNED[state]); window.history.replaceState(null, "", "/wallet/"); }
@@ -79,7 +83,7 @@ function WalletContent() {
     {t.simulated && <p className="mb-test" role="note">Staging preview: top-ups here are simulated and recorded on the server. No money moves, and production never offers this.</p>}
     {!data.enabled && <p className="mb-test" role="note">The wallet is paused by Matlao. Your balance is kept.</p>}
     {returned && <p className="ct-notice" role="status">{returned}</p>}
-    {promoting && data.payPromotions && <p className="wl-continue"><Link className="ct-button" href={promoteHref(promoting, "pay")}>Finish promoting your post</Link></p>}
+    {promoting && data.payPromotions && !data.pending.length && data.balanceMinor >= promoting.needMinor && <p className="wl-continue"><Link className="ct-button" href={promoteHref(promoting.postId, "pay")}>Finish promoting your post</Link></p>}
 
     <section className="mb-card wl-balance" aria-labelledby="wl-balance">
       <span className="ct-eyebrow" id="wl-balance">Balance</span>

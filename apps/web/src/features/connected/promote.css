@@ -79,12 +79,14 @@
 /* Check, pay and after */
 .prm-summary { display: grid; margin: var(--space-5) 0; }
 .prm-summary > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: var(--target-min); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); }
+.prm-summary > div:has(button) { padding: 0; }
 .prm-summary dt { flex: none; max-width: 60%; color: var(--color-text-secondary); font-size: var(--text-md); }
 .prm-summary dd { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 var(--space-3); margin: 0; font-weight: var(--weight-semibold); text-align: right; overflow-wrap: anywhere; }
 .prm-note { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); color: var(--color-info); background: var(--info-surface); font-size: var(--text-md); line-height: 1.6; }
 .prm-with { margin: var(--space-4) 0 0; } .prm-with span { color: var(--color-text-secondary); }
 .prm-short { margin-top: var(--space-4); line-height: 1.6; }
 .prm-short p { margin: 0; } .prm-short .ct-check { margin: var(--space-3) 0 0; } .prm-short > a.ct-button { margin-top: var(--space-3); }
+.prm-rules { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); padding-left: var(--space-5); font-size: var(--text-md); line-height: 1.6; }
 .prm-done { padding: var(--space-5); border-radius: var(--radius-lg); background: var(--color-bg-accent-soft); }
 .prm-page .prm-done { margin-top: var(--space-5); } .prm-done p { margin: 0 0 var(--space-3); line-height: 1.6; } .prm-done p:last-child { margin: 0; }
 .prm-next, .prm-steps-list { display: grid; gap: var(--space-4); margin: 0 0 var(--space-4); padding: 0; list-style: none; counter-reset: prm; }
@@ -130,7 +132,6 @@
 .prm-check-list { margin: 0; padding: 0; list-style: none; }
 .prm-check-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-4); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); }
 .prm-check-list span { color: var(--color-text-secondary); } .prm-check-list small { flex-basis: 100%; }
-.wl-continue { margin: 0 0 var(--space-4); }
 
 @media (max-width: 900px) {
   .prm-posts { grid-template-columns: repeat(3, minmax(0, 1fr)); }

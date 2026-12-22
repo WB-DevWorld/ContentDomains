@@ -8,7 +8,7 @@ import { SignupConsent } from "./legal-links";
 import { signInPath, signupPath } from "./mode";
 import PromoteFlow from "./PromoteFlow";
 import { isLive, isUnpaid, promoteHref, shortMoney } from "./promote-plan";
-import { PayingNotice, PostPicture, creditEnds, usePostPictures, type Mine } from "./promote-shared";
+import { PayingNotice, PostPicture, creditEnds, usePostPictures, type Mine, type PostOptions, type WalletBrief } from "./promote-shared";
 import { formatMinor } from "./promotion-rules";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
@@ -55,9 +55,12 @@ function PromoteContent({ postId }: { postId: string }) {
   const scope = viewerScope(session);
   const mine = useResource<Mine>(session ? "/api/promotions/me" : null, scope);
   const pictures = usePostPictures(Boolean(session), scope);
+  // A link straight to a post reads what its steps need in the same round (M-111).
+  const options = useResource<PostOptions>(session && postId ? `/api/promotions/posts/${encodeURIComponent(postId)}` : null, scope);
+  const wallet = useResource<WalletBrief>(session && postId ? "/api/wallet" : null, scope);
   if (mine.error) return <div className="ct-page"><Problem message={mine.error} retry={mine.reload} /></div>;
   if (!mine.data || !session) return <div className="ct-page"><Loading text="Opening Promote…" /></div>;
-  if (postId && mine.data.canBuy) return <PromoteFlow key={postId} postId={postId} mine={mine.data} picture={pictures[postId] ?? null} />;
+  if (postId && mine.data.canBuy) return <PromoteFlow key={postId} postId={postId} mine={mine.data} reloadMine={mine.reload} options={options} wallet={wallet} picture={pictures[postId] ?? null} />;
   return <ChoosePost mine={mine.data} pictures={pictures} reload={mine.reload} csrfToken={session.csrfToken} />;
 }
 
@@ -74,7 +77,7 @@ function ChoosePost({ mine, pictures, reload, csrfToken }: { mine: Mine; picture
     </header>
     <PayingNotice mine={mine} />
     {campaigns.length > 0 && <Link className="prm-row prm-results-link" href="/promote/results/"><Icon name="rankings" size={22} />
-      <span><strong>Your promotions</strong><small>{[live ? `${live} in progress` : "", unpaid ? `${unpaid} not paid yet` : ""].filter(Boolean).join(" · ") || "See how they did"}</small></span><Icon name="next" size={18} /></Link>}
+      <span><strong>Your promotions</strong><small>{[live ? `${live} in progress` : "", unpaid ? `${unpaid} waiting for payment` : ""].filter(Boolean).join(" · ") || "See how they did"}</small></span><Icon name="next" size={18} /></Link>}
     {!mine.canBuy ? <p className="ct-muted">{mine.buyReason}</p> : posts.length ? <section aria-labelledby="prm-pick">
       <h2 id="prm-pick">Which post?</h2>
       {credit && credit.availableMinor > 0 && <p className="prm-fine">Your {credit.plan} plan has {formatMinor(credit.currency, credit.availableMinor)} of Promote credit to use by {creditEnds(credit)}.</p>}

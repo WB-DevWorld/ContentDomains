@@ -58,10 +58,10 @@ export function viewable(ratio: number, percent: number, hidden: boolean, preren
 
 export const STATUS_HELP: Record<string, string> = {
   draft: "Pay to send it to us for a check.",
-  awaiting_payment: "We’re waiting for your payment.",
+  awaiting_payment: "If you have already paid, this updates within a few minutes.",
   in_review: "Paid. We check every promotion before it runs.",
-  active: "People are seeing your post now.",
-  ended: "The run is over. Late opens and enquiries can still be counted for a day.",
+  active: "It’s running.",
+  ended: "The run is over. Late opens and enquiries can still be counted for a while.",
   settled: "The run is over.",
   declined: "We didn’t approve this one.",
   cancelled: "Cancelled before payment. Nothing was charged.",

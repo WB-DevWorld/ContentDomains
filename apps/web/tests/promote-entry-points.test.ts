@@ -23,5 +23,5 @@ test("Promote promises no refund after delivery and offers an extension instead 
   assert.match(read("PromoteResults.tsx"), /to use the \{formatMinor\(c\.currency, c\.unspentMinor\)\} left/);
   assert.match(read("promote-shared.tsx"), /If we don’t approve it, the full amount goes to your Matlao wallet\. Payments are not refunded as cash/);
   // The rule stands beside every place that takes a payment.
-  for (const file of ["PromoteFlow.tsx", "PromoteSeveral.tsx"]) assert.match(read(file), /<PayRules \/>/, file);
+  for (const file of ["PromoteFlow.tsx", "PromoteSeveral.tsx"]) assert.match(read(file), /<PayRules /, file);
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { PROGRESS_MS, budgetChoices, isLive, isUnpaid, moneyInput, parseProgress, promoteHref, promoteStep, quietNote, shortMoney, viewRange, viewsText } from "../src/features/connected/promote-plan.ts";
+import { PROGRESS_MS, budgetChoices, isLive, isPaused, isUnpaid, likelyViews, moneyInput, parseProgress, promoteHref, promoteStep, quietNote, shortMoney, viewRange, viewsText } from "../src/features/connected/promote-plan.ts";
 
 const POST = "00000000-0000-4000-8000-000000000001", OWNER = "00000000-0000-4000-8000-0000000000aa", NOW = 1_800_000_000_000;
 const choices = { postId: POST, country: "GH", place: null, budget: "15", beneficiary: null, interests: [], dayparts: [], placements: ["search", "feed"], weekly: 7 };
@@ -34,8 +34,27 @@ test("the views shown never promise more than the money buys", () => {
 test("a quiet Matlao is said before paying, not after", () => {
   assert.equal(quietNote(undefined, 150, 7), null);
   assert.match(quietNote({ basis: "none" }, 150, 7)!, /can’t yet tell/);
-  assert.match(quietNote({ basis: "measured", forecastImpressions: 40 }, 150, 7)!, /about 40 views in 7 days/);
+  assert.match(quietNote({ basis: "measured", forecastImpressions: 40 }, 150, 7)!, /longer than 7 days/);
   assert.equal(quietNote({ basis: "measured", forecastImpressions: 150 }, 150, 7), null);
+  // The likely number comes from real visits and never passes what the money buys.
+  assert.equal(likelyViews({ basis: "measured", forecastImpressions: 160 }, 600), 160);
+  assert.equal(likelyViews({ basis: "measured", forecastImpressions: 6300 }, 600), null);
+  assert.equal(likelyViews({ basis: "none" }, 600), null);
+});
+
+test("a pause closes every way to pay, and the wallet message does not (M-142)", () => {
+  // The sentences are the server's own: this fails if they change there.
+  const server = readFileSync(new URL("../../api/src/promotions/promotion.service.ts", import.meta.url), "utf8");
+  const reasons = [...server.slice(server.indexOf("private checkoutClosed(settings: PromotionSettings)"), server.indexOf("private publicTerms(")).matchAll(/return '([^']+)'/g)].map(match => match[1]);
+  assert.equal(reasons.filter(isPaused).length, 1);
+  assert.ok(reasons.some(reason => reason.startsWith("Pay from your Matlao wallet") && !isPaused(reason)));
+  assert.equal(isPaused(null), false);
+});
+
+test("a waiting top-up is never answered with a second one", () => {
+  const shared = readFileSync(new URL("../src/features/connected/promote-shared.tsx", import.meta.url), "utf8");
+  assert.ok(shared.indexOf("if (waiting) return") > 0 && shared.indexOf("if (waiting) return") < shared.indexOf('"/api/wallet/top-ups"'));
+  assert.match(readFileSync(new URL("../src/features/connected/Wallet.tsx", import.meta.url), "utf8"), /promoting && data\.payPromotions && !data\.pending\.length && data\.balanceMinor >= promoting\.needMinor/);
 });
 
 test("choices wait a day for money to be added, for the same account only", () => {
@@ -57,5 +76,5 @@ test("a paid promotion is never offered for payment again", () => {
 test("choices are cleared at sign-out and offered again on the wallet page", () => {
   const read = (file: string) => readFileSync(new URL("../src/features/connected/" + file, import.meta.url), "utf8");
   assert.match(read("Shell.tsx"), /clearShopLocal\(\); clearProgress\(\);/);
-  assert.match(read("Wallet.tsx"), /promoteHref\(promoting, "pay"\)/);
+  assert.match(read("Wallet.tsx"), /promoteHref\(promoting\.postId, "pay"\)/);
 });
