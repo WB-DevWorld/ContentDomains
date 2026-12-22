@@ -121,6 +121,7 @@
 .prm-page .pr-chips button { min-width: var(--target-min); min-height: var(--target-min); }
 .prm-page .pr-chips .ap-hint { display: block; margin-top: var(--space-2); }
 .prm-page :is(.prm-summary, .prm-chosen) button.ct-text-button { min-height: var(--target-min); }
+.prm-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
 .prm-sponsor { margin-top: var(--space-6); }
 .prm-sponsor .pr-row { grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); }
 

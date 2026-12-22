@@ -98,7 +98,7 @@ function SeveralForm({ mine, wallet, reloadWallet, pictures, csrfToken }: { mine
     setChosen(list => list.includes(id) ? list : [...list, id]);
     setLink("");
   });
-  const review = () => act(async () => { setQuote(await api<BundleQuote>("/api/promotions/bundle/quote", { method: "POST", csrfToken, body })); });
+  const review = () => act(async () => { setQuote(await api<BundleQuote>("/api/promotions/bundle/quote", { method: "POST", csrfToken, body })); reloadWallet(); });
   const fromWallet = () => act(async () => {
     const done = await api<{ campaigns: number; totalMinor: number; currency: string }>("/api/promotions/bundle/wallet", { method: "POST", csrfToken, body });
     setPaid(`You paid ${formatMinor(done.currency, done.totalMinor)} for ${done.campaigns} promotions.`); setQuote(null); setChosen([]); reloadWallet();
@@ -130,7 +130,7 @@ function SeveralForm({ mine, wallet, reloadWallet, pictures, csrfToken }: { mine
 
   if (paid) return <section className="prm-done"><h2 ref={top} tabIndex={-1}>Paid. We’ve got it from here</h2><p>{paid} We check each one, then it runs for {terms.deliveryDays} days.</p><Link className="ct-button" href="/promote/results/">See your promotions</Link></section>;
   if (pending) return <section className="prm-done"><h2 ref={top} tabIndex={-1}>One thing left: pay {pending.total}</h2><p>Your promotions are saved. They go to our team once the payment is confirmed.</p>
-    {pending.simulated ? <button type="button" className="ct-button" disabled={busy} onClick={() => void simulate(pending.bundleId)}>Simulate payment of {pending.total}</button> : pending.paymentUrl && <a className="ct-button" href={pending.paymentUrl} rel="noopener">Pay {pending.total}</a>}{error}</section>;
+    {pending.simulated ? <button type="button" className="ct-button" disabled={busy} onClick={() => void simulate(pending.bundleId)}>Simulate payment of {pending.total}</button> : pending.paymentUrl && <a className="ct-button" href={pending.paymentUrl} rel="noopener">Pay {pending.total}</a>}<PayRules />{error}</section>;
   if (quote) {
     const problems = quote.items.filter(item => item.problem);
     const total = formatMinor(quote.currency, quote.totalMinor);

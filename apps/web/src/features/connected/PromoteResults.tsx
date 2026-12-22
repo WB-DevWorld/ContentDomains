@@ -69,7 +69,7 @@ function Results() {
 function JustAdded({ campaign, days }: { campaign: Campaign; days: number }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
-  if (campaign.status === "awaiting_payment" && !campaign.simulated) return <section className="prm-done"><h2 ref={heading} tabIndex={-1}>Waiting for your payment</h2><p>Your promotion is saved below. If you haven’t paid yet, pay there. If you have, this updates within a few minutes.</p></section>;
+  if (campaign.status === "awaiting_payment" && !campaign.simulated) return <section className="prm-done"><h2 ref={heading} tabIndex={-1}>Waiting for your payment</h2><p>Your promotion is saved below. If you have already paid, this updates within a few minutes.</p></section>;
   if (isUnpaid(campaign.status)) return <section className="prm-done"><h2 ref={heading} tabIndex={-1}>One thing left: pay</h2><p>Your promotion is saved below. It goes to our team once the payment is confirmed.</p></section>;
   if (!isLive(campaign.status)) return null;
   return <section className="prm-done"><h2 ref={heading} tabIndex={-1}>{campaign.status === "active" ? "Your promotion is running" : campaign.status === "needs_review" ? "We’re checking your payment" : "Paid. We’ve got it from here"}</h2>
@@ -88,6 +88,7 @@ function PromotionCard({ campaign: c, picture, busy, step, walletMinor, canCard,
   const d = c.delivery;
   const ran = ["active", "ended", "settled", "suspended"].includes(c.status);
   const used = Math.min(100, Math.round(d.spentMicros / (c.budgetMinor * MICROS_PER_MINOR) * 100));
+  const payable = fromWallet || !paused && (c.status === "draft" && canCard || c.status === "awaiting_payment" && (c.simulated || Boolean(c.paymentUrl)));
   return <article className="prm-card">
     <div className="prm-card-head"><PostPicture url={picture} size="small" />
       <div><Link href={postPath(c.post.id)}><strong>{c.post.title}</strong></Link><small>{shortMoney(c.currency, c.budgetMinor)}{c.place ? ` · ${c.place.name}` : ""}{c.simulated ? " · simulated" : ""}</small></div>
@@ -108,7 +109,7 @@ function PromotionCard({ campaign: c, picture, busy, step, walletMinor, canCard,
       {c.canExtend && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "extend", `Running for another ${c.deliveryDays} days.`)}>Run {c.deliveryDays} more days to use the {formatMinor(c.currency, c.unspentMinor)} left</button>}
       {["settled", "declined", "cancelled"].includes(status) && !c.canExtend && <Link className="ct-button ct-button-soft" href={promoteHref(c.post.id)}>Promote again</Link>}
     </div>
-    {fromWallet && <PayRules />}
+    {payable && <PayRules />}
   </article>;
 }
 

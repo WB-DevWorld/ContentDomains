@@ -65,7 +65,7 @@ export default function PromoteFlow({ postId, mine, reloadMine, options, wallet,
   };
   // Names the exact choices an unpaid promotion was made for. The service that counts by default
   // follows from the services on the post, so those stand in for it.
-  const draftKey = JSON.stringify({ ...request, beneficiaryOfferingId: undefined, countFor: choices.countFor, services: options.data?.beneficiaries.map(item => item.offeringId) });
+  const draftKey = JSON.stringify({ ...choices, budget: choices.budget.trim(), services: options.data?.beneficiaries.map(item => item.offeringId) });
   // Every choice that differs from the usual ones is said again before paying (M-148).
   const counted = options.data?.beneficiaries.find(item => item.offeringId === beneficiary);
   const extras: [string, string][] = [

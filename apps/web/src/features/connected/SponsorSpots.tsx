@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, api, errorText } from "./api";
 import { useResource } from "./resource";
 import { formatMinor } from "./promotion-rules";
@@ -100,6 +100,8 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
   const [unsure, setUnsure] = useState(false);
+  /** The bookings there were just before paying, so a new one can be told from an old one. */
+  const known = useRef<Set<string>>(new Set());
   const data = catalogue.data;
   const spot = data?.spots.find(item => item.key === spotKey) ?? data?.spots[0];
   useEffect(() => { setQuote(current => unsure ? current : null); }, [spotKey, start, end, weekdays, mode, share, pricing, bid, budget, country, tab, targeting, cap, sponsorName, headline, linkPostId]);
@@ -123,7 +125,8 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
     try {
       // Days fill up while a member reads, which can change the price: never charge another one than the button says.
       const now = await api<Quote>("/api/ads/sponsorships/quote", { method: "POST", csrfToken, body });
-      if (now.priceMinor !== quote?.priceMinor || now.problems.length) { setQuote(now); setIssue(now.problems.length ? "Some of these days have just been taken." : "The price has just changed. Nothing was charged. Check it, then book."); return; }
+      if (now.priceMinor !== quote?.priceMinor || now.problems.length || now.checkout.reason) { setQuote(now); setIssue(now.checkout.reason ? "" : now.problems.length ? "Some of these days have just been taken." : "The price has just changed. Nothing was charged. Check it, then book."); return; }
+      known.current = new Set((await api<{ sponsorships: Sponsorship[] }>("/api/ads/sponsorships")).sponsorships.map(item => item.id));
       paying = true;
       await api("/api/ads/sponsorships", { method: "POST", csrfToken, body });
       setQuote(null); setNotice(booked); mine.reload(); done();
@@ -134,8 +137,7 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
     } finally { setBusy(false); }
   }
   const askServer = () => act(async () => {
-    const known = new Set((mine.data?.sponsorships ?? []).map(item => item.id));
-    const look = async () => (await api<{ sponsorships: Sponsorship[] }>("/api/ads/sponsorships")).sponsorships.some(item => !known.has(item.id));
+    const look = async () => (await api<{ sponsorships: Sponsorship[] }>("/api/ads/sponsorships")).sponsorships.some(item => !known.current.has(item.id));
     let found = await look();
     if (!found) { await new Promise(resolve => setTimeout(resolve, 4000)); found = await look(); }
     setUnsure(false); mine.reload(); done();
@@ -144,6 +146,8 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
   const shown = quote?.days.slice(0, 7) ?? [];
   const changed = [weekdays.length > 0, pricing !== "guaranteed", mode !== "co", tab !== "everyone", targeting.interests.length > 0, targeting.dayparts.length > 0, Boolean(cap), country !== "GH"].filter(Boolean).length;
   return <div className="prm-sponsor">
+    {/* Nothing may change while a payment is on its way or unconfirmed: the price belongs to these exact choices. */}
+    <fieldset className="prm-fields" disabled={busy || unsure}>
     <label className="ct-field">Which page?<select value={spot.key} onChange={event => setSpotKey(event.target.value)}>{data.spots.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
     <div className="pr-row">
       <label className="ct-field">First day<input type="date" value={start} min={isoDay(0)} onChange={event => setStart(event.target.value)} /></label>
@@ -173,6 +177,7 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
       <TargetingFields value={targeting} onChange={setTargeting} />
       <label className="ct-field">Times a day for each person, at most<input inputMode="numeric" placeholder={String(data.defaultFrequencyCap)} value={cap} onChange={event => setCap(event.target.value)} /></label>
     </details>
+    </fieldset>
     <button type="button" className="ct-button prm-main" disabled={busy || unsure} onClick={() => void review()}>{busy && !quote ? "Checking…" : "See the price"}</button>
     {quote && <div className="pr-review" aria-live="polite">
       <h2>{quote.spot.label}, {quote.days.length} {quote.days.length === 1 ? "day" : "days"}</h2>
@@ -194,7 +199,7 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
         : quote.problems.length ? <p className="ct-error-text" role="alert">{quote.problems[0]} Change the dates or the options above.</p>
         : quote.checkout.reason ? <p className="ct-muted">{quote.checkout.reason}</p>
         : <div className="pr-wallet">
-          <button type="button" className="ct-button" disabled={busy || (walletMinor !== null && walletMinor < quote.priceMinor)} onClick={() => void book()}>Book and pay {formatMinor(quote.currency, quote.priceMinor)} from wallet{quote.checkout.simulated ? " (simulated)" : ""}</button>
+          <button type="button" className="ct-button" disabled={busy || (walletMinor !== null && walletMinor < quote.priceMinor)} onClick={() => void book()}>{busy ? "Paying…" : `Book and pay ${formatMinor(quote.currency, quote.priceMinor)} from wallet${quote.checkout.simulated ? " (simulated)" : ""}`}</button>
           {walletMinor !== null && <small className="mb-fine">Wallet balance {formatMinor(quote.currency, walletMinor)}{walletMinor < quote.priceMinor ? <> · <Link href="/wallet/">Top up your wallet</Link></> : null}</small>}
         </div>}
     </div>}
