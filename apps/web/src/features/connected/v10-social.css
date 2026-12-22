@@ -316,6 +316,47 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.ma-note-body .ma-mention {
+  color: var(--ma-social-plum);
+  font-weight: 650;
+}
+.ma-note-body .ma-mention:hover {
+  text-decoration: underline;
+}
+.ma-mention-full {
+  margin: 6px 0 0;
+  color: var(--ma-social-muted);
+  font-size: 0.82rem;
+}
+.ma-mention-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--ma-social-line);
+  border-radius: 10px;
+  background: var(--white);
+}
+.ma-mention-list button {
+  width: 100%;
+  border: 0;
+  min-height: 44px;
+  padding: 6px 12px;
+  color: var(--ma-social-ink);
+  background: none;
+  font-size: 0.89rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.ma-mention-list li + li {
+  border-top: 1px solid var(--ma-social-line);
+}
+.ma-mention-list button:hover,
+.ma-mention-list button:focus-visible {
+  background: var(--ma-social-light);
+}
+.ma-mention-list span {
+  color: var(--ma-social-muted);
+}
 .ma-note-actions {
   display: flex;
   flex-wrap: wrap;

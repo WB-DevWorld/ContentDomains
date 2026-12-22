@@ -4,6 +4,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import { orderComments, reportReasons, type Comment } from "./comment-model";
 import type { Page } from "./contracts";
+import { MentionPicker } from "./MentionPicker";
+import { MAX_MENTIONS, mentionBeingTyped, mentionParts, mentionsFull, withMention } from "./mentions";
 import { postPath, profilePath, signInPath } from "./mode";
 import { useResource } from "./resource";
 import { postCommentsPath } from "./page-paths";
@@ -47,11 +49,20 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
   const request = useRef<{ payload: string; id: string } | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   const [posted, setPosted] = useState("");
+  const [typing, setTyping] = useState<{ start: number; query: string } | null>(null);
   const seen = new Set<string>();
   const comments = orderComments([...(resource.data?.items ?? []), ...extra].filter(item => !seen.has(item.id) && Boolean(seen.add(item.id))));
   const nextCursor = cursor === undefined ? resource.data?.nextCursor : cursor;
   // Loaded pages stay through a refresh of the same post (M-076); another post starts again.
   useEffect(() => { setExtra([]); setCursor(undefined); setPosted(""); }, [postId, linkKey]);
+  /** Puts the chosen @handle in the comment and returns to it. */
+  function mention(handle: string) {
+    if (!typing) return;
+    const next = withMention(body, typing.start, typing.start + typing.query.length + 1, handle);
+    if (next.text.length > 3000) { setTyping(null); editor.current?.focus(); return; }
+    setBody(next.text); setTyping(null);
+    requestAnimationFrame(() => { editor.current?.focus(); editor.current?.setSelectionRange(next.caret, next.caret); });
+  }
   async function more() {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true); setIssue("");
@@ -74,7 +85,7 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
       const comment = created?.comment;
       if (comment?.id) setExtra(previous => [...previous.filter(item => item.id !== comment.id), comment]);
       setPosted(replyTo ? "Your reply is posted." : "Your comment is posted.");
-      setBody(""); setReplyTo(null); request.current = null;
+      setBody(""); setTyping(null); setReplyTo(null); request.current = null;
       window.dispatchEvent(new CustomEvent("matlao:comment", { detail: { scope: viewerScope(session), postId } }));
       resource.reload();
     } catch (error) { setIssue(errorText(error)); }
@@ -92,7 +103,7 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
       <div className="ma-note-body">
         {gone ? <p className="ma-note-removed">{comment.status === "deleted" ? "Deleted by its author." : comment.status === "deactivated" ? "From a deactivated account." : "Comment removed."}</p> : <>
           <div className="ma-note-head"><strong>{comment.author.displayName}</strong>{authorId && comment.author.id === authorId && <span>Original poster</span>}</div>
-          <p>{comment.replyTo && <strong>@{comment.replyTo.displayName} </strong>}{comment.message}</p>
+          <p>{comment.replyTo && <strong>@{comment.replyTo.displayName} </strong>}{mentionParts(comment.message ?? "", comment.mentions).map((part, index) => part.accountId ? <Link key={index} className="ma-mention" href={profilePath(part.accountId)}>{part.text}</Link> : part.text)}</p>
           <div className="ma-note-actions">
             {session ? <button type="button" onClick={() => { setReplyTo(comment); setPosted(""); editor.current?.focus(); }}>Reply<span className="ma-social-sr"> to {comment.author.displayName}</span></button>
               : status !== "loading" && <a href={signInPath(postPath(postId) + "#comments")}>Reply<span className="ma-social-sr"> to {comment.author.displayName}</span></a>}
@@ -111,10 +122,11 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
   return <section className="ma-discussion" id="comments" aria-label="Comments">
     {resource.loading && !resource.data ? <Loading text="Opening comments…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !comments.length ? <p className="ma-no-discussion">Start a conversation about this post.</p> : thread(commentTree(comments))}
     {nextCursor && <button type="button" className="ma-page-more" disabled={loadingMore} onClick={() => void more()}>{loadingMore ? "Opening comments…" : "Show more comments"}</button>}
-    {session ? <form onSubmit={event => void submit(event)} className="ma-comment-compose">
+    {session ? <form onSubmit={event => void submit(event)} className="ma-comment-compose" onKeyDown={event => { if (event.key === "Escape" && typing) { setTyping(null); editor.current?.focus(); } }}>
       {replyTo && <div className="ma-reply-target">Replying to {replyTo.author.displayName}<button type="button" onClick={() => { setReplyTo(null); editor.current?.focus(); }}>Cancel reply</button></div>}
-      <label className="ma-comment-field"><span className="ma-social-sr">{replyTo ? "Write a reply" : "Write a comment"}</span><textarea ref={editor} rows={2} maxLength={3000} value={body} placeholder={replyTo ? "Write a reply…" : "Add a comment…"} onChange={event => { setBody(event.target.value); setPosted(""); }} required disabled={busy} /></label>
-      <div className="ma-compose-foot"><small>Be kind. Comments are public on public posts.</small><button className="ma-post-comment" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : replyTo ? "Post reply" : "Post comment"}</button></div>
+      <label className="ma-comment-field"><span className="ma-social-sr">{replyTo ? "Write a reply" : "Write a comment"}</span><textarea ref={editor} rows={2} maxLength={3000} value={body} placeholder={replyTo ? "Write a reply…" : "Add a comment…"} onChange={event => { setBody(event.target.value); setPosted(""); setTyping(mentionBeingTyped(event.target.value, event.target.selectionStart)); }} required disabled={busy} /></label>
+      {typing && !busy && (mentionsFull(body, typing) ? <p className="ma-mention-full" role="status">A comment can mention up to {MAX_MENTIONS} people.</p> : <MentionPicker query={typing.query} onPick={mention} />)}
+      <div className="ma-compose-foot"><small>Be kind. Comments are public on public posts. Type @ to mention someone.</small><button className="ma-post-comment" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : replyTo ? "Post reply" : "Post comment"}</button></div>
       {issue ? <Problem message={issue} /> : <span className={posted ? "ma-social-feedback" : "ma-social-sr"} role="status" aria-live="polite">{posted}</span>}
     </form> : status !== "loading" && <a className="ma-follow ct-comment-signin" href={signInPath(postPath(postId) + "#comments")}>{replyTo ? "Sign in to reply" : "Sign in to comment"}</a>}
   </section>;

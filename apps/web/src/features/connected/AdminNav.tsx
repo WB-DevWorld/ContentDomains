@@ -46,7 +46,8 @@ export function AdminFrame({ children }: { children: ReactNode }) {
 
 function countFor(page: AdminPage, summary: AdminSummary | null) {
   if (!summary || !page.count) return 0;
-  return page.count === "review" ? summary.review.total : summary.moderation.total;
+  // Requests for another review are answered on the Moderation page, so they count there.
+  return page.count === "review" ? summary.review.total - summary.review.appeals : summary.moderation.total + summary.review.appeals;
 }
 
 function PageLink({ page, here, summary }: { page: AdminPage; here?: string; summary: AdminSummary | null }) {

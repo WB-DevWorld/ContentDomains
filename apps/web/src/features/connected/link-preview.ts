@@ -9,7 +9,8 @@ import type { Metadata } from "next";
  * hidden, removed, deleted or failing lookups all get the generic Matlao preview with the app
  * icon. A link key is never sent to the API and never put in og:url.
  *
- * Search engines stay off (launch checklist 4.8): every preview keeps robots noindex.
+ * Search engines stay off (launch checklist 4.8) until the owner turns indexing on: every preview
+ * is noindex unless `indexing` is true, and the generic one always is (M-146).
  */
 
 export const PREVIEW_TIMEOUT_MS = 1500;
@@ -27,8 +28,8 @@ const IMAGE_PATH = /^\/api\/media\/[0-9a-f-]{36}\/content\?size=(small|share)$/i
 const HOST = /^[a-z0-9.-]+(:\d{1,5})?$/i;
 
 export type PreviewImage = { url: string; width: number; height: number };
-export type SharePost = { id: string; caption: string; author: { id: string; displayName: string }; image: PreviewImage | null };
-export type ShareAccount = { id: string; displayName: string; handle: string | null; bio: string; image: PreviewImage | null };
+export type SharePost = { id: string; caption: string; author: { id: string; displayName: string }; image: PreviewImage | null; listed?: boolean };
+export type ShareAccount = { id: string; displayName: string; handle: string | null; bio: string; image: PreviewImage | null; listed?: boolean };
 type HeaderReader = { get(name: string): string | null };
 type Fetcher = (input: string, init: RequestInit) => Promise<Response>;
 export type PreviewDeps = { apiOrigin?: string; fetcher?: Fetcher; timeoutMs?: number };
@@ -97,7 +98,7 @@ export function genericMetadata(origin: string | null, pageTitle: string): Metad
   };
 }
 
-function specificMetadata(origin: string | null, input: { pageTitle: string; title: string; description: string; path: string; image: PreviewImage | null; alt: string; type: "article" | "profile" | "website" }): Metadata {
+function specificMetadata(origin: string | null, input: { pageTitle: string; title: string; description: string; path: string; image: PreviewImage | null; alt: string; type: "article" | "profile" | "website"; indexing?: boolean }): Metadata {
   const url = absolute(origin, input.path);
   const picture = input.image && origin
     ? { url: origin + input.image.url, width: input.image.width, height: input.image.height, alt: input.alt }
@@ -105,7 +106,9 @@ function specificMetadata(origin: string | null, input: { pageTitle: string; tit
   return {
     title: input.pageTitle,
     description: input.description,
-    robots: NO_INDEX,
+    robots: input.indexing ? { index: true, follow: true } : NO_INDEX,
+    // One address per page, whatever photo or tab the link was copied with.
+    ...(input.indexing && url ? { alternates: { canonical: url } } : {}),
     openGraph: {
       type: input.type, siteName: SITE, title: input.title, description: input.description,
       ...(url ? { url } : {}),
@@ -119,22 +122,22 @@ function specificMetadata(origin: string | null, input: { pageTitle: string; tit
   };
 }
 
-export function postMetadata(post: SharePost | null, origin: string | null): Metadata {
+export function postMetadata(post: SharePost | null, origin: string | null, indexing = false): Metadata {
   if (!post) return genericMetadata(origin, "Community post");
   const name = plainText(post.author.displayName) || SITE;
   const { heading, rest } = captionParts(post.caption);
   const title = heading || `${name} on ${SITE}`;
   const description = truncateText(rest || `A post by ${name} on ${SITE}.`);
   // The layout adds "| Matlao" to the tab title, so the tab never says Matlao twice.
-  return specificMetadata(origin, { pageTitle: heading || name, title, description, path: "/post/?id=" + encodeURIComponent(post.id), image: post.image, alt: title, type: "article" });
+  return specificMetadata(origin, { pageTitle: heading || name, title, description, path: "/post/?id=" + encodeURIComponent(post.id), image: post.image, alt: title, type: "article", indexing: indexing && post.listed === true });
 }
 
-export function profileMetadata(account: ShareAccount | null, origin: string | null): Metadata {
+export function profileMetadata(account: ShareAccount | null, origin: string | null, indexing = false): Metadata {
   if (!account) return genericMetadata(origin, "Profile");
   const name = plainText(account.displayName) || SITE;
   const title = `${name} on ${SITE}`;
   const description = truncateText(account.bio || `See ${name}'s posts on ${SITE}.`);
-  return specificMetadata(origin, { pageTitle: name, title, description, path: "/profile/?id=" + encodeURIComponent(account.id), image: account.image, alt: name, type: "profile" });
+  return specificMetadata(origin, { pageTitle: name, title, description, path: "/profile/?id=" + encodeURIComponent(account.id), image: account.image, alt: name, type: "profile", indexing: indexing && account.listed === true });
 }
 
 function image(value: unknown): PreviewImage | null {
@@ -173,7 +176,7 @@ export async function fetchSharePost(id: unknown, deps: PreviewDeps = {}): Promi
   const record = (await readShare("/api/share/posts/" + id.toLowerCase(), deps))?.post as Record<string, unknown> | undefined;
   const author = record?.author as Record<string, unknown> | undefined;
   if (!record || record.id !== id.toLowerCase() || typeof record.caption !== "string" || typeof author?.displayName !== "string" || typeof author.id !== "string") return null;
-  return { id: record.id, caption: record.caption, author: { id: author.id, displayName: author.displayName }, image: image(record.image) };
+  return { id: record.id, caption: record.caption, author: { id: author.id, displayName: author.displayName }, image: image(record.image), listed: record.listed === true };
 }
 
 export async function fetchShareAccount(id: unknown, deps: PreviewDeps = {}): Promise<ShareAccount | null> {
@@ -184,7 +187,7 @@ export async function fetchShareAccount(id: unknown, deps: PreviewDeps = {}): Pr
     id: record.id, displayName: record.displayName,
     handle: typeof record.handle === "string" ? record.handle : null,
     bio: typeof record.bio === "string" ? record.bio : "",
-    image: image(record.image),
+    image: image(record.image), listed: record.listed === true,
   };
 }
 
@@ -202,12 +205,12 @@ export async function fetchShareProduct(id: unknown, deps: PreviewDeps = {}): Pr
 }
 
 /** "Body wave wig · From GHS 450": the price is what someone asks first when a product is shared. */
-export function productMetadata(product: ShareProduct | null, origin: string | null): Metadata {
+export function productMetadata(product: ShareProduct | null, origin: string | null, indexing = false): Metadata {
   if (!product) return genericMetadata(origin, "Shop");
   const name = plainText(product.title) || "Shop product";
   const amount = product.price.toLocaleString("en-GH", { minimumFractionDigits: Number.isInteger(product.price) ? 0 : 2, maximumFractionDigits: 2 });
   const price = product.stock > 0 ? (product.variable ? "From " : "") + product.currency + " " + amount : "Out of stock";
-  const base = specificMetadata(origin, { pageTitle: name, title: `${name} · ${price}`, description: truncateText(product.description || "In the Matlao shop."), path: "/shop/product/?id=" + encodeURIComponent(product.id), image: null, alt: name, type: "website" });
+  const base = specificMetadata(origin, { pageTitle: name, title: `${name} · ${price}`, description: truncateText(product.description || "In the Matlao shop."), path: "/shop/product/?id=" + encodeURIComponent(product.id), image: null, alt: name, type: "website", indexing });
   if (!product.image) return base;
   return { ...base, openGraph: { ...base.openGraph, images: [{ url: product.image, alt: name }] }, twitter: { ...base.twitter, card: "summary_large_image", images: [product.image] } } as Metadata;
 }

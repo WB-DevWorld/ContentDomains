@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService, type SqlClient } from '../database.js';
 import type { AccountContext } from '../auth/auth.service.js';
+import { escapeHtml, type MailSender } from '../mailer.js';
 
 // Contact Matlao (M-137, migration 0100). The owner asked whether contact must be an email.
 // Large platforms (Google, Meta, Jiji) put a help centre and an in-app form first and keep
@@ -11,7 +12,7 @@ import type { AccountContext } from '../auth/auth.service.js';
 // - every message gets a reference (MT-XXXXXX) to quote, shown at once and kept in "Your messages";
 // - staff with a review or admin role answer from Admin > Contact, higher plans first (owner,
 //   21 Dec 2026: "the higher the plans the faster the response should be"); a member's answer also
-//   arrives in Activity > Updates;
+//   arrives in Activity > Updates, and a visitor's is emailed by the worker (M-146);
 // - messages leave with the account and are deleted 24 months after they were handled.
 
 export const CONTACT_TOPICS = ['not_working', 'account', 'payments', 'orders', 'safety', 'privacy', 'business', 'other'] as const;
@@ -80,6 +81,7 @@ export function parseContact(value: unknown, signedIn: boolean): ContactInput {
 type Row = {
   id: string; reference: string; topic: string; message: string; account_id: string | null; name: string | null; email: string | null;
   link: string | null; status: Status; reply: string | null; handled_at: Date | null; created_at: Date;
+  email_due_at: Date | null; email_sent_at: Date | null; email_attempts: number;
 };
 const own = (r: Row) => ({
   reference: r.reference, topic: r.topic, topicLabel: TOPIC_LABELS[r.topic as Topic] ?? r.topic, message: r.message, link: r.link,
@@ -156,9 +158,9 @@ export class ContactService {
           id: r.account_id, displayName: r.member, handle: r.handle, plan: r.plan, kind: r.kind, country: r.country,
           joinedAt: r.joined, deactivated: !!r.deactivated, posts: Number(r.posts ?? 0), messages: Number(r.messages ?? 0),
         } : null,
-        handledBy: r.handler, firstMessage: Number(r.earlier) === 0,
+        handledBy: r.handler, firstMessage: Number(r.earlier) === 0, answerEmail: answerEmail(r),
       })),
-      sort, who,
+      mailReady: await mailReady(this.db), sort, who,
       next: rows.length > PAGE ? offset + PAGE : null,
       topics: CONTACT_TOPICS.map(key => ({ key, label: TOPIC_LABELS[key] })),
     };
@@ -166,8 +168,9 @@ export class ContactService {
 
   /**
    * PUT /api/admin/contact/:id {status, reply?}. "answered" needs a reply; a member's reply
-   * also goes to Activity > Updates. A visitor's reply is sent by staff from support@ (the
-   * inbox shows their address) until Matlao's outgoing email sends it (M-120).
+   * also goes to Activity > Updates. A visitor's new reply is emailed by the worker within a
+   * minute or so (M-146) when Matlao's mail is set up; otherwise staff write from support@ and
+   * keep here what they said. Reopening or closing before it goes cancels the email.
    */
   async handle(account: AccountContext, id: string, value: unknown) {
     if (!UUID.test(id)) throw new NotFoundException('This message does not exist.');
@@ -190,13 +193,83 @@ export class ContactService {
           `INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,$3,'contact',$4,$5) ON CONFLICT (event_key) DO NOTHING`,
           [randomUUID(), before.account_id, `contact:${before.reference}:${randomUUID()}`, `Matlao answered your message ${before.reference}`, reply!.slice(0, 1000)]);
       }
+      // The same words are not emailed twice, unless the first try failed or was cancelled by reopening.
+      const unsent = answerEmail(before) === 'failed' || (before.status !== 'answered' && !before.email_sent_at);
+      const emailed = status === 'answered' && !before.account_id && !!before.email && !!reply && (reply !== before.reply || unsent) && await mailReady(client);
+      if (emailed) await client.query('UPDATE contact_messages SET email_due_at=now(),email_sent_at=NULL,email_attempts=0,email_error=NULL WHERE id=$1', [id]);
+      // New words staff send by hand: an earlier email no longer says what is written here.
+      else if (!before.account_id && reply && reply !== before.reply) await client.query('UPDATE contact_messages SET email_due_at=NULL,email_sent_at=NULL WHERE id=$1', [id]);
+      else if (status !== 'answered') await client.query('UPDATE contact_messages SET email_due_at=NULL WHERE id=$1 AND email_sent_at IS NULL', [id]);
       await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
-        [randomUUID(), account.identityId, account.accountId, 'admin.contact_message', id, JSON.stringify({ reference: before.reference, from: before.status, to: status, replied: !!reply })]);
-      return { id, status, notified: !!notify };
+        [randomUUID(), account.identityId, account.accountId, 'admin.contact_message', id, JSON.stringify({ reference: before.reference, from: before.status, to: status, replied: !!reply, emailed })]);
+      return { id, status, notified: !!notify, emailed };
     });
   }
 
   prune(limit = 5000): Promise<number> { return pruneContactMessages(this.db, limit); }
+}
+
+const MAIL_ATTEMPTS = 5;
+/** The worker has other minute-by-minute work, so a round is short and ends at the first failure. */
+const MAIL_BATCH = 5;
+
+/** The worker holds the mail settings and reports once a minute whether they are complete. */
+async function mailReady(client: Pick<SqlClient, 'query'>): Promise<boolean> {
+  const row = (await client.query<{ value: { ready?: boolean } }>("SELECT value FROM platform_settings WHERE key='mailer'")).rows[0];
+  return row?.value?.ready === true;
+}
+
+/** Where a visitor's answer email stands, for staff; null when none was asked for. */
+function answerEmail(r: Row): 'sent' | 'waiting' | 'failed' | null {
+  if (r.email_sent_at) return 'sent';
+  if (!r.email_due_at) return null;
+  return r.email_attempts >= MAIL_ATTEMPTS ? 'failed' : 'waiting';
+}
+
+export function contactAnswerMail(origin: string, item: { reference: string; name: string | null; message: string; reply: string }) {
+  const asked = item.message.length > 600 ? item.message.slice(0, 600).trimEnd() + '…' : item.message;
+  const link = `${origin}/help/contact/`;
+  const hello = item.name ? `Hello ${item.name},` : 'Hello,';
+  const subject = `Matlao answered your message (${item.reference})`;
+  const why = 'You are getting this because someone wrote to Matlao with this email address. If that was not you, ignore this email.';
+  const text = [hello, '', item.reply, '', `To write again, use ${link} and mention ${item.reference}.`, '', 'You wrote:', asked, '', why].join('\n');
+  const block = (value: string) => escapeHtml(value).replace(/\n/g, '<br>');
+  const html = `<p>${escapeHtml(hello)}</p>
+<p>${block(item.reply)}</p>
+<p>To write again, use <a href="${escapeHtml(link)}">Contact Matlao</a> and mention ${escapeHtml(item.reference)}.</p>
+<p style="color:#666">You wrote:<br>${block(asked)}</p>
+<p style="color:#666;font-size:13px">${why}</p>`;
+  return { subject, text, html };
+}
+
+/**
+ * Emails visitors the answers staff wrote (M-146), run by the worker each minute. A failed send is
+ * tried again later, up to five times; Admin > Contact then says it was not sent.
+ */
+export async function sendDueContactAnswers(db: Pick<SqlClient, 'query'>, options: { send: MailSender | null; origin: string | undefined }): Promise<number> {
+  if (!options.send || !options.origin) return 0;
+  let sent = 0;
+  for (let n = 0; n < MAIL_BATCH; n++) {
+    // Claiming moves the time on first, so a crash while sending cannot send again at once.
+    // (One that happens after sending and before the note below is sent once more, 15 minutes later.)
+    const item = (await db.query<{ id: string; reference: string; name: string | null; email: string; message: string; reply: string }>(
+      `UPDATE contact_messages SET email_attempts=email_attempts+1,email_due_at=now()+make_interval(mins => (email_attempts+1)*15)
+        WHERE id=(SELECT id FROM contact_messages WHERE email_due_at<=now() AND email_sent_at IS NULL AND email_attempts<$1 AND status='answered'
+          AND account_id IS NULL AND email IS NOT NULL AND reply IS NOT NULL ORDER BY email_due_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+        RETURNING id,reference,name,email,message,reply`, [MAIL_ATTEMPTS])).rows[0];
+    if (!item) break;
+    try {
+      await options.send({ to: item.email, ...contactAnswerMail(options.origin, item) });
+      // An answer staff changed meanwhile is a new email, so only this one is marked sent.
+      await db.query('UPDATE contact_messages SET email_sent_at=now(),email_error=NULL WHERE id=$1 AND reply=$2', [item.id, item.reply]);
+      sent++;
+    } catch (error) {
+      const reason = (error instanceof Error ? error.message : 'Send failed').replace(/\s+/g, ' ').slice(0, 200);
+      await db.query('UPDATE contact_messages SET email_error=$2 WHERE id=$1', [item.id, reason]);
+      break;
+    }
+  }
+  return sent;
 }
 
 /** The worker's hourly sweep: messages handled (or sent) more than KEEP_MONTHS ago. */

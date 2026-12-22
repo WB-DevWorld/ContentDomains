@@ -229,6 +229,24 @@ test('refunds are read back and the commission goes back in step, never more tha
   assert.equal(await balance(), 5000);
 });
 
+test('an order that arrived and was refunded afterwards keeps the day it arrived (M-146)', async () => {
+  const paidBack = { payment_status: 'refunded', payment_collections: [{ captured_amount: 130, refunded_amount: 130 }] };
+  // Collected first, then refunded; and delivered and refunded between two looks.
+  const p = await paid(pickup); const d = await paid(delivery); const never = await paid(delivery);
+  p.medusa.fulfillment_status = 'delivered'; await again(); await shop.readBackMedusa();
+  assert.ok((await row(p.id)).delivered_at);
+  Object.assign(p.medusa, { payment_status: 'refunded', payment_collections: [{ captured_amount: 100, refunded_amount: 100 }] });
+  Object.assign(d.medusa, { fulfillment_status: 'delivered', ...paidBack }); Object.assign(never.medusa, paidBack);
+  await again(); await shop.readBackMedusa();
+  for (const o of [p, d]) { const now = await row(o.id); assert.equal(now.stage, 'refunded'); assert.ok(now.delivered_at); }
+  // Part of the money back on a delivery that arrived: the next look still moves the order on.
+  const part = await paid(delivery);
+  Object.assign(part.medusa, { fulfillment_status: 'delivered', payment_status: 'partially_refunded', payment_collections: [{ captured_amount: 130, refunded_amount: 20 }] });
+  await again(); await shop.readBackMedusa(); await again(); await shop.readBackMedusa();
+  const kept = await row(part.id); assert.equal(kept.stage, 'dispatched'); assert.ok(kept.delivered_at); assert.equal(Number(kept.refunded_total), 20);
+  const lost = await row(never.id); assert.deepEqual([lost.stage, lost.delivered_at], ['refunded', null]);
+});
+
 test('an order the shop cancels waits for its refund and is not dispatched', async () => {
   const o = await paid(delivery);
   Object.assign(o.medusa, { status: 'canceled' }); await again();

@@ -126,3 +126,24 @@ test('a visible profile with a public post gives name, handle, bio and a picture
   await assert.rejects(share.account(hidden.accountId), (error: any) => error?.status === 404);
   await assert.rejects(share.account(randomUUID()), (error: any) => error?.status === 404);
 });
+
+test('the site map lists public posts and visible profiles only (M-146)', async () => {
+  const shown = await publishedPost(author, 'In the site map');
+  const flagged = await publishedPost(author, 'Being looked at');
+  await sql.query('UPDATE posts SET flagged_at=now() WHERE id=$1', [flagged]);
+  const linkOnly = await publishedPost(author, 'Not public');
+  await sql.query("UPDATE posts SET visibility='private' WHERE id=$1", [linkOnly]);
+  const ofHidden = await publishedPost(hidden, 'By a hidden profile');
+  await sql.query("UPDATE accounts SET profile_status='hidden' WHERE id=$1", [hidden.accountId]);
+  const posts = (await share.sitemapPage('posts')).items, profiles = (await share.sitemapPage('profiles', '1')).items;
+  const counts = await share.sitemapCounts();
+  assert.deepEqual([counts.posts, counts.profiles], [posts.length, profiles.length]);
+  const ids = posts.map((item: any) => item.id);
+  assert.ok(ids.includes(shown));
+  for (const post of [flagged, linkOnly, ofHidden]) assert.ok(!ids.includes(post));
+  assert.match(posts[0].updatedAt!, /^\d{4}-/);
+  assert.ok(profiles.some((item: any) => item.id === author.accountId));
+  assert.ok(!profiles.some((item: any) => item.id === hidden.accountId));
+  assert.deepEqual((await share.sitemapPage('posts', '2')).items, []);
+  for (const [kind, page] of [['accounts', '1'], ['constructor', '1'], ['posts', '0'], ['posts', 'x'], ['posts', '1.5']]) await assert.rejects(share.sitemapPage(kind!, page), /Not found/);
+});

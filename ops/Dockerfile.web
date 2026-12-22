@@ -9,6 +9,10 @@ COPY apps/web apps/web
 ENV NEXT_PUBLIC_MATLAO_MODE=connected
 # Match the private Matlao API alias; `api` can collide on dokploy-network.
 ENV INTERNAL_API_ORIGIN=http://matlao-api:3001
+# Search engines (launch checklist 4.8): off unless the build says true. Fixed pages take this
+# at build time and the rest when they are opened, so the image carries one answer for both.
+ARG MATLAO_INDEXING_ENABLED=false
+ENV MATLAO_INDEXING_ENABLED=$MATLAO_INDEXING_ENABLED
 RUN corepack pnpm --filter matlao-social-pwa build
 
 FROM node:24-bookworm-slim AS runtime
@@ -16,6 +20,8 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
+ARG MATLAO_INDEXING_ENABLED=false
+ENV MATLAO_INDEXING_ENABLED=$MATLAO_INDEXING_ENABLED
 COPY --from=build --chown=node:node /app/apps/web/.next/standalone ./
 COPY --from=build --chown=node:node /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=build --chown=node:node /app/apps/web/public ./apps/web/public

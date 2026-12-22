@@ -37,6 +37,7 @@ Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is neede
 | What | Why |
 | --- | --- |
 | Your profile: display name, @handle, photo, cover and "About you" | To show who posted, commented or enquired. |
+| The hair styles you say you like, if you choose any | To show posts in those styles first in your feed. Only you see them. |
 | Your email, if you join the waitlist | To email you one invite code, at a random time a few hours to a few days after you join the list. We send nothing else to it. The email goes through our email provider. **[OWNER TO CONFIRM: email provider.]** |
 | How you joined: the invite code, the member whose link you used, or the campaign tag on the link (for example "whatsapp" or "pilot"), and the first page you opened | To know which invitations and campaigns bring people to Matlao, and to show members how many people joined from their invites. The member who invited you sees only the number of people who joined, not who. Matlao staff see names. |
 | Photos and video clips you upload, and your media library | To show your posts and let you reuse files. We make smaller copies so pages load faster. |
@@ -105,7 +106,7 @@ Our providers may store or process your data outside Ghana, for example in the U
 | Data | How long |
 | --- | --- |
 | Your account and content | Until you delete it, or until your account is deleted. |
-| After you ask to delete your account | Everything stays for 30 days so you can change your mind. Then your posts, photos, videos, recordings, comments, collections, saves, likes, follows, notifications and profile are removed. |
+| After you ask to delete your account | Everything stays for 30 days so you can change your mind. Then your posts, photos, videos, recordings, comments, reviews, collections, saves, likes, follows, notifications and profile are removed. |
 | Kept after deletion | Enquiry messages (shown as "Deleted account"), reports, moderation records, billing records and staff audit records, because other people or the law rely on them. Bookings, Ads sponsorships and issued invoices keep their amounts and dates under "Deleted account", without your notes, payout details or email address; open bookings are cancelled and the other person is told. **[OWNER TO CONFIRM: how long.]** |
 | Messages you send through Contact Matlao | Until 24 months after we answer or close them, or until your account is deleted. A visitor's email address is kept with the message for the same time. |
 | Backups | **[OWNER TO CONFIRM]** |

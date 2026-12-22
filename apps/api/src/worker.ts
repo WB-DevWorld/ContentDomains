@@ -42,7 +42,7 @@ import {backfillPlacements,edgeConfig,r2PlacementStore,recordEdgeState,runPlacem
 import {nextUtcDay,pruneWriteLimits,reserveAiArticle} from './content/write-limits.js';
 import {pruneAnalytics} from './analytics/analytics-events.js';
 import {pruneSurveyAnswers} from './surveys/surveys.js';
-import {pruneContactMessages} from './contact/contact.js';
+import {pruneContactMessages,sendDueContactAnswers} from './contact/contact.js';
 import {Alerts,type LogWriter,logEvent,revision,scrub} from './observability.js';
 import {type ErrorReporter,errorReporter} from './error-reporting.js';
 
@@ -717,6 +717,8 @@ async function runWorker() {
   await db.query(`INSERT INTO platform_settings(key,value) VALUES('mailer',$1::jsonb)
    ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=platform_settings.version+1,updated_at=now()`,[JSON.stringify({ready:mailerReady(),reportedAt:new Date().toISOString()})]).catch(()=>process.stderr.write('Mail status could not be recorded.\n'));
   await sendDueWaitlistInvites(db,{send:mail,origin:process.env.APP_ORIGIN}).catch(()=>process.stderr.write('Waitlist invites could not be sent.\n'));
+  // Staff's answers to visitors who wrote from Contact Matlao (M-146).
+  await sendDueContactAnswers(db,{send:mail,origin:process.env.APP_ORIGIN}).catch(()=>process.stderr.write('Contact answers could not be emailed.\n'));
   // Daily published-price check, only when an admin turned it on (M-032).
   await dailyPriceCheck(db).catch(()=>process.stderr.write('Daily price check failed.\n'));
   // Renewal reminders, grace, move to Free and waiting WooCommerce orders (M-052).

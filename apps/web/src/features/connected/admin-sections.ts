@@ -31,7 +31,7 @@ const staffOrAdmin = ({ caps }: Ctx) => !!(caps.editorialReview || caps.platform
 export const ADMIN_GROUPS: AdminGroup[] = [
   { id: "review", label: "Review and safety", pages: [
     { href: "/review-queue/", label: "Editorial review", count: "review", show: staff,
-      text: "Posts waiting for review, reports, appeals, place requests and live posts that need an article." },
+      text: "Posts waiting for review, reports, place requests and live posts that need an article." },
     { href: "/moderation/", label: "Moderation", count: "moderation", show: staff,
       text: "Flagged and reported posts, products, services, comments, profiles and messages." },
     { href: "/admin/contact/", label: "Contact", show: staffOrAdmin,

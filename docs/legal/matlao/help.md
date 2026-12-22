@@ -33,7 +33,7 @@ Choose **Block** on their profile, or **Report or block** on one of their posts.
 
 ## Appeal a decision
 
-If we hid or removed something of yours, limited your account, or labelled a photo "Made with AI" by mistake, you can appeal within 7 days. See [appeals in the community rules](community-rules.md#appeals).
+If we hid or removed something of yours, limited your account, or labelled a photo "Made with AI" by mistake, you can appeal within 7 days. For hidden or removed content, open [Activity › Reports](/activity/?tab=reports) and choose **Request another review**. See [appeals in the community rules](community-rules.md#appeals).
 
 ## Your data and your account
 

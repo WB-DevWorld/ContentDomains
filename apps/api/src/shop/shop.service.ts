@@ -448,6 +448,8 @@ export class ShopService {
       settings: { ...settings, externalProducts: await this.flairoc.listed(settings) },
       products: settings.officialEnabled ? products.products.filter((p) => p.stock > 0).map(forMembers) : [],
       source: products.source, reason: settings.officialEnabled ? products.reason : 'The official shop is closed.',
+      // A store did not answer, so an empty list may not mean there is nothing (the site map asks, M-146).
+      incomplete: settings.officialEnabled && products.down.length > 0,
       payments: { simulated: this.simulated(), mode: this.mode() },
     };
   }
@@ -847,7 +849,10 @@ export class ShopService {
         const to: Stage = refunded ? 'refunded' : state.cancelled ? 'refund-pending' : row.stage;
         const settling = to === 'refunded' || to === 'refund-pending';
         const due = refunded ? amount : (state.capturedMinor || totalMinor) - amount;
-        const moved = await this.moveFromMedusa(row, to, `,refunded_total=$4${settling ? ',refund_amount=$5,note=NULL' : ''}`, [round(amount / 100), ...(settling ? [round(due / 100)] : [])], {
+        // The refund replaces the stage, so what arrived is written down: its buyer may still review it (M-146).
+        // A refund that keeps the stage leaves arrival to the next read, which moves the order on too.
+        const arrived = settling && !row.delivered_at && (row.stage === 'collected' || state.fulfilment === 'delivered');
+        const moved = await this.moveFromMedusa(row, to, `,refunded_total=$4${settling ? ',refund_amount=$5,note=NULL' : ''}${arrived ? ',delivered_at=now()' : ''}`, [round(amount / 100), ...(settling ? [round(due / 100)] : [])], {
           key: `shop:refunded:${row.id}:${amount}`, title: refunded ? 'Order refunded' : state.cancelled ? 'Order cancelled' : 'Part of your order was refunded',
           body: `${state.cancelled && !refunded ? `The shop cancelled your order. ${cedis(due)} is still to come. ` : ''}${cedis(amount)} was refunded to how you paid. Your bank or Mobile Money provider may take a few days to show it.`,
         }, round((amount - known) / 100));
@@ -862,7 +867,7 @@ export class ShopService {
       }) ? 'changed' : 'same';
     }
     if (row.method === 'pickup' && row.stage === 'pickup') {
-      if (state.fulfilment === 'delivered') return await this.moveFromMedusa(row, 'collected', '', [], null) ? 'changed' : 'same';
+      if (state.fulfilment === 'delivered') return await this.moveFromMedusa(row, 'collected', ',delivered_at=coalesce(delivered_at,now())', [], null) ? 'changed' : 'same';
       if (state.fulfilment !== 'none' && !row.ready_at) return await this.moveFromMedusa(row, 'pickup', ',ready_at=now()', [], readyNotice(row)) ? 'changed' : 'same';
     }
     if (row.method === 'delivery' && (row.stage === 'ready-to-dispatch' || row.stage === 'dispatched')) {
@@ -1040,7 +1045,7 @@ export class ShopService {
         case 'collected': {
           if (!staff) throw new ForbiddenException('Staff record collection.');
           if (row.stage !== 'pickup') throw new ConflictException('Only paid pickup orders can be collected.');
-          await set('collected');
+          await set('collected', ',delivered_at=coalesce(delivered_at,now())');
           break;
         }
         default: throw new BadRequestException('Choose an order step.');

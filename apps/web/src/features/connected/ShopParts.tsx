@@ -41,10 +41,11 @@ export function useGuestBagMove(bag: Bag | null, done: (message: string) => void
 }
 
 /** The shop's own bar: the shelf, saved products, orders and the bag, on every shop page and at every size. */
-export function ShopBar({ current, count, onShelf }: { current: "shelf" | "product" | "saved" | "bag" | "orders"; count: number; onShelf?: () => void }) {
+export function ShopBar({ current, count, onShelf }: { current: "shelf" | "product" | "saved" | "compare" | "bag" | "orders"; count: number; onShelf?: () => void }) {
   return <nav className="shp-bar" aria-label="Matlao shop">
     <Link href="/shop/" aria-current={current === "shelf" ? "page" : undefined} onClick={onShelf}>{current === "product" && <span aria-hidden="true">‹ </span>}Shop</Link>
     <Link href="/shop/saved/" aria-current={current === "saved" ? "page" : undefined}>Saved</Link>
+    {current === "compare" && <Link href="/shop/compare/" aria-current="page">Compare</Link>}
     <Link href="/shop/orders/" aria-current={current === "orders" ? "page" : undefined}>Orders</Link>
     <Link href="/shop/bag/" className="shp-bar-bag" aria-current={current === "bag" ? "page" : undefined} aria-label={"Bag, " + (count === 1 ? "1 item" : count + " items")}><Icon name="bag" size={20} />Bag{count > 0 && <b>{count}</b>}</Link>
   </nav>;

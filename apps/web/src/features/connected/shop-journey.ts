@@ -86,3 +86,8 @@ export function orderSteps(order: Tracked): OrderStep[] | null {
     : order.stage === "collected" ? labels.length : -1;
   return done < 0 ? null : labels.map((label, at) => ({ label: at === done && label.endsWith("aid") ? (at ? "Delivery payment" : "Payment") : label, state: at < done ? "done" : at === done ? "now" : "next" }));
 }
+
+/** The goods have reached the shopper, as far as the shop can tell; the server checks the same before taking a review (M-146). */
+export function canReview(order: { stage: string; backend?: string; deliveredAt?: string | null }): boolean {
+  return order.stage === "collected" || Boolean(order.deliveredAt) || (order.stage === "dispatched" && order.backend !== "medusa");
+}

@@ -12,7 +12,7 @@ import { distanceMeters } from '../places/places-import.js';
 import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed-rank.js';
 import {
   biographyParts, ContentValidationError, STYLE_CATEGORIES, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
-  MAX_LIST_OFFSET, encodeOffsetCursor, parseOffsetCursor, parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseLimit, parseOfferingInput, parseProfilePatch, DISPLAY_NAME_DAYS,
+  MAX_LIST_OFFSET, encodeOffsetCursor, parseOffsetCursor, parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseInterests, parseLimit, parseOfferingInput, parseProfilePatch, DISPLAY_NAME_DAYS,
   parseOptionalTag, parsePostInput, parseRankCursor, hashtagsInput, publicBiography, textInput, uuidInput, validateOfferingAssets, validatePostAssets,
 } from './content.policy.js';
 import type { FeedModeName } from './content.policy.js';
@@ -256,9 +256,9 @@ export class ContentService {
     const rows = await this.db.query<{ id: string; display_name: string; handle: string | null }>(
       `SELECT a.id,a.display_name,a.handle FROM accounts a
        WHERE a.id<>$2 AND coalesce(a.profile_status,'visible')<>'hidden'
-         AND (a.display_name ILIKE $1 OR coalesce(a.handle,'') ILIKE $1)
+         AND (a.display_name ILIKE $1 OR coalesce(a.handle,'') ILIKE $1)${query.handles === '1' ? ' AND a.handle IS NOT NULL AND a.deactivated_at IS NULL' : ''}
          AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$2) OR (b.blocker_account_id=$2 AND b.blocked_account_id=a.id))
-       ORDER BY (lower(coalesce(a.handle,''))=lower($3)) DESC, lower(a.display_name), a.id LIMIT 10`, [pattern, account.accountId, q]);
+       ORDER BY (lower(coalesce(a.handle,''))=lower($3)) DESC, starts_with(lower(coalesce(a.handle,'')),lower($3)) DESC, lower(a.display_name), a.id LIMIT 10`, [pattern, account.accountId, q]);
     return { items: rows.rows.map((row) => ({ id: row.id, displayName: row.display_name, handle: row.handle })) };
   }
 
@@ -1240,6 +1240,18 @@ export class ContentService {
     };
   }
 
+  /** The styles a member likes; null until they chose or skipped (M-146). Only they see them. */
+  async interests(accountId: string): Promise<{ interests: string[] | null }> {
+    const row = (await this.db.query<{ interests: string[] | null }>('SELECT interests FROM accounts WHERE id=$1', [accountId])).rows[0];
+    return { interests: row?.interests ?? null };
+  }
+
+  async setInterests(account: ActingAccount, value: unknown) {
+    const interests = parseInterests(value);
+    await this.db.query('UPDATE accounts SET interests=$2::text[] WHERE id=$1', [account.accountId, interests]);
+    return { interests };
+  }
+
   async listRankedPosts(query: Record<string, unknown>, mode: FeedModeName, viewerAccountId?: string) {
     const requested = {
       mode,
@@ -1258,8 +1270,13 @@ export class ContentService {
       throw new ContentValidationError('The feed cursor is invalid.');
     }
     const limit = query.limit === undefined || query.limit === '' ? 12 : parseLimit(query.limit);
-    const following = await this.followingAccounts(viewerAccountId);
-    const facets = cursor ? {} : await this.feedFacets(viewerAccountId);
+    const [following, { interests }] = await Promise.all([
+      this.followingAccounts(viewerAccountId),
+      viewerAccountId && mode === 'discover' ? this.interests(viewerAccountId) : { interests: null },
+    ]);
+    const liked = new Set(interests ?? []);
+    // interestsAsked is false only for a signed-in viewer Matlao has not asked yet.
+    const facets = cursor ? {} : { ...await this.feedFacets(viewerAccountId), ...(viewerAccountId && mode === 'discover' ? { interestsAsked: interests !== null } : {}) };
     // A style outside the list can match nothing, so no post is read for it.
     if (requested.style && !(STYLE_CATEGORIES as readonly string[]).includes(requested.style)) {
       return { items: [], nextCursor: null, mode, seed: requested.seed, followingCount: following.length, following, ...facets };
@@ -1269,9 +1286,9 @@ export class ContentService {
     // Same filters, same newest 1500 overall.
     const followingIds = mode === 'following' ? following.map((account) => account.id) : null;
     const candidates = await this.db.query<{
-      id: string; account_id: string; created_at: Date | string; published_at: Date | string | null; caption: string;
+      id: string; account_id: string; created_at: Date | string; published_at: Date | string | null; caption: string; style_category: string | null;
     }>(
-      `SELECT p.id, p.account_id, p.created_at, p.published_at, p.caption
+      `SELECT p.id, p.account_id, p.created_at, p.published_at, p.caption, p.style_category
        FROM ${followingIds ? `unnest($8::uuid[]) AS followed(id) CROSS JOIN LATERAL (
          SELECT * FROM posts fp WHERE fp.account_id=followed.id AND fp.status='published' AND fp.visibility='public'
          ORDER BY fp.published_at DESC NULLS LAST, fp.id DESC LIMIT ${FEED_CANDIDATE_LIMIT}) p` : 'posts p'}
@@ -1298,6 +1315,7 @@ export class ContentService {
       id: row.id,
       accountId: row.account_id,
       publishedAt: new Date(row.published_at ?? row.created_at).getTime(),
+      liked: row.style_category !== null && liked.has(row.style_category),
     })), mode, follows, requested.seed);
     const after = cursor ? ranked.filter((row) => isAfterFeedAnchor(row, cursor.anchor, mode, follows, requested.seed)) : ranked;
     const selected: PostRow[] = [];

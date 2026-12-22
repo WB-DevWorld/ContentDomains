@@ -1,7 +1,16 @@
+import type { FeedScore } from './content.policy.js';
+
 export interface RankRow {
   id: string;
   accountId: string;
   publishedAt: number;
+  /** The post's style is one the viewer said they like (M-146). */
+  liked?: boolean;
+}
+
+/** v10's weights: a style you like 3, someone you follow 2. */
+function feedScore(row: RankRow, follows: ReadonlySet<string>): FeedScore {
+  return ((row.liked ? 3 : 0) + (follows.has(row.accountId) ? 2 : 0)) as FeedScore;
 }
 
 /** Same stable draw as the v10 Surprise me ordering. */
@@ -22,8 +31,8 @@ export function captionTags(text: string): string[] {
 }
 
 /**
- * For you currently applies the reference's follow weight (+2).
- * Style interests, saved-style weight and source-kind mixing are not invented here.
+ * For you applies the reference's weights for a style the viewer likes (+3, M-146) and for
+ * someone they follow (+2). Saved-style weight and source-kind mixing are not invented here.
  * Following is chronological. Surprise me keeps one seed's relative order.
  */
 export function rankFeedRows<T extends RankRow>(
@@ -38,8 +47,7 @@ export function rankFeedRows<T extends RankRow>(
   if (mode === 'surprise') {
     return copy.sort((a, b) => feedDraw(a.id, seed) - feedDraw(b.id, seed) || a.id.localeCompare(b.id));
   }
-  const score = (row: T) => (follows.has(row.accountId) ? 2 : 0);
-  return copy.sort((a, b) => score(b) - score(a) || latest(a, b));
+  return copy.sort((a, b) => feedScore(b, follows) - feedScore(a, follows) || latest(a, b));
 }
 
 export interface RankAnchor {
@@ -58,7 +66,7 @@ export function feedAnchor(
   return {
     id: row.id,
     publishedAt: row.publishedAt,
-    score: mode === 'discover' && follows.has(row.accountId) ? 2 : 0,
+    score: mode === 'discover' ? feedScore(row, follows) : 0,
     draw: mode === 'surprise' ? feedDraw(row.id, seed) : 0,
   };
 }
@@ -81,7 +89,7 @@ export function isAfterFeedAnchor(
     return draw > anchor.draw || (draw === anchor.draw && row.id.localeCompare(anchor.id) > 0);
   }
   if (mode === 'discover') {
-    const score = follows.has(row.accountId) ? 2 : 0;
+    const score = feedScore(row, follows);
     if (score !== anchor.score) return score < anchor.score;
   }
   return row.publishedAt < anchor.publishedAt
