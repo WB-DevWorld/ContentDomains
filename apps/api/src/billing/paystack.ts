@@ -80,6 +80,22 @@ export function isPaystackReference(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9.=-]{6,100}$/.test(value);
 }
 
+/**
+ * A Paystack hosted checkout page: https on paystack.com or paystack.co (or a subdomain).
+ * Used for every payment address Matlao sends a member to, whoever produced it (Matlao's own
+ * initialize call, or Medusa's Paystack provider for the shop), so a misconfigured or
+ * compromised upstream can never send members to another site to pay.
+ */
+export function isPaystackCheckoutUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  let url: URL;
+  try { url = new URL(value); } catch { return false; }
+  return url.protocol === 'https:' && !url.username && !url.password && !url.port && /(^|\.)paystack\.(com|co)$/.test(url.hostname);
+}
+
+/** A refund as Paystack lists it. status: pending, processing, needs-attention, processed or failed. */
+export type PaystackRefund = { id: number; status: string; amount: number | null; currency: string | null; refundedAt: string | null; createdAt: string | null };
+
 export type PaystackTransaction = {
   id: number; status: string; reference: string; amount: number; currency: string; domain?: string;
   channel?: string | null; gateway_response?: string | null; paid_at?: string | null; paidAt?: string | null;
@@ -127,10 +143,8 @@ export class PaystackClient {
     });
     const data = answer.data;
     if (!data || typeof data.authorization_url !== 'string' || data.reference !== input.reference) throw new PaystackUnavailable(`Paystack refused the transaction (${answer.status}).`);
-    let url: URL;
-    try { url = new URL(data.authorization_url); } catch { throw new PaystackUnavailable('Paystack sent an unexpected checkout address.'); }
-    if (url.protocol !== 'https:' || !/(^|\.)paystack\.(com|co)$/.test(url.hostname)) throw new PaystackUnavailable('Paystack sent an unexpected checkout address.');
-    return { authorizationUrl: url.toString(), accessCode: typeof data.access_code === 'string' ? data.access_code : null };
+    if (!isPaystackCheckoutUrl(data.authorization_url)) throw new PaystackUnavailable('Paystack sent an unexpected checkout address.');
+    return { authorizationUrl: new URL(data.authorization_url).toString(), accessCode: typeof data.access_code === 'string' ? data.access_code : null };
   }
 
   /** GET /bank: Ghana banks (ghipss) or Mobile Money networks for seller payouts (M-133). */
@@ -155,11 +169,33 @@ export class PaystackClient {
   }
 
   /** POST /refund: a full refund of a transaction. Paystack queues it; the status says how far it got. */
-  async refund(input: { reference: string; merchantNote: string; customerNote: string }): Promise<{ status: string }> {
-    const answer = await this.call<{ status?: unknown }>('POST', '/refund', { transaction: input.reference, merchant_note: input.merchantNote, customer_note: input.customerNote });
+  async refund(input: { reference: string; merchantNote: string; customerNote: string }): Promise<{ status: string; id: number | null }> {
+    const answer = await this.call<{ status?: unknown; id?: unknown }>('POST', '/refund', { transaction: input.reference, merchant_note: input.merchantNote, customer_note: input.customerNote });
     if (answer.status >= 400 && answer.status < 500) throw new PaystackRefused(`Paystack refused the refund (${answer.status}).`);
     if (!answer.data) throw new PaystackUnavailable(`Paystack did not accept the refund (${answer.status}).`);
-    return { status: typeof answer.data.status === 'string' ? answer.data.status.slice(0, 40) : 'pending' };
+    return { status: typeof answer.data.status === 'string' ? answer.data.status.slice(0, 40) : 'pending', id: Number.isSafeInteger(answer.data.id) ? answer.data.id as number : null };
+  }
+
+  /**
+   * GET /refund?transaction=:id: the refunds Paystack holds for one transaction, newest first.
+   * Used to learn how a refund ended (webhook or worker) and, before asking again, whether an
+   * earlier request whose answer was lost already reached Paystack.
+   */
+  async refunds(transactionId: number): Promise<PaystackRefund[]> {
+    if (!Number.isSafeInteger(transactionId) || transactionId <= 0) return [];
+    const answer = await this.call<unknown[]>('GET', `/refund?transaction=${transactionId}&perPage=50`);
+    if (!Array.isArray(answer.data)) {
+      if (answer.status === 400 || answer.status === 404) return [];
+      throw new PaystackUnavailable(`Paystack could not list refunds (${answer.status}).`);
+    }
+    const text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 40) : null);
+    return answer.data.flatMap((value) => {
+      const row = value as { id?: unknown; status?: unknown; amount?: unknown; currency?: unknown; transaction?: unknown; refunded_at?: unknown; created_at?: unknown; createdAt?: unknown };
+      const txn = typeof row.transaction === 'object' && row.transaction ? (row.transaction as { id?: unknown }).id : row.transaction;
+      if (!Number.isSafeInteger(row.id) || typeof row.status !== 'string' || (txn !== undefined && Number(txn) !== transactionId)) return [];
+      return [{ id: row.id as number, status: row.status.slice(0, 40), amount: Number.isFinite(Number(row.amount)) ? Number(row.amount) : null, currency: text(row.currency),
+        refundedAt: text(row.refunded_at), createdAt: text(row.created_at ?? row.createdAt) }];
+    }).sort((a, b) => b.id - a.id);
   }
 
   /** GET /transaction/verify/:reference. Null when Paystack does not know the reference. */

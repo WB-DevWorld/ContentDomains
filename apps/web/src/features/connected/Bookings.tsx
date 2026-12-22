@@ -41,6 +41,11 @@ type Banks = { simulated: boolean; bank: { code: string; name: string }[]; mobil
 const ACTION_LABEL: Record<string, string> = {
   confirm: "Confirm", decline: "Decline", cancel: "Cancel", complete: "Mark done", client_no_show: "Client didn’t come", report_no_show: "Seller didn’t show", simulate: "Simulate payment",
 };
+/** How far a refund has got, in the member's words (EA-051). */
+const REFUND_LABEL: Record<string, string> = {
+  due: "on its way", requesting: "sent to Paystack", requested: "sent to Paystack, it can take a few working days", refunded: "refunded",
+  failed: "delayed, Matlao staff are on it", simulated: "simulated",
+};
 const REASON_LABEL: Record<string, string> = {
   returning: "returning client, no Matlao fee", seller_link: "came through your link, no Matlao fee", intro_free: "one of your first free new clients", monthly_free: "free new client this month", charged: "new client from Matlao",
 };
@@ -112,7 +117,7 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
       {b.feeBps ? ` (${bookingPercent(b.feeBps)} of the price)` : ""}
       {b.role === "seller" && b.sellerGetsMinor !== undefined && <> · you get {bookingMoney(b.currency, b.sellerGetsMinor)}{b.feeReason ? <small> {REASON_LABEL[b.feeReason] ?? b.feeReason}</small> : null}</>}
       {b.role === "seller" && <MatlaoShare b={b} />}
-      {b.refundStatus !== "none" && <small> Refund: {b.refundStatus === "simulated" ? "simulated" : b.refundStatus === "requested" ? "sent to Paystack" : b.refundStatus}</small>}</p>
+      {b.refundStatus !== "none" && <small> Refund: {REFUND_LABEL[b.refundStatus] ?? b.refundStatus}</small>}</p>
     {b.note && <p className="ct-preserve-text bk-note">{b.note}</p>}
     {b.cancelReason && <p className="ct-muted">Reason: {b.cancelReason}</p>}
     {asking && <label className="ct-field">{asking === "report_no_show" ? "What happened?" : "Tell the client why"}<input autoFocus maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>}

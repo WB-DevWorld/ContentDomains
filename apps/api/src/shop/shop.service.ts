@@ -593,8 +593,10 @@ export class ShopService {
         dispatchHold: method === 'delivery',
       });
     } catch {
-      await this.db.query("UPDATE shop_orders SET stage='cancelled',note='The payment service could not create the order.',updated_at=now() WHERE id=$1", [prepared.id]);
-      throw new ServiceUnavailableException('The shop did not answer. Nothing was charged. Your bag was cleared; please add the items again.');
+      // No payment page was handed out, so nothing can be paid: cancel and put the items back in the bag.
+      const cancelled = await this.db.query("UPDATE shop_orders SET stage='cancelled',note='The payment service could not create the order.',version=version+1,updated_at=now() WHERE id=$1 AND stage='awaiting-payment' AND goods_paid_at IS NULL RETURNING id", [prepared.id]);
+      if (cancelled.rows.length) await restoreBagItems(this.db, account.accountId, prepared.lines);
+      throw new ServiceUnavailableException(SHOP_UNAVAILABLE);
     }
     // WooCommerce prices the order; a different total is shown before payment, never hidden.
     await this.db.query('UPDATE shop_orders SET goods_woo_order_id=$2,goods_payment_url=$3,goods_total=$4,updated_at=now() WHERE id=$1',
@@ -653,8 +655,19 @@ export class ShopService {
       await audit(client, account.identityId, account.accountId, 'shop.order_created', { order: id, goods, method, simulated, store: store.key, company });
       return { id, lines, email, name: acc.rows[0]?.display_name ?? account.displayName };
     });
+    // Until Paystack's page is handed to the member nothing can be paid, so any failure before
+    // then cancels the order and puts the items back in the bag (EA: bag lost on a Medusa error).
+    // Items the member added again meanwhile keep the quantity they chose.
+    const restoreBag = () => restoreBagItems(this.db, account.accountId, prepared.lines);
+    const cancelBeforePayment = async (note: string) => {
+      const cancelled = await this.db.query("UPDATE shop_orders SET stage='cancelled',note=$2,goods_payment_url=NULL,version=version+1,updated_at=now() WHERE id=$1 AND stage='awaiting-payment' AND goods_paid_at IS NULL RETURNING id", [prepared.id, note]);
+      if (cancelled.rows.length) {
+        await restoreBag();
+        await audit(this.db, account.identityId, account.accountId, 'shop.order_cancelled_before_payment', { order: prepared.id, note, bagRestored: true });
+      }
+    };
     const fail = async (note: string, message: string) => {
-      await this.db.query("UPDATE shop_orders SET stage='cancelled',note=$2,updated_at=now() WHERE id=$1 AND stage='awaiting-payment'", [prepared.id, note]);
+      await cancelBeforePayment(note);
       throw new ServiceUnavailableException(message);
     };
     let cartId: string | null = null;
@@ -671,13 +684,13 @@ export class ShopService {
       cartId = cart.id;
       await this.db.query('UPDATE shop_orders SET medusa_cart_id=$2,updated_at=now() WHERE id=$1', [prepared.id, cart.id]);
       const option = (await medusa.shippingOptions(cart.id)).find((o) => o.code === `${company}-${method}`);
-      if (!option) return await fail(`${store.label} offers no ${method} for ${company}.`, method === 'pickup' ? 'Pickup is not offered for these items. Nothing was charged; add the items again and choose delivery.' : 'Delivery is not offered for these items. Nothing was charged; add the items again and choose pickup.');
+      if (!option) return await fail(`${store.label} offers no ${method} for ${company}.`, method === 'pickup' ? 'Pickup is not offered for these items. Nothing was charged and your items are back in your bag: choose delivery and check out again.' : 'Delivery is not offered for these items. Nothing was charged and your items are back in your bag: choose pickup and check out again.');
       const priced = await medusa.addShippingMethod(cart.id, option.id);
       const total = Number(priced.total);
       const shipping = Number(priced.shipping_total ?? option.amount);
-      if (!Number.isFinite(total) || !Number.isFinite(shipping) || total <= 0) return await fail('Medusa did not price the basket.', 'The shop did not answer. Nothing was charged. Your bag was cleared; please add the items again.');
+      if (!Number.isFinite(total) || !Number.isFinite(shipping) || total <= 0) return await fail('Medusa did not price the basket.', SHOP_UNAVAILABLE);
       const { url } = await medusa.startPayment(cart.id, simulated ? 'pp_system_default' : store.medusa!.paymentProvider, prepared.email);
-      if (!simulated && !url) return await fail('Paystack did not open a payment page.', 'The payment page did not open. Nothing was charged. Your bag was cleared; please add the items again.');
+      if (!simulated && !url) return await fail('Paystack did not open a payment page.', 'The payment page did not open. Nothing was charged and your items are still in your bag. Please try again in a few minutes.');
       // Medusa's prices win and are shown before payment, never hidden.
       await this.db.query('UPDATE shop_orders SET goods_total=$2,delivery_quote=$3,goods_payment_url=$4,updated_at=now() WHERE id=$1',
         [prepared.id, round(total - shipping), round(shipping), url]);
@@ -688,12 +701,10 @@ export class ShopService {
       // cached list so the product drops out now, and say which step to take.
       if (error instanceof MedusaError && error.status < 500 && /not sold in this shop/i.test(error.message)) {
         this.storeCache.delete(store.key);
-        await this.db.query(`INSERT INTO shop_bag_items(account_id,product_id,quantity) SELECT $1, x.product_id, x.quantity FROM jsonb_to_recordset($2::jsonb) AS x(product_id text, quantity int)
-          ON CONFLICT (account_id,product_id) DO NOTHING`, [account.accountId, JSON.stringify(prepared.lines.map((l) => ({ product_id: l.productId, quantity: l.quantity })))]);
-        await this.db.query("UPDATE shop_orders SET stage='cancelled',note=$2,updated_at=now() WHERE id=$1 AND stage='awaiting-payment'", [prepared.id, 'An item is no longer sold in this shop (Medusa).']);
+        await cancelBeforePayment('An item is no longer sold in this shop (Medusa).');
         throw new ConflictException('An item in your bag is no longer sold here. Nothing was charged. Your items are back in your bag: remove the one marked no longer offered, then check out again.');
       }
-      await fail(`The commerce service could not create the order${cartId ? ` (cart ${cartId})` : ''}.`, 'The shop did not answer. Nothing was charged. Your bag was cleared; please add the items again.');
+      await fail(`The commerce service could not create the order${cartId ? ` (cart ${cartId})` : ''}.`, SHOP_UNAVAILABLE);
     }
     if (simulated) await this.completeMedusa(prepared.id);
     return this.order(account, prepared.id);
@@ -1185,6 +1196,15 @@ async function requireAdmin(client: Pick<SqlClient, 'query'>, account: ActingAcc
   const role = await client.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin'", [account.identityId]);
   if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao admin role is required.');
 }
+/** What the member reads when the shop's order service fails before payment. Nothing was charged and the bag is kept. */
+const SHOP_UNAVAILABLE = 'The shop did not answer. Nothing was charged and your items are still in your bag. Please try again in a few minutes.';
+
+/** Puts an unpaid order's items back in the bag. Items the member added again meanwhile keep the quantity they chose. */
+async function restoreBagItems(client: Pick<SqlClient, 'query'>, accountId: string, lines: { productId: string; quantity: number }[]) {
+  await client.query(`INSERT INTO shop_bag_items(account_id,product_id,quantity) SELECT $1, x.product_id, x.quantity FROM jsonb_to_recordset($2::jsonb) AS x(product_id text, quantity int)
+    ON CONFLICT (account_id,product_id) DO NOTHING`, [accountId, JSON.stringify(lines.map((l) => ({ product_id: l.productId, quantity: l.quantity })))]);
+}
+
 async function audit(client: Pick<SqlClient, 'query'>, actor: string | null, accountId: string, action: string, metadata: unknown) {
   await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
     [randomUUID(), actor, accountId, action, accountId, JSON.stringify(metadata)]);
