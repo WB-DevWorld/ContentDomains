@@ -224,7 +224,7 @@ Completed means the named check passed in the stated scope. In progress identifi
 
 ## Exact next action
 
-**22 December 2026 · sign-ins and staff roles (M-146 addenda):** built on a local branch on top of PR 255. After PR 255 merges, open them as the next pull request (migrations 0113 and 0114, owner path). Then organisation seats, which need AccessLobby.
+**22 December 2026 · sign-ins and staff roles (M-146 addenda):** built on a local branch on top of PR 255. After PR 255 merges, open them as the next pull request (migrations 0113 to 0115, owner path; 0115 is an index for the monthly article count). Then organisation seats, which need AccessLobby.
 
 **22 December 2026 · shop reviews, @mentions and styles (M-146 addenda):** with PR 255, staging also runs migrations 0110 to 0112. As a member with a received test order, open the product, write a review and change it. Compare two products. In a comment type @ and two letters, choose a second member: they get one notice and the name opens their profile. On the feed choose two styles: matching posts come first. Pass: all of it works at phone width, and signed out the product shows the review.
 
