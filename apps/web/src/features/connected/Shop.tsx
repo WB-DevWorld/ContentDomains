@@ -7,6 +7,7 @@ import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
+import { useOwned } from "./use-owned";
 import { BillingNameField, useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
 import { useProductImpressions } from "./product-impressions";
@@ -93,10 +94,10 @@ export function stageText(order: Pick<Order, "stage" | "readyAt" | "deliveredAt"
   if (order.stage === "dispatched" && order.deliveredAt) return "Delivered";
   return stages[order.stage];
 }
-/** Whole cedis stay short; pesewas always show both digits ("GHS 1,250.50"). */
-export const money = (total: number) => "GHS " + total.toLocaleString("en-GH", { minimumFractionDigits: Number.isInteger(total) ? 0 : 2, maximumFractionDigits: 2 });
-/** A card's price: "From GHS 650" for a variable product (M-077), the price otherwise. */
-export const productPrice = (product: Pick<Product, "price" | "variable">) => (product.variable ? "From " : "") + money(product.price);
+/** Whole amounts stay short; cents always show both digits ("GHS 1,250.50"). A connected store may price in another currency (FLAIROC: USD, M-145). */
+export const money = (total: number, currency = "GHS") => (/^[A-Z]{3}$/.test(currency) ? currency : "GHS") + " " + total.toLocaleString("en-GH", { minimumFractionDigits: Number.isInteger(total) ? 0 : 2, maximumFractionDigits: 2 });
+/** A card's price: "From GHS 650" for a variable product (M-077), the price otherwise, in the product's own currency. */
+export const productPrice = (product: Pick<Product, "price" | "variable"> & { currency?: string }) => (product.variable ? "From " : "") + money(product.price, product.currency);
 
 // The shopping country is a browsing preference on this device, as in v10.
 const MARKET_KEY = "matlao:shopping-country";
@@ -238,7 +239,7 @@ export default function Shop({ view = "shelf" }: { view?: ShopView }) {
   const shown = useRef<Catalog | null>(null);
   if (catalog.data) shown.current = catalog.data;
   const bagResource = useResource<Bag>(session ? "/api/shop/bag" : null, viewerScope(session));
-  const [bag, setBag] = useState<Bag | null>(null);
+  const [bag, setBag] = useOwned<Bag>(viewerScope(session), bagResource.data);
   const [status, setStatus] = useState("");
   const toastRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (status) revealToast(toastRef.current); }, [status]);
@@ -257,7 +258,6 @@ export default function Shop({ view = "shelf" }: { view?: ShopView }) {
   const billing = useBillingName();
   // M-117/M-124: a bag can hold items from several shops; one checkout covers one shop.
   const [seller, setSeller] = useState("");
-  useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
   // M-143: start from the member's last delivery, so a repeat order needs no retyping.
   const prefilled = useRef(false);
   useEffect(() => {
@@ -509,7 +509,7 @@ export default function Shop({ view = "shelf" }: { view?: ShopView }) {
     {data && !hasStore && !hasExternal && !filtered && <div className="shp-empty"><h2>The shop hasn’t opened in {countries[market] ?? market} yet</h2><p>You can still see your earlier orders, or choose another shopping country above.</p><Link href="/explore/">Explore looks</Link></div>}
     <RecentlyViewed />
     <ShopFacts catalog={data} products={offered.current} />
-    <ShopToast message={added} onClose={() => setAdded("")}>{isSavedMessage(added) ? <Link href="/shop/saved/">See saved</Link> : added.endsWith("in your bag.") && <Link href="/shop/bag/">View bag</Link>}</ShopToast>
+    <ShopToast message={added} onClose={() => setAdded("")}>{isSavedMessage(added) ? <Link href="/shop/saved/">See saved</Link> : added.includes("in your bag.") && <Link href="/shop/bag/">View bag</Link>}</ShopToast>
   </div>;
 
   return <div className="ms-shop shp-shop">

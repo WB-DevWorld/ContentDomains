@@ -83,7 +83,8 @@
 .shp-keep { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .ms-shop.shp-shop .shp-save-word { display: inline-flex; align-items: center; gap: var(--space-1-5); }
 .ms-shop .shp-notify { min-height: var(--target-min); padding-inline: var(--space-6); }
-.shp-waiting { margin: 0; }
+.shp-waiting { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+.shp-shop :is(.shp-save, .shp-save-word, .shp-notify)[aria-disabled="true"] { opacity: .6; }
 .shp-saved { margin: 0; padding: 0; list-style: none; }
 .shp-saved > li { display: flex; flex-direction: column; min-width: 0; }
 .shp-saved .shp-card { flex: 1; }

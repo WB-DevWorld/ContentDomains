@@ -6,6 +6,7 @@ import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
+import { useOwned } from "./use-owned";
 import { Loading, Problem } from "./Shell";
 import { money, productPrice, sellerName, storeHref, useMarket, type Bag, type Catalog, type Product } from "./Shop";
 import { addable, choiceReason, chosenVariation, initialChoice, optionState, productPath, sendProductView, type Choice } from "./shop-helpers";
@@ -40,7 +41,7 @@ export default function ShopProduct() {
   const market = useMarket();
   const detail = useResource<Detail>(id ? "/api/shop/products/" + encodeURIComponent(id) : null, "shop");
   const bagResource = useResource<Bag>(session ? "/api/shop/bag" : null, viewerScope(session));
-  const [bag, setBag] = useState<Bag | null>(null);
+  const [bag, setBag] = useOwned<Bag>(viewerScope(session), bagResource.data);
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -50,7 +51,6 @@ export default function ShopProduct() {
   useGuestBagMove(bag, message => { setStatus(message); bagResource.reload(); });
   // M-077: the options chosen on a variable product.
   const [choice, setChoice] = useState<Choice>({});
-  useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
   useEffect(() => { setQuantity(1); setStatus(""); }, [id]);
   const product = detail.data?.product;
   const attributes = useMemo(() => product?.variable ? product.variationAttributes ?? [] : [], [product]);
@@ -139,7 +139,7 @@ export default function ShopProduct() {
       <section className="ms-product-info" aria-labelledby="ms-product-title">
         <small>{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""}</small>
         <h1 id="ms-product-title">{product.title}</h1>
-        <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price) : productPrice(product)}</strong></p>
+        <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong></p>
         {product.description && <p>{product.description}</p>}
         {product.variable && attributes.length > 0 && <div className="ms-options">
           {attributes.map(attribute => <fieldset key={attribute.name} className="ms-option-group">
@@ -204,7 +204,7 @@ export default function ShopProduct() {
     </section>}
     <RecentlyViewed except={product.id} />
     {!redirect && product.stock > 0 && sellsHere && <BuyBar watch={buyRow}>
-      <span><strong>{chosen ? money(chosen.price) : productPrice(product)}</strong><small>{chosen ? attributes.map(a => chosen.attributes[a.name]).join(", ") : product.title}</small></span>
+      <span><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong><small>{chosen ? attributes.map(a => chosen.attributes[a.name]).join(", ") : product.title}</small></span>
       {reason ? <button type="button" className="ms-primary" onClick={() => { const first = document.querySelector<HTMLElement>(".ms-options input:checked, .ms-options input:not(:disabled)"); first?.focus({ preventScroll: true }); document.querySelector(".ms-options")?.scrollIntoView({ block: "center", behavior: "instant" }); }}>Choose options</button>
         : <button type="button" className="ms-primary" disabled={busy || room <= 0} onClick={() => void add(false)}>{room <= 0 ? "All in your bag" : "Add to bag"}</button>}
     </BuyBar>}
