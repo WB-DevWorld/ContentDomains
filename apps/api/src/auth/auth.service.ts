@@ -166,7 +166,7 @@ export class AuthService {
     const nonce = randomToken();
     const verifier = randomToken(48);
     let url: string;
-    const askPassword = !signup && (!!cookieValue(req.headers.cookie, signedOutCookieName(config.secureCookies)) || await this.endedElsewhere(req) !== null);
+    const askPassword = !signup && !!cookieValue(req.headers.cookie, signedOutCookieName(config.secureCookies));
     try { url = await client.authorizationUrl(state, nonce, verifier, signup, reauth && !signup, askPassword, silent && !askPassword); }
     catch (e) { this.convertProviderError(e); }
     await this.db.query(
@@ -238,8 +238,8 @@ export class AuthService {
       await this.db.transaction(async tx => {
         // Serialize the first-account path without weakening unique identity constraints.
         await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [config.issuer + '\n' + login!.subject]);
-        const found = await tx.query<{ id: string; account_id: string; accesslobby_person_id: string | null }>(
-          'SELECT id,account_id,accesslobby_person_id FROM identities WHERE issuer=$1 AND subject=$2 FOR UPDATE',
+        const found = await tx.query<{ id: string; account_id: string; accesslobby_person_id: string | null; password_needed_after: Date | string | null }>(
+          'SELECT id,account_id,accesslobby_person_id,password_needed_after FROM identities WHERE issuer=$1 AND subject=$2 FOR UPDATE',
           [config.issuer, login!.subject]);
         let identityId: string;
         let accountId: string;
@@ -247,6 +247,14 @@ export class AuthService {
           const existing = found.rows[0];
           if (existing.accesslobby_person_id !== person!.personId) {
             throw new ConflictException('The identity mapping needs an account review');
+          }
+          // After a sign-in was ended from another device (M-146), only a browser that is still
+          // signed in as this person comes back without a password entered since. AccessLobby
+          // gives that time in whole seconds.
+          const needed = existing.password_needed_after === null ? null : Math.floor(time(existing.password_needed_after) / 1000) * 1000;
+          if (needed !== null && (enteredAt === null || enteredAt < needed) && !(oldToken && (await tx.query(
+            `SELECT 1 FROM auth_sessions WHERE ${OPEN_SIGN_IN} AND token_hash=$2`, [existing.id, hash(oldToken)])).rows.length)) {
+            throw new PasswordCheckNeeded(safeReturnTo(flow.return_to));
           }
           identityId = existing.id;
           accountId = existing.account_id;
@@ -813,18 +821,6 @@ export class AuthService {
   }
 
   /**
-   * When this browser's sign-in was ended from another device, the cookies that make it a
-   * signed-out browser: like an ordinary sign-out, the next sign-in asks for the password (M-048).
-   */
-  async endedElsewhere(req: AuthRequest): Promise<string[] | null> {
-    const { config } = this.provider();
-    const value = cookieValue(req.headers.cookie, sessionCookieName(config.secureCookies));
-    if (!value || !(await this.db.query('SELECT 1 FROM auth_sessions WHERE token_hash=$1 AND ended_elsewhere', [hash(value)])).rows.length) return null;
-    return [cookie(sessionCookieName(config.secureCookies), '', config.secureCookies, 0),
-      cookie(signedOutCookieName(config.secureCookies), randomToken(), config.secureCookies, SIGNED_OUT_SECONDS)];
-  }
-
-  /**
    * The person's own Matlao sign-ins that still work, on every device (M-146). A sign-in whose
    * short token ran out still counts while a quiet return could bring it back (M-051).
    */
@@ -841,7 +837,8 @@ export class AuthService {
    * Ends one other sign-in, or all of them. This device stays signed in; it has its own sign-out.
    * Ending all of them also stops notifications on every device but this one, because a lost
    * phone would otherwise keep showing them. Which phone belongs to which sign-in is not known,
-   * so ending a single one leaves notifications alone.
+   * so ending a single one leaves notifications alone. Either way, a browser that is not still
+   * signed in needs the password at its next sign-in (see callback).
    */
   async endSignIns(req: AuthRequest, target: unknown, value?: unknown) {
     const { session } = await this.authenticate(req, true);
@@ -851,10 +848,13 @@ export class AuthService {
     const body = value && typeof value === 'object' ? value as Record<string, unknown> : {};
     const keep = typeof body.keepEndpoint === 'string' ? body.keepEndpoint.slice(0, 1000) : '';
     return this.db.transaction(async tx => {
+      // The same lock a completing sign-in takes, so none slips in between.
+      await tx.query('SELECT 1 FROM identities WHERE id=$1 FOR UPDATE', [session.identity_id]);
       const ended = (await tx.query<{ id: string }>(
-        `UPDATE auth_sessions SET revoked_at=now(),ended_elsewhere=true,refresh_token_ciphertext=NULL,renewal_attempt_id=NULL
+        `UPDATE auth_sessions SET revoked_at=now(),refresh_token_ciphertext=NULL,renewal_attempt_id=NULL
          WHERE ${OPEN_SIGN_IN} AND id<>$2 ${all ? '' : 'AND id=$3'} RETURNING id`, all ? [session.identity_id, session.id] : [session.identity_id, session.id, target])).rows.length;
-      if (all) await tx.query('DELETE FROM push_subscriptions WHERE account_id=$1 AND endpoint<>$2', [session.home_account_id, keep]);
+      if (ended || all) await tx.query('UPDATE identities SET password_needed_after=clock_timestamp() WHERE id=$1', [session.identity_id]);
+      if (all) await tx.query('DELETE FROM push_subscriptions WHERE (account_id=$1 OR identity_id=$2) AND endpoint<>$3', [session.home_account_id, session.identity_id, keep]);
       if (ended) await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
         [randomUUID(), session.identity_id, session.home_account_id, 'auth.sign_ins_ended', all ? null : target, JSON.stringify({ ended })]);
       return { ended };

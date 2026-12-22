@@ -27,6 +27,7 @@ before(async () => {
   for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0034_featured_members.sql', '0041_push_notifications.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
+  await pg.exec(await readFile(new URL('../migrations/0113_sign_in_devices.sql', import.meta.url), 'utf8'));
   for (const [id, name] of [[member, 'Push test member'], [quietMember, 'Push test quiet member']]) await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [id, name]);
 });
 after(async () => { await pg.close(); });
@@ -138,9 +139,9 @@ test('the worker sends one message per batch, drops dead devices and never pushe
   assert.equal((await pushIdentity(sql, env))?.publicKey, publicKey);
   const phone = browser();
   const laptop = browser();
-  await assert.rejects(service.subscribe({ accountId: member }, { endpoint: 'https://evil.example/x', keys: phone.keys }), /not supported/);
-  await service.subscribe({ accountId: member }, { endpoint: 'https://fcm.googleapis.com/fcm/send/phone', keys: phone.keys });
-  await service.subscribe({ accountId: member }, { endpoint: 'https://web.push.apple.com/laptop', keys: laptop.keys });
+  await assert.rejects(service.subscribe({ accountId: member, identityId: null } as any, { endpoint: 'https://evil.example/x', keys: phone.keys }), /not supported/);
+  await service.subscribe({ accountId: member, identityId: null } as any, { endpoint: 'https://fcm.googleapis.com/fcm/send/phone', keys: phone.keys });
+  await service.subscribe({ accountId: member, identityId: null } as any, { endpoint: 'https://web.push.apple.com/laptop', keys: laptop.keys });
   // Someone without a device: their notification is marked skipped and never sent later.
   await sql.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,'q1','comment','t','b')", [randomUUID(), quietMember]);
   await sql.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body,created_at) VALUES($1,$2,'m1','comment','Ama commented on your post','Lovely',$3),($4,$2,'m2','reply','Kofi replied to you','Thanks',$3),($5,$2,'m3','follow','New follower','Esi followed you.',$3)",

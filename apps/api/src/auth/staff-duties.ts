@@ -24,6 +24,8 @@ const DUTIES = {
   'ads.review': ['moderator', 'campaigns'],
   /** Orders and hidden products. */
   'shop.orders': ['shop'],
+  /** Say by hand that a real order's money went back. */
+  'shop.mark-refunded': [],
 } as const satisfies Record<string, readonly string[]>;
 export type StaffDuty = keyof typeof DUTIES;
 

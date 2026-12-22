@@ -1021,6 +1021,7 @@ export class ShopService {
         }
         case 'confirm-refund': {
           if (!shopPart || (!row.simulated && !staff)) throw new ForbiddenException('Staff confirm refunds.');
+          if (staff && !row.simulated) await requireDuty(client, account.identityId, 'shop.mark-refunded');
           if (row.stage !== 'refund-pending') throw new ConflictException('The order has already moved to another stage.');
           await set('refunded');
           break;

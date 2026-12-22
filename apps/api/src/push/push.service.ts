@@ -32,9 +32,9 @@ export class PushService {
       await enforceWriteLimit(client, account, 'push_device');
       // One device belongs to whoever signed in on it last.
       await client.query(
-        `INSERT INTO push_subscriptions(id,account_id,endpoint,p256dh,auth) VALUES($1,$2,$3,$4,$5)
-         ON CONFLICT (endpoint) DO UPDATE SET account_id=excluded.account_id,p256dh=excluded.p256dh,auth=excluded.auth,failures=0`,
-        [randomUUID(), account.accountId, endpoint, p256dh, auth]);
+        `INSERT INTO push_subscriptions(id,account_id,endpoint,p256dh,auth,identity_id) VALUES($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (endpoint) DO UPDATE SET account_id=excluded.account_id,identity_id=excluded.identity_id,p256dh=excluded.p256dh,auth=excluded.auth,failures=0`,
+        [randomUUID(), account.accountId, endpoint, p256dh, auth, account.identityId]);
       const count = await client.query<{ n: string }>('SELECT count(*)::text AS n FROM push_subscriptions WHERE account_id=$1', [account.accountId]);
       if (Number(count.rows[0]?.n) > 10) {
         await client.query('DELETE FROM push_subscriptions WHERE id IN (SELECT id FROM push_subscriptions WHERE account_id=$1 ORDER BY created_at ASC LIMIT 1)', [account.accountId]);

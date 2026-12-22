@@ -59,8 +59,8 @@ first: { items: [{ id, device, current, signedInAt, lastUsedAt }] }. device is a
 name such as "Chrome on Android", or null. DELETE /auth/sign-ins/:id ends one other
 sign-in; DELETE /auth/sign-ins/others ends all of them but this one and stops
 notifications on every other device ({ keepEndpoint } names this browser's own push
-address, which is kept). Both return { ended: n }. A browser whose sign-in was ended
-this way must enter the password at its next sign-in. AccessLobby's own sign-in on that
+address, which is kept). Both return { ended: n }. After either, any
+browser that is not still signed in must enter the password at its next sign-in. AccessLobby's own sign-in on that
 device is not ended (M-146).
 
 Errors are JSON with a message and an error string. Every response has an X-Request-Id

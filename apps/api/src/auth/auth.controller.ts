@@ -88,8 +88,6 @@ export class AuthController {
       if (error instanceof UnauthorizedException && await this.auth.quietReturnPossible(req).catch(() => false)) {
         throw new HttpException({ message: 'Your session has ended', error: 'session_resumable' }, 401);
       }
-      const ended = error instanceof UnauthorizedException ? await this.auth.endedElsewhere(req).catch(() => null) : null;
-      if (ended) res.setHeader('Set-Cookie', ended);
       throw error;
     }
   }

@@ -155,7 +155,7 @@ export class AccountDataService {
     const intelInvoices = await q(`SELECT number,plan,months,amount::float8 AS amount,currency,period_start AS "periodStart",period_end AS "periodEnd",status,simulated,
         bill_to AS "billTo",payment_method AS "paymentMethod",created_at AS "createdAt",paid_at AS "paidAt"
       FROM intel_invoices WHERE account_id=$1 ORDER BY created_at`);
-    // M-146: this person's sign-ins to Matlao that are still kept (ended ones go within about a day).
+    // M-146: this person's sign-ins to Matlao that are still kept; old ones are deleted about a day after they run out.
     const signIns = await q(`SELECT s.device,s.created_at AS "signedInAt",s.last_verified_at AS "lastUsedAt",s.revoked_at AS "endedAt"
       FROM auth_sessions s JOIN identities i ON i.id=s.identity_id WHERE i.account_id=$1 ORDER BY s.created_at`);
     // Only a count of the people this account brought in: who they are is their own data.

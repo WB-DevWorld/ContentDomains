@@ -773,12 +773,25 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       assert.deepEqual(await service.endSignIns(write, lostId), { ended: 0 });
       await assert.rejects(() => service.me(lost), status(401));
       assert.deepEqual(await names(here), [['Edge on Windows', true], [null, false]]);
-      // The ended browser may not be let back in by AccessLobby's remembered sign-in.
-      assert.equal(new URL((await service.start(lost, '/', false)).url).searchParams.get('prompt'), 'login');
-      assert.equal(new URL((await service.start(old, '/', false)).url).searchParams.get('prompt'), null);
-      assert.match((await service.endedElsewhere(lost))!.join(), /matlao_session=;.*matlao_signed_out=[A-Za-z0-9_-]{43}/);
-      assert.equal(await service.endedElsewhere(old), null);
-      assert.equal(await service.endedElsewhere(anonymous), null);
+      // AccessLobby's remembered sign-in (an older password entry) cannot let the ended browser
+      // back in, also when its flow had begun before or its old sign-in row is long deleted.
+      const back = async (req: { headers: { cookie?: string } }) => {
+        const flow = await begin();
+        return service.callback({ headers: { cookie: [req.headers.cookie, flow.req.headers.cookie].filter(Boolean).join('; ') } }, flow.query);
+      };
+      const askedAgain = (error: any) => error?.constructor?.name === 'PasswordCheckNeeded';
+      passwordAge = 60;
+      await assert.rejects(() => back(lost), askedAgain);
+      await db.query('DELETE FROM auth_sessions WHERE token_hash=$1', [hash(lost.headers.cookie.split('=')[1]!)]);
+      await assert.rejects(() => back(lost), askedAgain);
+      await assert.rejects(() => back({ headers: {} }), askedAgain);
+      // A browser that is still signed in comes back as before; so does one with a new password entry.
+      const returned = await back(old);
+      old.headers.cookie = returned.cookies.find(x => x.startsWith('matlao_session='))!.split(';')[0]!;
+      assert.equal((await names(here)).length, 2);
+      passwordAge = 0;
+      await back({ headers: {} });
+      await db.query("DELETE FROM auth_sessions WHERE id=(SELECT id FROM auth_sessions WHERE identity_id=(SELECT id FROM identities WHERE subject='person-devices') ORDER BY created_at DESC LIMIT 1)");
 
       // A sign-in whose short token ran out but could quietly return is listed and can be ended.
       await db.query("UPDATE auth_sessions SET expires_at=now()-interval '1 minute',absolute_expires_at=now()+interval '1 day' WHERE token_hash=$1", [hash(old.headers.cookie.split('=')[1]!)]);
@@ -787,9 +800,12 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       const strangerId = (await service.me(stranger)).account.id;
       const push = (id: string, endpoint: string) => db.query("INSERT INTO push_subscriptions(id,account_id,endpoint,p256dh,auth) VALUES(gen_random_uuid(),$1,$2,repeat('a',87),repeat('b',22))", [id, endpoint]);
       await push(accountId, 'https://push.test/here'); await push(accountId, 'https://push.test/lost'); await push(strangerId, 'https://push.test/stranger');
+      // Turned on while acting for an organisation: this person's own device goes, a colleague's stays.
+      const person = (await service.me(here)).user.id;
+      await db.query("INSERT INTO push_subscriptions(id,account_id,identity_id,endpoint,p256dh,auth) SELECT gen_random_uuid(),$1,i.id,'https://push.test/team-'||i.subject,repeat('a',87),repeat('b',22) FROM identities i WHERE i.id=$2 OR i.subject='person-other'", [strangerId, person]);
       assert.deepEqual(await service.endSignIns(write, 'others', { keepEndpoint: 'https://push.test/here' }), { ended: 1 });
       assert.deepEqual(await names(here), [['Edge on Windows', true]]);
-      assert.deepEqual((await db.query<{ endpoint: string }>('SELECT endpoint FROM push_subscriptions ORDER BY endpoint')).rows.map(row => row.endpoint), ['https://push.test/here', 'https://push.test/stranger']);
+      assert.deepEqual((await db.query<{ endpoint: string }>('SELECT endpoint FROM push_subscriptions ORDER BY endpoint')).rows.map(row => row.endpoint), ['https://push.test/here', 'https://push.test/stranger', 'https://push.test/team-person-other']);
       await service.me(stranger);
       assert.deepEqual((await db.query<{ metadata: unknown }>("SELECT metadata FROM audit_events WHERE action='auth.sign_ins_ended' ORDER BY created_at")).rows.map(row => row.metadata), [{ ended: 1 }, { ended: 1 }]);
     } finally { subject = savedSubject; personId = savedPerson; }
