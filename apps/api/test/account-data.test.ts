@@ -361,7 +361,7 @@ test('the download includes bookings, payout, Ads and intelligence; the purge ca
     if (typeof value === 'string' && URL.canParse(value)) hosts.push(new URL(value).hostname);
     return value;
   });
-  assert.equal(hosts.includes('checkout.paystack.com'), false);
+  assert.deepEqual(hosts.filter(host => host === 'checkout.paystack.com'), []);
 
   await data.requestDeletion(leaver, { confirm: 'DELETE' });
   await sql.query("UPDATE account_deletions SET requested_at=requested_at-interval '31 days',due_at=due_at-interval '31 days' WHERE account_id=$1", [leaver.accountId]);
