@@ -3,7 +3,7 @@ import { allowance, loadSettings } from './plan-settings.js';
 
 // What an account has used of its monthly allowances (M-146). Months are calendar months in
 // UTC, as for post videos. Posts being processed reserve their use; a failed
-// or deleted one gives it back, except an article the AI already wrote. Curated accounts have no monthly limit here: Matlao's own staff run them.
+// or deleted one gives it back, except an AI article already started. Curated accounts have no monthly limit here: Matlao's own staff run them.
 
 const MONTH = "(date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')";
 const COUNTED = "p.status IN ('processing','needs_review','published','removed','hidden','returned')";
@@ -24,11 +24,10 @@ export async function narrationSeconds(client: Pick<SqlClient, 'query'>, account
   return Number(found.rows[0]?.seconds ?? 0);
 }
 
-/** This month's posts whose article the AI wrote or is writing. Writing one again for the same post counts once. */
+/** AI articles started this month for posts as they went live. Articles staff ask for are not recorded here. */
 export async function articlesWritten(client: Pick<SqlClient, 'query'>, accountId: string): Promise<number> {
   const found = await client.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM posts p WHERE p.account_id=$1 AND p.created_at >= ${MONTH}
-     AND (p.article_status='writing' OR EXISTS (SELECT 1 FROM article_versions v WHERE v.post_id=p.id AND v.source='ai'))`, [accountId]);
+    `SELECT count(*)::int AS n FROM usage_events WHERE account_id=$1 AND kind='ai_article' AND created_at >= ${MONTH}`, [accountId]);
   return Number(found.rows[0]?.n ?? 0);
 }
 

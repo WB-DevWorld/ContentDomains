@@ -430,9 +430,10 @@ export class AdminService {
         creator_locked_at=CASE WHEN $4 THEN coalesce(creator_locked_at,now()) ELSE creator_locked_at END WHERE id=$1`,
         [id, article ?? null, keywords ?? null, post.manager]);
       if (article !== undefined) await client.query("INSERT INTO article_versions(post_id,article,keywords,source,actor_identity_id) SELECT id,article,article_keywords,'staff',$2 FROM posts WHERE id=$1", [id, account.identityId]);
-      // M-023: the AI writer could not ground this live post's article, so staff wrote it.
+      // M-023: the AI writer could not ground this live post's article, so staff wrote it. A post past
+      // its plan's monthly AI articles (M-146) has no status, only the note saying why.
       if (article !== undefined) {
-        const finished = await client.query("UPDATE posts SET article_status='ready',article_origin=coalesce(article_origin,'human_reviewed'),processing_message=NULL WHERE id=$1 AND article_status IN ('needs_staff','writing') RETURNING version", [id]);
+        const finished = await client.query("UPDATE posts SET article_status='ready',article_origin=coalesce(article_origin,'human_reviewed'),processing_message=NULL WHERE id=$1 AND (article_status IN ('needs_staff','writing') OR (article_status IS NULL AND article_origin IS NULL AND status='published' AND processing_message IS NOT NULL)) RETURNING version", [id]);
         if (finished.rows.length) await this.notify(client, post.account_id, `post:${id}:article:staff`, 'article_ready', 'Your article is ready', 'The AI writer added the article to your post. Open the post to check it, then approve it or edit it.', id);
       }
       await this.audit(client, account.identityId, post.account_id, 'staff.article_edited', id, { article: article !== undefined, keywords: keywords ?? undefined, version: version + 1 });

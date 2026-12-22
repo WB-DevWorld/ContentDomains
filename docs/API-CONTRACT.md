@@ -182,7 +182,8 @@ GET /billing/use -> {use}: this calendar month's use (UTC) as {narrationMinutes,
 or null for a curated account (M-146). GET /billing/me carries the same use. POST /posts answers 400
 narration_allowance when the recording is longer than the narration minutes left. A recording still being
 checked has no length yet and counts from the next post on. Past the monthly AI articles a post still goes
-live, with no article. Failed and deleted posts give their minutes back; a written article stays counted.
+live, with no article. Failed and deleted posts give their minutes back; an AI article
+already started stays counted. Articles staff ask for are not counted.
 
 PATCH /posts/:id/style {styleCategory} -> {post:{id,styleCategory}}. Owner only
 (M-146). One of the eight style categories, or null to clear it.

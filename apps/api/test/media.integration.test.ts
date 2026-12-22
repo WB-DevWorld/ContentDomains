@@ -704,7 +704,7 @@ test('media custody, private source authorization, retained quotas and worker fe
     await publishPost(database as any, await job('publish-post', { postId: over.id }), { enrichment: fake(words(320)), readNarration });
     const overRow: any = (await db.query('SELECT status,article_status,processing_message FROM posts WHERE id=$1', [over.id])).rows[0];
     assert.deepEqual([overRow.status, overRow.article_status], ['published', null]);
-    assert.match(overRow.processing_message, /1 AI-written articles for this month are used/);
+    assert.match(overRow.processing_message, /AI-written articles for this month are used \(1\)/);
     assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='write-article' AND payload->>'postId'=$1", [over.id])).rows[0].n, 0);
     if (before) await db.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='plans'", [JSON.stringify(before.value)]);
     else await db.query("DELETE FROM commercial_settings WHERE key='plans'");

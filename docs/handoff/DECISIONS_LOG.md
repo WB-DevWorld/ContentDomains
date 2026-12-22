@@ -1552,7 +1552,7 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 **Authority:** the owner approved the quotas on 12 December 2026 (M-050, M-052). Until now Membership showed these two and nothing applied them.
 
 - **Narration minutes:** a post whose recording is longer than the minutes left is refused before it is sent, and Studio says so while the recording is being chosen. Nothing already posted changes.
-- **AI articles:** past the month's number a post still goes live, without an article, and the member is told. It does not go to staff to write, which would move the cost to them. Articles staff ask for are not limited, and curated accounts have no monthly limit.
+- **AI articles:** past the month's number a post still goes live, without an article, and the member is told. It does not go to staff to write, which would move the cost to them. Articles staff ask for are neither limited nor counted; when staff write one by hand the member is told. Counting starts with this release. Curated accounts have no monthly limit.
 - **Shown:** Membership shows this month's use. Studio mentions narration only when a quarter or less is left.
 - **Months** are calendar months in UTC, as for post videos. The numbers stay in Admin › Plans.
 - **Not enforced yet:** organisation seats, because membership of an organisation is managed in AccessLobby.
