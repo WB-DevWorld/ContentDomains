@@ -1537,3 +1537,15 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **No style is guessed.** A post without a style is left out of a filtered view. The creator can set or change the style on the post page, also for older posts. Matlao does not infer it from the photo or caption.
 - **@handle search.** `@ama` finds people by handle only. A hidden profile is not found by its handle.
 - **Supersedes** the statements in the API contract that posts are not classified by style.
+
+## M-147 · 22 December 2026 · Shop returns, delivery and buyer protection policies (proposed)
+
+**Status:** proposed. Drafts are written; nothing is published and no code changed. The owner decides the rules and a Ghana lawyer reviews them first.
+
+**Authority:** owner request, 22 December 2026, 18:19 UTC: research and create the trust, returns, refund, delivery and dispute policies for the Matlao Shop, its Hair Domain and later all sellers and service providers, with payment before delivery and no cash on delivery.
+
+- **Owner's instruction (decided).** No cash on delivery: payment confirms the order. A refund a buyer is owed is never replaced by wallet credit.
+- **Proposed rules.** (1) 14 days to change your mind, including opened hair while its numbered hygiene tag is on. (2) Wrong, damaged or faulty goods are replaced or refunded even if worn, when use did not cause the fault: 30 days for hair, 90 days for other goods; the 48-hour report is a request, not a cut-off. (3) The shop pays every return that is its mistake or late; the buyer pays the courier only for a change of mind. (4) Refunds go to the original payment. (5) Every order has a deliver-by date, at most 14 days after payment unless the buyer agrees to more; late means cancel, refuse or return free for a full refund, or keep it with the delivery fee back from 3 days late. (6) Photos and a tag number are recorded before dispatch; where the shop has no clear record, the buyer is believed on that point. (7) One appeal to a person who did not decide first.
+- **Why.** Act 772 s.49 gives 14 days after receipt with only the direct cost of return chargeable, and its exceptions name no hygiene or opened goods, so the earlier "unopened hair only" idea is a legal risk. UK wig shops allow trying on over a cap with tags on.
+- **Alternatives.** Unopened only (rejected: legal risk and the rule buyers fear most); 30 days as US-facing wig brands offer (later, once return costs are known); refunds to the wallet (rejected: it cannot be withdrawn or spent in the shop).
+- **Gaps before publication.** Legal review; hygiene tags and dispatch photos; a deliver-by date at checkout and on orders; a return and cancel request with a return number; a list of refunds waiting; courier terms; a timed Mobile Money refund. EA-068 stays open.
