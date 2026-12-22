@@ -8,8 +8,9 @@ import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooCon
 import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-settings.js';
 import { FlairocCatalog, stampProducts } from '../commerce/flairoc.js';
 import type { CommerceEvents } from '../commerce/commerce-events.js';
-import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaStoreKey, medusaVariantId, productFromMedusa } from './medusa.js';
+import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaOrderState, medusaStoreKey, medusaVariantId, productFromMedusa } from './medusa.js';
 import { StoreBilling } from './store-billing.js';
+import { parseDeliveryContact } from './delivery-contact.js';
 import { ShopHides, isHidden } from './shop-hides.js';
 import { WOO_STORE_PRODUCT_ID, connectedStores, listWooStoreProducts, productFromWooStore, sellerGroup, type ConnectedStore } from './stores.js';
 
@@ -73,6 +74,9 @@ type OrderRow = {
   backend?: 'woocommerce' | 'medusa'; store?: string | null; medusa_cart_id?: string | null; medusa_order_id?: string | null; company?: string | null;
   /** M-124 (migration 0073): Medusa's display_id, ERPNext's "Store order number". */
   medusa_display_id?: string | number | null;
+  /** M-143 (migration 0102). */
+  contact_phone?: string | null; delivery_address?: string | null; ready_at?: Date | string | null; delivered_at?: Date | string | null;
+  refunded_at?: Date | string | null; backend_checked_at?: Date | string | null;
 };
 export type Stage = 'awaiting-payment' | 'awaiting-quote' | 'quote-ready' | 'delivery-due' | 'quote-expired' | 'ready-to-dispatch' | 'dispatched' | 'pickup' | 'collected' | 'refund-pending' | 'refunded' | 'cancelled' | 'needs-review';
 
@@ -623,6 +627,9 @@ export class ShopService {
     const simulated = this.mode() === 'simulate';
     if (this.mode() === 'off') throw new ServiceUnavailableException('Payments are not switched on for this server yet.');
     if (method === 'delivery' && country !== 'GH') throw new BadRequestException(`${store.label} delivers in Ghana only.`);
+    // M-143: deliver only to a listed area, with a number to call and an address to find.
+    const contact = method === 'delivery' ? parseDeliveryContact(body, area, settings.deliveryAreas) : null;
+    const place = contact ? contact.area : settings.pickupDesk;
     await this.events?.record({ kind: 'checkout_start', surface: 'shop', product: null }, { accountId: account.accountId, visitorHash: null });
     const prepared = await this.db.transaction(async (client) => {
       const acc = await client.query<{ managed: boolean; display_name: string }>('SELECT managed,coalesce(billing_name,display_name) AS display_name FROM accounts WHERE id=$1', [account.accountId]);
@@ -648,9 +655,9 @@ export class ShopService {
       await enforceWriteLimit(client, account, 'checkout');
       const id = randomUUID();
       const goods = round(lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0));
-      await client.query(`INSERT INTO shop_orders(id,account_id,stage,method,country,area,lines,goods_total,currency,simulated,backend,store,company)
-        VALUES($1,$2,'awaiting-payment',$3,$4,$5,$6::jsonb,$7,'GHS',$8,'medusa',$9,$10)`,
-        [id, account.accountId, method, method === 'pickup' ? 'GH' : country, method === 'pickup' ? settings.pickupDesk : area, JSON.stringify(lines), goods, simulated, store.key, company]);
+      await client.query(`INSERT INTO shop_orders(id,account_id,stage,method,country,area,lines,goods_total,currency,simulated,backend,store,company,contact_phone,delivery_address)
+        VALUES($1,$2,'awaiting-payment',$3,$4,$5,$6::jsonb,$7,'GHS',$8,'medusa',$9,$10,$11,$12)`,
+        [id, account.accountId, method, method === 'pickup' ? 'GH' : country, place, JSON.stringify(lines), goods, simulated, store.key, company, contact?.phone ?? null, contact?.address ?? null]);
       await client.query('DELETE FROM shop_bag_items WHERE account_id=$1 AND product_id = ANY($2::text[])', [account.accountId, rows.map((row) => row.product_id)]);
       await audit(client, account.identityId, account.accountId, 'shop.order_created', { order: id, goods, method, simulated, store: store.key, company });
       return { id, lines, email, name: acc.rows[0]?.display_name ?? account.displayName };
@@ -678,7 +685,7 @@ export class ShopService {
         // M-124 addendum: each line names its owner and source, so ERPNext can tell the businesses apart.
         items: prepared.lines.map((line) => ({ variantId: medusaVariantId(line.productId)!, quantity: line.quantity,
           metadata: { seller: company, matlao_source: line.source ?? store.key, ...(line.owner ? { owner: line.owner, owner_name: line.ownerName ?? line.owner } : {}) } })),
-        address: { firstName: prepared.name.slice(0, 80) || 'Matlao member', address: method === 'pickup' ? settings.pickupDesk : area, city: method === 'pickup' ? settings.pickupDesk : area },
+        address: { firstName: prepared.name.slice(0, 80) || 'Matlao member', address: contact?.address ?? place, city: place, ...(contact ? { phone: contact.phone } : {}) },
         metadata: { matlao_order: prepared.id, matlao_environment: this.environment(), company },
       });
       cartId = cart.id;
@@ -714,17 +721,21 @@ export class ShopService {
    * M-117: asks Medusa to place the order for a cart waiting for payment. Medusa asks
    * Paystack first, so an order exists only once the payment is verified. The total must
    * equal what the member was shown, in cedis; anything else goes to staff review.
+   * M-143: an order Matlao had already closed is checked too. If its payment arrived late,
+   * it goes to staff, who continue it or refund it in Medusa; the member is told.
    */
   async completeMedusa(id: string): Promise<'paid' | 'waiting' | 'needs_review' | 'not_found' | 'unavailable'> {
     const found = await this.db.query<OrderRow>("SELECT * FROM shop_orders WHERE id=$1 AND backend='medusa'", [id]);
     const row = found.rows[0];
     if (!row || !row.medusa_cart_id) return 'not_found';
-    if (row.stage !== 'awaiting-payment') return row.goods_paid_at ? 'paid' : 'waiting';
+    const late = row.stage === 'cancelled' && !row.medusa_order_id;
+    if (row.stage !== 'awaiting-payment' && !late) return row.goods_paid_at ? 'paid' : 'waiting';
     const medusa = this.medusaFor(this.store(row.store));
     if (!medusa) return 'unavailable';
     let result: Awaited<ReturnType<MedusaClient['complete']>>;
     try { result = await medusa.complete(row.medusa_cart_id); } catch { return 'unavailable'; }
-    if (!result.order) { await this.db.query('UPDATE shop_orders SET updated_at=now() WHERE id=$1', [row.id]); return 'waiting'; }
+    if (!result.order) { await this.db.query(`UPDATE shop_orders SET ${late ? 'backend_checked_at' : 'updated_at'}=now() WHERE id=$1`, [row.id]); return 'waiting'; }
+    if (late) return this.latePayment(row, result.order.id, displayId(result.order));
     const expected = Math.round((Number(row.goods_total) + Number(row.delivery_quote ?? 0)) * 100);
     if ((result.order.currency_code ?? 'ghs').toLowerCase() !== 'ghs' || Math.round(Number(result.order.total) * 100) !== expected) {
       await this.db.query('UPDATE shop_orders SET medusa_order_id=$2,medusa_display_id=$3,updated_at=now() WHERE id=$1', [row.id, result.order.id, displayId(result.order)]);
@@ -742,9 +753,113 @@ export class ShopService {
     return 'paid';
   }
 
+  /** M-143: money that arrived after Matlao closed the order. Never dropped, never dispatched by itself. */
+  private async latePayment(row: OrderRow, orderId: string, orderNumber: number | null): Promise<'needs_review'> {
+    await this.db.transaction(async (client) => {
+      const moved = await client.query(`UPDATE shop_orders SET stage='needs-review',medusa_order_id=$2,medusa_display_id=$3,note=$4,version=version+1,updated_at=now()
+        WHERE id=$1 AND stage='cancelled' AND medusa_order_id IS NULL RETURNING id`, [row.id, orderId, orderNumber, LATE_PAYMENT_NOTE]);
+      if (!moved.rows.length) return;
+      await audit(client, null, row.account_id, 'shop.order_stage', { order: row.id, from: 'cancelled', to: 'needs-review', source: 'medusa-late-payment', medusaOrder: orderId });
+      await notify(client, row.account_id, `shop:late:${row.id}`, 'We received your payment', LATE_PAYMENT_NOTE);
+    });
+    return 'needs_review';
+  }
+
+  /**
+   * M-143: worker step. A Mobile Money or card payment can be confirmed after Matlao closed the
+   * order. For 14 days a closed order that had a payment page is asked about again: hourly at
+   * first, then less and less often.
+   */
+  async recheckClosed(limit = 20) {
+    if (!this.sellsThroughMedusa()) return 0;
+    const closed = await this.db.query<{ id: string }>(
+      `SELECT id FROM shop_orders WHERE backend='medusa' AND stage='cancelled' AND medusa_cart_id IS NOT NULL AND medusa_order_id IS NULL AND goods_payment_url IS NOT NULL
+         AND created_at > now() - interval '14 days'
+         AND (backend_checked_at IS NULL OR backend_checked_at < now() - greatest(interval '1 hour', (now() - created_at) / 12))
+       ORDER BY backend_checked_at NULLS FIRST LIMIT $1`, [limit]);
+    let found = 0;
+    for (const row of closed.rows) {
+      const outcome = await this.completeMedusa(row.id).catch(() => 'unavailable');
+      // The shop is down: stop, so the worker's other jobs are not held up by one timeout after another.
+      if (outcome === 'unavailable') break;
+      if (outcome === 'needs_review') found++;
+    }
+    return found;
+  }
+
+  /**
+   * M-143: worker step. Reads placed orders back from Medusa, where the shop packs, ships,
+   * cancels and refunds. Open orders every ten minutes, finished ones twice a day for 60 days
+   * (a return can be refunded weeks later).
+   */
+  async readBackMedusa(limit = 40) {
+    if (!this.sellsThroughMedusa()) return 0;
+    const due = await this.db.query<OrderRow>(
+      `SELECT * FROM shop_orders WHERE backend='medusa' AND medusa_cart_id IS NOT NULL AND medusa_order_id IS NOT NULL AND (
+           (stage IN ('ready-to-dispatch','pickup','needs-review','refund-pending') AND (backend_checked_at IS NULL OR backend_checked_at < now() - interval '10 minutes'))
+           OR (stage IN ('dispatched','collected') AND created_at > now() - interval '60 days' AND (backend_checked_at IS NULL OR backend_checked_at < now() - interval '12 hours')))
+       ORDER BY backend_checked_at NULLS FIRST LIMIT $1`, [limit]);
+    let changed = 0;
+    for (const row of due.rows) {
+      const outcome = await this.applyMedusaOrder(row).catch(() => 'unavailable' as const);
+      if (outcome === 'unavailable') break;
+      if (outcome === 'changed') changed++;
+    }
+    return changed;
+  }
+
+  /** Brings one placed order in line with Medusa: refunds and cancellation first, then packing and dispatch. */
+  private async applyMedusaOrder(row: OrderRow): Promise<'changed' | 'same' | 'unavailable'> {
+    const medusa = this.medusaFor(this.store(row.store));
+    // Marked first, so an order Medusa cannot answer for never blocks the ones behind it.
+    await this.db.query('UPDATE shop_orders SET backend_checked_at=now() WHERE id=$1', [row.id]);
+    if (!medusa) return 'same';
+    let state: ReturnType<typeof medusaOrderState>;
+    try { state = medusaOrderState(await medusa.order(row.medusa_order_id!)); } catch (error) {
+      return error instanceof MedusaError && error.status < 500 ? 'same' : 'unavailable';
+    }
+    const goodsMinor = Math.round(Number(row.goods_total) * 100);
+    const totalMinor = goodsMinor + Math.round(Number(row.delivery_quote ?? 0) * 100);
+    const cedis = (minor: number) => `GHS ${(minor / 100).toFixed(2)}`;
+    // On staging the stand-in payment provider takes no money, so a cancelled order has nothing left to refund.
+    const refunded = state.refunded || (state.cancelled && row.simulated);
+    if (refunded || state.refundedMinor > 0) {
+      const amount = state.refundedMinor || state.capturedMinor || totalMinor;
+      const known = row.refunded_at ? Math.round(Number(row.refund_amount ?? 0) * 100) : 0;
+      // An order already waiting for its full refund keeps showing that amount until all of it is back.
+      if (refunded || (amount > known && row.stage !== 'refund-pending')) {
+        // The commission goes back first: if this fails the order is read again and nothing is lost.
+        if (row.store) await this.storeBilling.returnSaleCommission(row.store, row.id, goodsMinor, refunded ? Math.max(goodsMinor, amount) : amount);
+        const to: Stage = refunded ? 'refunded' : row.stage;
+        const moved = await this.moveFromMedusa(row, to, `,refund_amount=$4,refunded_at=now()${refunded ? ',note=NULL' : ''}`, [round(amount / 100)], {
+          key: `shop:refunded:${row.id}:${amount}`, title: refunded ? 'Order refunded' : 'Part of your order was refunded',
+          body: `${cedis(amount)} was refunded to how you paid. Your bank or Mobile Money provider may take a few days to show it.`,
+        });
+        return moved ? 'changed' : 'same';
+      }
+    }
+    if (state.cancelled) {
+      if (row.stage === 'refund-pending') return 'same';
+      const amount = (state.capturedMinor || totalMinor) - state.refundedMinor;
+      return await this.moveFromMedusa(row, 'refund-pending', ',refund_amount=$4,refunded_at=NULL,note=NULL', [round(amount / 100)], {
+        key: `shop:cancelled:${row.id}`, title: 'Order cancelled', body: `The shop cancelled your order. ${cedis(amount)} is being refunded to how you paid.`,
+      }) ? 'changed' : 'same';
+    }
+    if (row.method === 'pickup' && row.stage === 'pickup') {
+      if (state.fulfilment === 'delivered') return await this.moveFromMedusa(row, 'collected', '', [], null) ? 'changed' : 'same';
+      if (state.fulfilment !== 'none' && !row.ready_at) return await this.moveFromMedusa(row, 'pickup', ',ready_at=now()', [], readyNotice(row)) ? 'changed' : 'same';
+    }
+    if (row.method === 'delivery' && (row.stage === 'ready-to-dispatch' || row.stage === 'dispatched')) {
+      const arrived = state.fulfilment === 'delivered' && !row.delivered_at;
+      if (arrived) return await this.moveFromMedusa(row, 'dispatched', ',delivered_at=now()', [], null) ? 'changed' : 'same';
+      if (row.stage === 'ready-to-dispatch' && state.fulfilment === 'shipped') return await this.moveFromMedusa(row, 'dispatched', '', [], dispatchedNotice(row)) ? 'changed' : 'same';
+    }
+    return 'same';
+  }
+
   /** M-117: worker step for connected Medusa stores. Reads back carts waiting for payment; closes them after a day. */
   async pollMedusa(limit = 20) {
-    if (!this.stores().some((s) => s.kind === 'medusa' && s.mode === 'sell')) return 0;
+    if (!this.sellsThroughMedusa()) return 0;
     const waiting = await this.db.query<{ id: string; old: boolean }>(
       `SELECT id, created_at < now() - interval '24 hours' AS old FROM shop_orders WHERE backend='medusa' AND stage='awaiting-payment' AND medusa_cart_id IS NOT NULL
          AND updated_at < now() - interval '1 minute' ORDER BY updated_at LIMIT $1`, [limit]);
@@ -784,7 +899,10 @@ export class ShopService {
       goodsPaymentUrl: row.stage === 'awaiting-payment' ? row.goods_payment_url : null, goodsPaidAt: iso(row.goods_paid_at),
       quote: row.delivery_quote === null ? null : Number(row.delivery_quote), deliveryPaymentUrl: row.stage === 'delivery-due' ? row.delivery_payment_url : null,
       quoteExpiresAt: row.quote_expires_at ? iso(row.quote_expires_at) : null,
-      deliveryPaidAt: iso(row.delivery_paid_at), refund: row.refund_amount === null ? null : Number(row.refund_amount), note: row.note,
+      deliveryPaidAt: iso(row.delivery_paid_at),
+      // M-143: where the courier goes and whom they call, and what the shop has confirmed since.
+      phone: row.contact_phone ?? null, address: row.delivery_address ?? null, readyAt: iso(row.ready_at ?? null), deliveredAt: iso(row.delivered_at ?? null), refundedAt: iso(row.refunded_at ?? null),
+      refund: row.refund_amount === null ? null : Number(row.refund_amount), note: row.note,
       wooOrderId: row.goods_woo_order_id === null ? null : Number(row.goods_woo_order_id), createdAt: iso(row.created_at), version: Number(row.version),
       // M-117: a connected Medusa store prices delivery before payment; both are paid together.
       backend: row.backend ?? 'woocommerce', store: row.store ?? null, company: row.company ?? null,
@@ -804,6 +922,7 @@ export class ShopService {
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     const action = typeof body.action === 'string' ? body.action : '';
     if (staff) await requireAdmin(this.db, account);
+    if (action === 'resume') return this.resume(account, id, staff);
     const { settings } = await loadShopSettings(this.db);
     // M-087: switching to pickup checks each item still allows pickup (the no-pickup tag).
     const catalogue = action === 'switch-pickup' ? (await this.products()).products : [];
@@ -820,7 +939,7 @@ export class ShopService {
       };
       const goods = Number(row.goods_total);
       // M-117: a connected Medusa store's order has no quote steps; delivery was priced and paid at checkout.
-      if (row.backend === 'medusa' && !['dispatch', 'collected', 'check-payment'].includes(action)) throw new ConflictException('This order was priced and paid in one step; ask the shop for help with it.');
+      if (row.backend === 'medusa' && !['dispatch', 'ready', 'collected', 'check-payment'].includes(action)) throw new ConflictException('This order was priced and paid in one step; ask the shop for help with it.');
       switch (action) {
         case 'check-payment': {
           if (row.backend !== 'medusa') throw new BadRequestException('Choose an order step.');
@@ -886,6 +1005,18 @@ export class ShopService {
           if (!staff) throw new ForbiddenException('Staff dispatch orders.');
           if (row.stage !== 'ready-to-dispatch') throw new ConflictException('Dispatch waits for both payments.');
           await set('dispatched');
+          const told = dispatchedNotice(row);
+          await notify(client, row.account_id, told.key, told.title, told.body);
+          break;
+        }
+        case 'ready': {
+          // M-143: paid is not ready. The member is asked to come only once the goods are set aside.
+          if (!staff) throw new ForbiddenException('Staff say when an order is ready.');
+          if (row.stage !== 'pickup') throw new ConflictException('Only paid pickup orders can be made ready.');
+          if (row.ready_at) throw new ConflictException('This order is already marked ready to collect.');
+          await set('pickup', ',ready_at=now()');
+          const told = readyNotice(row);
+          await notify(client, row.account_id, told.key, told.title, told.body);
           break;
         }
         case 'collected': {
@@ -922,6 +1053,56 @@ export class ShopService {
     await this.syncWooHold(result).catch(() => false);
     const fresh = await this.db.query<OrderRow>('SELECT * FROM shop_orders WHERE id=$1', [result]);
     return this.orderView(fresh.rows[0]);
+  }
+
+  /**
+   * M-143: staff continue a paid order that was held for review (a late payment or a different
+   * total). Medusa is read first: only an order that is still paid, not cancelled and not
+   * refunded goes on, at the amount Medusa took. Otherwise staff refund it in Medusa.
+   */
+  private async resume(account: ActingAccount, id: string, staff: boolean) {
+    if (!staff) throw new ForbiddenException('Staff continue an order after checking it.');
+    const row = (await this.db.query<OrderRow>('SELECT * FROM shop_orders WHERE id=$1', [id])).rows[0];
+    if (!row) throw new NotFoundException('Order not found.');
+    if (row.backend !== 'medusa' || !row.medusa_order_id) throw new ConflictException('Resolve this order in WooCommerce.');
+    if (row.stage !== 'needs-review') throw new ConflictException('The order has already moved to another stage.');
+    if (row.method === 'delivery' && !row.area) throw new ConflictException('The delivery address was removed with the account. Refund this order in Medusa.');
+    const medusa = this.medusaFor(this.store(row.store));
+    if (!medusa) throw new ServiceUnavailableException('This store is not connected.');
+    let order: Awaited<ReturnType<MedusaClient['order']>>;
+    try { order = await medusa.order(row.medusa_order_id); } catch { throw new ServiceUnavailableException('Medusa did not answer. Nothing was changed; try again shortly.'); }
+    const state = medusaOrderState(order);
+    if (state.cancelled || state.refunded || state.refundedMinor > 0) {
+      await this.applyMedusaOrder(row);
+      throw new ConflictException('Medusa shows this order as cancelled or refunded, so it cannot continue.');
+    }
+    if (!state.paid) throw new ConflictException('Medusa does not show this order as paid, so it cannot continue.');
+    const goods = round(Number(order.total) - Number(row.delivery_quote ?? 0));
+    if ((order.currency_code ?? '').toLowerCase() !== 'ghs' || !Number.isFinite(goods) || goods <= 0) throw new ConflictException('The amount in Medusa cannot be used here. Refund this order in Medusa.');
+    const to: Stage = row.method === 'pickup' ? 'pickup' : 'ready-to-dispatch';
+    await this.db.transaction(async (client) => {
+      const moved = await client.query(`UPDATE shop_orders SET stage=$2,goods_total=$3,goods_paid_at=now()${to === 'ready-to-dispatch' ? ',delivery_paid_at=now()' : ''},note=NULL,version=version+1,updated_at=now()
+        WHERE id=$1 AND stage='needs-review' AND version=$4 RETURNING id`, [row.id, to, goods, row.version]);
+      if (!moved.rows.length) throw new ConflictException('The order has already moved to another stage.');
+      await audit(client, account.identityId, row.account_id, 'shop.order_stage', { order: row.id, from: row.stage, to, action: 'resume', staff: true, goods, shown: Number(row.goods_total) });
+      await notify(client, row.account_id, `shop:resumed:${row.id}`, 'Your order is going ahead', to === 'pickup' ? `The shop is preparing it for pickup at ${row.area}. We’ll tell you when it’s ready.` : 'Your payment is confirmed. The shop will dispatch your order.');
+    });
+    if (row.store) await this.storeBilling.saleCommission(row.store, row.id, Math.round(goods * 100)).catch(() => null);
+    return this.orderView((await this.db.query<OrderRow>('SELECT * FROM shop_orders WHERE id=$1', [row.id])).rows[0]);
+  }
+
+  /** Whether any connected Medusa store sells here; without one there is nothing to ask. */
+  private sellsThroughMedusa() { return this.stores().some((s) => s.kind === 'medusa' && s.mode === 'sell'); }
+
+  /** One change read from Medusa, with its record and notification, unless the order moved meanwhile. */
+  private moveFromMedusa(row: OrderRow, to: Stage, extra: string, params: unknown[], notice: Notice | null): Promise<boolean> {
+    return this.db.transaction(async (client) => {
+      const moved = await client.query(`UPDATE shop_orders SET stage=$2${extra},version=version+1,updated_at=now() WHERE id=$1 AND version=$3 RETURNING id`, [row.id, to, row.version, ...params]);
+      if (!moved.rows.length) return false;
+      await audit(client, null, row.account_id, 'shop.order_stage', { order: row.id, from: row.stage, to, source: 'medusa', change: extra.split('=')[0].replace(',', '') || null });
+      if (notice) await notify(client, row.account_id, notice.key, notice.title, notice.body);
+      return true;
+    });
   }
 
   // ---------- WooCommerce ----------
@@ -1037,9 +1218,11 @@ export class ShopService {
   async tick() {
     const expired = await this.expireQuotes();
     const paid = await this.poll() + await this.pollMedusa();
+    const late = await this.recheckClosed();
+    const readBack = await this.readBackMedusa();
     const synced = await this.syncPending();
     const renewed = await this.storeBilling.renewDue().catch(() => 0);
-    return { expired, paid, synced, renewed };
+    return { expired, paid, late, readBack, synced, renewed };
   }
 
   /** Worker: reads back orders still waiting for payment, in case a webhook was missed. */
@@ -1144,7 +1327,7 @@ export class ShopService {
     // M-087: a save from a page that does not know the newer numbers keeps the stored ones.
     const body = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : value;
     const parsed = parseShopSettings(body && typeof body === 'object' && !Array.isArray(body)
-      ? { quoteValidityHours: settings.quoteValidityHours, feedGroupEvery: settings.feedGroupEvery, ...body } : body);
+      ? { quoteValidityHours: settings.quoteValidityHours, feedGroupEvery: settings.feedGroupEvery, deliveryAreas: settings.deliveryAreas, ...body } : body);
     const next = { ...parsed, externalProducts: stampProducts(settings.externalProducts, parsed.externalProducts) };
     await this.db.query(`INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('shop',$1::jsonb,$2,now())
       ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_by=excluded.updated_by,updated_at=now()`, [JSON.stringify(next), account.identityId]);
@@ -1196,6 +1379,16 @@ async function requireAdmin(client: Pick<SqlClient, 'query'>, account: ActingAcc
   const role = await client.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin'", [account.identityId]);
   if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao admin role is required.');
 }
+type Notice = { key: string; title: string; body: string };
+/** Told once, whether staff press the button here or the shop ships it in Medusa. */
+const dispatchedNotice = (row: Pick<OrderRow, 'id' | 'area'>): Notice => ({ key: `shop:dispatched:${row.id}`, title: 'Your order is on its way', body: `The shop has sent your order to ${row.area}.` });
+const readyNotice = (row: Pick<OrderRow, 'id' | 'area' | 'medusa_display_id'>): Notice => ({
+  key: `shop:ready:${row.id}`, title: 'Your order is ready to collect',
+  body: `Collect it at ${row.area}. Bring your order number, ${row.medusa_display_id ? `No. ${row.medusa_display_id}` : row.id.slice(0, 8).toUpperCase()}.`,
+});
+/** Shown to the member and staff, so it promises only what is known. */
+const LATE_PAYMENT_NOTE = 'Your payment arrived after this order had closed. Please don’t pay again: the shop will either send this order or refund you in full.';
+
 /** What the member reads when the shop's order service fails before payment. Nothing was charged and the bag is kept. */
 const SHOP_UNAVAILABLE = 'The shop did not answer. Nothing was charged and your items are still in your bag. Please try again in a few minutes.';
 

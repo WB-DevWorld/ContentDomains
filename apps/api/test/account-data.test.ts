@@ -158,6 +158,7 @@ test('the download includes shop orders and paid campaigns; the purge keeps mone
   const unpaid = await order('awaiting-payment', 'delivery', '12 Secret Street, Osu', false);
   const open = await order('ready-to-dispatch', 'delivery', '14 Open Road, Osu', true);
   const done = await order('collected', 'delivery', '16 Done Lane, Osu', true);
+  await sql.query("UPDATE shop_orders SET contact_phone='+233241234567',delivery_address='16 Done Lane' WHERE id=ANY($1::uuid[])", [[unpaid, open, done]]);
   const campaign = async (payer: typeof buyer, postId: string, creator: typeof buyer, status: string, paid: boolean, extra: Record<string, unknown> = {}) => {
     const id = randomUUID();
     const values: Record<string, unknown> = {
@@ -211,6 +212,9 @@ test('the download includes shop orders and paid campaigns; the purge keeps mone
   assert.deepEqual(await one('SELECT stage FROM shop_orders WHERE id=$1', [unpaid]), { stage: 'cancelled' });
   assert.deepEqual(await one('SELECT stage,area,goods_total::float8 AS total FROM shop_orders WHERE id=$1', [open]), { stage: 'ready-to-dispatch', area: '14 Open Road, Osu', total: 25.5 }, 'a paid order stays for fulfilment');
   assert.deepEqual(await one('SELECT stage,area,goods_total::float8 AS total FROM shop_orders WHERE id=$1', [done]), { stage: 'collected', area: '', total: 25.5 }, 'finished: money kept, area cleared');
+  // M-143: the courier's phone and address go with the area; an order still being fulfilled keeps them.
+  assert.deepEqual((await sql.query('SELECT stage,contact_phone AS phone,delivery_address AS address FROM shop_orders WHERE id=ANY($1::uuid[]) ORDER BY stage', [[unpaid, open, done]])).rows,
+    [{ stage: 'cancelled', phone: null, address: null }, { stage: 'collected', phone: null, address: null }, { stage: 'ready-to-dispatch', phone: '+233241234567', address: '16 Done Lane' }]);
   assert.deepEqual(await one('SELECT allow_promotion FROM accounts WHERE id=$1', [buyer.accountId]), { allow_promotion: false });
   const status = async (id: string) => one('SELECT status,refund_status,refund_minor::int AS refund FROM promotion_campaigns WHERE id=$1', [id]);
   assert.deepEqual(await status(running), { status: 'ended', refund_status: 'none', refund: null });

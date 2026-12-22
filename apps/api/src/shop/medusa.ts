@@ -129,6 +129,30 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
 
 export type MedusaCart = { id: string; total?: number; shipping_total?: number; currency_code?: string; region_id?: string };
 export type MedusaOrder = { id: string; display_id?: number; total?: number; currency_code?: string };
+/** M-143: the parts of a placed order Matlao reads back. Medusa works out both statuses itself. */
+export type MedusaPlacedOrder = MedusaOrder & {
+  status?: string; payment_status?: string; fulfillment_status?: string;
+  payment_collections?: { captured_amount?: number | null; refunded_amount?: number | null }[] | null;
+};
+export type MedusaOrderState = { paid: boolean; cancelled: boolean; refunded: boolean; capturedMinor: number; refundedMinor: number; fulfilment: 'none' | 'packed' | 'shipped' | 'delivered' };
+
+/**
+ * What a placed order says about money and goods. A part-packed or part-shipped order still
+ * counts as not there yet, so a member is never told that everything is ready or on its way
+ * while some of it is not.
+ */
+export function medusaOrderState(order: MedusaPlacedOrder): MedusaOrderState {
+  const minor = (pick: 'captured_amount' | 'refunded_amount') => (order.payment_collections ?? []).reduce((sum, c) => sum + (Math.round(Number(c?.[pick] ?? 0) * 100) || 0), 0);
+  const capturedMinor = minor('captured_amount'); const refundedMinor = minor('refunded_amount');
+  const f = order.fulfillment_status;
+  return {
+    paid: order.payment_status === 'captured' || order.payment_status === 'authorized',
+    cancelled: order.status === 'canceled',
+    refunded: order.payment_status === 'refunded' || (refundedMinor > 0 && refundedMinor >= capturedMinor),
+    capturedMinor, refundedMinor,
+    fulfilment: f === 'delivered' ? 'delivered' : f === 'shipped' || f === 'partially_delivered' ? 'shipped' : f === 'fulfilled' ? 'packed' : 'none',
+  };
+}
 export type ShippingOption = { id: string; name: string; amount: number; code: string };
 /** Shop orders the bridge can read back: cart, then order once paid. */
 export class MedusaError extends Error {
@@ -172,11 +196,11 @@ export class MedusaClient {
     return products.slice(0, cap);
   }
 
-  async createCart(input: { regionId: string; email: string; items: { variantId: string; quantity: number; metadata?: Record<string, string> }[]; address: { firstName: string; address: string; city: string }; metadata: Record<string, string> }): Promise<MedusaCart> {
+  async createCart(input: { regionId: string; email: string; items: { variantId: string; quantity: number; metadata?: Record<string, string> }[]; address: { firstName: string; address: string; city: string; phone?: string }; metadata: Record<string, string> }): Promise<MedusaCart> {
     const { cart } = await this.call<{ cart: MedusaCart }>('/store/carts', { method: 'POST', body: {
       region_id: input.regionId, email: input.email, metadata: input.metadata,
       items: input.items.map((item) => ({ variant_id: item.variantId, quantity: item.quantity, ...(item.metadata ? { metadata: item.metadata } : {}) })),
-      shipping_address: { first_name: input.address.firstName, address_1: input.address.address, city: input.address.city, country_code: 'gh' },
+      shipping_address: { first_name: input.address.firstName, address_1: input.address.address, city: input.address.city, country_code: 'gh', ...(input.address.phone ? { phone: input.address.phone } : {}) },
     } });
     return cart;
   }
@@ -201,6 +225,13 @@ export class MedusaClient {
     // address the commerce service might return (same check as Matlao's own Paystack client).
     const url = session?.data?.paystackTxAuthorizationUrl;
     return { url: isPaystackCheckoutUrl(url) ? url : null };
+  }
+
+  /** M-143: a placed order by its id, with its payment and fulfilment state. */
+  async order(orderId: string): Promise<MedusaPlacedOrder> {
+    const { order } = await this.call<{ order: MedusaPlacedOrder }>(`/store/orders/${encodeURIComponent(orderId)}`);
+    if (order?.id !== orderId) throw new MedusaError('Medusa answered with another order.', 502);
+    return order;
   }
 
   /** Completes a cart. Medusa asks the provider (Paystack verifies) before it makes an order. */
