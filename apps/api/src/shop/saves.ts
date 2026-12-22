@@ -98,8 +98,8 @@ export class ShopSaves {
         }
         // A change held back by the one-a-day rule keeps the old seen values, so it is sent later, not lost.
         if (notice && recently) return;
-        await client.query('UPDATE shop_saves SET seen_in_stock=$3,seen_price_minor=$4,seen_currency=$5,notified_at=CASE WHEN $6 THEN now() ELSE notified_at END,updated_at=now() WHERE account_id=$1 AND product_id=$2',
-          [row.account_id, row.product_id, product.stock > 0, minor(product.price), product.currency, Boolean(notice && !recently)]);
+        await client.query('UPDATE shop_saves SET seen_in_stock=$3,seen_price_minor=$4,seen_currency=$5,notified_at=CASE WHEN $6 THEN $7::timestamptz ELSE notified_at END,updated_at=now() WHERE account_id=$1 AND product_id=$2',
+          [row.account_id, row.product_id, product.stock > 0, minor(product.price), product.currency, Boolean(notice && !recently), new Date(this.now()).toISOString()]);
       });
     }
     return { sent };
