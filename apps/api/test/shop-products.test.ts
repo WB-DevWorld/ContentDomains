@@ -112,6 +112,14 @@ test('the default shop answer is unchanged; search, category, stock and source f
   assert.deepEqual((await shop.discover({ q: 'blonde' }) as any).settings.externalProducts.map((p: any) => p.id), ['straight-32']);
 });
 
+test('price sorting never compares two currencies as numbers (M-146)', () => {
+  const at = (id: string, currency: string, price: number) => ({ id, title: id, description: '', details: '', sku: null, category: 'Wigs', categories: ['Wigs'], attributes: [], stock: 1, price, currency }) as any;
+  const list = [at('usd-90', 'USD', 90), at('ghs-300', 'GHS', 300), at('usd-40', 'USD', 40), at('ghs-45', 'GHS', 45)];
+  const order = (sort: string) => discoverProducts(list, [], parseDiscovery({ sort })).products.map((p) => p.id);
+  assert.deepEqual(order('price-asc'), ['ghs-45', 'ghs-300', 'usd-40', 'usd-90']);
+  assert.deepEqual(order('price-desc'), ['ghs-300', 'ghs-45', 'usd-90', 'usd-40']);
+});
+
 test('price sorting orders official products only and FLAIROC never carries a price', async () => {
   const low: any = await shop.discover({ sort: 'price-asc' });
   assert.deepEqual(low.products.map((p: any) => p.price), [45, 80, 300]);

@@ -125,6 +125,7 @@ function PostStyle({ post, onSaved }: { post: Post; onSaved: () => void }) {
   const [style, setStyle] = useState(post.styleCategory ?? "");
   const [kept, setKept] = useState(style);
   const field = useRef<HTMLSelectElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const [state, setState] = useState<"" | "saving" | "saved">("");
   const [issue, setIssue] = useState("");
   async function save() {
@@ -134,13 +135,14 @@ function PostStyle({ post, onSaved }: { post: Post; onSaved: () => void }) {
     try {
       await api("/api/posts/" + encodeURIComponent(post.id) + "/style", { method: "PATCH", csrfToken: session!.csrfToken, body: { styleCategory: next || null } });
       setKept(next); setState("saved"); onSaved();
-      field.current?.focus({ preventScroll: true }); // The Save button has gone.
+      // The Save button goes away: keep the place of someone still on it.
+      if (document.activeElement === button.current) field.current?.focus({ preventScroll: true });
     } catch (error) { setState(""); setIssue(errorText(error)); }
   }
   return <div><dt><label htmlFor="post-style">Style</label></dt><dd>
     <select id="post-style" ref={field} value={style} aria-disabled={state === "saving" || undefined} onChange={event => { if (state === "saving") return; setStyle(event.target.value); setState(""); setIssue(""); }}><option value="">No style</option>{styleCategories.map(name => <option key={name}>{name}</option>)}</select>
     {/* Saved by a button: arrow keys change a closed list at once, and each step would publish a style. */}
-    {style !== kept && <button type="button" className="ct-text-button" aria-disabled={state === "saving" || undefined} onClick={() => void save()}>{state === "saving" ? "Saving…" : "Save style"}</button>}
+    {style !== kept && <button ref={button} type="button" className="ct-text-button" aria-disabled={state === "saving" || undefined} onClick={() => void save()}>{state === "saving" ? "Saving…" : "Save style"}</button>}
     <span role="status">{state === "saved" ? " Saved" : ""}</span>{issue && <span role="alert"> {issue}</span>}
   </dd></div>;
 }

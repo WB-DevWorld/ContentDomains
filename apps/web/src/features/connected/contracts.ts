@@ -147,7 +147,7 @@ export type PublicProfile = {
   };
 };
 export type PublicCollection = { collection: { id: string; name: string; visibility?: "public" | "private" | "person" | "link"; owner: { id: string; displayName: string } }; items: Post[]; nextCursor?: string | null };
-export type Notification = { id: string; kind: string; title: string; body: string; postId?: string | null; createdAt: string; readAt?: string | null };
+export type Notification = { id: string; kind: string; title: string; body: string; postId?: string | null; /** The page it is about (M-146). */ link?: { href: string; label: string } | null; createdAt: string; readAt?: string | null };
 export type Thread = {
   id: string;
   offeringId: string;

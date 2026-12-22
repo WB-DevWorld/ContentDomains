@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseService, SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
@@ -18,6 +18,9 @@ const WOO_OR_SAMPLE_ID = /^(woo-[0-9]{1,18}(-[0-9]{1,18})?|sample-[a-z0-9-]{1,40
 const isProductId = (value: unknown): value is string =>
   typeof value === 'string' && (WOO_OR_SAMPLE_ID.test(value) || MEDUSA_PRODUCT_ID.test(value) || WOO_STORE_PRODUCT_ID.test(value));
 
+/** The connected store a product id belongs to; '' is the original shop. */
+const storeOf = (id: string) => MEDUSA_PRODUCT_ID.exec(id)?.[1] ?? WOO_STORE_PRODUCT_ID.exec(id)?.[1] ?? '';
+
 type SaveRow = {
   account_id: string; product_id: string; notify_stock: boolean; notify_price: boolean;
   seen_in_stock: boolean | null; seen_price_minor: string | number | null; seen_currency: string | null;
@@ -32,19 +35,19 @@ export class ShopSaves {
   /** GET /api/shop/saves: the account's saved products, newest first; hidden ones left out. */
   async list(account: ActingAccount) {
     const rows = await this.db.query<SaveRow>('SELECT * FROM shop_saves WHERE account_id=$1 ORDER BY created_at DESC, product_id LIMIT $2', [account.accountId, MAX_SAVES]);
-    const { products, source } = await this.shop.products();
+    const { products, source, down } = await this.shop.products();
     const byId = new Map(products.map((p) => [p.id, p]));
     const shown = rows.rows.flatMap((row): { row: SaveRow; product: Product | null }[] => {
       const product = byId.get(row.product_id);
-      // While the shop cannot be reached, keep the ids so the buttons stay right.
-      if (!product) return source === 'none' ? [{ row, product: null }] : [];
+      // While the shop, or this product's own store, cannot be reached, keep the id so the buttons stay right.
+      if (!product) return source === 'none' || down.includes(storeOf(row.product_id)) ? [{ row, product: null }] : [];
       return [{ row, product }];
     });
     return {
       ids: shown.map((s) => s.row.product_id),
       products: shown.flatMap((s) => (s.product ? [forMembers(s.product)] : [])),
       saves: shown.map((s) => ({ productId: s.row.product_id, notifyStock: s.row.notify_stock, notifyPrice: s.row.notify_price, savedAt: new Date(s.row.created_at).toISOString() })),
-      reachable: source !== 'none', max: MAX_SAVES,
+      reachable: source !== 'none', unreachableIds: shown.flatMap((s) => (s.product ? [] : [s.row.product_id])), max: MAX_SAVES,
     };
   }
 
@@ -53,8 +56,9 @@ export class ShopSaves {
     if (!isProductId(productId)) throw new BadRequestException('Choose a product.');
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     for (const key of ['notifyStock', 'notifyPrice']) if (body[key] !== undefined && typeof body[key] !== 'boolean') throw new BadRequestException('Notices are either on or off.');
-    const { products } = await this.shop.products();
+    const { products, down } = await this.shop.products();
     const product = products.find((p) => p.id === productId);
+    if (!product && down.includes(storeOf(productId))) throw new ServiceUnavailableException('This product’s shop can’t be reached just now. Please try again later.');
     if (!product) throw new NotFoundException('This product is not offered.');
     await this.db.transaction(async (client) => {
       const count = await client.query<{ n: number }>('SELECT count(*)::int AS n FROM shop_saves WHERE account_id=$1 AND product_id<>$2', [account.accountId, productId]);

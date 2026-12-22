@@ -1537,3 +1537,11 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **No style is guessed.** A post without a style is left out of a filtered view. The creator can set or change the style on the post page, also for older posts. Matlao does not infer it from the photo or caption.
 - **@handle search.** `@ama` finds people by handle only. A hidden profile is not found by its handle.
 - **Supersedes** the statements in the API contract that posts are not classified by style.
+
+### M-146 addendum · 22 December 2026 · Notices that open their page, prices by currency, saves when a store is down
+
+- **A notice links to what it is about**, in Activity and in pushes. The page is worked out from the notice's own event key (`apps/api/src/push/notification-link.ts`), so older notices get a link too and nothing new is stored. Reports and account safety notices without a page of their own have none.
+- **An enquiry notice opens the conversation**, not the post it began on.
+- **Price sorting keeps currencies apart:** cedis first, then other currencies by code, each sorted on its own. Matlao does not convert for sorting, because the seller charges in the listed currency.
+- **A saved product whose store does not answer stays saved** and is reported in `unreachableIds`. Hidden and withdrawn products still leave the list (M-130, M-145).
+- **Migration 0108** adds an index for the style filter. It changes no data; dropping the index undoes it.

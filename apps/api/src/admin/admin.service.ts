@@ -21,6 +21,7 @@ import { applyStoredPrices, runPriceCheck, storedPriceCheck } from '../enrichmen
 import { IMAGE_MODELS } from '../enrichment/images.js';
 import { ArticleSettingsError, PRICES_CHECKED_ON, TRANSCRIPTION, TYPICAL_ARTICLE, articleEstimates, parseArticleSettings, storedArticleSettings } from '../enrichment/settings.js';
 import { hiddenKinds, readPushSettings } from '../push/push-policy.js';
+import { linkFor } from '../push/notification-link.js';
 
 const FINE_KINDS = new Set(['town', 'village', 'hamlet', 'suburb', 'neighbourhood', 'locality']);
 const REVIEWABLE = new Set(['processing', 'needs_review', 'failed']);
@@ -870,11 +871,11 @@ export class AdminService {
   }
 
   async notifications(account: ActingAccount) {
-    const result = await this.db.query<{ id: string; kind: string; title: string; body: string; post_id: string | null; created_at: Date; read_at: Date | null }>(
-      'SELECT id,kind,title,body,post_id,created_at,read_at FROM notifications WHERE account_id=$1 AND NOT (kind = ANY($2::text[])) ORDER BY created_at DESC,id DESC LIMIT 100',
+    const result = await this.db.query<{ id: string; kind: string; title: string; body: string; post_id: string | null; event_key: string; created_at: Date; read_at: Date | null }>(
+      'SELECT id,kind,title,body,post_id,event_key,created_at,read_at FROM notifications WHERE account_id=$1 AND NOT (kind = ANY($2::text[])) ORDER BY created_at DESC,id DESC LIMIT 100',
       [account.accountId, await this.hiddenNotificationKinds(account.accountId)],
     );
-    return { items: result.rows.map((notification) => ({ id: notification.id, kind: notification.kind, title: notification.title, body: notification.body, postId: notification.post_id, createdAt: new Date(notification.created_at).toISOString(), readAt: notification.read_at ? new Date(notification.read_at).toISOString() : null })) };
+    return { items: result.rows.map((notification) => ({ id: notification.id, kind: notification.kind, title: notification.title, body: notification.body, postId: notification.post_id, link: linkFor({ kind: notification.kind, eventKey: notification.event_key, postId: notification.post_id }), createdAt: new Date(notification.created_at).toISOString(), readAt: notification.read_at ? new Date(notification.read_at).toISOString() : null })) };
   }
 
   /** Kinds the member switched off in notification settings (M-062); safety, moderation and billing notices always show. */

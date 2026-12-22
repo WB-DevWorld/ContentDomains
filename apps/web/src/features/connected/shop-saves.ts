@@ -2,7 +2,7 @@
 export type SaveNotices = { notifyStock: boolean; notifyPrice: boolean };
 export type Save = SaveNotices & { productId: string; savedAt: string };
 /** GET, PUT and DELETE /api/shop/saves all answer with the whole list. */
-export type SavesAnswer<P> = { ids: string[]; products: P[]; saves: Save[]; reachable: boolean; max: number };
+export type SavesAnswer<P> = { ids: string[]; products: P[]; saves: Save[]; reachable: boolean; /** Saved, but its shop is not answering just now (M-146). */ unreachableIds?: string[]; max: number };
 
 export const savePath = (id: string) => "/api/shop/saves/" + encodeURIComponent(id);
 export const noticesOf = (answer: Pick<SavesAnswer<unknown>, "saves"> | null, id: string): SaveNotices => {
