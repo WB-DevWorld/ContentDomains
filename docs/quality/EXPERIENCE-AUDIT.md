@@ -123,6 +123,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-083 | Shop | Journey | Comparing two products meant going back and forth between their pages. | S3 | Fixed in source 22 Dec (M-146): Compare, up to four side by side. |
 | EA-084 | Comments | Journey | There was no way to bring someone into a conversation. | S3 | Fixed in source 22 Dec (M-146): @mentions with suggestions, a link and one notice. |
 | EA-085 | Feed | Journey | A new member's feed knew nothing about what they like. | S3 | Fixed in source 22 Dec (M-146): one optional question, changeable in Settings. |
+| EA-086 | Settings | Trust | A member who lost a phone could not see where they were signed in, or end it from another device. | S2 | Fixed in source 22 Dec (M-146): Settings lists sign-ins and ends one or all others. |
 
 ## Design decisions recorded here
 

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Logger, Controller, ForbiddenException, Get, HttpException, Post, Put, Query, Req, Res, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Logger, Controller, Delete, ForbiddenException, Get, HttpException, Param, Post, Put, Query, Req, Res, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthService, CountryClosed, InviteNeeded, PasswordCheckNeeded, QuietReturnDeclined } from './auth.service.js';
 
@@ -88,6 +88,8 @@ export class AuthController {
       if (error instanceof UnauthorizedException && await this.auth.quietReturnPossible(req).catch(() => false)) {
         throw new HttpException({ message: 'Your session has ended', error: 'session_resumable' }, 401);
       }
+      const ended = error instanceof UnauthorizedException ? await this.auth.endedElsewhere(req).catch(() => null) : null;
+      if (ended) res.setHeader('Set-Cookie', ended);
       throw error;
     }
   }
@@ -111,6 +113,18 @@ export class AuthController {
   async organizationType(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     this.privateResponse(res);
     return this.auth.setOrganizationType(req, body);
+  }
+
+  @Get('sign-ins')
+  async signIns(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    this.privateResponse(res);
+    return this.auth.signIns(req);
+  }
+  /** `others` ends every sign-in but this one; an id ends just that one. */
+  @Delete('sign-ins/:id')
+  async endSignIns(@Req() req: Request, @Param('id') id: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    this.privateResponse(res);
+    return this.auth.endSignIns(req, id, body);
   }
 
   @Post('logout')

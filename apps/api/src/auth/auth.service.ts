@@ -15,6 +15,7 @@ import {
 import {
   AccessLobbyClient, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type VerifiedLogin,
 } from './accesslobby.client.js';
+import { deviceName } from './device-name.js';
 import { clearSourceCookie, parseSourceCookie, recordSignupSource } from './signup-source.js';
 import { ORGANIZATION_TYPES, cleanBusinessCategory, organizationTypeView } from './organization-types.js';
 import { loadCountrySettings, networkCountry, signupRule, type SignupRule } from '../countries/country-settings.js';
@@ -97,6 +98,9 @@ const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS ac
   'JOIN account_memberships m ON m.identity_id=s.identity_id AND m.account_id=s.active_account_id ' +
   'WHERE s.token_hash=$1 AND (NOT a.managed OR EXISTS(SELECT 1 FROM staff_roles r WHERE r.identity_id=s.identity_id AND r.role=\'account_manager\'))';
 
+// A person's sign-ins ($1) that still work or could quietly come back; mirrors quietReturnPossible.
+const OPEN_SIGN_IN = 'identity_id=$1 AND revoked_at IS NULL AND COALESCE(absolute_expires_at,LEAST(expires_at,receipt_expires_at))>now()';
+
 /** Renewal starts this long before a token runs out. Five minutes, not 90 seconds, so a
  * background tab, whose timers browsers slow to about once a minute, still gets several
  * chances before expiry (staging, 12 December: a hidden tab missed a 90-second window). */
@@ -161,7 +165,7 @@ export class AuthService {
     const nonce = randomToken();
     const verifier = randomToken(48);
     let url: string;
-    const askPassword = !signup && !!cookieValue(req.headers.cookie, signedOutCookieName(config.secureCookies));
+    const askPassword = !signup && (!!cookieValue(req.headers.cookie, signedOutCookieName(config.secureCookies)) || await this.endedElsewhere(req) !== null);
     try { url = await client.authorizationUrl(state, nonce, verifier, signup, reauth && !signup, askPassword, silent && !askPassword); }
     catch (e) { this.convertProviderError(e); }
     await this.db.query(
@@ -317,15 +321,16 @@ export class AuthService {
           'INSERT INTO auth_sessions(id,token_hash,identity_id,active_account_id,issuer,client_id,subject,provider_sid,' +
           'provider_issued_at,receipt_ciphertext,access_token_ciphertext,id_token_ciphertext,receipt_expires_at,expires_at,' +
           'last_verified_at,check_after_seconds,offline_grace_seconds,absolute_expires_at,refresh_token_ciphertext,' +
-          'refresh_expires_at,oidc_nonce,provider_auth_time,renewal_attempted_at) ' +
-          'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)',
+          'refresh_expires_at,oidc_nonce,provider_auth_time,renewal_attempted_at,device) ' +
+          'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)',
           [randomUUID(), hash(sessionToken), identityId, accountId, config.issuer, config.clientId, login!.subject, login!.sid,
             new Date(login!.issuedAt * 1000), seal(person!.receipt, config.encryptionKey, 'peer-receipt'),
             seal(login!.accessToken, config.encryptionKey, 'access-token'), seal(login!.idToken, config.encryptionKey, 'id-token'),
             new Date(person!.expiresAt * 1000), expiresAt, startedAt, person!.checkAfterSeconds, person!.offlineGraceSeconds,
             renewable ? absoluteExpiresAt : null, renewable ? seal(login!.refreshToken!, config.encryptionKey, 'refresh-token') : null,
             renewable ? new Date(Math.min(login!.refreshExpiresAt! * 1000, absoluteExpiresAt.getTime())) : null,
-            renewable ? flow.nonce : null, login!.authTime ?? null, renewable ? startedAt : null]);
+            renewable ? flow.nonce : null, login!.authTime ?? null, renewable ? startedAt : null,
+            deviceName(req.headers['user-agent'])]);
         await tx.query('INSERT INTO audit_events(actor_id,account_id,action) VALUES($1,$2,\'auth.signed_in\')', [identityId, accountId]);
       });
     } catch (e) {
@@ -806,6 +811,55 @@ export class AuthService {
         organizations: organizationsEnabled(),
       },
     };
+  }
+
+  /**
+   * When this browser's sign-in was ended from another device, the cookies that make it a
+   * signed-out browser: like an ordinary sign-out, the next sign-in asks for the password (M-048).
+   */
+  async endedElsewhere(req: AuthRequest): Promise<string[] | null> {
+    const { config } = this.provider();
+    const value = cookieValue(req.headers.cookie, sessionCookieName(config.secureCookies));
+    if (!value || !(await this.db.query('SELECT 1 FROM auth_sessions WHERE token_hash=$1 AND ended_elsewhere', [hash(value)])).rows.length) return null;
+    return [cookie(sessionCookieName(config.secureCookies), '', config.secureCookies, 0),
+      cookie(signedOutCookieName(config.secureCookies), randomToken(), config.secureCookies, SIGNED_OUT_SECONDS)];
+  }
+
+  /**
+   * The person's own Matlao sign-ins that still work, on every device (M-146). A sign-in whose
+   * short token ran out still counts while a quiet return could bring it back (M-051).
+   */
+  async signIns(req: AuthRequest) {
+    const { session } = await this.authenticate(req, false);
+    const rows = (await this.db.query<{ id: string; device: string | null; created_at: Date; last_verified_at: Date }>(
+      `SELECT id,device,created_at,last_verified_at FROM auth_sessions WHERE ${OPEN_SIGN_IN}
+       ORDER BY (id=$2) DESC,last_verified_at DESC,id LIMIT 50`, [session.identity_id, session.id])).rows;
+    return { items: rows.map(row => ({ id: row.id, device: row.device, current: row.id === session.id,
+      signedInAt: new Date(row.created_at).toISOString(), lastUsedAt: new Date(row.last_verified_at).toISOString() })) };
+  }
+
+  /**
+   * Ends one other sign-in, or all of them. This device stays signed in; it has its own sign-out.
+   * Ending all of them also stops notifications on every device but this one, because a lost
+   * phone would otherwise keep showing them. Which phone belongs to which sign-in is not known,
+   * so ending a single one leaves notifications alone.
+   */
+  async endSignIns(req: AuthRequest, target: unknown, value?: unknown) {
+    const { session } = await this.authenticate(req, true);
+    const all = target === 'others';
+    if (!all && (typeof target !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(target))) throw new BadRequestException('Choose a sign-in to end.');
+    if (target === session.id) throw new BadRequestException('Use “Sign out of Matlao” to end the sign-in on this device.');
+    const body = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    const keep = typeof body.keepEndpoint === 'string' ? body.keepEndpoint.slice(0, 1000) : '';
+    return this.db.transaction(async tx => {
+      const ended = (await tx.query<{ id: string }>(
+        `UPDATE auth_sessions SET revoked_at=now(),ended_elsewhere=true,refresh_token_ciphertext=NULL,renewal_attempt_id=NULL
+         WHERE ${OPEN_SIGN_IN} AND id<>$2 ${all ? '' : 'AND id=$3'} RETURNING id`, all ? [session.identity_id, session.id] : [session.identity_id, session.id, target])).rows.length;
+      if (all) await tx.query('DELETE FROM push_subscriptions WHERE account_id=$1 AND endpoint<>$2', [session.home_account_id, keep]);
+      if (ended) await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), session.identity_id, session.home_account_id, 'auth.sign_ins_ended', all ? null : target, JSON.stringify({ ended })]);
+      return { ended };
+    });
   }
 
   async logout(req: AuthRequest, scope: unknown): Promise<{ setCookie: string[]; result: { signedOut: true; sharedSignOut: string; redirectTo?: string } }> {

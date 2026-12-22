@@ -54,6 +54,15 @@ session ran out on time; the page may then open GET /auth/login?quiet=1, which
 asks AccessLobby with prompt=none. If AccessLobby declines, the callback removes
 the ended session cookie and returns to the page (M-051).
 
+GET /auth/sign-ins lists the person's own Matlao sign-ins that still work, this one
+first: { items: [{ id, device, current, signedInAt, lastUsedAt }] }. device is a short
+name such as "Chrome on Android", or null. DELETE /auth/sign-ins/:id ends one other
+sign-in; DELETE /auth/sign-ins/others ends all of them but this one and stops
+notifications on every other device ({ keepEndpoint } names this browser's own push
+address, which is kept). Both return { ended: n }. A browser whose sign-in was ended
+this way must enter the password at its next sign-in. AccessLobby's own sign-in on that
+device is not ended (M-146).
+
 Errors are JSON with a message and an error string. Every response has an X-Request-Id
 header (an incoming one is kept when it is 8-64 letters, digits or hyphens); a 5xx
 answer is {error:"temporarily_unavailable",message,reference} where reference is that id

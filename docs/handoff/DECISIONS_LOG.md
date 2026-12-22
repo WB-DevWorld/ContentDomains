@@ -1609,3 +1609,10 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **For you uses v10's weights:** a post in a style they like counts 3, one by someone they follow 2, then the newest. Following, Surprise me, Explore and signed-out visitors are unchanged. Posts without a style get no weight.
 - **Only the member sees their choice.** It is in their data export, removed with the account, and named in the privacy notice draft. It is not used for ads.
 - **Migration 0112** adds `accounts.interests`: null until asked, an empty list once skipped. The feed's own answer says whether to ask, so the feed makes no extra request.
+
+### M-146 addendum · 22 December 2026 · Where you're signed in
+
+- **Settings lists the devices signed in to a member's Matlao account** and signs out one, or everywhere else. The current device keeps its own sign-out.
+- **Only a short device name is stored** (migration 0113), such as "Chrome on Android", built from fixed words. The browser's full text and network address are not kept with the sign-in, and no place is shown.
+- **A browser signed out this way must enter the password again.** Otherwise AccessLobby's remembered sign-in would reopen the account by itself. Matlao cannot end AccessLobby's own sign-in on another device, so the page tells the member to change that password when a device is lost.
+- **"Sign out everywhere else" also turns off notifications on the other devices.** Matlao does not know which notification address belongs to which sign-in, so signing out one device leaves notifications alone.

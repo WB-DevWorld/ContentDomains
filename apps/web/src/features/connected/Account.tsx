@@ -6,6 +6,7 @@ import { setDataSaver, useDataSaver } from "./data-saver";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { InterestsSetting } from "./Interests";
+import { SignInsSetting } from "./SignIns";
 import { api, errorText } from "./api";
 import { signOut, type SignOutScope } from "./signout";
 import { postPath, profileSignInReturn, signInPath, signupPath } from "./mode";
@@ -72,6 +73,7 @@ function AccountSettings({ managed, plan }: { managed: boolean; plan: string }) 
     <ul className="ct-settings-list">
       <li><div><strong id="setting-data-saver">Data saver</strong><small>{dataSaver ? "On for this device: smaller photos where one is ready, and videos wait until you press play." : "Off for this device. Turn on to load smaller photos and save mobile data."}</small></div><button type="button" role="switch" className="ct-switch" aria-checked={dataSaver} aria-labelledby="setting-data-saver" onClick={() => setDataSaver(!dataSaver)}><span aria-hidden="true" /></button></li>
       {security && <li><div><strong>Sign-in and security</strong><small>Your email and password are kept by AccessLobby, which signs you in to Matlao. After you change your email there, confirm the new address and sign in again; until then Matlao keeps using your old one.</small></div><a className="ct-text-link" href={security} target="_blank" rel="noopener noreferrer">Manage<span className="sf-sr"> (opens AccessLobby)</span></a></li>}
+      <SignInsSetting securityUrl={security ?? null} />
       <li><div><strong>Profile</strong><small>Your Matlao name, @handle, photo and About you are set in Edit profile.</small></div><Link className="ct-text-link" href="/me/">Edit profile</Link></li>
       {!managed && <LocaleSetting />}
       {!managed && <li><div><strong>Membership</strong><small>You are on {plan}.</small></div><Link className="ct-text-link" href="/plans/">{plan === "Free" ? "See plans" : "Manage membership"}</Link></li>}
@@ -147,7 +149,7 @@ function YourData() {
   }
   return <section className="ct-your-data" id="your-data" aria-labelledby="your-data-heading">
     <div className="ct-section-heading"><h2 id="your-data-heading">Your data</h2></div>
-    <div className="ct-data-row"><div><strong>Download my data</strong><small>Your profile, the styles you like, collections, posts with their private notes, comments, reviews, likes, saves, follows, blocks, products and services, enquiry messages, reports, notifications, shop orders, the Promote campaigns you paid for, how you joined and how many people joined from your invites, as one JSON file. Photos, videos and recordings are listed; open them in your library to save copies.</small></div><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void download()}>{busy === "export" ? "Preparing…" : "Download"}</button></div>
+    <div className="ct-data-row"><div><strong>Download my data</strong><small>Your profile, the styles you like, collections, posts with their private notes, comments, reviews, likes, saves, follows, blocks, products and services, enquiry messages, reports, notifications, shop orders, the Promote campaigns you paid for, how you joined, how many people joined from your invites and your recent sign-ins, as one JSON file. Photos, videos and recordings are listed; open them in your library to save copies.</small></div><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void download()}>{busy === "export" ? "Preparing…" : "Download"}</button></div>
     {status.loading && !status.data ? <Loading text="Checking your account…" /> : status.error ? <Problem message={status.error} retry={status.reload} /> : deletion
       ? <div className="ct-deletion-pending" role="status"><strong>Your account will be deleted on {longDate(deletion.dueAt)}.</strong><p>Until then everything stays as it is and you can change your mind. After that, your posts, photos, videos, recordings, comments, reviews, collections, follows and profile are removed, and your name shows as “Deleted account” on enquiries you took part in. Your Matlao sessions end. Your AccessLobby account and other apps are not affected, and signing in again starts a new Matlao profile.</p><button className="ct-button" type="button" disabled={Boolean(busy)} onClick={() => void cancel()}>{busy === "cancel" ? "Cancelling…" : "Keep my account"}</button></div>
       : held ? <div className="ct-data-row ct-data-danger"><div><strong>Delete my account</strong><small>Your wallet holds {held.currency} {(held.balanceMinor / 100).toFixed(2)}, so this account can’t be deleted yet. Wallet money can’t be withdrawn or refunded, so deleting would lose it.</small>

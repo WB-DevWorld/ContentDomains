@@ -1,0 +1,33 @@
+/* Where the member is signed in (M-146), inside the account settings list. */
+.ct-settings-list li.si-setting {
+  align-items: flex-start;
+}
+.si-setting > div {
+  flex: 1;
+}
+.si-panel {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  margin-top: var(--space-2);
+}
+.si-note {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.si-note:empty {
+  display: none;
+}
+.si-list {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ct-settings-list .si-list li {
+  padding: var(--space-3) 0;
+}
+.si-list button {
+  flex: none;
+  min-height: 44px;
+}
