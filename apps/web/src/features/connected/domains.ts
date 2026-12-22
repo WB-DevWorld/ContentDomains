@@ -23,10 +23,10 @@ export const feedDomains = [
 ] as const;
 
 /**
- * No post carries a style classification yet, so the style chips and the Style select are
- * hidden rather than shown disabled (launch fix, 13 December 2026). Turn this on when posts
- * are classified and the chips filter for real; the hashtag chips are unaffected.
+ * The style a creator picks in Studio (M-105), the same list the server keeps. Feed and
+ * Explore filter by it (M-146). Posts without a style show only under "All styles".
  */
-export const styleClassificationAvailable: boolean = false;
-export const topicStyles = ["All styles", "Braids", "Cuts", "Natural", "Twists"] as const;
+export const styleCategories = ["Braids", "Natural", "Cuts", "Locs", "Silk press", "Colour", "Wigs", "Hair care"] as const;
+export const allStyles = "All styles";
+export const topicStyles = [allStyles, ...styleCategories] as const;
 export const topicTags = ["updo", "curls", "knotless"] as const;

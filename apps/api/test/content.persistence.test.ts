@@ -713,6 +713,64 @@ test('public profiles and collections expose published work only', async () => {
   await assert.rejects(content.publicProfile(outsider.accountId), /not found/);
 });
 
+test('a style filters Feed and Explore, and only the creator sets it (M-146)', async () => {
+  const locs = await publishedPost(creator, { caption: 'Style filter first', styleCategory: 'Locs' });
+  const locsToo = await publishedPost(creator, { caption: 'Style filter second', styleCategory: 'Locs' });
+  const wig = await publishedPost(creator, { caption: 'Style filter third', styleCategory: 'Wigs' });
+  const plain = await publishedPost(creator, { caption: 'Style filter fourth' });
+  const ids = (page: any) => page.items.map((post: { id: string }) => post.id);
+  const mine = (page: any) => ids(page).filter((id: string) => [locs, locsToo, wig, plain].some((entry) => entry.post.id === id)).sort();
+  const both = [locs.post.id, locsToo.post.id].sort();
+
+  assert.deepEqual(mine(await content.searchPublic({ style: 'locs' }, outsider.accountId)), both);
+  assert.deepEqual(mine(await content.searchPublic({ style: 'Locs', q: 'Style filter' }, outsider.accountId)), both);
+  assert.deepEqual(mine(await content.searchPublic({ style: 'All styles', q: 'Style filter' }, outsider.accountId)).length, 4);
+  assert.equal((await content.searchPublic({ style: 'Locs' }, outsider.accountId)).styleAvailable, true);
+
+  assert.deepEqual(mine(await content.listPosts({ mode: 'discover', style: 'Locs' }, undefined, outsider.accountId)), both);
+  assert.equal(mine(await content.listPosts({ mode: 'discover', style: 'All styles', limit: '50' }, undefined, outsider.accountId)).length, 4);
+  assert.deepEqual(ids(await content.listPosts({ mode: 'discover', style: 'Box braids' }, undefined, outsider.accountId)), []);
+  // Paging stays inside the style, and a cursor from one style is refused in another.
+  const first = await content.listPosts({ mode: 'discover', style: 'Locs', limit: '1' }, undefined, outsider.accountId) as any;
+  const second = await content.listPosts({ mode: 'discover', style: 'Locs', limit: '1', cursor: first.nextCursor }, undefined, outsider.accountId) as any;
+  assert.deepEqual([...ids(first), ...ids(second)].sort(), both);
+  await assert.rejects(content.listPosts({ mode: 'discover', style: 'Wigs', cursor: first.nextCursor }, undefined, outsider.accountId), /cursor is invalid/);
+  await engagement.setFollow(outsider, creator.accountId, true);
+  assert.deepEqual(mine(await content.listPosts({ mode: 'following', style: 'Locs' }, undefined, outsider.accountId)), both);
+  await engagement.setFollow(outsider, creator.accountId, false);
+
+  await assert.rejects(content.setPostStyle(outsider, plain.post.id, { styleCategory: 'Locs' }), /not found/);
+  await assert.rejects(content.setPostStyle(creator, plain.post.id, { styleCategory: 'Box braids' }), /from the list/);
+  await assert.rejects(content.setPostStyle(creator, plain.post.id, {}), /from the list/);
+  await content.setPostStyle(creator, plain.post.id, { styleCategory: 'Locs' });
+  assert.equal(mine(await content.searchPublic({ style: 'Locs' }, outsider.accountId)).length, 3);
+  await content.setPostStyle(creator, plain.post.id, { styleCategory: null });
+  assert.deepEqual(mine(await content.searchPublic({ style: 'Locs' }, outsider.accountId)), both);
+  // Later tests count posts by style.
+  for (const entry of [locs, locsToo, wig, plain]) await content.setPostStyle(creator, entry.post.id, { styleCategory: null });
+});
+
+test('search finds people by @handle, and not a hidden profile (M-146)', async () => {
+  const post = await publishedPost(creator, { caption: 'Handle search post' });
+  await sql.query("UPDATE accounts SET handle='ama_braids' WHERE id=$1", [creator.accountId]);
+  const find = async (q: string) => content.searchPublic({ q, limit: '50' }, outsider.accountId) as any;
+  try {
+    for (const q of ['@ama_braids', '@AMA', 'ama_braids']) {
+      const found = await find(q);
+      assert.deepEqual(found.people.map((person: any) => [person.id, person.handle]), [[creator.accountId, 'ama_braids']], q);
+      assert.ok(found.items.some((item: any) => item.id === post.post.id), q);
+    }
+    // An underscore is a letter here, never a wildcard; words in posts do not match an @search.
+    assert.deepEqual((await find('@am__braids')).people, []);
+    assert.deepEqual((await find('@handle')).items, []);
+    await sql.query("UPDATE accounts SET profile_status='hidden' WHERE id=$1", [creator.accountId]);
+    assert.deepEqual((await find('@ama_braids')).people, []);
+    assert.equal((await find('Test creator')).people[0].handle, undefined);
+  } finally {
+    await sql.query("UPDATE accounts SET handle=NULL,profile_status='visible' WHERE id=$1", [creator.accountId]);
+  }
+});
+
 test('explore lists published posts by default and continues after its anchor', async () => {
   const older = await publishedPost(creator, { caption: 'Older explore discovery post', privateContext: 'OLDER PRIVATE NOTE' });
   const newer = await publishedPost(creator, { caption: 'Newer explore discovery post', privateContext: 'NEWER PRIVATE NOTE' });
@@ -734,7 +792,7 @@ test('explore lists published posts by default and continues after its anchor', 
   assert.deepEqual(named.posts.map((post: { id: string }) => post.id), [newer.post.id]);
   const styled = await content.searchPublic({ style: 'Box braids' }, outsider.accountId);
   assert.equal(styled.styleAvailable, false);
-  assert.equal(styled.posts.some((post: { id: string }) => post.id === newer.post.id), true);
+  assert.deepEqual(styled.posts, [], 'an unknown style never shows every post');
   const measured = open.posts.find((post: { id: string; media: { id: string }[] }) => post.id === newer.post.id);
   await sql.query('UPDATE media_assets SET width=1122, height=1402 WHERE id=$1', [measured.media[0].id]);
   const sized = await content.searchPublic({ q: 'Newer explore discovery' }, outsider.accountId);

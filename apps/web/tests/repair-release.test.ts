@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { profileSignInReturn, routeReturnTo, safeReturnTo, signupPath } from "../src/features/connected/mode.ts";
+import { styleCategories } from "../src/features/connected/domains.ts";
+import { feedRequest, profileSignInReturn, routeReturnTo, safeReturnTo, signupPath } from "../src/features/connected/mode.ts";
 import { filterDomains, normalizeDomainShortlist } from "../src/features/connected/domain-registry.ts";
 import { nextDomainShortlist } from "../src/features/connected/domain-shortlist.ts";
 import { draftAbsenceChoice, draftLoadChoice, draftSaveAcknowledged } from "../src/features/connected/draft-state.ts";
@@ -73,25 +74,21 @@ test("data saver uses real small renditions and style controls do not claim a ca
   assert.match(shell, /smaller size where one is ready/);
   assert.match(frame, /saver && small \? small : source/);
   assert.doesNotMatch(frame, /-sm\.webp/, "never derive a private rendition path in the browser");
-  assert.match(feed, /Style classification is not available yet/);
-  assert.match(feed, /disabled=\{name !== allStyles\}/);
+  assert.doesNotMatch(feed, /Style classification is not available yet/);
 });
 
-test("style chips and the Style select stay hidden while no style classification exists", () => {
-  const domains = read("../src/features/connected/domains.ts");
+test("style chips filter Feed and Explore with the server's own style list (M-146)", () => {
   const feed = read("../src/features/connected/Feed.tsx");
   const explore = read("../src/features/connected/ExploreGrid.tsx");
-  assert.match(domains, /export const styleClassificationAvailable: boolean = false;/);
-  // Every rendering of the style choices sits behind the switch; the hashtag chips do not.
-  assert.match(feed, /\{styleClassificationAvailable && topicStyles\.map\(/);
-  assert.match(feed, /\{styleClassificationAvailable && <>\s*<label>Style<select/);
-  assert.match(feed, /\{topicTags\.map\(name => <button/);
-  assert.match(explore, /\{styleClassificationAvailable && <>\s*<div className="ct-ex-styles"/);
+  const policy = read("../../api/src/content/content.policy.ts");
+  const server = /STYLE_CATEGORIES = \[([^\]]+)\]/.exec(policy)![1].split(",").map(name => name.trim().slice(1, -1));
+  assert.deepEqual([...styleCategories], server);
   for (const source of [feed, explore]) {
-    const unguarded = source.split("\n").filter(line => /topicStyles\.map/.test(line) && !/styleClassificationAvailable/.test(line));
-    // The only unguarded uses are inside a guarded fragment, which the checks above pin.
-    assert.ok(unguarded.every(line => /<option key=\{name\}>|aria-pressed=\{name === allStyles && !style\}/.test(line)), unguarded.join("\n"));
+    assert.match(source, /topicStyles\.map\(name => <button/);
+    assert.doesNotMatch(source, /do not filter posts|not classified/);
   }
+  assert.match(feed, /style: style === allStyles \? undefined : style/);
+  assert.equal(feedRequest({ mode: "discover", style: "Silk press" }), "/api/posts?mode=discover&style=Silk+press");
 });
 
 test("Promote is a real page now (M-058): no rewrite to the unavailable page", () => {

@@ -453,7 +453,10 @@ export function parseOptionalTag(value: unknown): string {
 
 export function parseFeedStyle(value: unknown): string {
   if (value === undefined || value === '') return '';
-  return textInput(value, 'Style', 80, false);
+  const style = textInput(value, 'Style', 80, false).trim();
+  if (!style || style.toLowerCase() === 'all styles') return '';
+  // Links may write a style in any case. An unknown style stays as written and finds nothing.
+  return STYLE_CATEGORIES.find((name) => name.toLowerCase() === style.toLowerCase()) ?? style;
 }
 
 const feedDomainIds = new Set([

@@ -105,7 +105,7 @@ export type Post = {
   latestComment?: { id: string; accountId: string; displayName: string; body: string };
 };
 export type CoverImage = { url: string; postId?: string; width?: number; height?: number };
-export type PublicPerson = { id: string; displayName: string; publishedCount?: number; kind?: string; curated?: boolean; followedByViewer?: boolean; collections?: string[];
+export type PublicPerson = { id: string; displayName: string; handle?: string; publishedCount?: number; kind?: string; curated?: boolean; followedByViewer?: boolean; collections?: string[];
   followerCount?: number; portraitUrl?: string; covers?: CoverImage[] };
 export type FeedPage = Page<Post> & {
   mode?: "discover" | "following" | "surprise";

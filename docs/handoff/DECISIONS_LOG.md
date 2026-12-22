@@ -1528,3 +1528,12 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 **Authority:** as M-145 (owner's shop mandate, section 7); the owner approved PR 246 on 22 December 2026, 14:01 UTC.
 
 Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no photos (the web's `img-src` blocked flairoc.com) and one name showing `&#8211;`. Fixed: the web shows each product's own currency (`money(total, currency)`), `img-src` allows `https://flairoc.com`, and WooCommerce names are decoded once more (`decodeEntities` in `stores.ts`). No exchange rate is invented: USD products stay in USD. Still open: `GET /api/shop` sorts by the bare number across currencies, and the design thread fixes the price filter, link preview and recently viewed. Two hand-entered FLAIROC wigs now appear twice; the owner may switch them off in Admin › Shop.
+
+## M-146 · 22 December 2026 · Finish what was started: styles, handles, notices and limits
+
+**Authority:** the owner asked on 22 December 2026 for every Matlao feature to be listed as completed or not, and for the unfinished ones to be completed. Choices below are engineering choices and can be changed.
+
+- **Style filters filter.** Posts have carried the creator's style category since M-105, but Feed and Explore treated it as unknown: the feed returned nothing for a style and Explore returned everything. Both now filter by it. The chips show only for Hair, because the eight styles are hair styles.
+- **No style is guessed.** A post without a style is left out of a filtered view. The creator can set or change the style on the post page, also for older posts. Matlao does not infer it from the photo or caption.
+- **@handle search.** `@ama` finds people by handle only. A hidden profile is not found by its handle.
+- **Supersedes** the statements in the API contract that posts are not classified by style.

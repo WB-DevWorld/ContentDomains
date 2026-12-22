@@ -110,6 +110,8 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-070 | Shop | Trust | With FLAIROC's dollar prices, shared links, recently viewed and the price filter read dollars as cedis. | S1 | Fixed in source 22 Dec; cards and the product page by the same lines in PR 250 and PR 251. Open: `GET /api/shop` sorts prices as plain numbers across currencies (`apps/api/src/shop`, owner path). |
 | EA-071 | Shop bag, saved products | Trust | After a change of account in another tab, an open page could show the first person’s bag answer, checkout address and phone (M-143), Undo and messages to the next. | S1 | Fixed in source 22 Dec: these pages are keyed by the viewer (`use-viewer-key.ts`). |
 | EA-072 | Saved products | States | When one of several stores is down, or a product is hidden, the API leaves its saves out and still says `reachable: true`; and the page does not know the shopping country, so it may offer "Add to bag" where the shop is closed (the bag then says so). | S3 | Open: the empty page now explains a missing product. A full fix needs the API (owner path). |
+| EA-073 | Feed, Explore | Correctness | Style chips were disabled or did nothing, although creators choose a style in Studio: a style link in Explore showed every post, and in the feed none. | S2 | Fixed in source 22 Dec (M-146). Creators can set the style on older posts from the post page. |
+| EA-074 | Explore, search | Correctness | Searching for someone by @handle found nothing. | S2 | Fixed in source 22 Dec (M-146). |
 
 ## Design decisions recorded here
 

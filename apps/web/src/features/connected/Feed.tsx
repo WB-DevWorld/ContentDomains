@@ -6,7 +6,7 @@ import Icon from "@/components/Icon";
 import { api, errorText } from "./api";
 import { carryFirstPage, feedPosts } from "./feed-page";
 import type { FeedPage, Place, Post, PublicPerson } from "./contracts";
-import { feedDomains, styleClassificationAvailable, topicStyles, topicTags } from "./domains";
+import { allStyles, feedDomains, topicStyles, topicTags } from "./domains";
 import { postPhotoPath, slideGesture, slideIndex, tileImageUrl, visualCountLabel, visualItemLabel, visualMedia } from "./media-selection";
 import { collectionPath, feedRequest, postPath, profilePath, safeMediaUrl } from "./mode";
 import { NarrationPlayer } from "./NarrationPlayer";
@@ -34,7 +34,6 @@ import { useCatalog } from "./Shop";
 import { PostSafety } from "./Safety";
 import { useFocusReturn } from "./focus-return";
 
-const allStyles = "All styles";
 
 function regionName(code: string) {
   try { return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? ""; }
@@ -279,8 +278,7 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
       </div> : narrowed ? <div className="sf-empty">
         <Icon name="filter" size={27} />
         <h2>No posts in this view yet</h2>
-        <p>{styleClassificationAvailable ? "Try another style or return to the full feed." : "Try another filter or return to the full feed."}</p>
-        {style !== allStyles && <p role="status">Posts are not classified by style yet.</p>}
+        <p>{style !== allStyles ? "Nobody has shared " + style + " here yet. Try another style or return to the full feed." : "Try another filter or return to the full feed."}</p>
         <button type="button" onClick={reset}>Browse all posts</button>
       </div> : <div className="sf-empty">
         <Icon name="plus" size={27} />
@@ -336,6 +334,7 @@ function FeedContent() {
   const request = feedRequest({
     mode, seed: mode === "surprise" ? surprise : undefined, authorId: authorId || undefined,
     placeId: placeId || undefined, tag: tag || undefined, domainId,
+    style: style === allStyles ? undefined : style,
   });
   const ready = mode !== "surprise" || surprise > 0;
   const feed = useResource<FeedPage>(ready ? request : null, scope);
@@ -424,17 +423,13 @@ function FeedContent() {
         <div className="dialog-pad">
           <button type="button" className="close-dialog" aria-label="Close feed filters" onClick={() => filterDialog.current?.close()}><Icon name="x" /></button>
           <h2 id="home-filter-title">Filter your feed</h2>
-          <label>Domain <select value={domain} onChange={event => setDomain(event.target.value)}>{[...feedDomains.map(item => item.name), "All domains"].map(name => <option key={name}>{name}</option>)}</select></label>
+          <label>Domain <select value={domain} onChange={event => { setDomain(event.target.value); if (event.target.value !== "Hair") setStyle(allStyles); }}>{[...feedDomains.map(item => item.name), "All domains"].map(name => <option key={name}>{name}</option>)}</select></label>
           <label>Person or account<select value={authorId} onChange={event => setAuthorId(event.target.value)}><option value="">Everyone</option>{people.map(person => <option key={person.id} value={person.id}>{person.displayName}</option>)}</select></label>
           <nav className="sf-topic-rail" aria-label="Quick topic filters"><div id="quick-chips">
-            {styleClassificationAvailable && topicStyles.map(name => <button type="button" key={name} aria-pressed={name === allStyles} disabled={name !== allStyles} title={name === allStyles ? undefined : "Style classification is not available yet"}>{name}</button>)}
-            {topicTags.map(name => <button type="button" key={name} onClick={() => { setStyle(allStyles); setTag(name); }}>#{name}</button>)}
+            {domain === "Hair" && topicStyles.map(name => <button type="button" key={name} aria-pressed={name === style} onClick={() => setStyle(name)}>{name}</button>)}
+            {topicTags.map(name => <button type="button" key={name} aria-pressed={name === tag} onClick={() => setTag(name === tag ? "" : name)}>#{name}</button>)}
           </div></nav>
           <label className="sf-data"><input type="checkbox" checked={dataSaver} onChange={event => setDataSaver(event.target.checked)} /> Data saver · use smaller photos</label>
-          {styleClassificationAvailable && <>
-            <label>Style<select value={allStyles} disabled aria-describedby="style-unavailable">{topicStyles.map(name => <option key={name}>{name}</option>)}</select></label>
-            <p id="style-unavailable">Style classification is not available yet. These choices do not filter posts.</p>
-          </>}
           <label>Post location<select value={placeId} onChange={event => setPlaceId(event.target.value)}><option value="">All locations</option>{knownPlaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           <label>Hashtag<select value={tag} onChange={event => setTag(event.target.value)}><option value="">All hashtags</option>{tags.map(name => <option value={name} key={name}>#{name}</option>)}</select></label>
           <div className="sf-filter-actions">
@@ -446,7 +441,7 @@ function FeedContent() {
       {(place || tag || style !== allStyles || domain !== "Hair") && <div className="sf-selected-chips" aria-label="Active filters">
         {domain !== "Hair" && <button type="button" onClick={() => setDomain("Hair")}>{domain} ×</button>}
         {place && <button type="button" onClick={() => setPlaceId("")}>{place.name} ×</button>}
-        {style !== allStyles && <button type="button" onClick={() => { setStyle(allStyles); setTag(""); }}>{style} ×</button>}
+        {style !== allStyles && <button type="button" onClick={() => setStyle(allStyles)}>{style} ×</button>}
         {tag && <button type="button" onClick={() => setTag("")}>#{tag} ×</button>}
       </div>}
       {mode === "discover" && !selected && <FeaturedMembers area={place?.name} />}

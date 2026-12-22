@@ -142,14 +142,12 @@
     background-color 150ms,
     color 150ms;
 }
-.ct-ex-styles button:hover:not(:disabled),
+.ct-ex-styles button:hover:not([aria-pressed="true"]),
 .ct-ex-toolbar .ct-ex-filter:hover {
   background: #efeaed;
   color: #493842;
 }
 .ct-ex-styles button[aria-pressed="true"] { color: #fff; background: #202322; }
-.ct-ex-styles button:disabled { color: #8b8683; }
-#explore-style-note { color: #626669; font: 450 0.86rem/1.45 var(--sans); margin-top: -8px; }
 .ct-ex-results {
   flex-wrap: wrap;
   justify-content: space-between;
