@@ -116,6 +116,9 @@ export class AccountDataService {
     // M-134: this account's answers to Matlao's quick questions.
     const quickAnswers = await q(`SELECT q.prompt,a.choice,a.skipped,a.placement,a.created_at AS "createdAt" FROM survey_answers a JOIN survey_questions q ON q.id=a.question_id
       WHERE a.account_id=$1 ORDER BY a.created_at`);
+    // M-145: products this account saved in the shop, and the notices it asked for.
+    const savedProducts = await q(`SELECT product_id AS "productId",notify_stock AS "notifyStock",notify_price AS "notifyPrice",created_at AS "savedAt" FROM shop_saves
+      WHERE account_id=$1 ORDER BY created_at`);
     // M-137: messages this account sent to Matlao and the answers.
     const contactMessages = await q(`SELECT reference,topic,message,link,status,reply,created_at AS "sentAt",handled_at AS "answeredAt" FROM contact_messages
       WHERE account_id=$1 ORDER BY created_at`);
@@ -156,7 +159,7 @@ export class AccountDataService {
       followerCount: Number(followers?.count ?? 0),
       blocked, offerings, enquiryMessages: messages, reports, reportAppeals, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
-      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages,
+      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts,
       bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, payout: bookingPayout ?? null, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
       adSponsorships, intelligence: { subscription: intelSubscription ?? null, invoices: intelInvoices },
     };
@@ -352,6 +355,7 @@ const CREATOR_GONE = 'The post was removed because its creator deleted their acc
  */
 async function closeCommerce(client: SqlClient, id: string) {
   await client.query('DELETE FROM shop_bag_items WHERE account_id=$1', [id]);
+  await client.query('DELETE FROM shop_saves WHERE account_id=$1', [id]);
   const cancelledOrders = await client.query(`UPDATE shop_orders SET stage='cancelled',note='Cancelled before payment because the account was deleted.',version=version+1,updated_at=now()
     WHERE account_id=$1 AND stage='awaiting-payment' AND goods_paid_at IS NULL RETURNING id`, [id]);
   await client.query(`UPDATE shop_orders SET area='' WHERE account_id=$1 AND method='delivery' AND area<>'' AND stage IN ('dispatched','collected','refunded','cancelled')`, [id]);
