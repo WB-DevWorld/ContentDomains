@@ -160,7 +160,7 @@ export default function ConnectedPost() {
   });
   const post = result.data?.post;
   const owner = Boolean(post && session?.account.id === post.accountId);
-  // M-091: someone else's public post can be promoted only when its creator opted in, so ask first.
+  // M-091: someone else's public post can be promoted only while its creator allows it, so ask first.
   const promotable = useResource<{ allowed: boolean }>(session && post && !owner && post.status === "published" && !post.visibility ? "/api/promotions/posts/" + encodeURIComponent(post.id) : null, scope);
   const canPromote = owner || promotable.data?.allowed === true;
   // M-125: a view of someone else's published public post counts for its creator's insights.

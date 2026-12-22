@@ -98,7 +98,7 @@ function ChoosePost({ mine, pictures, reload, csrfToken }: { mine: Mine; picture
   </div>;
 }
 
-/** M-091: whether other members may pay to promote this member's posts. Off by default. */
+/** M-091: whether other members may pay to promote this member's posts. On until they turn it off (22 December 2026). */
 function OthersPermission({ allowed, disabled, csrfToken, saved }: { allowed: boolean; disabled: boolean; csrfToken: string; saved: () => void }) {
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
