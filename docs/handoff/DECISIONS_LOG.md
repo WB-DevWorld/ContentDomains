@@ -1549,3 +1549,11 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Why.** Act 772 s.49 gives 14 days after receipt with only the direct cost of return chargeable, and its exceptions name no hygiene or opened goods, so the earlier "unopened hair only" idea is a legal risk. UK wig shops allow trying on over a cap with tags on.
 - **Alternatives.** Unopened only (rejected: legal risk and the rule buyers fear most); 30 days as US-facing wig brands offer (later, once return costs are known); refunds to the wallet (rejected: it cannot be withdrawn or spent in the shop).
 - **Gaps before publication.** Legal review; hygiene tags and dispatch photos; a deliver-by date at checkout and on orders; a return and cancel request with a return number; a list of refunds waiting; courier terms; a timed Mobile Money refund. EA-068 stays open.
+
+### M-147 addendum · 22 December 2026 · Hair can be returned for a change of mind only while sealed
+
+**Owner decision, 22 December 2026 (18:39 UTC, decision card):** "Unopened hair only."
+
+- **Decision.** Replaces proposed rule (1) for hair and beauty: 14 days to change your mind while the product's own pack is sealed. Opening the delivery box is fine; breaking the pack's numbered seal is not. Wrong, damaged, faulty or late goods are still covered when opened. Other goods keep 14 days, opened but unused.
+- **Consequences.** Hair ships in a clear pack with a numbered seal, so buyers can look before they open it, and the product page and checkout say the rule before payment.
+- **Risk recorded.** Act 772 s.49 names no exception for opened or hygiene goods. The rule is not published until a Ghana lawyer clears it. The other M-147 rules are still proposed.
