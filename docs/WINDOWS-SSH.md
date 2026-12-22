@@ -1,12 +1,12 @@
 # Windows OpenSSH access for Cursor
 
 The owner corrected the access details on 9 December 2026. Use these existing
-keys and root accounts; they supersede the earlier ubuntu login instructions.
+keys and administrator accounts (user names in the private operator record); they supersede the earlier ubuntu login instructions.
 
 | Environment | SSH command | Public application |
 | --- | --- | --- |
-| Staging | `ssh -i <staging-key> root@<staging-host>` | staging.matlao.com |
-| Production | `ssh -i <production-key> root@<production-host>` | matlao.com |
+| Staging | `ssh -i <staging-key> <admin-user>@<staging-host>` | staging.matlao.com |
+| Production | `ssh -i <production-key> <admin-user>@<production-host>` | matlao.com |
 
 The host addresses and key file names are kept in the private operator record,
 not in this public repository.
@@ -40,11 +40,11 @@ generate a replacement key if the current one already works.
 ssh-add "$env:USERPROFILE\.ssh\<staging-key>"
 ssh-add "$env:USERPROFILE\.ssh\<production-key>"
 ssh-add -l
-ssh -i "$env:USERPROFILE\.ssh\<staging-key>" -o IdentitiesOnly=yes -o BatchMode=yes root@<staging-host> "whoami"
-ssh -i "$env:USERPROFILE\.ssh\<production-key>" -o IdentitiesOnly=yes -o BatchMode=yes root@<production-host> "whoami"
+ssh -i "$env:USERPROFILE\.ssh\<staging-key>" -o IdentitiesOnly=yes -o BatchMode=yes <admin-user>@<staging-host> "whoami"
+ssh -i "$env:USERPROFILE\.ssh\<production-key>" -o IdentitiesOnly=yes -o BatchMode=yes <admin-user>@<production-host> "whoami"
 ```
 
-Both remote identity checks should print root. On a first-ever connection,
+Both remote identity checks should print the expected administrator user. On a first-ever connection,
 verify the server's host-key fingerprint through its provider console, then
 complete an interactive SSH connection before the BatchMode check. Never solve
 a host-key warning by disabling checking.
@@ -60,14 +60,14 @@ Optional aliases in the existing user SSH config (append; do not overwrite):
 ```sshconfig
 Host matlao-staging
     HostName <staging-host>
-    User root
+    User <admin-user>
     IdentityFile <staging-key>
     IdentitiesOnly yes
     ForwardAgent no
 
 Host matlao-production
     HostName <production-host>
-    User root
+    User <admin-user>
     IdentityFile <production-key>
     IdentitiesOnly yes
     ForwardAgent no

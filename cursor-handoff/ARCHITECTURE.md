@@ -322,7 +322,7 @@ Not rechecked against the host in this audit. Identifiers are in the latest sect
 - The staging server and the production server are different machines with different keys.
 - Origin `https://staging.matlao.com` through the protected tunnel, cloudflared 2026.12.0, and its Cloudflare Access team and application (identifiers kept in the private operator record).
 - Volume `matlao_postgres_data`. API is not published on a host port. `traefik.enable` is false for Matlao.
-- Images for source `267e79c` are on the host-local registry `127.0.0.1:5000`, not the same registry as production.
+- Images for source `267e79c` are on the host-local registry `<local-registry>`, not the same registry as production.
 - AccessLobby staging client name recorded in `apps/api/src/auth/README.md` is `matlao-staging`, public PKCE, no client secret.
 
 Neighboring shops and AccessLobby on that host are out of scope. `shop.matlao.com` returning 525 is recorded as unrelated.

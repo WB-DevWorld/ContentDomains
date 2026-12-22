@@ -127,9 +127,9 @@ This section records the 10 December social release. The setup record now has
 the later repair release. At the time of this section, protected staging was
 running source
 `93915bba0789ccd864d8064662400b7ddfe06d6e`. API and worker use
-`127.0.0.1:5000/matlao-api@sha256:fef982aeb332cb42c7581a6db2108e4a9f759f0c6b469176acbfbe905a988d41`.
+`<local-registry>/matlao-api@sha256:fef982aeb332cb42c7581a6db2108e4a9f759f0c6b469176acbfbe905a988d41`.
 Web uses
-`127.0.0.1:5000/matlao-web@sha256:fdc6216e17d17b88e04fd1db3c810abb3030d7fbbbbfe425a705ccc90530e53a`.
+`<local-registry>/matlao-web@sha256:fdc6216e17d17b88e04fd1db3c810abb3030d7fbbbbfe425a705ccc90530e53a`.
 Migration `0008_social.sql` is applied
 (`52ecbc929fd04392eae7f38274ef4bad609283637f84f4373112e8b2e55b580b`); the first
 seven checksums are unchanged. Renewal remains false. The existing Hair post,

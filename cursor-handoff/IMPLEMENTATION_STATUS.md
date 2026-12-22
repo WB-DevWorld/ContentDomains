@@ -190,8 +190,8 @@ Operator-reported in the latest setup section. Production was not contacted.
 | Draft rows | 0 |
 | Published post | `92be9097-34dc-4b5c-afd3-44fa697dba69` |
 | Migration `0009` checksum stored on the server | `27c4b2129f8d816a2de3bf3fa423ceb981972d9f98a9e4b506804f664d7fe15f` |
-| API and worker image | `127.0.0.1:5000/matlao-api@sha256:92bd927b3311a225cb3610484596cd25b1c74f646df61eabe5f42e4a27e660cb` |
-| Web image | `127.0.0.1:5000/matlao-web@sha256:faa98ab7d39c2e597d52009e464f00afeb649ce95fbbdad41d1b979a9b9ebe5f` |
+| API and worker image | `<local-registry>/matlao-api@sha256:92bd927b3311a225cb3610484596cd25b1c74f646df61eabe5f42e4a27e660cb` |
+| Web image | `<local-registry>/matlao-web@sha256:faa98ab7d39c2e597d52009e464f00afeb649ce95fbbdad41d1b979a9b9ebe5f` |
 | Rollback directory | `/opt/matlao/rollback/pre-repair1-20261211T105139ZZ` |
 | Pre-change dump, do not restore over live data | `/opt/matlao/backups/matlao-20261211T105139Z.dump` |
 
