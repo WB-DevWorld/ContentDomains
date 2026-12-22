@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseService, SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
@@ -6,6 +6,7 @@ import { enforceWriteLimit } from '../content/write-limits.js';
 import { parseReviewInput } from '../content/content.reviews.js';
 import { forMembers, type Product, type ShopService } from './shop.service.js';
 import { isProductId } from './saves.js';
+import { loadShopSettings } from './shop-settings.js';
 
 // Reviews of shop products, and comparing products side by side (M-146).
 // Only someone who received the product from a Matlao shop order may review it. A store whose
@@ -32,7 +33,7 @@ export class ProductReviews {
     const [rows, totals, order, own] = await Promise.all([
       this.db.query<ReviewRow>(`SELECT r.id,r.reviewer_account_id,a.display_name AS reviewer_name,r.rating,r.body,r.created_at,r.edited_at
         FROM shop_product_reviews r JOIN accounts a ON a.id=r.reviewer_account_id
-        WHERE r.product_id=$1 AND r.status='visible' AND ($2::uuid IS NULL OR NOT EXISTS(SELECT 1 FROM account_blocks b
+        WHERE r.product_id=$1 AND r.status='visible' AND (a.deactivated_at IS NULL OR a.id=$2) AND ($2::uuid IS NULL OR NOT EXISTS(SELECT 1 FROM account_blocks b
           WHERE (b.blocker_account_id=$2 AND b.blocked_account_id=r.reviewer_account_id) OR (b.blocker_account_id=r.reviewer_account_id AND b.blocked_account_id=$2)))
         ORDER BY (r.reviewer_account_id=$2) DESC NULLS LAST,r.created_at DESC,r.id LIMIT ${REVIEWS_SHOWN}`, [id, viewerAccountId ?? null]),
       this.totals([id]),
@@ -67,20 +68,30 @@ export class ProductReviews {
     return this.list(id, account.accountId);
   }
 
+  /** DELETE /api/shop/products/:id/review: the account takes its own review back. One staff moderated stays on record. */
+  async remove(account: ActingAccount, idValue: unknown) {
+    const id = productId(idValue);
+    const gone = await this.db.query("DELETE FROM shop_product_reviews WHERE product_id=$1 AND reviewer_account_id=$2 AND status='visible' AND flagged_at IS NULL RETURNING id", [id, account.accountId]);
+    if (!gone.rows.length && (await this.db.query('SELECT 1 FROM shop_product_reviews WHERE product_id=$1 AND reviewer_account_id=$2', [id, account.accountId])).rows.length)
+      throw new ConflictException('Matlao staff are looking at your review or moderated it, so it can’t be deleted now.');
+    return this.list(id, account.accountId);
+  }
+
   /** GET /api/shop/compare?ids=a,b: up to four products side by side, sold out or not, with their ratings. */
   async compare(idsValue: unknown) {
     const ids = [...new Set((typeof idsValue === 'string' ? idsValue : '').split(',').filter(Boolean))];
     if (!ids.length || ids.length > COMPARE_MAX || !ids.every(isProductId)) throw new BadRequestException(`Choose up to ${COMPARE_MAX} products to compare.`);
+    if (!(await loadShopSettings(this.db)).settings.officialEnabled) throw new NotFoundException('The official shop is closed.');
     const { products, down } = await this.shop.products();
     const found = ids.map((id) => products.find((item) => item.id === id)).filter((item): item is Product => Boolean(item));
     return { products: found.map(forMembers), reviews: await this.totals(found.map((item) => item.id)),
       missing: ids.filter((id) => !found.some((item) => item.id === id)), incomplete: down.length > 0 };
   }
 
-  /** Every visible review counts, whoever is looking. */
+  /** Every visible review counts, whoever is looking, except while its writer's account is deactivated. */
   private async totals(ids: string[]): Promise<Record<string, ReviewTotals>> {
     const rows = ids.length ? (await this.db.query<{ product_id: string; count: number; average: string }>(
-      `SELECT product_id,count(*)::int AS count,round(avg(rating)::numeric,1)::text AS average FROM shop_product_reviews WHERE product_id=ANY($1::text[]) AND status='visible' GROUP BY product_id`, [ids])).rows : [];
+      `SELECT r.product_id,count(*)::int AS count,round(avg(r.rating)::numeric,1)::text AS average FROM shop_product_reviews r JOIN accounts a ON a.id=r.reviewer_account_id WHERE r.product_id=ANY($1::text[]) AND r.status='visible' AND a.deactivated_at IS NULL GROUP BY r.product_id`, [ids])).rows : [];
     return Object.fromEntries(ids.map((id) => { const row = rows.find((item) => item.product_id === id); return [id, { count: row?.count ?? 0, average: row ? Number(row.average) : null }]; }));
   }
 }
@@ -93,7 +104,7 @@ function productId(value: unknown): string {
 /**
  * The account's newest order that brought this product. The original shop has no delivery signal, so
  * its orders count once dispatched; a connected store's once its records say the delivery arrived.
- * One that was refunded after it arrived still counts.
+ * An order refunded after it arrived still counts, when its arrival was recorded (delivered_at).
  */
 async function receivedOrder(client: Pick<SqlClient, 'query'>, accountId: string, id: string): Promise<{ id: string; title: string } | null> {
   const rows = await client.query<{ id: string; title: string }>(

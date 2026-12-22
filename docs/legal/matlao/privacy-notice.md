@@ -105,7 +105,7 @@ Our providers may store or process your data outside Ghana, for example in the U
 | Data | How long |
 | --- | --- |
 | Your account and content | Until you delete it, or until your account is deleted. |
-| After you ask to delete your account | Everything stays for 30 days so you can change your mind. Then your posts, photos, videos, recordings, comments, collections, saves, likes, follows, notifications and profile are removed. |
+| After you ask to delete your account | Everything stays for 30 days so you can change your mind. Then your posts, photos, videos, recordings, comments, reviews, collections, saves, likes, follows, notifications and profile are removed. |
 | Kept after deletion | Enquiry messages (shown as "Deleted account"), reports, moderation records, billing records and staff audit records, because other people or the law rely on them. Bookings, Ads sponsorships and issued invoices keep their amounts and dates under "Deleted account", without your notes, payout details or email address; open bookings are cancelled and the other person is told. **[OWNER TO CONFIRM: how long.]** |
 | Messages you send through Contact Matlao | Until 24 months after we answer or close them, or until your account is deleted. A visitor's email address is kept with the message for the same time. |
 | Backups | **[OWNER TO CONFIRM]** |

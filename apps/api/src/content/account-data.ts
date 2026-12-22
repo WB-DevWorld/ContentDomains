@@ -299,6 +299,9 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       await client.query(`UPDATE posts SET status='deleted',deleted_at=now(),version=version+1,narration_transcript=NULL,private_context='',article=NULL,caption='',
         processing_message=NULL,link_token=NULL,updated_at=now() WHERE account_id=$1 AND status<>'deleted'`, [id]);
       await client.query("UPDATE post_comments SET status='deleted',body='[deleted]',version=version+1 WHERE account_id=$1 AND status<>'deleted'", [id]);
+      // M-146: the reviews this account wrote go too, like its comments.
+      await client.query('DELETE FROM offering_reviews WHERE reviewer_account_id=$1', [id]);
+      await client.query('DELETE FROM shop_product_reviews WHERE reviewer_account_id=$1', [id]);
       await client.query("UPDATE member_reports SET status='resolved',resolved_by='author_deleted',resolved_at=now() WHERE target_kind='comment' AND status='pending' AND target_id IN (SELECT id FROM post_comments WHERE account_id=$1)", [id]);
       await client.query("UPDATE content_offerings SET status='archived',archived_at=coalesce(archived_at,now()),version=version+1,updated_at=now() WHERE account_id=$1 AND status='active'", [id]);
       await client.query("UPDATE post_attachments SET status='inactive',updated_at=now() WHERE provider_account_id=$1", [id]);

@@ -7,7 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { ProductReviews, reviewedProduct } from '../dist/shop/product-reviews.js';
 import { AdminService } from '../dist/admin/admin.service.js';
 import { ContentReviewsService } from '../dist/admin/content-reviews.js';
-import { AccountDataService } from '../dist/content/account-data.js';
+import { AccountDataService, purgeDueAccounts } from '../dist/content/account-data.js';
 
 // M-146: shop product reviews by people who received the product, and comparing products.
 const pg = new PGlite();
@@ -99,6 +99,26 @@ test('staff can hide a review; its writer can ask for another look, and it is in
   assert.deepEqual([item.noun, item.label, item.canAsk], ['shop review', 'It shed a lot.', true]);
   const exported = await new AccountDataService(database).exportData(kofi as any) as any;
   assert.deepEqual(exported.reviews.map((r: any) => [r.about, r.rating, r.status]), [['shop product', 2, 'hidden']]);
+});
+
+test('a deactivated writer’s review is hidden, a deleted one’s is gone, and people can take theirs back', async () => {
+  const before = (await reviews.list('woo-1')).summary.count;
+  await sql.query("UPDATE accounts SET deactivated_at=now(),deactivated_by='owner' WHERE id=$1", [ama.accountId]);
+  const hidden = await reviews.list('woo-1');
+  assert.deepEqual([hidden.items.length, hidden.summary.count], [before - 1, before - 1]);
+  await sql.query('UPDATE accounts SET deactivated_at=NULL,deactivated_by=NULL WHERE id=$1', [ama.accountId]);
+  await assert.rejects(reviews.remove(kofi as any, 'woo-1'), /can’t be deleted now/);
+  await order(ama, 'woo-2', 'collected');
+  await reviews.write(ama as any, 'woo-2', text);
+  assert.deepEqual([(await reviews.remove(ama as any, 'woo-2')).items.length, (await reviews.list('woo-2', ama.accountId)).mayReview], [0, true]);
+  const gone = actor('Leaving');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [gone.accountId, gone.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [gone.identityId, 'https://shop.example.test', gone.identityId, gone.accountId, gone.displayName]);
+  await order(gone, 'woo-10', 'collected');
+  await reviews.write(gone as any, 'woo-10', text);
+  await sql.query("INSERT INTO account_deletions(id,account_id,requested_by,requested_at,due_at) VALUES($1,$2,$3,now()-interval '31 days',now()-interval '1 day')", [randomUUID(), gone.accountId, gone.identityId]);
+  await purgeDueAccounts(database);
+  assert.equal((await sql.query('SELECT 1 FROM shop_product_reviews WHERE reviewer_account_id=$1', [gone.accountId])).rows.length, 0);
 });
 
 test('up to four products are compared in the order chosen, sold out included', async () => {

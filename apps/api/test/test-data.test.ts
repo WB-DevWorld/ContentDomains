@@ -120,6 +120,10 @@ test('loads every feature sample on staging, then removes every row it made', as
   await sql.query('INSERT INTO post_likes(account_id,post_id) VALUES($1,$2)', [member.accountId, post]);
   await sql.query("INSERT INTO post_comments(id,post_id,account_id,client_request_id,depth,body) VALUES($1,$2,$3,'real',1,'Nice')", [randomUUID(), post, member.accountId]);
 
+  // So does a shop review a test account wrote on its order (M-146).
+  const bought = (await sql.query("SELECT id,account_id FROM shop_orders WHERE account_id<>$1 AND account_id<>$2 LIMIT 1", [admin.accountId, member.accountId])).rows[0];
+  await sql.query("INSERT INTO shop_product_reviews(id,product_id,product_title,reviewer_account_id,order_id,rating,body) VALUES($1,'woo-1','Test wig',$2,$3,5,'Lovely')", [randomUUID(), bought.account_id, bought.id]);
+
   const after = await s.remove(admin);
   assert.equal(after.loaded, false);
   assert.deepEqual(await counts(), baseline);

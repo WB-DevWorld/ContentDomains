@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpException, Param, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpException, Param, Put, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { ProductReviews } from './product-reviews.js';
@@ -22,4 +22,7 @@ export class ProductReviewsController {
 
   @Put('shop/products/:id/review')
   async write(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.reviews.write(await this.auth.assertMutation(request), id, body); }
+
+  @Delete('shop/products/:id/review')
+  async remove(@Req() request: Request, @Param('id') id: string) { return this.reviews.remove(await this.auth.assertMutation(request), id); }
 }

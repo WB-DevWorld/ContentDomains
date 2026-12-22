@@ -577,6 +577,7 @@ export class TestDataService {
     // commerce_events is append-only (M-074): the only change it allows is detaching the account.
     await run('UPDATE commerce_events SET account_id=NULL WHERE account_id=ANY($1::uuid[])', [T]);
     await run('DELETE FROM shop_bag_items WHERE account_id=ANY($1::uuid[])', [T]);
+    await run('DELETE FROM shop_product_reviews WHERE reviewer_account_id=ANY($1::uuid[])', [T]);
     await run('DELETE FROM shop_orders WHERE account_id=ANY($1::uuid[])', [T]);
     await run('DELETE FROM billing_events WHERE invoice_id IN (SELECT id FROM billing_invoices WHERE account_id=ANY($1::uuid[]))', [T]);
     await run('DELETE FROM billing_invoices WHERE account_id=ANY($1::uuid[])', [T]);

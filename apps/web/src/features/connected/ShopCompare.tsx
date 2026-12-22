@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Icon from "@/components/Icon";
 import { useResource } from "./resource";
 import { ReviewSummary } from "./Reviews";
@@ -48,17 +48,21 @@ function CompareFor() {
   const bag = useResource<Bag>(session ? "/api/shop/bag" : null, viewerScope(session));
   const guest = useGuestBag();
   const count = (session ? bag.data?.lines ?? [] : guest).reduce((sum, line) => sum + line.quantity, 0);
-  // While a new answer loads after one is removed, the rest stay on screen.
-  const products = (answer.data?.products ?? []).filter(product => chosen.includes(product.id));
-  const missing = (answer.data?.missing ?? []).filter(id => chosen.includes(id));
+  // After one is removed the rest stay on screen, whatever the new read does.
+  const [held, setHeld] = useState<Answer | null>(null);
+  useEffect(() => { if (answer.data) setHeld(answer.data); }, [answer.data]);
+  const data = answer.data ?? held;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const products = (data?.products ?? []).filter(product => chosen.includes(product.id));
+  const missing = (data?.missing ?? []).filter(id => chosen.includes(id));
   const rows = compareRows(products);
-  const remove = (id: string, title: string) => { setCompared(id, false); setMessage(`${title} is out of Compare.`); };
+  const remove = (id: string, title: string) => { setCompared(id, false); setMessage(`${title} is out of Compare.`); heading.current?.focus({ preventScroll: true }); };
   const body = () => {
     if (!chosen.length) return <div className="shp-empty"><h2>Nothing to compare yet</h2><p>Open a product and choose Compare. Add up to {COMPARE_LIMIT} to see their prices, options and reviews side by side.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>;
-    if (answer.error && !answer.data) return <Problem message={answer.error} retry={answer.reload} />;
-    if (!answer.data) return <Loading text="Opening your comparison…" />;
+    if (answer.error && !products.length) return <Problem message={answer.error} retry={answer.reload} />;
+    if (!data) return <Loading text="Opening your comparison…" />;
     return <>
-      {missing.length > 0 && <p role="status">{answer.data.incomplete ? "Some products’ shop can’t be reached just now." : missing.length === 1 ? "One product you chose is no longer offered." : `${missing.length} products you chose are no longer offered.`} <button type="button" className="ms-linkish" onClick={() => answer.data!.incomplete ? answer.reload() : missing.forEach(id => setCompared(id, false))}>{answer.data.incomplete ? "Try again" : "Remove"}</button></p>}
+      {missing.length > 0 && <p role="status">{data.incomplete ? "Some products’ shop can’t be reached just now." : missing.length === 1 ? "One product you chose is no longer offered." : `${missing.length} products you chose are no longer offered.`} <button type="button" className="ms-linkish" onClick={() => data.incomplete ? answer.reload() : missing.forEach(id => setCompared(id, false))}>{data.incomplete ? "Try again" : "Remove"}</button></p>}
       {products.length > 0 && <div className="shp-compare" role="region" aria-label="Comparison table" tabIndex={0}><table>
         <thead><tr><th scope="col"><span className="ms-sr">Detail</span></th>{products.map(product => <th key={product.id} scope="col">
           <Link href={productPath(product.id)}><ShopPhoto src={product.image} category={product.category} /><span>{product.title}</span></Link>
@@ -66,7 +70,7 @@ function CompareFor() {
         </th>)}</tr></thead>
         <tbody>
           <tr><th scope="row">Price</th>{products.map(product => <td key={product.id}><strong>{productPrice(product)}</strong></td>)}</tr>
-          <tr><th scope="row">Reviews</th>{products.map(product => <td key={product.id}>{product.store?.mode === "redirect" ? "Not reviewed on Matlao" : <ReviewSummary summary={answer.data!.reviews[product.id] ?? { count: 0, average: null }} />}</td>)}</tr>
+          <tr><th scope="row">Reviews</th>{products.map(product => <td key={product.id}>{product.store?.mode === "redirect" ? "Not reviewed on Matlao" : <ReviewSummary summary={data.reviews[product.id] ?? { count: 0, average: null }} />}</td>)}</tr>
           <tr><th scope="row">Availability</th>{products.map(product => <td key={product.id}>{product.stock > 0 ? "In stock" : "Out of stock"}</td>)}</tr>
           <tr><th scope="row">Sold by</th>{products.map(product => <td key={product.id}>{sellerName(product) || "Matlao"}{product.store?.mode === "redirect" && ", on its own site"}</td>)}</tr>
           <tr><th scope="row">Category</th>{products.map(product => <td key={product.id}>{product.category}</td>)}</tr>
@@ -78,7 +82,7 @@ function CompareFor() {
   };
   return <div className="ms-shop shp-shop">
     <ShopBar current="compare" count={count} />
-    <div className="ms-heading"><h1>Compare products</h1></div>
+    <div className="ms-heading"><h1 ref={heading} tabIndex={-1}>Compare products</h1></div>
     <p className="ms-sr" role="status">{message}</p>
     {body()}
   </div>;

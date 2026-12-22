@@ -79,7 +79,9 @@ function ProductFor() {
     const missing = /not offered|closed/i.test(detail.error);
     return <div className="ms-shop shp-shop ms-product-page">{back}{missing
       ? <div className="ct-empty"><h1>This product isn’t available.</h1><p>{detail.error}</p><Link className="ct-button" href="/shop/">See the shop</Link></div>
-      : <Problem message={detail.error} retry={detail.reload} />}</div>;
+      : <Problem message={detail.error} retry={detail.reload} />}
+      {/* Someone who bought it can still read and write its reviews. */}
+      {missing && session && !id.startsWith("wcs-") && <ProductReviews productId={id} />}</div>;
   }
   if (!detail.data || !product) return null;
   const { settings, related, payments } = detail.data;

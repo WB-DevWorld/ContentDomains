@@ -90,7 +90,7 @@ export class ContentReviewService {
     const offering = (await this.db.query<{ account_id: string; status: string }>('SELECT account_id,status FROM content_offerings WHERE id=$1', [offeringId])).rows[0];
     if (!offering || !['active', 'archived'].includes(offering.status)) throw new NotFoundException('Offering not found.');
     const rows = await this.db.query<ReviewRow>(
-      `${REVIEW_SELECT} WHERE r.offering_id=$1 AND r.status='visible'
+      `${REVIEW_SELECT} WHERE r.offering_id=$1 AND r.status='visible' AND (a.deactivated_at IS NULL OR a.id=$2)
          AND ($2::uuid IS NULL OR r.reviewer_account_id=$2 OR NOT EXISTS(SELECT 1 FROM account_blocks b
            WHERE (b.blocker_account_id=$2 AND b.blocked_account_id=r.reviewer_account_id) OR (b.blocker_account_id=r.reviewer_account_id AND b.blocked_account_id=$2)))
        ORDER BY r.created_at DESC,r.id DESC LIMIT 200`, [offeringId, viewerAccountId ?? null]);
@@ -105,7 +105,7 @@ export class ContentReviewService {
     if (viewerAccountId && viewerAccountId !== sellerId && (await this.db.query(`SELECT ${BLOCKED} AS blocked`, [viewerAccountId, sellerId])).rows[0]?.blocked) throw new NotFoundException('Account not found.');
     const rows = await this.db.query<ReviewRow>(
       // Reviews stay even when the offering was archived or removed by Matlao.
-      `${REVIEW_SELECT} WHERE r.seller_account_id=$1 AND r.status='visible'
+      `${REVIEW_SELECT} WHERE r.seller_account_id=$1 AND r.status='visible' AND a.deactivated_at IS NULL
        ORDER BY r.created_at DESC,r.id DESC LIMIT 200`, [sellerId]);
     return { summary: await this.summary('seller_account_id', sellerId), items: rows.rows.map(row => this.dto(row)) };
   }
@@ -120,7 +120,7 @@ export class ContentReviewService {
 
   private async summary(column: 'offering_id' | 'seller_account_id', id: string) {
     const row = (await this.db.query<{ count: string; average: string | null }>(
-      `SELECT count(*)::text AS count,round(avg(rating)::numeric,1)::text AS average FROM offering_reviews WHERE ${column}=$1 AND status='visible'`, [id])).rows[0];
+      `SELECT count(*)::text AS count,round(avg(r.rating)::numeric,1)::text AS average FROM offering_reviews r JOIN accounts a ON a.id=r.reviewer_account_id WHERE r.${column}=$1 AND r.status='visible' AND a.deactivated_at IS NULL`, [id])).rows[0];
     return { count: Number(row?.count ?? 0), average: row?.average ? Number(row.average) : null };
   }
 

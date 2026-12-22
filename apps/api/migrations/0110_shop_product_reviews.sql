@@ -2,7 +2,8 @@
 -- Only someone who received the product from a Matlao shop order may review it. A review belongs to
 -- the product, not to one of its options, and stays when the product is no longer sold.
 -- Rollback: drop the table, then put the earlier target_kind list back (0020) once no
--- moderation_actions row has target_kind 'product_review'.
+-- moderation_actions row has target_kind 'product_review'. Before going back to earlier code, remove
+-- those rows: it does not know that kind.
 CREATE TABLE IF NOT EXISTS shop_product_reviews (
   id uuid PRIMARY KEY,
   product_id text NOT NULL CHECK (length(product_id) BETWEEN 1 AND 120),

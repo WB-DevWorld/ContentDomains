@@ -1575,4 +1575,8 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Reviews are moderated like the rest** (kind `product_review`), and their writer can ask for another look. Sellers cannot reply yet: the shop's products have no seller account in Matlao.
 - **Comparing** takes up to four products, chosen on the product page and kept on the device only; signing out clears them.
 - **The data export now holds the reviews a member wrote**, of shop products and of members' offers, which it had left out.
+- **A member can delete their own review**, unless staff are looking at it or moderated it. Then it stays on record.
+- **A deactivated account's reviews are hidden and not counted** until it is back, for shop products and for members' offers. Deleting an account deletes the reviews it wrote, like its comments; the privacy notice draft and the account page say so.
+- **The day a pickup was collected is now written in `delivered_at`**, and a refund that finds the goods delivered writes it too. A refund replaces the stage, so without it a refunded buyer lost the right to review.
+- **Known limit:** reviews are kept by product id. If a store gives a product a new id, its reviews stay with the old one.
 - **Migration 0110** adds the table `shop_product_reviews` and one more kind to the moderation history.
