@@ -68,7 +68,7 @@ test("installed apps, offline browsers and work in progress never see the offer"
   assert.equal(showsOffer({ ...base, standalone: true }), false);
   assert.equal(showsOffer({ ...base, installedAt: now - day }), false);
   assert.equal(showsOffer({ ...base, online: false }), false);
-  for (const pathname of ["/studio/", "/admin/featured/", "/review-queue/", "/auth-complete/"]) assert.equal(showsOffer({ ...base, pathname }), false, pathname);
+  for (const pathname of ["/studio/", "/promote/", "/admin/featured/", "/review-queue/", "/auth-complete/"]) assert.equal(showsOffer({ ...base, pathname }), false, pathname);
   for (const pathname of ["/", "/explore/", "/post/", "/saved/", "/me/"]) assert.equal(showsOffer({ ...base, pathname }), true, pathname);
   // A removed app stops counting once its launch mark lapses.
   assert.equal(isInstalled({ now, standalone: false, installedAt: now - INSTALLED_MARK_MS }), false);

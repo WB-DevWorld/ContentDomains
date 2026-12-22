@@ -18,6 +18,7 @@ test("a top-up needs the no-withdrawal, no-refund rule accepted, and plans and P
   assert.match(wallet, /disabled=\{busy \|\| !accepted/);
   assert.match(wallet, /can’t be withdrawn or refunded/);
   assert.match(read("Membership.tsx"), /payWith: "wallet"/);
-  assert.match(read("Promote.tsx"), /\/wallet`, \{ method: "POST"/);
+  assert.match(read("PromoteResults.tsx"), /step\(c, "wallet"/);
+  assert.match(read("PromoteFlow.tsx"), /key: "wallet"/);
   assert.doesNotMatch(read("Shop.tsx"), /\/api\/wallet/, "the shop does not take wallet money");
 });

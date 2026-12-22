@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { api, errorText } from "./api";
+import { useEffect, useRef, useState } from "react";
+import { ApiError, api, errorText } from "./api";
 import { useResource } from "./resource";
 import { formatMinor } from "./promotion-rules";
+import "./v10-promote.css";
 
 // Matlao Ads buyer tools (M-132): targeting shared with Promote, the real-traffic reach
 // estimate, and booking a sponsor spot (Rankings, hub or category pages) for chosen days.
@@ -29,13 +30,13 @@ function toggle(list: string[], value: string) { return list.includes(value) ? l
 /** Interests and hours of the day, the targeting Promote campaigns and sponsorships share. */
 export function TargetingFields({ value, onChange, disabled }: { value: Targeting; onChange: (next: Targeting) => void; disabled?: boolean }) {
   return <>
-    <fieldset className="ct-field pr-chips"><legend>Interests (optional)</legend>
+    <fieldset className="ct-field pr-chips"><legend>Only people into</legend>
       <div>{INTERESTS.map(name => <label key={name} className="pr-chip"><input type="checkbox" disabled={disabled} checked={value.interests.includes(name)} onChange={() => onChange({ ...value, interests: toggle(value.interests, name) })} /> {name}</label>)}</div>
-      <small className="ap-hint">People who opened or saved posts in these styles recently, and everyone on a page about them. Leave empty to reach everyone.</small>
+      <small className="ap-hint">Leave empty to reach everyone.</small>
     </fieldset>
-    <fieldset className="ct-field pr-chips"><legend>Time of day, Ghana time (optional)</legend>
+    <fieldset className="ct-field pr-chips"><legend>Time of day (Ghana time)</legend>
       <div>{DAYPARTS.map(part => <label key={part.label} className="pr-chip"><input type="checkbox" disabled={disabled} checked={value.dayparts.includes(part.label)} onChange={() => onChange({ ...value, dayparts: toggle(value.dayparts, part.label) })} /> {part.label}</label>)}</div>
-      <small className="ap-hint">Leave empty to show all day.</small>
+      <small className="ap-hint">Leave empty for all day.</small>
     </fieldset>
   </>;
 }
@@ -65,10 +66,9 @@ const MODES: Record<string, string> = { co: "Co-sponsor (up to 3 names)", exclus
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const isoDay = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
-/** "Sponsor a page": book a Presented-by band for chosen days, paid from the wallet before review. */
 /**
- * The reads behind SponsorSpots. Promote calls this at the top of the page so they start with
- * its own reads instead of after them (M-111, EA-041). Pass null as the scope until signed in.
+ * The reads behind SponsorSpots, started by its page with the page's own reads instead of after
+ * them (M-111, EA-041). Pass null as the scope until signed in.
  */
 export function useSponsorSpotsData(scope: string | null) {
   const catalogue = useResource<Catalogue>("/api/ads/catalogue");
@@ -76,6 +76,7 @@ export function useSponsorSpotsData(scope: string | null) {
   return { catalogue, mine };
 }
 
+/** "Sponsor a page": book a Presented-by band for chosen days, paid from the wallet before review. */
 export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { csrfToken: string; reads: ReturnType<typeof useSponsorSpotsData>; posts: { id: string; title: string }[]; walletMinor: number | null; done: () => void }) {
   const { catalogue, mine } = reads;
   const [spotKey, setSpotKey] = useState("");
@@ -98,9 +99,12 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
+  const [unsure, setUnsure] = useState(false);
+  /** The bookings there were just before paying, so a new one can be told from an old one. */
+  const known = useRef<Set<string>>(new Set());
   const data = catalogue.data;
   const spot = data?.spots.find(item => item.key === spotKey) ?? data?.spots[0];
-  useEffect(() => { setQuote(null); }, [spotKey, start, end, weekdays, mode, share, pricing, bid, budget, country, tab, targeting, cap, sponsorName, headline, linkPostId]);
+  useEffect(() => { setQuote(current => unsure ? current : null); }, [spotKey, start, end, weekdays, mode, share, pricing, bid, budget, country, tab, targeting, cap, sponsorName, headline, linkPostId]);
   if (!data || !data.enabled || !spot) return null;
   const body = {
     spotKey: spot.key, start, end, weekdays, mode: pricing === "best_effort" ? "co" : mode, sharePercent: Number(share), pricing, bidPerThousand: bid, budget, country,
@@ -114,69 +118,111 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
     finally { setBusy(false); }
   }
   const review = () => act(async () => { setQuote(await api<Quote>("/api/ads/sponsorships/quote", { method: "POST", csrfToken, body })); });
-  const book = () => act(async () => { await api("/api/ads/sponsorships", { method: "POST", csrfToken, body }); setQuote(null); mine.reload(); done(); }, "Booked and paid from your wallet. Staff will review it before it shows.");
-  const cancel = (id: string) => act(async () => { await api(`/api/ads/sponsorships/${encodeURIComponent(id)}/cancel`, { method: "POST", csrfToken }); mine.reload(); done(); }, "Cancelled. The full amount is back in your wallet.");
+  const booked = "Booked and paid from your wallet. We’ll check it before it shows.";
+  async function book() {
+    setBusy(true); setIssue(""); setNotice("");
+    let paying = false;
+    try {
+      // Days fill up while a member reads, which can change the price: never charge another one than the button says.
+      const now = await api<Quote>("/api/ads/sponsorships/quote", { method: "POST", csrfToken, body });
+      if (now.priceMinor !== quote?.priceMinor || now.problems.length || now.checkout.reason) { setQuote(now); setIssue(now.checkout.reason ? "" : now.problems.length ? "Some of these days have just been taken." : "The price has just changed. Nothing was charged. Check it, then book."); return; }
+      known.current = new Set((await api<{ sponsorships: Sponsorship[] }>("/api/ads/sponsorships")).sponsorships.map(item => item.id));
+      paying = true;
+      await api("/api/ads/sponsorships", { method: "POST", csrfToken, body });
+      setQuote(null); setNotice(booked); mine.reload(); done();
+    } catch (error) {
+      // A lost answer is not a failed payment, so it is checked before another try.
+      if (paying && error instanceof ApiError && (error.status === 0 || error.status >= 500)) setUnsure(true);
+      else setIssue(errorText(error));
+    } finally { setBusy(false); }
+  }
+  const askServer = () => act(async () => {
+    const look = async () => (await api<{ sponsorships: Sponsorship[] }>("/api/ads/sponsorships")).sponsorships.some(item => !known.current.has(item.id));
+    let found = await look();
+    if (!found) { await new Promise(resolve => setTimeout(resolve, 4000)); found = await look(); }
+    setUnsure(false); mine.reload(); done();
+    if (found) { setQuote(null); setNotice(booked); } else setIssue("That payment did not go through. You can try again.");
+  });
   const shown = quote?.days.slice(0, 7) ?? [];
-  return <section className="mb-card" id="sponsor" aria-labelledby="pr-sponsor">
-    <h2 id="pr-sponsor">Sponsor a page</h2>
-    <p>Put your name on the Rankings page, a hub or a style category for the days you choose, as “Presented by”. Sponsors sit beside lists, never in them, and no payment changes any ranking. <Link className="ct-text-link" href="/help/rankings/">How Rankings work</Link></p>
-    <div className="pr-row">
-      <label className="ct-field">Page<select value={spot.key} onChange={event => setSpotKey(event.target.value)}>{data.spots.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
-      <label className="ct-field">Audience country<select value={country} onChange={event => setCountry(event.target.value)}>{Object.entries(data.countries).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
-    </div>
+  const changed = [weekdays.length > 0, pricing !== "guaranteed", mode !== "co", tab !== "everyone", targeting.interests.length > 0, targeting.dayparts.length > 0, Boolean(cap), country !== "GH"].filter(Boolean).length;
+  return <div className="prm-sponsor">
+    {/* Nothing may change while a payment is on its way or unconfirmed: the price belongs to these exact choices. */}
+    <fieldset className="prm-fields" disabled={busy || unsure}>
+    <label className="ct-field">Which page?<select value={spot.key} onChange={event => setSpotKey(event.target.value)}>{data.spots.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
     <div className="pr-row">
       <label className="ct-field">First day<input type="date" value={start} min={isoDay(0)} onChange={event => setStart(event.target.value)} /></label>
       <label className="ct-field">Last day<input type="date" value={end} min={start} onChange={event => setEnd(event.target.value)} /></label>
     </div>
-    <fieldset className="ct-field pr-chips"><legend>Only on these weekdays (optional)</legend>
-      <div>{WEEKDAYS.map((name, index) => <label key={name} className="pr-chip"><input type="checkbox" checked={weekdays.includes(index)} onChange={() => setWeekdays(current => current.includes(index) ? current.filter(d => d !== index) : [...current, index])} /> {name}</label>)}</div>
+    <label className="ct-field">Name to show<input maxLength={60} value={sponsorName} placeholder="Your account name" onChange={event => setSponsorName(event.target.value)} /></label>
+    <label className="ct-field">When people tap it, open<select value={linkPostId} onChange={event => setLinkPostId(event.target.value)}><option value="">Your profile</option>{posts.map(post => <option key={post.id} value={post.id}>{post.title}</option>)}</select></label>
+    <details className="prm-details"><summary>More options{changed ? ` (${changed} changed)` : ""}</summary>
+      <label className="ct-field">Line under your name<input maxLength={90} value={headline} onChange={event => setHeadline(event.target.value)} /></label>
+      <label className="ct-field">Country<select value={country} onChange={event => setCountry(event.target.value)}>{Object.entries(data.countries).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
+      {spot.page === "rankings" && <label className="ct-field">Rankings tab<select value={tab} onChange={event => setTab(event.target.value)}><option value="everyone">Every tab</option><option value="female">Women</option><option value="male">Men</option></select></label>}
+      {pricing === "guaranteed" && <label className="ct-field">Share the page with others?<select value={mode} onChange={event => setMode(event.target.value)}>{Object.entries(MODES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
+        <small className="ap-hint">Being the only sponsor costs {data.exclusivePercent}% of the page price. Sharing costs {data.coSponsorPercent}%.</small></label>}
+      {pricing === "guaranteed" && mode === "sov" && <label className="ct-field">Your share of views (%)<input inputMode="numeric" value={share} onChange={event => setShare(event.target.value)} /></label>}
+      {spot.biddingEnabled && <fieldset className="ct-field pr-chips"><legend>How to buy</legend><div>
+        <label className="pr-chip"><input type="radio" name="pricing" checked={pricing === "guaranteed"} onChange={() => setPricing("guaranteed")} /> Fixed price</label>
+        <label className="pr-chip"><input type="radio" name="pricing" checked={pricing === "best_effort"} onChange={() => setPricing("best_effort")} /> Bid for views</label>
+      </div><small className="ap-hint">With a fixed price your views are reserved. Bids compete for what is left, and you never pay more than your bid.</small></fieldset>}
+      {pricing === "best_effort" && <div className="pr-row">
+        <label className="ct-field">Your bid ({data.currency} per 1,000 views)<input inputMode="decimal" value={bid} onChange={event => setBid(event.target.value)} /></label>
+        <label className="ct-field">Budget ({data.currency})<input inputMode="decimal" value={budget} onChange={event => setBudget(event.target.value)} /></label>
+      </div>}
+      <fieldset className="ct-field pr-chips"><legend>Only on these days</legend>
+        <div>{WEEKDAYS.map((name, index) => <label key={name} className="pr-chip"><input type="checkbox" checked={weekdays.includes(index)} onChange={() => setWeekdays(current => current.includes(index) ? current.filter(d => d !== index) : [...current, index])} /> {name}</label>)}</div>
+        <small className="ap-hint">Leave empty for every day.</small>
+      </fieldset>
+      <TargetingFields value={targeting} onChange={setTargeting} />
+      <label className="ct-field">Times a day for each person, at most<input inputMode="numeric" placeholder={String(data.defaultFrequencyCap)} value={cap} onChange={event => setCap(event.target.value)} /></label>
+    </details>
     </fieldset>
-    {spot.biddingEnabled && <fieldset className="ct-field pr-chips"><legend>How to buy</legend><div>
-      <label className="pr-chip"><input type="radio" name="pricing" checked={pricing === "guaranteed"} onChange={() => setPricing("guaranteed")} /> Fixed price, views reserved</label>
-      <label className="pr-chip"><input type="radio" name="pricing" checked={pricing === "best_effort"} onChange={() => setPricing("best_effort")} /> Bid per 1,000 views</label>
-    </div><small className="ap-hint">Bids compete for room the fixed-price sponsors leave. You pay just above the next bid, never more than yours.</small></fieldset>}
-    {pricing === "guaranteed" ? <div className="pr-row">
-      <label className="ct-field">Kind<select value={mode} onChange={event => setMode(event.target.value)}>{Object.entries(MODES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
-        <small className="ap-hint">Exclusive costs {data.exclusivePercent}% of the page rate; each co-sponsor pays {data.coSponsorPercent}%.</small></label>
-      {mode === "sov" && <label className="ct-field">Share of views (%)<input inputMode="numeric" value={share} onChange={event => setShare(event.target.value)} /></label>}
-    </div> : <div className="pr-row">
-      <label className="ct-field">Your bid ({data.currency} per 1,000 views)<input inputMode="decimal" value={bid} onChange={event => setBid(event.target.value)} /></label>
-      <label className="ct-field">Budget ({data.currency})<input inputMode="decimal" value={budget} onChange={event => setBudget(event.target.value)} /></label>
-    </div>}
-    {spot.page === "rankings" && <label className="ct-field">Rankings tab<select value={tab} onChange={event => setTab(event.target.value)}><option value="everyone">Every tab</option><option value="female">Women</option><option value="male">Men</option></select></label>}
-    <TargetingFields value={targeting} onChange={setTargeting} />
-    <div className="pr-row">
-      <label className="ct-field">Times a person a day (most)<input inputMode="numeric" placeholder={String(data.defaultFrequencyCap)} value={cap} onChange={event => setCap(event.target.value)} /></label>
-      <label className="ct-field">Sponsor name<input maxLength={60} value={sponsorName} placeholder="Your account name" onChange={event => setSponsorName(event.target.value)} /></label>
-    </div>
-    <label className="ct-field">Line under the name (optional)<input maxLength={90} value={headline} onChange={event => setHeadline(event.target.value)} /></label>
-    <label className="ct-field">Link to<select value={linkPostId} onChange={event => setLinkPostId(event.target.value)}><option value="">Your profile</option>{posts.map(post => <option key={post.id} value={post.id}>{post.title}</option>)}</select>
-      <small className="ap-hint">Sponsor links stay inside Matlao: your profile or one of your public posts.</small></label>
-    <button type="button" className="ct-button" disabled={busy} onClick={() => void review()}>{busy && !quote ? "Checking…" : "See price and reach"}</button>
+    <button type="button" className="ct-button prm-main" disabled={busy || unsure} onClick={() => void review()}>{busy && !quote ? "Checking…" : "See the price"}</button>
     {quote && <div className="pr-review" aria-live="polite">
-      <h3>{quote.spot.label}: {quote.days.length} {quote.days.length === 1 ? "day" : "days"}</h3>
-      <ReachSummary reach={quote.reach} perDayLabel="sponsor views a day expected for this booking" />
-      <div className="ct-table-scroll"><table className="pr-table">
-        <thead><tr><th scope="col">Day</th><th scope="col">Views</th><th scope="col">Per 1,000</th><th scope="col">Sold</th><th scope="col">Note</th></tr></thead>
-        <tbody>{shown.map(line => <tr key={line.day}><td>{line.day}</td><td>{line.forecastViews.toLocaleString("en-GB")}</td><td>{formatMinor(quote.currency, Math.ceil(line.rateMicros * 1000 / 10_000))}</td><td>{line.soldPercent}%</td><td>{line.problem ? <span className="ct-error-text">{line.problem}</span> : line.season ?? ""}</td></tr>)}</tbody>
-      </table></div>
-      {quote.days.length > shown.length && <p className="ct-muted">And {quote.days.length - shown.length} more days.</p>}
-      <dl className="mb-rows">
-        <div><dt>{pricing === "guaranteed" ? "Views reserved" : "Views your budget can buy, about"}</dt><dd>{quote.forecastViews.toLocaleString("en-GB")}</dd></div>
+      <h2>{quote.spot.label}, {quote.days.length} {quote.days.length === 1 ? "day" : "days"}</h2>
+      <dl className="prm-summary">
         <div><dt>Price, paid now</dt><dd>{formatMinor(quote.currency, quote.priceMinor)}</dd></div>
+        <div><dt>{pricing === "guaranteed" ? "Views reserved for you" : "Views it can buy, about"}</dt><dd>{quote.forecastViews.toLocaleString("en-GB")}</dd></div>
       </dl>
-      {pricing === "guaranteed" && <p className="mb-fine">If fewer views than reserved are delivered, the run is extended at no cost. Payments are not refunded as cash; if staff decline it, the full amount goes back to your wallet.</p>}
-      {quote.problems.length ? <p className="ct-error-text" role="alert">Some days are not available. Change the dates or the kind of booking.</p>
+      <details className="prm-details"><summary>See the price for each day</summary>
+        <ReachSummary reach={quote.reach} perDayLabel="sponsor views a day expected for this booking" />
+        <div className="ct-table-scroll"><table className="pr-table">
+          <thead><tr><th scope="col">Day</th><th scope="col">Views</th><th scope="col">Per 1,000</th><th scope="col">Sold</th><th scope="col">Note</th></tr></thead>
+          <tbody>{shown.map(line => <tr key={line.day}><td>{line.day}</td><td>{line.forecastViews.toLocaleString("en-GB")}</td><td>{formatMinor(quote.currency, Math.ceil(line.rateMicros * 1000 / 10_000))}</td><td>{line.soldPercent}%</td><td>{line.problem ? <span className="ct-error-text">{line.problem}</span> : line.season ?? ""}</td></tr>)}</tbody>
+        </table></div>
+        {quote.days.length > shown.length && <p className="ct-muted">And {quote.days.length - shown.length} more days.</p>}
+      </details>
+      {pricing === "guaranteed" && <p className="mb-fine">If you get fewer views than reserved, we run it longer at no cost. We check every sponsor first; if we say no, the full amount goes back to your wallet. Payments are not refunded as cash.</p>}
+      {pricing === "best_effort" && <p className="mb-fine">We check every sponsor first; if we say no, the full amount goes back to your wallet. What your bid doesn’t use by the last day goes back to your wallet too. Payments are not refunded as cash.</p>}
+      {unsure ? <div className="prm-short"><p className="ct-error-text" role="alert">We couldn’t confirm this payment. Check whether it went through before you pay again.</p><button type="button" className="ct-button prm-main" disabled={busy} onClick={() => void askServer()}>{busy ? "Checking…" : "Check now"}</button></div>
+        : quote.problems.length ? <p className="ct-error-text" role="alert">{quote.problems[0]} Change the dates or the options above.</p>
         : quote.checkout.reason ? <p className="ct-muted">{quote.checkout.reason}</p>
         : <div className="pr-wallet">
-          <button type="button" className="ct-button" disabled={busy || (walletMinor !== null && walletMinor < quote.priceMinor)} onClick={() => void book()}>Book and pay {formatMinor(quote.currency, quote.priceMinor)} from wallet{quote.checkout.simulated ? " (simulated)" : ""}</button>
+          <button type="button" className="ct-button" disabled={busy || (walletMinor !== null && walletMinor < quote.priceMinor)} onClick={() => void book()}>{busy ? "Paying…" : `Book and pay ${formatMinor(quote.currency, quote.priceMinor)} from wallet${quote.checkout.simulated ? " (simulated)" : ""}`}</button>
           {walletMinor !== null && <small className="mb-fine">Wallet balance {formatMinor(quote.currency, walletMinor)}{walletMinor < quote.priceMinor ? <> · <Link href="/wallet/">Top up your wallet</Link></> : null}</small>}
         </div>}
     </div>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
     {notice && <p className="mb-notice" role="status">{notice}</p>}
-    {!!mine.data?.sponsorships.length && <>
-      <h3>Your sponsorships</h3>
+  </div>;
+}
+
+/** The member's own sponsorships. Shown even while new bookings are closed: they were paid for. */
+export function SponsoredPages({ csrfToken, mine, done }: { csrfToken: string; mine: ReturnType<typeof useSponsorSpotsData>["mine"]; done: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const [notice, setNotice] = useState("");
+  async function cancel(id: string) {
+    setBusy(true); setIssue(""); setNotice("");
+    try { await api(`/api/ads/sponsorships/${encodeURIComponent(id)}/cancel`, { method: "POST", csrfToken }); setNotice("Cancelled. The full amount is back in your wallet."); done(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); mine.reload(); }
+  }
+  if (mine.error) return <p className="ct-error-text" role="alert">We couldn’t load the pages you sponsor. {mine.error} <button type="button" className="ct-text-button" onClick={mine.reload}>Try again</button></p>;
+  if (!mine.data?.sponsorships.length) return null;
+  return <section>
+      <h2>Pages you sponsor</h2>
       <ul className="pr-sponsorships">{mine.data.sponsorships.map(item => <li key={item.id} className="mb-model">
         <strong>{item.spot.label} · {item.statusLabel}{item.simulated ? " (simulated)" : ""}</strong>
         <p>{item.firstDay === item.lastDay ? item.firstDay : `${item.firstDay} to ${item.lastDay}`} ({item.days.length} {item.days.length === 1 ? "day" : "days"}) · {MODES[item.mode] ?? item.mode}{item.pricing === "best_effort" ? " · bid" : ""} · {formatMinor(item.currency, item.priceMinor)}</p>
@@ -184,6 +230,7 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
         {item.decisionReason && <p className="ct-muted">Staff: {item.decisionReason}</p>}
         {item.status === "in_review" && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void cancel(item.id)}>Cancel and refund to wallet</button>}
       </li>)}</ul>
-    </>}
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {notice && <p className="mb-notice" role="status">{notice}</p>}
   </section>;
 }

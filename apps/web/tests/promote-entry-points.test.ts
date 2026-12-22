@@ -15,14 +15,13 @@ test("Promote can be found from the account menu, settings, membership and every
 });
 
 test("Promote explains what to do when there is no public post to promote", () => {
-  const page = read("Promote.tsx");
-  assert.match(page, /!postId \? <div className="pr-empty">/);
-  assert.match(page, /href="\/studio\/">Create a post<\/Link>/);
+  assert.match(read("Promote.tsx"), /href="\/studio\/">Create a post<\/Link>/);
 });
 
-test('Promote promises no refund after delivery and offers an extension instead (M-099)', () => {
-  const page = readFileSync(new URL('../src/features/connected/Promote.tsx', import.meta.url), 'utf8');
-  assert.doesNotMatch(page, /full payment back|instead of a refund/);
-  assert.match(page, /to use the \{formatMinor\(c\.currency, c\.unspentMinor\)\} left/);
-  assert.match(page, /Payments are not refunded; if staff decline a campaign before it runs, the full amount goes to your Matlao wallet/);
+test("Promote promises no refund after delivery and offers an extension instead (M-099)", () => {
+  for (const file of ["PromoteFlow.tsx", "PromoteResults.tsx", "PromoteSeveral.tsx", "PromoteHow.tsx", "promote-shared.tsx"]) assert.doesNotMatch(read(file), /full payment back|instead of a refund/, file);
+  assert.match(read("PromoteResults.tsx"), /to use the \{formatMinor\(c\.currency, c\.unspentMinor\)\} left/);
+  assert.match(read("promote-shared.tsx"), /If we don’t approve it, the full amount goes to your Matlao wallet\. Payments are not refunded as cash/);
+  // The rule stands beside every place that takes a payment.
+  for (const file of ["PromoteFlow.tsx", "PromoteSeveral.tsx"]) assert.match(read(file), /<PayRules /, file);
 });

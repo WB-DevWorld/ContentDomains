@@ -216,7 +216,8 @@ test('every notice leads to the page it is about (M-146)', () => {
   assert.equal(href('billing', `wallet:topup:${id}`), '/wallet/');
   assert.equal(href('billing', `intel:paid:${id}`), `/intelligence/invoice/?id=${id}`);
   assert.equal(href('billing', `billing:lapsed:${id}:2026-12-22`), '/plans/');
-  assert.equal(href('promotion', `ads:approved:${id}`), '/promote/');
+  assert.equal(href('promotion', `ads:approved:${id}`), '/promote/sponsor/');
+  assert.equal(href('promotion', `promotion:paid:${id}`), '/promote/results/');
   assert.equal(href('follow', `follow:${id}:${id}`), `/profile/?id=${id}`);
   assert.equal(href('follow', `follow-limited:${id}:2026-12-22`), '/people/');
   assert.equal(href('share', `share:collection:${id}:${id}`), `/collection/?id=${id}`);
