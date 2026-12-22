@@ -33,6 +33,8 @@ Dependabot waits 3 days after a release (14 for majors) before proposing it, so 
 
 The settings that enforce this are GitHub repository settings, which agents in this project cannot change through their connection. `scripts/github/apply-repo-settings.sh --apply` sets them once: a ruleset on `main` with no bypass (pull requests only, no force-push or deletion, the eight required checks), auto-merge, squash merges, deleting merged branches, secret scanning with push protection, vulnerability alerts and Dependabot security updates. Branches need not be up to date before merging, because approvals are tied to exact commits and every merge would otherwise demand fresh ones. Run it without `--apply` first to see the changes. Until it runs, the checks still report but nothing blocks a merge, so agents follow the rules by hand.
 
+Since 2 December 2026 GitHub blocks `pull_request_target` in public repositories unless an Actions event policy allows it, and blocked runs end in `startup_failure` without running. Before the ruleset is applied, the owner adds a policy in Settings › Actions › Policies that allows `pull_request_target` only for `.github/workflows/governance.yml` and `.github/workflows/dependabot-auto-merge.yml` (both read the pull request as data and never run its code). Applying the ruleset first would block every merge, because `Owner approval` and `Second review` would never report.
+
 ## Kill switch
 
 Pause auto-merge (stop writing `Reviewed-SHA` approvals) and tell the owner if, in any 7 days, three merged changes are reverted or a staging release rolls back twice. Resume after the cause is fixed and recorded in the decision log.
