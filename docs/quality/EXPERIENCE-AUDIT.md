@@ -113,6 +113,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-073 | Feed, Explore | Correctness | Style chips were disabled or did nothing, although creators choose a style in Studio: a style link in Explore showed every post, and in the feed none. | S2 | Fixed in source 22 Dec (M-146). Creators can set the style on older posts from the post page. |
 | EA-074 | Explore, search | Correctness | Searching for someone by @handle found nothing. | S2 | Fixed in source 22 Dec (M-146). |
 | EA-075 | Activity, pushes | Journey | Shop, booking, billing, campaign, follower and review notices said something happened but led nowhere. | S2 | Fixed in source 22 Dec (M-146). |
+| EA-076 | Membership, Studio | Trust | Membership promised monthly articles and narration minutes that nothing counted or applied. | S2 | Fixed in source 22 Dec (M-146): counted, shown and applied. |
 
 ## Design decisions recorded here
 

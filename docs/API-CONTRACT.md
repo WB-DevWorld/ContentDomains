@@ -178,6 +178,12 @@ any post, including a deleted one, returns 400 narration_already_used, public or
 private. Only a submission whose processing failed releases its recording.
 allowPublicNarrationReuse is ignored.
 
+GET /billing/use -> {use}: this calendar month's use (UTC) as {narrationMinutes,articles,videos:{used,limit},resetsAt},
+or null for a curated account (M-146). GET /billing/me carries the same use. POST /posts answers 400
+narration_allowance when the recording is longer than the narration minutes left. A recording still being
+checked has no length yet and counts from the next post on. Past the monthly AI articles a post still goes
+live, with no article. Failed and deleted posts give their minutes back; a written article stays counted.
+
 PATCH /posts/:id/style {styleCategory} -> {post:{id,styleCategory}}. Owner only
 (M-146). One of the eight style categories, or null to clear it.
 
@@ -928,7 +934,7 @@ A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise
 | `GET /api/shop/products/:id` | Anyone | M-075: one official product with `images`, `details` (plain text), `sku`, `attributes`, `categories`, `stock` (0 when sold out), up to six in-stock `related` products from the same category, and the pickup and delivery settings. M-077: a variation id opens its parent with `selected` set to that variation (`null` otherwise). 404 when not offered or the shop is closed; 503 when WooCommerce cannot be reached. |
 | `GET /api/shop/bag` | Signed in | Bag lines with current price and availability, total, and the last 30 orders. M-077: each line also has `options` ("Length: 20 in · Colour: 1B", empty for simple products) and `pageId`. |
 | `PUT /api/shop/bag/:productId` `{quantity}` | Signed in, CSRF | Sets a quantity (0 removes); checks stock and that the shop is open. M-077: a variation id (`woo-<parent>-<variation>`) is checked against that variation's own price and stock; a variable product's own id answers 400 "Choose the options for this product first." |
-| `GET /api/shop/saves` | Signed in | M-145: saved products, newest first, at most 200: `{ids, products, saves:[{productId,notifyStock,notifyPrice,savedAt}], reachable, max}`. Sold-out products stay (stock 0); hidden or no longer offered ones leave the list. M-146: when only a product's own store does not answer, its id stays in `ids` and `saves` and is listed in `unreachableIds`. While the shop cannot be read (`reachable:false`), `ids` keeps every saved id and `products` is empty. |
+| `GET /api/shop/saves` | Signed in | M-145: saved products, newest first, at most 200: `{ids, products, saves:[{productId,notifyStock,notifyPrice,savedAt}], reachable, max}`. Sold-out products stay (stock 0); hidden or no longer offered ones leave the list. M-146: when only a product's own store does not answer, its id stays in `ids` and `saves` and is listed in `unreachableIds`. While the shop cannot be read (`reachable:false`), `ids` keeps every saved id except products staff hid, and `products` is empty. |
 | `PUT /api/shop/saves/:productId` `{notifyStock?, notifyPrice?}` | Signed in, CSRF | M-145: saves a product, or changes its notices; omitted notices keep their value (off for a new save). Answers like `GET`. 400 bad id or non-boolean notice, 404 not offered, 409 over 200, 503 when the product's store does not answer (M-146). The worker sends at most one notice a day per saved product: "Back in stock" when a sold-out product returns, "Price dropped" when an in-stock price falls in the same currency. |
 | `DELETE /api/shop/saves/:productId` | Signed in, CSRF | M-145: removes a saved product. Answers like `GET`. |
 | `POST /api/shop/checkout` `{method, market, country, area, accept, bagSnapshot}` | Signed in, CSRF | Rechecks the bag and makes the order: a WooCommerce goods order with `goodsPaymentUrl`, or on simulated staging an order already paid. M-077: a variation line is sent to WooCommerce with `product_id`, `variation_id` and `quantity`, and stored with its `options`. |

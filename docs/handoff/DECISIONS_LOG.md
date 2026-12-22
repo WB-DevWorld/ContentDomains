@@ -1546,3 +1546,13 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **A saved product whose store does not answer stays saved** and is reported in `unreachableIds`. Withdrawn products and products staff hid still leave the list (M-130, M-145); while a store is down, a product hidden through its owner cannot be told apart and waits with the rest.
 - **Both sides of a checked no-show report are told.** The seller's notice shared the client's key and was dropped; it now has its own.
 - **Migration 0108** adds an index for the style filter. It changes no data; dropping the index undoes it.
+
+### M-146 addendum · 22 December 2026 · Monthly articles and narration minutes are enforced
+
+**Authority:** the owner approved the quotas on 12 December 2026 (M-050, M-052). Until now Membership showed these two and nothing applied them.
+
+- **Narration minutes:** a post whose recording is longer than the minutes left is refused before it is sent, and Studio says so while the recording is being chosen. Nothing already posted changes.
+- **AI articles:** past the month's number a post still goes live, without an article, and the member is told. It does not go to staff to write, which would move the cost to them. Articles staff ask for are not limited, and curated accounts have no monthly limit.
+- **Shown:** Membership shows this month's use. Studio mentions narration only when a quarter or less is left.
+- **Months** are calendar months in UTC, as for post videos. The numbers stay in Admin › Plans.
+- **Not enforced yet:** organisation seats, because membership of an organisation is managed in AccessLobby.
