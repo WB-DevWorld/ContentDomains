@@ -114,6 +114,9 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-074 | Explore, search | Correctness | Searching for someone by @handle found nothing. | S2 | Fixed in source 22 Dec (M-146). |
 | EA-075 | Activity, pushes | Journey | Shop, booking, billing, campaign, follower and review notices said something happened but led nowhere. | S2 | Fixed in source 22 Dec (M-146). |
 | EA-076 | Membership, Studio | Trust | Membership promised monthly articles and narration minutes that nothing counted or applied. | S2 | Fixed in source 22 Dec (M-146): counted, shown and applied. |
+| EA-077 | Activity, Moderation | Trust | A member whose post was removed was told why but had no way in Matlao to ask again; the rules said to write an email. | S2 | Fixed in source 22 Dec (M-146): Request another review on the decision; staff can put it back. |
+| EA-078 | Contact, Admin › Contact | Journey | The form promised visitors an answer by email, which staff had to write by hand elsewhere. | S2 | Fixed in source 22 Dec (M-146): Matlao emails it and shows staff whether it went. |
+| EA-079 | Admin home | Journey | "Report appeals" opened Editorial review, where there are none. | S3 | Fixed in source 22 Dec: opens Moderation, and the menu count moved with it. |
 
 ## Design decisions recorded here
 

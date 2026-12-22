@@ -5,12 +5,13 @@ import { AdminService } from './admin.service.js';
 import { SeedService } from './seed.service.js';
 import { UsersService } from './users.service.js';
 import { StaffRequestsService } from './staff-requests.js';
+import { ContentReviewsService } from './content-reviews.js';
 import { AiKeysService } from './ai-keys.service.js';
 import { TestDataService } from './test-data/test-data.service.js';
 
 @Controller()
 export class AdminController {
-  constructor(private readonly admin: AdminService, private readonly auth: AuthService, private readonly seed: SeedService, private readonly users: UsersService, private readonly requests: StaffRequestsService, private readonly keys: AiKeysService, private readonly testData: TestDataService) {}
+  constructor(private readonly admin: AdminService, private readonly auth: AuthService, private readonly seed: SeedService, private readonly users: UsersService, private readonly requests: StaffRequestsService, private readonly keys: AiKeysService, private readonly testData: TestDataService, private readonly contentReviews: ContentReviewsService) {}
 
   // Staging test data (M-082): admins only, refused unless APP_ORIGIN is staging or local.
   @Get('admin/test-data')
@@ -76,6 +77,19 @@ export class AdminController {
 
   @Post('admin/report-appeals/:id/decide')
   async decideReportAppeal(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.decideReportAppeal(await this.auth.assertMutation(request), id, body); }
+
+  // M-146: a member asks for another look at a decision on their own content; staff answer.
+  @Get('me/content-decisions')
+  async contentDecisions(@Req() request: Request) { return this.contentReviews.decisions(await this.auth.requireAccount(request)); }
+
+  @Post('me/content-decisions/:id/review')
+  async askContentReview(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.contentReviews.ask(await this.auth.assertMutation(request), id, body); }
+
+  @Get('admin/content-reviews')
+  async contentReviewQueue(@Req() request: Request) { return this.contentReviews.queue(await this.auth.requireFreshAccount(request)); }
+
+  @Post('admin/content-reviews/:id/decide')
+  async decideContentReview(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.contentReviews.decide(await this.auth.assertMutation(request), id, body); }
 
   @Post('admin/reports/:id/resolve')
   async resolveReport(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.admin.resolveReport(await this.auth.assertMutation(request), id, body); }

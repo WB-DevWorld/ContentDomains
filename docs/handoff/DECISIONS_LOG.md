@@ -1556,3 +1556,12 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Shown:** Membership shows this month's use. Studio mentions narration only when a quarter or less is left.
 - **Months** are calendar months in UTC, as for post videos. The numbers stay in Admin › Plans.
 - **Not enforced yet:** organisation seats, because membership of an organisation is managed in AccessLobby.
+
+### M-146 addendum · 22 December 2026 · Another look for the creator, emailed answers, and a site map
+
+- **A member can ask once for another look** at a decision on their own content, within 7 days, as the community rules already say and as M-083 does for reports. Staff see who decided first and are asked to leave their own decisions to a colleague; it is not enforced, because the team is small.
+- **A changed decision puts the content back** to what it was just before that decision, never further: a post hidden first and removed later returns to hidden. Removal used to be final. Services do not return to the post by themselves, because their owners may have moved on.
+- **The member is not told which staff member decided.**
+- **Matlao emails staff's answers to visitors** (M-137 left this for later). The worker sends them because only it holds the mail settings. The same words are never emailed twice. Where mail is not set up, staff write by hand as before.
+- **The site map stays closed with indexing** (launch checklist 4.8). One build setting, `MATLAO_INDEXING_ENABLED`, opens posts, profiles, products, public pages and the site map together. The repository variable of that name reaches only the published (production) image; staging builds its own without it. Turning it on is the owner's launch decision. Legal pages stay out until a lawyer approves them. This supersedes the note that posts stay non-indexable even when indexing is on.
+- **Migration 0109** adds the table `moderation_reviews`, an index, and four empty columns on `contact_messages`. Undo: drop them; no existing data changes.

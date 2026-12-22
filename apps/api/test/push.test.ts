@@ -223,5 +223,7 @@ test('every notice leads to the page it is about (M-146)', () => {
   assert.equal(href('comment', 'x', id), `/post/?id=${id}`);
   assert.equal(href('enquiry', `enquiry:${id}`, id), '/activity/?tab=enquiries');
   assert.equal(href('contact', 'contact:MT-ABC:1'), '/help/contact/#mine');
+  for (const kind of ['content_hidden', 'content_returned', 'content_removed', 'post_removed', 'content_review']) assert.equal(href(kind, `post:${id}:moderation:2`, id), '/activity/?tab=reports#decisions');
+  assert.equal(href('content_restored', `post:${id}:moderation:3`, id), `/post/?id=${id}`);
   assert.equal(href('report_reviewed', `report:${id}:resolved`), null);
 });

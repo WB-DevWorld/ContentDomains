@@ -7,6 +7,7 @@ import { ModerationPanel, type ModerationKind } from "./Moderation";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { Loading, Problem } from "./Shell";
+import { StaffContentReviews } from "./ContentDecisions";
 import { StaffAppeals } from "./ReportAppeals";
 
 // Staff list of flagged, hidden and back-in-draft content (M-020), plus comments,
@@ -33,6 +34,7 @@ function QueueContent() {
         <ModerationPanel kind={item.kind} id={item.id} onChanged={queue.reload} />
         {!!item.reports?.length && (item.kind === "message" || item.kind === "comment" || item.kind === "profile") && <DismissReport kind={item.kind} id={item.id} onDone={queue.reload} />}
       </li>)}</ul>}
+    <StaffContentReviews />
     <StaffAppeals />
   </div>;
 }

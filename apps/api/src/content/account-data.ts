@@ -85,6 +85,11 @@ export class AccountDataService {
       UNION ALL SELECT 'message',message_id,reason,details,status,created_at FROM message_reports WHERE account_id=$1 ORDER BY 6`);
     const reportAppeals = await q(`SELECT source,report_id AS "reportId",reason,status,decision_note AS "decisionNote",created_at AS "createdAt",decided_at AS "decidedAt"
       FROM report_appeals WHERE account_id=$1 ORDER BY created_at`);
+    // M-146: staff decisions on this account's own content, and the review it asked for.
+    const contentDecisions = await q(`SELECT m.target_kind AS kind,m.target_id AS "contentId",m.action,m.reason,m.note,m.created_at AS "decidedAt",
+        r.reason AS "reviewRequest",r.status AS "reviewStatus",r.decision_note AS "reviewNote",r.created_at AS "reviewRequestedAt",r.decided_at AS "reviewDecidedAt"
+      FROM moderation_actions m LEFT JOIN moderation_reviews r ON r.action_id=m.id
+      WHERE m.target_account_id=$1 AND m.action IN ('hide','return_to_draft','delete','restore') ORDER BY m.created_at`);
     const notifications = await q(`SELECT kind,title,body,created_at AS "createdAt" FROM notifications WHERE account_id=$1 ORDER BY created_at DESC LIMIT 1000`);
     // M-079: the member's shop orders and the campaigns they paid for. Payment links, order
     // keys and internal WooCommerce addresses are left out; the WooCommerce order number is
@@ -157,7 +162,7 @@ export class AccountDataService {
       deletion: await this.deletion(account),
       collections, posts, media, comments, likes, saved, following,
       followerCount: Number(followers?.count ?? 0),
-      blocked, offerings, enquiryMessages: messages, reports, reportAppeals, notifications,
+      blocked, offerings, enquiryMessages: messages, reports, reportAppeals, contentDecisions, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
       signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts,
       bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, payout: bookingPayout ?? null, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },

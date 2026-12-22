@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
-import { ContactService, parseContact, newReference, pruneContactMessages } from '../dist/contact/contact.js';
+import { ContactService, parseContact, newReference, pruneContactMessages, sendDueContactAnswers } from '../dist/contact/contact.js';
 
 // M-137: Contact Matlao (migration 0100).
 const pg = new PGlite();
@@ -88,6 +88,49 @@ test('a visitor writes with an email; only admins and moderators see the inbox',
   await assert.rejects(service.handle(ama, item.id, { status: 'closed' }), /admin or moderator/);
   assert.equal((await service.handle(admin, item.id, { status: 'closed' })).notified, false);
   await assert.rejects(service.handle(admin, randomUUID(), { status: 'closed' }), /does not exist/);
+});
+
+test('a visitor is emailed the answer once, with retries, and reopening cancels it (M-146)', async () => {
+  const sent = await service.send(null, { topic: 'business', message: 'Do you sell <b>wigs</b> in Kumasi?', email: 'visitor@example.com', name: 'Kofi' });
+  const id = ((await sql.query('SELECT id FROM contact_messages WHERE reference=$1', [sent.reference])).rows[0] as any).id;
+  const row = async () => (await service.inbox(admin, 'all')).items.find((i: any) => i.id === id) as any;
+  const mails: any[] = [];
+  const run = (send: any = async (mail: any) => { mails.push(mail); }) => sendDueContactAnswers(sql as any, { send, origin: 'https://matlao.example' });
+  const due = () => sql.query('UPDATE contact_messages SET email_due_at=now() WHERE id=$1 AND email_due_at IS NOT NULL', [id]);
+  // Mail not set up: the answer is only recorded, as before.
+  assert.equal((await service.inbox(admin, 'all')).mailReady, false);
+  assert.equal((await service.handle(admin, id, { status: 'answered', reply: 'Told them by hand.' })).emailed, false);
+  assert.equal(await run(), 0);
+  await sql.query("INSERT INTO platform_settings(key,value) VALUES('mailer','{\"ready\":true}')");
+  // Saving the same words again sends nothing; new words are emailed.
+  assert.equal((await service.handle(admin, id, { status: 'answered', reply: 'Told them by hand.' })).emailed, false);
+  assert.equal((await service.handle(admin, id, { status: 'answered', reply: 'Yes, at <our> Kumasi desk.' })).emailed, true);
+  assert.equal((await row()).answerEmail, 'waiting');
+  await service.handle(admin, id, { status: 'open' });
+  assert.equal(await run(), 0, 'reopening cancels it');
+  assert.equal((await service.handle(admin, id, { status: 'answered', reply: 'Yes, at <our> Kumasi desk.' })).emailed, true);
+  assert.equal(await run(async () => { throw new Error('mail refused'); }), 0);
+  assert.equal(await run(), 0, 'waits before trying again');
+  await due();
+  assert.equal(await run(), 1);
+  assert.equal(mails.length, 1);
+  assert.equal(mails[0].to, 'visitor@example.com');
+  assert.ok(mails[0].subject.includes(sent.reference));
+  assert.ok(mails[0].text.includes('Yes, at <our> Kumasi desk.') && mails[0].html.includes('Yes, at &lt;our&gt; Kumasi desk.') && !mails[0].html.includes('<b>'));
+  assert.equal((await row()).answerEmail, 'sent');
+  await due();
+  assert.equal(await run(), 0, 'never twice');
+  // Five failures stop, staff see it, and saving again tries again.
+  await service.handle(admin, id, { status: 'answered', reply: 'A correction.' });
+  for (let i = 0; i < 6; i++) { await due(); await run(async () => { throw new Error('mail refused'); }); }
+  assert.equal((await row()).answerEmail, 'failed');
+  assert.equal((await service.handle(admin, id, { status: 'answered', reply: 'A correction.' })).emailed, true);
+  assert.equal(await run(), 1);
+  // A member's answer stays in Matlao.
+  const member = await service.send(ama, { topic: 'other', message: 'Members read it in Matlao.' });
+  const memberId = ((await sql.query('SELECT id FROM contact_messages WHERE reference=$1', [member.reference])).rows[0] as any).id;
+  assert.equal((await service.handle(admin, memberId, { status: 'answered', reply: 'Here you go.' })).emailed, false);
+  await sql.query('DELETE FROM contact_messages WHERE id=ANY($1::uuid[])', [[id, memberId]]);
 });
 
 test('the inbox puts higher plans first, oldest first within each plan, and can show first messages only', async () => {

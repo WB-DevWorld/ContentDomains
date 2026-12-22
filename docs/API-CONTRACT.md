@@ -394,6 +394,18 @@ lists pending requests with the original report; POST
 /admin/report-appeals/:id/decide with {outcome:"kept"|"changed",note} records the
 outcome, notifies the member and is audited. Staff change the item itself with the
 usual moderation actions.
+GET /me/content-decisions (M-146, migration 0109) lists what staff hid, returned to
+draft or removed of the account's own: {days,items:[{id,kind,noun,label,
+action:"hide"|"return_to_draft"|"delete",reason,note,decidedAt,stands,postId,canAsk,
+review?:{status:"pending"|"kept"|"changed",reason,note,createdAt,decidedAt}}]}, newest
+100. The staff member is not named. POST /me/content-decisions/:id/review with {reason}
+(1-800 characters) asks once for another look, within 7 days, while the decision still
+stands; 404 for another account's, 409 otherwise. Staff: GET /admin/content-reviews lists
+pending requests, oldest first; POST /admin/content-reviews/:id/decide with
+{outcome:"kept"|"changed",note} answers {review,putBack}, notifies the member and is
+audited. "changed" returns the content to its state before the decision (a post that was
+still processing goes to staff review). putBack is false when it changed or was deleted
+since, or a post's files are gone. Services stay off a post that is put back.
 GET /admin/summary (staff only, M-101) returns counts of work waiting for a staff
 decision, never content: {review:{posts,reports,places,articles,services,appeals,total},
 moderation:{total}}. Moderation counts items flagged or with a pending member report.
@@ -1015,8 +1027,8 @@ The Help page form and Admin > Contact (migration 0100). Topics: `not_working`, 
 | `GET /api/contact/topics` | Anyone | `{topics: [{key,label}], messageMin, messageMax}`. |
 | `POST /api/contact` | Anyone (members send the CSRF token) | Body `{topic, message, name?, email?, link?}`. `message` 10 to 4,000 characters; a visitor must give `email`; `link` only a Matlao address (`/…` or `https://…matlao.com/…`). 201 `{reference, answerIn: "matlao" \| "email"}`. 400 with a reason, 429 past 6 an hour per address. |
 | `GET /api/contact/mine` | Signed in | The account's last 20 messages: `{items: [{reference, topic, topicLabel, message, link, status, reply, sentAt, answeredAt}]}`. |
-| `GET /api/admin/contact?status=open\|answered\|closed\|all&sort=plan\|date&who=all\|first\|returning&offset=` | Admin or moderator (recent sign-in) | 50 a page. `sort=plan` (default): Ultra first down to Free, visitors last; every sort is oldest first within its group. `who=first`: the sender's first message (by account, or by email for visitors); `returning`: has written before. `next` is the next offset or null; each item has `firstMessage`; `counts` per status, each item with `id`, `name`, `email` (the visitor's, or the member's sign-in email), `member` (`id`, `displayName`, `handle`, `plan`, `kind`, `country`, `joinedAt`, `deactivated`, `posts`, `messages` sent so far), `handledBy`, and the fields above. |
-| `PUT /api/admin/contact/:id` | Admin or moderator (CSRF token) | Body `{status, reply?}`. `answered` needs a reply; a new reply to a member is sent to Activity > Updates (`notified`). `open` reopens. Audited as `admin.contact_message`. |
+| `GET /api/admin/contact?status=open\|answered\|closed\|all&sort=plan\|date&who=all\|first\|returning&offset=` | Admin or moderator (recent sign-in) | 50 a page. `sort=plan` (default): Ultra first down to Free, visitors last; every sort is oldest first within its group. `who=first`: the sender's first message (by account, or by email for visitors); `returning`: has written before. `next` is the next offset or null; each item has `firstMessage`; `counts` per status, each item with `id`, `name`, `email` (the visitor's, or the member's sign-in email), `member` (`id`, `displayName`, `handle`, `plan`, `kind`, `country`, `joinedAt`, `deactivated`, `posts`, `messages` sent so far), `handledBy`, and the fields above. `mailReady` says whether Matlao can email; each item's `answerEmail` is `sent`, `waiting`, `failed` (five tries) or null. |
+| `PUT /api/admin/contact/:id` | Admin or moderator (CSRF token) | Body `{status, reply?}`. `answered` needs a reply; a new reply to a member is sent to Activity > Updates (`notified`). `open` reopens. Audited as `admin.contact_message`. A new reply to a visitor is emailed by the worker within about a minute when mail is set up (`emailed`; M-146); reopening or closing first cancels it. |
 
 `GET /api/search` also records `search_performed` for the first page of a search with words or a place, after the answer is ready.
 
@@ -1104,6 +1116,11 @@ or a link key and answer only what a signed-out guest may already see.
 - `GET /api/share/accounts/:id` → `{ account: { id, displayName, handle, bio, image } }`
   for a profile Matlao has not hidden that has at least one published public post. `bio`
   is the plan-limited public bio. Otherwise 404.
+- `GET /api/share/sitemap` → `{ pageSize: 5000, posts, profiles }` and
+  `GET /api/share/sitemap/:kind?page=N` (`posts` or `profiles`) → `{ items: [{ id, updatedAt? }] }`
+  (M-146): public posts and visible profiles, without flagged ones or those of hidden profiles.
+  The web server turns them into `/sitemap.xml` and `/sitemaps/*.xml`, which answer 404 until
+  the image is built with `MATLAO_INDEXING_ENABLED=true`.
 - `image` is the 720-pixel WebP rendition (`/api/media/:id/content?size=small`) of a
   public photo at least 300 px wide with an aspect ratio of at most 4:1: the first such
   photo of the post, or for a profile the portrait, else the newest public post's photo.

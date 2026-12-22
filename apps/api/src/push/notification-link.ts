@@ -9,6 +9,8 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const to = (href: string, label: string): NotificationLink => ({ href, label });
 const withId = (path: string, id: string) => `${path}?id=${encodeURIComponent(id)}`;
 
+const DECISIONS = new Set(['content_hidden', 'content_returned', 'content_removed', 'post_removed', 'content_review']);
+
 /** The first match wins, so the specific keys stand above the general ones. */
 const RULES: [RegExp, (match: RegExpExecArray) => NotificationLink][] = [
   [/^shop:save:(?:stock|price):([a-zA-Z0-9_-]+):/, (m) => to(withId('/shop/product/', m[1]!), 'Open product')],
@@ -31,6 +33,8 @@ const RULES: [RegExp, (match: RegExpExecArray) => NotificationLink][] = [
 
 export function linkFor({ kind, eventKey, postId }: Source): NotificationLink | null {
   if (kind === 'contact') return to('/help/contact/#mine', 'Open your messages');
+  // A post staff took down no longer opens, so these lead to the decision, where the owner can ask again.
+  if (DECISIONS.has(kind)) return to('/activity/?tab=reports#decisions', 'See the decision');
   // An enquiry that began on a post is still about the conversation, not the post.
   if (kind.startsWith('enquiry')) return to('/activity/?tab=enquiries', 'Open enquiries');
   if (postId) return to(withId('/post/', postId), 'Open post');

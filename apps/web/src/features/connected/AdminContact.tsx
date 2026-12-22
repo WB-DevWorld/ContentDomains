@@ -12,17 +12,18 @@ import "./contact.css";
 
 // Admin > Contact (M-137): messages from Help > Contact Matlao. Waiting messages show
 // oldest first so nobody waits longest. A member's answer also reaches Activity > Updates;
-// a visitor is answered by email from support@ (Matlao does not send it yet, M-120).
+// a visitor's is emailed by Matlao (M-146), or written by staff while mail is not set up.
 type Item = {
   id: string; reference: string; topic: string; message: string; link: string | null; status: string; reply: string | null;
   sentAt: string; answeredAt: string | null; name: string | null; email: string | null;
   member: { id: string; displayName: string | null; handle: string | null; plan: string | null; kind: string | null; country: string | null;
     joinedAt: string | null; deactivated: boolean; posts: number; messages: number } | null;
-  handledBy: string | null; firstMessage: boolean;
+  handledBy: string | null; firstMessage: boolean; answerEmail?: "sent" | "waiting" | "failed" | null;
 };
-type Inbox = { status: string; sort: string; who: string; counts: Record<string, number>; items: Item[]; next: number | null };
+type Inbox = { status: string; sort: string; who: string; counts: Record<string, number>; items: Item[]; next: number | null; mailReady?: boolean };
 const TABS = ["open", "answered", "closed", "all"] as const;
 const TAB_LABEL: Record<string, string> = { open: "Waiting for a reply", answered: "Answered", closed: "Closed", all: "All" };
+const MAIL_STATE = { sent: "The answer was emailed.", waiting: "The answer is waiting to be emailed. This usually takes a minute.", failed: "The answer could not be emailed after five tries. Check the address, then send it again or write to the visitor yourself." };
 
 export default function AdminContact() {
   return <AccountRequired><AdminContactContent /></AccountRequired>;
@@ -42,7 +43,7 @@ function AdminContactContent() {
   const data = inbox.data;
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Contact</h1>
-      <p>Messages sent from <Link href="/help/contact/">Contact Matlao</Link>. Higher plans are answered first: the list puts them at the top, oldest message first within each plan. Members also get the answer in Activity; email visitors from support@ and record what you said here.</p></div>
+      <p>Messages sent from <Link href="/help/contact/">Contact Matlao</Link>. Higher plans are answered first: the list puts them at the top, oldest message first within each plan. Members get the answer in Activity{data?.mailReady ? ", and visitors by email." : ". Matlao’s email is not set up here, so write to visitors yourself and record what you said."}</p></div>
       <div className="ap-save"><button className="ct-button ct-button-soft" type="button" onClick={inbox.reload} disabled={inbox.loading}>Refresh</button></div></header>
     <div className="cm-tabs" role="group" aria-label="Show messages">
       {TABS.map(key => <button key={key} type="button" className={"ct-button " + (tab === key ? "" : "ct-button-soft")} aria-pressed={tab === key}
@@ -65,7 +66,7 @@ function AdminContactContent() {
     </div>
     {inbox.error ? <Problem message={inbox.error} retry={inbox.reload} /> : !data ? <Loading text="Opening the inbox…" />
       : !data.items.length ? <div className="ct-empty"><h2>{tab === "open" ? "Nothing is waiting." : "No messages here yet."}</h2></div>
-      : <ul className="cm-list">{data.items.map(item => <Message key={item.id} item={item} onChange={inbox.reload} />)}</ul>}
+      : <ul className="cm-list">{data.items.map(item => <Message key={item.id} item={item} mailReady={!!data.mailReady} onChange={inbox.reload} />)}</ul>}
     {data && (offset > 0 || data.next !== null) && <div className="ct-actions">
       {offset > 0 && <button className="ct-button ct-button-soft" type="button" onClick={() => setOffset(Math.max(0, offset - 50))}>Previous 50</button>}
       {data.next !== null && <button className="ct-button ct-button-soft" type="button" onClick={() => setOffset(data.next!)}>Next 50</button>}
@@ -73,12 +74,15 @@ function AdminContactContent() {
   </div>;
 }
 
-function Message({ item, onChange }: { item: Item; onChange: () => void }) {
+function Message({ item, mailReady, onChange }: { item: Item; mailReady: boolean; onChange: () => void }) {
   const { session } = useSession();
   const [reply, setReply] = useState(item.reply ?? "");
   const [busy, setBusy] = useState("");
   const [issue, setIssue] = useState("");
   const visitor = !item.member;
+  const byHand = visitor && !mailReady;
+  // The same words are not emailed twice, so there is nothing to send until staff change them.
+  const already = item.status === "answered" && (item.answerEmail === "sent" || item.answerEmail === "waiting") && reply.trim() === item.reply;
   async function save(status: string) {
     if (!session || busy) return;
     setBusy(status); setIssue("");
@@ -100,12 +104,13 @@ function Message({ item, onChange }: { item: Item; onChange: () => void }) {
     {item.member && <MemberContext member={item.member} email={item.email} />}
     <p className="cm-text">{item.message}</p>
     {item.link && <p className="ct-admin-meta">About: {item.link.startsWith("/") ? <Link href={item.link}>{item.link}</Link> : <a href={item.link}>{item.link}</a>}</p>}
-    <label className="ct-field cm-answer">{visitor ? "What you answered by email (kept with the message)" : "Answer (the member sees it in Matlao)"}
+    <label className="ct-field cm-answer">{byHand ? "What you answered by email (kept with the message)" : visitor ? "Answer (Matlao emails it to the visitor)" : "Answer (the member sees it in Matlao)"}
       <textarea rows={4} maxLength={MESSAGE_MAX} value={reply} onChange={e => setReply(e.target.value)} />
     </label>
+    {item.answerEmail && <p className={item.answerEmail === "failed" ? "cm-issue" : "ct-admin-meta"}>{MAIL_STATE[item.answerEmail]}</p>}
     {issue && <p className="cm-issue" role="alert">{issue}</p>}
     <div className="ct-actions">
-      <button className="ct-button" type="button" disabled={!!busy || !reply.trim()} onClick={() => void save("answered")}>{busy === "answered" ? "Saving…" : visitor ? "Mark answered" : "Send answer"}</button>
+      <button className="ct-button" type="button" disabled={!!busy || !reply.trim() || already} onClick={() => void save("answered")}>{busy === "answered" ? "Saving…" : byHand ? "Mark answered" : "Send answer"}</button>
       {item.status !== "closed" && <button className="ct-button ct-button-soft" type="button" disabled={!!busy} onClick={() => void save("closed")}>{busy === "closed" ? "Saving…" : "Close, no answer needed"}</button>}
       {item.status !== "open" && <button className="ct-button ct-button-soft" type="button" disabled={!!busy} onClick={() => void save("open")}>{busy === "open" ? "Saving…" : "Reopen"}</button>}
     </div>

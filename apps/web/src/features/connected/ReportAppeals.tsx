@@ -24,6 +24,11 @@ export function AppealOutcome({ appeal }: { appeal: ReceiptAppeal }) {
 
 /** v10 "Request another review" on a reviewed report. */
 export function AppealForm({ kind, id, onDone }: { kind: string; id: string; onDone(): void }) {
+  return <ReviewRequestForm path={`/api/me/reports/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/appeal`} onDone={onDone} />;
+}
+
+/** Asks once for another review, of a report the member made or of a decision on their own content (M-146). */
+export function ReviewRequestForm({ path, onDone }: { path: string; onDone(): void }) {
   const { session } = useSession();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -33,7 +38,7 @@ export function AppealForm({ kind, id, onDone }: { kind: string; id: string; onD
     event.preventDefault();
     if (!session || busy || !reason.trim()) return;
     setBusy(true); setIssue("");
-    try { await api(`/api/me/reports/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/appeal`, { method: "POST", csrfToken: session.csrfToken, body: { reason: reason.trim() } }); onDone(); }
+    try { await api(path, { method: "POST", csrfToken: session.csrfToken, body: { reason: reason.trim() } }); onDone(); }
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -62,19 +67,19 @@ export function StaffAppeals() {
   if (list.error) return <Problem message={list.error} retry={list.reload} />;
   const items = list.data?.items ?? [];
   return <section className="ct-staff-appeals" aria-labelledby="appeals-heading">
-    <div className="ct-section-heading"><h2 id="appeals-heading">Requests for another review</h2><button className="ct-text-button" type="button" onClick={list.reload} disabled={list.loading}>Refresh</button></div>
+    <div className="ct-section-heading"><h2 id="appeals-heading">Members asking about a report they made</h2><button className="ct-text-button" type="button" onClick={list.reload} disabled={list.loading}>Refresh</button></div>
     {!items.length ? <p className="ct-muted">No one has asked for another review.</p> : <ul className="ct-moderation-list">{items.map(appeal => <li key={appeal.id} className="ct-form-section">
       <strong>{appeal.member} asks about a {appeal.kind === "message" ? "private message" : appeal.kind ?? "report"} report</strong>
       <p className="ct-field-note">Reported for {appeal.report.reasonLabel ?? appeal.report.reason?.replaceAll("_", " ") ?? "a reason"}{appeal.report.reviewedAt ? " · reviewed " + new Date(appeal.report.reviewedAt).toLocaleString() : ""} · asked {new Date(appeal.createdAt).toLocaleString()} {itemLink(appeal)}</p>
       {appeal.report.details && <p className="ct-preserve-text">Report: {appeal.report.details}</p>}
       {appeal.report.note && <p className="ct-preserve-text">First review note: {appeal.report.note}</p>}
       <p className="ct-preserve-text">Request: {appeal.reason}</p>
-      <DecideAppeal id={appeal.id} onDone={list.reload} />
+      <DecideAppeal path={`/api/admin/report-appeals/${encodeURIComponent(appeal.id)}/decide`} onDone={list.reload} />
     </li>)}</ul>}
   </section>;
 }
 
-function DecideAppeal({ id, onDone }: { id: string; onDone(): void }) {
+export function DecideAppeal({ path, onDone, changed = "Decision changed", kept = "Decision kept" }: { path: string; onDone(): void; changed?: string; kept?: string }) {
   const { session } = useSession();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -82,13 +87,13 @@ function DecideAppeal({ id, onDone }: { id: string; onDone(): void }) {
   async function decide(outcome: "kept" | "changed") {
     if (!session || busy || !note.trim()) return;
     setBusy(true); setIssue("");
-    try { await api(`/api/admin/report-appeals/${encodeURIComponent(id)}/decide`, { method: "POST", csrfToken: session.csrfToken, body: { outcome, note: note.trim() } }); onDone(); }
+    try { await api(path, { method: "POST", csrfToken: session.csrfToken, body: { outcome, note: note.trim() } }); onDone(); }
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
   return <div>
     <label className="ct-field">Note to the member<textarea rows={2} maxLength={800} value={note} disabled={busy} onChange={event => setNote(event.target.value)} /></label>
     {issue && <Problem message={issue} />}
-    <div className="ct-actions"><button className="ct-button" type="button" disabled={busy || !note.trim()} onClick={() => void decide("changed")}>Decision changed</button><button className="ct-button ct-button-soft" type="button" disabled={busy || !note.trim()} onClick={() => void decide("kept")}>Decision kept</button></div>
+    <div className="ct-actions"><button className="ct-button" type="button" disabled={busy || !note.trim()} onClick={() => void decide("changed")}>{changed}</button><button className="ct-button ct-button-soft" type="button" disabled={busy || !note.trim()} onClick={() => void decide("kept")}>{kept}</button></div>
   </div>;
 }

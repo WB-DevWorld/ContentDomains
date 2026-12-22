@@ -65,3 +65,13 @@ export const OWNER_NOTICE: Partial<Record<ModerationAction, { kind: string; titl
   restore: { kind: 'content_restored', title: 'Your content is public again', body: 'Matlao restored this to public view.' },
   delete: { kind: 'content_removed', title: 'Your content was removed', body: 'Matlao removed this.' },
 };
+
+/** Where each kind of moderated content keeps its state. Identifiers are fixed, never user input. */
+export const TARGETS: Record<ModerationTarget, { table: string; owner: string; status: string; flag: string; version: string; post: string; touch: boolean; label: string; noun: string }> = {
+  post: { table: 'posts', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'id', touch: true, label: 'Post', noun: 'post' },
+  offering: { table: 'content_offerings', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'NULL::uuid', touch: true, label: 'Product or service', noun: 'product or service' },
+  comment: { table: 'post_comments', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'post_id', touch: false, label: 'Comment', noun: 'comment' },
+  profile: { table: 'accounts', owner: 'id', status: 'profile_status', flag: 'profile_flagged_at', version: 'profile_version', post: 'NULL::uuid', touch: false, label: 'Profile', noun: 'profile photo and bio' },
+  review: { table: 'offering_reviews', owner: 'reviewer_account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'NULL::uuid', touch: false, label: 'Review', noun: 'review' },
+  message: { table: 'enquiry_messages', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'NULL::uuid', touch: false, label: 'Message', noun: 'message' },
+};
