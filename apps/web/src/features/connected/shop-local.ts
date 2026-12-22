@@ -3,7 +3,7 @@
 // moves into their account. Storage can be missing or full: the shop then works without it.
 
 export type GuestLine = { id: string; quantity: number };
-export type SeenProduct = { id: string; title: string; image: string | null; price: number; variable: boolean };
+export type SeenProduct = { id: string; title: string; image: string | null; price: number; variable: boolean; currency?: string };
 
 const BAG_KEY = "matlao:guest-bag";
 const SEEN_KEY = "matlao:shop-seen";
@@ -34,7 +34,7 @@ export function parseSeen(raw: string): SeenProduct[] {
   return list(raw).filter((item): item is SeenProduct => {
     const seen = item as Partial<SeenProduct> | null;
     return Boolean(seen) && typeof seen!.id === "string" && ID.test(seen!.id) && typeof seen!.title === "string" && typeof seen!.price === "number" && Number.isFinite(seen!.price)
-      && (seen!.image === null || typeof seen!.image === "string");
+      && (seen!.image === null || typeof seen!.image === "string") && (seen!.currency === undefined || (typeof seen!.currency === "string" && /^[A-Z]{3}$/.test(seen!.currency)));
   }).slice(0, SEEN_LIMIT);
 }
 
@@ -94,6 +94,6 @@ export function movedMessage(result: { moved: number; refused: number; kept: num
 /** Remembers a product the visitor opened, newest first. */
 export function rememberSeen(product: SeenProduct) {
   const seen = parseSeen(seenRaw()).filter(item => item.id !== product.id);
-  write(SEEN_KEY, [{ id: product.id, title: product.title.slice(0, 200), image: product.image, price: product.price, variable: product.variable }, ...seen].slice(0, SEEN_LIMIT));
+  write(SEEN_KEY, [{ id: product.id, title: product.title.slice(0, 200), image: product.image, price: product.price, variable: product.variable, currency: product.currency }, ...seen].slice(0, SEEN_LIMIT));
 }
 export function clearSeen() { write(SEEN_KEY, []); }

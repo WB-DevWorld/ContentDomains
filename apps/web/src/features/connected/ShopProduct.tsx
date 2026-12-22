@@ -13,6 +13,8 @@ import LengthGuide from "./LengthGuide";
 import ShopGallery from "./ShopGallery";
 import ShopLooks from "./ShopLooks";
 import { RecentlyViewed, ShopBar, ShopCard, ShopToast, useGuestBag, useGuestBagMove } from "./ShopParts";
+import { BackInStock, SaveProduct, useShopSaves } from "./ShopSaves";
+import { isSavedMessage } from "./shop-saves";
 import { deliverySentence, lengthInches, lookTag, pricedBeforePayment } from "./shop-journey";
 import { rememberSeen, setGuestQuantity } from "./shop-local";
 import "./v10-shop.css";
@@ -58,7 +60,8 @@ export default function ShopProduct() {
   const chosen = product?.variable ? chosenVariation(attributes, variations, choice) : null;
   const loadedId = product?.id;
   useEffect(() => { if (loadedId) sendProductView(loadedId); }, [loadedId]);
-  useEffect(() => { if (product) { document.title = product.title + " · Matlao Shop"; rememberSeen({ id: product.id, title: product.title, image: product.image, price: product.price, variable: Boolean(product.variable) }); } }, [product]);
+  useEffect(() => { if (product) { document.title = product.title + " · Matlao Shop"; rememberSeen({ id: product.id, title: product.title, image: product.image, price: product.price, variable: Boolean(product.variable), currency: product.currency }); } }, [product]);
+  const saves = useShopSaves(setStatus);
   const buyRow = useRef<HTMLDivElement>(null);
   const count = (session ? bag?.lines ?? [] : guestLines).reduce((sum, line) => sum + line.quantity, 0);
 
@@ -158,7 +161,8 @@ export default function ShopProduct() {
         {redirect
           ? <div className="ms-buy-row" ref={buyRow}><a className="ms-primary" href={storeHref(product.id, "shop")} target="_blank" rel="noopener noreferrer">Buy on {product.store?.label} <span aria-hidden="true">↗</span><span className="ms-sr"> (opens in a new tab)</span></a></div>
           : product.stock <= 0
-          ? <p className="ms-stock ms-stock-out" role="status">Out of stock. It can’t be added to the bag right now.</p>
+          ? <><p className="ms-stock ms-stock-out" role="status">Out of stock. It can’t be added to the bag right now.</p>
+            <BackInStock product={product} saves={saves} /></>
           : !sellsHere
             ? <p className="ms-stock" role="status">The official shop doesn’t sell in {countryName}. Change your shopping country on the <Link href="/shop/">shop page</Link>.</p>
             : <>
@@ -184,7 +188,7 @@ export default function ShopProduct() {
           </>}
           <p>Question about this item, or something wrong with an order? <Link href="/help/contact/">Contact Matlao</Link></p>
         </section>
-        <button type="button" className="ms-share" onClick={() => void share()}>Share</button>
+        <div className="shp-keep"><SaveProduct product={product} saves={saves} word /><button type="button" className="ms-share" onClick={() => void share()}>Share</button></div>
         {product.details && product.details !== product.description && <section className="ms-details"><h2>Details</h2>{product.details.split("\n").filter(line => line.trim() && line.trim() !== product.description.trim()).map((line, index) => <p key={index}>{line}</p>)}</section>}
         {(specAttributes.length > 0 || sku || Boolean(product.categories?.length)) && <dl className="ms-specs">
           {specAttributes.map(a => <div key={a.name}><dt>{a.name}</dt><dd>{a.options.join(", ")}</dd></div>)}
@@ -196,7 +200,7 @@ export default function ShopProduct() {
     {tag && <ShopLooks key={tag} tag={tag} />}
     {related.length > 0 && <section className="ms-related" aria-labelledby="ms-related-title">
       <div className="ms-heading"><h2 id="ms-related-title">More in {product.category}</h2></div>
-      <div className="ms-products shp-products">{related.map(p => <ShopCard key={p.id} product={p} inBag={bagged(p.id)} busy={busy} now={now} onAdd={item => void put(item.id, bagged(item.id) + 1, `${item.title} is in your bag.`)} />)}</div>
+      <div className="ms-products shp-products">{related.map(p => <ShopCard key={p.id} product={p} inBag={bagged(p.id)} busy={busy} now={now} saves={saves} onAdd={item => void put(item.id, bagged(item.id) + 1, `${item.title} is in your bag.`)} />)}</div>
     </section>}
     <RecentlyViewed except={product.id} />
     {!redirect && product.stock > 0 && sellsHere && <BuyBar watch={buyRow}>
@@ -204,7 +208,7 @@ export default function ShopProduct() {
       {reason ? <button type="button" className="ms-primary" onClick={() => { const first = document.querySelector<HTMLElement>(".ms-options input:checked, .ms-options input:not(:disabled)"); first?.focus({ preventScroll: true }); document.querySelector(".ms-options")?.scrollIntoView({ block: "center", behavior: "instant" }); }}>Choose options</button>
         : <button type="button" className="ms-primary" disabled={busy || room <= 0} onClick={() => void add(false)}>{room <= 0 ? "All in your bag" : "Add to bag"}</button>}
     </BuyBar>}
-    <ShopToast message={status} onClose={() => setStatus("")}>{status.includes("in your bag") || status.includes("to your bag") ? <Link href="/shop/bag/">View bag</Link> : null}</ShopToast>
+    <ShopToast message={status} onClose={() => setStatus("")}>{isSavedMessage(status) ? <Link href="/shop/saved/">See saved</Link> : status.includes("in your bag") || status.includes("to your bag") ? <Link href="/shop/bag/">View bag</Link> : null}</ShopToast>
   </div>;
 }
 

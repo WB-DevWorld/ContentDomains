@@ -17,6 +17,8 @@ import ShopFilterBar from "./ShopFilters";
 import { EmptyBag, GuestBag, RecentlyViewed, ShopBar, ShopCard, ShopFacts, ShopPhoto, ShopToast, catalogItem, useGuestBag, useGuestBagMove } from "./ShopParts";
 import { NO_REFINE, refineFromSearch, refineProducts, withRefine, type Refine } from "./shop-refine";
 import { setGuestQuantity } from "./shop-local";
+import { useShopSaves } from "./ShopSaves";
+import { isSavedMessage } from "./shop-saves";
 import { orderSteps } from "./shop-journey";
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
@@ -241,6 +243,8 @@ export default function Shop({ view = "shelf" }: { view?: ShopView }) {
   const toastRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (status) revealToast(toastRef.current); }, [status]);
   const [added, setAdded] = useState("");
+  // Only the shelf has save buttons, so only the shelf reads the list.
+  const saves = useShopSaves(setAdded, view === "shelf");
   const [removed, setRemoved] = useState<{ id: string; title: string; quantity: number } | null>(null);
   const guestLines = useGuestBag();
   const [busy, setBusy] = useState(false);
@@ -490,7 +494,7 @@ export default function Shop({ view = "shelf" }: { view?: ShopView }) {
     {products.length > 0 && <section aria-labelledby="shp-shelf-title">
       <div className="ms-heading"><h2 id="shp-shelf-title">{category !== "All" ? category : "Matlao essentials"}</h2><small>Official shop · {countries[market] ?? market}</small></div>
       <div className="ms-products shp-products">
-        {products.slice(0, limit).map((p, index) => <ShopCard key={p.id} product={p} inBag={inBagOf(p.id)} busy={busy} onAdd={product => void addOne(product)} impression={impression(p.id)} eager={index < 4} now={now} />)}
+        {products.slice(0, limit).map((p, index) => <ShopCard key={p.id} product={p} inBag={inBagOf(p.id)} busy={busy} onAdd={product => void addOne(product)} impression={impression(p.id)} eager={index < 4} now={now} saves={saves} />)}
       </div>
       </section>}
     {filtered && marketOpen && !products.length && !catalog.loading && filters.source !== "flairoc" && <div className="shp-empty" role="status"><h2>Nothing matches{filters.q ? ` “${filters.q}”` : " these filters"}</h2><p>Try fewer filters or another word{filters.q ? ", or see looks that members shared" : ""}.</p><button type="button" className="ms-primary" onClick={clearFilters}>Show everything</button>{filters.q && <Link href={"/explore/?q=" + encodeURIComponent(filters.q)}>See looks for “{filters.q}”</Link>}</div>}
@@ -505,7 +509,7 @@ export default function Shop({ view = "shelf" }: { view?: ShopView }) {
     {data && !hasStore && !hasExternal && !filtered && <div className="shp-empty"><h2>The shop hasn’t opened in {countries[market] ?? market} yet</h2><p>You can still see your earlier orders, or choose another shopping country above.</p><Link href="/explore/">Explore looks</Link></div>}
     <RecentlyViewed />
     <ShopFacts catalog={data} products={offered.current} />
-    <ShopToast message={added} onClose={() => setAdded("")}>{qty > 0 && <Link href="/shop/bag/">View bag</Link>}</ShopToast>
+    <ShopToast message={added} onClose={() => setAdded("")}>{isSavedMessage(added) ? <Link href="/shop/saved/">See saved</Link> : added.endsWith("in your bag.") && <Link href="/shop/bag/">View bag</Link>}</ShopToast>
   </div>;
 
   return <div className="ms-shop shp-shop">
