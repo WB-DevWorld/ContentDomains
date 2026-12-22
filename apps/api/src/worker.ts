@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import { mailerReady, smtpSender } from './mailer.js';
 import { sendDueWaitlistInvites } from './auth/waitlist.js';
 import { BillingService } from './billing/billing.service.js';
+import { articlesWritten } from './billing/monthly-use.js';
+import { allowance, loadSettings } from './billing/plan-settings.js';
 import { paystackStartupProblem } from './billing/paystack.js';
 import { IntelligenceService } from './intelligence/intelligence.service.js';
 import { ShopService } from './shop/shop.service.js';
@@ -339,7 +341,13 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
  // With automatic articles off the post still goes live at once, as on other social
  // apps (owner decision M-025); staff write its article, and nothing is fabricated.
  // An admin can also turn automatic articles off in AI settings (M-032).
- const automatic=Boolean(enrichment)&&(await loadAiControls(db)).controls.features.articles;
+ const available=Boolean(enrichment)&&(await loadAiControls(db)).controls.features.articles;
+ // M-146: past the plan's monthly articles the post still goes live, just without one.
+ const articleLimit=allowance((await loadSettings(db)).plans,post.plan,'articleGenerations');
+ const spent=available&&post.managed!==true&&await articlesWritten(db,post.account_id)>=articleLimit;
+ const automatic=available&&!spent;
+ const note=automatic?null:spent?`Your post is live. Your plan’s AI-written articles for this month are used (${articleLimit}), so this post has none. More start on the 1st, or see Membership.`
+  :'Your post is live. The Matlao team will add its article, and we will let you know when it is ready to check.';
  // M-023: once the media checks pass the post goes live at once; the AI writer
  // works in the background and the article appears when it is ready.
  await withJobLease(db,job,async client=>{
@@ -353,13 +361,13 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
   }
   const version=post.version+1;
   await client.query(`UPDATE posts SET status='published',article_status=$3,processing_message=$4,version=$2,
-   published_at=coalesce(requested_published_at,now()),updated_at=now() WHERE id=$1`,[postId,version,automatic?'writing':'needs_staff',
-   automatic?null:'Your post is live. The Matlao team will add its article, and we will let you know when it is ready to check.']);
+   published_at=coalesce(requested_published_at,now()),updated_at=now() WHERE id=$1`,[postId,version,automatic?'writing':spent?null:'needs_staff',note]);
   for(const visual of assets.rows.filter(a=>a.kind==='video'))
    await client.query("INSERT INTO usage_events(id,account_id,event_key,kind,quantity) VALUES($1,$2,$3,'video_publication',1) ON CONFLICT(event_key) DO NOTHING",[randomUUID(),post.account_id,`post:${postId}:video:${visual.id}`]);
+  if(automatic)await client.query("INSERT INTO usage_events(id,account_id,event_key,kind,quantity) VALUES($1,$2,$3,'ai_article',1) ON CONFLICT(event_key) DO NOTHING",[randomUUID(),post.account_id,`post:${postId}:ai-article`]);
   if(automatic)await client.query("INSERT INTO jobs(id,kind,payload) VALUES($1,'write-article',$2::jsonb)",[randomUUID(),JSON.stringify({postId})]);
   await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'post_published',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
-   [randomUUID(),post.account_id,`post:${postId}:published:${version}`,'Your post is live',automatic?'Your post is live. Its article is being written, and we will let you know when it is ready to check.':'Your post is live. The Matlao team will add its article, and we will let you know when it is ready to check.',postId]);
+   [randomUUID(),post.account_id,`post:${postId}:published:${version}`,'Your post is live',note??'Your post is live. Its article is being written, and we will let you know when it is ready to check.',postId]);
  });
 }
 

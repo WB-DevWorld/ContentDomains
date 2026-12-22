@@ -25,8 +25,8 @@ export const INTERVAL_MONTHS: Record<Interval, number> = { monthly: 1, quarterly
 /** Allowance keys, their labels and whether Matlao enforces them yet. */
 export const ALLOWANCES = [
   { key: 'storageGb', label: 'Storage (GB)', enforced: true },
-  { key: 'articleGenerations', label: 'Article generations per month', enforced: false },
-  { key: 'narrationMinutes', label: 'Narration minutes per month', enforced: false },
+  { key: 'articleGenerations', label: 'Article generations per month', enforced: true },
+  { key: 'narrationMinutes', label: 'Narration minutes per month', enforced: true },
   { key: 'videoPublications', label: 'Video publications per month', enforced: true },
   { key: 'activeProducts', label: 'Active products', enforced: true },
   { key: 'activeServices', label: 'Active services', enforced: true },

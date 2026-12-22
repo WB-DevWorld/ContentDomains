@@ -12,6 +12,7 @@ import { UploadPanel, mediaStatus } from "./Library";
 import { isUsableUpload, postPath } from "./mode";
 import { sharedParam, takeSharedFiles } from "./shared-files";
 import { useResource } from "./resource";
+import { articlesSpent, narrationNote, type MonthlyUse } from "./monthly-use";
 import { AccountRequired, useSession } from "./session";
 import { sessionWorkEpoch } from "./session-recovery";
 import { Loading, Problem } from "./Shell";
@@ -80,6 +81,7 @@ function StudioContent() {
   const router = useRouter();
   const library = useResource<Page<MediaItem>>("/api/media", account.id);
   const collections = useResource<Page<Collection>>("/api/collections", account.id);
+  const use = useResource<{ use: MonthlyUse | null }>("/api/billing/use", account.id).data?.use;
   // Domains open for posts come from Admin › Content domains (M-110); Hair until another is ready.
   const domains = useResource<{ domains: { id: string; name: string }[] }>("/api/content-domains");
   const openDomains = domains.data?.domains.length ? domains.data.domains : [{ id: "hair", name: "Hair" }];
@@ -309,6 +311,7 @@ function StudioContent() {
   const visuals = available.filter(item => item.kind !== "audio");
   const narration = available.find(item => item.id === narrationId && item.kind === "audio" && !item.usedAsNarration);
   const knownTooShort = typeof narration?.durationSeconds === "number" && narration.durationSeconds < minimum;
+  const allowanceNote = narrationNote(use, narration?.durationSeconds ?? undefined);
   const options = [...(collections.data?.items ?? [])];
   if (newCollection && !options.some(item => item.id === newCollection.id)) options.push(newCollection);
   // v10 creation in four steps. Every field stays mounted, so the server draft keeps working
@@ -317,8 +320,8 @@ function StudioContent() {
   const [stepProblem, setStepProblem] = useState("");
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
-  const complete = [mediaIds.length > 0, curated || (Boolean(narration) && !knownTooShort), Boolean(collectionId && place && rights), false];
-  const stepMessages = ["Choose at least one photo or clip to continue.", `Choose a spoken explanation of at least ${minimum} seconds to continue.`, "Choose a collection and a place, and confirm you have permission to share, to continue."];
+  const complete = [mediaIds.length > 0, curated || (Boolean(narration) && !knownTooShort && !allowanceNote?.blocked), Boolean(collectionId && place && rights), false];
+  const stepMessages = ["Choose at least one photo or clip to continue.", allowanceNote?.blocked ? allowanceNote.text : `Choose a spoken explanation of at least ${minimum} seconds to continue.`, "Choose a collection and a place, and confirm you have permission to share, to continue."];
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
@@ -348,7 +351,7 @@ function StudioContent() {
     // Pressing Enter in an earlier step moves on instead of publishing unseen.
     if (step !== 3) { go(Math.min(step + 1, 3)); return; }
     if (status !== "authenticated" || busy || !session!.capabilities.publishing) return;
-    if (!mediaIds.length || (!curated && !narration) || (narrationId && !narration) || knownTooShort || !collectionId || !place || !rights) {
+    if (!mediaIds.length || (!curated && !narration) || (narrationId && !narration) || knownTooShort || allowanceNote?.blocked || !collectionId || !place || !rights) {
       setIssue(curated ? "Choose your media, a collection and an approved town or area, then confirm permission." : "Choose your media, a qualifying spoken explanation, a collection and an approved town or area, then confirm permission."); return;
     }
     if (details.stylingCredit?.kind === "other" && !details.stylingCredit.name.trim()) { setIssue("Enter a name for the credit or choose No credit."); return; }
@@ -427,7 +430,9 @@ function StudioContent() {
         <div className="st-or" aria-hidden="true"><span>or</span></div>
         <label className="ct-field">Choose a recording from your library<select value={narrationId} onChange={event => changeNarration(event.target.value)} required={!curated}><option value="">{curated ? "No narration" : "Choose a new audio recording"}</option>{available.filter(item => item.kind === "audio" && !item.usedAsNarration).map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
         {knownTooShort && <p className="ct-error-text" role="alert">This recording is shorter than {minimum} seconds. Choose a longer explanation.</p>}
-        {narration && !knownTooShort && <p className="ct-success-text st-ok" role="status">✓ {narration.fileName || "Your recording"} will narrate this post.</p>}
+        {allowanceNote && <p className={allowanceNote.blocked ? "ct-error-text" : "ct-field-note"} role={allowanceNote.blocked ? "alert" : undefined}>{allowanceNote.text} <Link href="/plans/">See plans</Link></p>}
+        {articlesSpent(use) && <p className="ct-field-note">Your plan’s AI-written articles for this month are used ({use!.articles.limit}). This post can still go live without one.</p>}
+        {narration && !knownTooShort && !allowanceNote?.blocked && <p className="ct-success-text st-ok" role="status">✓ {narration.fileName || "Your recording"} will narrate this post.</p>}
         {curated && <CuratedFields hashtags={hashtags} setHashtags={setHashtags} originalDate={originalDate} setOriginalDate={setOriginalDate} />}
         {(privateAllowed || visibility === "private") && <label className="ct-check st-option"><input type="checkbox" checked={visibility === "private"} disabled={!privateAllowed && visibility !== "private"} onChange={event => changeVisibility(event.target.checked ? "private" : "public")} /><span>Keep playback private<small>{privateAllowed ? "The recording can still inform the article on your post." : "This plan cannot publish private narration. Turn this off to use public playback."}</small></span></label>}
         {visibility === "private" && !privateAllowed && <p className="ct-error-text" role="status">This draft keeps the recording private. It will not be changed to public unless you turn private playback off.</p>}

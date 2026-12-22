@@ -62,9 +62,9 @@ export async function deliverPushes(db: Db, options: { now?: Date; env?: NodeJS.
   const accounts = (await db.query<{ account_id: string }>(
     'SELECT account_id FROM notifications WHERE push_state IS NULL GROUP BY account_id ORDER BY min(created_at) LIMIT 200')).rows;
   for (const { account_id: accountId } of accounts) {
-    const pending = (await db.query<{ id: string; kind: string; title: string; body: string; post_id: string | null; created_at: Date | string }>(
-      'SELECT id,kind,title,body,post_id,created_at FROM notifications WHERE account_id=$1 AND push_state IS NULL ORDER BY created_at LIMIT 100', [accountId])).rows
-      .map((row): Pending => ({ id: row.id, kind: row.kind, title: row.title, body: row.body, postId: row.post_id, createdAt: new Date(row.created_at) }));
+    const pending = (await db.query<{ id: string; kind: string; title: string; body: string; post_id: string | null; event_key: string; created_at: Date | string }>(
+      'SELECT id,kind,title,body,post_id,event_key,created_at FROM notifications WHERE account_id=$1 AND push_state IS NULL ORDER BY created_at LIMIT 100', [accountId])).rows
+      .map((row): Pending => ({ id: row.id, kind: row.kind, title: row.title, body: row.body, postId: row.post_id, eventKey: row.event_key, createdAt: new Date(row.created_at) }));
     const settings = readPushSettings((await db.query<{ value: unknown }>('SELECT value FROM notification_settings WHERE account_id=$1', [accountId])).rows[0]?.value);
     const sentToday = Number((await db.query<{ n: string }>('SELECT count(*)::text AS n FROM push_sends WHERE account_id=$1 AND sent_at>=$2', [accountId, startOfAccraDay(now)])).rows[0]?.n ?? 0);
     const decided = plan(pending, settings, now, sentToday, rules);

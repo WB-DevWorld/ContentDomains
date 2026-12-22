@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
+import type { MonthlyUse } from "./monthly-use";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { BillingNameField, useBillingName } from "./BillingName";
@@ -31,7 +32,7 @@ type View = {
   checkout: { available: boolean; reason: string | null; testPayments: boolean; simulated?: boolean; provider?: "woocommerce" | "paystack" };
   plan: PlanName; canManage: boolean; manageReason: string | null;
   term: null | { plan: PlanName; interval: Interval; status: string; anchorAt: string; paidThrough: string; graceEndsAt: string; scheduledPlan: PlanName | null; scheduledInterval: Interval | null; cleanupDueAt: string | null };
-  invoices: Invoice[];
+  invoices: Invoice[]; use?: MonthlyUse | null;
 };
 type Quote = { action: "pay"; kind: string; amount: number; currency: string; periodEnd: string; shownAmount?: number; shownCurrency?: string } | { action: "schedule" | "none"; message: string; effectiveAt?: string | null };
 
@@ -197,6 +198,12 @@ function MembershipContent() {
       <p>{term.plan}, {INTERVAL_LABEL[term.interval].toLowerCase()}. {term.status === "active" ? <>Paid through <strong>{date(term.paidThrough)}</strong>.</> : term.status === "grace" ? <>Renewal was due {date(term.paidThrough)}. Benefits stay until <strong>{date(term.graceEndsAt)}</strong>.</> : <>Not renewed. Renew by <strong>{term.cleanupDueAt ? date(term.cleanupDueAt) : "soon"}</strong> to keep what the plan added.</>}</p>
       {term.scheduledPlan && <p>{term.scheduledPlan === "Free" ? "Your plan will not renew." : `${term.scheduledPlan} (${INTERVAL_LABEL[term.scheduledInterval ?? term.interval].toLowerCase()}) starts when this period ends.`}</p>}
       <small>{term.status === "active" ? <>Renews on {date(term.paidThrough)}, then every {INTERVAL_UNIT[term.interval]} on the same date. </> : null}A late payment covers the period that was due, so your renewal date never moves.</small>
+    </section>}
+
+    {data.use && <section className="mb-card" aria-labelledby="mb-use">
+      <h2 id="mb-use">This month</h2>
+      <dl className="mb-rows">{([["Narration minutes", data.use.narrationMinutes], ["AI-written articles", data.use.articles], ["Videos in posts", data.use.videos]] as const).map(([label, item]) => <div key={label}><dt>{label}</dt><dd>{item.used.toLocaleString()} of {item.limit.toLocaleString()}</dd></div>)}</dl>
+      <small>Starts again on {date(data.use.resetsAt)}.</small>
     </section>}
 
     {waitingCard(true)}

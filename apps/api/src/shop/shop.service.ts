@@ -317,12 +317,18 @@ export function discoverProducts<E extends Listed>(products: Product[], external
       ...(p.variationAttributes ?? []).flatMap((a) => [a.name, ...a.options])].join(' ')));
   // Array.prototype.sort is stable, so equal keys keep WooCommerce's (featured) order.
   // A variable product's price is its "From" price (M-077), so it sorts by that.
-  if (options.sort === 'price-asc') official = [...official].sort((a, b) => a.price - b.price);
-  if (options.sort === 'price-desc') official = [...official].sort((a, b) => b.price - a.price);
+  // Prices in different currencies cannot be compared as numbers (M-146), so each currency is
+  // sorted on its own: cedis first, then the others by code.
+  const currency = (a: Product, b: Product) => (a.currency === b.currency ? 0 : a.currency === 'GHS' ? -1 : b.currency === 'GHS' ? 1 : a.currency < b.currency ? -1 : 1);
+  if (options.sort === 'price-asc') official = [...official].sort((a, b) => currency(a, b) || a.price - b.price);
+  if (options.sort === 'price-desc') official = [...official].sort((a, b) => currency(a, b) || b.price - a.price);
   if (options.sort === 'newest') official = [...official].sort((a, b) => (b.createdAt ? Date.parse(b.createdAt) : 0) - (a.createdAt ? Date.parse(a.createdAt) : 0));
   const links = options.source === 'matlao' ? [] : external.filter((p) => inCategory([p.category]) && matches([p.title, p.category, 'FLAIROC'].join(' ')));
   return { products: official, external: links, categories };
 }
+
+/** down: the connected stores that did not answer ('' is the original shop), so what is missing can be told apart from what is gone. */
+export type Listing = { products: Product[]; source: 'woocommerce' | 'stores' | 'sample' | 'none'; reason: string | null; down: string[]; /** Products staff hid (M-130), known even while their store is down. */ hiddenIds?: string[] };
 
 export type ShopOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: () => number; flairoc?: FlairocCatalog; events?: CommerceEvents | null };
 
@@ -364,24 +370,25 @@ export class ShopService {
    * v10's samples in simulate mode) comes first, then each connected store in list order.
    * All stores are read in parallel; a store that fails keeps its last good list.
    */
-  async products(): Promise<{ products: Product[]; source: 'woocommerce' | 'stores' | 'sample' | 'none'; reason: string | null }> {
+  async products(): Promise<Listing> {
     // M-130: hidden products leave listings, product pages, the bag and checkout at once.
     const [all, hides] = await Promise.all([this.allProducts(), this.hides.active()]);
-    return hides.length ? { ...all, products: all.products.filter((p) => !isHidden(p, hides)) } : all;
+    return hides.length ? { ...all, hiddenIds: hides.filter((h) => h.kind === 'product').map((h) => h.target), products: all.products.filter((p) => !isHidden(p, hides)) } : all;
   }
 
   /** Every product the stores offer, before staff hides (M-130). Staff pages read this. */
-  private async allProducts(): Promise<{ products: Product[]; source: 'woocommerce' | 'stores' | 'sample' | 'none'; reason: string | null }> {
+  private async allProducts(): Promise<Listing> {
     // M-117 addendum: a store that has not paid its fees, or owes commission, is not listed.
     const standing = await this.storeBilling.standings();
     const stores = this.stores().filter((s) => standing.get(s.key)?.listed !== false);
     const [own, ...others] = await Promise.all([this.ownProducts(), ...stores.map((store) => this.storeProducts(store))]);
-    if (!stores.length) return own;
+    const down = [...(own.down ?? []), ...stores.filter((_, index) => !others[index]!.ok).map((store) => store.key)];
+    if (!stores.length) return { ...own, down };
     const products = [...own.products, ...others.flatMap((o) => o.products)];
     const answered = others.some((o) => o.ok);
-    if (!products.length) return { products, source: 'none', reason: answered || own.source !== 'none' ? 'More products are coming to the Matlao shop soon.' : 'The shop could not be reached just now.' };
+    if (!products.length) return { products, down, source: 'none', reason: answered || own.source !== 'none' ? 'More products are coming to the Matlao shop soon.' : 'The shop could not be reached just now.' };
     // The original shop's "not connected yet" note is only said when it has nothing to show itself.
-    return { products, source: own.source === 'sample' ? 'sample' : 'stores', reason: !others.every((o) => o.ok) ? 'Some shops could not be reached just now.' : own.products.length ? own.reason : null };
+    return { products, down, source: own.source === 'sample' ? 'sample' : 'stores', reason: !others.every((o) => o.ok) ? 'Some shops could not be reached just now.' : own.products.length ? own.reason : null };
   }
 
   /** M-117: one connected store's products, cached for a minute. Sell stores list nothing while payments are off. */
@@ -409,7 +416,7 @@ export class ShopService {
   }
 
   /** Products from the original WooCommerce store, cached for a minute; v10's samples in simulate mode. */
-  private async ownProducts(): Promise<{ products: Product[]; source: 'woocommerce' | 'sample' | 'none'; reason: string | null }> {
+  private async ownProducts(): Promise<{ products: Product[]; source: 'woocommerce' | 'sample' | 'none'; reason: string | null; down?: string[] }> {
     if (this.simulated()) return { products: SAMPLE_PRODUCTS, source: 'sample', reason: null };
     const woo = this.woo();
     if (!woo || this.mode() === 'off') return { products: [], source: 'none', reason: 'More products are coming to the Matlao shop soon.' };
@@ -430,7 +437,7 @@ export class ShopService {
       this.cache = { at: Date.now(), products };
       return { products, source: 'woocommerce', reason: null };
     } catch {
-      return { products: this.cache?.products ?? [], source: this.cache ? 'woocommerce' : 'none', reason: 'The shop could not be reached just now.' };
+      return { products: this.cache?.products ?? [], source: this.cache ? 'woocommerce' : 'none', reason: 'The shop could not be reached just now.', down: [''] };
     }
   }
 

@@ -460,6 +460,16 @@ test('staff write the article for a live post the AI writer could not ground, an
   assert.ok(!((await admin.reviewQueue(moderator)) as any).articlesNeeded.some((item: any) => item.id === post.id));
 });
 
+test('staff can write the article for a post past its monthly AI articles, and the creator is told (M-146)', async () => {
+  const { post } = await submittedPost();
+  await sql.query("UPDATE posts SET status='published',published_at=now(),article=NULL,article_origin=NULL,article_status=NULL,processing_message='Your plan’s AI-written articles for this month are used.' WHERE id=$1", [post.id]);
+  const version = (await sql.query('SELECT version FROM posts WHERE id=$1', [post.id])).rows[0].version;
+  await admin.staffEditArticle(moderator, post.id, { version, article: reviewBody().article });
+  const saved: any = (await sql.query('SELECT article_status,article_origin,processing_message FROM posts WHERE id=$1', [post.id])).rows[0];
+  assert.deepEqual([saved.article_status, saved.article_origin, saved.processing_message], ['ready', 'human_reviewed', null]);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM notifications WHERE post_id=$1 AND kind='article_ready'", [post.id])).rows[0].n, 1);
+});
+
 test('comments, profiles and reported private messages share the moderation tools', async () => {
   const { post } = await submittedPost();
   await admin.publishReviewedPost(moderator, post.id, reviewBody());
