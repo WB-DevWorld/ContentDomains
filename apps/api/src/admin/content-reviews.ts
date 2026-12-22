@@ -27,6 +27,14 @@ const TAKES_AWAY = "m.action IN ('hide','return_to_draft','delete')";
 const LATEST = `NOT EXISTS(SELECT 1 FROM moderation_actions n WHERE n.target_kind=m.target_kind AND n.target_id=m.target_id
   AND n.action NOT IN ('flag','unflag') AND n.created_at>m.created_at
   AND NOT EXISTS(SELECT 1 FROM moderation_reviews u WHERE u.put_back_action_id IS NOT NULL AND n.id IN (u.action_id,u.put_back_action_id)))`;
+const STATUS = `CASE m.target_kind ${Object.entries(TARGETS).map(([kind, t]) => `WHEN '${kind}' THEN (SELECT ${t.status} FROM ${t.table} WHERE id=m.target_id)`).join(' ')} END`;
+/** Someone hid, returned or removed it again after this decision, and that still stands. */
+const LATER = `EXISTS(SELECT 1 FROM moderation_actions n WHERE n.target_kind=m.target_kind AND n.target_id=m.target_id
+  AND n.action IN ('hide','return_to_draft','delete') AND n.created_at>m.created_at AND n.new_status=${STATUS}
+  AND NOT EXISTS(SELECT 1 FROM moderation_reviews u WHERE u.put_back_action_id IS NOT NULL AND u.action_id=n.id))`;
+/** The account is the staff member's own, or one they belong to, whichever account they are using now. */
+const YOURS = `(EXISTS(SELECT 1 FROM identities s WHERE s.id=$1 AND s.account_id=r.account_id)
+  OR EXISTS(SELECT 1 FROM account_memberships s WHERE s.identity_id=$1 AND s.account_id=r.account_id))`;
 /** What the content is called in a list: its own words, which only its owner and staff see. */
 const LABEL = `left(CASE m.target_kind
   WHEN 'post' THEN (SELECT caption FROM posts WHERE id=m.target_id)
@@ -35,7 +43,6 @@ const LABEL = `left(CASE m.target_kind
   WHEN 'review' THEN (SELECT body FROM offering_reviews WHERE id=m.target_id)
   WHEN 'message' THEN (SELECT body FROM enquiry_messages WHERE id=m.target_id) END,200)`;
 const POST = `CASE m.target_kind WHEN 'post' THEN m.target_id WHEN 'comment' THEN (SELECT post_id FROM post_comments WHERE id=m.target_id) END`;
-const STATUS = `CASE m.target_kind ${Object.entries(TARGETS).map(([kind, t]) => `WHEN '${kind}' THEN (SELECT ${t.status} FROM ${t.table} WHERE id=m.target_id)`).join(' ')} END`;
 
 const open = (row: { action: string; created_at: Date | string; latest: boolean; current_status: string | null; new_status: string }, now: number) =>
   row.latest && row.current_status === row.new_status && now - new Date(row.created_at).getTime() <= REVIEW_DAYS * 86_400_000;
@@ -84,15 +91,15 @@ export class ContentReviewsService {
   /** GET /api/admin/content-reviews: requests waiting for staff, oldest first. */
   async queue(account: ActingAccount) {
     await requireStaff(this.db, account);
-    const rows = await this.db.query<DecisionRow & { review_id: string; asked: string; asked_at: Date | string; member: string; staff: string | null; actor_identity_id: string }>(
+    const rows = await this.db.query<DecisionRow & { review_id: string; yours: boolean; later: boolean; asked: string; asked_at: Date | string; member: string; staff: string | null; actor_identity_id: string }>(
       `SELECT m.*,${LABEL} AS label,${POST} AS post_id,${STATUS} AS current_status,${LATEST} AS latest,
-         r.id AS review_id,r.reason AS asked,r.created_at AS asked_at,a.display_name AS member,i.display_name AS staff
+         r.id AS review_id,r.reason AS asked,r.created_at AS asked_at,a.display_name AS member,i.display_name AS staff,${YOURS} AS yours,${LATER} AS later
        FROM moderation_reviews r JOIN moderation_actions m ON m.id=r.action_id JOIN accounts a ON a.id=r.account_id
        LEFT JOIN identities i ON i.id=m.actor_identity_id
-       WHERE r.status='pending' ORDER BY r.created_at,r.id LIMIT 100`);
+       WHERE r.status='pending' ORDER BY r.created_at,r.id LIMIT 100`, [account.identityId]);
     return { items: rows.rows.map(row => ({
       id: row.review_id, kind: row.target_kind, targetId: row.target_id, noun: TARGETS[row.target_kind].noun, label: row.label ?? '', member: row.member, memberId: row.target_account_id,
-      asked: row.asked, askedAt: iso(row.asked_at), before: row.previous_status, yours: row.target_account_id === account.accountId, stands: row.latest && row.current_status === row.new_status,
+      asked: row.asked, askedAt: iso(row.asked_at), before: row.previous_status, yours: row.yours, later: row.later, stands: row.latest && row.current_status === row.new_status,
       decision: { action: row.action, reason: reasonLabel(row.reason), note: row.note, staff: row.staff ?? 'Staff member', own: row.actor_identity_id === account.identityId, at: iso(row.created_at) },
     })) };
   }
@@ -109,12 +116,11 @@ export class ContentReviewsService {
       const review = (await client.query<{ status: string; action_id: string; account_id: string }>('SELECT status,action_id,account_id FROM moderation_reviews WHERE id=$1 FOR UPDATE', [id])).rows[0];
       if (!review) throw new NotFoundException('Request not found.');
       if (review.status !== 'pending') throw new ConflictException('This request has already been decided.');
-      if (review.account_id === account.accountId) throw new ForbiddenException('This is about your own content, so another staff member has to decide it.');
+      if ((await client.query<{ yours: boolean }>(`SELECT ${YOURS} AS yours FROM moderation_reviews r WHERE r.id=$2`, [account.identityId, id])).rows[0]!.yours) throw new ForbiddenException('This is about your own content, or an account you belong to, so another staff member has to decide it.');
       const action = (await client.query<ActionRow>('SELECT * FROM moderation_actions WHERE id=$1', [review.action_id])).rows[0]!;
-      // Reversing the later decision first brings this one back into force; deciding this now would use it up for nothing.
-      if (outcome === 'changed' && (await client.query(`SELECT 1 FROM moderation_reviews r JOIN moderation_actions n ON n.id=r.action_id
-        WHERE r.status='pending' AND n.target_kind=$1 AND n.target_id=$2 AND n.created_at>$3::timestamptz AND n.id<>$4`, [action.target_kind, action.target_id, action.created_at, action.id])).rows.length)
-        throw new ConflictException('The member also asked about a later decision on this. Decide that request first.');
+      // Reversing the later decision brings this one back into force; changing this now would use it up for nothing.
+      if (outcome === 'changed' && (await client.query<{ later: boolean }>(`SELECT ${LATER} AS later FROM moderation_actions m WHERE m.id=$1`, [action.id])).rows[0]!.later)
+        throw new ConflictException('A later decision on this still stands. Decide about that one first, or keep this decision.');
       const result = outcome === 'changed' ? await putBack(client, account, action, note) : null;
       await client.query('UPDATE moderation_reviews SET status=$2,decided_by=$3,decided_at=now(),decision_note=$4,put_back_action_id=$5 WHERE id=$1', [id, outcome, account.identityId, note, result?.actionId ?? null]);
       await audit(client, account.identityId, review.account_id, 'admin.content_review_decided', id, { decision: action.id, kind: action.target_kind, contentId: action.target_id, outcome, note, status: result?.status ?? null });

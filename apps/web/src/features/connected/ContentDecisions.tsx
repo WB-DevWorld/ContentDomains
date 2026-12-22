@@ -34,7 +34,7 @@ export default function ContentDecisions() {
   </section>;
 }
 
-type StaffReview = { id: string; kind: string; targetId: string; noun: string; label: string; member: string; memberId: string; asked: string; askedAt: string; before: string; yours?: boolean; stands: boolean;
+type StaffReview = { id: string; kind: string; targetId: string; noun: string; label: string; member: string; memberId: string; asked: string; askedAt: string; before: string; yours?: boolean; later?: boolean; stands: boolean;
   decision: { action: Decision["action"]; reason: string; note: string; staff: string; own: boolean; at: string } };
 
 /** Moderation: members asking about decisions on their own content. */
@@ -54,8 +54,9 @@ export function StaffContentReviews() {
       {item.decision.note && <p className="ct-preserve-text">Note at the time: {item.decision.note}</p>}
       <p className="ct-preserve-text">Request: {item.asked}</p>
       {item.decision.own && <p className="ct-info">You made this decision. Leave it for another staff member if you can.</p>}
-      {!item.stands && <p className="ct-info">This has changed since the decision, so nothing will be put back.</p>}
-      {item.yours ? <p className="ct-info">This is about your own content, so another staff member has to decide it.</p> : <DecideAppeal path={`/api/admin/content-reviews/${encodeURIComponent(item.id)}/decide`} onDone={list.reload} changed={item.stands && !(item.kind === "profile" && item.decision.action === "delete") ? "Put it back" : "Change the decision"} kept="Keep the decision" />}
+      {!item.yours && item.later && <p className="ct-info">A later decision on this still stands. Decide about that one first, or keep this decision.</p>}
+      {!item.stands && !item.later && <p className="ct-info">This has changed since the decision, so nothing will be put back.</p>}
+      {item.yours ? <p className="ct-info">This is about your own content, or an account you belong to, so another staff member has to decide it.</p> : <DecideAppeal path={`/api/admin/content-reviews/${encodeURIComponent(item.id)}/decide`} onDone={list.reload} changed={item.stands && !(item.kind === "profile" && item.decision.action === "delete") ? "Put it back" : "Change the decision"} kept="Keep the decision" />}
     </li>)}</ul>}
   </section>;
 }

@@ -151,6 +151,11 @@ test('staff cannot decide a request about their own content', async () => {
   const asked = await reviews.ask(second, (await decision(id, second)).id, { reason: 'Mine.' });
   assert.equal((await waiting()).find(entry => entry.id === asked.review.id).yours, true);
   await assert.rejects(reviews.decide(second, asked.review.id, { outcome: 'changed', note: 'Yes.' }), /your own content/);
+  // Switching to another account they use changes nothing, and neither does belonging to the account.
+  await assert.rejects(reviews.decide({ ...second, accountId: randomUUID() }, asked.review.id, { outcome: 'changed', note: 'Yes.' }), /your own content/);
+  await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'editor')", [moderator.identityId, second.accountId]);
+  await assert.rejects(reviews.decide(moderator, asked.review.id, { outcome: 'changed', note: 'Yes.' }), /your own content/);
+  await sql.query('DELETE FROM account_memberships WHERE identity_id=$1', [moderator.identityId]);
   assert.equal(await state(id), 'removed');
   assert.equal((await reviews.decide(moderator, asked.review.id, { outcome: 'changed', note: 'Yes.' })).putBack, true);
 });
@@ -160,9 +165,11 @@ test('with two requests on one post, the later decision is changed first', async
   const asked: string[] = [];
   for (const action of ['hide', 'delete']) {
     await admin.moderate(moderator, 'post', id, { action, reason: 'spam', note: '', version: await version(id) });
+    // Also before the member has asked about the later one.
+    if (asked.length) await assert.rejects(reviews.decide(second, asked[0]!, { outcome: 'changed', note: 'Yes.' }), /later decision/);
     asked.push((await reviews.ask(ama, (await decision(id)).id, { reason: action })).review.id);
   }
-  await assert.rejects(reviews.decide(second, asked[0]!, { outcome: 'changed', note: 'Yes.' }), /later decision/);
+  assert.equal((await waiting()).find(entry => entry.id === asked[0]).later, true);
   for (const request of asked.reverse()) assert.equal((await reviews.decide(second, request, { outcome: 'changed', note: 'Yes.' })).putBack, true);
   assert.equal(await state(id), 'published');
 });
