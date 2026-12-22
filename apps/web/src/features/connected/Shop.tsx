@@ -91,10 +91,10 @@ export function stageText(order: Pick<Order, "stage" | "readyAt" | "deliveredAt"
   if (order.stage === "dispatched" && order.deliveredAt) return "Delivered";
   return stages[order.stage];
 }
-/** Whole cedis stay short; pesewas always show both digits ("GHS 1,250.50"). */
-export const money = (total: number) => "GHS " + total.toLocaleString("en-GH", { minimumFractionDigits: Number.isInteger(total) ? 0 : 2, maximumFractionDigits: 2 });
-/** A card's price: "From GHS 650" for a variable product (M-077), the price otherwise. */
-export const productPrice = (product: Pick<Product, "price" | "variable">) => (product.variable ? "From " : "") + money(product.price);
+/** Whole amounts stay short; cents always show both digits ("GHS 1,250.50"). A connected store may price in another currency (FLAIROC: USD, M-145). */
+export const money = (total: number, currency = "GHS") => (/^[A-Z]{3}$/.test(currency) ? currency : "GHS") + " " + total.toLocaleString("en-GH", { minimumFractionDigits: Number.isInteger(total) ? 0 : 2, maximumFractionDigits: 2 });
+/** A card's price: "From GHS 650" for a variable product (M-077), the price otherwise, in the product's own currency. */
+export const productPrice = (product: Pick<Product, "price" | "variable"> & { currency?: string }) => (product.variable ? "From " : "") + money(product.price, product.currency);
 
 // The shopping country is a browsing preference on this device, as in v10.
 const MARKET_KEY = "matlao:shopping-country";
