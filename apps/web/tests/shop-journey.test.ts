@@ -132,7 +132,7 @@ test("order progress shows only what the shop has confirmed", () => {
   assert.equal(now({ stage: "awaiting-payment", method: "delivery", backend: "medusa" }), "Payment", "never says paid before it is");
   assert.equal(now({ stage: "pickup", method: "pickup", backend: "medusa" }), "Being prepared");
   assert.equal(now({ stage: "pickup", method: "pickup", backend: "medusa", readyAt: "2026-12-22" }), "Ready to collect");
-  assert.equal(now({ stage: "delivery-due", method: "delivery" }), "Delivery paid");
+  for (const stage of ["awaiting-quote", "quote-ready", "delivery-due", "quote-expired"]) assert.equal(now({ stage, method: "delivery" }), "Delivery payment", "not paid yet");
   assert.equal(now({ stage: "ready-to-dispatch", method: "delivery" }), "Being prepared");
   assert.equal(now({ stage: "dispatched", method: "delivery", backend: "medusa" }), "On its way");
   assert.equal(orderSteps({ stage: "dispatched", method: "delivery" })?.at(-1)?.label, "On its way", "the original shop never reports arrival");

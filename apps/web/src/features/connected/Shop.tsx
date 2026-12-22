@@ -231,7 +231,7 @@ export default function Shop({ view = "shelf" }: { view?: ShopView }) {
   const [ready, setReady] = useState(false);
   const [limit, setLimit] = useState(SHELF_STEP);
   const [now, setNow] = useState(0);
-  const catalog = useResource<Catalog>(ready ? "/api/shop" + shopQuery(filters) : null, "shop");
+  const catalog = useResource<Catalog>(ready && view !== "orders" ? "/api/shop" + shopQuery(filters) : null, "shop");
   // Keep showing the last shelf while a new filter loads, instead of flashing "Opening".
   const shown = useRef<Catalog | null>(null);
   if (catalog.data) shown.current = catalog.data;
@@ -322,10 +322,11 @@ export default function Shop({ view = "shelf" }: { view?: ShopView }) {
   const products = refineProducts(pool, refine, filters.inStock);
   // The payment and delivery facts describe the shop, so a search that finds nothing does not change them.
   const offered = useRef<Product[]>([]);
-  if (pool.length) offered.current = pool;
   const external = externalFor(data, market);
   const categories = data?.categories ?? Array.from(new Set(pool.map(p => p.category)));
   const marketOpen = Boolean(settings?.officialEnabled && settings.officialCountries.includes(market) && settings.domains.includes("Hair"));
+  if (data && !marketOpen) offered.current = [];
+  else if (data && !catalog.loading && !shopQuery({ ...filters, sort: "featured", inStock: true })) offered.current = pool;
   const filtered = Boolean(withRefine(shopQuery({ ...filters, sort: "featured" }), refine));
   const clearFilters = () => { setTyped(""); setFilters(DEFAULT_FILTERS); setRefine(NO_REFINE); };
   const hasStore = pool.length > 0 || Boolean(marketOpen && data?.reason);
@@ -439,10 +440,27 @@ export default function Shop({ view = "shelf" }: { view?: ShopView }) {
     return () => { window.clearTimeout(retry); window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); };
   }, [session, bag, bagResource]);
 
-  if (catalog.error && !data) return <div className="ms-shop"><Problem message={catalog.error} retry={catalog.reload} /></div>;
-  if (!data) return <div className="ms-shop"><Loading text="Opening the shop…" /></div>;
   const bagProblem = session && bagResource.error ? <Problem message={bagResource.error} retry={bagResource.reload} /> : null;
   const bagLoading = session && !bagResource.error && !bag;
+  // Orders need only the bag, so they open even when the catalogue is slow or down.
+  if (view === "orders") return <div className="ms-shop shp-shop">
+    <ShopToast message={added} onClose={() => setAdded("")} />
+    <ShopBar current="orders" count={qty} />
+    <div ref={toastRef} role="status" aria-live="polite" className={status ? "ms-toast" : ""}>{status}</div>
+    {!session && <section id="ms-orders">
+      <div className="ms-heading"><h1>Your orders</h1></div>
+      {guest ? <div className="shp-empty"><h2>Sign in to see your orders</h2><p>Your orders, payments and delivery updates are kept in your account.</p><a className="ms-primary" href={signInPath("/shop/orders/")}>Sign in</a></div> : <Loading text="Opening your orders…" />}
+    </section>}
+    {session && <section id="ms-orders">
+      <div className="ms-heading"><h1>Your orders</h1><small>{session.account.displayName}</small></div>
+      {bagProblem ?? (bagLoading ? <Loading text="Opening your orders…" /> : bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} offerCheck={checksDone} />) : <div className="shp-empty"><h2>No orders yet</h2><p>When you buy something, you can pay, follow and collect it from here.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>)}
+      {/* M-134: one question once an order has reached its buyer (dispatched or collected). */}
+      {(() => { const arrived = bag?.orders.find(o => o.stage === "dispatched" || o.stage === "collected"); return arrived ? <QuickQuestion placement="after_delivery" subject={arrived.id} /> : null; })()}
+    </section>}
+  </div>;
+
+  if (catalog.error && !data) return <div className="ms-shop"><Problem message={catalog.error} retry={catalog.reload} /></div>;
+  if (!data) return <div className="ms-shop"><Loading text="Opening the shop…" /></div>;
 
   const everything = pool.length + external.length;
   const simple = !filtered && everything < FEW_PRODUCTS;
@@ -490,7 +508,7 @@ export default function Shop({ view = "shelf" }: { view?: ShopView }) {
     <ShopToast message={added} onClose={() => setAdded("")}>{qty > 0 && <Link href="/shop/bag/">View bag</Link>}</ShopToast>
   </div>;
 
-  if (view === "bag") return <div className="ms-shop shp-shop">
+  return <div className="ms-shop shp-shop">
     <ShopBar current="bag" count={qty} />
     {notes}
     <section id="ms-bag" className="ms-bag shp-bag" data-empty={!qty}>
@@ -575,21 +593,5 @@ export default function Shop({ view = "shelf" }: { view?: ShopView }) {
     <ShopFacts catalog={data} products={offered.current} />
     <div ref={toastRef} role="status" aria-live="polite" className={status ? "ms-toast" : ""}>{status}</div>
     <ShopToast message={added} onClose={() => setAdded("")} />
-  </div>;
-
-  return <div className="ms-shop shp-shop">
-    <ShopToast message={added} onClose={() => setAdded("")} />
-    <ShopBar current="orders" count={qty} />
-    <div ref={toastRef} role="status" aria-live="polite" className={status ? "ms-toast" : ""}>{status}</div>
-    {!session && <section id="ms-orders">
-      <div className="ms-heading"><h1>Your orders</h1></div>
-      {guest ? <div className="shp-empty"><h2>Sign in to see your orders</h2><p>Your orders, payments and delivery updates are kept in your account.</p><a className="ms-primary" href={signInPath("/shop/orders/")}>Sign in</a></div> : <Loading text="Opening your orders…" />}
-    </section>}
-    {session && <section id="ms-orders">
-      <div className="ms-heading"><h1>Your orders</h1><small>{session.account.displayName}</small></div>
-      {bagProblem ?? (bagLoading ? <Loading text="Opening your orders…" /> : bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} offerCheck={checksDone} />) : <div className="shp-empty"><h2>No orders yet</h2><p>When you buy something, you can pay, follow and collect it from here.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>)}
-      {/* M-134: one question once an order has reached its buyer (dispatched or collected). */}
-      {(() => { const arrived = bag?.orders.find(o => o.stage === "dispatched" || o.stage === "collected"); return arrived ? <QuickQuestion placement="after_delivery" subject={arrived.id} /> : null; })()}
-    </section>}
   </div>;
 }

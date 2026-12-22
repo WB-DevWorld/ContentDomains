@@ -84,5 +84,5 @@ export function orderSteps(order: Tracked): OrderStep[] | null {
     : order.stage === "pickup" ? (order.readyAt ? 2 : 1)
     : order.stage === "dispatched" ? (order.deliveredAt ? labels.length : labels.indexOf("On its way"))
     : order.stage === "collected" ? labels.length : -1;
-  return done < 0 ? null : labels.map((label, at) => ({ label: at === 0 && !done ? "Payment" : label, state: at < done ? "done" : at === done ? "now" : "next" }));
+  return done < 0 ? null : labels.map((label, at) => ({ label: at === done && label.endsWith("aid") ? (at ? "Delivery payment" : "Payment") : label, state: at < done ? "done" : at === done ? "now" : "next" }));
 }

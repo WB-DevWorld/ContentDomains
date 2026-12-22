@@ -103,7 +103,9 @@ export function ShopCard({ product, inBag, busy, onAdd, impression, eager = fals
 export function ShopToast({ message, onClose, children }: { message: string; onClose: () => void; children?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [bottom, setBottom] = useState(16);
-  useEffect(() => { if (message && box.current) setBottom(bottomCover(box.current.getBoundingClientRect()) + 12); }, [message]);
+  useEffect(() => { if (!message || !box.current) return;
+    const rect = box.current.getBoundingClientRect(), bar = document.querySelector(".shp-buybar")?.getBoundingClientRect();
+    setBottom(Math.max(bottomCover(rect), bar?.height ? window.innerHeight - bar.top : 0) + 12); }, [message]);
   return <div className="shp-toast-region" role="status" aria-live="polite">
     {message && <div className="shp-toast" ref={box} style={{ bottom }}><p>{message}</p>{children}<button type="button" aria-label="Close message" onClick={onClose}><Icon name="x" size={18} /></button></div>}
   </div>;
