@@ -5,6 +5,7 @@ import { BillingService } from './billing/billing.service.js';
 import { paystackStartupProblem } from './billing/paystack.js';
 import { IntelligenceService } from './intelligence/intelligence.service.js';
 import { ShopService } from './shop/shop.service.js';
+import { ShopSaves } from './shop/saves.js';
 import { PromotionService } from './promotions/promotion.service.js';
 import { BookingService } from './bookings/booking.service.js';
 import { AdsService } from './promotions/ads.service.js';
@@ -652,6 +653,7 @@ async function runWorker() {
   const paystackProblem=paystackStartupProblem();
   if(paystackProblem) process.stderr.write(JSON.stringify({time:new Date().toISOString(),level:'error',event:'paystack_refused',reason:paystackProblem})+'\n');
   const shop=new ShopService(db,billing);
+  const shopSaves=new ShopSaves(db,shop);
   const promotions=new PromotionService(db,billing,null);
   const bookings=new BookingService(db,null);
   const ads=new AdsService(db);
@@ -710,7 +712,7 @@ async function runWorker() {
   // Daily published-price check, only when an admin turned it on (M-032).
   await dailyPriceCheck(db).catch(()=>process.stderr.write('Daily price check failed.\n'));
   // Renewal reminders, grace, move to Free and waiting WooCommerce orders (M-052).
-  if(Date.now()>=nextBilling){await billing.runCycle().catch(()=>process.stderr.write('Billing cycle failed.\n'));await shop.tick().catch(()=>process.stderr.write('Shop payment check failed.\n'));await promotions.tick().catch(()=>process.stderr.write('Promotion cycle failed.\n'));await ads.tick().catch(()=>process.stderr.write('Ads cycle failed.\n'));await wallet.tick().catch(()=>process.stderr.write('Wallet top-up check failed.\n'));await intelligence.tick().catch(()=>process.stderr.write('Data & Intelligence cycle failed.\n'));await bookings.tick().catch(()=>process.stderr.write('Booking check failed.\n'));nextBilling=Date.now()+300000;}
+  if(Date.now()>=nextBilling){await billing.runCycle().catch(()=>process.stderr.write('Billing cycle failed.\n'));await shop.tick().catch(()=>process.stderr.write('Shop payment check failed.\n'));await shopSaves.tick().catch(()=>process.stderr.write('Saved product notices failed.\n'));await promotions.tick().catch(()=>process.stderr.write('Promotion cycle failed.\n'));await ads.tick().catch(()=>process.stderr.write('Ads cycle failed.\n'));await wallet.tick().catch(()=>process.stderr.write('Wallet top-up check failed.\n'));await intelligence.tick().catch(()=>process.stderr.write('Data & Intelligence cycle failed.\n'));await bookings.tick().catch(()=>process.stderr.write('Booking check failed.\n'));nextBilling=Date.now()+300000;}
   // Finished jobs older than 30 days, hourly and in small batches. Media processing history
   // stays: upload recovery reads it (M-071).
   if(Date.now()>=nextJobPrune){await db.query("DELETE FROM jobs WHERE id IN (SELECT id FROM jobs WHERE status='completed' AND kind<>'process-media' AND updated_at<now()-interval '30 days' LIMIT 5000)").catch(()=>process.stderr.write('Old jobs could not be pruned.\n'));await pruneAnalytics(db).catch(()=>process.stderr.write('Old analytics events could not be pruned.\n'));await pruneSurveyAnswers(db).catch(()=>process.stderr.write('Old quick-question answers could not be pruned.\n'));await pruneContactMessages(db).catch(()=>process.stderr.write('Old contact messages could not be pruned.\n'));nextJobPrune=Date.now()+3600000;}

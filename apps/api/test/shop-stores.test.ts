@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { ShopService } from '../dist/shop/shop.service.js';
-import { connectedStores } from '../dist/shop/stores.js';
+import { connectedStores, productFromWooStore } from '../dist/shop/stores.js';
 import { productFromMedusa } from '../dist/shop/medusa.js';
 
 // M-117: connected stores. Matlao sells from several Medusa and WooCommerce stores at once,
@@ -126,6 +126,23 @@ test('the list of connected stores is read safely; a bad entry is named and skip
   // The original WooCommerce store stays connected as "woo".
   const legacy = connectedStores({ WOOCOMMERCE_URL: 'https://shop.example.test', WOOCOMMERCE_CONSUMER_KEY: 'ck', WOOCOMMERCE_CONSUMER_SECRET: 'cs', WOOCOMMERCE_WEBHOOK_SECRET: 's' } as any);
   assert.deepEqual(legacy.stores.map((s) => s.key), ['woo']);
+});
+
+test('M-145: a redirect WooCommerce store can be limited to some categories', () => {
+  const read = connectedStores({ MATLAO_SHOP_STORES: JSON.stringify([
+    { key: 'flairoc', kind: 'woocommerce', mode: 'redirect', url: 'https://flairoc.example.test/intl', label: 'FLAIROC', categories: ['Wigs', ' hair  accessories '] },
+    { key: 'bad', kind: 'woocommerce', mode: 'redirect', url: 'https://b.example.test', categories: [1, ''] },
+  ]) } as any);
+  assert.deepEqual(read.stores.map((s) => s.key), ['flairoc']);
+  assert.deepEqual(read.stores[0].categories, ['wigs', 'hair accessories']);
+  assert.match(read.problems.join(' '), /categories must be a list/);
+  const item = (id: number, category: string) => ({ id, name: `Item ${id}`, permalink: `https://flairoc.example.test/intl/buy/item-${id}/`, prices: { price: '1500', currency_code: 'USD', currency_minor_unit: 2 }, categories: [{ name: category }] });
+  const store = read.stores[0];
+  assert.equal(productFromWooStore(item(1, 'Wigs') as any, store)?.id, 'wcs-flairoc-1');
+  assert.equal(productFromWooStore(item(2, 'Hair Accessories') as any, store)?.category, 'Hair Accessories');
+  assert.equal(productFromWooStore(item(3, 'Sewing Machines') as any, store), null);
+  const open = { ...store, categories: undefined };
+  assert.equal(productFromWooStore(item(3, 'Sewing Machines') as any, open)?.id, 'wcs-flairoc-3');
 });
 
 test('one catalogue: sell products from Medusa (company kept) and redirect products from WooCommerce', async () => {
