@@ -753,6 +753,7 @@ test('a style filters Feed and Explore, and only the creator sets it (M-146)', a
 test('search finds people by @handle, and not a hidden profile (M-146)', async () => {
   const post = await publishedPost(creator, { caption: 'Handle search post' });
   await sql.query("UPDATE accounts SET handle='ama_braids' WHERE id=$1", [creator.accountId]);
+  const crowd: string[] = [];
   const find = async (q: string) => content.searchPublic({ q, limit: '50' }, outsider.accountId) as any;
   try {
     for (const q of ['@ama_braids', '@AMA', 'ama_braids']) {
@@ -763,6 +764,17 @@ test('search finds people by @handle, and not a hidden profile (M-146)', async (
     // An underscore is a letter here, never a wildcard; words in posts do not match an @search.
     assert.deepEqual((await find('@am__braids')).people, []);
     assert.deepEqual((await find('@handle')).items, []);
+    // The exact handle comes first, however many others start with it and sort before it by name.
+    for (let n = 0; n < 24; n++) {
+      const id = randomUUID();
+      await sql.query("INSERT INTO accounts(id,kind,display_name,handle,plan) VALUES($1,'personal',$2,$3,'Free')", [id, 'Aba ' + n, 'ama_braids_' + n]);
+      await sql.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,domain_id,place_id,status,caption,private_context,narration_visibility,rights_confirmed_at,published_at)
+        SELECT $1,$2,$3,'x',collection_id,domain_id,place_id,'published','Crowd','',narration_visibility,now(),now() FROM posts WHERE id=$4`, [randomUUID(), id, randomUUID(), post.post.id]);
+      crowd.push(id);
+    }
+    for (const q of ['@ama_braids', 'ama_braids']) assert.equal((await find(q)).people[0].id, creator.accountId, q);
+    assert.equal((await find('@ama_braids')).people.length, 20);
+    await sql.query('DELETE FROM posts WHERE account_id=ANY($1::uuid[])', [crowd]);
     await sql.query("UPDATE accounts SET profile_status='hidden' WHERE id=$1", [creator.accountId]);
     assert.deepEqual((await find('@ama_braids')).people, []);
     assert.equal((await find('Test creator')).people[0].handle, undefined);

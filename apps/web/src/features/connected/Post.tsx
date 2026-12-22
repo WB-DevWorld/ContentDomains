@@ -123,19 +123,25 @@ function RelatedPosts({ postId }: { postId: string }) {
 function PostStyle({ post, onSaved }: { post: Post; onSaved: () => void }) {
   const { session } = useSession();
   const [style, setStyle] = useState(post.styleCategory ?? "");
+  const [kept, setKept] = useState(style);
+  const field = useRef<HTMLSelectElement>(null);
   const [state, setState] = useState<"" | "saving" | "saved">("");
   const [issue, setIssue] = useState("");
-  async function save(next: string) {
-    const before = style;
-    setStyle(next); setState("saving"); setIssue("");
+  async function save() {
+    if (state === "saving") return;
+    const next = style;
+    setState("saving"); setIssue("");
     try {
       await api("/api/posts/" + encodeURIComponent(post.id) + "/style", { method: "PATCH", csrfToken: session!.csrfToken, body: { styleCategory: next || null } });
-      setState("saved"); onSaved();
-    } catch (error) { setStyle(before); setState(""); setIssue(errorText(error)); }
+      setKept(next); setState("saved"); onSaved();
+      field.current?.focus({ preventScroll: true }); // The Save button has gone.
+    } catch (error) { setState(""); setIssue(errorText(error)); }
   }
   return <div><dt><label htmlFor="post-style">Style</label></dt><dd>
-    <select id="post-style" value={style} disabled={state === "saving"} onChange={event => void save(event.target.value)}><option value="">No style</option>{styleCategories.map(name => <option key={name}>{name}</option>)}</select>
-    <span role="status">{state === "saving" ? " Saving…" : state === "saved" ? " Saved" : ""}</span>{issue && <span role="alert"> {issue}</span>}
+    <select id="post-style" ref={field} value={style} aria-disabled={state === "saving" || undefined} onChange={event => { if (state === "saving") return; setStyle(event.target.value); setState(""); setIssue(""); }}><option value="">No style</option>{styleCategories.map(name => <option key={name}>{name}</option>)}</select>
+    {/* Saved by a button: arrow keys change a closed list at once, and each step would publish a style. */}
+    {style !== kept && <button type="button" className="ct-text-button" aria-disabled={state === "saving" || undefined} onClick={() => void save()}>{state === "saving" ? "Saving…" : "Save style"}</button>}
+    <span role="status">{state === "saved" ? " Saved" : ""}</span>{issue && <span role="alert"> {issue}</span>}
   </dd></div>;
 }
 

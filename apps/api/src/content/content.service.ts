@@ -1257,6 +1257,10 @@ export class ContentService {
     const limit = query.limit === undefined || query.limit === '' ? 12 : parseLimit(query.limit);
     const following = await this.followingAccounts(viewerAccountId);
     const facets = cursor ? {} : await this.feedFacets(viewerAccountId);
+    // A style outside the list can match nothing, so no post is read for it.
+    if (requested.style && !(STYLE_CATEGORIES as readonly string[]).includes(requested.style)) {
+      return { items: [], nextCursor: null, mode, seed: requested.seed, followingCount: following.length, following, ...facets };
+    }
     // Following reads each followed person's newest posts through their own index instead of
     // walking every public post looking for them: 2.5 s at a million posts before (M-116).
     // Same filters, same newest 1500 overall.
@@ -1666,16 +1670,16 @@ export class ContentService {
     const handle = /^@[a-z0-9_]+$/i.test(q) ? q.slice(1).toLowerCase() : null;
     const words = handle ? [] : q.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.slice(0, 8) ?? [];
     const tsQuery = words.length ? words.map((word) => `${word}:*`).join(' & ') : null;
+    // A plain word that is exactly someone's handle finds them too.
+    const exactHandle = handle ?? (/^[a-z0-9_]+$/i.test(q) ? q.toLowerCase() : null);
     const names = tsQuery || handle || area ? (await this.db.query<{ collections: string[]; places: string[]; accounts: string[]; area_places: string[] }>(
       `SELECT ARRAY(SELECT id FROM collections WHERE $1::text IS NOT NULL AND to_tsvector('simple'::regconfig, name) @@ to_tsquery('simple', $1) LIMIT ${SEARCH_NAME_MATCHES}) AS collections,
               ARRAY(SELECT id FROM places WHERE $1::text IS NOT NULL AND to_tsvector('simple'::regconfig, name || ' ' || coalesce(parent_name, '')) @@ to_tsquery('simple', $1) LIMIT ${SEARCH_NAME_MATCHES}) AS places,
-              ARRAY(SELECT id FROM accounts WHERE $1::text IS NOT NULL AND to_tsvector('simple'::regconfig, display_name) @@ to_tsquery('simple', $1)
+              ARRAY((SELECT id FROM accounts WHERE $1::text IS NOT NULL AND to_tsvector('simple'::regconfig, display_name) @@ to_tsquery('simple', $1) LIMIT ${SEARCH_NAME_MATCHES})
                     UNION SELECT id FROM accounts WHERE $3::text IS NOT NULL AND lower(handle) = $3 AND coalesce(profile_status,'visible')<>'hidden'
-                    UNION (SELECT id FROM accounts WHERE $4::text IS NOT NULL AND lower(handle) LIKE $4 AND coalesce(profile_status,'visible')<>'hidden' ORDER BY lower(handle) LIMIT ${SEARCH_NAME_MATCHES})
-                    LIMIT ${SEARCH_NAME_MATCHES}) AS accounts,
+                    UNION (SELECT id FROM accounts WHERE $4::text IS NOT NULL AND lower(handle) LIKE $4 AND coalesce(profile_status,'visible')<>'hidden' ORDER BY lower(handle) LIMIT ${SEARCH_NAME_MATCHES})) AS accounts,
               ARRAY(SELECT id FROM places WHERE $2::text IS NOT NULL AND (lower(name)=lower($2) OR lower(coalesce(parent_name,''))=lower($2))) AS area_places`,
-      // A plain word that is exactly someone's handle finds them too.
-      [tsQuery, area || null, handle ?? (/^[a-z0-9_]+$/i.test(q) ? q.toLowerCase() : null), handle ? handle.replace(/_/g, '\\_') + '%' : null],
+      [tsQuery, area || null, exactHandle, handle ? handle.replace(/_/g, '\\_') + '%' : null],
     )).rows[0] : { collections: [], places: [], accounts: [], area_places: [] };
     const nameIds = [tsQuery, names.collections, names.places, names.accounts, names.area_places];
     /** Text conditions; n is the number of the first of the five nameIds parameters. */
@@ -1726,8 +1730,8 @@ export class ContentService {
            SELECT 1 FROM account_blocks b
            WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$2)
               OR (b.blocker_account_id=$2 AND b.blocked_account_id=a.id)))
-       ORDER BY lower(a.display_name), a.id LIMIT 20`,
-      [names.accounts, viewerAccountId ?? null, domain],
+       ORDER BY coalesce(lower(a.handle) = $4 AND coalesce(a.profile_status,'visible')<>'hidden', false) DESC, lower(a.display_name), a.id LIMIT 20`,
+      [names.accounts, viewerAccountId ?? null, domain, exactHandle],
     ) : { rows: [] as { id: string; display_name: string; handle: string | null }[] };
     // Places named among the newest matching posts (M-116: not every match, which read every post).
     const placePosts = cursor ? [] : await this.searchPostIds({ ...match, areaPlaces: null }, null, SEARCH_PLACE_POSTS);
@@ -1761,6 +1765,7 @@ export class ContentService {
    * posts finds a page of it at once.
    */
   private async searchPostIds(match: SearchMatch, cursor: { createdAt: string; id: string } | null, take: number): Promise<string[]> {
+    if (match.style && !(STYLE_CATEGORIES as readonly string[]).includes(match.style)) return [];
     const filters = `p.status='published' AND p.visibility='public'
          AND ($1::uuid[] IS NULL OR p.place_id = ANY($1::uuid[]))
          AND ($2::text = 'all' OR p.domain_id = $2)
