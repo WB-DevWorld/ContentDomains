@@ -1516,6 +1516,13 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 - **Saved products (agreed with the M-144 design thread).** Migration `0106_shop_saves.sql`: a member saves up to 200 products (`/api/shop/saves`). Back-in-stock and price-drop notices are opt-in per product (off by default), sent by the worker as in-app shop notifications at most once a day per saved product, only on a real change since the member last saw the product, and never while the shop cannot be read. Hidden products (M-130) leave the list; sold-out ones stay. Saves are in the account export and removed on deletion. The design thread places the buttons and the saved list.
 - **Evidence.** `apps/api/test/shop-stores.test.ts` (category allow-list, bad lists refused, unlimited when unset); `apps/api/test/shop-saves.test.ts` (save/list/remove, refusals, opt-in notices, one a day, nothing while unreachable, the 200 limit).
 
+### M-144 addendum · 22 December 2026 · Pages for saved products, and prices in other currencies
+
+**Authority:** as M-144 (owner's shop mandate); the saves API is M-145.
+
+- **Decision.** The bookmark that saves posts also saves products, and the shop bar gains Saved (`/shop/saved/`); "Your orders" becomes "Orders" there so four links fit 320 px. A visitor who saves is asked once after sign-in, like other visitor actions (EA-043). A sold-out product offers "Tell me when it’s back", which saves it with that one notice on. Price bands stay in cedis: a product priced in another currency is left out of them and the page says so; nothing is converted, because Matlao has no agreed exchange rate.
+- **One viewer's things stay theirs.** The shelf, product, bag, orders and saved pages start afresh when a different account is confirmed on an open page (`useViewerKey`). Bag, checkout address and phone, Undo and messages go with the person they belong to; a renewal, a failed check or a session that ran out keeps the message and a half-typed form for the same person. Found in the independent reviews of PR 251.
+
 ### M-145 addendum · 22 December 2026 · FLAIROC on staging: prices in their own currency, photos and clean names
 
 **Authority:** as M-145 (owner's shop mandate, section 7); the owner approved PR 246 on 22 December 2026, 14:01 UTC.

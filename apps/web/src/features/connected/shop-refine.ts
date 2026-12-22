@@ -2,7 +2,7 @@
 // matching list, so these narrow it in the browser: no extra request per tap. No React here.
 import type { ShopVariation } from "./shop-helpers.ts";
 
-export type RefinableProduct = { price: number; stock: number; variable?: boolean; variations?: ShopVariation[]; attributes?: { name: string; options: string[] }[] };
+export type RefinableProduct = { price: number; currency?: string; stock: number; variable?: boolean; variations?: ShopVariation[]; attributes?: { name: string; options: string[] }[] };
 /** Chosen price bands ("50-100") and options ("Length:18 in"). Choices in one group add up; groups narrow each other. */
 export type Refine = { prices: string[]; options: string[] };
 export const NO_REFINE: Refine = { prices: [], options: [] };
@@ -14,6 +14,9 @@ export const PRICE_BANDS: PriceBand[] = EDGES.map((min, index) => {
   const max = EDGES[index + 1] ?? Infinity;
   return { id: `${min}-${max === Infinity ? "" : max}`, min, max, label: min === 0 ? "Under " + cedis(max) : max === Infinity ? cedis(min) + " and over" : cedis(min) + " to " + max.toLocaleString("en-GH") };
 });
+
+/** The bands are in cedis, so a price in another currency is in none of them. */
+const inCedis = (product: RefinableProduct) => (product.currency ?? "GHS") === "GHS";
 
 const splitOption = (value: string): [string, string] => { const at = value.indexOf(":"); return [value.slice(0, at), value.slice(at + 1)]; };
 export const optionKey = (name: string, option: string) => name + ":" + option;
@@ -36,7 +39,7 @@ export function refineProducts<P extends RefinableProduct>(products: P[], refine
   for (const value of refine.options) { const [name, option] = splitOption(value); groups.set(name, [...(groups.get(name) ?? []), option]); }
   return products.filter(product => sellable(product).some(item =>
     (!inStock || item.stock > 0)
-    && (!bands.length || bands.some(band => item.price >= band.min && item.price < band.max))
+    && (!bands.length || inCedis(product) && bands.some(band => item.price >= band.min && item.price < band.max))
     && [...groups].every(([name, wanted]) => (item.attributes[name] ?? []).some(value => wanted.includes(value)))));
 }
 
@@ -52,7 +55,7 @@ export type Facet = { name: string; options: string[] };
 export function facetsOf(products: RefinableProduct[], inStock = false): { bands: PriceBand[]; options: Facet[] } {
   // An option nobody can buy now would only lead to an empty shelf, so it waits for "Show out of stock too".
   const offered = (product: RefinableProduct) => sellable(product).filter(item => !inStock || item.stock > 0);
-  const items = products.flatMap(offered);
+  const items = products.filter(inCedis).flatMap(offered);
   const bands = PRICE_BANDS.filter(band => items.some(item => item.price >= band.min && item.price < band.max));
   const found = new Map<string, Set<string>>();
   for (const product of products) {

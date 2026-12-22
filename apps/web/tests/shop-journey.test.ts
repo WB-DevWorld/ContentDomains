@@ -66,8 +66,8 @@ test("a visitor's bag stays on the device, survives damage and moves once at sig
 
 test("recently viewed keeps the newest first, once each, and at most twelve", () => {
   device();
-  for (let n = 0; n < 15; n++) rememberSeen({ id: "p" + n, title: "P" + n, image: null, price: 1, variable: false });
-  rememberSeen({ id: "p10", title: "P10", image: null, price: 1, variable: false });
+  for (let n = 0; n < 15; n++) rememberSeen({ id: "p" + n, title: "P" + n, image: null, price: 1, variable: false, currency: "GHS" });
+  rememberSeen({ id: "p10", title: "P10", image: null, price: 1, variable: false, currency: "GHS" });
   const seen = parseSeen(seenRaw());
   assert.equal(seen.length, 12);
   assert.equal(seen[0].id, "p10");
