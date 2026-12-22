@@ -92,7 +92,7 @@ export class ContentReviewsService {
        WHERE r.status='pending' ORDER BY r.created_at,r.id LIMIT 100`);
     return { items: rows.rows.map(row => ({
       id: row.review_id, kind: row.target_kind, targetId: row.target_id, noun: TARGETS[row.target_kind].noun, label: row.label ?? '', member: row.member, memberId: row.target_account_id,
-      asked: row.asked, askedAt: iso(row.asked_at), before: row.previous_status, stands: row.latest && row.current_status === row.new_status,
+      asked: row.asked, askedAt: iso(row.asked_at), before: row.previous_status, yours: row.target_account_id === account.accountId, stands: row.latest && row.current_status === row.new_status,
       decision: { action: row.action, reason: reasonLabel(row.reason), note: row.note, staff: row.staff ?? 'Staff member', own: row.actor_identity_id === account.identityId, at: iso(row.created_at) },
     })) };
   }
@@ -109,7 +109,12 @@ export class ContentReviewsService {
       const review = (await client.query<{ status: string; action_id: string; account_id: string }>('SELECT status,action_id,account_id FROM moderation_reviews WHERE id=$1 FOR UPDATE', [id])).rows[0];
       if (!review) throw new NotFoundException('Request not found.');
       if (review.status !== 'pending') throw new ConflictException('This request has already been decided.');
+      if (review.account_id === account.accountId) throw new ForbiddenException('This is about your own content, so another staff member has to decide it.');
       const action = (await client.query<ActionRow>('SELECT * FROM moderation_actions WHERE id=$1', [review.action_id])).rows[0]!;
+      // Reversing the later decision first brings this one back into force; deciding this now would use it up for nothing.
+      if (outcome === 'changed' && (await client.query(`SELECT 1 FROM moderation_reviews r JOIN moderation_actions n ON n.id=r.action_id
+        WHERE r.status='pending' AND n.target_kind=$1 AND n.target_id=$2 AND n.created_at>$3::timestamptz AND n.id<>$4`, [action.target_kind, action.target_id, action.created_at, action.id])).rows.length)
+        throw new ConflictException('The member also asked about a later decision on this. Decide that request first.');
       const result = outcome === 'changed' ? await putBack(client, account, action, note) : null;
       await client.query('UPDATE moderation_reviews SET status=$2,decided_by=$3,decided_at=now(),decision_note=$4,put_back_action_id=$5 WHERE id=$1', [id, outcome, account.identityId, note, result?.actionId ?? null]);
       await audit(client, account.identityId, review.account_id, 'admin.content_review_decided', id, { decision: action.id, kind: action.target_kind, contentId: action.target_id, outcome, note, status: result?.status ?? null });

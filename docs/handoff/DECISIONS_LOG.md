@@ -1559,7 +1559,7 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 
 ### M-146 addendum · 22 December 2026 · Another look for the creator, emailed answers, and a site map
 
-- **A member can ask once for another look** at a decision on their own content, within 7 days, as the community rules already say and as M-083 does for reports. Staff see who decided first and are asked to leave their own decisions to a colleague; it is not enforced, because the team is small.
+- **A member can ask once for another look** at a decision on their own content, within 7 days, as the community rules already say and as M-083 does for reports. Staff see who decided first and are asked to leave their own decisions to a colleague; it is not enforced, because the team is small. Requests about a staff member's own content are different: another staff member must decide them.
 - **A changed decision puts the content back** to what it was just before that decision, never further: a post hidden first and removed later returns to hidden. Removal used to be final. Services do not return to the post by themselves, because their owners may have moved on.
 - **Nothing of a deleted account comes back**, and its open requests are closed. A post is not put back when its files or collection were deleted since; the member is told and can post again.
 - **The member is not told which staff member decided.**

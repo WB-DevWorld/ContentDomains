@@ -144,6 +144,29 @@ test('a hide that stands again after a reversed removal can still be asked about
   assert.equal(await state(id), 'published');
 });
 
+test('staff cannot decide a request about their own content', async () => {
+  const { id } = await post('Post of a moderator');
+  await sql.query('UPDATE posts SET account_id=$2 WHERE id=$1', [id, second.accountId]);
+  await admin.moderate(moderator, 'post', id, { action: 'delete', reason: 'spam', note: '', version: await version(id) });
+  const asked = await reviews.ask(second, (await decision(id, second)).id, { reason: 'Mine.' });
+  assert.equal((await waiting()).find(entry => entry.id === asked.review.id).yours, true);
+  await assert.rejects(reviews.decide(second, asked.review.id, { outcome: 'changed', note: 'Yes.' }), /your own content/);
+  assert.equal(await state(id), 'removed');
+  assert.equal((await reviews.decide(moderator, asked.review.id, { outcome: 'changed', note: 'Yes.' })).putBack, true);
+});
+
+test('with two requests on one post, the later decision is changed first', async () => {
+  const { id } = await post('Hidden, asked, removed, asked');
+  const asked: string[] = [];
+  for (const action of ['hide', 'delete']) {
+    await admin.moderate(moderator, 'post', id, { action, reason: 'spam', note: '', version: await version(id) });
+    asked.push((await reviews.ask(ama, (await decision(id)).id, { reason: action })).review.id);
+  }
+  await assert.rejects(reviews.decide(second, asked[0]!, { outcome: 'changed', note: 'Yes.' }), /later decision/);
+  for (const request of asked.reverse()) assert.equal((await reviews.decide(second, request, { outcome: 'changed', note: 'Yes.' })).putBack, true);
+  assert.equal(await state(id), 'published');
+});
+
 test('a post without narration comes back; one whose collection is deleted does not', async () => {
   const quiet = await post('Curated, no narration'), orphan = await post('Collection deleted');
   await sql.query('UPDATE posts SET narration_asset_id=NULL WHERE id=$1', [quiet.id]);
