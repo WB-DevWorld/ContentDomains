@@ -23,6 +23,12 @@ export type ConnectedStore = {
   productUrl?: string;
   /** WooCommerce in redirect mode: the shop's address, read through /wp-json/wc/store/v1. */
   wooStoreUrl?: string;
+  /**
+   * WooCommerce in redirect mode: only products in one of these categories are listed
+   * (case ignored). Unset lists every product. Keeps a broad shop (FLAIROC also sells
+   * sewing machines) to what fits Matlao's domains (M-145).
+   */
+  categories?: string[];
   /** The original WooCommerce store from WOOCOMMERCE_* (key "woo", sell mode). */
   legacy?: boolean;
 };
@@ -93,7 +99,11 @@ export function connectedStores(env: NodeJS.ProcessEnv = process.env): { stores:
       // A plain-http store on this machine is allowed outside production, for local testing.
       const url = serviceUrl(row.url, env.NODE_ENV !== 'production');
       if (!url) { problems.push(`${name} (${key}): a WooCommerce store needs an https url.`); continue; }
-      add({ key, kind: 'woocommerce', mode, label: label(row.label, key.toUpperCase()), wooStoreUrl: url });
+      const categories = Array.isArray(row.categories)
+        ? [...new Set(row.categories.filter((c): c is string => typeof c === 'string').map((c) => c.replace(/\s+/g, ' ').trim().toLowerCase()).filter((c) => c.length > 0 && c.length <= 80))].slice(0, 30)
+        : [];
+      if (row.categories !== undefined && !categories.length) { problems.push(`${name} (${key}): categories must be a list of category names.`); continue; }
+      add({ key, kind: 'woocommerce', mode, label: label(row.label, key.toUpperCase()), wooStoreUrl: url, ...(categories.length ? { categories } : {}) });
     } else {
       problems.push(`${name} (${key}): kind must be "medusa" or "woocommerce".`);
     }
@@ -155,6 +165,7 @@ export function productFromWooStore(item: WooStoreProduct, store: ConnectedStore
   if (!title || !Number.isFinite(price) || price <= 0 || !currency) return null;
   const images = (item.images ?? []).map((i) => (typeof i?.src === 'string' && i.src.startsWith('https://') ? { src: i.src, alt: plainText(i.alt, 200) || title } : null)).filter((i): i is { src: string; alt: string } => i !== null).slice(0, 12);
   const categories = (item.categories ?? []).map((c) => plainText(c?.name, 80)).filter(Boolean).slice(0, 10);
+  if (store.categories?.length && !categories.some((c) => store.categories!.includes(c.toLowerCase()))) return null;
   return {
     id: `wcs-${store.key}-${item.id}`, title, description: plainText(item.short_description || item.description, 220), category: categories[0] ?? 'Shop',
     price: Math.round(price * 100) / 100, currency, stock: item.is_in_stock === false ? 0 : 99, image: images[0]?.src ?? null, pickup: false, sample: false,
