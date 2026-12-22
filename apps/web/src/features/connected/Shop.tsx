@@ -8,7 +8,7 @@ import { viewerScope } from "./social-scope";
 import { BillingNameField, useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
 import { useProductImpressions } from "./product-impressions";
-import { DEFAULT_FILTERS, SHOP_SORTS, filtersFromSearch, productPath, shopQuery, type ShopFilters, type ShopOption, type ShopVariation } from "./shop-helpers";
+import { DEFAULT_FILTERS, SHOP_SORTS, filtersFromSearch, productPath, isGhanaPhone, shopQuery, type ShopFilters, type ShopOption, type ShopVariation } from "./shop-helpers";
 import "./v10-shop.css";
 import { QuickQuestion } from "./QuickQuestion";
 
@@ -42,18 +42,24 @@ export type External = { id: string; category: string; title: string; url: strin
 export type Catalog = {
   settings: { officialEnabled: boolean; officialCountries: string[]; deliveryCountries: string[]; pickupEnabled: boolean; pickupDesk: string; externalEnabled: boolean; externalCountries: string[]; externalCategories: string[]; externalProducts: External[]; domains: string[]; countries: Record<string, string>;
     /** M-087: delivery quote validity in hours, and the feed group's spacing in posts (0 = off). */
-    quoteValidityHours?: number; feedGroupEvery?: number };
+    quoteValidityHours?: number; feedGroupEvery?: number;
+    /** M-143: the areas a connected store delivers to; empty means pickup only. */
+    deliveryAreas?: string[] };
   products: Product[]; source: "woocommerce" | "stores" | "sample" | "none"; reason: string | null; payments: { simulated: boolean; mode: string };
   /** M-075: every category on offer, unfiltered, so the chips stay put while filtering. */
   categories?: string[];
 };
 type Line = { productId: string; title: string; quantity: number; unitPrice: number; available: boolean; stock: number; pickup: boolean; options?: string; pageId?: string | null; seller?: { group: string; label: string } };
 type Stage = "awaiting-payment" | "awaiting-quote" | "quote-ready" | "delivery-due" | "quote-expired" | "ready-to-dispatch" | "dispatched" | "pickup" | "collected" | "refund-pending" | "refunded" | "cancelled" | "needs-review";
-type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; country: string; area: string; lines: { title: string; quantity: number; unitPrice: number; options?: string }[]; goods: number; currency: string; simulated: boolean; goodsPaymentUrl: string | null; quote: number | null; quoteExpiresAt?: string | null; deliveryPaymentUrl: string | null; deliveryPaidAt: string | null; refund: number | null; note: string | null; createdAt: string;
+type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; country: string; area: string; lines: { title: string; quantity: number; unitPrice: number; options?: string }[]; goods: number; currency: string; simulated: boolean; goodsPaymentUrl: string | null; goodsPaidAt?: string | null; quote: number | null; quoteExpiresAt?: string | null; deliveryPaymentUrl: string | null; deliveryPaidAt: string | null; refund: number | null; note: string | null; createdAt: string;
   /** M-117: a connected Medusa store prices delivery before payment; goods and delivery are paid together. */
   backend?: "woocommerce" | "medusa"; amountDue?: number;
   /** M-124: Medusa's order number once the order is placed; the number on the shop's own records. */
-  orderNumber?: string | null };
+  orderNumber?: string | null;
+  /** M-143: the courier's phone number and address, and what the shop has confirmed since payment. */
+  phone?: string | null; address?: string | null; readyAt?: string | null; deliveredAt?: string | null; refunded?: number;
+  /** M-143: closed unpaid, but a late payment is still being looked for. */
+  checkingPayment?: boolean };
 export type Bag = { lines: Line[]; total: number; orders: Order[] };
 
 const stages: Record<Stage, string> = {
@@ -72,6 +78,12 @@ const stages: Record<Stage, string> = {
   cancelled: "Cancelled",
   "needs-review": "Being checked by the shop",
 };
+/** M-143: a stage in words, with what the shop has confirmed: ready to collect, or delivered. */
+export function stageText(order: Pick<Order, "stage" | "readyAt" | "deliveredAt">) {
+  if (order.stage === "pickup" && order.readyAt) return "Ready to collect";
+  if (order.stage === "dispatched" && order.deliveredAt) return "Delivered";
+  return stages[order.stage];
+}
 export const money = (total: number) => "GHS " + total.toLocaleString("en-GH");
 /** A card's price: "From GHS 650" for a variable product (M-077), the price otherwise. */
 export const productPrice = (product: Pick<Product, "price" | "variable">) => (product.variable ? "From " : "") + money(product.price);
@@ -141,13 +153,14 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
   const [confirmDecline, setConfirmDecline] = useState(false);
   const paid = order.goods + (order.deliveryPaidAt && order.quote ? order.quote : 0);
   return <article className="ms-receipt">
-    <header><small>{order.simulated ? "Simulated order" : "Order"} · {order.orderNumber ? `No. ${order.orderNumber}` : order.id.slice(0, 8).toUpperCase()}</small><h3>{stages[stage]}</h3></header>
+    <header><small>{order.simulated ? "Simulated order" : "Order"} · {order.orderNumber ? `No. ${order.orderNumber}` : order.id.slice(0, 8).toUpperCase()}</small><h3>{stageText(order)}</h3></header>
     <p>{order.lines.map(l => l.quantity + " × " + l.title + (l.options ? ` (${l.options})` : "")).join(", ")}</p>
-    <small>{order.area}</small>
+    <small>{[order.address, order.area].filter(Boolean).join(", ")}{order.phone ? ` · Courier calls ${order.phone}` : ""}</small>
     <dl>
-      <div><dt>{stage === "awaiting-payment" ? "Goods to pay" : "Goods paid"}</dt><dd>{money(order.goods)}</dd></div>
+      <div><dt>{stage === "awaiting-payment" ? "Goods to pay" : order.goodsPaidAt ? "Goods paid" : "Goods"}</dt><dd>{money(order.goods)}</dd></div>
       {order.quote !== null && <div><dt>{order.deliveryPaidAt ? "Delivery paid" : order.backend === "medusa" ? (order.method === "pickup" ? "Pickup" : "Delivery") : "Delivery quote"}</dt><dd>{money(order.quote)}</dd></div>}
-      {(stage === "refund-pending" || stage === "refunded") && order.refund !== null && <div><dt>{stage === "refunded" ? "Full refund confirmed" : "Full refund initiated"}</dt><dd>{money(order.refund)}</dd></div>}
+      {(stage === "refund-pending" || stage === "refunded") && order.refund !== null && <div><dt>{stage === "refunded" ? "Full refund confirmed" : order.refunded ? "Still to be refunded" : "Full refund initiated"}</dt><dd>{money(order.refund)}</dd></div>}
+      {Boolean(order.refunded) && stage !== "refunded" && <div><dt>Refunded so far</dt><dd>{money(order.refunded!)}</dd></div>}
     </dl>
     {stage === "awaiting-payment" && order.backend === "medusa" && <>
       {order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl}>Pay {money(order.amountDue ?? order.goods)} on Paystack</a>}
@@ -173,13 +186,16 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
     {["awaiting-quote", "quote-ready", "delivery-due", "quote-expired"].includes(stage) && <button type="button" disabled={busy} onClick={() => act(order, "switch-pickup")}>Switch to pickup</button>}
     {stage === "refund-pending" && order.simulated && <button type="button" disabled={busy} onClick={() => act(order, "confirm-refund")}>Simulate refund confirmation</button>}
     {stage === "refund-pending" && !order.simulated && <p>The shop refunds the full amount to how you paid. You’ll get a notification when it’s done.</p>}
-    {stage === "pickup" && <p className="ms-fine">Collect it at {order.area} once the shop tells you it’s ready. Bring the order number.</p>}
+    {stage === "pickup" && (order.readyAt
+      ? <p>Collect it at {order.area}. Bring the order number.</p>
+      : <p className="ms-fine">The shop is preparing it. Please don’t travel yet: we’ll tell you when it’s ready to collect at {order.area}.</p>)}
+    {stage === "cancelled" && order.checkingPayment && <p className="ms-fine">This order closed without a confirmed payment. If you did pay, please don’t pay again: we’re still checking. If nothing changes, <Link href="/help/contact/">contact Matlao</Link> with this order number.</p>}
     {stage === "needs-review" && <p>{order.note ?? "The shop is checking this payment."}</p>}
     <details><summary>Payment record</summary>
       <p>Goods · {money(order.goods)}</p>
       {order.deliveryPaidAt && order.quote !== null && <p>Delivery · {money(order.quote)}</p>}
       {stage === "refunded" && order.refund !== null && <p>Refund · {money(order.refund)}</p>}
-      <small>Final net payment · {money(stage === "refunded" ? 0 : stage === "awaiting-payment" ? 0 : paid)}</small>
+      <small>Final net payment · {money(stage === "refunded" || !order.goodsPaidAt ? 0 : Math.max(0, paid - (order.refunded ?? 0)))}</small>
     </details>
   </article>;
 }
@@ -204,11 +220,22 @@ export default function Shop() {
   const [method, setMethod] = useState<"delivery" | "pickup">("delivery");
   const [destination, setDestination] = useState("GH");
   const [area, setArea] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
   const [accept, setAccept] = useState(false);
   const billing = useBillingName();
   // M-117/M-124: a bag can hold items from several shops; one checkout covers one shop.
   const [seller, setSeller] = useState("");
   useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
+  // M-143: start from the member's last delivery, so a repeat order needs no retyping.
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (prefilled.current || !bagResource.data) return;
+    prefilled.current = true;
+    const last = bagResource.data.orders.find(o => o.method === "delivery" && o.phone && o.address);
+    if (!last) return;
+    setPhone(current => current || last.phone!); setAddress(current => current || last.address!); setArea(current => current || last.area);
+  }, [bagResource.data]);
   // Real payments are confirmed by the provider, so check open orders every 20 seconds while the
   // page is in view, and at once on coming back to it (often from the payment tab).
   const waitingOrder = bag?.orders.some(o => !o.simulated && ["awaiting-payment", "delivery-due", "needs-review", "refund-pending"].includes(o.stage)) ?? false;
@@ -253,6 +280,10 @@ export default function Shop() {
   const total = sellers.length > 1 ? checkoutLines.reduce((sum, l) => sum + l.quantity * l.unitPrice, 0) : bag?.total ?? 0;
   // A connected store (Medusa) prices delivery before payment, so there is no separate quote.
   const pricedNow = sellerGroup !== "woo";
+  // M-143: a connected store delivers only to the listed areas; the courier needs a number and an address.
+  const areas = settings?.deliveryAreas ?? [];
+  const deliverable = Boolean(settings?.deliveryCountries.includes(destination)) && (!pricedNow || areas.length > 0);
+  const contactReady = pricedNow ? areas.includes(area) && isGhanaPhone(phone) && address.trim().length >= 5 : area.trim().length >= 2;
   // Filters narrow the shelf, so the bag is checked against its own answer and the market.
   const unavailableLines = checkoutLines.some(l => !l.available) || (lines.length > 0 && !marketOpen);
   const countries = settings?.countries ?? { GH: "Ghana" };
@@ -278,7 +309,7 @@ export default function Shop() {
     if (needSignIn()) return;
     await run(async () => {
       if (!simulated) await billing.save();
-      await api<Order>("/api/shop/checkout", { method: "POST", csrfToken: session!.csrfToken, body: { method, market, country: destination, area, accept, seller: sellerGroup, bagSnapshot: JSON.stringify(checkoutLines.map(l => [l.productId, l.quantity, l.unitPrice])) } });
+      await api<Order>("/api/shop/checkout", { method: "POST", csrfToken: session!.csrfToken, body: { method, market, country: destination, area, ...(pricedNow && method === "delivery" ? { phone, address } : {}), accept, seller: sellerGroup, bagSnapshot: JSON.stringify(checkoutLines.map(l => [l.productId, l.quantity, l.unitPrice])) } });
       setAccept(false);
       bagResource.reload();
       requestAnimationFrame(() => document.getElementById("ms-orders")?.scrollIntoView({ behavior: "instant" }));
@@ -442,11 +473,29 @@ export default function Shop() {
                   {Object.entries(countries).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                 </select>
               </label>
-              {settings?.deliveryCountries.includes(destination) && <label>Delivery area
+              {deliverable && pricedNow && <label>Delivery area
+                <select required value={areas.includes(area) ? area : ""} onChange={event => { setArea(event.target.value); setAccept(false); }}>
+                  <option value="" disabled>Choose your area</option>
+                  {areas.map(name => <option key={name} value={name}>{name}</option>)}
+                </select>
+              </label>}
+              {deliverable && !pricedNow && <label>Delivery area
                 <input required value={area} maxLength={120} placeholder="Neighbourhood or town" onChange={event => { setArea(event.target.value); setAccept(false); }} />
               </label>}
             </div>
-            {!settings?.deliveryCountries.includes(destination)
+            {deliverable && pricedNow && <>
+              <p className="ms-fine">Your area isn’t listed? We don’t deliver there yet.{settings?.pickupEnabled ? ` You can choose pickup at ${settings.pickupDesk}.` : ""}</p>
+              <div className="ms-fields">
+                <label>Street and house number, or a landmark
+                  <input required value={address} minLength={5} maxLength={200} autoComplete="street-address" placeholder="12 Palm Street, behind the pharmacy" onChange={event => { setAddress(event.target.value); setAccept(false); }} />
+                </label>
+                <label>Phone number for the courier
+                  <input required type="tel" inputMode="tel" autoComplete="tel" value={phone} maxLength={20} placeholder="024 123 4567" aria-invalid={phone.length > 0 && !isGhanaPhone(phone)} aria-describedby="ms-phone-hint" onChange={event => setPhone(event.target.value)} />
+                  <small id="ms-phone-hint" className="ms-fine">{phone.length > 0 && !isGhanaPhone(phone) ? "Enter a Ghana number, for example 024 123 4567." : "Only the shop and its courier use it, for this order."}</small>
+                </label>
+              </div>
+            </>}
+            {!deliverable
               ? <p role="status">Delivery to this destination is unavailable. Choose an eligible destination or pickup.</p>
               : pricedNow
               ? <p>The delivery price is added to your order before you pay. You pay goods and delivery together, then the order is dispatched.</p>
@@ -454,7 +503,7 @@ export default function Shop() {
           </>}
           {!simulated && <BillingNameField billing={billing} disabled={busy} />}
           <label className="ms-consent"><input type="checkbox" checked={accept} onChange={event => setAccept(event.target.checked)} required /> {method === "delivery" ? (pricedNow ? "I’ll check the delivery price before I pay." : "I understand the separate delivery quote.") : `I’ll collect at the ${settings?.pickupDesk ?? "pickup desk"}.`}</label>
-          <button type="submit" className="ms-primary" disabled={busy || unavailableLines || !accept || (!simulated && !billing.valid) || (method === "delivery" && (area.trim().length < 2 || !settings?.deliveryCountries.includes(destination)))}>
+          <button type="submit" className="ms-primary" disabled={busy || unavailableLines || !accept || (!simulated && !billing.valid) || (method === "delivery" && (!deliverable || !contactReady))}>
             {simulated ? "Simulate goods payment" : pricedNow ? "Continue to payment" : "Pay for goods"} · {money(total)}{pricedNow && method === "delivery" ? " + delivery" : ""}
           </button>
         </form>

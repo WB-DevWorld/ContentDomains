@@ -129,6 +129,30 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
 
 export type MedusaCart = { id: string; total?: number; shipping_total?: number; currency_code?: string; region_id?: string };
 export type MedusaOrder = { id: string; display_id?: number; total?: number; currency_code?: string };
+/** M-143: the parts of a placed order Matlao reads back. Medusa works out both statuses itself. */
+export type MedusaPlacedOrder = MedusaOrder & {
+  status?: string; payment_status?: string; fulfillment_status?: string;
+  payment_collections?: { captured_amount?: number | null; refunded_amount?: number | null }[] | null;
+};
+export type MedusaOrderState = { paid: boolean; cancelled: boolean; refunded: boolean; capturedMinor: number; refundedMinor: number; fulfilment: 'none' | 'packed' | 'shipped' | 'delivered' };
+
+/**
+ * What a placed order says about money and goods. A part-packed, -shipped or -delivered order still
+ * counts as not there yet, so a member is never told that everything is ready or on its way
+ * while some of it is not.
+ */
+export function medusaOrderState(order: MedusaPlacedOrder): MedusaOrderState {
+  const minor = (pick: 'captured_amount' | 'refunded_amount') => (order.payment_collections ?? []).reduce((sum, c) => sum + (Math.round(Number(c?.[pick] ?? 0) * 100) || 0), 0);
+  const capturedMinor = minor('captured_amount'); const refundedMinor = minor('refunded_amount');
+  const f = order.fulfillment_status;
+  return {
+    paid: order.payment_status === 'captured' || order.payment_status === 'authorized',
+    cancelled: order.status === 'canceled',
+    refunded: order.payment_status === 'refunded' || (refundedMinor > 0 && refundedMinor >= capturedMinor),
+    capturedMinor, refundedMinor,
+    fulfilment: f === 'delivered' ? 'delivered' : f === 'shipped' ? 'shipped' : f === 'fulfilled' ? 'packed' : 'none',
+  };
+}
 export type ShippingOption = { id: string; name: string; amount: number; code: string };
 /** Shop orders the bridge can read back: cart, then order once paid. */
 export class MedusaError extends Error {
@@ -172,11 +196,11 @@ export class MedusaClient {
     return products.slice(0, cap);
   }
 
-  async createCart(input: { regionId: string; email: string; items: { variantId: string; quantity: number; metadata?: Record<string, string> }[]; address: { firstName: string; address: string; city: string }; metadata: Record<string, string> }): Promise<MedusaCart> {
+  async createCart(input: { regionId: string; email: string; items: { variantId: string; quantity: number; metadata?: Record<string, string> }[]; address: { firstName: string; address: string; city: string; phone?: string }; metadata: Record<string, string> }): Promise<MedusaCart> {
     const { cart } = await this.call<{ cart: MedusaCart }>('/store/carts', { method: 'POST', body: {
       region_id: input.regionId, email: input.email, metadata: input.metadata,
       items: input.items.map((item) => ({ variant_id: item.variantId, quantity: item.quantity, ...(item.metadata ? { metadata: item.metadata } : {}) })),
-      shipping_address: { first_name: input.address.firstName, address_1: input.address.address, city: input.address.city, country_code: 'gh' },
+      shipping_address: { first_name: input.address.firstName, address_1: input.address.address, city: input.address.city, country_code: 'gh', ...(input.address.phone ? { phone: input.address.phone } : {}) },
     } });
     return cart;
   }
@@ -203,13 +227,24 @@ export class MedusaClient {
     return { url: isPaystackCheckoutUrl(url) ? url : null };
   }
 
-  /** Completes a cart. Medusa asks the provider (Paystack verifies) before it makes an order. */
-  async complete(cartId: string): Promise<{ order: MedusaOrder | null; error: string | null }> {
+  /** M-143: a placed order by its id, with its payment and fulfilment state. */
+  async order(orderId: string): Promise<MedusaPlacedOrder> {
+    const { order } = await this.call<{ order: MedusaPlacedOrder }>(`/store/orders/${encodeURIComponent(orderId)}`);
+    if (order?.id !== orderId) throw new MedusaError('Medusa answered with another order.', 502);
+    return order;
+  }
+
+  /**
+   * Completes a cart. Medusa asks the provider (Paystack verifies) before it makes an order.
+   * `refused` means Medusa would not place the order for another reason than an unconfirmed
+   * payment, such as stock so it says nothing about whether the member paid. `busy` is no answer at all: ask again later.
+   */
+  async complete(cartId: string): Promise<{ order: MedusaOrder | null; error: string | null; refused?: boolean; busy?: boolean }> {
     try {
       const result = await this.call<{ type: 'order' | 'cart'; order?: MedusaOrder; error?: { message?: string } }>(`/store/carts/${encodeURIComponent(cartId)}/complete`, { method: 'POST', body: {} });
       return result.type === 'order' && result.order ? { order: result.order, error: null } : { order: null, error: text(result.error?.message, 300) || 'Payment not confirmed yet.' };
     } catch (error) {
-      if (error instanceof MedusaError && error.status < 500) return { order: null, error: error.message };
+      if (error instanceof MedusaError && error.status < 500) return { order: null, error: error.message, ...([401, 409, 429].includes(error.status) ? { busy: true } : { refused: true }) };
       throw error;
     }
   }

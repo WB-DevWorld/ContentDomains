@@ -67,7 +67,10 @@ export class RevenueService {
          UNION ALL
          SELECT 'refunds', o.simulated, o.account_id, o.updated_at, o.currency::text,
                 COALESCE(o.refund_amount, o.goods_total + CASE WHEN o.delivery_paid_at IS NOT NULL THEN COALESCE(o.delivery_quote,0) ELSE 0 END)
-           FROM shop_orders o WHERE o.stage='refunded' AND o.goods_paid_at IS NOT NULL AND o.updated_at >= $1 AND o.updated_at < $2
+           FROM shop_orders o WHERE o.stage='refunded' AND o.refunded_total=0 AND o.goods_paid_at IS NOT NULL AND o.updated_at >= $1 AND o.updated_at < $2
+         UNION ALL
+         SELECT 'refunds', o.simulated, o.account_id, r.refunded_at, o.currency::text, r.amount
+           FROM shop_order_refunds r JOIN shop_orders o ON o.id=r.order_id WHERE o.goods_paid_at IS NOT NULL AND r.refunded_at >= $1 AND r.refunded_at < $2
        )
        SELECT m.stream AS stream, CASE WHEN m.simulated THEN 'simulated' WHEN ${EXCLUDED('m.account_id')} THEN 'excluded' ELSE 'counted' END AS bucket,
               to_char(m.at AT TIME ZONE 'UTC','YYYY-MM-DD') AS day, m.currency AS currency, sum(m.amount)::text AS amount, count(*)::text AS count

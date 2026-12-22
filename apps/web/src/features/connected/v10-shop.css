@@ -41,7 +41,8 @@
   font-size: 0.85rem;
   font-weight: 650;
 }
-.ms-shop select {
+.ms-shop select,
+.ms-fields input {
   padding: 0.6rem 0.8rem;
   background: var(--paper);
   border: 1px solid var(--line);
@@ -219,6 +220,7 @@
 }
 .ms-fields {
   display: grid;
+  align-items: start;
   grid-template-columns: 1fr 1fr;
   gap: 0.7rem;
   margin: 0.75rem 0;

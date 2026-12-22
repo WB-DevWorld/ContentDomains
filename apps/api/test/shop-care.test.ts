@@ -1,0 +1,302 @@
+import 'reflect-metadata';
+import test, { before, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+import { unlimitedWrites } from '../dist/content/write-limits.js';
+import { ShopService } from '../dist/shop/shop.service.js';
+import { ghanaPhone } from '../dist/shop/delivery-contact.js';
+import { medusaOrderState } from '../dist/shop/medusa.js';
+import { DEFAULT_DELIVERY_AREAS, loadShopSettings, parseShopSettings } from '../dist/shop/shop-settings.js';
+import { walletBalance, walletCredit } from '../dist/wallet/wallet-ledger.js';
+
+// M-143: the shop's promises after "Continue to payment": a courier can find the member, a late
+// payment is never lost, refunds and dispatch in Medusa reach Matlao, and paid is not "ready".
+const pg = new PGlite();
+function client(connection: any) {
+  return { query: async (statement: string, params: unknown[] = []) => {
+    const result = await connection.query(statement, params);
+    return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length };
+  } };
+}
+const sql = client(pg);
+const database = { ...sql, transaction: (fn: any) => pg.transaction((tx) => fn(client(tx))) };
+const actor = (displayName: string) => ({ identityId: randomUUID(), accountId: randomUUID(), plan: 'Free', displayName });
+const staff = actor('Shop staff'); const owner = actor('Store owner');
+const V = `variant_${'A'.padEnd(26, '0')}`; const ITEM = `med-cetech-${V}`;
+const product = { id: `prod_${'B'.padEnd(26, '0')}`, title: 'Lace glue', status: 'published', metadata: { company: 'cb' }, variants: [{ id: V, manage_inventory: false, calculated_price: { calculated_amount: 100, currency_code: 'ghs' } }] };
+
+// One fake Medusa: carts by number, each paid or not; one order per paid cart.
+let carts = 0; let down = false; let busy = false; let bodies: any[] = []; let orderReads = 0; let completes = 0;
+const paidCarts = new Set<string>(); const broken = new Set<string>(); const soldOut = new Set<string>(); const placed = new Map<string, any>(); const shipping = new Map<string, number>();
+const fetcher = async (url: string, init: any = {}) => {
+  const path = new URL(url).pathname; const body = init.body ? JSON.parse(init.body) : null;
+  if (path === '/store/regions') return Response.json({ regions: [{ id: 'reg', currency_code: 'ghs' }] });
+  if (path === '/store/products') return Response.json({ products: [product], count: 1 });
+  if (down) return new Response('down', { status: 502 });
+  if (path === '/store/carts') { bodies.push(body); return Response.json({ cart: { id: `cart_${++carts}` } }); }
+  if (path === '/store/shipping-options') return Response.json({ shipping_options: [{ id: 'd', name: 'Delivery', amount: 30, type: { code: 'cb-delivery' } }, { id: 'p', name: 'Pickup', amount: 0, type: { code: 'cb-pickup' } }] });
+  const cart = /^\/store\/carts\/(cart_\d+)\/(.+)$/.exec(path);
+  if (cart?.[2] === 'shipping-methods') { const fee = body.option_id === 'd' ? 30 : 0; shipping.set(cart[1], fee); return Response.json({ cart: { id: cart[1], total: 100 + fee, shipping_total: fee } }); }
+  if (path === '/store/payment-collections') return Response.json({ payment_collection: { id: 'pc' } });
+  if (path.endsWith('/payment-sessions')) return Response.json({ payment_collection: { payment_sessions: [{ provider_id: body.provider_id, data: { paystackTxAuthorizationUrl: 'https://checkout.paystack.com/x' } }] } });
+  if (cart?.[2] === 'complete') {
+    completes++;
+    if (broken.has(cart[1])) return Response.json({ message: 'An unknown error occurred.' }, { status: 500 });
+    if (soldOut.has(cart[1])) return busy ? Response.json({ message: 'Too many requests' }, { status: 429 }) : Response.json({ message: 'Some variant does not have the required inventory' }, { status: 400 });
+    if (!paidCarts.has(cart[1])) return Response.json({ type: 'cart', error: { message: 'not paid' } });
+    const id = `order_${cart[1]}`; const total = 100 + shipping.get(cart[1])!;
+    if (!placed.has(id)) placed.set(id, { id, display_id: carts, total, currency_code: 'ghs', status: 'pending', payment_status: 'captured', fulfillment_status: 'not_fulfilled', payment_collections: [{ captured_amount: total, refunded_amount: 0 }] });
+    return Response.json({ type: 'order', order: placed.get(id) });
+  }
+  const read = /^\/store\/orders\/(.+)$/.exec(path);
+  if (read) { orderReads++; const order = placed.get(read[1]); return order ? Response.json({ order }) : Response.json({ message: 'not found' }, { status: 404 }); }
+  return new Response('missing', { status: 404 });
+};
+const env = { MATLAO_BILLING_MODE: 'test', APP_ORIGIN: 'https://staging.example.test', MATLAO_SHOP_STORES: JSON.stringify([{ key: 'cetech', kind: 'medusa', mode: 'sell', label: 'CETECH', url: 'https://cetech.example.test', publishableKey: 'pk_0123456789abcdef0123' }]) };
+const shop: any = new ShopService(database as any, null, { env, fetcher: fetcher as any });
+const row = async (id: string) => (await sql.query('SELECT * FROM shop_orders WHERE id=$1', [id])).rows[0] as any;
+const notices = async (account: any) => (await sql.query('SELECT title FROM notifications WHERE account_id=$1 ORDER BY created_at,title', [account.accountId])).rows.map((r: any) => r.title);
+const age = (id: string, hours: number) => sql.query(`UPDATE shop_orders SET created_at=now()-($2::int*interval '1 hour'),updated_at=now()-interval '5 minutes' WHERE id=$1`, [id, hours]);
+const again = () => sql.query(`UPDATE shop_orders SET backend_checked_at=now()-interval '2 days' WHERE backend_checked_at IS NOT NULL`);
+
+async function person(a: any) {
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [a.accountId, a.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [a.identityId, 'https://users.example.test', a.identityId, a.accountId, a.displayName, `${a.accountId}@example.test`]);
+  await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [a.identityId, a.accountId]);
+  return a;
+}
+const delivery = { method: 'delivery', market: 'GH', country: 'GH', area: 'Labone', phone: '024 123 4567', address: '12 Palm Street', accept: true };
+const pickup = { method: 'pickup', market: 'GH', accept: true };
+async function ordered(body: any) {
+  const buyer = await person(actor('Ama Mensah'));
+  await shop.setQuantity(buyer, ITEM, { quantity: 1 });
+  const order = await shop.checkout(buyer, body);
+  return { buyer, id: order.id as string, cart: `cart_${carts}`, medusa: () => placed.get(`order_cart_${carts}`) };
+}
+async function paid(body: any) {
+  const o = await ordered(body); paidCarts.add(o.cart);
+  assert.equal(await shop.completeMedusa(o.id), 'paid');
+  const medusa = placed.get(`order_${o.cart}`);
+  return { ...o, medusa };
+}
+
+before(async () => {
+  const dir = new URL('../migrations/', import.meta.url);
+  const all = (await readdir(dir)).filter((n) => /^\d+.*\.sql$/.test(n)).sort();
+  for (const name of [...all, '0102_shop_order_care.sql']) await pg.exec(await readFile(new URL(name, dir), 'utf8'));
+  await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
+  await person(staff); await person(owner);
+  await sql.query("INSERT INTO staff_roles(identity_id,role,granted_by) VALUES($1,'admin',$1)", [staff.identityId]);
+});
+beforeEach(async () => { down = false; bodies = []; await sql.query("UPDATE shop_orders SET stage='collected',created_at=now()-interval '90 days'"); });
+
+test('a phone number is stored one way and anything that is not a Ghana number is refused', () => {
+  assert.equal(ghanaPhone('024 123 4567'), '+233241234567');
+  assert.equal(ghanaPhone('+233 24-123-4567'), '+233241234567');
+  for (const bad of ['', '12345', '+2348031234567', null, 241234567, '0941234567']) assert.equal(ghanaPhone(bad), null);
+});
+
+test('delivery needs a listed area, a phone and an address; they reach Medusa, the member and staff', async () => {
+  const buyer = await person(actor('Efua Owusu'));
+  await shop.setQuantity(buyer, ITEM, { quantity: 1 });
+  await assert.rejects(shop.checkout(buyer, { ...delivery, area: 'Tamale' }), /don’t deliver to Tamale yet.*Labone.*pickup/);
+  await assert.rejects(shop.checkout(buyer, { ...delivery, phone: '123' }), /Ghana phone number/);
+  await assert.rejects(shop.checkout(buyer, { ...delivery, address: ' ' }), /landmark/);
+  // A refused checkout makes no order and keeps the bag.
+  const bag = await shop.bag(buyer);
+  assert.equal(bag.orders.length, 0); assert.equal(bag.lines.length, 1); assert.equal(bodies.length, 0);
+  const order = await shop.checkout(buyer, { ...delivery, area: 'labone' });
+  assert.deepEqual([order.area, order.phone, order.address], ['Labone', '+233241234567', '12 Palm Street']);
+  assert.deepEqual(bodies[0].shipping_address, { first_name: 'Efua Owusu', address_1: '12 Palm Street', city: 'Labone', country_code: 'gh', phone: '+233241234567' });
+  const seen = (await shop.adminView(staff)).orders.find((o: any) => o.id === order.id);
+  assert.deepEqual([seen.phone, seen.address], ['+233241234567', '12 Palm Street']);
+  // Pickup asks for neither.
+  const collected = await ordered(pickup);
+  assert.equal((await row(collected.id)).contact_phone, null);
+  assert.equal('phone' in bodies[1].shipping_address, false);
+});
+
+test('delivery areas: settings saved before M-143 use the pilot areas, admins change them, none means pickup only', async () => {
+  const { settings } = await loadShopSettings(sql as any);
+  assert.deepEqual(settings.deliveryAreas, DEFAULT_DELIVERY_AREAS);
+  assert.deepEqual(parseShopSettings({ ...settings, deliveryAreas: [' Osu ', 'osu', 'Tema'] }).deliveryAreas, ['Osu', 'Tema']);
+  assert.throws(() => parseShopSettings({ ...settings, deliveryAreas: ['<b>x</b>'] }), /plain text/);
+  await shop.updateSettings(staff, { ...settings, deliveryAreas: [] });
+  try {
+    const buyer = await person(actor('Yaw Boateng'));
+    await shop.setQuantity(buyer, ITEM, { quantity: 1 });
+    await assert.rejects(shop.checkout(buyer, delivery), /Delivery is not offered right now\. Choose pickup/);
+    // An older admin page that does not know the list keeps it.
+    const { deliveryAreas: _drop, ...older } = settings;
+    assert.deepEqual((await shop.updateSettings(staff, older)).settings.deliveryAreas, []);
+  } finally { await shop.updateSettings(staff, settings); }
+});
+
+test('a payment that arrives after the order closed goes to staff, once, and the member is told', async () => {
+  const o = await ordered(delivery);
+  await age(o.id, 25);
+  await shop.pollMedusa();
+  assert.equal((await row(o.id)).stage, 'cancelled');
+  assert.equal(await shop.recheckClosed(), 0);
+  // Asked again only after a while, not on every tick.
+  const asked = completes; await shop.recheckClosed(); assert.equal(completes, asked);
+  paidCarts.add(o.cart); await again();
+  assert.equal(await shop.recheckClosed(), 1);
+  const held = await row(o.id);
+  assert.equal(held.stage, 'needs-review'); assert.equal(held.goods_paid_at, null); assert.match(held.note, /don’t pay again/);
+  await again(); assert.equal(await shop.recheckClosed(), 0);
+  assert.deepEqual(await notices(o.buyer), ['We received your payment']);
+  // Members cannot continue it themselves; staff can.
+  await assert.rejects(shop.act(o.buyer, o.id, { action: 'resume' }), /Staff continue/);
+  const resumed = await shop.act(staff, o.id, { action: 'resume' }, true);
+  assert.equal(resumed.stage, 'ready-to-dispatch'); assert.ok(resumed.goodsPaidAt && resumed.deliveryPaidAt); assert.equal(resumed.note, null);
+  await assert.rejects(shop.act(staff, o.id, { action: 'resume' }, true), /already moved/);
+});
+
+test('an order closed before a payment page existed, or older than 14 days, is not asked about', async () => {
+  const a = await ordered(pickup); const b = await ordered(pickup);
+  await sql.query("UPDATE shop_orders SET stage='cancelled',goods_payment_url=NULL WHERE id=$1", [a.id]);
+  await sql.query("UPDATE shop_orders SET stage='cancelled' WHERE id=$1", [b.id]); await age(b.id, 24 * 15);
+  const asked = completes; await shop.recheckClosed(); assert.equal(completes, asked);
+});
+
+test('a held order that Medusa has refunded cannot continue and becomes refunded', async () => {
+  const o = await ordered(pickup); await age(o.id, 25); await shop.pollMedusa();
+  paidCarts.add(o.cart); await shop.recheckClosed();
+  Object.assign(placed.get(`order_${o.cart}`), { status: 'canceled', payment_status: 'refunded', payment_collections: [{ captured_amount: 100, refunded_amount: 100 }] });
+  await assert.rejects(shop.act(staff, o.id, { action: 'resume' }, true), /cancelled or refunded/);
+  const done = await row(o.id);
+  assert.equal(done.stage, 'refunded'); assert.equal(Number(done.refund_amount), 100);
+});
+
+test('dispatch, delivery, packing and collection are read back; the member is told once', async () => {
+  const d = await paid(delivery); const p = await paid(pickup);
+  assert.equal(await shop.readBackMedusa(), 0);
+  d.medusa.fulfillment_status = 'partially_shipped'; p.medusa.fulfillment_status = 'partially_fulfilled'; await again();
+  assert.equal(await shop.readBackMedusa(), 0, 'part of an order is not the order');
+  d.medusa.fulfillment_status = 'shipped'; p.medusa.fulfillment_status = 'fulfilled'; await again();
+  assert.equal(await shop.readBackMedusa(), 2);
+  assert.equal((await row(d.id)).stage, 'dispatched');
+  assert.equal((await row(p.id)).stage, 'pickup'); assert.ok((await row(p.id)).ready_at);
+  d.medusa.fulfillment_status = 'delivered'; p.medusa.fulfillment_status = 'delivered'; await again();
+  assert.equal(await shop.readBackMedusa(), 2);
+  assert.ok((await row(d.id)).delivered_at); assert.equal((await row(p.id)).stage, 'collected');
+  await again(); assert.equal(await shop.readBackMedusa(), 0);
+  assert.deepEqual((await notices(d.buyer)).sort(), ['Payment received', 'Your order is on its way']);
+  assert.deepEqual((await notices(p.buyer)).sort(), ['Payment received', 'Your order is ready to collect']);
+});
+
+test('staff can say a pickup order is ready; only once, only staff, and never for a delivery', async () => {
+  const p = await paid(pickup); const d = await paid(delivery);
+  await assert.rejects(shop.act(p.buyer, p.id, { action: 'ready' }), /Staff say/);
+  assert.ok((await shop.act(staff, p.id, { action: 'ready' }, true)).readyAt);
+  await assert.rejects(shop.act(staff, p.id, { action: 'ready' }, true), /already marked ready/);
+  await assert.rejects(shop.act(staff, d.id, { action: 'ready' }, true), /pickup orders/);
+  assert.equal((await shop.act(staff, p.id, { action: 'collected' }, true)).stage, 'collected');
+});
+
+test('refunds are read back and the commission goes back in step, never more than was charged', async () => {
+  const terms = { ownerAccountId: owner.accountId, monthlyFeeMinor: 0, saleRate: { kind: 'percent', value: 1000 }, outModel: 'none', clickRate: { kind: 'fixed', value: 0 }, trackedRate: { kind: 'fixed', value: 0 } };
+  await shop.saveStoreTerms(staff, 'cetech', terms);
+  await walletCredit(sql as any, { accountId: owner.accountId, kind: 'top_up', amountMinor: 5000, currency: 'GHS', referenceType: 'test', referenceId: randomUUID(), simulated: false, note: 'test' } as any);
+  const balance = async () => (await walletBalance(sql as any, owner.accountId)).balanceMinor;
+  const o = await paid(delivery);
+  assert.equal(await balance(), 4000, '10% of GHS 100');
+  Object.assign(o.medusa, { payment_status: 'partially_refunded', payment_collections: [{ captured_amount: 130, refunded_amount: 40 }] }); await again();
+  assert.equal(await shop.readBackMedusa(), 1);
+  let now = await row(o.id);
+  assert.deepEqual([now.stage, Number(now.refunded_total)], ['ready-to-dispatch', 40]);
+  assert.equal(await balance(), 4400);
+  await again(); assert.equal(await shop.readBackMedusa(), 0); assert.equal(await balance(), 4400);
+  Object.assign(o.medusa, { payment_status: 'refunded', payment_collections: [{ captured_amount: 130, refunded_amount: 130 }] }); await again();
+  assert.equal(await shop.readBackMedusa(), 1);
+  now = await row(o.id);
+  assert.deepEqual([now.stage, Number(now.refund_amount)], ['refunded', 130]);
+  assert.equal(await balance(), 5000);
+  assert.equal(await shop.storeBilling.returnSaleCommission('cetech', o.id, 10000, 13000), 0);
+  assert.deepEqual((await notices(o.buyer)).sort(), ['Order refunded', 'Part of your order was refunded', 'Payment received']);
+  // Each refund keeps its own amount and day.
+  assert.deepEqual((await sql.query('SELECT amount::float8 AS a,total_after::float8 AS t FROM shop_order_refunds WHERE order_id=$1 ORDER BY total_after', [o.id])).rows, [{ a: 40, t: 40 }, { a: 90, t: 130 }]);
+  // A commission the wallet never covered is reduced, then waived, and no money appears.
+  const id = randomUUID();
+  await sql.query("INSERT INTO shop_store_charges(id,store_key,kind,reference,base_minor,amount_minor,currency,status,account_id) VALUES($1,'cetech','sale_commission',$2,10000,1000,'GHS','owed',$3)", [randomUUID(), `order:${id}`, owner.accountId]);
+  assert.equal(await shop.storeBilling.returnSaleCommission('cetech', id, 10000, 2500), 250);
+  assert.equal(await shop.storeBilling.returnSaleCommission('cetech', id, 10000, 10000), 750);
+  const owed = (await sql.query("SELECT status,amount_minor::int AS a FROM shop_store_charges WHERE kind='sale_commission' AND reference=$1", [`order:${id}`])).rows[0];
+  assert.deepEqual(owed, { status: 'waived', a: 0 });
+  assert.equal(await balance(), 5000);
+});
+
+test('an order the shop cancels waits for its refund and is not dispatched', async () => {
+  const o = await paid(delivery);
+  Object.assign(o.medusa, { status: 'canceled' }); await again();
+  await shop.readBackMedusa();
+  const held = await row(o.id);
+  assert.deepEqual([held.stage, Number(held.refund_amount), Number(held.refunded_total)], ['refund-pending', 130, 0]);
+  await assert.rejects(shop.act(staff, o.id, { action: 'dispatch' }, true), /waits for both payments/);
+  await again(); assert.equal(await shop.readBackMedusa(), 0);
+  Object.assign(o.medusa, { payment_status: 'refunded', payment_collections: [{ captured_amount: 130, refunded_amount: 130 }] }); await again();
+  await shop.readBackMedusa(); assert.equal((await row(o.id)).stage, 'refunded');
+});
+
+test('an order cancelled with part of its money back stops being dispatchable at once', async () => {
+  const o = await paid(delivery);
+  Object.assign(o.medusa, { status: 'canceled', payment_status: 'partially_refunded', payment_collections: [{ captured_amount: 130, refunded_amount: 40 }] }); await again();
+  await shop.readBackMedusa();
+  const held = await row(o.id);
+  assert.deepEqual([held.stage, Number(held.refunded_total), Number(held.refund_amount)], ['refund-pending', 40, 90]);
+  assert.ok((await notices(o.buyer)).includes('Order cancelled'));
+  Object.assign(o.medusa, { payment_collections: [{ captured_amount: 130, refunded_amount: 80 }] }); await again();
+  await shop.readBackMedusa(); assert.equal(Number((await row(o.id)).refund_amount), 50, 'what is still due');
+  await assert.rejects(shop.act(staff, o.id, { action: 'dispatch' }, true), /waits for both payments/);
+  Object.assign(o.medusa, { payment_status: 'refunded', payment_collections: [{ captured_amount: 130, refunded_amount: 130 }] }); await again();
+  await shop.readBackMedusa(); const done = await row(o.id);
+  assert.deepEqual([done.stage, Number(done.refunded_total), Number(done.refund_amount)], ['refunded', 130, 130]);
+});
+
+test('a closed order Medusa always fails on does not hide a late payment behind it', async () => {
+  const bad = await ordered(pickup); const good = await ordered(pickup);
+  for (const o of [bad, good]) await sql.query("UPDATE shop_orders SET stage='cancelled' WHERE id=$1", [o.id]);
+  broken.add(bad.cart); paidCarts.add(good.cart);
+  assert.equal(await shop.recheckClosed(), 1);
+  assert.equal((await row(good.id)).stage, 'needs-review'); assert.equal((await row(bad.id)).stage, 'cancelled');
+});
+
+test('a closed order Medusa refuses to place is put in front of staff, and the member keeps an honest message', async () => {
+  const o = await ordered(pickup); await sql.query("UPDATE shop_orders SET stage='cancelled' WHERE id=$1", [o.id]);
+  soldOut.add(o.cart); await shop.recheckClosed();
+  const seen = (await shop.adminView(staff)).orders.find((x: any) => x.id === o.id);
+  assert.match(seen.paymentRefusal, /inventory/); assert.equal(seen.checkingPayment, true);
+  const member = await shop.order(o.buyer, o.id);
+  assert.equal('paymentRefusal' in member, false); assert.equal(member.checkingPayment, true);
+  // A busy answer says nothing, so the staff alert stays.
+  busy = true; await again(); await shop.recheckClosed(); busy = false;
+  assert.match((await row(o.id)).payment_refusal, /inventory/);
+  await age(o.id, 24 * 15); assert.equal((await shop.order(o.buyer, o.id)).checkingPayment, false);
+});
+
+test('an order that finishes after its account was deleted loses its address and phone', async () => {
+  const o = await paid(delivery);
+  await sql.query('INSERT INTO account_deletions(id,account_id,requested_by,requested_at,due_at,completed_at) VALUES($1,$2,$3,now()-interval \'30 days\',now(),now())', [randomUUID(), o.buyer.accountId, o.buyer.identityId]);
+  await shop.clearDeletedContacts(); assert.equal((await row(o.id)).contact_phone, '+233241234567', 'still needed');
+  o.medusa.fulfillment_status = 'delivered'; await again(); await shop.readBackMedusa(); await shop.clearDeletedContacts();
+  const done = await row(o.id);
+  assert.deepEqual([done.stage, done.area, done.contact_phone, done.delivery_address], ['dispatched', '', null, null]);
+});
+
+test('when Medusa is down nothing changes; an unknown order blocks no other', async () => {
+  const a = await paid(delivery); const b = await paid(delivery);
+  placed.delete(`order_${a.cart}`); b.medusa.fulfillment_status = 'shipped';
+  down = true; assert.equal(await shop.readBackMedusa(), 0); assert.equal((await row(b.id)).stage, 'ready-to-dispatch');
+  down = false; await again(); await shop.readBackMedusa();
+  assert.equal((await row(a.id)).stage, 'ready-to-dispatch'); assert.equal((await row(b.id)).stage, 'dispatched');
+});
+
+test('Medusa statuses are read cautiously', () => {
+  assert.equal(medusaOrderState({ id: 'x' }).paid, false);
+  assert.equal(medusaOrderState({ id: 'x', payment_status: 'captured', fulfillment_status: 'partially_fulfilled' }).fulfilment, 'none');
+  assert.equal(medusaOrderState({ id: 'x', fulfillment_status: 'partially_delivered' }).fulfilment, 'none');
+  assert.equal(medusaOrderState({ id: 'x', payment_status: 'partially_refunded', payment_collections: [{ captured_amount: 10, refunded_amount: 2.5 }] }).refunded, false);
+});

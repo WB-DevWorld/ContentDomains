@@ -190,3 +190,6 @@ export function initialChoice(attributes: ShopOption[], variations: ShopVariatio
   if (named) return Object.fromEntries(attributes.map(a => [a.name, named.attributes[a.name]]));
   return Object.fromEntries(attributes.filter(a => a.options.length === 1).map(a => [a.name, a.options[0]]));
 }
+
+/** M-143: a Ghana phone number typed any usual way (024…, 233…, +233…). The server decides and stores it. */
+export const isGhanaPhone = (value: string) => /^(?:\+?233|0)[235]\d{8}$/.test(value.replace(/[\s().-]/g, ""));

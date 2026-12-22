@@ -16,7 +16,7 @@ type Store = { key: string; kind: string; mode: string; label: string; terms: Te
 type Draft = { owner: string; fee: string; saleKind: Rate["kind"]; sale: string; outModel: Terms["outModel"]; clickKind: Rate["kind"]; click: string; trackedKind: Rate["kind"]; tracked: string };
 
 const ghs = (minor: number) => `GHS ${(minor / 100).toFixed(2)}`;
-const KIND: Record<string, string> = { monthly: "Monthly fee", click: "Click", tracked_sale: "Tracked sale", tracked_refund: "Tracked refund", sale_commission: "Sale commission" };
+const KIND: Record<string, string> = { monthly: "Monthly fee", click: "Click", tracked_sale: "Tracked sale", tracked_refund: "Tracked refund", sale_commission: "Sale commission", sale_refund: "Commission returned" };
 const OUT: Record<Terms["outModel"], string> = { none: "No send-out charge", click: "Prepaid fee per click", tracked: "Commission on tracked sales", both: "Both" };
 // Percent rates travel as basis points (100 = 1%); fixed ones in pesewas.
 const shown = (rate: Rate) => String(rate.value / 100);

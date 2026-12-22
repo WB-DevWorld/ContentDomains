@@ -1487,3 +1487,12 @@ _Numbering:_ M-036 was reserved for this proposal in draft PR 32 (12 December). 
 
 - **Decision.** The repository stays public (free secret scanning, push protection and CodeQL). The current tree carries no personal names, local machine paths, private conversation links, root SSH examples, internal monitoring hosts or other infrastructure details useful to an attacker; the real values live in the owner's private operations record. `docs/SECURITY.md` explains reporting and what must never be committed. Lines of this log that held such details are marked `[redacted M-141]`, which the history check allows.
 - **Not done.** Git history still holds the removed text; rewriting it is destructive and was not done. Rotating or moving the exposed infrastructure details is for the owner to decide.
+
+## M-143 · 22 December 2026 · The connected shop keeps its promises after payment
+
+**Owner decision, 22 December 2026 (05:13 UTC, decision card):** "Start with the shop gaps": build the fixes on staging in small steps; each money change still waits for the owner's yes before it merges.
+
+- **Decision.** Migration 0102. (1) A Medusa delivery needs a listed area, a Ghana phone number and an address. (2) Areas are an admin setting; the default is the owner's pilot areas of 18 December (Madina, Adenta, Haatso, Legon, Spintex, Tema, East Legon, Labone, Cantonments). An empty list means pickup only, never everywhere. (3) A closed order is asked about for 14 days; a late payment goes to staff, not straight to dispatch, because the member may have ordered again. (4) Refunds, cancellation, packing and dispatch are read back from Medusa. (5) Matlao's sale commission is returned in proportion to the goods refunded. (6) "Ready to collect" is a separate, confirmed step.
+- **Assumptions to confirm.** That the pilot areas are also the delivery areas. That the shop marks a pickup order fulfilled in Medusa only when it is packed and set aside.
+- **Alternatives.** Continue late payments automatically (rejected for now: risk of a double order). A Medusa webhook to Matlao instead of reading back (later: needs a change in CETECH_Medusa). Asking pickup members for a phone number (not needed: they are told in the app).
+- **Not changed.** WooCommerce checkout, prices, and who can refund (staff, in Medusa).
