@@ -79,7 +79,7 @@ export function StaffAppeals() {
   </section>;
 }
 
-export function DecideAppeal({ path, onDone, changed = "Decision changed", kept = "Decision kept" }: { path: string; onDone(): void; changed?: string; kept?: string }) {
+export function DecideAppeal({ path, onDone, changed = "Decision changed", kept = "Decision kept" }: { path: string; onDone(): void; changed?: string | null; kept?: string }) {
   const { session } = useSession();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -94,6 +94,6 @@ export function DecideAppeal({ path, onDone, changed = "Decision changed", kept 
   return <div>
     <label className="ct-field">Note to the member<textarea rows={2} maxLength={800} value={note} disabled={busy} onChange={event => setNote(event.target.value)} /></label>
     {issue && <Problem message={issue} />}
-    <div className="ct-actions"><button className="ct-button" type="button" disabled={busy || !note.trim()} onClick={() => void decide("changed")}>{changed}</button><button className="ct-button ct-button-soft" type="button" disabled={busy || !note.trim()} onClick={() => void decide("kept")}>{kept}</button></div>
+    <div className="ct-actions">{changed && <button className="ct-button" type="button" disabled={busy || !note.trim()} onClick={() => void decide("changed")}>{changed}</button>}<button className="ct-button ct-button-soft" type="button" disabled={busy || !note.trim()} onClick={() => void decide("kept")}>{kept}</button></div>
   </div>;
 }

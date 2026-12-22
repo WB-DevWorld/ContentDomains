@@ -54,9 +54,9 @@ export function StaffContentReviews() {
       {item.decision.note && <p className="ct-preserve-text">Note at the time: {item.decision.note}</p>}
       <p className="ct-preserve-text">Request: {item.asked}</p>
       {item.decision.own && <p className="ct-info">You made this decision. Leave it for another staff member if you can.</p>}
-      {!item.yours && item.later && <p className="ct-info">A later decision on this still stands. Decide about that one first, or keep this decision.</p>}
+      {!item.yours && item.later && <p className="ct-info">The member has asked, or can still ask, about a later decision on this. That one has to be decided first, unless you keep this decision.</p>}
       {!item.stands && !item.later && <p className="ct-info">This has changed since the decision, so nothing will be put back.</p>}
-      {item.yours ? <p className="ct-info">This is about your own content, or an account you belong to, so another staff member has to decide it.</p> : <DecideAppeal path={`/api/admin/content-reviews/${encodeURIComponent(item.id)}/decide`} onDone={list.reload} changed={item.stands && !(item.kind === "profile" && item.decision.action === "delete") ? "Put it back" : "Change the decision"} kept="Keep the decision" />}
+      {item.yours ? <p className="ct-info">This is about your own content, or an account you belong to, so another staff member has to decide it.</p> : <DecideAppeal path={`/api/admin/content-reviews/${encodeURIComponent(item.id)}/decide`} onDone={list.reload} changed={item.later ? null : item.stands && !(item.kind === "profile" && item.decision.action === "delete") ? "Put it back" : "Change the decision"} kept="Keep the decision" />}
     </li>)}</ul>}
   </section>;
 }

@@ -174,6 +174,32 @@ test('with two requests on one post, the later decision is changed first', async
   assert.equal(await state(id), 'published');
 });
 
+test('a later decision that can no longer be reversed does not hold up the earlier one', async () => {
+  const { id, asset } = await post('Hidden, removed, files gone');
+  const profile = async () => (await sql.query('SELECT profile_version FROM accounts WHERE id=$1', [ama.accountId])).rows[0].profile_version;
+  const answered = async (kind: 'post' | 'profile', target: string, actions: string[], between: () => Promise<unknown>) => {
+    const asked: string[] = [];
+    for (const action of actions) {
+      await admin.moderate(moderator, kind, target, { action, reason: 'spam', note: '', version: kind === 'post' ? await version(target) : await profile() });
+      const item = (await reviews.decisions(ama)).items.find((entry: any) => entry.kind === kind && entry.canAsk && entry.label !== undefined && (kind === 'profile' || entry.postId === target)) as any;
+      asked.push((await reviews.ask(ama, item.id, { reason: action })).review.id);
+    }
+    await between();
+    for (const request of asked.reverse()) assert.equal((await reviews.decide(second, request, { outcome: 'changed', note: 'Yes.' })).putBack, false);
+  };
+  await answered('post', id, ['hide', 'delete'], () => sql.query("UPDATE media_assets SET status='deleted' WHERE id=$1", [asset]));
+  await answered('profile', ama.accountId, ['delete', 'delete'], async () => undefined);
+  // The later one was kept: nothing comes back, and the earlier one can still be answered honestly.
+  const kept = await post('Hidden, removed, removal kept');
+  const asked: string[] = [];
+  for (const action of ['hide', 'delete']) {
+    await admin.moderate(moderator, 'post', kept.id, { action, reason: 'spam', note: '', version: await version(kept.id) });
+    asked.push((await reviews.ask(ama, (await decision(kept.id)).id, { reason: action })).review.id);
+  }
+  await reviews.decide(second, asked[1]!, { outcome: 'kept', note: 'It stays removed.' });
+  assert.equal((await reviews.decide(second, asked[0]!, { outcome: 'changed', note: 'Hiding was wrong.' })).putBack, false);
+});
+
 test('a post without narration comes back; one whose collection is deleted does not', async () => {
   const quiet = await post('Curated, no narration'), orphan = await post('Collection deleted');
   await sql.query('UPDATE posts SET narration_asset_id=NULL WHERE id=$1', [quiet.id]);

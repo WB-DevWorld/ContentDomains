@@ -28,10 +28,12 @@ const LATEST = `NOT EXISTS(SELECT 1 FROM moderation_actions n WHERE n.target_kin
   AND n.action NOT IN ('flag','unflag') AND n.created_at>m.created_at
   AND NOT EXISTS(SELECT 1 FROM moderation_reviews u WHERE u.put_back_action_id IS NOT NULL AND n.id IN (u.action_id,u.put_back_action_id)))`;
 const STATUS = `CASE m.target_kind ${Object.entries(TARGETS).map(([kind, t]) => `WHEN '${kind}' THEN (SELECT ${t.status} FROM ${t.table} WHERE id=m.target_id)`).join(' ')} END`;
-/** Someone hid, returned or removed it again after this decision, and that still stands. */
+/** A later decision on the same content stands and may yet be reversed: a request about it waits, or can still be made.
+ *  Clearing a profile's photo and bio changes nothing that a reversal brings back, so it never counts. */
 const LATER = `EXISTS(SELECT 1 FROM moderation_actions n WHERE n.target_kind=m.target_kind AND n.target_id=m.target_id
   AND n.action IN ('hide','return_to_draft','delete') AND n.created_at>m.created_at AND n.new_status=${STATUS}
-  AND NOT EXISTS(SELECT 1 FROM moderation_reviews u WHERE u.put_back_action_id IS NOT NULL AND u.action_id=n.id))`;
+  AND NOT (m.target_kind='profile' AND 'delete' IN (m.action,n.action))
+  AND coalesce((SELECT u.status='pending' FROM moderation_reviews u WHERE u.action_id=n.id), n.created_at>now()-interval '${REVIEW_DAYS} days'))`;
 /** The account is the staff member's own, or one they belong to, whichever account they are using now. */
 const YOURS = `(EXISTS(SELECT 1 FROM identities s WHERE s.id=$1 AND s.account_id=r.account_id)
   OR EXISTS(SELECT 1 FROM account_memberships s WHERE s.identity_id=$1 AND s.account_id=r.account_id))`;
@@ -120,7 +122,7 @@ export class ContentReviewsService {
       const action = (await client.query<ActionRow>('SELECT * FROM moderation_actions WHERE id=$1', [review.action_id])).rows[0]!;
       // Reversing the later decision brings this one back into force; changing this now would use it up for nothing.
       if (outcome === 'changed' && (await client.query<{ later: boolean }>(`SELECT ${LATER} AS later FROM moderation_actions m WHERE m.id=$1`, [action.id])).rows[0]!.later)
-        throw new ConflictException('A later decision on this still stands. Decide about that one first, or keep this decision.');
+        throw new ConflictException('The member has asked, or can still ask, about a later decision on this. That one has to be decided first, unless you keep this decision.');
       const result = outcome === 'changed' ? await putBack(client, account, action, note) : null;
       await client.query('UPDATE moderation_reviews SET status=$2,decided_by=$3,decided_at=now(),decision_note=$4,put_back_action_id=$5 WHERE id=$1', [id, outcome, account.identityId, note, result?.actionId ?? null]);
       await audit(client, account.identityId, review.account_id, 'admin.content_review_decided', id, { decision: action.id, kind: action.target_kind, contentId: action.target_id, outcome, note, status: result?.status ?? null });
