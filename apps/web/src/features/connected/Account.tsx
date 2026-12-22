@@ -5,6 +5,7 @@ import { BlockedAccounts } from "./Safety";
 import { setDataSaver, useDataSaver } from "./data-saver";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { InterestsSetting } from "./Interests";
 import { api, errorText } from "./api";
 import { signOut, type SignOutScope } from "./signout";
 import { postPath, profileSignInReturn, signInPath, signupPath } from "./mode";
@@ -78,6 +79,7 @@ function AccountSettings({ managed, plan }: { managed: boolean; plan: string }) 
       <li><div><strong>Wallet</strong><small>Credit for plans and promotions. It can’t be withdrawn or refunded.</small></div><Link className="ct-text-link" href="/wallet/">Open wallet</Link></li>
       <li><div><strong>Promotions</strong><small>Pay to show a public post in matching Explore searches and beside the Feed, labelled Sponsored, and follow your campaigns.</small></div><Link className="ct-text-link" href="/promote/">Promote a post</Link></li>
       <li><div><strong>Privacy</strong><small>Choose who sees each collection and post. Open a collection or post to change it.</small></div><Link className="ct-text-link" href="/me/">Your collections</Link></li>
+      <InterestsSetting />
       <li><div><strong>Notifications</strong><small>Choose what reaches you. Safety, moderation and billing notices always do.</small></div><Link className="ct-text-link" href="/activity/#notification-settings">Choose</Link></li>
       <li><div><strong>Your data</strong><small>Download a copy of everything you added, or delete your account.</small></div><a className="ct-text-link" href="#your-data">Open</a></li>
       <li><div><strong>Reports</strong><small>Reports you have sent and their review status.</small></div><Link className="ct-text-link" href="/activity/?tab=reports">Your reports</Link></li>
@@ -145,7 +147,7 @@ function YourData() {
   }
   return <section className="ct-your-data" id="your-data" aria-labelledby="your-data-heading">
     <div className="ct-section-heading"><h2 id="your-data-heading">Your data</h2></div>
-    <div className="ct-data-row"><div><strong>Download my data</strong><small>Your profile, collections, posts with their private notes, comments, reviews, likes, saves, follows, blocks, products and services, enquiry messages, reports, notifications, shop orders, the Promote campaigns you paid for, how you joined and how many people joined from your invites, as one JSON file. Photos, videos and recordings are listed; open them in your library to save copies.</small></div><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void download()}>{busy === "export" ? "Preparing…" : "Download"}</button></div>
+    <div className="ct-data-row"><div><strong>Download my data</strong><small>Your profile, the styles you like, collections, posts with their private notes, comments, reviews, likes, saves, follows, blocks, products and services, enquiry messages, reports, notifications, shop orders, the Promote campaigns you paid for, how you joined and how many people joined from your invites, as one JSON file. Photos, videos and recordings are listed; open them in your library to save copies.</small></div><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void download()}>{busy === "export" ? "Preparing…" : "Download"}</button></div>
     {status.loading && !status.data ? <Loading text="Checking your account…" /> : status.error ? <Problem message={status.error} retry={status.reload} /> : deletion
       ? <div className="ct-deletion-pending" role="status"><strong>Your account will be deleted on {longDate(deletion.dueAt)}.</strong><p>Until then everything stays as it is and you can change your mind. After that, your posts, photos, videos, recordings, comments, reviews, collections, follows and profile are removed, and your name shows as “Deleted account” on enquiries you took part in. Your Matlao sessions end. Your AccessLobby account and other apps are not affected, and signing in again starts a new Matlao profile.</p><button className="ct-button" type="button" disabled={Boolean(busy)} onClick={() => void cancel()}>{busy === "cancel" ? "Cancelling…" : "Keep my account"}</button></div>
       : held ? <div className="ct-data-row ct-data-danger"><div><strong>Delete my account</strong><small>Your wallet holds {held.currency} {(held.balanceMinor / 100).toFixed(2)}, so this account can’t be deleted yet. Wallet money can’t be withdrawn or refunded, so deleting would lose it.</small>

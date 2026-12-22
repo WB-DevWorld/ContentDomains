@@ -498,6 +498,10 @@ export function encodeRankCursor(cursor: RankCursor): string {
   return Buffer.from(JSON.stringify(cursor)).toString('base64url');
 }
 
+/** The scores a For you post can have, so a cursor carrying anything else is refused. */
+export const FEED_SCORES = [0, 2, 3, 5] as const;
+export type FeedScore = typeof FEED_SCORES[number];
+
 export function parseRankCursor(value: unknown): RankCursor | null {
   if (value === undefined || value === '') return null;
   if (typeof value !== 'string' || value.length > 1400 || !/^[A-Za-z0-9_-]+$/.test(value)) {
@@ -521,12 +525,13 @@ export function parseRankCursor(value: unknown): RankCursor | null {
     const key = anchor as Record<string, unknown>;
     const id = uuidInput(key.id, 'Cursor');
     if (typeof key.publishedAt !== 'number' || !Number.isSafeInteger(key.publishedAt) || key.publishedAt < 0) throw new Error('time');
-    if (key.score !== 0 && key.score !== 2) throw new Error('score');
+    const score = FEED_SCORES.find((value) => value === key.score);
+    if (score === undefined) throw new Error('score');
     if (typeof key.draw !== 'number' || !Number.isInteger(key.draw) || key.draw < 0 || key.draw > 4294967295) throw new Error('draw');
     return {
       v: 2, viewer, mode, seed: parsed.seed, authorId, placeId,
       tag: parsed.tag, domainId: parsed.domainId, style: parsed.style,
-      anchor: { id, publishedAt: key.publishedAt, score: key.score, draw: key.draw },
+      anchor: { id, publishedAt: key.publishedAt, score, draw: key.draw },
     };
   } catch (error) {
     if (error instanceof ContentValidationError) throw error;
@@ -633,6 +638,16 @@ export function parseProfilePatch(value: unknown, options: { curated?: boolean }
 
 /** v10 Studio fields (M-105). Every one is optional. */
 export const STYLE_CATEGORIES = ['Braids', 'Natural', 'Cuts', 'Locs', 'Silk press', 'Colour', 'Wigs', 'Hair care'] as const;
+
+/** PUT /api/me/interests: any of the styles, each once, in the list's own order (M-146). */
+export function parseInterests(value: unknown): string[] {
+  const chosen = objectInput(value).interests;
+  if (!Array.isArray(chosen) || chosen.some((name) => !(STYLE_CATEGORIES as readonly unknown[]).includes(name))) {
+    throw new ContentValidationError('Choose from the styles in the list.');
+  }
+  return STYLE_CATEGORIES.filter((name) => chosen.includes(name));
+}
+
 export type StylingCredit = { kind: 'self' } | { kind: 'other'; name: string };
 export type PostDetails = { title: string | null; styleCategory: string | null; stylingCredit: StylingCredit | null; transcript: string | null };
 export type DraftDetails = PostDetails & { mediaDescriptions: Record<string, string> };

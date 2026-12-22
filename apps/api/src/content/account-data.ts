@@ -59,7 +59,7 @@ export class AccountDataService {
     const id = account.accountId;
     const q = async <T extends object>(sql: string) => (await this.db.query<T>(sql, [id])).rows;
     const [profile] = await q<Record<string, unknown>>(
-      `SELECT id,kind,display_name AS "displayName",handle,bio,plan,created_at AS "createdAt" FROM accounts WHERE id=$1`);
+      `SELECT id,kind,display_name AS "displayName",handle,bio,plan,interests,created_at AS "createdAt" FROM accounts WHERE id=$1`);
     const collections = await q(`SELECT id,name,visibility,created_at AS "createdAt" FROM collections WHERE account_id=$1 AND deleted_at IS NULL ORDER BY created_at`);
     const posts = await q(`SELECT p.id,p.status,p.caption,p.private_context AS "privateContext",p.narration_visibility AS "narrationVisibility",
         p.narration_transcript AS "narrationTranscript",p.article,p.hashtags,p.visibility,c.name AS collection,pl.name AS place,
@@ -334,7 +334,7 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       const freed = (await client.query<{ handle: string | null; owner: string | null }>(
         "SELECT a.handle,(SELECT i.id FROM identities i WHERE i.account_id=a.id ORDER BY i.created_at LIMIT 1) AS owner FROM accounts a WHERE a.id=$1", [id])).rows[0];
       if (freed?.handle) await holdHandle(client, freed.handle, { accountId: id, identityId: freed.owner }, 'deleted');
-      await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
+      await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',interests=NULL,portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
       // End every Matlao session on the account; AccessLobby and other apps are not affected.
       await client.query('UPDATE auth_sessions SET revoked_at=now() WHERE active_account_id=$1 AND revoked_at IS NULL', [id]);
       await client.query('UPDATE account_deletions SET completed_at=now() WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [id]);

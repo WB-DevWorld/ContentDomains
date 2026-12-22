@@ -28,6 +28,7 @@ import { CuratedBadge } from "./Curated";
 import { FeaturedMembers } from "./Featured";
 import { FeedShopRail } from "./ShopRails";
 import { FeedRail } from "./FeedRail";
+import { InterestsCard } from "./Interests";
 import { InviteNudge } from "./InviteFriends";
 import { contextStems, feedGroupAfter, feedGroupEvery } from "./shop-helpers";
 import { useCatalog } from "./Shop";
@@ -445,6 +446,7 @@ function FeedContent() {
         {tag && <button type="button" onClick={() => setTag("")}>#{tag} ×</button>}
       </div>}
       {mode === "discover" && !selected && <FeaturedMembers area={place?.name} />}
+      {session && mode === "discover" && !selected && filterCount === 0 && <InterestsCard asked={feed.data?.interestsAsked !== false} onSaved={feed.reload} />}
       <Results key={request} request={request} page={feed.data} loading={feed.loading || !ready} error={feed.error} reload={feed.reload} mode={mode} followingCount={feed.data?.followingCount ?? 0} style={style} reset={reset} narrowed={mode !== "discover" || filterCount > 0 || !!authorId} />
     </section>
     <CommunityAside posts={feed.data?.items ?? []} />

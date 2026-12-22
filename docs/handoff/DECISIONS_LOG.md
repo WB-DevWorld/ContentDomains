@@ -1588,3 +1588,10 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **The person is stored, not only the name** (migration 0111, `comment_mentions`), so a link still leads to them after a new handle, and never to the next holder. Deleting an account removes the mentions of it.
 - **While typing**, the post page's comment box suggests people after two letters. The feed's short reply box links mentions too, without suggestions.
 - **Agent choices, open to change:** five people a comment, comments only. Captions, articles and enquiries do not mention people yet, and older comments are not searched for names.
+
+### M-146 addendum · 22 December 2026 · The styles a member likes
+
+- **Matlao asks once, at the top of For you: "Which styles do you like?"** It follows M-017 (interests are an optional step). A member picks any of the eight styles or chooses "Not now", and can change it in Settings. Members who joined earlier are asked too.
+- **For you uses v10's weights:** a post in a style they like counts 3, one by someone they follow 2, then the newest. Following, Surprise me, Explore and signed-out visitors are unchanged. Posts without a style get no weight.
+- **Only the member sees their choice.** It is in their data export, removed with the account, and named in the privacy notice draft. It is not used for ads.
+- **Migration 0112** adds `accounts.interests`: null until asked, an empty list once skipped. The feed's own answer says whether to ask, so the feed makes no extra request.

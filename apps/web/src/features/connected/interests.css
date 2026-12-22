@@ -1,0 +1,29 @@
+/* The styles a member likes (M-146): asked once in the feed, changed in settings. */
+.it-card {
+  margin: 0 0 var(--space-5);
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+.it-card h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.it-card > p,
+.it-done {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+.it-chips,
+.it-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.it-chips .cc-pill {
+  min-height: 44px;
+}

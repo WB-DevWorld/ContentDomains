@@ -229,8 +229,11 @@ they sort after the anchor. An older offset cursor, a different viewer, or a
 changed mode, seed or filter is rejected. style keeps the posts
 whose creator chose that style category (Braids, Natural, Cuts, Locs, Silk
 press, Colour, Wigs or Hair care, in any case; M-146); empty or "All styles"
-keeps every post, and any other word finds nothing. Interest weight, saved-style
-weight and kind mixing are not invented.
+keeps every post, and any other word finds nothing. For you ranks a post in a
+style the viewer likes (+3) and one by someone they follow (+2) first, then newest
+(M-146). Its first page tells a signed-in viewer interestsAsked. GET and PUT
+/me/interests {interests:[style]} read and save the styles: null until chosen or
+skipped, [] once skipped. Saved-style weight and kind mixing are not invented.
 domainId may name a known content field or all. Publishing a non-Hair domain
 stays closed. Blocked pairs are excluded. A guest Following feed is empty.
 

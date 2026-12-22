@@ -115,6 +115,8 @@ export type FeedPage = Page<Post> & {
   people?: PublicPerson[];
   places?: Place[];
   tags?: string[];
+  /** False only for a signed-in viewer who has not chosen or skipped the styles they like (M-146). */
+  interestsAsked?: boolean;
 };
 export type ProfileBioPart = { text: string; href?: string };
 export type ProfileCover = { url: string; width?: number; height?: number };

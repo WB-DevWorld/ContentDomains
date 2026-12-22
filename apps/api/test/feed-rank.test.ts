@@ -26,3 +26,18 @@ test('caption tags and surprise order are stable', () => {
   assert.equal(jumped.includes('a'), false);
   assert.deepEqual(jumped, ['c']);
 });
+
+test('For you starts with styles the viewer likes, then follows, then the newest (M-146)', () => {
+  const rows = [
+    { id: 'new', accountId: 'x', publishedAt: 9 }, { id: 'followed', accountId: 'f', publishedAt: 5 },
+    { id: 'liked', accountId: 'x', publishedAt: 2, liked: true }, { id: 'both', accountId: 'f', publishedAt: 1, liked: true },
+  ];
+  const follows = new Set(['f']);
+  const ranked = rankFeedRows(rows, 'discover', follows, 1);
+  assert.deepEqual(ranked.map((row) => row.id), ['both', 'liked', 'followed', 'new']);
+  ranked.forEach((row, index) => {
+    const anchor = feedAnchor(row, 'discover', follows, 1);
+    assert.deepEqual(ranked.filter((other) => isAfterFeedAnchor(other, anchor, 'discover', follows, 1)), ranked.slice(index + 1));
+  });
+  assert.deepEqual(rankFeedRows(rows, 'following', follows, 1).map((row) => row.id), ['new', 'followed', 'liked', 'both']);
+});
