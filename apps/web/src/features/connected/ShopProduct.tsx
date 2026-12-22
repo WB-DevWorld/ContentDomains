@@ -6,6 +6,7 @@ import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
+import { useStillHere, useViewerKey } from "./use-viewer-key";
 import { Loading, Problem } from "./Shell";
 import { money, productPrice, sellerName, storeHref, useMarket, type Bag, type Catalog, type Product } from "./Shop";
 import { addable, choiceReason, chosenVariation, initialChoice, optionState, productPath, sendProductView, type Choice } from "./shop-helpers";
@@ -13,6 +14,8 @@ import LengthGuide from "./LengthGuide";
 import ShopGallery from "./ShopGallery";
 import ShopLooks from "./ShopLooks";
 import { RecentlyViewed, ShopBar, ShopCard, ShopToast, useGuestBag, useGuestBagMove } from "./ShopParts";
+import { BackInStock, SaveProduct, useShopSaves } from "./ShopSaves";
+import { isSavedMessage } from "./shop-saves";
 import { deliverySentence, lengthInches, lookTag, pricedBeforePayment } from "./shop-journey";
 import { rememberSeen, setGuestQuantity } from "./shop-local";
 import "./v10-shop.css";
@@ -32,13 +35,18 @@ type Detail = {
 };
 
 export default function ShopProduct() {
+  return <ProductFor key={useViewerKey()} />;
+}
+function ProductFor() {
   const id = useSearchParams().get("id") ?? "";
   const { session } = useSession();
   const router = useRouter();
+  const stillHere = useStillHere();
   const market = useMarket();
   const detail = useResource<Detail>(id ? "/api/shop/products/" + encodeURIComponent(id) : null, "shop");
   const bagResource = useResource<Bag>(session ? "/api/shop/bag" : null, viewerScope(session));
   const [bag, setBag] = useState<Bag | null>(null);
+  useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -48,7 +56,6 @@ export default function ShopProduct() {
   useGuestBagMove(bag, message => { setStatus(message); bagResource.reload(); });
   // M-077: the options chosen on a variable product.
   const [choice, setChoice] = useState<Choice>({});
-  useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
   useEffect(() => { setQuantity(1); setStatus(""); }, [id]);
   const product = detail.data?.product;
   const attributes = useMemo(() => product?.variable ? product.variationAttributes ?? [] : [], [product]);
@@ -58,7 +65,8 @@ export default function ShopProduct() {
   const chosen = product?.variable ? chosenVariation(attributes, variations, choice) : null;
   const loadedId = product?.id;
   useEffect(() => { if (loadedId) sendProductView(loadedId); }, [loadedId]);
-  useEffect(() => { if (product) { document.title = product.title + " · Matlao Shop"; rememberSeen({ id: product.id, title: product.title, image: product.image, price: product.price, variable: Boolean(product.variable) }); } }, [product]);
+  useEffect(() => { if (product) { document.title = product.title + " · Matlao Shop"; rememberSeen({ id: product.id, title: product.title, image: product.image, price: product.price, variable: Boolean(product.variable), currency: product.currency }); } }, [product]);
+  const saves = useShopSaves(setStatus);
   const buyRow = useRef<HTMLDivElement>(null);
   const count = (session ? bag?.lines ?? [] : guestLines).reduce((sum, line) => sum + line.quantity, 0);
 
@@ -105,7 +113,7 @@ export default function ShopProduct() {
     setBusy(true);
     try {
       setBag(await api<Bag>("/api/shop/bag/" + encodeURIComponent(key), { method: "PUT", csrfToken: session.csrfToken, body: { quantity: next } }));
-      if (thenBag) { router.push("/shop/bag/"); return; }
+      if (thenBag) { if (stillHere()) router.push("/shop/bag/"); return; }
       setStatus(message);
     } catch (error) { setStatus(errorText(error)); }
     finally { setBusy(false); }
@@ -136,7 +144,7 @@ export default function ShopProduct() {
       <section className="ms-product-info" aria-labelledby="ms-product-title">
         <small>{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""}</small>
         <h1 id="ms-product-title">{product.title}</h1>
-        <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price) : productPrice(product)}</strong></p>
+        <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong></p>
         {product.description && <p>{product.description}</p>}
         {product.variable && attributes.length > 0 && <div className="ms-options">
           {attributes.map(attribute => <fieldset key={attribute.name} className="ms-option-group">
@@ -158,7 +166,8 @@ export default function ShopProduct() {
         {redirect
           ? <div className="ms-buy-row" ref={buyRow}><a className="ms-primary" href={storeHref(product.id, "shop")} target="_blank" rel="noopener noreferrer">Buy on {product.store?.label} <span aria-hidden="true">↗</span><span className="ms-sr"> (opens in a new tab)</span></a></div>
           : product.stock <= 0
-          ? <p className="ms-stock ms-stock-out" role="status">Out of stock. It can’t be added to the bag right now.</p>
+          ? <><p className="ms-stock ms-stock-out" role="status">Out of stock. It can’t be added to the bag right now.</p>
+            <BackInStock product={product} saves={saves} /></>
           : !sellsHere
             ? <p className="ms-stock" role="status">The official shop doesn’t sell in {countryName}. Change your shopping country on the <Link href="/shop/">shop page</Link>.</p>
             : <>
@@ -184,7 +193,7 @@ export default function ShopProduct() {
           </>}
           <p>Question about this item, or something wrong with an order? <Link href="/help/contact/">Contact Matlao</Link></p>
         </section>
-        <button type="button" className="ms-share" onClick={() => void share()}>Share</button>
+        <div className="shp-keep"><SaveProduct product={product} saves={saves} word /><button type="button" className="ms-share" onClick={() => void share()}>Share</button></div>
         {product.details && product.details !== product.description && <section className="ms-details"><h2>Details</h2>{product.details.split("\n").filter(line => line.trim() && line.trim() !== product.description.trim()).map((line, index) => <p key={index}>{line}</p>)}</section>}
         {(specAttributes.length > 0 || sku || Boolean(product.categories?.length)) && <dl className="ms-specs">
           {specAttributes.map(a => <div key={a.name}><dt>{a.name}</dt><dd>{a.options.join(", ")}</dd></div>)}
@@ -196,15 +205,15 @@ export default function ShopProduct() {
     {tag && <ShopLooks key={tag} tag={tag} />}
     {related.length > 0 && <section className="ms-related" aria-labelledby="ms-related-title">
       <div className="ms-heading"><h2 id="ms-related-title">More in {product.category}</h2></div>
-      <div className="ms-products shp-products">{related.map(p => <ShopCard key={p.id} product={p} inBag={bagged(p.id)} busy={busy} now={now} onAdd={item => void put(item.id, bagged(item.id) + 1, `${item.title} is in your bag.`)} />)}</div>
+      <div className="ms-products shp-products">{related.map(p => <ShopCard key={p.id} product={p} inBag={bagged(p.id)} busy={busy} now={now} saves={saves} onAdd={item => void put(item.id, bagged(item.id) + 1, `${item.title} is in your bag.`)} />)}</div>
     </section>}
     <RecentlyViewed except={product.id} />
     {!redirect && product.stock > 0 && sellsHere && <BuyBar watch={buyRow}>
-      <span><strong>{chosen ? money(chosen.price) : productPrice(product)}</strong><small>{chosen ? attributes.map(a => chosen.attributes[a.name]).join(", ") : product.title}</small></span>
+      <span><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong><small>{chosen ? attributes.map(a => chosen.attributes[a.name]).join(", ") : product.title}</small></span>
       {reason ? <button type="button" className="ms-primary" onClick={() => { const first = document.querySelector<HTMLElement>(".ms-options input:checked, .ms-options input:not(:disabled)"); first?.focus({ preventScroll: true }); document.querySelector(".ms-options")?.scrollIntoView({ block: "center", behavior: "instant" }); }}>Choose options</button>
         : <button type="button" className="ms-primary" disabled={busy || room <= 0} onClick={() => void add(false)}>{room <= 0 ? "All in your bag" : "Add to bag"}</button>}
     </BuyBar>}
-    <ShopToast message={status} onClose={() => setStatus("")}>{status.includes("in your bag") || status.includes("to your bag") ? <Link href="/shop/bag/">View bag</Link> : null}</ShopToast>
+    <ShopToast message={status} onClose={() => setStatus("")}>{isSavedMessage(status) ? <Link href="/shop/saved/">See saved</Link> : status.includes("in your bag") || status.includes("to your bag") ? <Link href="/shop/bag/">View bag</Link> : null}</ShopToast>
   </div>;
 }
 

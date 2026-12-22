@@ -1,10 +1,13 @@
 // The remembered visitor action behind pending-action.tsx (M-136 EA-043), kept apart so it can be tested.
-export type PendingKind = "save" | "like" | "follow";
+export type PendingKind = "save" | "like" | "follow" | "product" | "restock";
 export type PendingAction = { kind: PendingKind; id: string; label: string; path: string; at: number };
 
 const KEY = "matlao:pending-action";
 /** A pending action older than this is dropped: the person has moved on. */
 export const PENDING_MS = 30 * 60 * 1000;
+/** Shop products (M-145) have their store's own ids, not Matlao's. */
+const PRODUCT_ID = /^[A-Za-z0-9_-]{1,200}$/;
+export const aboutProduct = (kind: PendingKind) => kind === "product" || kind === "restock";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function rememberPending(action: Omit<PendingAction, "at" | "path">, path: string, now = Date.now()) {
@@ -18,7 +21,8 @@ export function readPending(now = Date.now()): PendingAction | null {
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Partial<PendingAction>;
-    const ok = (value.kind === "save" || value.kind === "like" || value.kind === "follow") && typeof value.id === "string" && UUID.test(value.id)
+    const ok = (value.kind === "save" || value.kind === "like" || value.kind === "follow" || value.kind === "product" || value.kind === "restock")
+      && typeof value.id === "string" && (aboutProduct(value.kind) ? PRODUCT_ID : UUID).test(value.id)
       && typeof value.label === "string" && typeof value.path === "string" && value.path.startsWith("/") && !value.path.startsWith("//")
       && typeof value.at === "number" && now - value.at >= 0 && now - value.at < PENDING_MS;
     if (ok) return value as PendingAction;

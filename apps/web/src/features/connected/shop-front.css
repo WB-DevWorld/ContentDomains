@@ -75,6 +75,23 @@
 .ms-shop .shp-card-action:hover:not(:disabled) { background: var(--color-accent); color: var(--color-text-on-accent); }
 .ms-shop .shp-card-action.is-quiet { border-color: var(--color-border); color: var(--color-text-secondary); }
 .ms-shop .shp-card-action.is-quiet:hover { background: var(--color-bg-subtle); color: var(--color-text-primary); }
+/* Saving for later */
+.shp-card:has(> .shp-save) .shp-card-photo em { max-width: calc(100% - var(--target-min) - var(--space-4)); }
+.ms-shop .shp-save { position: absolute; top: var(--space-1); right: var(--space-1); display: grid; place-items: center; width: var(--target-min); min-height: var(--target-min); padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius-round); background: var(--color-bg-surface); color: var(--color-text-secondary); }
+.shp-shop :is(.shp-save, .shp-save-word)[aria-pressed="true"] { color: var(--color-accent); }
+.shp-shop :is(.shp-save, .shp-save-word)[aria-pressed="true"] svg { fill: currentColor; }
+.shp-keep { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ms-shop.shp-shop .shp-save-word { display: inline-flex; align-items: center; gap: var(--space-1-5); }
+.ms-shop .shp-notify { min-height: var(--target-min); padding-inline: var(--space-6); }
+.shp-waiting { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+.shp-shop :is(.shp-save, .shp-save-word, .shp-notify)[aria-disabled="true"] { opacity: .6; }
+.shp-saved { margin: 0; padding: 0; list-style: none; }
+.shp-saved > li { display: flex; flex-direction: column; min-width: 0; }
+.shp-saved .shp-card { flex: 1; }
+.shp-saved fieldset { min-width: 0; margin: var(--space-2) 0 0; padding: 0; border: 0; }
+.shp-saved legend { padding: 0; color: var(--color-text-secondary); font-size: var(--text-xs); }
+.ms-shop .shp-saved label { display: flex; align-items: center; gap: var(--space-2); min-height: var(--target-min); font-size: var(--text-sm); cursor: pointer; }
+.shp-saved input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--color-accent); }
 .shp-more { display: grid; justify-items: center; margin: var(--space-6) 0; }
 .shp-more p { margin: 0 0 var(--space-2); color: var(--color-text-secondary); font-size: var(--text-sm); }
 .ms-shop .shp-more button { min-height: var(--target-min); padding-inline: var(--space-8); }
@@ -105,6 +122,8 @@
 .ms-shop .shp-toast p { flex: 1; min-width: 0; margin: var(--space-2) 0; font-size: var(--text-md); line-height: 1.35; overflow-wrap: anywhere; }
 .shp-toast a { display: inline-flex; align-items: center; min-height: var(--target-min); color: inherit; font-weight: var(--weight-bold); white-space: nowrap; }
 .ms-shop .shp-toast button { display: grid; place-items: center; flex: none; width: var(--target-min); min-height: var(--target-min); padding: 0; border: 0; background: none; color: inherit; }
+
+.ms-shop .shp-toast .shp-toast-action { width: auto; padding-inline: var(--space-2); font-weight: var(--weight-bold); text-decoration: underline; }
 
 /* Product page */
 .shp-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: calc(-1 * var(--space-3)) 0 var(--space-2); color: var(--color-text-secondary); font-size: var(--text-sm); }

@@ -11,6 +11,7 @@ import { bottomCover, money, productPrice, sellerName, storeHref, type Bag, type
 import { addable, productPath, type ShopVariation } from "./shop-helpers";
 import { clearSeen, guestBagRaw, moveGuestBag, movedMessage, parseGuestBag, parseSeen, seenRaw, setGuestQuantity, subscribeShopLocal, type GuestLine } from "./shop-local";
 import { choicesLine, deliverySentence, isNew, lowStock, pricedBeforePayment } from "./shop-journey";
+import { SaveProduct, type ShopSaves } from "./ShopSaves";
 import "./shop-front.css";
 
 const none = () => "";
@@ -39,11 +40,12 @@ export function useGuestBagMove(bag: Bag | null, done: (message: string) => void
   }, [ready, waiting, session, bag]);
 }
 
-/** The shop's own bar: the shelf, orders and the bag, on every shop page and at every size. */
-export function ShopBar({ current, count, onShelf }: { current: "shelf" | "product" | "bag" | "orders"; count: number; onShelf?: () => void }) {
+/** The shop's own bar: the shelf, saved products, orders and the bag, on every shop page and at every size. */
+export function ShopBar({ current, count, onShelf }: { current: "shelf" | "product" | "saved" | "bag" | "orders"; count: number; onShelf?: () => void }) {
   return <nav className="shp-bar" aria-label="Matlao shop">
     <Link href="/shop/" aria-current={current === "shelf" ? "page" : undefined} onClick={onShelf}>{current === "product" && <span aria-hidden="true">‹ </span>}Shop</Link>
-    <Link href="/shop/orders/" aria-current={current === "orders" ? "page" : undefined}>Your orders</Link>
+    <Link href="/shop/saved/" aria-current={current === "saved" ? "page" : undefined}>Saved</Link>
+    <Link href="/shop/orders/" aria-current={current === "orders" ? "page" : undefined}>Orders</Link>
     <Link href="/shop/bag/" className="shp-bar-bag" aria-current={current === "bag" ? "page" : undefined} aria-label={"Bag, " + (count === 1 ? "1 item" : count + " items")}><Icon name="bag" size={20} />Bag{count > 0 && <b>{count}</b>}</Link>
   </nav>;
 }
@@ -70,7 +72,7 @@ export function ShopPhoto({ src, alt = "", category, size = 400, eager = false }
 }
 
 /** One product on a shelf. The whole card leads to its page; the button adds it without leaving. */
-export function ShopCard({ product, inBag, busy, onAdd, impression, eager = false, now }: { product: Product; inBag: number; busy: boolean; onAdd: (product: Product) => void; impression?: (element: Element | null) => void; eager?: boolean; now: number }) {
+export function ShopCard({ product, inBag, busy, onAdd, impression, eager = false, now, saves }: { product: Product; inBag: number; busy: boolean; onAdd: (product: Product) => void; impression?: (element: Element | null) => void; eager?: boolean; now: number; saves?: ShopSaves }) {
   const seller = sellerName(product);
   const redirect = product.store?.mode === "redirect";
   const choices = product.variable ? choicesLine(product.variationAttributes) : "";
@@ -96,6 +98,7 @@ export function ShopCard({ product, inBag, busy, onAdd, impression, eager = fals
       : product.variable
       ? <Link className="shp-card-action" href={productPath(product.id)} aria-label={"Choose options for " + product.title}>Choose options</Link>
       : <button type="button" className="shp-card-action" disabled={busy || room <= 0} aria-label={room <= 0 ? `All available ${product.title} is in your bag` : `Add ${product.title} to bag${inBag ? `, ${inBag} in your bag` : ""}`} onClick={() => onAdd(product)}>{room <= 0 ? "All in your bag" : inBag ? `Add 1 more · ${inBag} in bag` : "Add to bag"}</button>}
+    {saves && <SaveProduct product={product} saves={saves} />}
   </article>;
 }
 
