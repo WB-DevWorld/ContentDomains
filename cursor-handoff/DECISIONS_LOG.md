@@ -52,7 +52,7 @@ Each decision below is something a later agent can undo only by repeating the ha
 | Latest posts as a stand-in for For you | `docs/CURSOR-HANDOFF.md` says that substitution was withdrawn on 10 December 2026 | Server modes `discover`, `following`, `surprise` |
 | Reducing v10 until it fits the old API | Handoff says to build the missing API instead | v10 is the interaction target; the API may grow |
 | Public Traefik route and a new origin certificate | Older path was retired. Direct origin requests returned 404. | Cloudflare tunnel plus Access |
-| Ubuntu SSH user | Owner correction on 9 December 2026, recorded in `docs/CURSOR-HANDOFF.md` and `docs/WINDOWS-SSH.md` | `root` with the operator's existing keys. This audit did not test SSH. |
+| Ubuntu SSH user | Owner correction on 9 December 2026, recorded in `docs/CURSOR-HANDOFF.md` and `docs/WINDOWS-SSH.md` | The administrator account in the private operator record, with the operator's existing keys. This audit did not test SSH. |
 | Drizzle as the query layer | Dependency is installed and `this.orm` is assigned | Raw SQL through `DatabaseService.query` |
 | Preview service worker on the connected origin | Connected session startup unregisters it | No offline worker for private data |
 | Self-serve third-party attachment approval | Rows are `pending_review` and no reviewer route sets `reviewed_by` | Attachments from other accounts stay invisible. Quotas default to 0. |

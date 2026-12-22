@@ -9,7 +9,7 @@
 #   MATLAO_SRC=/opt/matlao/src                      git checkout of the repository
 #   MATLAO_BUILD_ROOT=/opt/matlao/build             per-release source folders
 #   MATLAO_ROUTING_FILE=/opt/matlao/staging/compose.routing.yml
-#   MATLAO_REGISTRY=127.0.0.1:5000                  local registry
+#   MATLAO_REGISTRY=<local-registry>                  local registry
 #   MATLAO_BACKUP_DIR=/opt/matlao/backups
 #   MATLAO_STATE_DIR=/opt/matlao/staging
 #   MATLAO_ENVIRONMENT=staging                      refuses anything else

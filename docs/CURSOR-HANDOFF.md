@@ -64,23 +64,23 @@ Use the owner's corrected SSH commands, supplied on 9 December 2026:
 
 ```bash
 # Staging, project matlao
-ssh -i <staging-key> root@<staging-host>
+ssh -i <staging-key> <admin-user>@<staging-host>
 
 # Production, a separate environment
-ssh -i <production-key> root@<production-host>
+ssh -i <production-key> <admin-user>@<production-host>
 ```
 
-Both hosts use root with a different existing private key. These commands supersede
+Both hosts use the administrator account in the private operator record, each with a different existing private key. These commands supersede
 the earlier ubuntu instructions. Key paths are on the operator's device; this record
 does not establish key availability or a successful connection in another environment.
 See [WINDOWS-SSH.md](WINDOWS-SSH.md) for the matching Windows agent and host aliases.
 
 | Component | Historical reference at the social release |
 | --- | --- |
-| Web, source 93915bba0789ccd864d8064662400b7ddfe06d6e | 127.0.0.1:5000/matlao-web@sha256:fdc6216e17d17b88e04fd1db3c810abb3030d7fbbbbfe425a705ccc90530e53a |
-| API/worker, same source | 127.0.0.1:5000/matlao-api@sha256:fef982aeb332cb42c7581a6db2108e4a9f759f0c6b469176acbfbe905a988d41 |
-| Previous web, bb777a8742c6b04f195d62a2d09a4a3dc5aa7022 | 127.0.0.1:5000/matlao-web@sha256:c71da0e1621c32dae40071efe01a25d28ba9e4cd526d737555e48f7ac9641194 |
-| Previous API/worker, 6e29986e2af70cf79e9477b2a13022bb09617c90 | 127.0.0.1:5000/matlao-api@sha256:f3a351262f4538678e8216edd091b0e7e6ec1cba0bc825a4cad0dd4e1f21267b |
+| Web, source 93915bba0789ccd864d8064662400b7ddfe06d6e | <local-registry>/matlao-web@sha256:fdc6216e17d17b88e04fd1db3c810abb3030d7fbbbbfe425a705ccc90530e53a |
+| API/worker, same source | <local-registry>/matlao-api@sha256:fef982aeb332cb42c7581a6db2108e4a9f759f0c6b469176acbfbe905a988d41 |
+| Previous web, bb777a8742c6b04f195d62a2d09a4a3dc5aa7022 | <local-registry>/matlao-web@sha256:c71da0e1621c32dae40071efe01a25d28ba9e4cd526d737555e48f7ac9641194 |
+| Previous API/worker, 6e29986e2af70cf79e9477b2a13022bb09617c90 | <local-registry>/matlao-api@sha256:f3a351262f4538678e8216edd091b0e7e6ec1cba0bc825a4cad0dd4e1f21267b |
 
 Preserve matlao_postgres_data, private matlao-api routing, current authentication
 encryption key, restricted DB roles and the working tunnel/gate configuration.

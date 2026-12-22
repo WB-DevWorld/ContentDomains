@@ -3,15 +3,21 @@
 // Standard (docs/quality/README.md). It parses every .tsx file in apps/web/src with the
 // TypeScript compiler and scans every stylesheet, then compares the findings with a
 // ratchet baseline (scripts/quality/experience-baseline.json):
-//   - a file may never gain findings for a rule; a new file must have none;
+//   - no new finding may appear: each finding is identified by its rule, its file and the
+//     text of its line, so fixing one problem can no longer hide a new one of the same rule;
+//   - a new file must have none;
 //   - when a file improves, run with --update so the baseline drops and the gain is kept.
-// Usage: node scripts/quality/check-experience.mjs [--update] [--list] [--json]
+// Usage: node scripts/quality/check-experience.mjs [--update] [--list] [--json] [--base <git-ref>]
 //   --list  prints every finding with its line (use it to fix things).
+//   --base  compares with the baseline as it is on <git-ref> (CI passes the pull request's base),
+//           so a pull request can never raise its own allowance; the committed baseline may only
+//           shrink compared with the base (M-138).
 // This is one part of the quality gate, not all of it: docs/quality/QUALITY-GATE.md.
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const baselinePath = join(root, 'scripts', 'quality', 'experience-baseline.json');
@@ -151,6 +157,8 @@ export function scanCss(source, isTokens = false) {
   return findings;
 }
 
+export const normalise = line => String(line ?? '').replace(/\s+/g, ' ').trim();
+
 export function scanAll() {
   const ts = loadTypeScript();
   const results = {};
@@ -159,7 +167,10 @@ export function scanAll() {
     if (path.endsWith('.tsx')) found = scanTsx(ts, readFileSync(path, 'utf8'), path);
     else if (path.endsWith('.css')) found = scanCss(readFileSync(path, 'utf8'), path.endsWith('tokens.css'));
     else continue;
-    if (found.length) results[rel(path)] = found;
+    if (found.length) {
+      const lines = readFileSync(path, 'utf8').split('\n');
+      results[rel(path)] = found.map(f => ({ ...f, text: normalise(lines[f.line - 1]) }));
+    }
   }
   return results;
 }
@@ -194,6 +205,62 @@ export function compare(current, baseline) {
   return { worse, better };
 }
 
+// Version 2 baseline: for each file and rule, the normalised text of every accepted finding's
+// line. Comparing these (as a multiset) instead of counts stops one fix from hiding a new problem.
+export function fingerprints(results) {
+  const out = {};
+  for (const [file, found] of Object.entries(results).sort(([a], [b]) => a.localeCompare(b))) {
+    for (const f of found) {
+      ((out[file] ||= {})[f.rule] ||= []).push(f.text ?? '');
+    }
+    for (const rule of Object.keys(out[file] || {})) out[file][rule].sort();
+  }
+  return out;
+}
+
+function bag(list) {
+  const m = new Map();
+  for (const x of list || []) m.set(x, (m.get(x) || 0) + 1);
+  return m;
+}
+
+// Findings in `current` (fingerprints) that `baseline` (fingerprints) does not hold.
+export function newFindings(current, baseline) {
+  const added = [];
+  const removed = [];
+  for (const file of new Set([...Object.keys(current), ...Object.keys(baseline || {})])) {
+    for (const rule of Object.keys(RULES)) {
+      const now = bag(current[file]?.[rule]);
+      const was = bag(baseline?.[file]?.[rule]);
+      for (const [text, n] of now) for (let i = (was.get(text) || 0); i < n; i++) added.push({ file, rule, text });
+      for (const [text, n] of was) for (let i = (now.get(text) || 0); i < n; i++) removed.push({ file, rule, text });
+    }
+  }
+  return { added, removed };
+}
+
+export function baselineDocument(results) {
+  return {
+    note: 'Ratchet baseline for scripts/quality/check-experience.mjs (M-136, M-138). Each entry is an accepted finding (file, rule, line text). Entries may only be removed: fix a finding, then run --update.',
+    version: 2,
+    findings: fingerprints(results),
+  };
+}
+
+function readBaseline(source) {
+  if (!source) return null;
+  const doc = JSON.parse(source);
+  return doc.version === 2 ? { v: 2, findings: doc.findings || {} } : { v: 1, counts: doc };
+}
+
+function baseBaseline(ref) {
+  try {
+    return execFileSync('git', ['show', `${ref}:scripts/quality/experience-baseline.json`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    return null;
+  }
+}
+
 function main() {
   const args = process.argv.slice(2);
   const results = scanAll();
@@ -209,25 +276,57 @@ function main() {
     }
   }
   if (args.includes('--update')) {
-    writeFileSync(baselinePath, JSON.stringify({ note: 'Ratchet baseline for scripts/quality/check-experience.mjs (M-136). Counts may only go down. Lower them with --update after fixing.', ...current }, null, 2) + '\n');
+    writeFileSync(baselinePath, JSON.stringify(baselineDocument(results), null, 2) + '\n');
     console.log('Experience baseline written.');
     return;
   }
-  const baseline = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')) : {};
-  const { worse, better } = compare(current, baseline);
+  const committed = readBaseline(existsSync(baselinePath) ? readFileSync(baselinePath, 'utf8') : null);
+  const baseIndex = args.indexOf('--base');
+  const baseRef = baseIndex >= 0 ? args[baseIndex + 1] : null;
+  const fromBase = baseRef ? readBaseline(baseBaseline(baseRef)) : null;
+  // Judge against the base branch's baseline when given; otherwise against the committed one.
+  const reference = fromBase || committed || { v: 2, findings: {} };
   console.log('Matlao experience checks (M-136). Findings now, by rule:');
   for (const rule of Object.keys(RULES)) console.log(`  ${rule}: ${total(rule)}`);
-  if (better.length) {
-    console.log(`\n${better.length} file(s) improved. Run "node scripts/quality/check-experience.mjs --update" so the baseline keeps the gain:`);
-    for (const b of better) console.log(`  ${b.rule}  ${b.file}  ${b.was} -> ${b.now}`);
-  }
-  if (worse.length) {
-    console.error('\nThe standard does not allow new experience problems. Fix these (run with --list for line numbers):');
-    for (const w of worse) console.error(`  ${w.rule}  ${w.file}  ${w.was} -> ${w.now}\n    ${RULES[w.rule]}`);
-    process.exitCode = 1;
+  let failed = false;
+  if (reference.v === 2) {
+    const { added, removed } = newFindings(fingerprints(results), reference.findings);
+    if (removed.length) console.log(`\n${removed.length} accepted finding(s) are gone. Run "node scripts/quality/check-experience.mjs --update" so the baseline keeps the gain.`);
+    if (added.length) {
+      failed = true;
+      console.error('\nThe standard does not allow new experience problems. Fix these (run with --list for line numbers):');
+      for (const a of added) console.error(`  ${a.rule}  ${a.file}\n    line: ${a.text.slice(0, 160)}\n    ${RULES[a.rule]}`);
+    }
   } else {
-    console.log('\nNo file got worse. Pass.');
+    const { worse, better } = compare(current, reference.counts);
+    if (better.length) {
+      console.log(`\n${better.length} file(s) improved. Run "node scripts/quality/check-experience.mjs --update" so the baseline keeps the gain:`);
+      for (const b of better) console.log(`  ${b.rule}  ${b.file}  ${b.was} -> ${b.now}`);
+    }
+    if (worse.length) {
+      failed = true;
+      console.error('\nThe standard does not allow new experience problems. Fix these (run with --list for line numbers):');
+      for (const w of worse) console.error(`  ${w.rule}  ${w.file}  ${w.was} -> ${w.now}\n    ${RULES[w.rule]}`);
+    }
   }
+  // The committed baseline may only shrink compared with the base branch's (never raised by hand or --update).
+  if (fromBase && committed) {
+    let raised = [];
+    if (fromBase.v === 2 && committed.v === 2) raised = newFindings(committed.findings, fromBase.findings).added;
+    else if (fromBase.v === 1 && committed.v === 1) raised = compare(committed.counts, fromBase.counts).worse;
+    else if (fromBase.v === 1 && committed.v === 2) {
+      const counts = {};
+      for (const rule of Object.keys(RULES)) counts[rule] = {};
+      for (const [file, rules] of Object.entries(committed.findings)) for (const [rule, list] of Object.entries(rules)) counts[rule][file] = list.length;
+      raised = compare(counts, fromBase.counts).worse;
+    }
+    if (raised.length) {
+      failed = true;
+      console.error(`\nThe committed baseline accepts ${raised.length} finding(s) that ${baseRef} did not. Fix them instead of raising the baseline.`);
+    }
+  }
+  if (failed) process.exitCode = 1;
+  else console.log('\nNo new experience problems. Pass.');
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

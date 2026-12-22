@@ -12,7 +12,7 @@ import nodemailer from 'nodemailer';
  *
  * FORWARDEMAIL_API_TOKEN (M-120 addendum, 18 Dec 2026) sends through Forward Email's HTTPS API
  * (POST https://api.forwardemail.net/v1/emails, the token as the Basic-auth user) instead of SMTP.
- * Hosts that block outgoing mail ports (new Hetzner servers do) can still send. When both are
+ * Hosts that block outgoing mail ports (some providers do on new servers) can still send. When both are
  * set, the API is used.
  */
 export type MailMessage = { to: string; subject: string; text: string; html: string };

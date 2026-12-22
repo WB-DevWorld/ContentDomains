@@ -1,0 +1,26 @@
+name: Dependency auto-merge
+# Dependabot patch and minor updates merge on their own once every required check passes (M-138).
+# Majors wait for an agent or the owner. Dependabot waits 3 days after a release before proposing
+# it (cooldown in .github/dependabot.yml), so freshly hijacked packages are not picked up.
+# Updates that touch owner paths (for example .github/workflows) still need the owner's label.
+on: pull_request_target
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  enable:
+    name: Enable auto-merge for patch and minor updates
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ github.token }}
+      - name: Turn on auto-merge (squash) when the update is not a major
+        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --squash "$PR_URL"
