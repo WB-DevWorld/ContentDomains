@@ -1585,3 +1585,13 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Rules for the words.** State only what is true today. No invented seal, no "100% secure", "verified seller" or "guaranteed by Paystack". Matlao never takes payment in a chat or to a personal number.
 - **Gaps before publication.** The M-147 rules approved; a deliver-by date; company details at the foot of shop pages (none exists); the payee name on a real Mobile Money prompt; and the drafts in `docs/legal/matlao/` corrected, because the terms and the privacy notice still say WooCommerce takes payments.
 - **Owner to supply.** Official social accounts, company registration number, a named person for the shop, and which company the shop's seller is.
+
+### M-147 addendum · 22 December 2026 · Seller, service provider and conduct rules (proposed)
+
+**Status:** proposed; drafts only, nothing in force and no code changed.
+
+- **Documents.** Seller agreement (`/sell/agreement/`), product rules with hair and beauty sections (`/sell/products/`), service provider agreement (`/services/agreement/`), one code of conduct for buyers, sellers and providers (`/rules/buying-and-selling/`), and an internal team guide. The provider agreement follows the booking rules built under M-133.
+- **Proposed rules.** Suppliers are paid weekly once the 14-day return time has passed; no fines, only real costs, then a pause or removal; every action comes with written reasons and an appeal within 14 days; 30 days' notice before a removal or a change of terms, except for fraud, copies or danger. Identity and business labels show only what ZeroTrust Verify reports (M-036). Beauty products need a Ghana FDA number, and FDA approval of the advert before they are promoted.
+- **Gaps before use.** Legal review; a lawful way to hold and pay supplier money (M-115); supplier statements; recorded acceptance of an agreement; person checks in ZeroTrust Verify; Paystack's answer on refunds of split bookings; hair and beauty fields on the product form; an FDA check in Promote; a line on members' own listings that Buyer Protection does not cover them.
+- **Owner to decide.** When suppliers are paid, the commission, a 2-hour refund window for mistaken bookings, fines, and one appeal period (the draft community rules say 7 days).
+- **Correction.** Reviews already exist on members' own listings, from people who enquired (M-025). Only shop products have none.
