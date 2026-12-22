@@ -344,6 +344,11 @@ attempt sends the post to needs_review with the transcript kept for staff.
 GET/POST /posts/:id/comments reads/adds comments. Creation uses
 {clientRequestId,message,parentId?}. A deeper reply is represented at depth
 three with its actual reply addressee retained; the API enforces depth.
+Each comment carries mentions:[{handle,accountId}] (M-146): the people its @names
+lead to, at most five, stored when it is written. Someone who cannot open the post,
+has a closed profile, or is blocked either way with the writer or the post's owner
+is not mentioned; their @name stays text. A mention sends one `mention` notice,
+unless the person already hears of the comment as a reply or as the post's owner.
 For a signed-in viewer, GET leaves out comments whose author the viewer blocked
 or was blocked by (the viewer's own comments stay). A reply to a hidden comment
 stays, with replyTo null. Feed cards' latestComment follows the same rule.
@@ -859,7 +864,8 @@ kept in collection_shares, post_shares and media_shares (migration 0031).
   files, filesFollowing, filesWithOtherSettings}. Owner only.
 - GET /people/share-search?q= (signed in, two characters or more) -> up to 10
   {id, displayName, handle}, never the caller, hidden profiles or blocked
-  accounts either way.
+  accounts either way. handles=1 leaves out people without a handle and
+  deactivated accounts (M-146, the @mention picker).
 - A post following a link collection also opens with the collection's key.
 
 ## Featured members (M-050)

@@ -1,9 +1,12 @@
+import type { Mention } from "./mentions";
+
 export type Comment = {
   id: string;
   parentId: string | null;
   depth: number;
   status: string;
   message: string | null;
+  mentions?: Mention[];
   author: { id: string; displayName: string };
   replyTo: { id: string; displayName: string } | null;
   createdAt: string;

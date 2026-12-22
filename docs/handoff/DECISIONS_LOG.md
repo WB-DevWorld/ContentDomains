@@ -1580,3 +1580,11 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **The day a pickup was collected is now written in `delivered_at`**, and a refund that finds the goods delivered writes it too. A refund replaces the stage, so without it a refunded buyer lost the right to review.
 - **Known limit:** reviews are kept by product id. If a store gives a product a new id, its reviews stay with the old one and earlier buyers cannot review the new one. A Medusa product changes id here when its first extra option is added.
 - **Migration 0110** adds the table `shop_product_reviews` and one more kind to the moderation history.
+
+### M-146 addendum · 22 December 2026 · @mentions in comments
+
+- **A comment can name up to five people with @handle.** The name links to their profile and sends them one notice, under the "Comments" switch. Someone who already hears of the comment, as a reply or as the post's owner, gets no second notice.
+- **Nobody is mentioned across a block** (with the writer or the post's owner), on a post they cannot open, or when their profile is closed or hidden. Their @name stays plain text, and the writer is not told why.
+- **The person is stored, not only the name** (migration 0111, `comment_mentions`), so a link still leads to them after a new handle, and never to the next holder. Deleting an account removes the mentions of it.
+- **While typing**, the post page's comment box suggests people after two letters. The feed's short reply box links mentions too, without suggestions.
+- **Agent choices, open to change:** five people a comment, comments only. Captions, articles and enquiries do not mention people yet, and older comments are not searched for names.

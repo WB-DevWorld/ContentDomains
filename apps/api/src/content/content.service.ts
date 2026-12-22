@@ -256,7 +256,7 @@ export class ContentService {
     const rows = await this.db.query<{ id: string; display_name: string; handle: string | null }>(
       `SELECT a.id,a.display_name,a.handle FROM accounts a
        WHERE a.id<>$2 AND coalesce(a.profile_status,'visible')<>'hidden'
-         AND (a.display_name ILIKE $1 OR coalesce(a.handle,'') ILIKE $1)
+         AND (a.display_name ILIKE $1 OR coalesce(a.handle,'') ILIKE $1)${query.handles === '1' ? ' AND a.handle IS NOT NULL AND a.deactivated_at IS NULL' : ''}
          AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$2) OR (b.blocker_account_id=$2 AND b.blocked_account_id=a.id))
        ORDER BY (lower(coalesce(a.handle,''))=lower($3)) DESC, lower(a.display_name), a.id LIMIT 10`, [pattern, account.accountId, q]);
     return { items: rows.rows.map((row) => ({ id: row.id, displayName: row.display_name, handle: row.handle })) };
