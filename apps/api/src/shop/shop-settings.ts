@@ -27,10 +27,17 @@ export type ShopSettings = {
   quoteValidityHours: number;
   /** M-087: a feed product group after every N posts (4–50); 0 turns the group off. */
   feedGroupEvery: number;
+  /**
+   * M-143: the areas a connected store delivers to. A member picks one of them at checkout.
+   * An empty list means delivery is not offered there (pickup only), never "everywhere".
+   */
+  deliveryAreas: string[];
 };
 
 export const DEFAULT_QUOTE_VALIDITY_HOURS = 72;
 export const DEFAULT_FEED_GROUP_EVERY = 12;
+/** The owner's pilot areas (18 December 2026); admins change them in Admin > Shop. */
+export const DEFAULT_DELIVERY_AREAS = ['Madina', 'Adenta', 'Haatso', 'Legon', 'Spintex', 'Tema', 'East Legon', 'Labone', 'Cantonments'];
 
 export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   officialEnabled: true,
@@ -49,6 +56,7 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   countries: { GH: 'Ghana', NG: 'Nigeria', US: 'United States' },
   quoteValidityHours: DEFAULT_QUOTE_VALIDITY_HOURS,
   feedGroupEvery: DEFAULT_FEED_GROUP_EVERY,
+  deliveryAreas: DEFAULT_DELIVERY_AREAS,
 };
 
 /** Optional whole number in a range; absent means the default (settings saved before M-087). */
@@ -65,6 +73,14 @@ function list(value: unknown, label: string, max: number, test: (item: string) =
 function text(value: unknown, label: string, max: number): string {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > max || /<\/?[a-z!][^>]*>/iu.test(value)) throw new BadRequestException(`${label} must be plain text of 1–${max} characters.`);
   return value.trim();
+}
+/** M-143: delivery areas, trimmed and unique whatever their case; absent means the pilot areas. */
+function areaList(value: unknown): string[] {
+  if (value === undefined || value === null) return [...DEFAULT_DELIVERY_AREAS];
+  if (!Array.isArray(value) || value.length > 200) throw new BadRequestException('Delivery areas must be a list of up to 200.');
+  const areas = new Map<string, string>();
+  for (const item of value) { const name = text(item, 'A delivery area', 60); if (!areas.has(name.toLowerCase())) areas.set(name.toLowerCase(), name); }
+  return [...areas.values()];
 }
 const country = (item: string) => /^[A-Z]{2}$/.test(item);
 /** An https address without credentials, at most 500 characters; null otherwise. */
@@ -138,6 +154,7 @@ export function parseShopSettings(value: unknown): ShopSettings {
     countries,
     quoteValidityHours: wholeNumber(body.quoteValidityHours, 'Quote validity', DEFAULT_QUOTE_VALIDITY_HOURS, (n) => n >= 1 && n <= 720, 'a whole number of hours from 1 to 720'),
     feedGroupEvery: wholeNumber(body.feedGroupEvery, 'Feed product group spacing', DEFAULT_FEED_GROUP_EVERY, (n) => n === 0 || (n >= 4 && n <= 50), '0 (off) or a whole number of posts from 4 to 50'),
+    deliveryAreas: areaList(body.deliveryAreas),
   };
 }
 

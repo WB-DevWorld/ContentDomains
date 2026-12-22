@@ -89,7 +89,7 @@ export class AccountDataService {
     // M-079: the member's shop orders and the campaigns they paid for. Payment links, order
     // keys and internal WooCommerce addresses are left out; the WooCommerce order number is
     // the one on the member's receipt.
-    const shopOrders = await q(`SELECT id,stage,method,country,area,lines,goods_total::float8 AS "goodsTotal",delivery_quote::float8 AS "deliveryQuote",
+    const shopOrders = await q(`SELECT id,stage,method,country,area,delivery_address AS "deliveryAddress",contact_phone AS "contactPhone",ready_at AS "readyAt",delivered_at AS "deliveredAt",refunded_total::float8 AS "refunded",lines,goods_total::float8 AS "goodsTotal",delivery_quote::float8 AS "deliveryQuote",
         refund_amount::float8 AS "refundAmount",currency,simulated,goods_woo_order_id::text AS "wooOrderNumber",goods_paid_at AS "goodsPaidAt",
         delivery_paid_at AS "deliveryPaidAt",note,created_at AS "createdAt",updated_at AS "updatedAt"
       FROM shop_orders WHERE account_id=$1 ORDER BY created_at`);
@@ -344,7 +344,7 @@ const CREATOR_GONE = 'The post was removed because its creator deleted their acc
  * record the business must keep while ending what should not go on:
  * - the bag is emptied; unpaid orders are cancelled (a late payment then goes to staff
  *   review, as for any cancelled order); paid orders stay for fulfilment, refunds and
- *   accounting; the free-text delivery area of finished delivery orders is cleared;
+ *   accounting; the area, address and phone of finished delivery orders are cleared;
  * - campaigns the account paid for, and campaigns promoting its (now removed) posts, stop:
  *   unpaid ones are cancelled, ones in review are declined (another payer is credited in their wallet, M-100), and
  *   running ones end now and settle automatically with what they delivered; no refund (M-058, M-099).
@@ -358,7 +358,7 @@ async function closeCommerce(client: SqlClient, id: string) {
   await client.query('DELETE FROM shop_saves WHERE account_id=$1', [id]);
   const cancelledOrders = await client.query(`UPDATE shop_orders SET stage='cancelled',note='Cancelled before payment because the account was deleted.',version=version+1,updated_at=now()
     WHERE account_id=$1 AND stage='awaiting-payment' AND goods_paid_at IS NULL RETURNING id`, [id]);
-  await client.query(`UPDATE shop_orders SET area='' WHERE account_id=$1 AND method='delivery' AND area<>'' AND stage IN ('dispatched','collected','refunded','cancelled')`, [id]);
+  await client.query(`UPDATE shop_orders SET area='',delivery_address=NULL,contact_phone=NULL WHERE account_id=$1 AND method='delivery' AND (area<>'' OR delivery_address IS NOT NULL OR contact_phone IS NOT NULL) AND stage IN ('dispatched','collected','refunded','cancelled')`, [id]);
   await client.query('UPDATE accounts SET allow_promotion=false WHERE id=$1', [id]);
   await client.query('UPDATE promotion_impressions SET viewer_account_id=NULL WHERE viewer_account_id=$1', [id]);
 
