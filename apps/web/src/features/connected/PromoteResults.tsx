@@ -4,8 +4,8 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import { postPath } from "./mode";
-import { STATUS_WORD, isLive, isPaused, isUnpaid, promoteHref, shortMoney } from "./promote-plan";
-import { BackLink, PayingNotice, PostPicture, usePostPictures, type Campaign, type Mine, type WalletBrief } from "./promote-shared";
+import { STATUS_WORD, boughtTogether, isLive, isPaused, isUnpaid, promoteHref, shortMoney } from "./promote-plan";
+import { BackLink, PayRules, PayingNotice, PostPicture, usePostPictures, type Campaign, type Mine, type WalletBrief } from "./promote-shared";
 import { MICROS_PER_MINOR, STATUS_HELP, formatMicros, formatMinor } from "./promotion-rules";
 import { QuickQuestion } from "./QuickQuestion";
 import { useResource } from "./resource";
@@ -47,7 +47,7 @@ function Results() {
   const live = campaigns.filter(c => isLive(c.status));
   const past = campaigns.filter(c => !isUnpaid(c.status) && !isLive(c.status));
   const added = campaigns.find(c => c.id === fresh);
-  const card = (c: Campaign) => <PromotionCard key={c.id} campaign={c} picture={pictures[c.post.id]} busy={busy} step={step} canCard={!checkout.reason} checkAgain={mine.reload}
+  const card = (c: Campaign) => <PromotionCard key={c.id} campaign={c} picture={pictures[c.post.id]} busy={busy} step={step} canCard={!checkout.reason} checkAgain={mine.reload} paused={paused}
     walletMinor={open && !paused && wallet.data?.payPromotions ? wallet.data.balanceMinor : null} />;
   return <div className="ct-page prm-page prm-narrow">
     <BackLink href="/promote/">Promote</BackLink>
@@ -78,7 +78,11 @@ function JustAdded({ campaign, days }: { campaign: Campaign; days: number }) {
   </section>;
 }
 
-function PromotionCard({ campaign: c, picture, busy, step, walletMinor, canCard, checkAgain }: { campaign: Campaign; picture?: string; busy: boolean; step: Step; walletMinor: number | null; canCard: boolean; checkAgain: () => void }) {
+function PromotionCard({ campaign: c, picture, busy, step, walletMinor, canCard, checkAgain, paused }: { campaign: Campaign; picture?: string; busy: boolean; step: Step; walletMinor: number | null; canCard: boolean; checkAgain: () => void; paused: boolean }) {
+  // Several bought together share one payment, so one card can neither pay nor cancel only itself.
+  const together = boughtTogether(c.note);
+  const own = together === 1;
+  const fromWallet = isUnpaid(c.status) && own && !c.paymentUrl && walletMinor !== null && walletMinor >= c.budgetMinor;
   // A stopped promotion is settled later like any other, but it did not simply finish.
   const status = c.status === "settled" && c.settlement?.refundReason === "suspended" ? "suspended" : c.status;
   const d = c.delivery;
@@ -94,16 +98,17 @@ function PromotionCard({ campaign: c, picture, busy, step, walletMinor, canCard,
       <div className="prm-spent"><progress max={100} value={used} aria-label="Budget used">{used}%</progress><small>{formatMicros(c.currency, d.spentMicros)} of {shortMoney(c.currency, c.budgetMinor)} used, {formatMinor(c.currency, c.unspentMinor)} left{d.reservedMicros > 0 ? `. ${formatMicros(c.currency, d.reservedMicros)} is held for a while in case recent viewers open your post` : ""}{c.beneficiary ? `. Enquiries count for ${c.beneficiary.offeringName}` : ""}</small></div>
     </>}
     <div className="mb-actions">
-      {isUnpaid(c.status) && !c.paymentUrl && walletMinor !== null && walletMinor >= c.budgetMinor && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "wallet", "Paid from your wallet. We’ll check it and let you know.")}>Pay {formatMinor(c.currency, c.budgetMinor)} from wallet</button>}
-      {isUnpaid(c.status) && walletMinor !== null && walletMinor < c.budgetMinor && !canCard && <Link className="ct-button" href="/wallet/">Add money to your wallet</Link>}
-      {c.status === "draft" && canCard && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "checkout", "Ready to pay. Use the button on the promotion.")}>Continue to payment</button>}
-      {c.status === "awaiting_payment" && c.simulated && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "simulate", "Simulated payment recorded. No money moved.")}>Simulate payment of {formatMinor(c.currency, c.budgetMinor)}</button>}
-      {c.status === "awaiting_payment" && c.paymentUrl && <a className="ct-button" href={c.paymentUrl} target="_blank" rel="noopener">Pay {formatMinor(c.currency, c.budgetMinor)}<span className="sf-sr"> (opens the payment page)</span></a>}
+      {fromWallet && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "wallet", "Paid from your wallet. We’ll check it and let you know.")}>Pay {formatMinor(c.currency, c.budgetMinor)} from wallet</button>}
+      {isUnpaid(c.status) && own && walletMinor !== null && walletMinor < c.budgetMinor && !canCard && <Link className="ct-button" href="/wallet/">Add money to your wallet</Link>}
+      {c.status === "draft" && canCard && !paused && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "checkout", "Ready to pay. Use the button on the promotion.")}>Continue to payment</button>}
+      {c.status === "awaiting_payment" && c.simulated && !paused && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "simulate", "Simulated payment recorded. No money moved.")}>{own ? `Simulate payment of ${formatMinor(c.currency, c.budgetMinor)}` : `Simulate payment for all ${together}`}</button>}
+      {c.status === "awaiting_payment" && c.paymentUrl && !paused && <a className="ct-button" href={c.paymentUrl} target="_blank" rel="noopener">{own ? `Pay ${formatMinor(c.currency, c.budgetMinor)}` : `Pay for all ${together} together`}<span className="sf-sr"> (opens the payment page)</span></a>}
       {c.status === "awaiting_payment" && !c.simulated && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={checkAgain}>Check again</button>}
-      {isUnpaid(c.status) && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void step(c, "cancel", "Cancelled. Nothing was charged.")}>Cancel</button>}
+      {isUnpaid(c.status) && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void step(c, "cancel", c.status === "draft" || c.simulated ? "Cancelled. Nothing was charged." : "Cancelled. If you had already paid, we’ll check the payment and contact you.")}>{own ? "Cancel" : `Cancel all ${together}`}</button>}
       {c.canExtend && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(c, "extend", `Running for another ${c.deliveryDays} days.`)}>Run {c.deliveryDays} more days to use the {formatMinor(c.currency, c.unspentMinor)} left</button>}
       {["settled", "declined", "cancelled"].includes(status) && !c.canExtend && <Link className="ct-button ct-button-soft" href={promoteHref(c.post.id)}>Promote again</Link>}
     </div>
+    {fromWallet && <PayRules />}
   </article>;
 }
 

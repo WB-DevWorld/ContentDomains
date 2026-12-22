@@ -22,7 +22,7 @@ const STEP_NAME = { who: "Audience", budget: "Budget", pay: "Pay" } as const;
 const PLACEMENTS = [["search", "Explore results"], ["feed", "Feed"], ["people", "People lists"]] as const;
 const fresh = (postId: string, mine: Mine): PromoteChoices => ({
   postId, country: mine.terms.countries.GH ? "GH" : Object.keys(mine.terms.countries)[0] ?? "GH", place: null, budget: String(mine.terms.minimumBudgetMinor / 100),
-  beneficiary: null, interests: [], dayparts: [], placements: ["search", "feed"], weekly: 7,
+  countFor: null, interests: [], dayparts: [], placements: ["search", "feed"], weekly: 7,
 });
 
 type Read<T> = { data: T | null; loading: boolean; error: string; reload: () => void };
@@ -55,7 +55,7 @@ export default function PromoteFlow({ postId, mine, reloadMine, options, wallet,
   const post = options.data?.post;
   const title = post?.title ?? mine.posts.find(item => item.id === postId)?.title ?? "Your post";
   const image = picture ?? pictureOf(other.data);
-  const beneficiary = choices.beneficiary ?? options.data?.defaultBeneficiary ?? "";
+  const beneficiary = choices.countFor ?? options.data?.defaultBeneficiary ?? "";
   const maxMultiple = beneficiary ? terms.enquiryMultiplier : terms.clickMultiplier;
   const minor = budgetReady(terms, choices.budget);
   const placements = choices.placements.filter(item => item !== "people" || own);
@@ -63,6 +63,9 @@ export default function PromoteFlow({ postId, mine, reloadMine, options, wallet,
     postId, country: choices.country, placeId: choices.place?.id ?? null, budget: choices.budget.trim(), beneficiaryOfferingId: beneficiary || null,
     placements: placements.length ? placements : ["search"], interests: choices.interests, hours: hoursOf(choices.dayparts), frequencyCap: choices.weekly,
   };
+  // Names the exact choices an unpaid promotion was made for. The service that counts by default
+  // follows from the services on the post, so those stand in for it.
+  const draftKey = JSON.stringify({ ...request, beneficiaryOfferingId: undefined, countFor: choices.countFor, services: options.data?.beneficiaries.map(item => item.offeringId) });
   // Every choice that differs from the usual ones is said again before paying (M-148).
   const counted = options.data?.beneficiaries.find(item => item.offeringId === beneficiary);
   const extras: [string, string][] = [
@@ -102,8 +105,8 @@ export default function PromoteFlow({ postId, mine, reloadMine, options, wallet,
           <details className="prm-details"><summary>Why is it a range?</summary><p>A view costs little. When someone opens your post{beneficiary ? " or sends an enquiry" : ""}, that costs more, so the budget buys fewer views but more interest. <Link href="/promote/how-it-works/">See the prices</Link></p></details>
         </form>}
         {step === "pay" && (options.data ? minor === null ? <><p>Choose a budget first.</p><button type="button" className="ct-button" onClick={() => go("budget")}>Choose a budget</button></>
-          : <PayStep key={JSON.stringify(request)} mine={mine} wallet={wallet} request={request} minor={minor} audience={audience} title={title} views={viewsText(minor, terms.baseImpressionMicros, maxMultiple)}
-            range={viewRange(minor, terms.baseImpressionMicros, maxMultiple)} extras={extras} reloadMine={reloadMine} progress={progress} setProgress={setProgress} go={go} wholeCountry={choices.place ? () => change({ place: null }) : null} countryName={terms.countries[choices.country] ?? ""} />
+          : <PayStep key={JSON.stringify(request)} mine={mine} wallet={wallet} request={request} draftKey={draftKey} minor={minor} audience={audience} title={title} views={viewsText(minor, terms.baseImpressionMicros, maxMultiple)}
+            range={viewRange(minor, terms.baseImpressionMicros, maxMultiple)} extras={extras} reloadMine={reloadMine} progress={progress} setProgress={setProgress} go={go} wholeCountry={choices.place ? () => { change({ place: null }); heading.current?.focus(); } : null} countryName={terms.countries[choices.country] ?? ""} />
           : !options.error && <Loading text="Getting your summary ready…" />)}
       </div>
       <aside className="prm-preview" aria-label="Your post">
@@ -120,7 +123,7 @@ function WhoStep({ choices, change, mine, own, options, beneficiary }: { choices
   const [moved, setMoved] = useState(false);
   const { countries } = mine.terms;
   const countryName = countries[choices.country] ?? choices.country;
-  const changed = [choices.interests.length > 0, choices.dayparts.length > 0, choices.weekly !== 7, choices.beneficiary !== null, [...choices.placements].sort().join() !== "feed,search"].filter(Boolean).length;
+  const changed = [choices.interests.length > 0, choices.dayparts.length > 0, choices.weekly !== 7, choices.countFor !== null, [...choices.placements].sort().join() !== "feed,search"].filter(Boolean).length;
   return <>
     <fieldset className="prm-options"><legend className="sf-sr">Audience</legend>
       <label className="prm-option"><input type="radio" name="prm-who" checked={!area} onChange={() => { setArea(false); change({ place: null }); }} /><span><strong>Everyone in {countryName}</strong><small>Reaches the most people</small></span></label>
@@ -136,7 +139,7 @@ function WhoStep({ choices, change, mine, own, options, beneficiary }: { choices
           onChange={() => change({ placements: choices.placements.includes(key) ? choices.placements.filter(item => item !== key) : [...choices.placements, key] })} /> {label}</label>)}</div>
       </fieldset>
       <label className="ct-field">Show it to the same person<select value={choices.weekly} onChange={event => change({ weekly: Number(event.target.value) })}>{[7, 6, 5, 4, 3, 2, 1].map(n => <option key={n} value={n}>{n === 7 ? "Once a day at most" : `On ${n} ${n === 1 ? "day" : "days"} a week at most`}</option>)}</select></label>
-      {Boolean(options?.beneficiaries.length) && <label className="ct-field">Count enquiries about<select value={beneficiary} onChange={event => change({ beneficiary: event.target.value })}>
+      {Boolean(options?.beneficiaries.length) && <label className="ct-field">Count enquiries about<select value={beneficiary} onChange={event => change({ countFor: event.target.value })}>
         <option value="">Nothing</option>{options!.beneficiaries.map(b => <option key={b.offeringId} value={b.offeringId}>{b.offeringName} · {b.displayName}</option>)}</select>
         <small className="ap-hint">An enquiry about it counts as a result, and costs more than a view.</small></label>}
     </details>
@@ -144,8 +147,8 @@ function WhoStep({ choices, change, mine, own, options, beneficiary }: { choices
   </>;
 }
 
-function PayStep({ mine, reloadMine, wallet, request, minor, audience, extras, title, views, range, progress, setProgress, go, wholeCountry, countryName }: {
-  mine: Mine; reloadMine: () => void; wallet: Read<WalletBrief>; extras: [string, string][]; request: Record<string, unknown>; minor: number; audience: string; title: string; views: string; range: { least: number; most: number };
+function PayStep({ mine, reloadMine, wallet, request, draftKey, minor, audience, extras, title, views, range, progress, setProgress, go, wholeCountry, countryName }: {
+  mine: Mine; reloadMine: () => void; wallet: Read<WalletBrief>; extras: [string, string][]; request: Record<string, unknown>; draftKey: string; minor: number; audience: string; title: string; views: string; range: { least: number; most: number };
   progress: PromoteProgress; setProgress: (next: PromoteProgress) => void; go: (step: "who" | "budget") => void; wholeCountry: (() => void) | null; countryName: string;
 }) {
   const { session } = useSession();
@@ -154,6 +157,8 @@ function PayStep({ mine, reloadMine, wallet, request, minor, audience, extras, t
   const { terms, planCredit: credit } = mine;
   const [quote, setQuote] = useState<Quote | null>(null);
   const [issue, setIssue] = useState("");
+  // Kept apart from errors, which a fresh quote clears.
+  const [repricedNote, setRepricedNote] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [picked, setPicked] = useState<PayWith | null>(null);
   const [busy, setBusy] = useState(false);
@@ -174,7 +179,7 @@ function PayStep({ mine, reloadMine, wallet, request, minor, audience, extras, t
 
   /** The unpaid promotion for exactly these choices: made once, then reused by every try. Null when an earlier try turns out to be paid. */
   async function draftId(): Promise<string | null> {
-    if (progress.draft?.key === key) return progress.draft.id;
+    if (progress.draft?.key === draftKey) return progress.draft.id;
     const old = progress.draft;
     // The answer to an earlier try may have been lost, so it is read before anything new can be paid.
     if (old) {
@@ -182,7 +187,7 @@ function PayStep({ mine, reloadMine, wallet, request, minor, audience, extras, t
       if (before && before.status !== "draft" && before.status !== "cancelled") { done(old.id); return null; }
     }
     const made = await api<Campaign>("/api/promotions", { method: "POST", csrfToken, body: request });
-    const next = { ...progress, at: Date.now(), draft: { id: made.id, key } };
+    const next = { ...progress, at: Date.now(), draft: { id: made.id, key: draftKey } };
     saveProgress(next); setProgress(next);
     // The earlier try with other choices was not paid for: tidy it away.
     if (old) void api(`/api/promotions/${encodeURIComponent(old.id)}/cancel`, { method: "POST", csrfToken }).catch(() => undefined);
@@ -191,7 +196,7 @@ function PayStep({ mine, reloadMine, wallet, request, minor, audience, extras, t
 
   async function pay(method: PayWith, before?: () => Promise<void>) {
     if (working.current) return;
-    working.current = true; setBusy(true); setIssue("");
+    working.current = true; setBusy(true); setIssue(""); setRepricedNote(false);
     const act = (id: string, action: string) => api<Campaign>(`/api/promotions/${encodeURIComponent(id)}/${action}`, { method: "POST", csrfToken });
     let id = "";
     try {
@@ -209,10 +214,10 @@ function PayStep({ mine, reloadMine, wallet, request, minor, audience, extras, t
       const now = id ? await api<Campaign>(`/api/promotions/${encodeURIComponent(id)}`).catch(() => null) : null;
       if (now && (!isUnpaid(now.status) && now.status !== "cancelled" || now.status === "awaiting_payment")) { done(id); return; }
       const repriced = now?.status === "draft" && error instanceof ApiError && error.status === 409 && /prices changed/i.test(error.message);
-      if (repriced) { void api(`/api/promotions/${encodeURIComponent(id)}/cancel`, { method: "POST", csrfToken }).catch(() => undefined); reloadMine(); setAttempt(n => n + 1); }
+      if (repriced) { void api(`/api/promotions/${encodeURIComponent(id)}/cancel`, { method: "POST", csrfToken }).catch(() => undefined); reloadMine(); setAttempt(n => n + 1); setRepricedNote(true); }
       if (repriced || now?.status === "cancelled") { const next = { ...progress, draft: null }; saveProgress(next); setProgress(next); }
       wallet.reload();
-      setIssue(repriced ? "The prices have just changed. Nothing was charged. Check the new numbers, then pay." : id && !now && error instanceof ApiError && (error.status === 0 || error.status >= 500) ? "We couldn’t confirm this payment. Before you try again, check Your promotions to see if it went through." : errorText(error));
+      if (!repriced) setIssue(id && !now && error instanceof ApiError && (error.status === 0 || error.status >= 500) ? "We couldn’t confirm this payment. Before you try again, check Your promotions to see if it went through." : errorText(error));
       working.current = false; setBusy(false);
     }
   }
@@ -236,6 +241,7 @@ function PayStep({ mine, reloadMine, wallet, request, minor, audience, extras, t
   const paused = isPaused(quote.checkout.reason);
   const amount = formatMinor(terms.currency, minor);
   return <>
+    {repricedNote && <p className="prm-note" role="alert">Our prices have just changed. Nothing was charged. Check what your budget buys now, then pay.</p>}
     <dl className="prm-summary">
       <div><dt>Post</dt><dd>{title}</dd></div>
       <div><dt>Who sees it</dt><dd>{audience}<button type="button" className="ct-text-button" onClick={() => go("who")}>Change<span className="sf-sr"> who sees it</span></button></dd></div>

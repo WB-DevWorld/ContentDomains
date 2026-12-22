@@ -65,6 +65,8 @@ function SeveralForm({ mine, wallet, reloadWallet, pictures, csrfToken }: { mine
   const working = useRef(false);
   const top = useRef<HTMLHeadingElement>(null);
   const reviewing = Boolean(quote);
+  const start = useRef<HTMLHeadingElement>(null);
+  const goBack = () => { setQuote(null); setTimeout(() => start.current?.focus(), 0); };
   useEffect(() => { if (reviewing || paid || pending) { window.scrollTo(0, 0); top.current?.focus({ preventScroll: true }); } }, [reviewing, paid, pending]);
   const posts = [...added, ...mine.posts].filter((item, index, list) => list.findIndex(other => other.id === item.id) === index);
   const shown = all ? posts : posts.slice(0, FIRST_POSTS + added.length);
@@ -102,14 +104,18 @@ function SeveralForm({ mine, wallet, reloadWallet, pictures, csrfToken }: { mine
     setPaid(`You paid ${formatMinor(done.currency, done.totalMinor)} for ${done.campaigns} promotions.`); setQuote(null); setChosen([]); reloadWallet();
   }, true);
   const checkout = (before?: () => Promise<void>) => act(async () => {
-    await before?.();
+    // Saving the receipt name comes before any payment, so its failure is a plain one.
+    if (before) try { await before(); } catch (error) { throw new Error(errorText(error)); }
     const started = await api<{ bundleId: string; totalMinor: number; currency: string; simulated: boolean; paymentUrl: string | null }>("/api/promotions/bundle/checkout", { method: "POST", csrfToken, body });
     setPending({ bundleId: started.bundleId, paymentUrl: started.paymentUrl, simulated: started.simulated, total: formatMinor(started.currency, started.totalMinor) });
     setQuote(null); setChosen([]);
   }, true);
   const askServer = () => act(async () => {
     const known = new Set(mine.campaigns.map(item => item.id));
-    const made = (await api<Mine>("/api/promotions/me")).campaigns.filter(item => !known.has(item.id) && chosen.includes(item.post.id));
+    const look = async () => (await api<Mine>("/api/promotions/me")).campaigns.filter(item => !known.has(item.id) && chosen.includes(item.post.id));
+    let made = await look();
+    // The server may still be finishing the first try.
+    if (!made.length) { await new Promise(resolve => setTimeout(resolve, 4000)); made = await look(); }
     const settled = made.filter(item => !isUnpaid(item.status) && item.status !== "cancelled");
     setUnsure(false); reloadWallet();
     if (settled.length) { setPaid(`Your payment for ${settled.length} promotions went through.`); setQuote(null); setChosen([]); }
@@ -129,25 +135,27 @@ function SeveralForm({ mine, wallet, reloadWallet, pictures, csrfToken }: { mine
     const problems = quote.items.filter(item => item.problem);
     const total = formatMinor(quote.currency, quote.totalMinor);
     const useWallet = Boolean(wallet?.payPromotions) && open;
-    const enough = quote.walletMinor >= quote.totalMinor;
+    // The quote keeps the balance it was made with; money may have arrived since.
+    const balance = wallet?.balanceMinor ?? quote.walletMinor;
+    const enough = balance >= quote.totalMinor;
     return <section className="prm-step">
       <h2 ref={top} tabIndex={-1}>Check and pay</h2>
       <ul className="prm-check-list">{quote.items.map(item => <li key={item.postId + item.country + (item.placeId ?? "")}><strong>{titleOf(item.postId)}</strong><span>{targets.find(t => t.country === item.country && t.placeId === (item.placeId ?? null))?.label ?? item.place?.name ?? item.country}</span>{item.problem && <small className="ct-error-text">{item.problem}</small>}</li>)}</ul>
       {problems.length ? <p className="ct-error-text" role="alert">{problems.length === 1 ? "One of these can’t run." : `${problems.length} of these can’t run.`} Go back and remove the post or place. Nothing is paid until every one can run.</p> : unsure ? <div className="prm-short"><p className="ct-error-text" role="alert">We couldn’t confirm this payment. Check whether it went through before you pay again.</p><button type="button" className="ct-button prm-main" disabled={busy} onClick={() => void askServer()}>{busy ? "Checking…" : "Check now"}</button></div>
       : isPaused(quote.checkout.reason) ? <p className="prm-short" role="status">Promoting is paused right now, so nothing can be paid for.</p> : <>
         <dl className="prm-summary"><div><dt>{quote.campaigns} {quote.campaigns === 1 ? "promotion" : "promotions"}, {terms.deliveryDays} days each</dt><dd>{total}</dd></div></dl>
-        {useWallet && enough && <><button type="button" className="ct-button prm-main" disabled={busy} onClick={() => void fromWallet()}>{busy ? "Paying…" : `Pay ${total} from wallet`}</button><p className="prm-fine">Your wallet has {formatMinor(quote.currency, quote.walletMinor)}.</p></>}
+        {useWallet && enough && <><button type="button" className="ct-button prm-main" disabled={busy} onClick={() => void fromWallet()}>{busy ? "Paying…" : `Pay ${total} from wallet`}</button><p className="prm-fine">Your wallet has {formatMinor(quote.currency, balance)}.</p></>}
         {!quote.checkout.reason && (quote.checkout.simulated ? <button type="button" className={"ct-button prm-main" + (useWallet && enough ? " ct-button-soft" : "")} disabled={busy} onClick={() => void checkout()}>Pay {total} (simulated)</button>
           : <CardPay label={`Pay ${total} by card or Mobile Money`} soft={useWallet && enough} busy={busy} pay={checkout} />)}
-        {quote.checkout.reason && !(useWallet && enough) && (useWallet && wallet ? <AddMoney wallet={{ ...wallet, balanceMinor: quote.walletMinor }} needMinor={quote.totalMinor} csrfToken={csrfToken} onError={setIssue} reload={reloadWallet} /> : <p className="ct-muted">{quote.checkout.reason}</p>)}
+        {quote.checkout.reason && !(useWallet && enough) && (useWallet && wallet ? <AddMoney wallet={wallet} needMinor={quote.totalMinor} csrfToken={csrfToken} onError={setIssue} reload={reloadWallet} /> : <p className="ct-muted">{quote.checkout.reason}</p>)}
         <PayRules />
       </>}
       {error}
-      <button type="button" className="ct-text-button" disabled={busy || unsure} onClick={() => setQuote(null)}>‹ Change posts, places or budget</button>
+      <button type="button" className="ct-text-button" disabled={busy || unsure} onClick={goBack}>‹ Change posts, places or budget</button>
     </section>;
   }
   return <form className="prm-several" onSubmit={event => { event.preventDefault(); void review(); }}>
-    <section aria-labelledby="prm-s-posts"><h2 id="prm-s-posts">1. Which posts?</h2>
+    <section aria-labelledby="prm-s-posts"><h2 id="prm-s-posts" ref={start} tabIndex={-1}>1. Which posts?</h2>
       {posts.length ? <ul className="prm-posts is-choice">{shown.map(post => <li key={post.id}><label><input type="checkbox" checked={chosen.includes(post.id)} onChange={() => toggle(post.id)} /><PostPicture url={pictures[post.id]} /><strong>{post.title}</strong></label></li>)}</ul> : <p className="ct-muted">You have no public posts yet. You can add someone else’s below.</p>}
       {posts.length > shown.length && <button type="button" className="ct-button ct-button-soft" onClick={() => setAll(true)}>Show all {posts.length} posts</button>}
       <details className="prm-details"><summary>Add another member’s post</summary>

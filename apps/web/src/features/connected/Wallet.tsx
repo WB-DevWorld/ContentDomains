@@ -83,7 +83,7 @@ function WalletContent() {
     {t.simulated && <p className="mb-test" role="note">Staging preview: top-ups here are simulated and recorded on the server. No money moves, and production never offers this.</p>}
     {!data.enabled && <p className="mb-test" role="note">The wallet is paused by Matlao. Your balance is kept.</p>}
     {returned && <p className="ct-notice" role="status">{returned}</p>}
-    {promoting && data.payPromotions && !data.pending.length && data.balanceMinor >= promoting.needMinor && <p className="wl-continue"><Link className="ct-button" href={promoteHref(promoting.postId, "pay")}>Finish promoting your post</Link></p>}
+    {promoting && data.payPromotions && !data.pending.some(top => top.status !== "needs_review") && data.balanceMinor >= promoting.needMinor && <p className="wl-continue"><Link className="ct-button" href={promoteHref(promoting.postId, "pay")}>Finish promoting your post</Link></p>}
 
     <section className="mb-card wl-balance" aria-labelledby="wl-balance">
       <span className="ct-eyebrow" id="wl-balance">Balance</span>

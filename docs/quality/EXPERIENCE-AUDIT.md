@@ -115,6 +115,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-075 | Activity, pushes | Journey | Shop, booking, billing, campaign, follower and review notices said something happened but led nowhere. | S2 | Fixed in source 22 Dec (M-146). |
 | EA-076 | Membership, Studio | Trust | Membership promised monthly articles and narration minutes that nothing counted or applied. | S2 | Fixed in source 22 Dec (M-146): counted, shown and applied. |
 | EA-077 | Promote | Journey | One page held campaigns, a long form, bundles, sponsorship, prices and rules: 9.4 phone screens, 1,181 words and 76 controls before anything was chosen. A short wallet balance meant leaving and starting again, and the install offer covered the pay button. | S2 | Fixed in source 22 Dec (M-148): choose a post, then three steps; other jobs have their own pages. Not yet seen on staging. |
+| EA-078 | Sponsor a page, Promote several | Trust | The server prices a sponsorship again when it is booked and charges that price without comparing it with the one shown, and neither this booking nor a payment for several posts can recognise a repeated request. | S2 | Eased in the pages 22 Dec (M-148): the price is read again just before booking, and a lost answer is checked before another try. Open: an expected price and a request key in `apps/api/src/promotions/` (owner approval). |
 
 ## Design decisions recorded here
 

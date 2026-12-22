@@ -22,7 +22,7 @@ export type Campaign = {
   id: string; status: string; simulated: boolean; post: { id: string; title: string; creator: { id: string; displayName: string } };
   country: string; place: { id: string; name: string } | null; beneficiary: { displayName: string; offeringName: string } | null;
   currency: string; budgetMinor: number; deliveryDays: number; paymentUrl: string | null; endsAt: string | null; canExtend: boolean; unspentMinor: number;
-  decisionReason: string | null; createdAt: string; paidFromPlanCredit?: boolean;
+  decisionReason: string | null; createdAt: string; paidFromPlanCredit?: boolean; note?: string | null;
   delivery: { impressions: number; clicks: number; enquiries: number; spentMicros: number; reservedMicros: number };
   settlement: null | { refundMinor: number | null; refundReason: string | null; refundStatus: string; deliveredImpressions: number | null };
 };
@@ -174,6 +174,9 @@ export function AddMoney({ wallet, needMinor, csrfToken, onError, reload, leavin
   async function add() {
     setBusy(true); onError("");
     try {
+      // Another tab may have started or finished a payment since this page was read.
+      const now = await api<WalletBrief>("/api/wallet");
+      if (now.pending?.length || now.balanceMinor !== wallet.balanceMinor) { setBusy(false); reload(); return; }
       const started = await api<{ paymentUrl: string | null }>("/api/wallet/top-ups", { method: "POST", csrfToken, body: { amount: moneyInput(amount), acceptRules: accepted } });
       if (!started.paymentUrl) throw new Error("The payment page did not open. Open your wallet to finish adding money.");
       leaving?.();

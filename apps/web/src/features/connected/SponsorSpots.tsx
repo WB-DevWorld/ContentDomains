@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api, errorText } from "./api";
+import { ApiError, api, errorText } from "./api";
 import { useResource } from "./resource";
 import { formatMinor } from "./promotion-rules";
 import "./v10-promote.css";
@@ -99,9 +99,10 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
+  const [unsure, setUnsure] = useState(false);
   const data = catalogue.data;
   const spot = data?.spots.find(item => item.key === spotKey) ?? data?.spots[0];
-  useEffect(() => { setQuote(null); }, [spotKey, start, end, weekdays, mode, share, pricing, bid, budget, country, tab, targeting, cap, sponsorName, headline, linkPostId]);
+  useEffect(() => { setQuote(current => unsure ? current : null); }, [spotKey, start, end, weekdays, mode, share, pricing, bid, budget, country, tab, targeting, cap, sponsorName, headline, linkPostId]);
   if (!data || !data.enabled || !spot) return null;
   const body = {
     spotKey: spot.key, start, end, weekdays, mode: pricing === "best_effort" ? "co" : mode, sharePercent: Number(share), pricing, bidPerThousand: bid, budget, country,
@@ -115,8 +116,31 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
     finally { setBusy(false); }
   }
   const review = () => act(async () => { setQuote(await api<Quote>("/api/ads/sponsorships/quote", { method: "POST", csrfToken, body })); });
-  const book = () => act(async () => { await api("/api/ads/sponsorships", { method: "POST", csrfToken, body }); setQuote(null); mine.reload(); done(); }, "Booked and paid from your wallet. Staff will review it before it shows.");
-  const cancel = (id: string) => act(async () => { await api(`/api/ads/sponsorships/${encodeURIComponent(id)}/cancel`, { method: "POST", csrfToken }); mine.reload(); done(); }, "Cancelled. The full amount is back in your wallet.");
+  const booked = "Booked and paid from your wallet. We’ll check it before it shows.";
+  async function book() {
+    setBusy(true); setIssue(""); setNotice("");
+    let paying = false;
+    try {
+      // Days fill up while a member reads, which can change the price: never charge another one than the button says.
+      const now = await api<Quote>("/api/ads/sponsorships/quote", { method: "POST", csrfToken, body });
+      if (now.priceMinor !== quote?.priceMinor || now.problems.length) { setQuote(now); setIssue(now.problems.length ? "Some of these days have just been taken." : "The price has just changed. Nothing was charged. Check it, then book."); return; }
+      paying = true;
+      await api("/api/ads/sponsorships", { method: "POST", csrfToken, body });
+      setQuote(null); setNotice(booked); mine.reload(); done();
+    } catch (error) {
+      // A lost answer is not a failed payment, so it is checked before another try.
+      if (paying && error instanceof ApiError && (error.status === 0 || error.status >= 500)) setUnsure(true);
+      else setIssue(errorText(error));
+    } finally { setBusy(false); }
+  }
+  const askServer = () => act(async () => {
+    const known = new Set((mine.data?.sponsorships ?? []).map(item => item.id));
+    const look = async () => (await api<{ sponsorships: Sponsorship[] }>("/api/ads/sponsorships")).sponsorships.some(item => !known.has(item.id));
+    let found = await look();
+    if (!found) { await new Promise(resolve => setTimeout(resolve, 4000)); found = await look(); }
+    setUnsure(false); mine.reload(); done();
+    if (found) { setQuote(null); setNotice(booked); } else setIssue("That payment did not go through. You can try again.");
+  });
   const shown = quote?.days.slice(0, 7) ?? [];
   const changed = [weekdays.length > 0, pricing !== "guaranteed", mode !== "co", tab !== "everyone", targeting.interests.length > 0, targeting.dayparts.length > 0, Boolean(cap), country !== "GH"].filter(Boolean).length;
   return <div className="prm-sponsor">
@@ -149,7 +173,7 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
       <TargetingFields value={targeting} onChange={setTargeting} />
       <label className="ct-field">Times a day for each person, at most<input inputMode="numeric" placeholder={String(data.defaultFrequencyCap)} value={cap} onChange={event => setCap(event.target.value)} /></label>
     </details>
-    <button type="button" className="ct-button prm-main" disabled={busy} onClick={() => void review()}>{busy && !quote ? "Checking…" : "See the price"}</button>
+    <button type="button" className="ct-button prm-main" disabled={busy || unsure} onClick={() => void review()}>{busy && !quote ? "Checking…" : "See the price"}</button>
     {quote && <div className="pr-review" aria-live="polite">
       <h2>{quote.spot.label}, {quote.days.length} {quote.days.length === 1 ? "day" : "days"}</h2>
       <dl className="prm-summary">
@@ -165,7 +189,9 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
         {quote.days.length > shown.length && <p className="ct-muted">And {quote.days.length - shown.length} more days.</p>}
       </details>
       {pricing === "guaranteed" && <p className="mb-fine">If you get fewer views than reserved, we run it longer at no cost. We check every sponsor first; if we say no, the full amount goes back to your wallet. Payments are not refunded as cash.</p>}
-      {quote.problems.length ? <p className="ct-error-text" role="alert">{quote.problems[0]} Change the dates or the options above.</p>
+      {pricing === "best_effort" && <p className="mb-fine">We check every sponsor first; if we say no, the full amount goes back to your wallet. What your bid doesn’t use by the last day goes back to your wallet too. Payments are not refunded as cash.</p>}
+      {unsure ? <div className="prm-short"><p className="ct-error-text" role="alert">We couldn’t confirm this payment. Check whether it went through before you pay again.</p><button type="button" className="ct-button prm-main" disabled={busy} onClick={() => void askServer()}>{busy ? "Checking…" : "Check now"}</button></div>
+        : quote.problems.length ? <p className="ct-error-text" role="alert">{quote.problems[0]} Change the dates or the options above.</p>
         : quote.checkout.reason ? <p className="ct-muted">{quote.checkout.reason}</p>
         : <div className="pr-wallet">
           <button type="button" className="ct-button" disabled={busy || (walletMinor !== null && walletMinor < quote.priceMinor)} onClick={() => void book()}>Book and pay {formatMinor(quote.currency, quote.priceMinor)} from wallet{quote.checkout.simulated ? " (simulated)" : ""}</button>
@@ -174,7 +200,23 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
     </div>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
     {notice && <p className="mb-notice" role="status">{notice}</p>}
-    {!!mine.data?.sponsorships.length && <>
+  </div>;
+}
+
+/** The member's own sponsorships. Shown even while new bookings are closed: they were paid for. */
+export function SponsoredPages({ csrfToken, mine, done }: { csrfToken: string; mine: ReturnType<typeof useSponsorSpotsData>["mine"]; done: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const [notice, setNotice] = useState("");
+  async function cancel(id: string) {
+    setBusy(true); setIssue(""); setNotice("");
+    try { await api(`/api/ads/sponsorships/${encodeURIComponent(id)}/cancel`, { method: "POST", csrfToken }); setNotice("Cancelled. The full amount is back in your wallet."); done(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); mine.reload(); }
+  }
+  if (mine.error) return <p className="ct-error-text" role="alert">We couldn’t load the pages you sponsor. {mine.error} <button type="button" className="ct-text-button" onClick={mine.reload}>Try again</button></p>;
+  if (!mine.data?.sponsorships.length) return null;
+  return <section>
       <h2>Pages you sponsor</h2>
       <ul className="pr-sponsorships">{mine.data.sponsorships.map(item => <li key={item.id} className="mb-model">
         <strong>{item.spot.label} · {item.statusLabel}{item.simulated ? " (simulated)" : ""}</strong>
@@ -183,6 +225,7 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
         {item.decisionReason && <p className="ct-muted">Staff: {item.decisionReason}</p>}
         {item.status === "in_review" && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void cancel(item.id)}>Cancel and refund to wallet</button>}
       </li>)}</ul>
-    </>}
-  </div>;
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {notice && <p className="mb-notice" role="status">{notice}</p>}
+  </section>;
 }

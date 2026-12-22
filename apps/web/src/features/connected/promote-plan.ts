@@ -53,6 +53,8 @@ export const STATUS_WORD: Record<string, string> = {
   draft: "Not paid yet", awaiting_payment: "Waiting for payment", in_review: "Being checked", active: "Running", ended: "Finished", settled: "Finished",
   declined: "Not approved", cancelled: "Cancelled", suspended: "Stopped", needs_review: "Checking payment",
 };
+/** How many promotions share this one's payment (M-108), read from the server's own note; 1 when it stands alone. */
+export const boughtTogether = (note: string | null | undefined) => Number(/^One of (\d+) campaigns bought together/.exec(note ?? "")?.[1] ?? 1);
 export const isUnpaid = (status: string) => status === "draft" || status === "awaiting_payment";
 export const isLive = (status: string) => status === "active" || status === "in_review" || status === "needs_review";
 
@@ -62,7 +64,7 @@ export const isLive = (status: string) => status === "active" || status === "in_
 export type PromoteChoices = {
   postId: string; country: string; place: { id: string; name: string } | null; budget: string;
   /** null: the post's own service, when it has one. "" : count no enquiries. */
-  beneficiary: string | null; interests: string[]; dayparts: string[]; placements: string[]; weekly: number;
+  countFor: string | null; interests: string[]; dayparts: string[]; placements: string[]; weekly: number;
 };
 /** `adding`: the member left to add money, so the wallet page offers the way back. */
 export type PromoteProgress = { owner: string; at: number; choices: PromoteChoices; draft: { id: string; key: string } | null; adding?: boolean };
@@ -78,7 +80,7 @@ export function parseProgress(raw: string | null, owner: string, now: number): P
     if (!saved || saved.owner !== owner || typeof saved.at !== "number" || now - saved.at > PROGRESS_MS || saved.at - now > 60_000) return null;
     if (!c || !ID.test(c.postId) || !/^[A-Z]{2}$/.test(c.country) || typeof c.budget !== "string" || c.budget.length > 12) return null;
     if (c.place !== null && (!c.place || !ID.test(c.place.id) || typeof c.place.name !== "string")) return null;
-    if (c.beneficiary !== null && typeof c.beneficiary !== "string") return null;
+    if (c.countFor !== null && typeof c.countFor !== "string") return null;
     if (!strings(c.interests) || !strings(c.dayparts) || !strings(c.placements) || !Number.isInteger(c.weekly) || c.weekly < 1 || c.weekly > 7) return null;
     if (saved.draft && (!ID.test(saved.draft.id) || typeof saved.draft.key !== "string")) return null;
     return { owner, at: saved.at, choices: c, draft: saved.draft ?? null, adding: saved.adding === true };

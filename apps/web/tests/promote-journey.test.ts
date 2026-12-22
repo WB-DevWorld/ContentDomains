@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { PROGRESS_MS, budgetChoices, isLive, isPaused, isUnpaid, likelyViews, moneyInput, parseProgress, promoteHref, promoteStep, quietNote, shortMoney, viewRange, viewsText } from "../src/features/connected/promote-plan.ts";
+import { PROGRESS_MS, boughtTogether, budgetChoices, isLive, isPaused, isUnpaid, likelyViews, moneyInput, parseProgress, promoteHref, promoteStep, quietNote, shortMoney, viewRange, viewsText } from "../src/features/connected/promote-plan.ts";
 
 const POST = "00000000-0000-4000-8000-000000000001", OWNER = "00000000-0000-4000-8000-0000000000aa", NOW = 1_800_000_000_000;
-const choices = { postId: POST, country: "GH", place: null, budget: "15", beneficiary: null, interests: [], dayparts: [], placements: ["search", "feed"], weekly: 7 };
+const choices = { postId: POST, country: "GH", place: null, budget: "15", countFor: null, interests: [], dayparts: [], placements: ["search", "feed"], weekly: 7 };
 const saved = (over: object = {}) => JSON.stringify({ owner: OWNER, at: NOW, choices, draft: null, ...over });
 
 test("promoting one post is three steps with an address each (M-148)", () => {
@@ -54,7 +54,7 @@ test("a pause closes every way to pay, and the wallet message does not (M-142)",
 test("a waiting top-up is never answered with a second one", () => {
   const shared = readFileSync(new URL("../src/features/connected/promote-shared.tsx", import.meta.url), "utf8");
   assert.ok(shared.indexOf("if (waiting) return") > 0 && shared.indexOf("if (waiting) return") < shared.indexOf('"/api/wallet/top-ups"'));
-  assert.match(readFileSync(new URL("../src/features/connected/Wallet.tsx", import.meta.url), "utf8"), /promoting && data\.payPromotions && !data\.pending\.length && data\.balanceMinor >= promoting\.needMinor/);
+  assert.match(readFileSync(new URL("../src/features/connected/Wallet.tsx", import.meta.url), "utf8"), /promoting && data\.payPromotions && !data\.pending\.some\(top => top\.status !== "needs_review"\) && data\.balanceMinor >= promoting\.needMinor/);
 });
 
 test("choices wait a day for money to be added, for the same account only", () => {
@@ -71,6 +71,13 @@ test("a paid promotion is never offered for payment again", () => {
   for (const status of ["in_review", "active", "needs_review", "settled", "ended"]) assert.equal(isUnpaid(status), false, status);
   assert.equal(isUnpaid("draft") && isUnpaid("awaiting_payment"), true);
   assert.equal(isLive("needs_review"), true);
+});
+
+test("promotions bought together are paid and cancelled together", () => {
+  assert.equal(boughtTogether("One of 3 campaigns bought together (1a2b3c4d)."), 3);
+  assert.equal(boughtTogether(null), 1);
+  // The note is the server's: this fails if its wording changes there.
+  assert.match(readFileSync(new URL("../../api/src/promotions/promotion.service.ts", import.meta.url), "utf8"), /`One of \$\{prepared\.length\} campaigns bought together /);
 });
 
 test("choices are cleared at sign-out and offered again on the wallet page", () => {

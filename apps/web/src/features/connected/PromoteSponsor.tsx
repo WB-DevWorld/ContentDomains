@@ -4,7 +4,7 @@ import { BackLink, type Mine, type WalletBrief } from "./promote-shared";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { Loading, Problem } from "./Shell";
-import { SponsorSpots, useSponsorSpotsData } from "./SponsorSpots";
+import { SponsorSpots, SponsoredPages, useSponsorSpotsData } from "./SponsorSpots";
 import { viewerScope } from "./social-scope";
 
 // Sponsor a page (M-132) on its own page (M-148): it is for businesses, not for a first promotion.
@@ -24,5 +24,6 @@ function Sponsor() {
     <header className="prm-head"><h1>Sponsor a page</h1><p>Show “Presented by” and your name at the top of a page for the days you choose. It never changes the order of a list. <Link href="/help/rankings/">Why</Link></p></header>
     {!mine.data.canBuy ? <p className="ct-muted">{mine.data.buyReason}</p> : !reads.catalogue.data.enabled ? <p className="ct-muted">Sponsoring a page isn’t open right now.</p>
       : <SponsorSpots csrfToken={session.csrfToken} reads={reads} posts={mine.data.posts} walletMinor={wallet.data?.payPromotions ? wallet.data.balanceMinor : null} done={wallet.reload} />}
+    <SponsoredPages csrfToken={session.csrfToken} mine={reads.mine} done={wallet.reload} />
   </div>;
 }

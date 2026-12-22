@@ -64,7 +64,7 @@ export const STATUS_HELP: Record<string, string> = {
   ended: "The run is over. Late opens and enquiries can still be counted for a while.",
   settled: "The run is over.",
   declined: "We didn’t approve this one.",
-  cancelled: "Cancelled before payment. Nothing was charged.",
+  cancelled: "Cancelled before it ran.",
   suspended: "Matlao stopped this promotion.",
   needs_review: "We’re checking your payment. You don’t need to do anything.",
 };
