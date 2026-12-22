@@ -1679,7 +1679,7 @@ export class ContentService {
                     UNION SELECT id FROM accounts WHERE $3::text IS NOT NULL AND lower(handle) = $3 AND coalesce(profile_status,'visible')<>'hidden'
                     UNION (SELECT id FROM accounts WHERE $4::text IS NOT NULL AND lower(handle) LIKE $4 AND coalesce(profile_status,'visible')<>'hidden' ORDER BY lower(handle) LIMIT ${SEARCH_NAME_MATCHES})) AS accounts,
               ARRAY(SELECT id FROM places WHERE $2::text IS NOT NULL AND (lower(name)=lower($2) OR lower(coalesce(parent_name,''))=lower($2))) AS area_places`,
-      [tsQuery, area || null, exactHandle, handle ? handle.replace(/_/g, '\\_') + '%' : null],
+      [tsQuery, area || null, exactHandle, handle ? handle.replace(/[\\%_]/g, '\\$&') + '%' : null],
     )).rows[0] : { collections: [], places: [], accounts: [], area_places: [] };
     const nameIds = [tsQuery, names.collections, names.places, names.accounts, names.area_places];
     /** Text conditions; n is the number of the first of the five nameIds parameters. */
