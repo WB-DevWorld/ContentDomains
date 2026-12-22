@@ -1557,6 +1557,20 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Months** are calendar months in UTC, as for post videos. The numbers stay in Admin › Plans.
 - **Not enforced yet:** organisation seats, because membership of an organisation is managed in AccessLobby.
 
+## M-148 · 22 December 2026 · Promoting a post is three short steps, and everything else has its own page
+
+**Authority:** the owner asked on 22 December 2026 for the whole Promote journey to be rethought, so that promoting feels as simple as creating a social media post and a 16-year-old who never used Matlao could follow it. Choices below are engineering choices and can be changed.
+
+- **Start from the post.** `/promote/` asks one question, "Which post?", and shows the member's own posts as pictures. Instagram, Facebook, TikTok and X all start from the post and then ask for audience, budget and payment; none shows every price or setting first.
+- **Three steps, one question each:** who should see it, how much, check and pay. Each has its own address, so Back works. Sensible choices are already made: the whole country, the smallest budget, Explore results and the Feed.
+- **No setting was removed.** Country, interests, time of day, placements, how often one person sees it and enquiry counting are under "More options" with the same defaults as before. Promoting several posts, sponsoring a page, results and prices each have a page. Old `#several` and `#sponsor` links still arrive.
+- **What the budget buys is a range**, from every view becoming the dearest result to none doing so. The number Matlao's own visits point to is shown beside it when it is lower (M-132), and the page says before payment when a budget will probably need longer than one run.
+- **Every unusual choice is repeated before paying**, including the service whose enquiries count, because it raises the most a view can cost.
+- **Not enough in the wallet** no longer means starting again: the pay step adds exactly what is missing, and the wallet page leads back once the money is there. While a top-up is waiting, no second one is offered. The choices wait on the device for a day, for that account only, and are cleared at sign-out. Every retry reuses the same unpaid promotion, and an unanswered payment is read back before anything is said about it.
+- **Unchanged:** prices, limits, prepaid only, staff review, wallet credit after a decline, no cash refunds (M-058, M-099, M-100, M-108, M-131, M-132, M-142). The server still decides every amount. The API's rules and endpoints did not change; promotion notices now open Your promotions and sponsorship notices open the sponsor page.
+- **"16-year-old" is a test of clarity, not an audience.** Matlao's Terms still require members to be 18 or older.
+- **The install offer keeps quiet on Promote**, as in Studio, because it covered the choices and the pay button.
+
 ## M-147 · 22 December 2026 · Shop returns, delivery and buyer protection policies (proposed)
 
 **Status:** proposed. Drafts are written; nothing is published and no code changed. The owner decides the rules and a Ghana lawyer reviews them first.
@@ -1595,3 +1609,14 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Gaps before use.** Legal review; a lawful way to hold and pay supplier money (M-115); supplier statements; recorded acceptance of an agreement; person checks in ZeroTrust Verify; Paystack's answer on refunds of split bookings; hair and beauty fields on the product form; an FDA check in Promote; a line on members' own listings that Buyer Protection does not cover them.
 - **Owner to decide.** When suppliers are paid, the commission, a 2-hour refund window for mistaken bookings, fines, and one appeal period (the draft community rules say 7 days).
 - **Correction.** Reviews already exist on members' own listings, from people who enquired (M-025). Only shop products have none.
+
+### M-147 addendum · 22 December 2026 · Terms, wallet, fraud, privacy, other countries and customer service (proposed)
+
+**Status:** proposed; drafts only, nothing in force and no code changed.
+
+- **Documents.** Shop terms (`/shop/terms/`), wallet policy (`/wallet/rules/`), fraud and misuse (`/trust/fraud/`), replacement text for the privacy notice and the main terms, a map of other countries' rules, and customer service procedures.
+- **Proposed rules.** The buyer-friendlier page wins if two pages disagree. Shop refunds never go to the wallet unasked. Wallet money is returned for a double or wrong charge, unauthorised use, closing the wallet, closing an account without a rule broken, or when the law says so. Refunds: one person to GHS 300, two to GHS 1,000, then the owner. Delivery stays in Ghana; next, buyers abroad paying for a receiver in Ghana; then one test in Canada outside Quebec.
+- **Findings.** `docs/legal/matlao/` still names WooCommerce for payments and omits Paystack, the shop system, the courier, Cloudflare R2, Forward Email and ZeroTrust Verify. Admin > Contact sorts by plan first, so a Free member's order problem can sit last. Finished orders keep the address and phone until the account is deleted. Paystack gives businesses in Nigeria 16 hours to answer a chargeback; the time for Ghana is not confirmed.
+- **Gaps before use.** Legal review, including Act 987 (no exemption found for a closed wallet) before real-money top-ups in production; a written answer from Paystack on dispute times; retention periods confirmed by an accountant and a lawyer; address clearing built.
+- **Depends on.** The owner's 22 December request that "Let others promote my posts" is on by default, built in its own thread. The privacy text describes it and must not be published before it is live.
+- **Owner to decide.** Top-ups before legal advice, wallet refunds, deleting an account with a balance, refund approval limits, the country order, and the order of the contact inbox.

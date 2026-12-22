@@ -136,7 +136,7 @@ One set, `components/Icon.tsx`: 24px viewBox, 1.65 stroke, round joins, `current
 
 ## 11. Component specifications
 
-Class prefixes in use: `mn-` masthead/navigation, `sf-` feed and stream, `shp-` the shop's pages (M-144), `ma-` social actions and dialogs, `mv-` voice player, `md-` domains, `ct-` connected pages. New components use the `ct-` layer only when no v10 component exists; otherwise port the v10 component.
+Class prefixes in use: `mn-` masthead/navigation, `sf-` feed and stream, `shp-` the shop's pages (M-144), `prm-` Promote (M-148), `ma-` social actions and dialogs, `mv-` voice player, `md-` domains, `ct-` connected pages. New components use the `ct-` layer only when no v10 component exists; otherwise port the v10 component.
 
 | Component | Anatomy | Variants | States | Rules |
 | --- | --- | --- | --- | --- |
@@ -161,6 +161,10 @@ Class prefixes in use: `mn-` masthead/navigation, `sf-` feed and stream, `shp-` 
 | Buy bar `.shp-buybar` | Price, chosen options, one button | Phones only | Shown once the main button is out of view | Sits above the phone bar; the install card waits. |
 | Message `.shp-toast` | Text, optional link, close | | | Stays in view without moving the page; `role="status"`. |
 | Steps `.shp-steps` | Four or five short labels | Delivery, pickup, quoted delivery | Done, now, next | Only steps the shop has confirmed; hidden for cancelled and refunded orders. |
+| Step flow `.prm-progress`, `.prm-columns` (M-148) | Three labelled bars, "Step 1 of 3", one question, one full-width button | Post preview beside the step from 900 px, one line above it below that | Done, current | One question a step. Rare settings go in `.prm-details` with a working default. |
+| Choice row `.prm-option` | Radio, bold choice, one short line | | Selected, focus | Up to four. The whole row is the target. |
+| Post tile `.prm-posts` | Square photo, title | Link, or checkbox for several | Hover, checked, no photo | 2 across on phones, 3 on tablets, 4 on desktops. |
+| Status `.prm-status`, `.prm-card` | Photo, title, one word of status, what happens next, numbers, one action | | Not paid yet, Being checked, Running, Finished, Not approved | Plain words, never the server's status name. |
 | Voice player `.mv-*` | Play, label, duration, track or waveform, Transcript | Over-media, inline | Playing, paused, error with retry | User-started; transcript always available for public narration. |
 
 ## 12. Component states (every interactive component)

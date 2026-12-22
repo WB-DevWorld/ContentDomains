@@ -9,7 +9,7 @@ const card = read("../src/features/connected/QuickQuestion.tsx");
 
 test("each placement shows the card", () => {
   const placed: [string, string][] = [
-    ["Membership.tsx", 'placement="plans"'], ["Promote.tsx", 'placement="promote"'], ["Organizations.tsx", 'placement="business"'],
+    ["Membership.tsx", 'placement="plans"'], ["PromoteResults.tsx", 'placement="promote"'], ["Organizations.tsx", 'placement="business"'],
     ["PublicRankings.tsx", 'placement="rankings"'], ["Shop.tsx", 'placement="after_delivery"'], ["Post.tsx", "<PostQuickQuestion"],
   ];
   for (const [file, marker] of placed) assert.ok(read(`../src/features/connected/${file}`).includes(marker), `${file} shows a quick question`);

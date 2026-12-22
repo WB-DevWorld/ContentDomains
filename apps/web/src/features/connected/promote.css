@@ -1,0 +1,149 @@
+/* Promote, one thing at a time (M-148). Prefix prm-; the older pr- rules stay for shared controls. */
+.prm-page { max-width: 960px; }
+.prm-page.prm-narrow, .prm-page.prm-intro { max-width: 640px; }
+.prm-page h1 { margin: 0; font: var(--type-title-studio); letter-spacing: var(--tracking-title); }
+.prm-page h1:focus, .prm-page h2:focus { outline: none; } /* experience-ok: headings take focus only so a screen reader reads the new step; they are not controls */
+.prm-page h2 { margin: 0 0 var(--space-3); font-size: var(--text-lg); font-weight: var(--weight-semibold); }
+.prm-page section { margin-top: var(--space-8); }
+.prm-head p { margin: var(--space-2) 0 0; color: var(--color-text-secondary); line-height: 1.6; }
+.prm-page > .mb-test { margin: var(--space-4) 0 0; }
+.prm-back { display: inline-flex; align-items: center; gap: var(--space-1-5); min-height: var(--target-min); color: var(--color-accent); font-weight: var(--weight-semibold); font-size: var(--text-md); }
+.prm-fine { margin: var(--space-3) 0 0; color: var(--color-text-secondary); font-size: var(--text-sm); line-height: 1.6; }
+.prm-main { width: 100%; min-height: 48px; margin-top: var(--space-5); }
+
+/* Pictures and the post grid */
+.prm-picture { display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-lg); color: var(--color-text-secondary); background: var(--color-bg-subtle); }
+.prm-picture.is-tile { width: 100%; aspect-ratio: 1; }
+.prm-picture.is-small { flex: none; width: 52px; height: 52px; border-radius: var(--radius-md); }
+.prm-picture img { width: 100%; height: 100%; object-fit: cover; }
+.prm-posts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-5) var(--space-4); margin: 0 0 var(--space-4); padding: 0; list-style: none; }
+.prm-posts :is(a, label) { display: grid; gap: var(--space-2); position: relative; color: var(--color-text-primary); cursor: pointer; }
+.prm-posts strong { display: -webkit-box; overflow: hidden; font-size: var(--text-md); font-weight: var(--weight-medium); line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.prm-posts input { position: absolute; top: var(--space-2); left: var(--space-2); z-index: 1; width: 24px; height: 24px; margin: 0; accent-color: var(--color-accent); }
+.prm-posts label:has(:checked) .prm-picture { box-shadow: 0 0 0 3px var(--color-accent); }
+.prm-posts label:has(:focus-visible) .prm-picture { outline: 3px solid var(--color-focus); outline-offset: 3px; }
+@media (hover: hover) { .prm-posts a:hover strong { color: var(--color-accent); } .prm-posts a:hover img { opacity: 0.92; } }
+.prm-empty { display: grid; justify-items: start; gap: var(--space-2); margin-top: var(--space-6); padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-surface); }
+.prm-empty h2, .prm-empty p { margin: 0; }
+.prm-empty p { color: var(--color-text-secondary); line-height: 1.6; }
+.prm-empty .ct-button { margin-top: var(--space-2); }
+
+/* Rows that lead somewhere */
+.prm-row { display: flex; align-items: center; gap: var(--space-3); min-height: 60px; padding: var(--space-3) var(--space-1); border-bottom: 1px solid var(--color-border); color: var(--color-text-primary); }
+.prm-row > svg { flex: none; color: var(--color-accent); }
+.prm-row > span:not([class]) { display: grid; flex: 1; gap: var(--space-0-5); min-width: 0; }
+.prm-row strong { font-weight: var(--weight-semibold); font-size: var(--text-md); }
+.prm-row small { color: var(--color-text-secondary); font-size: var(--text-sm); line-height: 1.5; }
+.prm-row .ct-switch { flex: none; }
+.prm-results-link { margin-top: var(--space-5); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-surface); }
+@media (hover: hover) { a.prm-row:hover strong { color: var(--color-accent); } }
+
+/* The three steps */
+.prm-flow-top { display: flex; align-items: center; justify-content: space-between; }
+.prm-count { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.prm-progress { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); margin: var(--space-1) 0 var(--space-6); padding: 0; list-style: none; }
+.prm-progress li { padding-top: var(--space-1-5); border-top: 4px solid var(--color-border); color: var(--color-text-secondary); font-size: var(--text-xs); }
+.prm-progress .is-on { border-color: var(--color-accent); }
+.prm-progress [aria-current] { color: var(--color-text-primary); font-weight: var(--weight-semibold); }
+.prm-columns { display: grid; grid-template-columns: minmax(0, 540px) minmax(0, 260px); justify-content: space-between; align-items: start; gap: var(--space-10); }
+.prm-preview { position: sticky; top: 90px; display: grid; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-surface); }
+.prm-preview > div { display: grid; gap: var(--space-0-5); min-width: 0; }
+.prm-preview small { color: var(--color-text-secondary); font-size: var(--text-xs); }
+.prm-preview strong { font-weight: var(--weight-semibold); line-height: 1.4; overflow-wrap: anywhere; }
+.prm-preview span:not([class]) { color: var(--color-text-secondary); font-size: var(--text-sm); line-height: 1.5; }
+.prm-options { display: grid; gap: var(--space-2); min-width: 0; margin: var(--space-5) 0 0; padding: 0; border: 0; }
+.prm-options > legend:not(.sf-sr) { margin-bottom: var(--space-2); padding: 0; font-weight: var(--weight-semibold); }
+.prm-option { display: flex; align-items: center; gap: var(--space-3); min-height: 64px; padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border-field); border-radius: var(--radius-lg); background: var(--color-bg-surface); cursor: pointer; }
+.prm-option input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--color-accent); }
+.prm-option > span { display: grid; gap: var(--space-0-5); }
+.prm-option strong { font-weight: var(--weight-semibold); }
+.prm-option small { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.prm-option:has(:checked) { border-color: var(--color-accent); background: var(--color-bg-accent-soft); box-shadow: inset 0 0 0 1px var(--color-accent); }
+.prm-option:has(:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: 3px; }
+.prm-amount { margin: var(--space-2) 0 0; }
+.prm-details { margin-top: var(--space-4); }
+.prm-details + .prm-details { margin-top: 0; }
+.prm-details > summary { width: fit-content; min-height: var(--target-min); padding: var(--space-3) 0; color: var(--color-accent); font-weight: var(--weight-semibold); font-size: var(--text-md); cursor: pointer; }
+.prm-details > p { margin: 0 0 var(--space-3); color: var(--color-text-secondary); font-size: var(--text-md); line-height: 1.6; }
+.prm-page :is(p, .prm-steps-list) a:not(.ct-button) { color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; }
+.prm-place { margin-top: var(--space-4); }
+.prm-place .ct-field { margin: 0; }
+.prm-place-list { display: grid; margin: var(--space-2) 0 0; padding: 0; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg-surface); list-style: none; }
+.prm-place-list li + li { border-top: 1px solid var(--color-border); }
+.prm-place-list button { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 52px; padding: var(--space-2) var(--space-3); border: 0; color: var(--color-text-primary); background: none; text-align: left; cursor: pointer; }
+.prm-place-list button:hover { background: var(--color-bg-subtle); }
+.prm-place-list span { display: grid; }
+.prm-place-list small { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.prm-chosen { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); background: var(--color-bg-subtle); }
+
+/* Check, pay and after */
+.prm-summary { display: grid; margin: var(--space-5) 0; }
+.prm-summary > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: var(--target-min); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); }
+.prm-summary > div:has(button) { padding: 0; }
+.prm-summary dt { flex: none; max-width: 60%; color: var(--color-text-secondary); font-size: var(--text-md); }
+.prm-summary dd { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 var(--space-3); margin: 0; font-weight: var(--weight-semibold); text-align: right; overflow-wrap: anywhere; }
+.prm-note { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); color: var(--color-info); background: var(--info-surface); font-size: var(--text-md); line-height: 1.6; }
+.prm-with { margin: var(--space-4) 0 0; } .prm-with span { color: var(--color-text-secondary); }
+.prm-short { margin-top: var(--space-4); line-height: 1.6; }
+.prm-short p { margin: 0; } .prm-short .ct-check { margin: var(--space-3) 0 0; } .prm-short > a.ct-button { margin-top: var(--space-3); }
+.prm-rules { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); padding-left: var(--space-5); font-size: var(--text-md); line-height: 1.6; }
+.prm-done { padding: var(--space-5); border-radius: var(--radius-lg); background: var(--color-bg-accent-soft); }
+.prm-page .prm-done { margin-top: var(--space-5); } .prm-done p { margin: 0 0 var(--space-3); line-height: 1.6; } .prm-done p:last-child { margin: 0; }
+.prm-next, .prm-steps-list { display: grid; gap: var(--space-4); margin: 0 0 var(--space-4); padding: 0; list-style: none; counter-reset: prm; }
+.prm-next li, .prm-steps-list li { position: relative; display: grid; gap: var(--space-0-5); min-height: 32px; align-content: center; padding-left: 44px; counter-increment: prm; }
+.prm-next li::before, .prm-steps-list li::before { content: counter(prm); position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--color-accent); border-radius: var(--radius-round); color: var(--color-accent); background: var(--color-bg-surface); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.prm-next .is-done::before { content: "✓"; color: var(--color-text-on-accent); background: var(--color-accent); }
+.prm-steps-list span { color: var(--color-text-secondary); line-height: 1.6; }
+.prm-intro .prm-steps-list { margin: var(--space-6) 0; }
+
+/* Your promotions */
+.prm-card { margin-bottom: var(--space-3); padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-surface); }
+.prm-card > p { margin: var(--space-3) 0 0; color: var(--color-text-secondary); font-size: var(--text-md); line-height: 1.6; }
+.prm-card-head { display: flex; align-items: center; gap: var(--space-3); }
+.prm-card-head > div { display: grid; flex: 1; min-width: 0; }
+.prm-card-head a { color: var(--color-text-primary); line-height: 1.4; overflow-wrap: anywhere; }
+.prm-card-head small { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.prm-status { flex: none; align-self: flex-start; padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); color: var(--color-info); background: var(--info-surface); font-size: var(--text-xs); font-weight: var(--weight-semibold); }
+.prm-status.is-active { color: var(--color-text-on-accent); background: var(--color-success); }
+.prm-status:is(.is-draft, .is-awaiting_payment) { color: var(--color-warning); background: var(--warning-surface); }
+.prm-status:is(.is-declined, .is-suspended) { color: var(--color-danger); background: var(--danger-surface); }
+.prm-numbers { display: flex; gap: var(--space-8); margin: var(--space-4) 0 0; }
+.prm-numbers dt { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.prm-numbers dd { margin: 0; font-size: var(--text-xl); font-weight: var(--weight-semibold); }
+.prm-spent { display: grid; gap: var(--space-1-5); margin-top: var(--space-3); }
+.prm-spent progress { width: 100%; height: 8px; accent-color: var(--color-accent); }
+.prm-spent small { color: var(--color-text-secondary); font-size: var(--text-sm); line-height: 1.5; }
+
+/* Choices as chips, and the small controls, at a comfortable size for a thumb */
+.prm-page fieldset.pr-chips { display: block; margin-bottom: var(--space-5); }
+.prm-page .pr-chip { min-height: var(--target-min); white-space: nowrap; }
+.prm-page .pr-chip input { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--color-accent); }
+.prm-page .pr-chips button { min-width: var(--target-min); min-height: var(--target-min); }
+.prm-page .pr-chips .ap-hint { display: block; margin-top: var(--space-2); }
+.prm-page :is(.prm-summary, .prm-chosen) button.ct-text-button { min-height: var(--target-min); }
+.prm-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.prm-sponsor { margin-top: var(--space-6); }
+.prm-sponsor .pr-row { grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); }
+
+/* Several posts */
+.prm-several { max-width: 720px; }
+.prm-several .pr-chips { flex-direction: row; }
+.prm-total { display: grid; gap: var(--space-1); margin-top: var(--space-6); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-bg-subtle); }
+.prm-total span { color: var(--color-text-secondary); font-size: var(--text-sm); line-height: 1.5; }
+.prm-check-list { margin: 0; padding: 0; list-style: none; }
+.prm-check-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-4); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); }
+.prm-check-list span { color: var(--color-text-secondary); } .prm-check-list small { flex-basis: 100%; }
+
+@media (max-width: 900px) {
+  .prm-posts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .prm-flow { max-width: 600px; }
+  /* The post stays in sight as one line above the question, so the step itself fits the screen. */
+  .prm-columns { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-5); }
+  .prm-preview { position: static; order: -1; grid-template-columns: 52px minmax(0, 1fr); align-items: center; padding: var(--space-2); }
+  .prm-preview .prm-picture { width: 52px; height: 52px; border-radius: var(--radius-md); }
+}
+@media (max-width: 600px) {
+  .prm-page { padding-top: var(--space-5); }
+  .prm-posts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-3); }
+  .prm-page :is(input, select):not([type="checkbox"], [type="radio"]) { font-size: var(--text-base); }
+}
