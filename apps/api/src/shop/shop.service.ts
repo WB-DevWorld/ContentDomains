@@ -836,8 +836,10 @@ export class ShopService {
       if (refunded || amount > known) {
         // The commission goes back first: if this fails the order is read again and nothing is lost.
         if (row.store) await this.storeBilling.returnSaleCommission(row.store, row.id, goodsMinor, refunded ? Math.max(goodsMinor, amount) : amount);
-        const to: Stage = refunded ? 'refunded' : row.stage;
-        const moved = await this.moveFromMedusa(row, to, `,refunded_total=$4${refunded ? ',refund_amount=$4,note=NULL' : ''}`, [round(amount / 100)], {
+        // Cancelled with only part of the money back: stop dispatch in the same step.
+        const to: Stage = refunded ? 'refunded' : state.cancelled ? 'refund-pending' : row.stage;
+        const due = refunded ? amount : (state.capturedMinor || totalMinor) - amount;
+        const moved = await this.moveFromMedusa(row, to, `,refunded_total=$4${to === row.stage ? '' : ',refund_amount=$5,note=NULL'}`, [round(amount / 100), ...(to === row.stage ? [] : [round(due / 100)])], {
           key: `shop:refunded:${row.id}:${amount}`, title: refunded ? 'Order refunded' : 'Part of your order was refunded',
           body: `${cedis(amount)} was refunded to how you paid. Your bank or Mobile Money provider may take a few days to show it.`,
         }, round((amount - known) / 100));

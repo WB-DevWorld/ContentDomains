@@ -241,6 +241,18 @@ test('an order the shop cancels waits for its refund and is not dispatched', asy
   await shop.readBackMedusa(); assert.equal((await row(o.id)).stage, 'refunded');
 });
 
+test('an order cancelled with part of its money back stops being dispatchable at once', async () => {
+  const o = await paid(delivery);
+  Object.assign(o.medusa, { status: 'canceled', payment_status: 'partially_refunded', payment_collections: [{ captured_amount: 130, refunded_amount: 40 }] }); await again();
+  await shop.readBackMedusa();
+  const held = await row(o.id);
+  assert.deepEqual([held.stage, Number(held.refunded_total), Number(held.refund_amount)], ['refund-pending', 40, 90]);
+  await assert.rejects(shop.act(staff, o.id, { action: 'dispatch' }, true), /waits for both payments/);
+  Object.assign(o.medusa, { payment_status: 'refunded', payment_collections: [{ captured_amount: 130, refunded_amount: 130 }] }); await again();
+  await shop.readBackMedusa(); const done = await row(o.id);
+  assert.deepEqual([done.stage, Number(done.refunded_total), Number(done.refund_amount)], ['refunded', 130, 130]);
+});
+
 test('a closed order Medusa always fails on does not hide a late payment behind it', async () => {
   const bad = await ordered(pickup); const good = await ordered(pickup);
   for (const o of [bad, good]) await sql.query("UPDATE shop_orders SET stage='cancelled' WHERE id=$1", [o.id]);
