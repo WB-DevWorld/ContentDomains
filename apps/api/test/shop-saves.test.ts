@@ -80,6 +80,9 @@ test('price drop: notice on a real drop, at most one a day; a rise or sold-out s
   catalogue = [product('sample-wig', 200, 2)];
   assert.equal((await saves.tick()).sent, 0, 'second drop on the same day waits');
   clock += 25 * 60 * 60 * 1000;
+  assert.equal((await saves.tick()).sent, 1, 'the held-back drop is sent the next day');
+  assert.match((await notices(kofi))[1].body, /now GHS 200\.00, down from GHS 250\.00/);
+  clock += 25 * 60 * 60 * 1000;
   catalogue = [product('sample-wig', 150, 2)];
   assert.equal((await saves.tick()).sent, 1);
   catalogue = [product('sample-wig', 100, 0)];
