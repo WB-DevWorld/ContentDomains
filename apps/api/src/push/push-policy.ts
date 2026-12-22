@@ -49,7 +49,7 @@ export function readPushRules(value: unknown): PushRules {
  * notices are never switchable. The switches apply to the Activity list and to push alike.
  */
 export const GROUP_KINDS: Record<PushGroup, string[]> = {
-  comments: ['comment', 'reply'],
+  comments: ['comment', 'reply', 'mention'],
   likes: ['like'],
   follows: ['follow'],
   enquiries: ['enquiry', 'enquiry_reply'],

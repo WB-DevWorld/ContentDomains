@@ -8,7 +8,7 @@ import type { ActingAccount } from '../content/content.service.js';
 import { ContentValidationError, minimumNarrationSeconds, mayKeepNarrationPrivate, parseDisplayName } from '../content/content.policy.js';
 import { applyChange, CURATED_DEFAULT_PLAN, curatedSettings, openRequest, planInput, staffRoles } from './staff-requests.js';
 import { parseReview, record, reviewId, reviewText, reviewVersion } from './admin.policy.js';
-import { MODERATION_REASONS, MODERATION_TARGETS, OWNER_NOTICE, nextStatus, parseModeration, reasonLabel, type ModerationTarget } from './moderation.policy.js';
+import { MODERATION_REASONS, MODERATION_TARGETS, OWNER_NOTICE, TARGETS, nextStatus, parseModeration, reasonLabel, type ModerationTarget } from './moderation.policy.js';
 import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/enrichment.js';
 import { cleanKeywords } from '../enrichment/prompt.js';
 import { articleSuggestions, type ProviderLimit, type WorkerStatus } from './article-health.js';
@@ -60,7 +60,7 @@ export class AdminService {
            (SELECT count(*)::int FROM place_requests WHERE status='pending') AS places,
            (SELECT count(*)::int FROM posts WHERE article_status='needs_staff' AND status='published') AS articles,
            (SELECT count(*)::int FROM post_attachments WHERE status='pending_review' AND kind='third_party_service') AS services,
-           (SELECT count(*)::int FROM report_appeals WHERE status='pending') AS appeals,
+           (SELECT count(*)::int FROM report_appeals WHERE status='pending') + (SELECT count(*)::int FROM moderation_reviews WHERE status='pending') AS appeals,
            (SELECT count(*)::int FROM posts WHERE flagged_at IS NOT NULL AND status NOT IN ('removed','deleted'))
            + (SELECT count(*)::int FROM content_offerings WHERE flagged_at IS NOT NULL AND status NOT IN ('removed','deleted'))
            + (SELECT count(*)::int FROM post_comments c WHERE c.status NOT IN ('removed','deleted') AND (c.flagged_at IS NOT NULL
@@ -68,6 +68,7 @@ export class AdminService {
            + (SELECT count(*)::int FROM accounts a WHERE a.profile_status NOT IN ('removed','deleted') AND (a.profile_flagged_at IS NOT NULL
                OR EXISTS(SELECT 1 FROM member_reports r WHERE r.target_kind='profile' AND r.target_id=a.id AND r.status='pending')))
            + (SELECT count(*)::int FROM offering_reviews WHERE flagged_at IS NOT NULL AND status NOT IN ('removed','deleted'))
+           + (SELECT count(*)::int FROM shop_product_reviews WHERE flagged_at IS NOT NULL AND status<>'removed')
            + (SELECT count(*)::int FROM enquiry_messages m WHERE m.status NOT IN ('removed','deleted') AND EXISTS(SELECT 1 FROM message_reports r WHERE r.message_id=m.id)
                AND (m.flagged_at IS NOT NULL OR EXISTS(SELECT 1 FROM message_reports r WHERE r.message_id=m.id AND r.status='pending'))) AS moderation`)).rows[0] ?? {};
       const n = (key: string) => Number(row[key] ?? 0);
@@ -298,6 +299,9 @@ export class AdminService {
       await client.query("UPDATE posts SET status='removed',version=version+1,processing_message=$2,updated_at=now() WHERE id=$1", [id, reason]);
       await client.query("UPDATE post_attachments SET status='inactive',updated_at=now() WHERE post_id=$1", [id]);
       await client.query("UPDATE jobs SET status='completed',lease_token=NULL,locked_until=NULL,updated_at=now() WHERE kind='publish-post' AND payload->>'postId'=$1", [id]);
+      // Kept with the other decisions, so the creator can ask for another look (M-146).
+      await client.query(`INSERT INTO moderation_actions(target_kind,target_id,target_account_id,action,reason,note,previous_status,new_status,actor_identity_id)
+        VALUES('post',$1,$2,'delete','other',$3,$4,'removed',$5)`, [id, post.account_id, reason, post.status, account.identityId]);
       await this.audit(client, account.identityId, post.account_id, 'admin.post_removed', id, { version: version + 1, reason });
       await this.notify(client, post.account_id, `post:${id}:removed:${version + 1}`, 'post_removed', 'Your post was removed', reason, id);
       return { post: { id, status: 'removed', version: version + 1 } };
@@ -683,6 +687,9 @@ export class AdminService {
            UNION ALL
            SELECT 'review',r.id,r.body,r.status,r.flagged_at IS NOT NULL,a.display_name,${touched('review', 'r', 'r.created_at')},NULL::uuid,NULL::text[]
            FROM offering_reviews r JOIN accounts a ON a.id=r.reviewer_account_id WHERE r.flagged_at IS NOT NULL OR r.status='hidden'
+           UNION ALL
+           SELECT 'product_review',r.id,r.body,r.status,r.flagged_at IS NOT NULL,a.display_name,${touched('product_review', 'r', 'r.created_at')},NULL::uuid,NULL::text[]
+           FROM shop_product_reviews r JOIN accounts a ON a.id=r.reviewer_account_id WHERE r.flagged_at IS NOT NULL OR r.status='hidden'
            UNION ALL
            SELECT 'message',m.id,m.body,m.status,m.flagged_at IS NOT NULL,a.display_name,${touched('message', 'm', 'm.created_at')},NULL::uuid,
              ARRAY(SELECT r.reason FROM message_reports r WHERE r.message_id=m.id AND r.status='pending' ORDER BY r.created_at)
@@ -1085,15 +1092,5 @@ function moderationTarget(value: unknown): ModerationTarget {
   if (MODERATION_TARGETS.includes(value as ModerationTarget)) return value as ModerationTarget;
   throw new BadRequestException('Choose something to moderate.');
 }
-
-/** Where each kind of moderated content keeps its state. Identifiers are fixed, never user input. */
-const TARGETS: Record<ModerationTarget, { table: string; owner: string; status: string; flag: string; version: string; post: string; touch: boolean; label: string; noun: string }> = {
-  post: { table: 'posts', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'id', touch: true, label: 'Post', noun: 'post' },
-  offering: { table: 'content_offerings', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'NULL::uuid', touch: true, label: 'Product or service', noun: 'product or service' },
-  comment: { table: 'post_comments', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'post_id', touch: false, label: 'Comment', noun: 'comment' },
-  profile: { table: 'accounts', owner: 'id', status: 'profile_status', flag: 'profile_flagged_at', version: 'profile_version', post: 'NULL::uuid', touch: false, label: 'Profile', noun: 'profile photo and bio' },
-  review: { table: 'offering_reviews', owner: 'reviewer_account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'NULL::uuid', touch: false, label: 'Review', noun: 'review' },
-  message: { table: 'enquiry_messages', owner: 'account_id', status: 'status', flag: 'flagged_at', version: 'version', post: 'NULL::uuid', touch: false, label: 'Message', noun: 'message' },
-};
 
 /** Moves every reference from one place to another and marks the first as merged into it (M-088). */

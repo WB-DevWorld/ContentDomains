@@ -18,7 +18,7 @@ function queues(summary: AdminSummary): Queue[] {
     { href: "/review-queue/", label: "Posts to review", count: r.posts },
     { href: "/review-queue/", label: "Post reports", count: r.reports },
     { href: "/moderation/", label: "Moderation", count: summary.moderation.total },
-    { href: "/review-queue/", label: "Report appeals", count: r.appeals },
+    { href: "/moderation/", label: "Requests for another review", count: r.appeals },
     { href: "/review-queue/", label: "Place requests", count: r.places },
     { href: "/review-queue/", label: "Articles to write", count: r.articles },
     { href: "/review-queue/", label: "Service requests", count: r.services },

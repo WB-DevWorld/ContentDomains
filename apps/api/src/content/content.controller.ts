@@ -361,6 +361,12 @@ export class ContentController {
     return this.engagement.deleteComment(await this.auth.assertMutation(request), id);
   }
 
+  @Get('me/interests')
+  async interests(@Req() request: Request) { return this.content.interests((await this.auth.requireAccount(request)).accountId); }
+
+  @Put('me/interests')
+  async setInterests(@Req() request: Request, @Body() body: unknown) { return this.content.setInterests(await this.auth.assertMutation(request), body); }
+
   @Get('me/blocks')
   async blocks(@Req() request: Request) {
     return this.engagement.blocks(await this.auth.requireAccount(request));

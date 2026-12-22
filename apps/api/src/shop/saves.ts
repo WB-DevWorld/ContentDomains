@@ -15,7 +15,7 @@ export const MAX_SAVES = 200;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Same as the shop's own product ids (shop.service.ts PRODUCT_ID). */
 const WOO_OR_SAMPLE_ID = /^(woo-[0-9]{1,18}(-[0-9]{1,18})?|sample-[a-z0-9-]{1,40})$/;
-const isProductId = (value: unknown): value is string =>
+export const isProductId = (value: unknown): value is string =>
   typeof value === 'string' && (WOO_OR_SAMPLE_ID.test(value) || MEDUSA_PRODUCT_ID.test(value) || WOO_STORE_PRODUCT_ID.test(value));
 
 /** The connected store a product id belongs to; '' is the original shop. */

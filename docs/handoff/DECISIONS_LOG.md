@@ -1570,3 +1570,42 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Unchanged:** prices, limits, prepaid only, staff review, wallet credit after a decline, no cash refunds (M-058, M-099, M-100, M-108, M-131, M-132, M-142). The server still decides every amount. The API's rules and endpoints did not change; promotion notices now open Your promotions and sponsorship notices open the sponsor page.
 - **"16-year-old" is a test of clarity, not an audience.** Matlao's Terms still require members to be 18 or older.
 - **The install offer keeps quiet on Promote**, as in Studio, because it covered the choices and the pay button.
+
+### M-146 addendum · 22 December 2026 · Another look for the creator, emailed answers, and a site map
+
+- **A member can ask once for another look** at a decision on their own content, within 7 days, as the community rules already say and as M-083 does for reports. Staff see who decided first and are asked to leave their own decisions to a colleague; it is not enforced, because the team is small. Requests about a staff member's own content, or an account they belong to (an organisation they have opened in Matlao, or a managed account they have used), are different: another staff member must decide them.
+- **A changed decision puts the content back** to what it was just before that decision, never further: a post hidden first and removed later returns to hidden. Removal used to be final. Services do not return to the post by themselves, because their owners may have moved on.
+- **Nothing of a deleted account comes back**, and its open requests are closed. A post is not put back when its files or collection were deleted since; the member is told and can post again.
+- **The member is not told which staff member decided.**
+- **Matlao emails staff's answers to visitors** (M-137 left this for later). The worker sends them because only it holds the mail settings. Saving the same words again sends nothing; only a worker that stops between sending and noting it can repeat one. Where mail is not set up, staff write by hand as before.
+- **The site map stays closed with indexing** (launch checklist 4.8). One build setting, `MATLAO_INDEXING_ENABLED`, opens posts, profiles, products, public pages and the site map together. The repository variable of that name reaches only the published (production) image; staging builds its own without it. Turning it on is the owner's launch decision. Legal pages stay out until a lawyer approves them. This supersedes the note that posts stay non-indexable even when indexing is on.
+- **Migration 0109** adds the table `moderation_reviews`, an index, and four empty columns on `contact_messages`, and lists posts removed from the review queue earlier with the other decisions, from the audit history. Undo: drop them; the listed rows are true history and can stay.
+
+### M-146 addendum · 22 December 2026 · Shop product reviews, and comparing products
+
+- **Only someone who received a product from a Matlao shop order can review it**, once, and may change it later. The original shop has no delivery signal, so its orders count once dispatched; a connected store's once its records say the delivery arrived; a pickup once collected. A refund after arrival does not take the right away: a faulty product is worth a review.
+- **A review belongs to the product, not to one option** (a length or colour), and stays when the product is no longer sold.
+- **Products bought on a store's own site have no reviews here**, because Matlao cannot know who bought them. Matlao shows no ratings brought from elsewhere.
+- **Reviews are moderated like the rest** (kind `product_review`), and their writer can ask for another look. Sellers cannot reply yet: the shop's products have no seller account in Matlao.
+- **Comparing** takes up to four products, chosen on the product page and kept on the device only; signing out clears them.
+- **The data export now holds the reviews a member wrote**, of shop products and of members' offers, which it had left out.
+- **A member can delete their own review**, unless staff are looking at it or moderated it. Then it stays on record.
+- **A deactivated account's reviews are hidden and not counted** until it is back, for shop products and for members' offers. Deleting an account deletes the reviews it wrote, like its comments; the privacy notice draft and the account page say so.
+- **The day a pickup was collected is now written in `delivered_at`**, and a refund that finds the goods delivered writes it too. A refund replaces the stage, so without it a refunded buyer lost the right to review.
+- **Known limit:** reviews are kept by product id. If a store gives a product a new id, its reviews stay with the old one and earlier buyers cannot review the new one. A Medusa product changes id here when its first extra option is added.
+- **Migration 0110** adds the table `shop_product_reviews` and one more kind to the moderation history.
+
+### M-146 addendum · 22 December 2026 · @mentions in comments
+
+- **A comment can name up to five people with @handle.** The name links to their profile and sends them one notice, under the "Comments" switch. Someone who already hears of the comment, as a reply or as the post's owner, gets no second notice.
+- **Nobody is mentioned across a block** (with the writer or the post's owner), on a post they cannot open, or when their profile is closed or hidden. Their @name stays plain text, and the writer is not told why.
+- **The person is stored, not only the name** (migration 0111, `comment_mentions`), so a link still leads to them after a new handle, and never to the next holder. Deleting an account removes the mentions of it.
+- **While typing**, the post page's comment box suggests people after two letters. The feed's short reply box links mentions too, without suggestions.
+- **Agent choices, open to change:** five people a comment, comments only. Captions, articles and enquiries do not mention people yet, and older comments are not searched for names.
+
+### M-146 addendum · 22 December 2026 · The styles a member likes
+
+- **Matlao asks once, at the top of For you: "Which styles do you like?"** It follows M-017 (interests are an optional step). A member picks any of the eight styles or chooses "Not now", and can change it in Settings. Members who joined earlier are asked too.
+- **For you uses v10's weights:** a post in a style they like counts 3, one by someone they follow 2, then the newest. Following, Surprise me, Explore and signed-out visitors are unchanged. Posts without a style get no weight.
+- **Only the member sees their choice.** It is in their data export, removed with the account, and named in the privacy notice draft. It is not used for ads.
+- **Migration 0112** adds `accounts.interests`: null until asked, an empty list once skipped. The feed's own answer says whether to ask, so the feed makes no extra request.

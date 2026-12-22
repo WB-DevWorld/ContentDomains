@@ -7,15 +7,19 @@ import { ShopController } from './shop.controller.js';
 import { ShopService } from './shop.service.js';
 import { ShopSaves } from './saves.js';
 import { ShopSavesController } from './saves.controller.js';
+import { ProductReviews } from './product-reviews.js';
+import { ProductReviewsController } from './product-reviews.controller.js';
 import { CommerceModule } from '../commerce/commerce.module.js';
 import { CommerceEvents } from '../commerce/commerce-events.js';
 import { FlairocCatalog } from '../commerce/flairoc.js';
 
 @Module({
   imports: [AuthModule, BillingModule, CommerceModule],
-  controllers: [ShopController, ShopSavesController],
+  controllers: [ShopController, ShopSavesController, ProductReviewsController],
   providers: [{ provide: ShopService, inject: [DatabaseService, BillingService, FlairocCatalog, CommerceEvents], useFactory: (db: DatabaseService, billing: BillingService, flairoc: FlairocCatalog, events: CommerceEvents) => new ShopService(db, billing, { flairoc, events }) },
     // M-145: saved products and their opt-in notices read the same catalogue.
-    { provide: ShopSaves, inject: [DatabaseService, ShopService], useFactory: (db: DatabaseService, shop: ShopService) => new ShopSaves(db, shop) }],
+    { provide: ShopSaves, inject: [DatabaseService, ShopService], useFactory: (db: DatabaseService, shop: ShopService) => new ShopSaves(db, shop) },
+    // M-146: reviews by people who received a product, and comparing products.
+    { provide: ProductReviews, inject: [DatabaseService, ShopService], useFactory: (db: DatabaseService, shop: ShopService) => new ProductReviews(db, shop) }],
 })
 export class ShopModule {}

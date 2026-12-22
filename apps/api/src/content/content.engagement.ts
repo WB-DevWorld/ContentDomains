@@ -1,4 +1,5 @@
 import { deactivatedAmong } from './deactivation.js';
+import { mentionsOf, saveMentions, type Mention } from './mentions.js';
 import { postSeenSql } from './privacy.js';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -81,11 +82,14 @@ export class ContentEngagementService {
     const selected = rows.rows.slice(0, limit);
     const last = selected.at(-1);
     // M-100: a deactivated account's comments keep their place in the thread, without name or text.
-    const gone = await deactivatedAmong(this.db, selected.map((row) => row.account_id));
+    const [gone, mentions] = await Promise.all([
+      deactivatedAmong(this.db, selected.map((row) => row.account_id)),
+      mentionsOf(this.db, selected.filter((row) => row.status === 'visible'), viewerAccountId),
+    ]);
     return {
       items: selected.map((row) => gone.has(row.account_id)
-        ? { ...this.commentDto(row, hiddenAuthors), status: 'deactivated', message: null, author: { id: null, displayName: 'Deactivated account' } }
-        : this.commentDto(row, hiddenAuthors)),
+        ? { ...this.commentDto(row, hiddenAuthors), status: 'deactivated', message: null, mentions: [], author: { id: null, displayName: 'Deactivated account' } }
+        : this.commentDto(row, hiddenAuthors, mentions.get(row.id))),
       nextCursor: rows.rows.length > limit && last ? encodeCursor(last.created_at, last.id) : null,
     };
   }
@@ -97,7 +101,8 @@ export class ContentEngagementService {
     const clientRequestId = textInput(body.clientRequestId, 'Comment reference', 128);
     const requestedParentId = body.parentId ? uuidInput(body.parentId, 'Parent comment') : null;
     return this.db.transaction(async (client) => {
-      await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      // Not a full lock: two members mentioning each other at once must not wait for one another.
+      await client.query('SELECT id FROM accounts WHERE id=$1 FOR NO KEY UPDATE', [account.accountId]);
       const post = await client.query<{ account_id: string }>(`SELECT account_id FROM posts p WHERE p.id=$1 AND p.status='published' AND ${postSeenSql('$2')} FOR SHARE`, [postId, account.accountId]);
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
@@ -130,7 +135,8 @@ export class ContentEngagementService {
         `INSERT INTO post_comments(id,post_id,account_id,client_request_id,parent_id,reply_to_id,depth,body)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [id, postId, account.accountId, clientRequestId, parentId, requestedParentId, depth, message],
       );
-      await this.notifyComment(client, account.accountId, post.rows[0].account_id, postId, id, requestedParentId, message);
+      const mentioned = await saveMentions(client, id, account.accountId, postId, message);
+      await this.notifyComment(client, account.accountId, post.rows[0].account_id, postId, id, requestedParentId, message, mentioned);
       return { comment: await this.readComment(client, id) };
     });
   }
@@ -410,7 +416,7 @@ export class ContentEngagementService {
   }
 
   /** Replies and comments for Activity and push (M-061): the post's owner, and the person replied to. Never yourself. */
-  private async notifyComment(client: SqlClient, authorId: string, ownerId: string, postId: string, commentId: string, replyToId: string | null, message: string) {
+  private async notifyComment(client: SqlClient, authorId: string, ownerId: string, postId: string, commentId: string, replyToId: string | null, message: string, mentioned: string[]) {
     const name = (await client.query<{ display_name: string }>('SELECT display_name FROM accounts WHERE id=$1', [authorId])).rows[0]?.display_name ?? 'Someone';
     const excerpt = message.length > 120 ? message.slice(0, 117).trimEnd() + '…' : message;
     const notified = new Set<string>([authorId]);
@@ -425,6 +431,12 @@ export class ContentEngagementService {
     if (!notified.has(ownerId)) {
       await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'comment',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
         [randomUUID(), ownerId, `comment:${commentId}:${ownerId}`, `${name} commented on your post`, excerpt, postId]);
+      notified.add(ownerId);
+    }
+    // One notice per person and comment: a reply or a comment on your own post already tells you.
+    for (const accountId of mentioned.filter((id) => !notified.has(id))) {
+      await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'mention',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
+        [randomUUID(), accountId, `mention:${commentId}:${accountId}`, `${name} mentioned you in a comment`, excerpt, postId]);
     }
   }
 
@@ -643,13 +655,14 @@ export class ContentEngagementService {
        LEFT JOIN accounts target_actor ON target_actor.id=target.account_id WHERE c.id=$1`, [id],
     );
     if (!row.rows[0]) throw new NotFoundException('Comment not found.');
-    return this.commentDto(row.rows[0]);
+    return this.commentDto(row.rows[0], undefined, (await mentionsOf(client, row.rows, row.rows[0].account_id)).get(id));
   }
 
-  private commentDto(row: CommentRow, hiddenAuthors: Set<string> = new Set()) {
+  private commentDto(row: CommentRow, hiddenAuthors: Set<string> = new Set(), mentions: Mention[] = []) {
     return {
       id: row.id, parentId: row.parent_id, depth: row.depth, status: row.status,
       message: row.status === 'visible' ? row.body : null,
+      mentions: row.status === 'visible' ? mentions : [],
       author: { id: row.account_id, displayName: row.display_name },
       replyTo: row.reply_to_id && !(row.reply_to_account_id && hiddenAuthors.has(row.reply_to_account_id))
         ? { id: row.reply_to_id, displayName: row.reply_to_name } : null,

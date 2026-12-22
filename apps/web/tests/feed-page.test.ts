@@ -48,6 +48,7 @@ test("the feed clears its loaded pages only for another viewer, not on every ref
   assert.equal(clear[1], "scope");
   assert.match(source, /const posts = feedPosts\(page\?\.items \?\? \[\], carried, extra\);/);
   assert.match(source, /setCarried\(current => carryFirstPage\(shownFirst\.items, current, extra\.length > 0\)\)/);
-  // Another feed view starts afresh because Results is keyed by its request.
-  assert.match(source, /<Results key=\{request\}/);
+  // Another feed view starts afresh because Results is keyed by its request,
+  // and by a new choice of styles, which puts For you in another order (M-146).
+  assert.match(source, /<Results key=\{request \+ "#" \+ ranked\}/);
 });

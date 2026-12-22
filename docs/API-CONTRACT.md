@@ -229,8 +229,11 @@ they sort after the anchor. An older offset cursor, a different viewer, or a
 changed mode, seed or filter is rejected. style keeps the posts
 whose creator chose that style category (Braids, Natural, Cuts, Locs, Silk
 press, Colour, Wigs or Hair care, in any case; M-146); empty or "All styles"
-keeps every post, and any other word finds nothing. Interest weight, saved-style
-weight and kind mixing are not invented.
+keeps every post, and any other word finds nothing. For you ranks a post in a
+style the viewer likes (+3) and one by someone they follow (+2) first, then newest
+(M-146). Its first page tells a signed-in viewer interestsAsked. GET and PUT
+/me/interests {interests:[style]} read and save the styles: null until chosen or
+skipped, [] once skipped. Saved-style weight and kind mixing are not invented.
 domainId may name a known content field or all. Publishing a non-Hair domain
 stays closed. Blocked pairs are excluded. A guest Following feed is empty.
 
@@ -344,6 +347,11 @@ attempt sends the post to needs_review with the transcript kept for staff.
 GET/POST /posts/:id/comments reads/adds comments. Creation uses
 {clientRequestId,message,parentId?}. A deeper reply is represented at depth
 three with its actual reply addressee retained; the API enforces depth.
+Each comment carries mentions:[{handle,accountId}] (M-146): the people its @names
+lead to, at most five, stored when it is written. Someone who cannot open the post,
+has a closed profile, or is blocked either way with the writer or the post's owner
+is not mentioned; their @name stays text. A mention sends one `mention` notice,
+unless the person already hears of the comment as a reply or as the post's owner.
 For a signed-in viewer, GET leaves out comments whose author the viewer blocked
 or was blocked by (the viewer's own comments stay). A reply to a hidden comment
 stays, with replyTo null. Feed cards' latestComment follows the same rule.
@@ -394,6 +402,20 @@ lists pending requests with the original report; POST
 /admin/report-appeals/:id/decide with {outcome:"kept"|"changed",note} records the
 outcome, notifies the member and is audited. Staff change the item itself with the
 usual moderation actions.
+GET /me/content-decisions (M-146, migration 0109) lists what staff hid, returned to
+draft or removed of the account's own: {days,items:[{id,kind,noun,label,
+action:"hide"|"return_to_draft"|"delete",reason,note,decidedAt,stands,postId,canAsk,
+review?:{status:"pending"|"kept"|"changed",reason,note,createdAt,decidedAt}}]}, newest
+100. The staff member is not named. POST /me/content-decisions/:id/review with {reason}
+(1-800 characters) asks once for another look, within 7 days, while the decision still
+stands; 404 for another account's, 409 otherwise. Staff: GET /admin/content-reviews lists
+pending requests, oldest first; POST /admin/content-reviews/:id/decide with
+{outcome:"kept"|"changed",note} answers {review,putBack}, notifies the member and is
+audited. "changed" returns the content to its state before the decision (a post that was
+still processing goes to staff review). putBack is false when it changed or was deleted
+since, the account was deleted, or a post's files or collection are gone. Services stay off a post that is put back.
+403 for a request about the staff member's own content or an account they belong to (`yours` in the list); 409 for
+"changed" while a later decision on the same content waits for an answer or can still be asked about (`later` in the list).
 GET /admin/summary (staff only, M-101) returns counts of work waiting for a staff
 decision, never content: {review:{posts,reports,places,articles,services,appeals,total},
 moderation:{total}}. Moderation counts items flagged or with a pending member report.
@@ -685,7 +707,7 @@ Staff capability is an operator-assigned identity grant, independent of plan.
 - GET /admin/moderation/reasons -> {reasons:[{code,label}]}.
 - GET /admin/moderation -> {items} flagged, hidden and returned posts and
   offerings, newest change first, at most 100.
-- POST /admin/moderation/:kind/:id, kind post, offering, comment, profile or
+- POST /admin/moderation/:kind/:id, kind post, offering, comment, profile, product_review or
   message (M-023), with {action,reason,
   note,version}. action is flag, unflag, return_to_draft, hide, restore or
   delete. reason is a listed code; other needs a note. Hidden and returned
@@ -845,7 +867,8 @@ kept in collection_shares, post_shares and media_shares (migration 0031).
   files, filesFollowing, filesWithOtherSettings}. Owner only.
 - GET /people/share-search?q= (signed in, two characters or more) -> up to 10
   {id, displayName, handle}, never the caller, hidden profiles or blocked
-  accounts either way.
+  accounts either way. handles=1 leaves out people without a handle and
+  deactivated accounts (M-146, the @mention picker).
 - A post following a link collection also opens with the collection's key.
 
 ## Featured members (M-050)
@@ -931,13 +954,17 @@ A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise
 
 | Method and path | Who | Result |
 | --- | --- | --- |
-| `GET /api/shop` | Anyone | Market settings (countries, delivery, pickup, FLAIROC links, domains), products in stock (`id` is `woo-<n>` or, on simulated staging, `sample-<name>`), `source` (`woocommerce`, `sample`, `none`), `reason`, `payments.simulated`. M-075: optional `q`, `category`, `sort` (`featured`, `newest`, `price-asc`, `price-desc`; official products only, each currency sorted on its own with GHS first, M-146), `stock=any` (include sold out) and `source` (`matlao`, `flairoc`); adds `categories` and `query`. No parameters gives the earlier answer. M-077: a variable product has `variable: true`, `price` as its lowest buyable price (shown "From"), `stock` summed over variations, `variationAttributes` `[{name, options}]` and `variations` `[{id: "woo-<parent>-<variation>", attributes: {name: option}, price, stock, image, sku}]`. |
+| `GET /api/shop` | Anyone | Market settings (countries, delivery, pickup, FLAIROC links, domains), products in stock (`id` is `woo-<n>` or, on simulated staging, `sample-<name>`), `source` (`woocommerce`, `sample`, `none`), `reason`, `incomplete` (a store did not answer, M-146), `payments.simulated`. M-075: optional `q`, `category`, `sort` (`featured`, `newest`, `price-asc`, `price-desc`; official products only, each currency sorted on its own with GHS first, M-146), `stock=any` (include sold out) and `source` (`matlao`, `flairoc`); adds `categories` and `query`. No parameters gives the earlier answer. M-077: a variable product has `variable: true`, `price` as its lowest buyable price (shown "From"), `stock` summed over variations, `variationAttributes` `[{name, options}]` and `variations` `[{id: "woo-<parent>-<variation>", attributes: {name: option}, price, stock, image, sku}]`. |
 | `GET /api/shop/products/:id` | Anyone | M-075: one official product with `images`, `details` (plain text), `sku`, `attributes`, `categories`, `stock` (0 when sold out), up to six in-stock `related` products from the same category, and the pickup and delivery settings. M-077: a variation id opens its parent with `selected` set to that variation (`null` otherwise). 404 when not offered or the shop is closed; 503 when WooCommerce cannot be reached. |
 | `GET /api/shop/bag` | Signed in | Bag lines with current price and availability, total, and the last 30 orders. M-077: each line also has `options` ("Length: 20 in · Colour: 1B", empty for simple products) and `pageId`. |
 | `PUT /api/shop/bag/:productId` `{quantity}` | Signed in, CSRF | Sets a quantity (0 removes); checks stock and that the shop is open. M-077: a variation id (`woo-<parent>-<variation>`) is checked against that variation's own price and stock; a variable product's own id answers 400 "Choose the options for this product first." |
 | `GET /api/shop/saves` | Signed in | M-145: saved products, newest first, at most 200: `{ids, products, saves:[{productId,notifyStock,notifyPrice,savedAt}], reachable, max}`. Sold-out products stay (stock 0); hidden or no longer offered ones leave the list. M-146: when only a product's own store does not answer, its id stays in `ids` and `saves` and is listed in `unreachableIds`. While the shop cannot be read (`reachable:false`), `ids` keeps every saved id except products staff hid, and `products` is empty. |
 | `PUT /api/shop/saves/:productId` `{notifyStock?, notifyPrice?}` | Signed in, CSRF | M-145: saves a product, or changes its notices; omitted notices keep their value (off for a new save). Answers like `GET`. 400 bad id or non-boolean notice, 404 not offered, 409 over 200, 503 when the product's store does not answer (M-146). The worker sends at most one notice a day per saved product: "Back in stock" when a sold-out product returns, "Price dropped" when an in-stock price falls in the same currency. |
 | `DELETE /api/shop/saves/:productId` | Signed in, CSRF | M-145: removes a saved product. Answers like `GET`. |
+| `GET /api/shop/products/:id/reviews` | Anyone | M-146: `{productId, summary:{count,average}, items:[{id,reviewer,mine,rating,body,createdAt,editedAt}], mayReview}`, the viewer's own first, then newest, at most 100. An option's id gives its product's reviews. People who blocked each other do not see each other's; the summary is the same for everyone. A deactivated account's review is left out of both until it is back. |
+| `PUT /api/shop/products/:id/review` `{rating, body}` | Signed in, CSRF | M-146: writes or changes the account's one review (1 to 5, up to 3,000 characters). Answers like `GET`. 403 unless the account received the product, 409 once staff moderated the review. |
+| `DELETE /api/shop/products/:id/review` | Signed in, CSRF | M-146: takes the account's own review back. Answers like `GET`. 409 while staff look at it or once they moderated it. |
+| `GET /api/shop/compare?ids=a,b` | Anyone | M-146: up to 4 products in the order given, sold out or not (404 while the official shop is closed): `{products, reviews:{id:{count,average}}, missing, incomplete}`. |
 | `POST /api/shop/checkout` `{method, market, country, area, accept, bagSnapshot}` | Signed in, CSRF | Rechecks the bag and makes the order: a WooCommerce goods order with `goodsPaymentUrl`, or on simulated staging an order already paid. M-077: a variation line is sent to WooCommerce with `product_id`, `variation_id` and `quantity`, and stored with its `options`. |
 | `POST /api/shop/orders/:id/steps` `{action}` | Order owner, CSRF | `accept-quote` (makes the WooCommerce delivery order; 409 once the quote has expired), `decline-quote`, `switch-pickup` (409 when an item carries `no-pickup`), and after expiry `request-quote` (M-087); on simulated orders also `issue-quote`, `pay-delivery`, `confirm-refund`. Orders carry `quoteExpiresAt` and may be in stage `quote-expired` (M-087). |
 | `GET /api/admin/shop` · `PUT /api/admin/shop/settings` | Admin (settings: recent password) | Settings, catalogue source and orders; saves settings, audited `admin.shop_changed`. |
@@ -1015,8 +1042,8 @@ The Help page form and Admin > Contact (migration 0100). Topics: `not_working`, 
 | `GET /api/contact/topics` | Anyone | `{topics: [{key,label}], messageMin, messageMax}`. |
 | `POST /api/contact` | Anyone (members send the CSRF token) | Body `{topic, message, name?, email?, link?}`. `message` 10 to 4,000 characters; a visitor must give `email`; `link` only a Matlao address (`/…` or `https://…matlao.com/…`). 201 `{reference, answerIn: "matlao" \| "email"}`. 400 with a reason, 429 past 6 an hour per address. |
 | `GET /api/contact/mine` | Signed in | The account's last 20 messages: `{items: [{reference, topic, topicLabel, message, link, status, reply, sentAt, answeredAt}]}`. |
-| `GET /api/admin/contact?status=open\|answered\|closed\|all&sort=plan\|date&who=all\|first\|returning&offset=` | Admin or moderator (recent sign-in) | 50 a page. `sort=plan` (default): Ultra first down to Free, visitors last; every sort is oldest first within its group. `who=first`: the sender's first message (by account, or by email for visitors); `returning`: has written before. `next` is the next offset or null; each item has `firstMessage`; `counts` per status, each item with `id`, `name`, `email` (the visitor's, or the member's sign-in email), `member` (`id`, `displayName`, `handle`, `plan`, `kind`, `country`, `joinedAt`, `deactivated`, `posts`, `messages` sent so far), `handledBy`, and the fields above. |
-| `PUT /api/admin/contact/:id` | Admin or moderator (CSRF token) | Body `{status, reply?}`. `answered` needs a reply; a new reply to a member is sent to Activity > Updates (`notified`). `open` reopens. Audited as `admin.contact_message`. |
+| `GET /api/admin/contact?status=open\|answered\|closed\|all&sort=plan\|date&who=all\|first\|returning&offset=` | Admin or moderator (recent sign-in) | 50 a page. `sort=plan` (default): Ultra first down to Free, visitors last; every sort is oldest first within its group. `who=first`: the sender's first message (by account, or by email for visitors); `returning`: has written before. `next` is the next offset or null; each item has `firstMessage`; `counts` per status, each item with `id`, `name`, `email` (the visitor's, or the member's sign-in email), `member` (`id`, `displayName`, `handle`, `plan`, `kind`, `country`, `joinedAt`, `deactivated`, `posts`, `messages` sent so far), `handledBy`, and the fields above. `mailReady` says whether Matlao can email; each item's `answerEmail` is `sent`, `waiting`, `failed` (five tries) or null. |
+| `PUT /api/admin/contact/:id` | Admin or moderator (CSRF token) | Body `{status, reply?}`. `answered` needs a reply; a new reply to a member is sent to Activity > Updates (`notified`). `open` reopens. Audited as `admin.contact_message`. A new reply to a visitor is emailed by the worker within about a minute when mail is set up (`emailed`; M-146); reopening or closing first cancels it. |
 
 `GET /api/search` also records `search_performed` for the first page of a search with words or a place, after the answer is ready.
 
@@ -1104,6 +1131,12 @@ or a link key and answer only what a signed-out guest may already see.
 - `GET /api/share/accounts/:id` → `{ account: { id, displayName, handle, bio, image } }`
   for a profile Matlao has not hidden that has at least one published public post. `bio`
   is the plan-limited public bio. Otherwise 404.
+- `GET /api/share/sitemap` → `{ pageSize: 5000, posts, profiles }` and
+  `GET /api/share/sitemap/:kind?page=N` (`posts` or `profiles`) → `{ items: [{ id, updatedAt? }] }`
+  (M-146): public posts and visible profiles, without flagged ones or those of hidden profiles.
+  `listed` in the two reads above says whether the item is in it.
+  The web server turns them into `/sitemap.xml` and `/sitemaps/*.xml`, which answer 404 until
+  the image is built with `MATLAO_INDEXING_ENABLED=true`.
 - `image` is the 720-pixel WebP rendition (`/api/media/:id/content?size=small`) of a
   public photo at least 300 px wide with an aspect ratio of at most 4:1: the first such
   photo of the post, or for a profile the portrait, else the newest public post's photo.

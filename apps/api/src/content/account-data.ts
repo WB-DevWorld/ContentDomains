@@ -59,7 +59,7 @@ export class AccountDataService {
     const id = account.accountId;
     const q = async <T extends object>(sql: string) => (await this.db.query<T>(sql, [id])).rows;
     const [profile] = await q<Record<string, unknown>>(
-      `SELECT id,kind,display_name AS "displayName",handle,bio,plan,created_at AS "createdAt" FROM accounts WHERE id=$1`);
+      `SELECT id,kind,display_name AS "displayName",handle,bio,plan,interests,created_at AS "createdAt" FROM accounts WHERE id=$1`);
     const collections = await q(`SELECT id,name,visibility,created_at AS "createdAt" FROM collections WHERE account_id=$1 AND deleted_at IS NULL ORDER BY created_at`);
     const posts = await q(`SELECT p.id,p.status,p.caption,p.private_context AS "privateContext",p.narration_visibility AS "narrationVisibility",
         p.narration_transcript AS "narrationTranscript",p.article,p.hashtags,p.visibility,c.name AS collection,pl.name AS place,
@@ -85,6 +85,11 @@ export class AccountDataService {
       UNION ALL SELECT 'message',message_id,reason,details,status,created_at FROM message_reports WHERE account_id=$1 ORDER BY 6`);
     const reportAppeals = await q(`SELECT source,report_id AS "reportId",reason,status,decision_note AS "decisionNote",created_at AS "createdAt",decided_at AS "decidedAt"
       FROM report_appeals WHERE account_id=$1 ORDER BY created_at`);
+    // M-146: staff decisions on this account's own content, and the review it asked for.
+    const contentDecisions = await q(`SELECT m.target_kind AS kind,m.target_id AS "contentId",m.action,m.reason,m.note,m.created_at AS "decidedAt",
+        r.reason AS "reviewRequest",r.status AS "reviewStatus",r.decision_note AS "reviewNote",r.created_at AS "reviewRequestedAt",r.decided_at AS "reviewDecidedAt"
+      FROM moderation_actions m LEFT JOIN moderation_reviews r ON r.action_id=m.id
+      WHERE m.target_account_id=$1 AND m.action IN ('hide','return_to_draft','delete','restore') ORDER BY m.created_at`);
     const notifications = await q(`SELECT kind,title,body,created_at AS "createdAt" FROM notifications WHERE account_id=$1 ORDER BY created_at DESC LIMIT 1000`);
     // M-079: the member's shop orders and the campaigns they paid for. Payment links, order
     // keys and internal WooCommerce addresses are left out; the WooCommerce order number is
@@ -119,6 +124,9 @@ export class AccountDataService {
     // M-145: products this account saved in the shop, and the notices it asked for.
     const savedProducts = await q(`SELECT product_id AS "productId",notify_stock AS "notifyStock",notify_price AS "notifyPrice",created_at AS "savedAt" FROM shop_saves
       WHERE account_id=$1 ORDER BY created_at`);
+    // M-146: reviews this account wrote, of members' offers and of shop products.
+    const reviews = await q(`SELECT 'offer' AS about,o.name AS name,r.rating,r.body,r.status,r.created_at AS "createdAt",r.edited_at AS "editedAt" FROM offering_reviews r JOIN content_offerings o ON o.id=r.offering_id WHERE r.reviewer_account_id=$1
+      UNION ALL SELECT 'shop product',product_title,rating,body,status,created_at,edited_at FROM shop_product_reviews WHERE reviewer_account_id=$1 ORDER BY "createdAt"`);
     // M-137: messages this account sent to Matlao and the answers.
     const contactMessages = await q(`SELECT reference,topic,message,link,status,reply,created_at AS "sentAt",handled_at AS "answeredAt" FROM contact_messages
       WHERE account_id=$1 ORDER BY created_at`);
@@ -157,9 +165,9 @@ export class AccountDataService {
       deletion: await this.deletion(account),
       collections, posts, media, comments, likes, saved, following,
       followerCount: Number(followers?.count ?? 0),
-      blocked, offerings, enquiryMessages: messages, reports, reportAppeals, notifications,
+      blocked, offerings, enquiryMessages: messages, reports, reportAppeals, contentDecisions, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
-      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts,
+      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, reviews,
       bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, payout: bookingPayout ?? null, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
       adSponsorships, intelligence: { subscription: intelSubscription ?? null, invoices: intelInvoices },
     };
@@ -290,7 +298,11 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       }
       await client.query(`UPDATE posts SET status='deleted',deleted_at=now(),version=version+1,narration_transcript=NULL,private_context='',article=NULL,caption='',
         processing_message=NULL,link_token=NULL,updated_at=now() WHERE account_id=$1 AND status<>'deleted'`, [id]);
+      await client.query('DELETE FROM comment_mentions WHERE account_id=$1 OR comment_id IN (SELECT id FROM post_comments WHERE account_id=$1)', [id]);
       await client.query("UPDATE post_comments SET status='deleted',body='[deleted]',version=version+1 WHERE account_id=$1 AND status<>'deleted'", [id]);
+      // M-146: the reviews this account wrote go too, like its comments.
+      await client.query('DELETE FROM offering_reviews WHERE reviewer_account_id=$1', [id]);
+      await client.query('DELETE FROM shop_product_reviews WHERE reviewer_account_id=$1', [id]);
       await client.query("UPDATE member_reports SET status='resolved',resolved_by='author_deleted',resolved_at=now() WHERE target_kind='comment' AND status='pending' AND target_id IN (SELECT id FROM post_comments WHERE account_id=$1)", [id]);
       await client.query("UPDATE content_offerings SET status='archived',archived_at=coalesce(archived_at,now()),version=version+1,updated_at=now() WHERE account_id=$1 AND status='active'", [id]);
       await client.query("UPDATE post_attachments SET status='inactive',updated_at=now() WHERE provider_account_id=$1", [id]);
@@ -310,6 +322,9 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       await client.query('DELETE FROM survey_answers WHERE account_id=$1', [id]);
       // M-137: messages to Matlao go with the account.
       await client.query('DELETE FROM contact_messages WHERE account_id=$1', [id]);
+      // M-146: nobody is left to answer. One staff are deciding this moment is left to them.
+      await client.query(`UPDATE moderation_reviews SET status='kept',decided_at=now(),decision_note='The account was deleted.'
+        WHERE id IN (SELECT id FROM moderation_reviews WHERE account_id=$1 AND status='pending' FOR UPDATE SKIP LOCKED)`, [id]);
       // M-090: the personal link stops working; sign-up source rows stay as counts for the "Deleted account".
       await client.query('DELETE FROM referral_keys WHERE account_id=$1', [id]);
       await client.query('UPDATE signup_sources SET landing_path=NULL WHERE account_id=$1', [id]);
@@ -319,7 +334,7 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       const freed = (await client.query<{ handle: string | null; owner: string | null }>(
         "SELECT a.handle,(SELECT i.id FROM identities i WHERE i.account_id=a.id ORDER BY i.created_at LIMIT 1) AS owner FROM accounts a WHERE a.id=$1", [id])).rows[0];
       if (freed?.handle) await holdHandle(client, freed.handle, { accountId: id, identityId: freed.owner }, 'deleted');
-      await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
+      await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',interests=NULL,portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
       // End every Matlao session on the account; AccessLobby and other apps are not affected.
       await client.query('UPDATE auth_sessions SET revoked_at=now() WHERE active_account_id=$1 AND revoked_at IS NULL', [id]);
       await client.query('UPDATE account_deletions SET completed_at=now() WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [id]);

@@ -12,7 +12,7 @@ import { useSession } from "./session";
 type Groups = { comments: boolean; likes: boolean; follows: boolean; enquiries: boolean; shares: boolean; updates: boolean };
 type Rules = { on: boolean; quietStart: number; quietEnd: number; digestHour: number; dailyLimit: number };
 const GROUPS: [keyof Groups, string][] = [
-  ["comments", "Comments on your posts and replies to you"],
+  ["comments", "Comments on your posts, replies to you and @mentions"],
   ["likes", "Likes on your posts"],
   ["follows", "New followers"],
   ["enquiries", "Enquiries about your products and services, and replies"],
