@@ -448,6 +448,8 @@ export class ShopService {
       settings: { ...settings, externalProducts: await this.flairoc.listed(settings) },
       products: settings.officialEnabled ? products.products.filter((p) => p.stock > 0).map(forMembers) : [],
       source: products.source, reason: settings.officialEnabled ? products.reason : 'The official shop is closed.',
+      // A store did not answer, so an empty list may not mean there is nothing (the site map asks, M-146).
+      incomplete: settings.officialEnabled && products.down.length > 0,
       payments: { simulated: this.simulated(), mode: this.mode() },
     };
   }

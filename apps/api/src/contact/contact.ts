@@ -197,6 +197,8 @@ export class ContactService {
       const unsent = answerEmail(before) === 'failed' || (before.status !== 'answered' && !before.email_sent_at);
       const emailed = status === 'answered' && !before.account_id && !!before.email && !!reply && (reply !== before.reply || unsent) && await mailReady(client);
       if (emailed) await client.query('UPDATE contact_messages SET email_due_at=now(),email_sent_at=NULL,email_attempts=0,email_error=NULL WHERE id=$1', [id]);
+      // New words staff send by hand: an earlier email no longer says what is written here.
+      else if (!before.account_id && reply && reply !== before.reply) await client.query('UPDATE contact_messages SET email_due_at=NULL,email_sent_at=NULL WHERE id=$1', [id]);
       else if (status !== 'answered') await client.query('UPDATE contact_messages SET email_due_at=NULL WHERE id=$1 AND email_sent_at IS NULL', [id]);
       await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
         [randomUUID(), account.identityId, account.accountId, 'admin.contact_message', id, JSON.stringify({ reference: before.reference, from: before.status, to: status, replied: !!reply, emailed })]);
@@ -208,6 +210,8 @@ export class ContactService {
 }
 
 const MAIL_ATTEMPTS = 5;
+/** The worker has other minute-by-minute work, so a round is short and ends at the first failure. */
+const MAIL_BATCH = 5;
 
 /** The worker holds the mail settings and reports once a minute whether they are complete. */
 async function mailReady(client: Pick<SqlClient, 'query'>): Promise<boolean> {
@@ -245,8 +249,9 @@ export function contactAnswerMail(origin: string, item: { reference: string; nam
 export async function sendDueContactAnswers(db: Pick<SqlClient, 'query'>, options: { send: MailSender | null; origin: string | undefined }): Promise<number> {
   if (!options.send || !options.origin) return 0;
   let sent = 0;
-  for (let n = 0; n < 50; n++) {
+  for (let n = 0; n < MAIL_BATCH; n++) {
     // Claiming moves the time on first, so a crash while sending cannot send again at once.
+    // (One that happens after sending and before the note below is sent once more, 15 minutes later.)
     const item = (await db.query<{ id: string; reference: string; name: string | null; email: string; message: string; reply: string }>(
       `UPDATE contact_messages SET email_attempts=email_attempts+1,email_due_at=now()+make_interval(mins => (email_attempts+1)*15)
         WHERE id=(SELECT id FROM contact_messages WHERE email_due_at<=now() AND email_sent_at IS NULL AND email_attempts<$1 AND status='answered'
@@ -261,6 +266,7 @@ export async function sendDueContactAnswers(db: Pick<SqlClient, 'query'>, option
     } catch (error) {
       const reason = (error instanceof Error ? error.message : 'Send failed').replace(/\s+/g, ' ').slice(0, 200);
       await db.query('UPDATE contact_messages SET email_error=$2 WHERE id=$1', [item.id, reason]);
+      break;
     }
   }
   return sent;

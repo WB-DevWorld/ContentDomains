@@ -103,7 +103,8 @@ test("the site address comes from APP_ORIGIN or the request host, never from a m
 test("the share read sends no cookies or key, and any failure gives null", async () => {
   let seen: { url: string; init: RequestInit } | undefined;
   const ok = await fetchSharePost(postId.toUpperCase(), { apiOrigin: "http://matlao-api:3001", fetcher: async (url, init) => { seen = { url, init }; return json(200, { post: publicPost })(); } });
-  assert.deepEqual(ok, publicPost);
+  // An API that does not say whether it is in the site map keeps it out of search.
+  assert.deepEqual(ok, { ...publicPost, listed: false });
   assert.equal(seen?.url, `http://matlao-api:3001/api/share/posts/${postId}`);
   assert.equal(seen?.init.credentials, "omit");
   assert.equal(new Headers(seen?.init.headers).get("cookie"), null);

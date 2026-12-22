@@ -51,6 +51,15 @@ function smtpUrl(env: NodeJS.ProcessEnv): string | null {
   } catch { return null; }
 }
 
+/** Mail that hangs must not hold up the worker. Nodemailer reads options from the address only; ones already there win. */
+export function withTimeouts(address: string): string {
+  const url = new URL(address);
+  for (const [name, ms] of [['connectionTimeout', 20000], ['greetingTimeout', 20000], ['socketTimeout', 30000]] as const) {
+    if (!url.searchParams.has(name)) url.searchParams.set(name, String(ms));
+  }
+  return url.href;
+}
+
 /** A sender for this environment, or null when mail is not set up. */
 export function smtpSender(env: NodeJS.ProcessEnv = process.env, fetcher?: Fetch): MailSender | null {
   const from = env.MATLAO_MAIL_FROM?.trim();
@@ -59,7 +68,7 @@ export function smtpSender(env: NodeJS.ProcessEnv = process.env, fetcher?: Fetch
   if (token) return forwardEmailApiSender(token, from, fetcher);
   const url = smtpUrl(env);
   if (!url) return null;
-  const transport = nodemailer.createTransport(url);
+  const transport = nodemailer.createTransport(withTimeouts(url));
   return async (message) => { await transport.sendMail({ from, ...message }); };
 }
 

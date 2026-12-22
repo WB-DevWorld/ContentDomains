@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { AdminService } from '../dist/admin/admin.service.js';
 import { ContentReviewsService } from '../dist/admin/content-reviews.js';
-import { AccountDataService } from '../dist/content/account-data.js';
+import { AccountDataService, purgeDueAccounts } from '../dist/content/account-data.js';
 
 // M-146: the owner of content staff took down asks once for another look.
 const pg = new PGlite();
@@ -95,6 +95,8 @@ test('a kept decision changes nothing, and a second decision can be asked about 
   const asked = await reviews.ask(ama, again.id, { reason: 'Removing is too much.' });
   await reviews.decide(second, asked.review.id, { outcome: 'changed', note: 'Fair.' });
   assert.equal(await state(id), 'hidden');
+  // The first decision stands again.
+  assert.deepEqual((await reviews.decisions(ama)).items.filter((entry: any) => entry.postId === id).map((entry: any) => [entry.action, entry.stands]), [['delete', false], ['hide', true]]);
   assert.match((await notice()).body, /still hidden from public view/);
 });
 
@@ -130,6 +132,53 @@ test('a post removed from the review queue can be asked about, and goes back to 
   assert.equal(await state(id), 'needs_review');
 });
 
+test('a hide that stands again after a reversed removal can still be asked about', async () => {
+  const { id } = await post('Hidden then removed');
+  for (const action of ['hide', 'delete']) await admin.moderate(moderator, 'post', id, { action, reason: 'spam', note: '', version: await version(id) });
+  const removal = await reviews.ask(ama, (await decision(id)).id, { reason: 'Too much.' });
+  await reviews.decide(second, removal.review.id, { outcome: 'changed', note: 'Yes.' });
+  const hide = (await reviews.decisions(ama)).items.find((entry: any) => entry.postId === id && entry.action === 'hide') as any;
+  assert.equal(hide.canAsk, true);
+  const asked = await reviews.ask(ama, hide.id, { reason: 'And this one.' });
+  assert.equal((await reviews.decide(second, asked.review.id, { outcome: 'changed', note: 'Yes.' })).putBack, true);
+  assert.equal(await state(id), 'published');
+});
+
+test('a post without narration comes back; one whose collection is deleted does not', async () => {
+  const quiet = await post('Curated, no narration'), orphan = await post('Collection deleted');
+  await sql.query('UPDATE posts SET narration_asset_id=NULL WHERE id=$1', [quiet.id]);
+  const own = randomUUID();
+  await sql.query('INSERT INTO collections(id,account_id,name) VALUES($1,$2,$3)', [own, ama.accountId, 'Soon deleted']);
+  await sql.query('UPDATE posts SET collection_id=$2 WHERE id=$1', [orphan.id, own]);
+  const outcome: boolean[] = [];
+  for (const { id } of [quiet, orphan]) {
+    await admin.moderate(moderator, 'post', id, { action: 'delete', reason: 'spam', note: '', version: await version(id) });
+    const asked = await reviews.ask(ama, (await decision(id)).id, { reason: 'Mine.' });
+    if (id === orphan.id) await sql.query('UPDATE collections SET deleted_at=now() WHERE id=$1', [own]);
+    outcome.push((await reviews.decide(second, asked.review.id, { outcome: 'changed', note: 'Sorry.' })).putBack);
+  }
+  assert.deepEqual(outcome, [true, false]);
+  assert.match((await notice()).body, /collection was deleted since/);
+});
+
+test('nothing of a deleted account comes back, and its requests are closed', async () => {
+  const gone = actor('Leaving member'), ids = [randomUUID(), randomUUID()], asked: string[] = [];
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Pro')", [gone.accountId, gone.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [gone.identityId, 'https://review.example.test', gone.identityId, gone.accountId, gone.displayName]);
+  for (const id of ids) {
+    await sql.query("INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id) SELECT $1,$2,$3,'f','product','Wig stand','Wood',place_id FROM posts WHERE place_id IS NOT NULL LIMIT 1", [id, gone.accountId, randomUUID()]);
+    await admin.moderate(moderator, 'offering', id, { action: 'delete', reason: 'spam', note: '', version: 1 });
+  }
+  for (const item of (await reviews.decisions(gone)).items) asked.push((await reviews.ask(gone, item.id, { reason: 'Mine.' })).review.id);
+  await sql.query("INSERT INTO account_deletions(id,account_id,requested_by,requested_at,due_at) VALUES($1,$2,$3,now()-interval '31 days',now()-interval '1 day')", [randomUUID(), gone.accountId, gone.identityId]);
+  await purgeDueAccounts(database);
+  await assert.rejects(reviews.decide(second, asked[0]!, { outcome: 'changed', note: 'x' }), /already been decided/);
+  // Even one that was being decided at that moment.
+  await sql.query("UPDATE moderation_reviews SET status='pending' WHERE id=$1", [asked[1]]);
+  assert.equal((await reviews.decide(second, asked[1]!, { outcome: 'changed', note: 'x' })).putBack, false);
+  assert.deepEqual((await sql.query('SELECT DISTINCT status FROM content_offerings WHERE account_id=$1', [gone.accountId])).rows, [{ status: 'removed' }]);
+});
+
 test('a profile put back during a deactivation stays hidden until the account returns', async () => {
   const v = (await sql.query('SELECT profile_version FROM accounts WHERE id=$1', [ama.accountId])).rows[0].profile_version;
   await admin.moderate(moderator, 'profile', ama.accountId, { action: 'hide', reason: 'inappropriate', note: '', version: v });
@@ -138,4 +187,16 @@ test('a profile put back during a deactivation stays hidden until the account re
   await sql.query("UPDATE accounts SET deactivated_at=now(),deactivated_by='owner',deactivated_profile_status='hidden' WHERE id=$1", [ama.accountId]);
   await reviews.decide(second, asked.review.id, { outcome: 'changed', note: 'Agreed.' });
   assert.deepEqual((await sql.query('SELECT profile_status,deactivated_profile_status FROM accounts WHERE id=$1', [ama.accountId])).rows[0], { profile_status: 'hidden', deactivated_profile_status: 'visible' });
+});
+
+test('migration 0109 lists posts removed from the review queue before it, once', async () => {
+  const { id } = await post('Removed before the release', 'needs_review');
+  await admin.removePost(moderator, id, { version: await version(id), reason: 'Not a hair post.' });
+  await sql.query('DELETE FROM moderation_actions WHERE target_id=$1', [id]);
+  const migration = await readFile(new URL('../migrations/0109_content_reviews_contact_email.sql', import.meta.url), 'utf8');
+  const backfill = /INSERT INTO moderation_actions[\s\S]+?;/.exec(migration)![0];
+  for (let run = 0; run < 2; run++) await sql.query(backfill);
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM moderation_actions WHERE target_id=$1', [id])).rows[0].n, 1);
+  const item = await decision(id);
+  assert.deepEqual([item.action, item.note, item.canAsk], ['delete', 'Not a hair post.', true]);
 });

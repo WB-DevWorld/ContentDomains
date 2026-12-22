@@ -49,8 +49,11 @@ export async function sitemapCounts(deps: SitemapDeps = {}): Promise<SitemapCoun
 export async function sitemapEntries(file: string, deps: SitemapDeps = {}): Promise<SitemapEntry[] | null> {
   if (file === "pages.xml") return PUBLIC_PAGES.map(path => ({ path }));
   if (file === "products.xml") {
-    const products = (await read("/api/shop", deps)).products;
-    return (Array.isArray(products) ? products : []).filter(product => PRODUCT_ID.test(String(product?.id ?? ""))).map(product => ({ path: "/shop/product/?id=" + encodeURIComponent(product.id) }));
+    const shop = await read("/api/shop", deps);
+    const products = Array.isArray(shop.products) ? shop.products : [];
+    // The shop still answers when a store is down, so an empty list may not be the real one.
+    if (!products.length && shop.incomplete) throw new Error("The shop could not be read.");
+    return products.filter(product => PRODUCT_ID.test(String(product?.id ?? ""))).map(product => ({ path: "/shop/product/?id=" + encodeURIComponent(product.id) }));
   }
   const match = /^(posts|profiles)-([1-9]\d{0,3})\.xml$/.exec(file);
   if (!match) return null;

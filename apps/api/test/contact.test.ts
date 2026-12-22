@@ -120,6 +120,11 @@ test('a visitor is emailed the answer once, with retries, and reopening cancels 
   assert.equal((await row()).answerEmail, 'sent');
   await due();
   assert.equal(await run(), 0, 'never twice');
+  // Words sent by hand later are not shown as emailed.
+  await sql.query("UPDATE platform_settings SET value='{\"ready\":false}' WHERE key='mailer'");
+  await service.handle(admin, id, { status: 'answered', reply: 'Changed by hand.' });
+  assert.equal((await row()).answerEmail, null);
+  await sql.query("UPDATE platform_settings SET value='{\"ready\":true}' WHERE key='mailer'");
   // Five failures stop, staff see it, and saving again tries again.
   await service.handle(admin, id, { status: 'answered', reply: 'A correction.' });
   for (let i = 0; i < 6; i++) { await due(); await run(async () => { throw new Error('mail refused'); }); }

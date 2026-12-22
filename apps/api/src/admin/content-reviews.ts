@@ -23,8 +23,10 @@ type DecisionRow = ActionRow & { label: string | null; post_id: string | null; c
 const iso = (value: Date | string) => new Date(value).toISOString();
 /** Decisions that take something away. Flags are internal; a restore gives back. */
 const TAKES_AWAY = "m.action IN ('hide','return_to_draft','delete')";
+/** A decision staff reversed after a request, and the restore that did it, cancel out. */
 const LATEST = `NOT EXISTS(SELECT 1 FROM moderation_actions n WHERE n.target_kind=m.target_kind AND n.target_id=m.target_id
-  AND n.action NOT IN ('flag','unflag') AND n.created_at>m.created_at)`;
+  AND n.action NOT IN ('flag','unflag') AND n.created_at>m.created_at
+  AND NOT EXISTS(SELECT 1 FROM moderation_reviews u WHERE u.put_back_action_id IS NOT NULL AND n.id IN (u.action_id,u.put_back_action_id)))`;
 /** What the content is called in a list: its own words, which only its owner and staff see. */
 const LABEL = `left(CASE m.target_kind
   WHEN 'post' THEN (SELECT caption FROM posts WHERE id=m.target_id)
@@ -109,7 +111,7 @@ export class ContentReviewsService {
       if (review.status !== 'pending') throw new ConflictException('This request has already been decided.');
       const action = (await client.query<ActionRow>('SELECT * FROM moderation_actions WHERE id=$1', [review.action_id])).rows[0]!;
       const result = outcome === 'changed' ? await putBack(client, account, action, note) : null;
-      await client.query('UPDATE moderation_reviews SET status=$2,decided_by=$3,decided_at=now(),decision_note=$4 WHERE id=$1', [id, outcome, account.identityId, note]);
+      await client.query('UPDATE moderation_reviews SET status=$2,decided_by=$3,decided_at=now(),decision_note=$4,put_back_action_id=$5 WHERE id=$1', [id, outcome, account.identityId, note, result?.actionId ?? null]);
       await audit(client, account.identityId, review.account_id, 'admin.content_review_decided', id, { decision: action.id, kind: action.target_kind, contentId: action.target_id, outcome, note, status: result?.status ?? null });
       const noun = TARGETS[action.target_kind].noun;
       await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,$3,'content_review',$4,$5) ON CONFLICT(event_key) DO NOTHING`,
@@ -121,11 +123,14 @@ export class ContentReviewsService {
 }
 
 /** Returns the content to what it was before the decision, when that is still possible. */
-async function putBack(client: SqlClient, account: ActingAccount, action: ActionRow, note: string): Promise<{ putBack: boolean; status: string | null; message: string }> {
+async function putBack(client: SqlClient, account: ActingAccount, action: ActionRow, note: string): Promise<{ putBack: boolean; status: string | null; message: string; actionId?: string }> {
   const { target_kind: kind, target_id: id } = action;
   const target = TARGETS[kind];
   // A deleted profile photo and bio were cleared, not hidden, so there is nothing to bring back.
   if (kind === 'profile' && action.action === 'delete') return { putBack: false, status: null, message: 'Your old photo and bio were not kept, so please add them again.' };
+  // Waits for an account deletion that is under way. Nothing of a deleted account comes back.
+  const deleted = await client.query<{ completed_at: Date | null }>('SELECT completed_at FROM account_deletions WHERE account_id=$1 FOR SHARE', [action.target_account_id]);
+  if (deleted.rows.some(item => item.completed_at)) return { putBack: false, status: null, message: 'The account was deleted, so nothing was put back.' };
   // The worker locks its job before touching a post. Keep the same order here.
   if (kind === 'post') await client.query("SELECT id FROM jobs WHERE kind='publish-post' AND payload->>'postId'=$1 ORDER BY id FOR UPDATE", [id]);
   const row = (await client.query<{ status: string; version: number }>(`SELECT ${target.status} AS status,${target.version} AS version FROM ${target.table} WHERE id=$1 FOR UPDATE`, [id])).rows[0];
@@ -133,17 +138,19 @@ async function putBack(client: SqlClient, account: ActingAccount, action: Action
   if (!row || !latest || row.status !== action.new_status) return { putBack: false, status: row?.status ?? null, message: `Your ${target.noun} has changed or been deleted since, so nothing was put back.` };
   if (kind === 'post') {
     const missing = await client.query(
-      `SELECT 1 FROM posts p WHERE p.id=$1 AND (NOT EXISTS(SELECT 1 FROM media_assets m WHERE m.id=p.narration_asset_id AND m.status='ready')
+      `SELECT 1 FROM posts p WHERE p.id=$1 AND ((p.narration_asset_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM media_assets m WHERE m.id=p.narration_asset_id AND m.status='ready'))
          OR EXISTS(SELECT 1 FROM post_media pm JOIN media_assets m ON m.id=pm.asset_id WHERE pm.post_id=p.id AND m.status<>'ready'))`, [id]);
     if (missing.rows.length) return { putBack: false, status: row.status, message: 'Its photos or recording were deleted since, so the post can’t be put back. You can post it again.' };
+    const collection = await client.query('SELECT 1 FROM collections WHERE id=(SELECT collection_id FROM posts WHERE id=$1) AND deleted_at IS NULL FOR SHARE', [id]);
+    if (!collection.rows.length) return { putBack: false, status: row.status, message: 'Its collection was deleted since, so the post can’t be put back. You can post it again.' };
   }
   // Publishing stopped when the post was removed, so one that was still being processed goes to staff review.
   const status = kind === 'post' && action.previous_status === 'processing' ? 'needs_review' : action.previous_status;
   // While an account is deactivated its profile stays hidden; it shows again when the account comes back.
   const paused = kind === 'profile' && (await client.query("UPDATE accounts SET deactivated_profile_status=$2,profile_version=profile_version+1 WHERE id=$1 AND deactivated_at IS NOT NULL RETURNING id", [id, status])).rows.length > 0;
   if (!paused) await client.query(`UPDATE ${target.table} SET ${target.status}=$2,${target.version}=${target.version}+1${target.touch ? ',updated_at=now()' : ''}${kind === 'post' ? ',processing_message=NULL' : ''} WHERE id=$1`, [id, status]);
-  await client.query(`INSERT INTO moderation_actions(target_kind,target_id,target_account_id,action,reason,note,previous_status,new_status,actor_identity_id)
-    VALUES($1,$2,$3,'restore','other',$4,$5,$6,$7)`, [kind, id, action.target_account_id, note, row.status, status, account.identityId]);
+  const restored = await client.query<{ id: string }>(`INSERT INTO moderation_actions(target_kind,target_id,target_account_id,action,reason,note,previous_status,new_status,actor_identity_id)
+    VALUES($1,$2,$3,'restore','other',$4,$5,$6,$7) RETURNING id`, [kind, id, action.target_account_id, note, row.status, status, account.identityId]);
   await audit(client, account.identityId, action.target_account_id, 'moderation.restore', id, { kind, note, from: row.status, to: status, version: row.version + 1, review: true });
   const services = action.action === 'delete' && (kind === 'post' || kind === 'offering')
     ? (await client.query(`SELECT 1 FROM post_attachments WHERE ${kind === 'post' ? 'post_id' : 'offering_id'}=$1 AND status='inactive' AND updated_at=(SELECT created_at FROM moderation_actions WHERE id=$2) LIMIT 1`, [id, action.id])).rows.length > 0 : false;
@@ -153,7 +160,7 @@ async function putBack(client: SqlClient, account: ActingAccount, action: Action
     : status === 'needs_review' ? 'It is back with our team to be checked before it goes live.'
     : status === 'failed' ? 'It is no longer removed, but publishing it had failed.'
     : 'It is back where it was.';
-  return { putBack: true, status, message: where + (services ? kind === 'post' ? ' Products and services need to be added to the post again.' : ' It needs to be added to your posts again.' : '') };
+  return { putBack: true, status, actionId: restored.rows[0]!.id, message: where + (services ? kind === 'post' ? ' Products and services need to be added to the post again.' : ' It needs to be added to your posts again.' : '') };
 }
 
 async function requireStaff(client: Pick<SqlClient, 'query'>, account: ActingAccount) {

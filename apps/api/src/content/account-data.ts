@@ -315,6 +315,9 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       await client.query('DELETE FROM survey_answers WHERE account_id=$1', [id]);
       // M-137: messages to Matlao go with the account.
       await client.query('DELETE FROM contact_messages WHERE account_id=$1', [id]);
+      // M-146: nobody is left to answer. One staff are deciding this moment is left to them.
+      await client.query(`UPDATE moderation_reviews SET status='kept',decided_at=now(),decision_note='The account was deleted.'
+        WHERE id IN (SELECT id FROM moderation_reviews WHERE account_id=$1 AND status='pending' FOR UPDATE SKIP LOCKED)`, [id]);
       // M-090: the personal link stops working; sign-up source rows stay as counts for the "Deleted account".
       await client.query('DELETE FROM referral_keys WHERE account_id=$1', [id]);
       await client.query('UPDATE signup_sources SET landing_path=NULL WHERE account_id=$1', [id]);

@@ -28,8 +28,8 @@ const IMAGE_PATH = /^\/api\/media\/[0-9a-f-]{36}\/content\?size=(small|share)$/i
 const HOST = /^[a-z0-9.-]+(:\d{1,5})?$/i;
 
 export type PreviewImage = { url: string; width: number; height: number };
-export type SharePost = { id: string; caption: string; author: { id: string; displayName: string }; image: PreviewImage | null };
-export type ShareAccount = { id: string; displayName: string; handle: string | null; bio: string; image: PreviewImage | null };
+export type SharePost = { id: string; caption: string; author: { id: string; displayName: string }; image: PreviewImage | null; listed?: boolean };
+export type ShareAccount = { id: string; displayName: string; handle: string | null; bio: string; image: PreviewImage | null; listed?: boolean };
 type HeaderReader = { get(name: string): string | null };
 type Fetcher = (input: string, init: RequestInit) => Promise<Response>;
 export type PreviewDeps = { apiOrigin?: string; fetcher?: Fetcher; timeoutMs?: number };
@@ -129,7 +129,7 @@ export function postMetadata(post: SharePost | null, origin: string | null, inde
   const title = heading || `${name} on ${SITE}`;
   const description = truncateText(rest || `A post by ${name} on ${SITE}.`);
   // The layout adds "| Matlao" to the tab title, so the tab never says Matlao twice.
-  return specificMetadata(origin, { pageTitle: heading || name, title, description, path: "/post/?id=" + encodeURIComponent(post.id), image: post.image, alt: title, type: "article", indexing });
+  return specificMetadata(origin, { pageTitle: heading || name, title, description, path: "/post/?id=" + encodeURIComponent(post.id), image: post.image, alt: title, type: "article", indexing: indexing && post.listed === true });
 }
 
 export function profileMetadata(account: ShareAccount | null, origin: string | null, indexing = false): Metadata {
@@ -137,7 +137,7 @@ export function profileMetadata(account: ShareAccount | null, origin: string | n
   const name = plainText(account.displayName) || SITE;
   const title = `${name} on ${SITE}`;
   const description = truncateText(account.bio || `See ${name}'s posts on ${SITE}.`);
-  return specificMetadata(origin, { pageTitle: name, title, description, path: "/profile/?id=" + encodeURIComponent(account.id), image: account.image, alt: name, type: "profile", indexing });
+  return specificMetadata(origin, { pageTitle: name, title, description, path: "/profile/?id=" + encodeURIComponent(account.id), image: account.image, alt: name, type: "profile", indexing: indexing && account.listed === true });
 }
 
 function image(value: unknown): PreviewImage | null {
@@ -176,7 +176,7 @@ export async function fetchSharePost(id: unknown, deps: PreviewDeps = {}): Promi
   const record = (await readShare("/api/share/posts/" + id.toLowerCase(), deps))?.post as Record<string, unknown> | undefined;
   const author = record?.author as Record<string, unknown> | undefined;
   if (!record || record.id !== id.toLowerCase() || typeof record.caption !== "string" || typeof author?.displayName !== "string" || typeof author.id !== "string") return null;
-  return { id: record.id, caption: record.caption, author: { id: author.id, displayName: author.displayName }, image: image(record.image) };
+  return { id: record.id, caption: record.caption, author: { id: author.id, displayName: author.displayName }, image: image(record.image), listed: record.listed === true };
 }
 
 export async function fetchShareAccount(id: unknown, deps: PreviewDeps = {}): Promise<ShareAccount | null> {
@@ -187,7 +187,7 @@ export async function fetchShareAccount(id: unknown, deps: PreviewDeps = {}): Pr
     id: record.id, displayName: record.displayName,
     handle: typeof record.handle === "string" ? record.handle : null,
     bio: typeof record.bio === "string" ? record.bio : "",
-    image: image(record.image),
+    image: image(record.image), listed: record.listed === true,
   };
 }
 

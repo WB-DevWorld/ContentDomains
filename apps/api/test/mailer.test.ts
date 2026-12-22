@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mailerReady, smtpSender } from '../dist/mailer.js';
+import nodemailer from 'nodemailer';
+import { mailerReady, smtpSender, withTimeouts } from '../dist/mailer.js';
 
 const message = { to: 'member@example.test', subject: 'Your Matlao invite', text: 'Hello', html: '<p>Hello</p>' };
 
@@ -29,4 +30,12 @@ test('mail stays off without a sender address or any transport', () => {
   assert.equal(mailerReady({ MATLAO_MAIL_FROM: 'Matlao <hello@matlao.com>' }), false);
   assert.equal(smtpSender({ MATLAO_MAIL_FROM: 'Matlao <hello@matlao.com>' }), null);
   assert.equal(mailerReady({ MATLAO_SMTP_URL: 'smtps://a%40b.test:p@smtp.example.test:465', MATLAO_MAIL_FROM: 'Matlao <hello@matlao.com>' }), true);
+});
+
+test('SMTP connections give up instead of hanging, and the sign-in in the address is unchanged', () => {
+  const options = (address: string) => (nodemailer.createTransport(withTimeouts(address)) as any).options;
+  const plain = options('smtps://hello%40matlao.com:p%3Aa%2Fs%2Bs@smtp.example.test:465');
+  assert.deepEqual([plain.host, plain.port, plain.secure, plain.auth.user, plain.auth.pass], ['smtp.example.test', 465, true, 'hello@matlao.com', 'p:a/s+s']);
+  assert.deepEqual([plain.connectionTimeout, plain.greetingTimeout, plain.socketTimeout], [20000, 20000, 30000]);
+  assert.equal(options('smtp://smtp.example.test:587?socketTimeout=5000').socketTimeout, 5000);
 });

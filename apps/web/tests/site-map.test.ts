@@ -38,6 +38,8 @@ test("the files cover every post and profile", async () => {
   assert.equal(await sitemapEntries("posts-9.xml", deps), null);
   for (const name of ["posts-0.xml", "users-1.xml", "posts-1", "../pages.xml"]) assert.equal(await sitemapEntries(name, deps), null);
   await assert.rejects(sitemapEntries("profiles-1.xml", deps));
+  await assert.rejects(sitemapEntries("products.xml", answers({ "/api/shop": { products: [], incomplete: true } })));
+  assert.deepEqual(await sitemapEntries("products.xml", answers({ "/api/shop": { products: [], incomplete: false } })), []);
   assert.ok(!sitemapXml("https://a&b", [{ path: "/" }]).includes("a&b"));
 });
 
@@ -47,8 +49,8 @@ test("listed pages exist and may be indexed; public posts, profiles and products
     assert.ok(existsSync(file), path);
     assert.ok(!readFileSync(file, "utf8").includes("robots"), path + " is listed but asks not to be indexed");
   }
-  const post = { id, caption: "Braids", author: { id, displayName: "Ama" }, image: null };
-  const account = { id, displayName: "Ama", handle: null, bio: "", image: null };
+  const post = { id, caption: "Braids", author: { id, displayName: "Ama" }, image: null, listed: true };
+  const account = { id, displayName: "Ama", handle: null, bio: "", image: null, listed: true };
   const product = { id: "a", title: "Wig", description: "", price: 1, currency: "GHS", variable: false, stock: 1, image: "https://x.example/a.jpg" };
   for (const [make, address] of [[(on?: boolean) => postMetadata(post, origin, on), "/post/?id=" + id], [(on?: boolean) => profileMetadata(account, origin, on), "/profile/?id=" + id], [(on?: boolean) => productMetadata(product, origin, on), "/shop/product/?id=a"]] as const) {
     assert.deepEqual(make().robots, { index: false, follow: false });
@@ -56,5 +58,6 @@ test("listed pages exist and may be indexed; public posts, profiles and products
     assert.deepEqual(make(true).robots, { index: true, follow: true });
     assert.equal(make(true).alternates?.canonical, origin + address);
   }
+  assert.deepEqual(postMetadata({ ...post, listed: false }, origin, true).robots, { index: false, follow: false }, "being looked at by staff");
   assert.deepEqual(postMetadata(null, origin, true).robots, { index: false, follow: false });
 });

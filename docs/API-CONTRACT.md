@@ -405,7 +405,7 @@ pending requests, oldest first; POST /admin/content-reviews/:id/decide with
 {outcome:"kept"|"changed",note} answers {review,putBack}, notifies the member and is
 audited. "changed" returns the content to its state before the decision (a post that was
 still processing goes to staff review). putBack is false when it changed or was deleted
-since, or a post's files are gone. Services stay off a post that is put back.
+since, the account was deleted, or a post's files or collection are gone. Services stay off a post that is put back.
 GET /admin/summary (staff only, M-101) returns counts of work waiting for a staff
 decision, never content: {review:{posts,reports,places,articles,services,appeals,total},
 moderation:{total}}. Moderation counts items flagged or with a pending member report.
@@ -943,7 +943,7 @@ A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise
 
 | Method and path | Who | Result |
 | --- | --- | --- |
-| `GET /api/shop` | Anyone | Market settings (countries, delivery, pickup, FLAIROC links, domains), products in stock (`id` is `woo-<n>` or, on simulated staging, `sample-<name>`), `source` (`woocommerce`, `sample`, `none`), `reason`, `payments.simulated`. M-075: optional `q`, `category`, `sort` (`featured`, `newest`, `price-asc`, `price-desc`; official products only, each currency sorted on its own with GHS first, M-146), `stock=any` (include sold out) and `source` (`matlao`, `flairoc`); adds `categories` and `query`. No parameters gives the earlier answer. M-077: a variable product has `variable: true`, `price` as its lowest buyable price (shown "From"), `stock` summed over variations, `variationAttributes` `[{name, options}]` and `variations` `[{id: "woo-<parent>-<variation>", attributes: {name: option}, price, stock, image, sku}]`. |
+| `GET /api/shop` | Anyone | Market settings (countries, delivery, pickup, FLAIROC links, domains), products in stock (`id` is `woo-<n>` or, on simulated staging, `sample-<name>`), `source` (`woocommerce`, `sample`, `none`), `reason`, `incomplete` (a store did not answer, M-146), `payments.simulated`. M-075: optional `q`, `category`, `sort` (`featured`, `newest`, `price-asc`, `price-desc`; official products only, each currency sorted on its own with GHS first, M-146), `stock=any` (include sold out) and `source` (`matlao`, `flairoc`); adds `categories` and `query`. No parameters gives the earlier answer. M-077: a variable product has `variable: true`, `price` as its lowest buyable price (shown "From"), `stock` summed over variations, `variationAttributes` `[{name, options}]` and `variations` `[{id: "woo-<parent>-<variation>", attributes: {name: option}, price, stock, image, sku}]`. |
 | `GET /api/shop/products/:id` | Anyone | M-075: one official product with `images`, `details` (plain text), `sku`, `attributes`, `categories`, `stock` (0 when sold out), up to six in-stock `related` products from the same category, and the pickup and delivery settings. M-077: a variation id opens its parent with `selected` set to that variation (`null` otherwise). 404 when not offered or the shop is closed; 503 when WooCommerce cannot be reached. |
 | `GET /api/shop/bag` | Signed in | Bag lines with current price and availability, total, and the last 30 orders. M-077: each line also has `options` ("Length: 20 in · Colour: 1B", empty for simple products) and `pageId`. |
 | `PUT /api/shop/bag/:productId` `{quantity}` | Signed in, CSRF | Sets a quantity (0 removes); checks stock and that the shop is open. M-077: a variation id (`woo-<parent>-<variation>`) is checked against that variation's own price and stock; a variable product's own id answers 400 "Choose the options for this product first." |
@@ -1119,6 +1119,7 @@ or a link key and answer only what a signed-out guest may already see.
 - `GET /api/share/sitemap` → `{ pageSize: 5000, posts, profiles }` and
   `GET /api/share/sitemap/:kind?page=N` (`posts` or `profiles`) → `{ items: [{ id, updatedAt? }] }`
   (M-146): public posts and visible profiles, without flagged ones or those of hidden profiles.
+  `listed` in the two reads above says whether the item is in it.
   The web server turns them into `/sitemap.xml` and `/sitemaps/*.xml`, which answer 404 until
   the image is built with `MATLAO_INDEXING_ENABLED=true`.
 - `image` is the 720-pixel WebP rendition (`/api/media/:id/content?size=small`) of a
