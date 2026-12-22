@@ -1,5 +1,5 @@
 "use client";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useSession } from "./session";
 import { NO_VIEWER, nextViewer } from "./viewer-key";
 
@@ -13,4 +13,11 @@ export function useViewerKey(): number {
   const viewer = useRef(NO_VIEWER);
   viewer.current = nextViewer(viewer.current, status, session ? JSON.stringify([session.user.id, session.account.id]) : "nobody");
   return viewer.current.turn;
+}
+
+/** Whether this page is still the one on screen, for a late answer that would move the person elsewhere. */
+export function useStillHere(): () => boolean {
+  const here = useRef(false);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  return () => here.current;
 }

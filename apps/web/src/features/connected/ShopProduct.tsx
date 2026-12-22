@@ -6,7 +6,7 @@ import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
-import { useViewerKey } from "./use-viewer-key";
+import { useStillHere, useViewerKey } from "./use-viewer-key";
 import { Loading, Problem } from "./Shell";
 import { money, productPrice, sellerName, storeHref, useMarket, type Bag, type Catalog, type Product } from "./Shop";
 import { addable, choiceReason, chosenVariation, initialChoice, optionState, productPath, sendProductView, type Choice } from "./shop-helpers";
@@ -41,6 +41,7 @@ function ProductFor() {
   const id = useSearchParams().get("id") ?? "";
   const { session } = useSession();
   const router = useRouter();
+  const stillHere = useStillHere();
   const market = useMarket();
   const detail = useResource<Detail>(id ? "/api/shop/products/" + encodeURIComponent(id) : null, "shop");
   const bagResource = useResource<Bag>(session ? "/api/shop/bag" : null, viewerScope(session));
@@ -112,7 +113,7 @@ function ProductFor() {
     setBusy(true);
     try {
       setBag(await api<Bag>("/api/shop/bag/" + encodeURIComponent(key), { method: "PUT", csrfToken: session.csrfToken, body: { quantity: next } }));
-      if (thenBag) { router.push("/shop/bag/"); return; }
+      if (thenBag) { if (stillHere()) router.push("/shop/bag/"); return; }
       setStatus(message);
     } catch (error) { setStatus(errorText(error)); }
     finally { setBusy(false); }

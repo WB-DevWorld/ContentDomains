@@ -158,7 +158,7 @@ function SavedFor() {
     <div className="ms-heading"><h1 ref={heading} tabIndex={-1}>Saved products</h1>{Boolean(answer?.products.length) && <small>{answer!.products.length} {answer!.products.length === 1 ? "product" : "products"}</small>}</div>
     {body()}
     {Boolean(answer?.products.length) && <p className="ms-fine">Notices appear in your Matlao notifications, at most one a day for each product. Looking for posts? They’re in <Link href="/saved/">Saved posts</Link>.</p>}
-    <ShopToast message={message} onClose={() => say("")}>{removed
+    <ShopToast message={message} onClose={() => say("")}>{session && removed
       ? <button type="button" className="shp-toast-action" aria-disabled={saves.busy || undefined} onClick={() => void undo(removed)}>Undo</button>
       : message.includes("in your bag.") ? <Link href="/shop/bag/">View bag</Link> : null}</ShopToast>
   </div>;

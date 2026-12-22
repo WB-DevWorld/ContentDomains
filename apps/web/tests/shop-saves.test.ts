@@ -61,5 +61,8 @@ test("a shop page starts afresh for another account, and only then", () => {
   assert.equal(viewer.turn, 0, "a failed check or renewal keeps a half-typed form");
   assert.equal(nextViewer(viewer, "authenticated", "B").turn, 1);
   assert.equal(nextViewer(nextViewer(viewer, "error", "nobody"), "authenticated", "B").turn, 1, "also when a failed check came between");
-  assert.equal(nextViewer(viewer, "expired", "nobody").turn, 1);
+  const ended = nextViewer(viewer, "expired", "nobody");
+  assert.equal(ended.turn, 0, "the page can still say that the session ended");
+  assert.equal(nextViewer(ended, "authenticated", "A").turn, 0, "the same person keeps the form after signing in again");
+  assert.equal(nextViewer(ended, "authenticated", "B").turn, 1, "a different person does not get it");
 });

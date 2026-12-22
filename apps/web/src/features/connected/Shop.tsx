@@ -7,7 +7,7 @@ import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
-import { useViewerKey } from "./use-viewer-key";
+import { useStillHere, useViewerKey } from "./use-viewer-key";
 import { BillingNameField, useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
 import { useProductImpressions } from "./product-impressions";
@@ -227,6 +227,7 @@ export default function Shop({ view = "shelf" }: { view?: ShopView }) {
 function ShopFor({ view }: { view: ShopView }) {
   const { session, status: sessionStatus } = useSession();
   const router = useRouter();
+  const stillHere = useStillHere();
   const market = useMarket();
   // M-075: search, category, sort, stock and source are filtered by the API; the address keeps them.
   const [filters, setFilters] = useState<ShopFilters>(DEFAULT_FILTERS);
@@ -400,7 +401,7 @@ function ShopFor({ view }: { view: ShopView }) {
       if (!simulated) await billing.save();
       await api<Order>("/api/shop/checkout", { method: "POST", csrfToken: session!.csrfToken, body: { method, market, country: destination, area, ...(pricedNow && method === "delivery" ? { phone, address } : {}), accept, seller: sellerGroup, bagSnapshot: JSON.stringify(checkoutLines.map(l => [l.productId, l.quantity, l.unitPrice])) } });
       setAccept(false);
-      router.push("/shop/orders/?placed=1");
+      if (stillHere()) router.push("/shop/orders/?placed=1");
     });
   }
   function act(order: Order, action: string) {
@@ -521,7 +522,7 @@ function ShopFor({ view }: { view: ShopView }) {
     {notes}
     <section id="ms-bag" className="ms-bag shp-bag" data-empty={!qty}>
       <div className="ms-heading"><h1>Your bag</h1><small>{qty} {qty === 1 ? "item" : "items"}</small></div>
-      {removed && <p className="shp-undo" role="status">{removed.title} was removed. <button type="button" className="ms-linkish" disabled={busy} onClick={() => void run(async () => {
+      {session && removed && <p className="shp-undo" role="status">{removed.title} was removed. <button type="button" className="ms-linkish" disabled={busy} onClick={() => void run(async () => {
         setBag(await api<Bag>(`/api/shop/bag/${encodeURIComponent(removed.id)}`, { method: "PUT", csrfToken: session!.csrfToken, body: { quantity: removed.quantity } }));
         setRemoved(null);
       })}>Undo</button></p>}

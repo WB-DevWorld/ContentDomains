@@ -5,6 +5,7 @@ import { api, errorText } from "./api";
 import { postPath, profilePath, signInPath } from "./mode";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
+import { useViewerKey } from "./use-viewer-key";
 import "./pending-action.css";
 import { productPath } from "./shop-helpers";
 import { savePath } from "./shop-saves";
@@ -28,6 +29,9 @@ const VERB: Record<PendingKind, string> = { save: "Save", like: "Like", follow: 
 
 /** Shown once after sign-in when a visitor's action is waiting. Lives in the app shell. */
 export function PendingActionPrompt() {
+  return <Prompt key={useViewerKey()} />;
+}
+function Prompt() {
   const { session, status } = useSession();
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [busy, setBusy] = useState(false);
