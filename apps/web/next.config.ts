@@ -25,7 +25,8 @@ const contentSecurityPolicy = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.backblazeb2.com https://*.matlao.com https://tiles.openfreemap.org" + mediaOrigin,
+  // flairoc.com: product photos of FLAIROC's connected redirect store (M-145).
+  "img-src 'self' data: blob: https://*.backblazeb2.com https://*.matlao.com https://flairoc.com https://tiles.openfreemap.org" + mediaOrigin,
   "media-src 'self' blob: https://*.backblazeb2.com https://*.matlao.com" + mediaOrigin,
   "connect-src 'self' https://*.backblazeb2.com https://cloudflareinsights.com https://tiles.openfreemap.org",
   "worker-src 'self' blob:",

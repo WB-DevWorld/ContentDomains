@@ -347,3 +347,10 @@ test('EA-056: a payment page that is not on Paystack is never handed out; the or
   const order: any = await shop.checkout(buyer, { method: 'pickup', market: 'GH', accept: true });
   assert.match(order.paymentUrl ?? order.goodsPaymentUrl ?? '', /^https:\/\/checkout\.paystack\.com\//);
 });
+
+test('M-145: doubly escaped WooCommerce names are decoded once into plain text', async () => {
+  const { decodeEntities } = await import('../dist/shop/stores.js');
+  assert.equal(decodeEntities('32 Inch &amp;#8211; Blonde'), '32 Inch \u2013 Blonde');
+  assert.equal(decodeEntities('Hair &amp; Wigs &#x2019;s &ndash; x'), 'Hair & Wigs \u2019s \u2013 x');
+  assert.equal(decodeEntities('bad &#0; &#1114112; &unknown;'), 'bad     &unknown;');
+});
