@@ -50,9 +50,9 @@ export function SignInsSetting({ securityUrl }: { securityUrl: string | null }) 
           <div><strong>{deviceLabel(item)}</strong><small>{item.current ? "This device" : `Last used ${when(item.lastUsedAt)}`} · Signed in {when(item.signedInAt)}</small></div>
           {!item.current && <button type="button" className="ct-text-button" disabled={Boolean(busy)} onClick={() => void end(item)}>{busy === item.id ? "Signing out…" : "Sign out"}<span className="sf-sr"> {deviceLabel(item)}, last used {when(item.lastUsedAt)}</span></button>}
         </li>)}</ul>
-        {others.length > 0 ? <button type="button" className="ct-button ct-button-soft" disabled={Boolean(busy)} onClick={() => void end("others")}>{busy === "others" ? "Signing out…" : "Sign out everywhere else"}</button>
-          : <small>You’re signed in on this device only.</small>}
-        {others.length > 0 && <small>This also turns off Matlao notifications on your other devices.</small>}
+        {others.length === 0 && <small>No other device is signed in now.</small>}
+        <button type="button" className="ct-button ct-button-soft" disabled={Boolean(busy)} onClick={() => void end("others")}>{busy === "others" ? "Signing out…" : "Sign out everywhere else"}</button>
+        <small>This also turns off Matlao notifications on your other devices, and asks for your password wherever you sign in next.</small>
         <small>Lost a device, or don’t know one of these? {securityUrl ? <><a className="ct-text-link" href={securityUrl} target="_blank" rel="noopener noreferrer">Change your password in AccessLobby<span className="sf-sr"> (opens AccessLobby)</span></a> too, because it may still be signed in there.</> : "Change your AccessLobby password too, because it may still be signed in there."}</small>
       </>}
     </div>}</div>

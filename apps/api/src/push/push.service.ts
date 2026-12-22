@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import { pushIdentity } from './push-delivery.js';
 import { parsePushRules, parsePushSettings, readPushRules, readPushSettings } from './push-policy.js';
@@ -52,9 +52,12 @@ export class PushService {
 
   async settings(account: Account) {
     const row = (await this.db.query<{ value: unknown }>('SELECT value FROM notification_settings WHERE account_id=$1', [account.accountId])).rows[0];
-    const devices = Number((await this.db.query<{ n: string }>('SELECT count(*)::text AS n FROM push_subscriptions WHERE account_id=$1', [account.accountId])).rows[0]?.n ?? 0);
+    const endpoints = (await this.db.query<{ endpoint: string }>('SELECT endpoint FROM push_subscriptions WHERE account_id=$1', [account.accountId])).rows;
     const rules = await this.readRules(this.db);
-    return { settings: readPushSettings(row?.value), devices, rules: { on: rules.on, quietStart: rules.quietStart, quietEnd: rules.quietEnd, digestHour: rules.digestHour, dailyLimit: rules.dailyLimit } };
+    return { settings: readPushSettings(row?.value), devices: endpoints.length,
+      // Fingerprints, so a browser can tell whether it is still one of them without the addresses being sent (M-146).
+      deviceKeys: endpoints.map(device => createHash('sha256').update(device.endpoint).digest('hex')),
+      rules: { on: rules.on, quietStart: rules.quietStart, quietEnd: rules.quietEnd, digestHour: rules.digestHour, dailyLimit: rules.dailyLimit } };
   }
 
   async updateSettings(account: Account, value: unknown) {

@@ -142,6 +142,8 @@ test('the worker sends one message per batch, drops dead devices and never pushe
   await assert.rejects(service.subscribe({ accountId: member, identityId: null } as any, { endpoint: 'https://evil.example/x', keys: phone.keys }), /not supported/);
   await service.subscribe({ accountId: member, identityId: null } as any, { endpoint: 'https://fcm.googleapis.com/fcm/send/phone', keys: phone.keys });
   await service.subscribe({ accountId: member, identityId: null } as any, { endpoint: 'https://web.push.apple.com/laptop', keys: laptop.keys });
+  const { createHash } = await import('node:crypto');
+  assert.ok((await service.settings({ accountId: member })).deviceKeys.includes(createHash('sha256').update('https://web.push.apple.com/laptop').digest('hex')));
   // Someone without a device: their notification is marked skipped and never sent later.
   await sql.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,'q1','comment','t','b')", [randomUUID(), quietMember]);
   await sql.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body,created_at) VALUES($1,$2,'m1','comment','Ama commented on your post','Lovely',$3),($4,$2,'m2','reply','Kofi replied to you','Thanks',$3),($5,$2,'m3','follow','New follower','Esi followed you.',$3)",
