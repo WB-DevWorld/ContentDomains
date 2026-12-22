@@ -14,6 +14,8 @@ export function deliverySentence(products: PromiseProduct[], settings: PromiseSe
   if (!here.length || !settings.deliveryCountries.length) return "";
   if (settings.deliveryAreas && !settings.deliveryAreas.length && here.every(pricedBeforePayment)) return "";
   const where = settings.deliveryCountries.map(code => settings.countries[code] ?? code).join(", ");
+  // The product page's answer does not list the areas. Unknown is not "everywhere" (M-143).
+  if (!settings.deliveryAreas && here.every(pricedBeforePayment)) return `Delivery to selected areas in ${where}. Your bag lists them and shows the delivery price before you pay.`;
   const areas = settings.deliveryAreas?.length ? `${settings.deliveryAreas.length} ${settings.deliveryAreas.length === 1 ? "area" : "areas"} in ${where}` : where;
   if (here.every(pricedBeforePayment)) return `Delivery to ${areas}. You see the delivery price before you pay.`;
   if (here.some(pricedBeforePayment)) return `Delivery to ${areas}. Your bag shows how delivery is priced.`;
@@ -70,16 +72,17 @@ export type OrderStep = { label: string; state: "done" | "now" | "next" };
 /** Where a live order is, as four or five steps; null once it is cancelled, refunded or under review. */
 export function orderSteps(order: Tracked): OrderStep[] | null {
   const pickup = order.method === "pickup";
+  // Only a connected store reports that a delivery arrived, so the others end at "On its way".
   const labels = pickup ? ["Paid", "Being prepared", "Ready to collect", "Collected"]
     : order.backend === "medusa" ? ["Paid", "Being prepared", "On its way", "Delivered"]
-    : ["Goods paid", "Delivery paid", "Being prepared", "On its way", "Delivered"];
+    : ["Goods paid", "Delivery paid", "Being prepared", "On its way"];
   const quoted = !pickup && order.backend !== "medusa";
   // How many steps are behind the order. The step after them is the one happening now.
   const done = order.stage === "awaiting-payment" ? 0
     : ["awaiting-quote", "quote-ready", "delivery-due", "quote-expired"].includes(order.stage) ? 1
     : order.stage === "ready-to-dispatch" ? (quoted ? 2 : 1)
     : order.stage === "pickup" ? (order.readyAt ? 2 : 1)
-    : order.stage === "dispatched" ? (order.deliveredAt ? labels.length : labels.length - 2)
+    : order.stage === "dispatched" ? (order.deliveredAt ? labels.length : labels.indexOf("On its way"))
     : order.stage === "collected" ? labels.length : -1;
   return done < 0 ? null : labels.map((label, at) => ({ label: at === 0 && !done ? "Payment" : label, state: at < done ? "done" : at === done ? "now" : "next" }));
 }

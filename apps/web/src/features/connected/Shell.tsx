@@ -5,6 +5,7 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { startErrorReports } from "../analytics/error-reports";
 import Icon, { BrandMark, type IconName } from "@/components/Icon";
 import { errorText, splitReference } from "./api";
+import { clearShopLocal } from "./shop-local";
 import { signOut, type SignOutScope } from "./signout";
 import { safeReturnTo, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
@@ -182,7 +183,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   async function leave(scope: SignOutScope) {
     if (!session || signingOut) return;
     setSigningOut(true); setSignOutIssue("");
-    try { const issue = await signOut(scope, session.csrfToken); if (issue) { setSignOutIssue(issue); refresh(); } }
+    try { const issue = await signOut(scope, session.csrfToken); clearShopLocal(); if (issue) { setSignOutIssue(issue); refresh(); } }
     catch (error) { setSignOutIssue(errorText(error)); setSigningOut(false); }
   }
   const kind = session?.account.kind.toLowerCase() === "organization" ? "Organization" : "Personal";

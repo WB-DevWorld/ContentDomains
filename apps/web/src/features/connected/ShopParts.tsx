@@ -5,6 +5,7 @@ import Icon from "@/components/Icon";
 import { api, ApiError } from "./api";
 import { signInPath, signupPath } from "./mode";
 import { useSession } from "./session";
+import { Loading } from "./Shell";
 import { SignupConsent } from "./legal-links";
 import { bottomCover, money, productPrice, sellerName, storeHref, type Bag, type Catalog, type Product } from "./Shop";
 import { addable, productPath, type ShopVariation } from "./shop-helpers";
@@ -40,10 +41,10 @@ export function useGuestBagMove(bag: Bag | null, done: (message: string) => void
 
 /** The shop's own bar: the shelf, orders and the bag, on every shop page and at every size. */
 export function ShopBar({ current, count, onShelf }: { current: "shelf" | "product" | "bag" | "orders"; count: number; onShelf?: () => void }) {
-  return <nav className="sf-bar" aria-label="Matlao shop">
+  return <nav className="shp-bar" aria-label="Matlao shop">
     <Link href="/shop/" aria-current={current === "shelf" ? "page" : undefined} onClick={onShelf}>{current === "product" && <span aria-hidden="true">‹ </span>}Shop</Link>
     <Link href="/shop/orders/" aria-current={current === "orders" ? "page" : undefined}>Your orders</Link>
-    <Link href="/shop/bag/" className="sf-bar-bag" aria-current={current === "bag" ? "page" : undefined} aria-label={"Bag, " + (count === 1 ? "1 item" : count + " items")}><Icon name="bag" size={20} />Bag{count > 0 && <b>{count}</b>}</Link>
+    <Link href="/shop/bag/" className="shp-bar-bag" aria-current={current === "bag" ? "page" : undefined} aria-label={"Bag, " + (count === 1 ? "1 item" : count + " items")}><Icon name="bag" size={20} />Bag{count > 0 && <b>{count}</b>}</Link>
   </nav>;
 }
 
@@ -53,7 +54,7 @@ export function ShopFacts({ catalog, products }: { catalog: Catalog; products: P
   const delivery = deliverySentence(products, settings);
   const paystack = !payments.simulated && products.some(pricedBeforePayment);
   const pickup = settings.pickupEnabled && products.some(p => p.pickup && p.store?.mode !== "redirect");
-  return <ul className="sf-facts" aria-label="How the shop works">
+  return <ul className="shp-facts" aria-label="How the shop works">
     {paystack && <li><Icon name="check" size={18} /><span><strong>Pay by card or Mobile Money</strong> on Paystack’s secure page.</span></li>}
     {delivery && <li><Icon name="pin" size={18} /><span><strong>{delivery.split(". ")[0]}.</strong> {delivery.split(". ").slice(1).join(". ")}</span></li>}
     {pickup && <li><Icon name="bag" size={18} /><span><strong>Pickup at {settings.pickupDesk}</strong> once the shop says your order is ready.</span></li>}
@@ -65,7 +66,7 @@ export function ShopFacts({ catalog, products }: { catalog: Catalog; products: P
 export function ShopPhoto({ src, alt = "", category, size = 400, eager = false }: { src: string | null; alt?: string; category: string; size?: number; eager?: boolean }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (src && failed !== src) return <img src={src} alt={alt} width={size} height={size} loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setFailed(src)} />;
-  return <span className="sf-nophoto" role={alt ? "img" : undefined} aria-label={alt ? alt + ", no photo yet" : undefined}><span aria-hidden="true">{category}</span><small aria-hidden="true">No photo yet</small></span>;
+  return <span className="shp-nophoto" role={alt ? "img" : undefined} aria-label={alt ? alt + ", no photo yet" : undefined}><span aria-hidden="true">{category}</span><small aria-hidden="true">No photo yet</small></span>;
 }
 
 /** One product on a shelf. The whole card leads to its page; the button adds it without leaving. */
@@ -75,26 +76,26 @@ export function ShopCard({ product, inBag, busy, onAdd, impression, eager = fals
   const choices = product.variable ? choicesLine(product.variationAttributes) : "";
   const few = product.variable || redirect ? "" : lowStock(product.stock);
   const room = addable(product.stock, inBag);
-  return <article id={"item-" + product.id} ref={impression} className="sf-card">
+  return <article id={"item-" + product.id} ref={impression} className="shp-card">
     {/* The picture repeats the title link below, so it is skipped by keyboards and screen readers (M-136). */}
-    <Link href={productPath(product.id)} className="sf-card-photo" tabIndex={-1} aria-hidden="true">
+    <Link href={productPath(product.id)} className="shp-card-photo" tabIndex={-1} aria-hidden="true">
       <ShopPhoto src={product.image} category={product.category} eager={eager} />
       {product.stock <= 0 ? <em>Out of stock</em> : isNew(product.createdAt, now) && <em>New</em>}
     </Link>
-    <div className="sf-card-text">
+    <div className="shp-card-text">
       <small>{product.category}</small>
       <h3><Link href={productPath(product.id)}>{product.title}</Link></h3>
       {product.description && <p>{product.description}</p>}
-      <strong className="sf-price">{productPrice(product)}</strong>
-      <span className="sf-card-note">{[few, choices, seller && (redirect ? "On " : "From ") + seller].filter(Boolean).join(" · ")}</span>
+      <strong className="shp-price">{productPrice(product)}</strong>
+      <span className="shp-card-note">{[few, choices, seller && (redirect ? "On " : "From ") + seller].filter(Boolean).join(" · ")}</span>
     </div>
     {redirect
-      ? <a className="sf-card-action" href={storeHref(product.id, "shop")} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${product.title} on ${seller} (opens in a new tab)`}>Buy on {seller} <span aria-hidden="true">↗</span></a>
+      ? <a className="shp-card-action" href={storeHref(product.id, "shop")} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${product.title} on ${seller} (opens in a new tab)`}>Buy on {seller} <span aria-hidden="true">↗</span></a>
       : product.stock <= 0
-      ? <Link className="sf-card-action is-quiet" href={productPath(product.id)} aria-label={"See " + product.title}>See details</Link>
+      ? <Link className="shp-card-action is-quiet" href={productPath(product.id)} aria-label={"See " + product.title}>See details</Link>
       : product.variable
-      ? <Link className="sf-card-action" href={productPath(product.id)} aria-label={"Choose options for " + product.title}>Choose options</Link>
-      : <button type="button" className="sf-card-action" disabled={busy || room <= 0} aria-label={room <= 0 ? `All available ${product.title} is in your bag` : `Add ${product.title} to bag${inBag ? `, ${inBag} in your bag` : ""}`} onClick={() => onAdd(product)}>{room <= 0 ? "All in your bag" : inBag ? `Add 1 more · ${inBag} in bag` : "Add to bag"}</button>}
+      ? <Link className="shp-card-action" href={productPath(product.id)} aria-label={"Choose options for " + product.title}>Choose options</Link>
+      : <button type="button" className="shp-card-action" disabled={busy || room <= 0} aria-label={room <= 0 ? `All available ${product.title} is in your bag` : `Add ${product.title} to bag${inBag ? `, ${inBag} in your bag` : ""}`} onClick={() => onAdd(product)}>{room <= 0 ? "All in your bag" : inBag ? `Add 1 more · ${inBag} in bag` : "Add to bag"}</button>}
   </article>;
 }
 
@@ -103,8 +104,8 @@ export function ShopToast({ message, onClose, children }: { message: string; onC
   const box = useRef<HTMLDivElement>(null);
   const [bottom, setBottom] = useState(16);
   useEffect(() => { if (message && box.current) setBottom(bottomCover(box.current.getBoundingClientRect()) + 12); }, [message]);
-  return <div className="sf-toast-region" role="status" aria-live="polite">
-    {message && <div className="sf-toast" ref={box} style={{ bottom }}><p>{message}</p>{children}<button type="button" aria-label="Close message" onClick={onClose}><Icon name="x" size={18} /></button></div>}
+  return <div className="shp-toast-region" role="status" aria-live="polite">
+    {message && <div className="shp-toast" ref={box} style={{ bottom }}><p>{message}</p>{children}<button type="button" aria-label="Close message" onClick={onClose}><Icon name="x" size={18} /></button></div>}
   </div>;
 }
 
@@ -113,9 +114,9 @@ export function RecentlyViewed({ except }: { except?: string }) {
   const raw = useSyncExternalStore(subscribeShopLocal, seenRaw, none);
   const seen = useMemo(() => parseSeen(raw).filter(item => item.id !== except), [raw, except]);
   if (!seen.length) return null;
-  return <section className="sf-seen" aria-labelledby="sf-seen-title">
-    <div className="ms-heading"><h2 id="sf-seen-title">Recently viewed</h2><button type="button" className="ms-linkish" onClick={clearSeen}>Clear</button></div>
-    <ul className="sf-rail">{seen.map(item => <li key={item.id}><Link href={productPath(item.id)}><ShopPhoto src={item.image} category="Shop" size={160} /><strong>{item.title}</strong><span>{productPrice(item)}</span></Link></li>)}</ul>
+  return <section className="shp-seen" aria-labelledby="shp-seen-title">
+    <div className="ms-heading"><h2 id="shp-seen-title">Recently viewed</h2><button type="button" className="ms-linkish" onClick={clearSeen}>Clear</button></div>
+    <ul className="shp-rail">{seen.map(item => <li key={item.id}><Link href={productPath(item.id)}><ShopPhoto src={item.image} category="Shop" size={160} /><strong>{item.title}</strong><span>{productPrice(item)}</span></Link></li>)}</ul>
   </section>;
 }
 
@@ -130,19 +131,21 @@ export function catalogItem(products: Product[], id: string): { product: Product
 }
 
 /** A visitor's bag: real prices and stock from the shop now, and one clear step to buy. */
-export function GuestBag({ lines, products }: { lines: GuestLine[]; products: Product[] }) {
+export function GuestBag({ lines, products, closed, loading }: { lines: GuestLine[]; products: Product[]; closed: string; loading: boolean }) {
   if (!lines.length) return <EmptyBag />;
+  if (loading) return <Loading text="Opening your bag…" />;
   const rows = lines.map(line => ({ line, item: catalogItem(products, line.id) }));
   const total = rows.reduce((sum, { line, item }) => sum + (item ? (item.variation ?? item.product).price * line.quantity : 0), 0);
   return <>
+    {closed && <p className="shp-bag-note" role="status">The shop isn’t open in {closed}. Choose another shopping country on the <Link href="/shop/">shop page</Link> to buy these.</p>}
     <ul>{rows.map(({ line, item }) => {
       const stock = item ? (item.variation ?? item.product).stock : 0;
       const title = item?.product.title ?? "No longer offered";
       const options = item?.variation ? Object.entries(item.variation.attributes).map(([name, value]) => `${name}: ${value}`).join(" · ") : "";
       return <li key={line.id}>
-        <span className="sf-line"><ShopPhoto src={item?.variation?.image ?? item?.product.image ?? null} category={item?.product.category ?? "Shop"} size={72} />
+        <span className="shp-line"><ShopPhoto src={item?.variation?.image ?? item?.product.image ?? null} category={item?.product.category ?? "Shop"} size={72} />
           <span><strong>{item ? <Link href={productPath(line.id)} className="ms-card-link">{title}</Link> : title}</strong>{options && <small className="ms-line-options">{options}</small>}{item && <small>{money((item.variation ?? item.product).price)} each</small>}
-            {item && stock < line.quantity && <small className="sf-line-issue">{stock > 0 ? `Only ${stock} left` : "Out of stock"}</small>}
+            {item && stock < line.quantity && <small className="shp-line-issue">{stock > 0 ? `Only ${stock} left` : "Out of stock"}</small>}
             <button type="button" className="ms-linkish" aria-label={`Remove ${title}${options ? ", " + options : ""}`} onClick={() => setGuestQuantity(line.id, 0)}>Remove</button></span></span>
         <div className="ms-stepper">
           <button type="button" aria-label={"Remove one " + title} onClick={() => setGuestQuantity(line.id, line.quantity - 1)}>−</button><span>{line.quantity}</span>
@@ -151,15 +154,15 @@ export function GuestBag({ lines, products }: { lines: GuestLine[]; products: Pr
         <strong>{item ? money((item.variation ?? item.product).price * line.quantity) : "–"}</strong>
       </li>;
     })}</ul>
-    <div className="sf-guest-checkout">
-      <dl className="sf-summary"><div><dt>Goods</dt><dd>{money(total)}</dd></div><div><dt>Delivery or pickup</dt><dd>Chosen at checkout</dd></div></dl>
-      <a className="ms-primary sf-wide" href={signInPath("/shop/bag/")}>Sign in to check out</a>
-      <a className="sf-quiet sf-wide" href={signupPath("/shop/bag/")}>Create an account</a>
+    <div className="shp-guest-checkout">
+      <dl className="shp-summary"><div><dt>Goods</dt><dd>{money(total)}</dd></div><div><dt>Delivery or pickup</dt><dd>Chosen at checkout</dd></div></dl>
+      <a className="ms-primary shp-wide" href={signInPath("/shop/bag/")}>Sign in to check out</a>
+      <a className="shp-quiet shp-wide" href={signupPath("/shop/bag/")}>Create an account</a>
       <p className="ms-fine">Your bag is kept on this device and comes with you when you sign in. Your account keeps your orders and tells you when they move.</p>
       <SignupConsent />
     </div>
   </>;
 }
 export function EmptyBag() {
-  return <div className="sf-empty"><Icon name="bag" size={30} /><h2>Your bag is empty</h2><p>Add something from the shelf and it waits for you here.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>;
+  return <div className="shp-empty"><Icon name="bag" size={30} /><h2>Your bag is empty</h2><p>Add something from the shelf and it waits for you here.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>;
 }

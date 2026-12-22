@@ -27,9 +27,9 @@ export default function ShopLooks({ tag }: { tag: string }) {
   }, []);
   const feed = useResource<FeedPage>(near ? feedRequest({ mode: "discover", tag }) : null, viewerScope(session));
   const posts = (feed.data?.items ?? []).filter(post => cover(post)).slice(0, 6);
-  return <div ref={spot}>{posts.length > 0 && <section className="sf-looks" aria-labelledby="sf-looks-title">
-    <div className="ms-heading"><h2 id="sf-looks-title">Looks for ideas</h2><Link href={"/explore/?tag=" + encodeURIComponent(tag)}>More #{tag}</Link></div>
+  return <div ref={spot}>{posts.length > 0 && <section className="shp-looks" aria-labelledby="shp-looks-title">
+    <div className="ms-heading"><h2 id="shp-looks-title">Looks for ideas</h2><Link href={"/explore/?q=" + encodeURIComponent("#" + tag)}>More #{tag}</Link></div>
     <p className="ms-fine">Members’ own #{tag} posts. They may not have used this product.</p>
-    <ul className="sf-rail">{posts.map(post => <li key={post.id}><Link href={postPath(post.id)}><ShopPhoto src={cover(post) ?? null} alt={"Look shared by " + post.author.displayName} category="Look" size={160} /><strong>{post.author.displayName}</strong>{post.place && <span>{post.place.name}</span>}</Link></li>)}</ul>
+    <ul className="shp-rail">{posts.map(post => <li key={post.id}><Link href={postPath(post.id)}><ShopPhoto src={cover(post) ?? null} alt={"Look shared by " + post.author.displayName} category="Look" size={160} /><strong>{post.author.displayName}</strong>{post.place && <span>{post.place.name}</span>}</Link></li>)}</ul>
   </section>}</div>;
 }

@@ -63,11 +63,11 @@ export default function ShopProduct() {
   const count = (session ? bag?.lines ?? [] : guestLines).reduce((sum, line) => sum + line.quantity, 0);
 
   const back = <ShopBar current="product" count={count} />;
-  if (!id) return <div className="ms-shop sf-shop ms-product-page">{back}<div className="ct-empty"><h1>Open a product from the shop.</h1><Link className="ct-button" href="/shop/">Go to the shop</Link></div></div>;
-  if (detail.loading && !detail.data) return <div className="ms-shop sf-shop ms-product-page">{back}<Loading text="Opening the product…" /></div>;
+  if (!id) return <div className="ms-shop shp-shop ms-product-page">{back}<div className="ct-empty"><h1>Open a product from the shop.</h1><Link className="ct-button" href="/shop/">Go to the shop</Link></div></div>;
+  if (detail.loading && !detail.data) return <div className="ms-shop shp-shop ms-product-page">{back}<Loading text="Opening the product…" /></div>;
   if (detail.error) {
     const missing = /not offered|closed/i.test(detail.error);
-    return <div className="ms-shop sf-shop ms-product-page">{back}{missing
+    return <div className="ms-shop shp-shop ms-product-page">{back}{missing
       ? <div className="ct-empty"><h1>This product isn’t available.</h1><p>{detail.error}</p><Link className="ct-button" href="/shop/">See the shop</Link></div>
       : <Problem message={detail.error} retry={detail.reload} />}</div>;
   }
@@ -127,9 +127,9 @@ export default function ShopProduct() {
     }
   }
 
-  return <div className="ms-shop sf-shop ms-product-page">
+  return <div className="ms-shop shp-shop ms-product-page">
     {back}
-    <nav className="sf-crumbs" aria-label="You are here"><Link href="/shop/">Shop</Link><span aria-hidden="true">›</span><Link href={"/shop/?category=" + encodeURIComponent(product.category)}>{product.category}</Link></nav>
+    <nav className="shp-crumbs" aria-label="You are here"><Link href="/shop/">Shop</Link><span aria-hidden="true">›</span><Link href={"/shop/?category=" + encodeURIComponent(product.category)}>{product.category}</Link></nav>
     {payments.simulated && <p className="ms-preview">Staging preview: a v10 sample product with simulated payments. No money moves.</p>}
     <div className="ms-product">
       <ShopGallery key={product.id} images={images} title={product.title} category={product.category} show={chosen?.image ?? null} />
@@ -180,7 +180,7 @@ export default function ShopProduct() {
           {redirect ? <p>{product.store?.label} sells, delivers and supports this product on its own site.</p> : <>
             {delivery && <p><strong>{delivery.split(". ")[0]}.</strong> {pricedBeforePayment(product) ? delivery.split(". ").slice(1).join(". ") : "You pay for the goods first; the shop then quotes delivery, which you pay separately. Nothing is dispatched until both are paid, and declining the quote cancels the order with a full goods refund."}</p>}
             {pickup ? <p><strong>Pickup</strong> at the {settings.pickupDesk}, once the shop says your order is ready.</p> : <p><strong>Pickup</strong> is not offered for this item.</p>}
-            {!payments.simulated && <p><strong>Pay by card or Mobile Money</strong> on Paystack’s secure page.</p>}
+            {!payments.simulated && pricedBeforePayment(product) && <p><strong>Pay by card or Mobile Money</strong> on Paystack’s secure page.</p>}
           </>}
           <p>Question about this item, or something wrong with an order? <Link href="/help/contact/">Contact Matlao</Link></p>
         </section>
@@ -196,12 +196,12 @@ export default function ShopProduct() {
     {tag && <ShopLooks key={tag} tag={tag} />}
     {related.length > 0 && <section className="ms-related" aria-labelledby="ms-related-title">
       <div className="ms-heading"><h2 id="ms-related-title">More in {product.category}</h2></div>
-      <div className="ms-products sf-products">{related.map(p => <ShopCard key={p.id} product={p} inBag={bagged(p.id)} busy={busy} now={now} onAdd={item => void put(item.id, bagged(item.id) + 1, `${item.title} is in your bag.`)} />)}</div>
+      <div className="ms-products shp-products">{related.map(p => <ShopCard key={p.id} product={p} inBag={bagged(p.id)} busy={busy} now={now} onAdd={item => void put(item.id, bagged(item.id) + 1, `${item.title} is in your bag.`)} />)}</div>
     </section>}
     <RecentlyViewed except={product.id} />
     {!redirect && product.stock > 0 && sellsHere && <BuyBar watch={buyRow}>
       <span><strong>{chosen ? money(chosen.price) : productPrice(product)}</strong><small>{chosen ? attributes.map(a => chosen.attributes[a.name]).join(", ") : product.title}</small></span>
-      {reason ? <button type="button" className="ms-primary" onClick={() => document.querySelector(".ms-options")?.scrollIntoView({ block: "center", behavior: "instant" })}>Choose options</button>
+      {reason ? <button type="button" className="ms-primary" onClick={() => { const first = document.querySelector<HTMLElement>(".ms-options input:checked, .ms-options input:not(:disabled)"); first?.focus({ preventScroll: true }); document.querySelector(".ms-options")?.scrollIntoView({ block: "center", behavior: "instant" }); }}>Choose options</button>
         : <button type="button" className="ms-primary" disabled={busy || room <= 0} onClick={() => void add(false)}>{room <= 0 ? "All in your bag" : "Add to bag"}</button>}
     </BuyBar>}
     <ShopToast message={status} onClose={() => setStatus("")}>{status.includes("in your bag") || status.includes("to your bag") ? <Link href="/shop/bag/">View bag</Link> : null}</ShopToast>
@@ -217,5 +217,5 @@ function BuyBar({ watch, children }: { watch: RefObject<HTMLDivElement | null>; 
     observer.observe(watch.current);
     return () => observer.disconnect();
   }, [watch]);
-  return away ? <div className="sf-buybar" role="group" aria-label="Buy this product">{children}</div> : null;
+  return away ? <div className="shp-buybar" role="group" aria-label="Buy this product">{children}</div> : null;
 }

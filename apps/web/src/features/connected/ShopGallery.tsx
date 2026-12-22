@@ -26,16 +26,16 @@ export default function ShopGallery({ images, title, category, show }: { images:
     box.scrollTo({ left: wanted * box.clientWidth, behavior: "instant" });
     setIndex(wanted);
   }, [wanted]);
-  return <section className="sf-gallery" aria-label="Product photos">
-    <div className="sf-stage">
-      <div className="sf-track" role="group" aria-label={title + " photos"} ref={track} onScroll={event => { const box = event.currentTarget; if (box.clientWidth) setIndex(Math.max(0, Math.min(last, Math.round(box.scrollLeft / box.clientWidth)))); }}>
-        {images.length ? images.map((image, at) => <div key={image.src} className="sf-slide" aria-hidden={at !== index || undefined}><ShopPhoto src={image.src} alt={image.alt || title} category={category} size={800} eager={at === 0} /></div>)
-          : <div className="sf-slide"><ShopPhoto src={null} alt={title} category={category} size={800} /></div>}
+  return <section className="shp-gallery" aria-label="Product photos">
+    <div className="shp-stage">
+      <div className="shp-track" role="group" aria-label={title + " photos"} ref={track} onScroll={event => { const box = event.currentTarget; if (box.clientWidth) setIndex(Math.max(0, Math.min(last, Math.round(box.scrollLeft / box.clientWidth)))); }}>
+        {images.length ? images.map((image, at) => <div key={image.src} className="shp-slide" aria-hidden={at !== index || undefined}><ShopPhoto src={image.src} alt={image.alt || title} category={category} size={800} eager={at === 0} /></div>)
+          : <div className="shp-slide"><ShopPhoto src={null} alt={title} category={category} size={800} /></div>}
       </div>
       {last > 0 && <>
-        <span className="sf-count" aria-live="polite"><span className="ms-sr">Photo </span>{index + 1} / {images.length}</span>
-        <button type="button" className="sf-arrow is-back" disabled={index === 0} aria-label="Previous photo" onClick={() => go(index - 1)}><span aria-hidden="true">‹</span></button>
-        <button type="button" className="sf-arrow is-next" disabled={index === last} aria-label="Next photo" onClick={() => go(index + 1)}><span aria-hidden="true">›</span></button>
+        <span className="shp-count" aria-live="polite"><span className="ms-sr">Photo </span>{index + 1} / {images.length}</span>
+        <button type="button" className="shp-arrow is-back" disabled={index === 0} aria-label="Previous photo" onClick={() => go(index - 1)}><span aria-hidden="true">‹</span></button>
+        <button type="button" className="shp-arrow is-next" disabled={index === last} aria-label="Next photo" onClick={() => go(index + 1)}><span aria-hidden="true">›</span></button>
       </>}
     </div>
     {last > 0 && <div className="ms-thumbs" role="group" aria-label="Choose a photo">

@@ -44,7 +44,7 @@ test("filters survive in the address and ignore nonsense", () => {
 });
 
 test("a visitor's bag stays on the device, survives damage and moves once at sign-in", async () => {
-  const kept = device();
+  device();
   assert.ok(setGuestQuantity("med-a", 2) && setGuestQuantity("med-b", 1) && setGuestQuantity("med-c", 1));
   assert.deepEqual(parseGuestBag('[{"id":"<x>","quantity":1},{"id":"ok","quantity":-1},null]'), []);
   assert.deepEqual(parseGuestBag("{broken"), []);
@@ -58,7 +58,10 @@ test("a visitor's bag stays on the device, survives damage and moves once at sig
   assert.deepEqual(result, { moved: 1, refused: 1, kept: 1 });
   assert.deepEqual(parseGuestBag(guestBagRaw()), [{ id: "med-c", quantity: 1 }], "only the line that failed for now stays");
   assert.ok(movedMessage(result));
-  assert.ok(kept.size > 0);
+  // Closing the page before the shop answers keeps the line; stock already known caps the total.
+  setGuestQuantity("med-c", 5);
+  await moveGuestBag([{ productId: "med-c", quantity: 1, stock: 3 }], async (_, quantity) => { assert.equal(parseGuestBag(guestBagRaw()).length, 1); assert.equal(quantity, 3); }, () => false);
+  assert.equal(guestBagRaw(), "");
 });
 
 test("recently viewed keeps the newest first, once each, and at most twelve", () => {
@@ -74,6 +77,8 @@ test("recently viewed keeps the newest first, once each, and at most twelve", ()
 test("delivery wording matches how each shop really charges", () => {
   const settings = { deliveryCountries: ["GH"], pickupEnabled: true, pickupDesk: "Osu", countries: { GH: "Ghana" } };
   assert.match(deliverySentence([{ store: { mode: "sell" } }], settings), /before you pay/);
+  assert.match(deliverySentence([{ store: { mode: "sell" } }], settings), /selected areas in Ghana/, "GET /api/shop/products/:id sends no areas");
+  assert.match(deliverySentence([{ store: { mode: "sell" } }], { ...settings, deliveryAreas: ["Osu", "Labone"] }), /2 areas in Ghana/);
   assert.match(deliverySentence([{}], settings), /pay for the goods, then approve/);
   assert.equal(deliverySentence([{ store: { mode: "redirect" } }], settings), "");
   assert.equal(deliverySentence([{ store: { mode: "sell" } }], { ...settings, deliveryAreas: [] }), "", "no listed area means pickup only");
@@ -118,6 +123,7 @@ test("the bag and orders have their own pages, and old links still arrive", () =
 test("looks under a product come from the feed, never from recorded searches, and never claim the product was used", () => {
   const looks = read("src/features/connected/ShopLooks.tsx");
   assert.doesNotMatch(looks, /api\/search/);
+  assert.match(looks, /"\/explore\/\?q=" \+ encodeURIComponent\("#" \+ tag\)/);
   assert.match(looks, /may not have used this product/);
 });
 
@@ -129,6 +135,12 @@ test("order progress shows only what the shop has confirmed", () => {
   assert.equal(now({ stage: "delivery-due", method: "delivery" }), "Delivery paid");
   assert.equal(now({ stage: "ready-to-dispatch", method: "delivery" }), "Being prepared");
   assert.equal(now({ stage: "dispatched", method: "delivery", backend: "medusa" }), "On its way");
-  assert.ok(orderSteps({ stage: "dispatched", method: "delivery", deliveredAt: "2026-12-22" })?.every(step => step.state === "done"));
+  assert.equal(orderSteps({ stage: "dispatched", method: "delivery" })?.at(-1)?.label, "On its way", "the original shop never reports arrival");
+  assert.ok(orderSteps({ stage: "dispatched", method: "delivery", backend: "medusa", deliveredAt: "2026-12-22" })?.every(step => step.state === "done"));
   for (const stage of ["cancelled", "refunded", "refund-pending", "needs-review"]) assert.equal(orderSteps({ stage, method: "pickup" }), null);
+});
+
+test("the shop's styles never touch another page's classes", () => {
+  const css = read("src/features/connected/shop-front.css");
+  assert.doesNotMatch(css, /\.sf-/, "sf- belongs to the feed, which loads this file through its shop rail");
 });

@@ -136,7 +136,7 @@ One set, `components/Icon.tsx`: 24px viewBox, 1.65 stroke, round joins, `current
 
 ## 11. Component specifications
 
-Class prefixes in use: `mn-` masthead/navigation, `sf-` feed and stream, `ma-` social actions and dialogs, `mv-` voice player, `md-` domains, `ct-` connected pages. New components use the `ct-` layer only when no v10 component exists; otherwise port the v10 component.
+Class prefixes in use: `mn-` masthead/navigation, `sf-` feed and stream, `shp-` the shop's pages (M-144), `ma-` social actions and dialogs, `mv-` voice player, `md-` domains, `ct-` connected pages. New components use the `ct-` layer only when no v10 component exists; otherwise port the v10 component.
 
 | Component | Anatomy | Variants | States | Rules |
 | --- | --- | --- | --- | --- |
@@ -154,12 +154,12 @@ Class prefixes in use: `mn-` masthead/navigation, `sf-` feed and stream, `ma-` s
 | Status panels `.ct-info`, `.is-warning`, `.ct-problem`, `.ct-success-text` | Message, optional action | Info, warning, error, success | | Errors say what happened and what to do; include Try again when retry is safe. |
 | Loading `.ct-loading` | Spinner + text | | | Always says what is loading ("Opening your library…"). |
 | Empty `.ct-empty-card` | Mark, display title, one sentence, optional action | | | Explain the next step, never just "No data". |
-| Shop bar `.sf-bar` (M-144) | Shop, Your orders, Bag with count | Shelf, product, bag, orders | Current underline; bag outlined | On every shop page, sticky under the masthead; static on a phone held sideways. |
-| Shop card `.sf-card` | Photo, category, title, two lines of text, price, note, one full-width action | Simple (Add to bag), with options (Choose options), partner (Buy on …), sold out (See details) | In bag, busy, out of stock, New, no photo yet | 2 across on phones, 3 on tablets, 4 on desktops. Notes say only what the shop knows. |
-| Shop filters `.sf-find`, `.sf-panel`, `.sf-applied` | Search, category chips, count, Filters panel, sort, removable chosen filters | Hidden filters under 8 products | Open, checked, applied, no match | Never offer a filter that leads to an empty shelf. Choices live in the address. |
-| Buy bar `.sf-buybar` | Price, chosen options, one button | Phones only | Shown once the main button is out of view | Sits above the phone bar; the install card waits. |
-| Message `.sf-toast` | Text, optional link, close | | | Stays in view without moving the page; `role="status"`. |
-| Steps `.sf-steps` | Four or five short labels | Delivery, pickup, quoted delivery | Done, now, next | Only steps the shop has confirmed; hidden for cancelled and refunded orders. |
+| Shop bar `.shp-bar` (M-144) | Shop, Your orders, Bag with count | Shelf, product, bag, orders | Current underline; bag outlined | On every shop page, sticky under the masthead; static on a phone held sideways. |
+| Shop card `.shp-card` | Photo, category, title, two lines of text, price, note, one full-width action | Simple (Add to bag), with options (Choose options), partner (Buy on …), sold out (See details) | In bag, busy, out of stock, New, no photo yet | 2 across on phones, 3 on tablets, 4 on desktops. Notes say only what the shop knows. |
+| Shop filters `.shp-find`, `.shp-panel`, `.shp-applied` | Search, category chips, count, Filters panel, sort, removable chosen filters | Hidden filters under 8 products | Open, checked, applied, no match | Never offer a filter that leads to an empty shelf. Choices live in the address. |
+| Buy bar `.shp-buybar` | Price, chosen options, one button | Phones only | Shown once the main button is out of view | Sits above the phone bar; the install card waits. |
+| Message `.shp-toast` | Text, optional link, close | | | Stays in view without moving the page; `role="status"`. |
+| Steps `.shp-steps` | Four or five short labels | Delivery, pickup, quoted delivery | Done, now, next | Only steps the shop has confirmed; hidden for cancelled and refunded orders. |
 | Voice player `.mv-*` | Play, label, duration, track or waveform, Transcript | Over-media, inline | Playing, paused, error with retry | User-started; transcript always available for public narration. |
 
 ## 12. Component states (every interactive component)

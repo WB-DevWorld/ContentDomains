@@ -55,33 +55,33 @@ export function setGuestQuantity(id: string, quantity: number): boolean {
   return write(BAG_KEY, lines);
 }
 
-/** Takes every guest line out of storage at once, so two tabs or a re-run never add the same items twice. */
-export function takeGuestBag(): GuestLine[] {
-  const lines = parseGuestBag(guestBagRaw());
-  if (lines.length) write(BAG_KEY, []);
-  return lines;
+/** One tab at a time, where the browser can promise that, so two open tabs never move the same line twice. */
+async function alone<T>(job: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  return locks ? await locks.request("matlao:guest-bag", job) : job();
 }
 
 /**
- * Moves a visitor's bag into their account after sign-in. A line the shop refuses for good (no
- * longer sold, or fewer left) is reported; a line that failed for another reason, such as no
- * network, goes back on the device to try again.
+ * Moves a visitor's bag into their account after sign-in. Each line leaves the device only once the
+ * shop has answered for it, so closing the page halfway loses nothing. A line the shop refuses for
+ * good (no longer sold, or none left) is reported; one that failed for another reason, such as no
+ * network, stays on the device to try again.
  */
-export async function moveGuestBag(server: { productId: string; quantity: number }[], put: (id: string, quantity: number) => Promise<void>, refused: (error: unknown) => boolean): Promise<{ moved: number; refused: number; kept: number }> {
-  const lines = takeGuestBag();
-  const result = { moved: 0, refused: 0, kept: 0 };
-  for (const line of lines) {
-    const already = server.find(item => item.productId === line.id)?.quantity ?? 0;
-    try { await put(line.id, Math.min(MAX_QUANTITY, already + line.quantity)); result.moved += 1; }
-    catch (error) {
-      if (refused(error)) { result.refused += 1; continue; }
-      const waiting = parseGuestBag(guestBagRaw()).find(item => item.id === line.id)?.quantity ?? 0;
-      setGuestQuantity(line.id, waiting + line.quantity);
-      result.kept += 1;
+export function moveGuestBag(server: { productId: string; quantity: number; stock?: number }[], put: (id: string, quantity: number) => Promise<void>, refused: (error: unknown) => boolean): Promise<{ moved: number; refused: number; kept: number }> {
+  return alone(async () => {
+    const result = { moved: 0, refused: 0, kept: 0 };
+    for (const line of parseGuestBag(guestBagRaw())) {
+      const there = server.find(item => item.productId === line.id);
+      const most = Math.max(there?.quantity ?? 0, Math.min(MAX_QUANTITY, there?.stock ?? MAX_QUANTITY));
+      try { await put(line.id, Math.min(most, (there?.quantity ?? 0) + line.quantity)); result.moved += 1; }
+      catch (error) { if (!refused(error)) { result.kept += 1; continue; } result.refused += 1; }
+      setGuestQuantity(line.id, 0);
     }
-  }
-  return result;
+    return result;
+  });
 }
+/** Signing out leaves nothing of one person's shopping for the next person on this device. */
+export function clearShopLocal() { write(BAG_KEY, []); write(SEEN_KEY, []); }
 export function movedMessage(result: { moved: number; refused: number; kept: number }): string {
   const items = (n: number) => n === 1 ? "1 item" : n + " items";
   const parts = [];
