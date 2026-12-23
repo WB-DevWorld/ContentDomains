@@ -63,7 +63,7 @@ export default function SignInProblem() {
     <span className="ct-eyebrow">Signing in</span>
     <h1>{reason.title}</h1>
     <p>{reason.body}</p>
-    <ol>{reason.steps.map(step => <li key={step}>{step}</li>)}</ol>
+    {reason.steps.length === 1 ? <p>{reason.steps[0]}</p> : <ol>{reason.steps.map(step => <li key={step}>{step}</li>)}</ol>}
     {reference && <p className="ct-problem-reference">Reference: <code>{reference}</code></p>}
     <div className="ct-actions">
       {links.data?.verifyEmailUrl && <a className="ct-button" href={links.data.verifyEmailUrl} target="_blank" rel="noopener noreferrer">Verify your email<span className="sf-sr"> (opens AccessLobby)</span></a>}

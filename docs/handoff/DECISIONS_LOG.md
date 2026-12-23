@@ -1643,3 +1643,15 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **A deleted Matlao account gives up its seats.**
 - **Extra seats are not sold yet** (M-131 set about GHS 20 a month each). The plans page says a bigger plan gives more for now.
 - **Agent choices, open to change:** the rules for owners and for smaller plans. No migration.
+
+## M-149 · 23 December 2026 · Matlao follows AccessLobby's new sign-in contracts
+
+**Authority:** the owner passed on the AccessLobby team's findings on 23 December 2026 and asked for everything needed by 26 December. The choices below are the agent's and open to change.
+
+- **The person decides which organisation Matlao sees.** Matlao asks AccessLobby for memberships v0.3 and shows the choice with a link to change it. It says why an organisation is gone, and no longer tells someone who chose another one that they are "no longer a member".
+- **No setting for v0.3.** AccessLobby production still refuses it, so Matlao falls back to v0.1 on that exact refusal and asks again after ten minutes. A setting per environment would have to be remembered on the day AccessLobby updates. Any other unexpected answer closes organisation access.
+- **When an organisation is no longer shared, the local membership is removed**, as before, which also frees the team seat. Sharing it again brings the person back if a seat is free. Nobody can act for a suspended organisation.
+- **A refused sign-in gives the true reason** (email not verified, account suspended, joining closed, no access, sign-in ended). A reason Matlao does not know is shown as a problem with this sign-in, never as a decision about the person. AccessLobby's reference is shown for support.
+- **Two-step sign-in is suggested, never required.** Only when AccessLobby's signed claim says a password was all that was used, on the feed and the account page, and "Not now" hides it for seven days on that device.
+- **The privacy notice names BPA CETECH GLOBAL LTD** as AccessLobby's company, as AccessLobby's own notice does.
+- Not in this change: hiding a suspended person's public content, which needs migration 0117.
