@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
@@ -12,7 +12,15 @@ import { QuickQuestion } from "./QuickQuestion";
 // AccessLobby's ten shared kinds (its ADR 023, accepted by the owner), shown as
 // self-described, never as verified.
 export type OrganizationType = { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string };
-type Listed = { id: string; name: string; role: "owner" | "administrator" | "member"; accountId: string | null; type: OrganizationType | null; canOpen: boolean };
+type Listed = { id: string; name: string; role: "owner" | "administrator" | "member"; accountId: string | null; type: OrganizationType | null; canOpen: boolean; suspended?: boolean };
+/** Which organisation the person shares with Matlao, once AccessLobby lets them choose. */
+type Choice = { state: "not_chosen" | "chosen" | "none" | "ended"; url: string | null };
+const CHOICE: Record<Choice["state"], { text: string; action: string }> = {
+  not_chosen: { text: "To act for an organisation in Matlao, choose in AccessLobby which one to share.", action: "Choose an organisation" },
+  chosen: { text: "Matlao sees only the organisation you chose to share.", action: "Share a different one" },
+  none: { text: "You chose not to share an organisation with Matlao.", action: "Change this" },
+  ended: { text: "The organisation you shared with Matlao is no longer available to you.", action: "Choose another organisation" },
+};
 const ROLE: Record<Listed["role"], string> = { owner: "Owner", administrator: "Administrator", member: "Member" };
 export const ORGANIZATION_TYPES: { value: string; label: string }[] = [
   { value: "business", label: "Business or company" },
@@ -57,9 +65,18 @@ export function OrganizationsPanel() {
   const { session } = useSession();
   const enabled = session?.capabilities.organizations === true;
   const inside = session?.account.kind === "organization";
-  const list = useResource<{ enabled: boolean; organizations: Listed[] }>(enabled && !inside ? "/api/auth/organizations" : null, session?.user.id ?? "public");
+  const list = useResource<{ enabled: boolean; choice?: Choice | null; organizations: Listed[] }>(enabled && !inside ? "/api/auth/organizations" : null, session?.user.id ?? "public");
   const [busy, setBusy] = useState("");
   const [issue, setIssue] = useState("");
+  const choice = list.data?.choice ?? null;
+  // The choice is made in another tab; read it again when the person comes back.
+  const { reload } = list;
+  const choosing = Boolean(choice?.url);
+  useEffect(() => {
+    if (!choosing) return;
+    addEventListener("focus", reload);
+    return () => removeEventListener("focus", reload);
+  }, [choosing, reload]);
   if (!session || !enabled) return null;
   if (inside) return session.capabilities.organizationManagement ? <><OrganizationTypeForm /><TeamSeats /><QuickQuestion placement="business" /></> : null;
   async function open(id: string) {
@@ -71,13 +88,16 @@ export function OrganizationsPanel() {
   const items = list.data?.organizations ?? [];
   return <section className="ct-form-section"><h2>Your organisations</h2>
     <p className="ct-field-note">Organisations you belong to in AccessLobby. Open one to post and act for it in Matlao. Your role comes from AccessLobby.</p>
-    {list.loading && !list.data ? <p className="ct-muted">Checking AccessLobby…</p> : list.error ? <p className="ct-error-text" role="alert">{list.error}<PlanHint message={list.error} /></p> : !items.length ? <p className="ct-muted">You are not a member of any organisation in AccessLobby.</p> :
-      <ul className="ct-moderation-list">{items.map(item => <li key={item.id}>
+    {list.loading && !list.data ? <p className="ct-muted">Checking AccessLobby…</p> : list.error ? <p className="ct-error-text" role="alert">{list.error}<PlanHint message={list.error} /></p> : <>
+      {choice ? <p className="ct-field-note">{CHOICE[choice.state].text}{choice.url && <> <a className={choice.state === "not_chosen" || choice.state === "ended" ? "ct-button ct-button-soft" : "ct-text-link"} href={choice.url} target="_blank" rel="noopener noreferrer">{CHOICE[choice.state].action}<span className="sf-sr"> (opens AccessLobby)</span></a></>}</p>
+        : !items.length && <p className="ct-muted">AccessLobby lists no organisation for you.</p>}
+      {items.length > 0 && <ul className="ct-moderation-list">{items.map(item => <li key={item.id}>
         <strong>{item.name}</strong>{item.type && <> <OrganizationTypeBadge type={item.type} /></>}
         <p className="ct-field-note">{ROLE[item.role]}{!item.accountId ? " · not on Matlao yet" : ""}</p>
         {item.canOpen ? <button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void open(item.id)}>{busy === item.id ? "Opening…" : item.accountId ? "Act for this organisation" : "Bring this organisation to Matlao"}</button>
+          : item.suspended ? <small className="ct-field-note">Suspended in AccessLobby, so nobody can act for it now.</small>
           : <small className="ct-field-note">An owner or administrator must bring it to Matlao first.</small>}
-      </li>)}</ul>}
+      </li>)}</ul>}</>}
     {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
   </section>;
 }

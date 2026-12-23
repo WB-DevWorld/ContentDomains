@@ -3,9 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BadRequestException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import { AuthController, signInProblem } from '../dist/auth/auth.controller.js';
+import { SignInRefused } from '../dist/auth/auth.service.js';
 
 test('a refused sign-in sends the person to an explained page with only a fixed reason code (M-041)', async () => {
-  assert.equal(signInProblem(new ForbiddenException('AccessLobby did not admit this sign-in')), 'not_admitted');
+  assert.equal(signInProblem(new ForbiddenException('Account membership is no longer active')), 'refused');
+  assert.equal(signInProblem(new SignInRefused('refused', 'suspended')), 'suspended');
   assert.equal(signInProblem(new ServiceUnavailableException('AccessLobby is temporarily unavailable')), 'unavailable');
   assert.equal(signInProblem(new BadRequestException('This sign-in has expired or was already used')), 'expired');
   assert.equal(signInProblem(new Error('database down')), null);
@@ -15,7 +17,10 @@ test('a refused sign-in sends the person to an explained page with only a fixed 
   const res: any = { setHeader: (k: string, v: string) => { headers[k] = v; }, redirect: (status: number, url: string) => { redirected = [status, url]; } };
   const refusing = new AuthController({ callback: async () => { throw new ForbiddenException('AccessLobby did not admit this sign-in'); } } as any);
   await refusing.callback({} as any, {}, res);
-  assert.deepEqual(redirected, [303, '/signin-problem/?reason=not_admitted']);
+  assert.deepEqual(redirected, [303, '/signin-problem/?reason=refused']);
+  const suspended = new AuthController({ callback: async () => { throw new SignInRefused('refused', 'suspended', 'req-1'); } } as any);
+  await suspended.callback({} as any, {}, res);
+  assert.deepEqual(redirected, [303, '/signin-problem/?reason=suspended&ref=req-1']);
   assert.equal(headers['Set-Cookie'], undefined);
   assert.equal(headers['Cache-Control'], 'no-store');
 
