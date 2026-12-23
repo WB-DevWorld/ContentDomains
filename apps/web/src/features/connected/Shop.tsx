@@ -19,6 +19,7 @@ import { EmptyBag, GuestBag, RecentlyViewed, ShopBar, ShopCard, ShopFacts, ShopP
 import { NO_REFINE, refineFromSearch, refineProducts, withRefine, type Refine } from "./shop-refine";
 import { setGuestQuantity } from "./shop-local";
 import { useShopSaves } from "./ShopSaves";
+import { OrderHelp, PayingMeans } from "./ShopPromise";
 import { isSavedMessage } from "./shop-saves";
 import { canReview, orderSteps } from "./shop-journey";
 
@@ -205,7 +206,7 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
       : <p className="ms-fine">The shop is preparing it. Please don’t travel yet: we’ll tell you when it’s ready to collect at {order.area}.</p>)}
     {stage === "cancelled" && order.checkingPayment && <p className="ms-fine">This order closed without a confirmed payment. If you did pay, please don’t pay again: we’re still checking. If nothing changes, <Link href="/help/contact/">contact Matlao</Link> with this order number.</p>}
     {stage === "needs-review" && <p>{order.note ?? "The shop is checking this payment."}</p>}
-    {order.goodsPaidAt && <p className="ms-fine">Something wrong with this order? <Link href="/help/contact/">Contact Matlao</Link> with the order number above.</p>}
+    {order.goodsPaidAt && <OrderHelp />}
     <details><summary>Payment record</summary>
       <p>Goods · {money(order.goods)}</p>
       {order.deliveryPaidAt && order.quote !== null && <p>Delivery · {money(order.quote)}</p>}
@@ -592,6 +593,7 @@ function ShopFor({ view }: { view: ShopView }) {
               : <p>Today covers the goods. Delivery is quoted separately. Declining cancels the order and starts a full goods refund. Dispatch waits for both payments.</p>}
           </>}
           {!simulated && <BillingNameField billing={billing} disabled={busy} />}
+          <PayingMeans />
           <label className="ms-consent"><input type="checkbox" checked={accept} onChange={event => setAccept(event.target.checked)} required /> {method === "delivery" ? (pricedNow ? "I’ll check the delivery price before I pay." : "I understand the separate delivery quote.") : `I’ll collect at the ${settings?.pickupDesk ?? "pickup desk"}.`}</label>
           <button type="submit" className="ms-primary" disabled={busy || unavailableLines || !accept || (!simulated && !billing.valid) || (method === "delivery" && (!deliverable || !contactReady))}>
             {simulated ? "Simulate goods payment" : pricedNow ? "Continue to payment" : "Pay for goods"} · {money(total)}{pricedNow && method === "delivery" ? " + delivery" : ""}

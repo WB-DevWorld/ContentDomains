@@ -149,3 +149,15 @@ test("help and the policies are linked from the menu, sign-up, Studio review and
   assert.doesNotMatch(shell, /legal-sources|from "\.\/Legal"/);
   assert.doesNotMatch(links, /legalSources/);
 });
+
+test("the returns rule is said where people decide: product, bag, checkout and orders (M-152)", () => {
+  const promise = read("features/connected/ShopPromise.tsx");
+  // Hair's sealed-pack rule is on the page itself, never only behind the link.
+  assert.equal(promise.match(/[Hh]air and beauty items must still be sealed/g)?.length, 2);
+  assert.match(promise, /By paying, you agree to the <Link href="\/shop\/terms\/">/);
+  assert.match(read("features/connected/ShopParts.tsx"), /<ReturnsPromise \/>/);
+  assert.match(read("features/connected/ShopProduct.tsx"), /!redirect && <p><ReturnsPromise \/>/);
+  const shop = read("features/connected/Shop.tsx");
+  assert.ok(shop.indexOf("<PayingMeans />") > 0 && shop.indexOf("<PayingMeans />") < shop.lastIndexOf("type=\"submit\""));
+  assert.match(shop, /order\.goodsPaidAt && <OrderHelp \/>/);
+});
