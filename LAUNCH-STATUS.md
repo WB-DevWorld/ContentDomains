@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 11:30 Ghana time (UTC)
-**Other teams' repositories last read:** 23 Dec 2026, 11:14
+**Last updated:** 23 Dec 2026, 11:32 Ghana time (UTC)
+**Other teams' repositories last read:** 23 Dec 2026, 11:32
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested with the real Medusa. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, until the launch. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
@@ -38,6 +38,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 |---|---|
 | PR 254: returns, hair returns, delivery, Buyer Protection, shop terms, terms of service and privacy pages | The owner approved the drafts for use on 23 Dec. Returns: 14 days for a change of mind, hair only if unopened, and wrong, faulty or late items covered even when opened. Reviewed at `076a529`, checks running, not merged |
 | PR 267: the bag, delivery and payment as three short steps (web only) | In review. Goes in after PR 254 |
+| PR 268 (easier pages, M-154) and PR 269 (clearer sign-in and join links, M-153) | Open. Each goes into the release only if merged and checked on staging by the cut-off |
 
 **Cut-off for the matlao.com release: Thu 24 Dec, 10:00.** After that only launch fixes are merged until the shop is open.
 
@@ -64,7 +65,6 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Medusa | Staging proven to run the `staging` branch, with the seed. The owner has these steps |
 | Medusa | Its MoMo fix (`e66780f`, merged) running on staging and production. Until then, staff use only Confirm on the MoMo page |
 | Medusa | Keep the flat GHS 30 option until we confirm here that PR 263 is on staging. **New rule since PR 263:** as soon as Medusa offers any option coded `cb-delivery-…`, Matlao stops selling the flat one. Every named option needs a price, and its code may use only letters and hyphens |
-| Medusa, Delivery Engine | Add the approved refund deadlines to the staff guide: returns checked within 5 working days; refunds, including MoMo sent by hand, sent within 2 working days of approval; sold-out orders refunded within 7 days; disputes decided in 10 working days |
 | Medusa | For plans on staging: the plan company, the plan products and the three `MATLAO_PLANS_*` settings, which the owner sets in Dokploy. Its plan address still answered 503 at 11:11 |
 | ERPNext, PIM, Bridge | Launch products, prices and stock in production Medusa |
 | AccessLobby | Confirm that used renewal tokens are refused before we turn on longer sign-ins |
@@ -95,6 +95,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 11:32.** All checks on `1b92290` are green, so staging should take it next. Read the other repositories: Medusa rehearsed its production update again and put the refund deadlines in its staff guide; ERPNext's production update still waits for the owner's Deploy.
 - **23 Dec, 11:30.** We can now reach matlao.com: it runs `84a21e7`, with no products and payments off. Found: the shop list on staging takes about 14 seconds, and joining on matlao.com does not ask for the invite code first until the next release.
 - **23 Dec, 11:27.** PR 254 (policy pages) passed its review and goes in first; PR 267 (three-step bag) follows. Staging still runs `2617dd5`; the checks for `1b92290` are running.
 - **23 Dec, 11:18.** PR 262 is merged as `1b92290` on the owner's yes.
