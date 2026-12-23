@@ -111,6 +111,7 @@ export function ConnectedDomains() {
               <p className="md-card-summary">{domain.summary}</p>
               <div className="md-example-tags" aria-label="Examples">{domain.examples.map(example => <span key={example}>{example}</span>)}</div>
               <details className="md-domain-details"><summary>Ideas & details<Icon name="down" size={17} /></summary><div className="md-details-content">
+                <p className="md-detail-examples">{domain.examples.join(" · ")}</p>
                 <h4>Ideas to look for</h4><ul>{domain.searchIdeas.map(idea => <li key={idea}>{idea}</li>)}</ul>
                 <h4>From inspiration to action</h4><p>{domain.nextAction}</p>
                 <h4>Why it is on the list</h4><p>{domain.rationale}</p>

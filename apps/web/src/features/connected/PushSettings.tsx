@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import { openInstallGuide } from "./InstallOffer";
 import { hourLabel } from "./hour-label";
@@ -39,7 +39,7 @@ async function deviceKey(endpoint: string) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export default function PushSettings({ onChange }: { onChange?: () => void }) {
+export default function PushSettings({ onChange, ready = true }: { onChange?: () => void; /** The updates above have loaded or failed, so this section stays where it is. */ ready?: boolean }) {
   const { session } = useSession();
   const [state, setState] = useState<State>("checking");
   const [groups, setGroups] = useState<Groups | null>(null);
@@ -67,8 +67,17 @@ export default function PushSettings({ onChange }: { onChange?: () => void }) {
   useEffect(() => { if (state === "on" && ownKey && keys && !keys.includes(ownKey)) setState("off"); }, [state, ownKey, keys]);
   useEffect(() => {
     // Account > Settings links here as /activity/#notification-settings.
-    if (state !== "checking" && window.location.hash === "#notification-settings") { setOpen(true); document.getElementById("notification-settings")?.scrollIntoView({ block: "start" }); }
+    if (state !== "checking" && window.location.hash === "#notification-settings") setOpen(true);
   }, [state]);
+  const arrived = useRef(false);
+  useEffect(() => {
+    // Wait for the updates above and for the choices themselves: both move this section while they load.
+    if (arrived.current || !ready || !open || window.location.hash !== "#notification-settings") return;
+    const section = document.getElementById("notification-settings");
+    if (!section) return;
+    section.scrollIntoView({ block: "start" });
+    if (groups) { arrived.current = true; section.focus({ preventScroll: true }); }
+  }, [ready, open, groups]);
   if (!session || state === "checking") return null;
 
   async function turnOn() {
@@ -108,7 +117,7 @@ export default function PushSettings({ onChange }: { onChange?: () => void }) {
     catch (error) { setGroups(groups); setIssue(errorText(error)); }
   }
 
-  return <section className="ct-push" id="notification-settings" aria-labelledby="ct-push-title">
+  return <section className="ct-push" id="notification-settings" tabIndex={-1} aria-labelledby="ct-push-title">
     <h3 id="ct-push-title">Notifications</h3>
     {state === "unsupported" && <p>This browser can’t show Matlao notifications. Your updates still appear here.</p>}
     {state === "install-first" && <><p>On iPhone and iPad, notifications work once Matlao is on your Home Screen.</p><button type="button" className="ct-button ct-button-soft" onClick={() => openInstallGuide()}>Show me how</button></>}

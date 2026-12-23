@@ -17,7 +17,7 @@ test("one list feeds the account menu and the phone's More sheet, and every link
 });
 
 test("visitors are not sent to pages that only ask them to sign in", () => {
-  for (const path of ["/me/", "/library/", "/listings/", "/promote/", "/bookings/", "/insights/", "/plans/", "/wallet/", "/shop/orders/"]) assert.ok(!paths(null).includes(path), path);
+  for (const path of ["/me/", "/saved/", "/library/", "/listings/", "/promote/", "/bookings/", "/insights/", "/plans/", "/wallet/", "/shop/orders/"]) assert.ok(!paths(null).includes(path), path);
   assert.ok(paths(null).includes("/people/"));
 });
 
@@ -26,7 +26,7 @@ test("the plan link says what it does on each plan, and curated accounts see no 
   assert.equal(label("Free"), "Upgrade");
   assert.equal(label("Pro"), "Manage membership");
   const curated = paths({ plan: "Free", managed: true });
-  assert.ok(!curated.includes("/plans/") && !curated.includes("/listings/"));
+  for (const path of ["/plans/", "/listings/", "/bookings/", "/shop/orders/"]) assert.ok(!curated.includes(path), path);
 });
 
 test("the More sheet does not repeat the bottom bar", () => {

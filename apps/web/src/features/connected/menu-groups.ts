@@ -3,7 +3,7 @@ import type { IconName } from "@/components/Icon";
 /**
  * Every member destination, in one list. The account menu and the phone's More sheet are both
  * drawn from it, so a page has one name and one place wherever a person looks (M-154).
- * Visitors see only what works without an account.
+ * Visitors see only what works without an account, so not Saved posts.
  */
 export type MenuLink = { href: string; label: string; icon: IconName };
 export type MenuGroup = { id: "you" | "create" | "money" | "discover"; title: string; links: MenuLink[] };
@@ -19,7 +19,8 @@ const DISCOVER: MenuGroup = { id: "discover", title: "Discover", links: [
 ] };
 
 export function menuGroups(viewer: MenuViewer): MenuGroup[] {
-  if (!viewer) return [{ ...DISCOVER, links: [SAVED, ...DISCOVER.links] }];
+  if (!viewer) return [DISCOVER];
+  // Curated accounts can't hold a plan, sell, book or buy.
   const own = !viewer.managed;
   return [
     { id: "you", title: "You", links: [PROFILE, SAVED] },
@@ -27,13 +28,13 @@ export function menuGroups(viewer: MenuViewer): MenuGroup[] {
       { href: "/library/", label: "Media library", icon: "studio" },
       ...(own ? [{ href: "/listings/", label: "Your products and services", icon: "bag" } as const] : []),
       { href: "/promote/", label: "Promote a post", icon: "discover" },
-      { href: "/bookings/", label: "Bookings", icon: "check" },
+      ...(own ? [{ href: "/bookings/", label: "Bookings", icon: "check" } as const] : []),
       { href: "/insights/", label: "Insights", icon: "rankings" },
     ] },
     { id: "money", title: "Plan and money", links: [
       ...(own ? [{ href: "/plans/", label: viewer.plan === "Free" ? "Upgrade" : "Manage membership", icon: "plus" } as const] : []),
       { href: "/wallet/", label: "Wallet", icon: "book" },
-      { href: "/shop/orders/", label: "Your orders", icon: "activity" },
+      ...(own ? [{ href: "/shop/orders/", label: "Your orders", icon: "activity" } as const] : []),
     ] },
     DISCOVER,
   ];

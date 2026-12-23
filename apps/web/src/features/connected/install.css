@@ -55,7 +55,8 @@ body:has(.mn-install) .mn-main { padding-bottom: 88px; }
 .mn-install-phone.alone { padding-top: 0; border-top: 0; }
 
 /* Notifications on this device (M-061) */
-.ct-push { margin: 24px 0 18px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--color-bg-surface); }
+.ct-push { scroll-margin-top: 84px; margin: 24px 0 18px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--color-bg-surface); }
+.ct-push:focus { outline: none; } /* experience-ok: focused by script only, so a screen reader starts here */
 .ct-push h3 { margin: 0 0 6px; font: 650 1rem/1.3 var(--sans); }
 .ct-push p { margin: 0 0 10px; }
 .ct-push-groups { display: grid; gap: 6px; margin: 12px 0 8px; padding: 0; border: 0; }

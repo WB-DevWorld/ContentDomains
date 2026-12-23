@@ -1704,8 +1704,8 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 
 - **Ten checks join the permanent standard** ([quality README](../quality/README.md#easy-to-use-ten-checks-for-every-page-m-154)) and the quality gate points to them.
 - **Both menus come from one list,** `menu-groups.ts`, in four groups: You, Create and sell, Plan and money, Discover. A new account page is added there once. Visitors see only pages that work without an account. The header stays Feed, Explore, Shop and Rankings, and the phone bar keeps its fixed More (M-093).
-- **The install card stays off task pages** (account, activity, library, wallet, bookings and similar). It still shows on every visit to browsing pages until installed or hidden for 7 days, as the owner decided (M-053, M-060).
+- **The install card stays off task pages** (account, activity, library, wallet, bookings and similar). This narrows M-053 and is the agent's choice: before, only Studio, staff and sign-in pages were quiet. Browsing pages keep the owner's rule, on every visit until installed or hidden for 7 days (M-053, M-060).
 - **Activity shows updates first,** with notification choices folded below them.
 - **Settings are in four named groups.** Inviting friends stays first on the account page (M-090).
-- **Fields that are not open are short cards on phones.** All 20 fields, their details and their shortlist button remain, and page titles keep their v10 wording.
+- **Fields that are not open are short cards on phones.** The picture is hidden and the examples move into "Ideas & details". All 20 fields and their shortlist button remain, and page titles keep their v10 wording.
 - **Left alone on purpose:** shop, membership, wallet, sign-in, organisations, own profile and policy pages, which other work is changing before the 26 December launch.

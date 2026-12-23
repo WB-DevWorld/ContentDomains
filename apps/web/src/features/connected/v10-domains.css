@@ -85,5 +85,6 @@
 @media(prefers-reduced-motion:reduce){.md-domain-card{transition:none}}
 
 /* Phones: a field that isn't open yet is a short card, so all 20 can be compared (M-154).
-   Its picture and examples add nothing to a first look; "Ideas & details" has the rest. */
-@media(max-width:650px){.md-domain-card.is-planned :is(.md-domain-art,.md-example-tags){display:none}.md-domain-card.is-planned .md-card-body{padding-top:14px}.md-domain-card.is-planned .md-card-summary{margin-bottom:8px}.md-domain-grid{gap:12px}}
+   Its examples move into "Ideas & details". */
+.md-detail-examples{display:none}
+@media(max-width:650px){.md-domain-card.is-planned :is(.md-domain-art,.md-example-tags){display:none}.md-domain-card.is-planned .md-card-body{padding-top:14px}.md-domain-card.is-planned .md-card-summary{margin-bottom:8px}.is-planned .md-detail-examples{display:block}.md-domain-grid{gap:12px}}

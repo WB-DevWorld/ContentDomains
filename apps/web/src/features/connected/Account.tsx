@@ -42,7 +42,7 @@ export default function ConnectedAccount() {
       <header className="ct-profile-heading"><span className="ct-avatar ct-avatar-large">{initials(session.account.displayName)}</span><div><span className="ct-eyebrow">Your account</span><h1>{session.account.displayName}</h1><p>{session.account.kind.toLowerCase() === "organization" ? `Organisation account${session.account.organizationType ? " · " + [session.account.organizationType.label, session.account.organizationType.businessCategory].filter(Boolean).join(" · ") + " (self-described)" : ""}` : "Personal account"} · {session.account.plan}</p></div></header>
       <InvitePanel />
       <nav className="ct-account-more" aria-label="Your pages"><Link className="ct-text-link" href="/library/">Media library</Link>{!session.account.managed && <Link className="ct-text-link" href="/listings/">Your products and services</Link>}<Link className="ct-text-link" href="/insights/">Insights</Link><Link className="ct-text-link" href="/people/">People</Link></nav>
-      <AccountSettings managed={session.account.managed === true} plan={session.account.plan} />
+      <AccountSettings managed={session.account.managed === true} personal={session.account.kind.toLowerCase() === "personal"} plan={session.account.plan} />
       <OrganizationsPanel />
       <OwnPosts posts={posts} />
       <BlockedAccounts />
@@ -75,7 +75,7 @@ function OwnPosts({ posts }: { posts: ReturnType<typeof useResource<Page<Post>>>
  * screen that owns the setting, so nothing is duplicated. Four named groups (M-154), so a
  * person looks in one place instead of reading seventeen rows.
  */
-function AccountSettings({ managed, plan }: { managed: boolean; plan: string }) {
+function AccountSettings({ managed, personal, plan }: { managed: boolean; personal: boolean; plan: string }) {
   const dataSaver = useDataSaver();
   const links = useResource<{ signInSecurityUrl: string | null }>("/api/account/links");
   const security = links.data?.signInSecurityUrl;
@@ -97,12 +97,12 @@ function AccountSettings({ managed, plan }: { managed: boolean; plan: string }) 
       {!managed && <li><div><strong>Membership</strong><small>You are on {plan}.</small></div><Link className="ct-text-link" href="/plans/">{plan === "Free" ? "See plans" : "Manage membership"}</Link></li>}
       <li><div><strong>Wallet</strong><small>Credit for plans and promotions. It can’t be withdrawn or refunded.</small></div><Link className="ct-text-link" href="/wallet/">Open wallet</Link></li>
       <li><div><strong>Promotions</strong><small>Pay to show a public post to more people. Others can promote your public posts too, unless you turn that off there.</small></div><Link className="ct-text-link" href="/promote/">Promote a post</Link></li>
-      <li><div><strong>Bookings</strong><small>Book services with a prepaid booking fee, and take bookings for your own services.</small></div><Link className="ct-text-link" href="/bookings/">Open bookings</Link></li>
+      {!managed && <li><div><strong>Bookings</strong><small>Book services with a prepaid booking fee, and take bookings for your own services.</small></div><Link className="ct-text-link" href="/bookings/">Open bookings</Link></li>}
     </ul></div>
     <div className="ct-settings-group"><h3 id="settings-safety">Safety, data and help</h3><ul className="ct-settings-list" aria-labelledby="settings-safety">
       <li><div><strong>Blocked accounts</strong><small>People you blocked cannot see your posts or contact you.</small></div><a className="ct-text-link" href="#blocked">Manage</a></li>
       <li><div><strong>Reports</strong><small>Reports you have sent and their review status.</small></div><Link className="ct-text-link" href="/activity/?tab=reports">Your reports</Link></li>
-      <li><div><strong>Your data</strong><small>Download a copy of everything you added, or delete your account.</small></div><a className="ct-text-link" href="#your-data">Open</a></li>
+      {!managed && personal && <li><div><strong>Your data</strong><small>Download a copy of everything you added, or delete your account.</small></div><a className="ct-text-link" href="#your-data">Open</a></li>}
       <li><div><strong>Help and policies</strong><small>Get help, report a problem, appeal a decision, and read the community rules, terms and privacy notice.</small></div><Link className="ct-text-link" href="/help/">Get help</Link></li>
     </ul></div>
   </section>;
