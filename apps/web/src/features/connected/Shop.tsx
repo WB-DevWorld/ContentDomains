@@ -19,7 +19,7 @@ import { EmptyBag, GuestBag, RecentlyViewed, ShopBar, ShopCard, ShopFacts, ShopP
 import { NO_REFINE, refineFromSearch, refineProducts, withRefine, type Refine } from "./shop-refine";
 import { setGuestQuantity } from "./shop-local";
 import { useShopSaves } from "./ShopSaves";
-import { OrderHelp, PayingMeans } from "./ShopPromise";
+import { OrderHelp, PayingMeans, ReturnsPromise } from "./ShopPromise";
 import { isSavedMessage } from "./shop-saves";
 import { canReview, checkedMessage, orderSteps } from "./shop-journey";
 import { CheckoutSteps, DeliveryChoices, DeliveryChosen, DeliveryFields, PaymentChoices, ReceiptName, type PayWith } from "./ShopCheckout";
@@ -696,6 +696,7 @@ function ShopFor({ view }: { view: ShopView }) {
               </button>
             </div>
             {paying && pricedNow && !simulated && <p className="ms-fine" role="status">{leaving ? <>Opening Paystack… Nothing happening? <Link href="/shop/orders/">See your order</Link></> : byMomo ? "Next, we show you where to send the money." : "Next, you pay on Paystack’s secure page. Nothing is charged before that."}</p>}
+            {at === "bag" && <p className="ms-fine shp-paying"><ReturnsPromise /></p>}
             <p className="ms-fine">Need help? <Link href="/help/contact/">Ask Matlao</Link></p>
           </aside>
         </form>

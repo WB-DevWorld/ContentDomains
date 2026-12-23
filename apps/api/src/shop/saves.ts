@@ -35,7 +35,7 @@ export class ShopSaves {
   /** GET /api/shop/saves: the account's saved products, newest first; hidden ones left out. */
   async list(account: ActingAccount) {
     const rows = await this.db.query<SaveRow>('SELECT * FROM shop_saves WHERE account_id=$1 ORDER BY created_at DESC, product_id LIMIT $2', [account.accountId, MAX_SAVES]);
-    const { products, source, down, hiddenIds = [] } = await this.shop.products();
+    const { products, source, down, hiddenIds = [] } = await this.shop.products('browse');
     const byId = new Map(products.map((p) => [p.id, p]));
     const shown = rows.rows.flatMap((row): { row: SaveRow; product: Product | null }[] => {
       const product = byId.get(row.product_id);
@@ -85,14 +85,15 @@ export class ShopSaves {
    * read, for a product no longer offered, or twice for one saved product within a day.
    */
   async tick(limit = 500) {
-    const { products, source } = await this.shop.products();
+    const { products, source, down } = await this.shop.products('every');
     if (source === 'none') return { sent: 0 };
     const byId = new Map(products.map((p) => [p.id, p]));
     const rows = await this.db.query<SaveRow>('SELECT * FROM shop_saves WHERE notify_stock OR notify_price ORDER BY updated_at LIMIT $1', [limit]);
     let sent = 0;
     for (const row of rows.rows) {
       const product = byId.get(row.product_id);
-      if (!product) continue;
+      // A store that did not answer left an old list: it says nothing about today's stock or price.
+      if (!product || down.includes(storeOf(row.product_id))) continue;
       const notice = this.noticeFor(row, product);
       const recently = row.notified_at !== null && this.now() - new Date(row.notified_at).getTime() < DAY_MS;
       await this.db.transaction(async (client) => {

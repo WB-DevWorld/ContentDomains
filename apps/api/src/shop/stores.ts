@@ -131,7 +131,7 @@ export type WooStoreProduct = {
 export async function listWooStoreProducts(baseUrl: string, fetcher: Fetcher = fetch, cap = 500): Promise<WooStoreProduct[]> {
   const products: WooStoreProduct[] = [];
   for (let page = 1; products.length < cap && page <= 10; page += 1) {
-    const response = await fetcher(`${baseUrl}/wp-json/wc/store/v1/products?per_page=100&page=${page}`, { headers: { accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(15_000) });
+    const response = await fetcher(`${baseUrl}/wp-json/wc/store/v1/products?per_page=100&page=${page}`, { headers: { accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(25_000) });
     if (!response.ok) throw new Error(`WooCommerce Store API answered ${response.status}`);
     const batch = await response.json() as unknown;
     if (!Array.isArray(batch)) throw new Error('WooCommerce Store API sent an unexpected answer.');

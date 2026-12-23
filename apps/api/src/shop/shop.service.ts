@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException, type OnApplicationBootstrap } from '@nestjs/common';
+import { logEvent } from '../observability.js';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
 import { enforceWriteLimit } from '../content/write-limits.js';
@@ -335,15 +336,31 @@ export function discoverProducts<E extends Listed>(products: Product[], external
 /** down: the connected stores that did not answer ('' is the original shop), so what is missing can be told apart from what is gone. */
 export type Listing = { products: Product[]; source: 'woocommerce' | 'stores' | 'sample' | 'none'; reason: string | null; down: string[]; /** Products staff hid (M-130), known even while their store is down. */ hiddenIds?: string[] };
 
-export type ShopOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: () => number; flairoc?: FlairocCatalog; events?: CommerceEvents | null };
+export type ShopOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: () => number; flairoc?: FlairocCatalog; events?: CommerceEvents | null; /** How long a page waits for a store it has no list from yet. */ browseWaitMs?: number };
+
+/**
+ * How a store's list is read. Checkout wants it at most a minute old; pages would rather answer at once.
+ * A redirect store sells nothing here, so nobody waits long for it except on its own product's page.
+ * The worker, which keeps nobody waiting, reads 'every' store afresh: a notice must not rest on an old list.
+ */
+type Reading = 'every' | 'fresh' | 'stale' | 'browse';
+/** A list this old is still shown while a new one is fetched. Checkout and Medusa check the price again. */
+const STALE_MS = 10 * 60_000;
+/** After a store fails, pages leave it alone this long instead of each waiting for it. */
+const STORE_REST_MS = 20_000;
+const SLOW_STORE_MS = 5000;
 
 @Injectable()
-export class ShopService {
+export class ShopService implements OnApplicationBootstrap {
   private readonly env: NodeJS.ProcessEnv;
   private readonly fetcher?: Fetcher;
   private cache: { at: number; products: Product[] } | null = null;
   /** M-117: each connected store's last good product list; one store's failure never blocks the rest. */
   private readonly storeCache = new Map<string, { at: number; products: Product[] }>();
+  /** One read of a store at a time, shared by everyone who needs it, and when it last failed. */
+  private readonly storeReads = new Map<string, Promise<{ products: Product[]; ok: boolean }>>();
+  private readonly storeFailed = new Map<string, number>();
+  private readonly browseWaitMs: number;
   /** M-151: delivery prices by basket, and the email each open MoMo order was placed with. Memory only. */
   private readonly quotes = new Map<string, { at: number; answer: Promise<{ shipping: ShippingOption[]; momo: boolean; goods: number | null }> }>();
   private readonly momoEmails = new Map<string, string>();
@@ -361,6 +378,7 @@ export class ShopService {
     this.fetcher = options?.fetcher;
     this.flairoc = options?.flairoc ?? new FlairocCatalog({ env: this.env });
     this.events = options?.events ?? null;
+    this.browseWaitMs = options?.browseWaitMs ?? 4000;
     this.storeBilling = new StoreBilling(db, options?.now);
     this.hides = new ShopHides(db);
     billing?.onOtherOrder((orderId) => this.reconcileWooOrder(orderId));
@@ -380,18 +398,19 @@ export class ShopService {
    * v10's samples in simulate mode) comes first, then each connected store in list order.
    * All stores are read in parallel; a store that fails keeps its last good list.
    */
-  async products(): Promise<Listing> {
+  async products(reading: Reading = 'fresh', productId?: string): Promise<Listing> {
     // M-130: hidden products leave listings, product pages, the bag and checkout at once.
-    const [all, hides] = await Promise.all([this.allProducts(), this.hides.active()]);
+    const [all, hides] = await Promise.all([this.allProducts(reading, productId), this.hides.active()]);
     return hides.length ? { ...all, hiddenIds: hides.filter((h) => h.kind === 'product').map((h) => h.target), products: all.products.filter((p) => !isHidden(p, hides)) } : all;
   }
 
   /** Every product the stores offer, before staff hides (M-130). Staff pages read this. */
-  private async allProducts(): Promise<Listing> {
+  private async allProducts(reading: Reading = 'fresh', productId = ''): Promise<Listing> {
     // M-117 addendum: a store that has not paid its fees, or owes commission, is not listed.
     const standing = await this.storeBilling.standings();
     const stores = this.stores().filter((s) => standing.get(s.key)?.listed !== false);
-    const [own, ...others] = await Promise.all([this.ownProducts(), ...stores.map((store) => this.storeProducts(store))]);
+    const wanted = medusaStoreKey(productId) ?? WOO_STORE_PRODUCT_ID.exec(productId)?.[1];
+    const [own, ...others] = await Promise.all([this.ownProducts(), ...stores.map((store) => this.storeProducts(store, store.mode === 'redirect' && store.key !== wanted && reading !== 'every' ? 'browse' : reading))]);
     const down = [...(own.down ?? []), ...stores.filter((_, index) => !others[index]!.ok).map((store) => store.key)];
     if (!stores.length) return { ...own, down };
     const products = [...own.products, ...others.flatMap((o) => o.products)];
@@ -401,28 +420,62 @@ export class ShopService {
     return { products, down, source: own.source === 'sample' ? 'sample' : 'stores', reason: !others.every((o) => o.ok) ? 'Some shops could not be reached just now.' : own.products.length ? own.reason : null };
   }
 
-  /** M-117: one connected store's products, cached for a minute. Sell stores list nothing while payments are off. */
-  private async storeProducts(store: ConnectedStore): Promise<{ products: Product[]; ok: boolean }> {
+  /** Reads every store once when the API starts, so the first visitor after a release does not wait. */
+  onApplicationBootstrap(): void {
+    void this.products('browse').catch(() => undefined);
+  }
+
+  /**
+   * M-117: one connected store's products, cached for a minute. Sell stores list nothing while payments are off.
+   * One slow store never holds a page up: with a recent list the page gets that at once while a new one is
+   * fetched, and without one it waits a few seconds, then goes on without the store and says so.
+   */
+  private async storeProducts(store: ConnectedStore, reading: Reading): Promise<{ products: Product[]; ok: boolean }> {
     if (store.mode === 'sell' && this.mode() === 'off') return { products: [], ok: true };
     const cached = this.storeCache.get(store.key);
-    if (cached && Date.now() - cached.at < 60_000) return { products: cached.products, ok: true };
-    try {
-      let products: Product[];
-      if (store.kind === 'medusa') {
-        const medusa = this.medusaFor(store)!;
-        const region = await medusa.region();
-        // M-130: a sell store lists only products its seller company sells (Medusa CM-025: a
-        // product sent under another company would split the order into two Sales Orders).
-        const seller = store.mode === 'sell' ? store.medusa?.seller : null;
-        products = (await medusa.listProducts(region.id)).map((p) => productFromMedusa(p, store)).filter((p): p is Product => p !== null && (!seller || p.company === seller));
-      } else {
-        products = (await listWooStoreProducts(store.wooStoreUrl!, this.fetcher)).map((p) => productFromWooStore(p, store)).filter((p): p is Product => p !== null);
-      }
-      this.storeCache.set(store.key, { at: Date.now(), products });
-      return { products, ok: true };
-    } catch {
-      return { products: cached?.products ?? [], ok: false };
+    const age = cached ? Date.now() - cached.at : Infinity;
+    if (cached && age < 60_000) return { products: cached.products, ok: true };
+    if (reading === 'fresh' || reading === 'every') return this.readStore(store);
+    const failedAt = this.storeFailed.get(store.key);
+    const resting = failedAt !== undefined && Date.now() - failedAt < STORE_REST_MS;
+    if (cached && (age < STALE_MS || resting)) {
+      if (!resting) void this.readStore(store);
+      return { products: cached.products, ok: failedAt === undefined };
     }
+    if (resting) return { products: [], ok: false };
+    const read = this.readStore(store);
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<{ products: Product[]; ok: boolean }>((resolve) => { timer = setTimeout(() => resolve({ products: cached?.products ?? [], ok: false }), reading === 'stale' ? 5 * this.browseWaitMs : this.browseWaitMs); });
+    return Promise.race([read, late]).finally(() => clearTimeout(timer));
+  }
+
+  /** Reads a store's list now, or joins the read already under way. Never throws. */
+  private readStore(store: ConnectedStore): Promise<{ products: Product[]; ok: boolean }> {
+    const under = this.storeReads.get(store.key);
+    if (under) return under;
+    const started = Date.now();
+    const read = this.fetchStore(store).then((products) => {
+      this.storeCache.set(store.key, { at: Date.now(), products });
+      this.storeFailed.delete(store.key);
+      if (Date.now() - started > SLOW_STORE_MS) logEvent({ level: 'warn', event: 'shop_store_slow', store: store.key, durationMs: Date.now() - started });
+      return { products, ok: true };
+    }).catch((error: unknown) => {
+      this.storeFailed.set(store.key, Date.now());
+      logEvent({ level: 'warn', event: 'shop_store_failed', store: store.key, durationMs: Date.now() - started, error: error instanceof Error ? error.name : 'Error' });
+      return { products: this.storeCache.get(store.key)?.products ?? [], ok: false };
+    }).finally(() => { this.storeReads.delete(store.key); });
+    this.storeReads.set(store.key, read);
+    return read;
+  }
+
+  private async fetchStore(store: ConnectedStore): Promise<Product[]> {
+    if (store.kind !== 'medusa') return (await listWooStoreProducts(store.wooStoreUrl!, this.fetcher)).map((p) => productFromWooStore(p, store)).filter((p): p is Product => p !== null);
+    const medusa = this.medusaFor(store)!;
+    const region = await medusa.region();
+    // M-130: a sell store lists only products its seller company sells (Medusa CM-025: a
+    // product sent under another company would split the order into two Sales Orders).
+    const seller = store.mode === 'sell' ? store.medusa?.seller : null;
+    return (await medusa.listProducts(region.id)).map((p) => productFromMedusa(p, store)).filter((p): p is Product => p !== null && (!seller || p.company === seller));
   }
 
   /** Products from the original WooCommerce store, cached for a minute; v10's samples in simulate mode. */
@@ -451,9 +504,9 @@ export class ShopService {
     }
   }
 
-  async catalog() {
+  async catalog(listed?: Listing) {
     const { settings } = await loadShopSettings(this.db);
-    const products = await this.products();
+    const products = listed ?? await this.products('browse');
     return {
       settings: { ...settings, externalProducts: await this.flairoc.listed(settings) },
       products: settings.officialEnabled ? products.products.filter((p) => p.stock > 0).map(forMembers) : [],
@@ -471,8 +524,9 @@ export class ShopService {
    */
   async discover(query: Record<string, unknown> = {}) {
     const options = parseDiscovery(query);
-    const base = await this.catalog();
-    const official = options.stock === 'any' && base.settings.officialEnabled ? (await this.products()).products.map(forMembers) : base.products;
+    const listed = await this.products('browse');
+    const base = await this.catalog(listed);
+    const official = options.stock === 'any' && base.settings.officialEnabled ? listed.products.map(forMembers) : base.products;
     const found = discoverProducts(official, base.settings.externalProducts, options);
     return { ...base, settings: { ...base.settings, externalProducts: found.external }, products: found.products, categories: found.categories, query: options };
   }
@@ -482,12 +536,15 @@ export class ShopService {
     if (typeof idValue !== 'string' || !PRODUCT_ID.test(idValue)) throw new NotFoundException('This product is not offered.');
     const { settings } = await loadShopSettings(this.db);
     if (!settings.officialEnabled) throw new NotFoundException('The official shop is closed.');
-    const listed = await this.products();
+    // A product page without its store can show nothing, so a first read is waited for longer, about 20 seconds.
+    const listed = await this.products('stale', idValue);
     // M-077: a variation's id opens its parent's page with that variation chosen.
     const item = listed.products.find((p) => p.id === idValue) ? null : findPurchasable(listed.products, idValue);
     const product = item?.variation ? item.product : listed.products.find((p) => p.id === idValue);
     if (!product) {
       if (listed.source === 'none') throw new ServiceUnavailableException(listed.reason ?? 'The shop could not be reached just now.');
+      const store = medusaStoreKey(idValue) ?? WOO_STORE_PRODUCT_ID.exec(idValue)?.[1] ?? '';
+      if (listed.down.includes(store) && !listed.hiddenIds?.includes(idValue)) throw new ServiceUnavailableException('This product’s shop can’t be reached just now. Please try again.');
       throw new NotFoundException('This product is not offered.');
     }
     const related = listed.products.filter((p) => p.id !== product.id && p.stock > 0 && p.categories.some((c) => product.categories.includes(c))).slice(0, 6);
@@ -503,6 +560,7 @@ export class ShopService {
 
   async bag(account: ActingAccount) {
     const rows = await this.db.query<{ product_id: string; quantity: number }>('SELECT product_id,quantity FROM shop_bag_items WHERE account_id=$1 ORDER BY updated_at,product_id', [account.accountId]);
+    // Fresh, like the delivery step after it: the two must agree on what can be bought.
     const { products } = await this.products();
     const lines = rows.rows.map((row) => {
       const item = findPurchasable(products, row.product_id);
@@ -1182,7 +1240,7 @@ export class ShopService {
     if (typeof idValue !== 'string' || !PRODUCT_ID.test(idValue)) return null;
     const { settings } = await loadShopSettings(this.db);
     if (!settings.officialEnabled) return null;
-    const product = (await this.products()).products.find((p) => p.id === idValue);
+    const product = (await this.products('stale', idValue)).products.find((p) => p.id === idValue);
     if (product?.store?.mode !== 'redirect' || !product.outUrl) return null;
     return { url: product.outUrl, storeKey: product.store.key, productId: product.id, priceMinor: Number.isFinite(product.price) ? Math.round(product.price * 100) : null };
   }
@@ -1613,7 +1671,7 @@ export class ShopService {
   /** M-130: hides a product or an owner's products in one store, with a reason. */
   async addHide(account: ActingAccount, body: unknown) {
     await requireDuty(this.db, account.identityId, 'shop.orders');
-    const hide = await this.hides.add(account, body, (await this.allProducts()).products);
+    const hide = await this.hides.add(account, body, (await this.allProducts('every')).products);
     return { hide };
   }
 
