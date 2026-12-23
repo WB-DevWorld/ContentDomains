@@ -1834,4 +1834,4 @@ The comment box, the products and services on a post and on a profile, and the D
 
 - **Sixteen lessons, XL-009 to XL-024,** are in [CROSS-APP-LEARNING.md](../quality/CROSS-APP-LEARNING.md), each marked tested, fault found and fixed, or judgement. The wording and the marks are the agent's.
 - **The private Chameleon master has a new edition of 23 December** with these lessons as chapter 9. The 21 December edition is kept. The Constitution, its 20 pillars and 34 requirements are unchanged.
-- **Nothing is made a portfolio-wide rule by this.** Each product adapts the lessons and records its own result; a pattern is shared as standard only after a second product succeeds with it.
+- **Nothing is made a portfolio-wide rule by this.** Each product adapts the lessons and records its own result. The agent suggests sharing a pattern as standard only after a second product succeeds with it (ACT-13, a proposal).
