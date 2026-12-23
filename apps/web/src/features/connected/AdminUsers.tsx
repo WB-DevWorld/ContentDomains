@@ -9,7 +9,7 @@ import { Loading, Problem } from "./Shell";
 // Admin user management (M-040): every account, its sign-ins, plan and staff roles.
 // Admins change plans here; staff roles are granted only by the protected operator command.
 type Person = { id: string; displayName: string; email: string | null; role: string; staffRoles: string[] };
-type Item = { id: string; kind: string; displayName: string; handle: string | null; plan: string; curated: boolean; createdAt: string; posts: number; people: Person[]; deactivated?: { by: string | null; reason: string | null } | null };
+type Item = { id: string; kind: string; displayName: string; handle: string | null; plan: string; curated: boolean; createdAt: string; posts: number; people: Person[]; deactivated?: { by: string | null; reason: string | null; suspendedInAccessLobby?: boolean } | null };
 type Page = { items: Item[]; total: number; nextOffset: number | null; plans: string[] };
 const ROLE_LABEL: Record<string, string> = { admin: "Admin", moderator: "Moderator", account_manager: "Account manager", finance: "Finance", campaigns: "Campaigns", shop: "Shop" };
 
@@ -152,7 +152,8 @@ function Deactivation({ item, onChanged }: { item: Item; onChanged(): void }) {
     finally { setBusy(false); }
   }
   return <div className="ct-admin-deactivation">
-    {item.deactivated && <small>{byStaff ? `Deactivated by Matlao${item.deactivated.reason ? `: ${item.deactivated.reason}` : ""}` : "Deactivated by its owner"}</small>}
+    {item.deactivated?.suspendedInAccessLobby && <small>Suspended in AccessLobby. Hidden until AccessLobby admits this person again.</small>}
+    {item.deactivated && item.deactivated.by !== "accesslobby" && <small>{byStaff ? `Deactivated by Matlao${item.deactivated.reason ? `: ${item.deactivated.reason}` : ""}` : "Deactivated by its owner"}</small>}
     {!open ? <button className="ct-button ct-button-soft" type="button" onClick={() => setOpen(true)}>{byStaff ? "Restore after review" : "Deactivate for breaking rules"}</button>
       : <form onSubmit={event => { event.preventDefault(); void act(!byStaff); }}>
         <input aria-label="Reason the member will see" value={reason} onChange={event => setReason(event.target.value)} maxLength={500} required placeholder="Reason the member will see" />

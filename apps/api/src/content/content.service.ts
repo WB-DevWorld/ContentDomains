@@ -1029,6 +1029,7 @@ export class ContentService {
   async listOfferings(accountId: string, viewerAccountId?: string) {
     uuidInput(accountId, 'Account');
     const owner = accountId === viewerAccountId;
+    if (!owner && (await deactivatedAmong(this.db, [accountId])).size) return { items: [] };
     const rows = await this.db.query<OfferingRow>(
       `${OFFER_SELECT} WHERE o.account_id=$1 ${owner ? '' : "AND o.status='active' AND (o.kind='product' OR matlao_service_shown(a.plan,o.id,o.account_id))"}
        ORDER BY o.created_at DESC,o.id DESC LIMIT 100`, [accountId],
@@ -1045,7 +1046,8 @@ export class ContentService {
       `${OFFER_SELECT} WHERE o.id=$1`, [id],
     );
     const row = rows.rows[0];
-    if (!row || (row.account_id !== viewerAccountId && (row.status !== 'active' || (row.kind === 'service' && row.owner_plan === 'Free')))) {
+    if (!row || (row.account_id !== viewerAccountId && (row.status !== 'active' || (row.kind === 'service' && row.owner_plan === 'Free')
+      || (await deactivatedAmong(client, [row.account_id])).size > 0))) {
       throw new NotFoundException('Offering not found.');
     }
     return (await this.projectOfferings(client, [row], viewerAccountId))[0];
@@ -1406,7 +1408,7 @@ export class ContentService {
     // M-100: a deactivated account shows only that it is deactivated, and by whom. Its owner sees it all.
     if (viewerAccountId !== id) {
       const notice = await deactivationNotice(this.db, id);
-      if (notice) return { account: { id, displayName: 'Deactivated account', kind: account.kind }, deactivated: notice, posts: [], collections: [], items: [] };
+      if (notice) return { account: { id, displayName: notice.by === 'unavailable' ? 'Account unavailable' : 'Deactivated account', kind: account.kind }, deactivated: notice, posts: [], collections: [], items: [] };
     }
     const published = await this.db.query<{ count: string }>(
       "SELECT count(*)::text AS count FROM posts WHERE account_id=$1 AND status='published' AND visibility='public'", [id],

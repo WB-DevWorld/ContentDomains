@@ -306,7 +306,7 @@ export class BookingService {
   async sellerLink(sellerValue: unknown, keyValue: unknown) {
     const sellerId = uuid(sellerValue, 'Seller');
     const { settings } = await loadBookingSettings(this.db);
-    const payout = (await this.db.query<PayoutRow & { display_name: string }>('SELECT p.*,a.display_name FROM booking_payouts p JOIN accounts a ON a.id=p.account_id WHERE p.account_id=$1', [sellerId])).rows[0];
+    const payout = (await this.db.query<PayoutRow & { display_name: string }>('SELECT p.*,a.display_name FROM booking_payouts p JOIN accounts a ON a.id=p.account_id WHERE p.account_id=$1 AND a.deactivated_at IS NULL', [sellerId])).rows[0];
     if (!payout || typeof keyValue !== 'string' || keyValue !== payout.link_key) throw new NotFoundException('This booking link is not valid.');
     const services = await this.db.query<{ id: string; name: string; description: string; price_minor: string | number | null; price_currency: string | null; duration_minutes: number | null } & FeeRow>(
       `SELECT o.id,o.name,o.description,o.price_minor,o.price_currency,o.duration_minutes,f.* FROM content_offerings o JOIN offering_booking_fees f ON f.offering_id=o.id
@@ -350,7 +350,7 @@ export class BookingService {
     let created: { id: string; reference: string | null; feeMinor: number; matlaoFeeMinor: number; currency: string; subaccount: string } | { repeat: BookingRow };
     try { created = await this.db.transaction(async (client) => {
       const offering = (await client.query<{ id: string; account_id: string; name: string; kind: string; status: string; price_minor: string | number | null; price_currency: string | null; duration_minutes: number | null }>(
-        'SELECT id,account_id,name,kind,status,price_minor,price_currency,duration_minutes FROM content_offerings WHERE id=$1', [offeringId])).rows[0];
+        'SELECT id,account_id,name,kind,status,price_minor,price_currency,duration_minutes FROM content_offerings WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM accounts a WHERE a.id=account_id AND a.deactivated_at IS NOT NULL)', [offeringId])).rows[0];
       if (!offering || offering.kind !== 'service' || offering.status !== 'active') throw new NotFoundException('Service not found.');
       if (offering.account_id === account.accountId) throw new BadRequestException('You cannot book your own service.');
       // One seller at a time: the allowance count and the new booking commit together.

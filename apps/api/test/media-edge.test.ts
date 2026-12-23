@@ -202,6 +202,27 @@ test('public renditions are copied to R2, embedded, redirected to, and removed w
     await assert.rejects(media.content({ headers: {} } as any, res, photo.id));
   });
 
+  await t.test('an account deactivated before migration 0117, or after it, has its copies checked (M-149)', async () => {
+    const offering = randomUUID(), goods = await asset();
+    await db.query("INSERT INTO content_offerings(id,account_id,kind,name,description,place_id,client_request_id,request_fingerprint) SELECT $1::uuid,$2,'product','Fixture product','Fixture',id,$1::text,'fixture' FROM places LIMIT 1", [offering, owner]);
+    await db.query("INSERT INTO offering_media(offering_id,asset_id,kind,position) VALUES($1,$2,'image',0)", [offering, goods.id]);
+    await runPlacementChecks(db as any, store, source);
+    const placed = async () => (await db.query('SELECT count(*)::int AS n FROM media_placements WHERE asset_id=$1 AND removed_at IS NULL', [goods.id])).rows[0].n;
+    assert.ok(await placed() > 0);
+    await db.query('UPDATE accounts SET deactivated_at=now() WHERE id=$1', [owner]);
+    assert.ok(await checks() > 0, 'the change itself queues the copies');
+    // As before 0117: nothing queued, the copies still up. Running the migration again queues them.
+    await db.query('DELETE FROM media_placement_checks');
+    await pg.exec(await readFile(new URL('0117_accesslobby_suspension.sql', migrations), 'utf8'));
+    assert.ok(await checks() > 0);
+    await runPlacementChecks(db as any, store, source);
+    assert.equal(await placed(), 0);
+    await db.query('UPDATE accounts SET deactivated_at=NULL WHERE id=$1', [owner]);
+    await db.query('DELETE FROM content_offerings WHERE id=$1', [offering]);
+    await runPlacementChecks(db as any, store, source);
+    assert.equal(await placed(), 0);
+  });
+
   await t.test('public again: placed again; deleting the post removes them with an immediate purge', async () => {
     await db.query("UPDATE posts SET visibility='public' WHERE id=$1", [postId]);
     await runPlacementChecks(db as any, store, source);

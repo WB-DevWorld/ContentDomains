@@ -1,3 +1,4 @@
+import { deactivatedAmong } from './deactivation.js';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
@@ -88,7 +89,8 @@ export class ContentReviewService {
   async offeringReviews(offeringValue: unknown, viewerAccountId?: string) {
     const offeringId = uuidInput(offeringValue, 'Offering');
     const offering = (await this.db.query<{ account_id: string; status: string }>('SELECT account_id,status FROM content_offerings WHERE id=$1', [offeringId])).rows[0];
-    if (!offering || !['active', 'archived'].includes(offering.status)) throw new NotFoundException('Offering not found.');
+    if (!offering || !['active', 'archived'].includes(offering.status)
+      || (viewerAccountId !== offering.account_id && (await deactivatedAmong(this.db, [offering.account_id])).size)) throw new NotFoundException('Offering not found.');
     const rows = await this.db.query<ReviewRow>(
       `${REVIEW_SELECT} WHERE r.offering_id=$1 AND r.status='visible' AND (a.deactivated_at IS NULL OR a.id=$2)
          AND ($2::uuid IS NULL OR r.reviewer_account_id=$2 OR NOT EXISTS(SELECT 1 FROM account_blocks b
@@ -102,6 +104,7 @@ export class ContentReviewService {
   /** Every visible review a seller received, including for archived offerings. */
   async sellerReviews(sellerValue: unknown, viewerAccountId?: string) {
     const sellerId = uuidInput(sellerValue, 'Account');
+    if (viewerAccountId !== sellerId && (await deactivatedAmong(this.db, [sellerId])).size) throw new NotFoundException('Account not found.');
     if (viewerAccountId && viewerAccountId !== sellerId && (await this.db.query(`SELECT ${BLOCKED} AS blocked`, [viewerAccountId, sellerId])).rows[0]?.blocked) throw new NotFoundException('Account not found.');
     const rows = await this.db.query<ReviewRow>(
       // Reviews stay even when the offering was archived or removed by Matlao.

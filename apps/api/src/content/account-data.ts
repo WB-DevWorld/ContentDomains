@@ -291,7 +291,7 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       const held = await walletHeld(client, id);
       if (held && held.balanceMinor > 0) {
         await client.query("UPDATE account_deletions SET cancelled_at=now() WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL", [id]);
-        await client.query("UPDATE accounts SET deactivated_by=coalesce(deactivated_by,'owner'),deactivated_profile_status=CASE WHEN deactivated_at IS NULL THEN profile_status ELSE deactivated_profile_status END,deactivated_at=coalesce(deactivated_at,now()),profile_status='hidden' WHERE id=$1", [id]);
+        await client.query("UPDATE accounts SET deactivated_by=CASE WHEN deactivated_by='moderation' THEN 'moderation' ELSE 'owner' END,deactivated_profile_status=CASE WHEN deactivated_at IS NULL THEN profile_status ELSE deactivated_profile_status END,deactivated_at=coalesce(deactivated_at,now()),profile_status='hidden' WHERE id=$1", [id]);
         await hidePublic(client, id);
         await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,NULL,$2,$3,$4,$5::jsonb)', [randomUUID(), id, 'account.deletion_blocked_by_wallet', id, JSON.stringify({ balanceMinor: held.balanceMinor })]);
         await client.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,$3,'account',$4,$5) ON CONFLICT (event_key) DO NOTHING",
@@ -500,13 +500,22 @@ async function closeBookingsAndPlans(client: SqlClient, id: string) {
  * restored), active products and services pause, and "let others promote my posts" is off.
  */
 export async function hidePublic(client: Pick<SqlClient, 'query'>, accountId: string): Promise<number> {
-  const hidden = await client.query("UPDATE posts SET visibility='private',hidden_by_deactivation=true,version=version+1,updated_at=now() WHERE account_id=$1 AND visibility='public' AND status<>'deleted' RETURNING id", [accountId]);
+  const hidden = await hidePosts(client, accountId);
   await client.query('UPDATE accounts SET allow_promotion=false WHERE id=$1', [accountId]);
+  return hidden;
+}
+
+/** Makes public posts private, marked so that restoreAccount brings back exactly these. */
+export async function hidePosts(client: Pick<SqlClient, 'query'>, accountId: string): Promise<number> {
+  const hidden = await client.query("UPDATE posts SET visibility='private',hidden_by_deactivation=true,version=version+1,updated_at=now() WHERE account_id=$1 AND visibility='public' AND status<>'deleted' RETURNING id", [accountId]);
   return hidden.rows.length;
 }
 
 /** Undoes a deactivation: exactly what hidePublic changed, and the profile's earlier state. */
 export async function restoreAccount(client: Pick<SqlClient, 'query'>, accountId: string): Promise<number> {
+  // Suspended in AccessLobby too (M-149): Matlao's part ends, and the account stays hidden until AccessLobby admits the person.
+  const held = await client.query("UPDATE accounts SET deactivated_by='accesslobby',deactivated_at=accesslobby_suspended_at,deactivation_reason=NULL WHERE id=$1 AND accesslobby_suspended_at IS NOT NULL RETURNING id", [accountId]);
+  if (held.rows.length) return 0;
   // A profile staff hid separately stays hidden: only the deactivation is undone.
   await client.query(`UPDATE accounts SET profile_status=CASE WHEN profile_flagged_at IS NOT NULL THEN profile_status ELSE coalesce(deactivated_profile_status,'visible') END,
       deactivated_at=NULL,deactivated_by=NULL,deactivation_reason=NULL,deactivated_profile_status=NULL WHERE id=$1`, [accountId]);
