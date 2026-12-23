@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 16:43 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 16:46 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 16:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -50,8 +50,8 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 1. Test delivery choices and MoMo on staging with the real Medusa, signed in.
 2. Test plans on staging, once Medusa's plan set-up has run there.
-3. Dry run on the production server for the final commit.
-4. Release matlao.com with the shop closed (planned Thu 24 Dec), with the owner's typed approval. Check first that production sells only through Medusa and has no products in the older shop catalogue, whose checkout says delivery is quoted separately.
+3. Dry run on the production server for the final commit (waits for the owner).
+4. Release matlao.com with the shop closed (planned Thu 24 Dec), with the owner's typed approval. Checked 23 Dec: production has one store, Medusa, and no products in the older catalogue.
 5. Check on matlao.com that joining asks for an invite code before AccessLobby's form (today it does not), then turn on longer sign-ins with AccessLobby, step by step.
 6. One practice order on production, then open the shop on the owner's go.
 
@@ -94,7 +94,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 1. **Time.** Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
 2. **Products.** Without a stock count and approved products there is nothing to sell.
 3. **Real Medusa.** Delivery choices and MoMo have met a real Medusa only on a local machine. Plans have only met stand-ins. Every test so far used a pretend Paystack.
-4. **Production.** matlao.com runs `84a21e7` (19 Dec), the version our release rehearsal started from. Its shop has no products and payments are off. We can see its public pages only, not its settings or server.
+4. **Production.** Looked at on the server, read-only, 23 Dec 16:45 on the owner's yes: healthy, enough disk space, last night's backup passed its test restore and was copied off the server. It runs `84a21e7` with 68 migrations, exactly where our release rehearsal started. Payments, plans and the shop are off, joining is by invitation, and the older shop catalogue is empty. Its release and backup scripts still have the fault PR 270 fixes, which should not matter for tomorrow; installing the fix waits for the owner. There are no posts there yet.
 5. **Slow shop on staging.** The first shop list after a quiet minute takes about 14 seconds, because the FLAIROC store's server needs about 10 seconds to prepare 100 products (measured from the staging server). Medusa's own list takes 0.1 to 0.2 seconds. A fix is being built. Production has no connected store yet.
 6. **Sign-in length.** Until step 5 is done, people on matlao.com are signed out after about 15 minutes.
 7. **Legal pages.** The owner approved them for use. No lawyer's review has been reported, and Ghana's 14-day return right may not allow the unopened-hair rule.
@@ -102,6 +102,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 16:46.** Production server checked, read-only, on the owner's yes: healthy, with space and working backups. It is on the version our rehearsal started from. AccessLobby's check of our production client secret passed. Installing the fixed scripts and the dry run wait for the owner.
 - **23 Dec, 16:43.** No change. Staging and matlao.com answer. PR 269 and PR 272 wait for the owner.
 - **23 Dec, 16:28.** Read the other repositories: no change that affects us. Staging and matlao.com answer. PR 269 and PR 272 wait for the owner.
 - **23 Dec, 16:13.** No change. Staging and matlao.com answer. PR 269 and PR 272 wait for the owner.
