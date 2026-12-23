@@ -1,6 +1,6 @@
 import { deactivatedAmong } from './deactivation.js';
 import { mentionsOf, saveMentions, type Mention } from './mentions.js';
-import { postSeenSql } from './privacy.js';
+import { linkKey, postSeenSql } from './privacy.js';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
@@ -45,10 +45,10 @@ export class ContentEngagementService {
   async postPage(idValue: unknown, viewerAccountId?: string, key?: unknown) {
     const { post } = await this.content.getPost(idValue, viewerAccountId, key);
     if (post.status !== 'published') return { post, comments: null, attachments: null, related: null };
-    const linkKey = typeof key === 'string' && key ? key : undefined;
+    const shareKey = typeof key === 'string' && key ? key : undefined;
     const part = <T>(work: Promise<T>) => withinBudget(work, POST_PAGE_PART_BUDGET_MS);
     const [comments, attachments, related] = await Promise.all([
-      part(this.comments(post.id, linkKey ? { limit: '50', key: linkKey } : { limit: '50' }, viewerAccountId)),
+      part(this.comments(post.id, shareKey ? { limit: '50', key: shareKey } : { limit: '50' }, viewerAccountId)),
       part(this.attachments(post.id, viewerAccountId, linkKey)),
       part(this.content.relatedPosts(post.id, viewerAccountId)),
     ]);
@@ -95,7 +95,7 @@ export class ContentEngagementService {
     };
   }
 
-  async createComment(account: ActingAccount, idValue: unknown, value: unknown) {
+  async createComment(account: ActingAccount, idValue: unknown, value: unknown, key?: unknown) {
     const postId = uuidInput(idValue, 'Post');
     const body = objectInput(value);
     const message = textInput(body.message ?? body.body, 'Comment', 3000);
@@ -104,7 +104,7 @@ export class ContentEngagementService {
     return this.db.transaction(async (client) => {
       // Not a full lock: two members mentioning each other at once must not wait for one another.
       await client.query('SELECT id FROM accounts WHERE id=$1 FOR NO KEY UPDATE', [account.accountId]);
-      const post = await client.query<{ account_id: string }>(`SELECT account_id FROM posts p WHERE p.id=$1 AND p.status='published' AND ${postSeenSql('$2')} FOR SHARE`, [postId, account.accountId]);
+      const post = await client.query<{ account_id: string }>(`SELECT account_id FROM posts p WHERE p.id=$1 AND p.status='published' AND ${postSeenSql('$2::uuid', '$3::text')} FOR SHARE`, [postId, account.accountId, linkKey(key)]);
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
       const previous = await client.query<{ id: string; body: string; reply_to_id: string | null }>(
@@ -142,7 +142,7 @@ export class ContentEngagementService {
     });
   }
 
-  async report(account: ActingAccount, idValue: unknown, value: unknown) {
+  async report(account: ActingAccount, idValue: unknown, value: unknown, key?: unknown) {
     const postId = uuidInput(idValue, 'Post');
     const body = objectInput(value);
     const clientRequestId = textInput(body.clientRequestId, 'Report reference', 128);
@@ -152,7 +152,7 @@ export class ContentEngagementService {
     // A report may name a service attached to the post (M-037); staff then see the
     // attachment, the post and the reasons together.
     const attachmentId = body.attachmentId === undefined || body.attachmentId === null ? null : uuidInput(body.attachmentId, 'Attachment');
-    await this.content.requireAccessiblePost(postId, account.accountId);
+    await this.content.requireAccessiblePost(postId, account.accountId, false, key);
     return this.db.transaction(async (client) => {
       await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
       const existing = await client.query<{ id: string; status: string; post_id: string; reason: string; details: string; attachment_id: string | null }>(
@@ -181,7 +181,7 @@ export class ContentEngagementService {
    * A member reports someone else's comment or profile (launch checklist 2.3).
    * One report per member and item; sending again updates it and reopens it.
    */
-  async reportMember(account: ActingAccount, kind: 'comment' | 'profile', idValue: unknown, value: unknown) {
+  async reportMember(account: ActingAccount, kind: 'comment' | 'profile', idValue: unknown, value: unknown, key?: unknown) {
     const id = uuidInput(idValue, kind === 'comment' ? 'Comment' : 'Account');
     const body = objectInput(value);
     const reason = textInput(body.reason, 'Report reason', 40);
@@ -192,7 +192,7 @@ export class ContentEngagementService {
       const found = await this.db.query<{ account_id: string; post_id: string }>("SELECT account_id,post_id FROM post_comments WHERE id=$1 AND status='visible'", [id]);
       const comment = found.rows[0];
       if (!comment) throw new NotFoundException('Comment not found.');
-      await this.content.requireAccessiblePost(comment.post_id, account.accountId);
+      await this.content.requireAccessiblePost(comment.post_id, account.accountId, false, key);
       owner = comment.account_id;
     } else {
       const found = await this.db.query<{ id: string }>('SELECT id FROM accounts WHERE id=$1', [id]);
@@ -441,12 +441,12 @@ export class ContentEngagementService {
     }
   }
 
-  async setLike(account: ActingAccount, idValue: unknown, like: boolean) {
+  async setLike(account: ActingAccount, idValue: unknown, like: boolean, key?: unknown) {
     const postId = uuidInput(idValue, 'Post');
     return this.db.transaction(async (client) => {
       await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
       const post = await client.query<{ account_id: string }>(
-        `SELECT account_id FROM posts p WHERE p.id=$1 AND p.status='published' AND ${postSeenSql('$2')} FOR SHARE`, [postId, account.accountId],
+        `SELECT account_id FROM posts p WHERE p.id=$1 AND p.status='published' AND ${postSeenSql('$2::uuid', '$3::text')} FOR SHARE`, [postId, account.accountId, linkKey(key)],
       );
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);

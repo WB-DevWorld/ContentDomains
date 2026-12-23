@@ -1803,3 +1803,7 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 ### M-153 addendum · 23 December 2026 · Create an account beside comment, enquire and buy
 
 The comment box, the products and services on a post and on a profile, and the Data & Intelligence plans now offer "New to Matlao? Create an account" under their sign-in button. It appears once per area, not on every card, because the terms go with it (`GuestCreate` in `guest-prompt.tsx`), and only to a visitor, not to a member whose session ended. Agent's choice, open to change. No migration and no new request. On a post shared by link only, these links and Reply, Report and the "•••" menu now keep the link key, so the post opens again after signing in.
+
+### M-153 addendum · 23 December 2026 · Taking part in posts shared by link
+
+A member who opened a post with its link can now comment, like and report there, as M-037 meant ("anyone with the link"); the link is checked on every request. Save is not offered to them, because Saved keeps no link and could not open the post again. Agent's choice, open to change. No migration.

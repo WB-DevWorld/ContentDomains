@@ -159,6 +159,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-127 | Feed at 1024 px | Responsive | The page is 3 px wider than the screen. | S4 | Open, seen on staging 23 Dec. |
 | EA-128 | Comments, enquiries, Data & Intelligence plans | Journey | "Sign in to comment", "Sign in to enquire" and "Sign in to buy" gave a newcomer no way to create an account there. | S3 | Fixed in source 23 Dec (M-153 addendum): one "New to Matlao? Create an account" line with the terms per area, back to the same place. |
 | EA-129 | Posts shared by link only | Journey | Signing in to comment, reply, enquire or report led back to the post without its link key, so the post would not open. | S2 | Fixed in source 23 Dec (M-153 addendum): the key is kept, as the header and Save already did. Read in code and tested; not tried with a real link-only post. |
+| EA-141 | Posts shared by link only | Journey | A signed-in member who opened the post with its link could read it but not comment, like, save or report: each was refused as "Post not found." The Comments icon and "Open the post" after signing in also lost the link. | S2 | Fixed in source 23 Dec (M-153 addendum): the link is sent with each action, and Save is not offered there because Saved could not open the post again. Open: a notice about a reply on such a post opens it without its link. |
 
 ## Design decisions recorded here
 

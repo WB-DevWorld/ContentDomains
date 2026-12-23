@@ -37,7 +37,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0078_business_ladder.sql', '0112_account_interests.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0078_business_ladder.sql', '0112_account_interests.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
     // 0059 (wallet, deactivation) needs tables this file does not load; only these columns are read here.
     if (name === '0010_account_profiles.sql') await pg.exec('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS deactivated_at timestamptz, ADD COLUMN IF NOT EXISTS deactivated_by text');
@@ -1418,6 +1418,20 @@ test('a post\'s own privacy hides it everywhere except from the people it allows
     await assert.rejects(content.getPost(post.id, undefined, 'x'.repeat(32)), /Post not found/);
     await assert.rejects(engagement.comments(post.id, {}, undefined), /Post not found/);
     assert.ok((await engagement.comments(post.id, { key }, undefined)).items);
+    // Someone holding the link takes part like any other viewer; without it, or with a wrong one, nothing is written.
+    for (const wrong of [undefined, 'x'.repeat(32), key + 'a', [key]]) {
+      await assert.rejects(engagement.setLike(provider, post.id, true, wrong), /Post not found/);
+      await assert.rejects(engagement.createComment(provider, post.id, { message: 'No link', clientRequestId: randomUUID() }, wrong), /Post not found/);
+      await assert.rejects(engagement.report(provider, post.id, { reason: 'privacy', clientRequestId: randomUUID() }, wrong), /Post not found/);
+    }
+    assert.equal((await engagement.setLike(provider, post.id, true, key)).liked, true);
+    assert.equal((await engagement.setLike(provider, post.id, false, key)).liked, false);
+    const written = (await engagement.createComment(provider, post.id, { message: 'Seen with the link', clientRequestId: randomUUID() }, key)).comment;
+    assert.equal(written.message, 'Seen with the link');
+    await assert.rejects(engagement.reportMember(viewer, 'comment', written.id, { reason: 'spam' }), /Post not found/);
+    assert.ok(await engagement.reportMember(viewer, 'comment', written.id, { reason: 'spam' }, key));
+    assert.equal((await engagement.report(provider, post.id, { reason: 'privacy', clientRequestId: randomUUID() }, key)).report.status, 'pending');
+    await assert.rejects(engagement.setSave(provider, post.id, true), /Post not found/, 'Saved keeps no link, so it stays closed');
     await sql.query("UPDATE accounts SET plan='Plus' WHERE id=$1", [creator.accountId]);
     await assert.rejects(content.setPostVisibility({ ...creator, plan: 'Plus' }, post.id, { visibility: 'link', newLink: true }), /Pro or above/);
   } finally {
