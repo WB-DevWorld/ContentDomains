@@ -1,5 +1,5 @@
 /**
- * A small reader for the legal and help drafts in docs/legal/matlao (M-069). It understands
+ * A small reader for the legal and help pages in docs/legal/matlao (M-069). It understands
  * only what those files use: ## and ### headings, paragraphs, - and 1. lists, tables, block
  * quotes, **bold**, `code` and links. Anything else is shown as plain text, never as HTML.
  */
@@ -18,12 +18,19 @@ export type Block =
 
 export type LegalDocument = { title: string; version: string; date: string; effective: string; blocks: Block[] };
 
-/** Links between the draft files become links between their app pages. */
+/** Links between the files become links between their app pages. */
 const PAGES: Record<string, string> = {
   "terms-of-service.md": "/terms/",
   "privacy-notice.md": "/privacy/",
   "community-rules.md": "/rules/",
   "help.md": "/help/",
+  "shop-terms.md": "/shop/terms/",
+  "shop-returns.md": "/shop/returns/",
+  "hair-returns.md": "/shop/returns/hair/",
+  "shop-delivery.md": "/shop/delivery/",
+  "buyer-protection.md": "/shop/protection/",
+  "wallet-rules.md": "/wallet/rules/",
+  "fraud-rules.md": "/trust/fraud/",
 };
 
 export const PLACEHOLDER = "[OWNER TO CONFIRM";
@@ -139,6 +146,11 @@ export function parseLegal(markdown: string): LegalDocument {
   const table = blocks.find(block => block.kind === "table");
   if (table?.kind === "table") for (const row of table.rows) if (row.length >= 2) facts.set(plain(row[0]).toLowerCase(), plain(row[1]));
   return { title, version: facts.get("version") ?? "", date: facts.get("date of this draft") ?? "", effective: facts.get("in force from") ?? "", blocks };
+}
+
+/** A page applies once its "In force from" row holds a real date. Until then it is a draft. */
+export function inForce(doc: LegalDocument) {
+  return /^\d{1,2} [A-Z][a-z]+ \d{4}$/.test(doc.effective);
 }
 
 /** The page shows its own draft notice, so the file's opening "Draft" box is left out there. */

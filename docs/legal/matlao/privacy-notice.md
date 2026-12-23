@@ -1,19 +1,14 @@
 # Matlao privacy notice
 
-> **Draft, not yet in force. A lawyer must review it before it is published.**
-> Written on 13 December 2026 from what the Matlao app does in its code. Every item marked **[OWNER TO CONFIRM]** must be completed first.
-
 | | |
 | --- | --- |
 | Service | Matlao, a social app for visual ideas, spoken stories and local products and services |
 | Who is responsible for your data | BPA CETECH GLOBAL LTD |
 | Address | No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana |
 | Contact | support@matlao.com, WhatsApp +233 59 602 1590 (messages only, no calls), or [Contact Matlao](/help/contact/) |
-| Data-protection contact | privacy@matlao.com **[OWNER TO CONFIRM: name or role]** |
-| Data Protection Commission registration | **[OWNER TO CONFIRM: registration number]** |
-| Version | Draft 0.1 |
-| Date of this draft | 13 December 2026 |
-| In force from | **[OWNER TO CONFIRM: effective date]** |
+| Data-protection contact | privacy@matlao.com |
+| Version | 1.0 |
+| In force from | 26 December 2026 |
 
 ## 1. About this notice
 
@@ -30,7 +25,7 @@ When you sign in, AccessLobby tells Matlao:
 - whether your sign-in is still active, so we can sign you out when it ends;
 - the organisations you belong to, if you choose to act for one.
 
-Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is needed for the app to work. If you arrive by a member's link, an invite or a tagged campaign link, a second cookie, `matlao_src`, remembers that link for up to 30 days (see section 9). We do not use advertising cookies or third-party trackers.
+Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is needed for the app to work. If you arrive by a member's link, an invite or a tagged campaign link, a second cookie, `matlao_src`, remembers that link for up to 30 days (see section 11). We do not use advertising cookies or third-party trackers.
 
 ## 3. What we collect and why
 
@@ -38,7 +33,7 @@ Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is neede
 | --- | --- |
 | Your profile: display name, @handle, photo, cover and "About you" | To show who posted, commented or enquired. |
 | The hair styles you say you like, if you choose any | To show posts in those styles first in your feed. Only you see them. |
-| Your email, if you join the waitlist | To email you one invite code, at a random time a few hours to a few days after you join the list. We send nothing else to it. The email goes through our email provider. **[OWNER TO CONFIRM: email provider.]** |
+| Your email, if you join the waitlist | To email you one invite code, at a random time a few hours to a few days after you join the list. We send nothing else to it. The email goes through our email provider. |
 | How you joined: the invite code, the member whose link you used, or the campaign tag on the link (for example "whatsapp" or "pilot"), and the first page you opened | To know which invitations and campaigns bring people to Matlao, and to show members how many people joined from their invites. The member who invited you sees only the number of people who joined, not who. Matlao staff see names. |
 | Photos and video clips you upload, and your media library | To show your posts and let you reuse files. We make smaller copies so pages load faster. |
 | Voice narration (your spoken explanation of a post) and its transcript | To play your story with your post. A public narration shows its transcript to everyone. A private narration and its transcript are never shown to others. |
@@ -51,7 +46,8 @@ Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is neede
 | Reports and blocks | To keep people safe and to review what was reported. |
 | Notifications and your notification choices | To tell you about activity. If you turn on phone or computer notifications, we keep the address your browser gives us for them. |
 | Membership, invoices and payments | To run paid plans when billing is on (see section 6). |
-| Shop orders and, for a delivery, your area, address and phone number | To process orders, delivery or pickup. The shop that sells the goods and its courier receive the address and phone number. |
+| Shop orders: what you bought, the price, your phone number and, for a delivery, your area and address | To process orders, delivery, pickup, returns and refunds (see section 7). |
+| Visits to our pages | We may count page visits with a statistics tool on our own server. It sets no cookies. |
 | Technical records | Your IP address, browser details and times of requests, to run the service, stop abuse and fix problems. For each sign-in we keep a short device name, such as “Chrome on Android”, so you can see and end your sign-ins. Staff actions are recorded so changes can be checked later. |
 | Install counts | We count how often the "install Matlao" offer is shown and used. The network address is turned into a code that is kept in memory only and never stored. |
 
@@ -70,30 +66,56 @@ Matlao uses AI services in these ways:
 - **Articles.** Your transcript and post details are sent to OpenAI or Anthropic to write a short article. An administrator chooses which one. Articles written this way carry an "AI-assisted article" label. You can read, edit and approve your article. Thin or unclear articles go to a staff member first.
 - **AI-made photos.** Staff may use OpenAI to make photos for accounts curated by Matlao. These photos carry a "Made with AI" note.
 
-AI is not used to make decisions about your account, such as removing content or suspending you. A person makes those decisions. **[OWNER TO CONFIRM: each AI provider's data-use and retention terms, and whether they may use your content to train their models.]**
+AI is not used to make decisions about your account, such as removing content or suspending you. A person makes those decisions.
 
 ## 6. Payments
 
-Paid plans and the shop are off until the owner switches them on. When they are on, payments go through WooCommerce at headless.matlao.com, including manual mobile money (MoMo). Matlao receives the order number, amount and payment status. Matlao does not store card numbers or mobile money PINs. **[OWNER TO CONFIRM: who hosts WooCommerce and which payment providers it uses.]**
+Most payments are made on a secure page run by Paystack. Paystack collects your card or mobile money (MoMo) details and uses them under its own privacy notice. Matlao does not see or store your full card number, or your PIN. We receive the payment reference, the amount, the time and whether it worked.
 
-## 7. Who helps us run Matlao
+If you pay for a shop order by sending MoMo yourself, we send your transaction ID and the screenshot of your payment to the shop, so that staff can check it. Some payments may still go through WooCommerce at headless.matlao.com.
+
+## 7. When you buy, sell or book
+
+**When you buy,** we keep your order, the price, your phone number, your delivery area and address, and what happened to the order. We send your name, email address, phone number and address to Consolidated Businesses, which sells the goods, and to Medusa, the shop system it uses. The courier or bus station gets only what it needs to reach you: your name, phone number, address and order number.
+
+**Photos of goods.** We may photograph an item and its parcel before we send it and when it is returned. These photos show the product and parcel, not you. We use them to settle problems fairly.
+
+**If you ask for a refund or dispute a payment,** we use your messages, photos, order and delivery records to decide. We send your bank or Paystack what is needed to answer a payment dispute.
+
+**When you sell or offer a service,** we keep your business and payout details, and share what is needed to pay you. Buyers see your business name and what you publish.
+
+**When you book,** the provider sees your name, the service, the time and any note you write. Please do not put health details in a note unless the provider needs them.
+
+**Identity checks,** if you ask to be verified, are done by ZeroTrust Verify. Matlao receives the result, not your identity document.
+
+## 8. When other members promote your posts
+
+Other members can pay to show your public posts to more people. This is on when you join. Your post stays as you wrote it, you are always credited, and it is labelled as promoted.
+
+The person paying does not get your contact details or your private posts. You can turn this off on the [Promote page](/promote/) at any time. Turning it off stops promotions other members are running on your posts.
+
+## 9. Who helps us run Matlao
 
 We do not sell your personal information. We share it only with:
 
 - **AccessLobby** (BPA CETECH GLOBAL LTD, the company that also runs Matlao), for sign-in;
-- **Backblaze B2**, which stores photos, videos and recordings **[OWNER TO CONFIRM: storage region]**;
-- **Cloudflare**, which carries traffic to Matlao and protects it from attacks;
+- **Backblaze B2**, which stores photos, videos and recordings;
+- **Cloudflare**, which carries traffic to Matlao, protects it from attacks and may serve copies of public photos;
 - **OpenAI** and **Anthropic**, for the AI work in section 5;
-- **WooCommerce**, for payments in section 6;
+- **Paystack**, for payments, refunds and paying providers;
+- **Consolidated Businesses**, **Medusa** and, where still used, **WooCommerce**, for shop orders and payments in sections 6 and 7;
+- couriers and bus stations, to deliver and collect orders;
+- **ZeroTrust Verify**, for identity checks;
+- our email provider, to send emails;
 - browser notification services (for example Google, Apple or Mozilla), only if you turn on notifications;
-- our server host **[OWNER TO CONFIRM: name and country]**;
+- the company that hosts our servers;
 - authorities, when the law requires it, or to protect people from harm.
 
-## 8. Where your data goes
+## 10. Where your data goes
 
-Our providers may store or process your data outside Ghana, for example in the United States or the European Union. **[OWNER TO CONFIRM: the safeguards used for transfers out of Ghana and Nigeria.]**
+Our providers may store or process your data outside Ghana, for example in the United States or the European Union.
 
-## 9. Your device
+## 11. Your device
 
 - The cookie in section 2 keeps you signed in.
 - If you open a member's link, an invite or a tagged campaign link before you have an account, the `matlao_src` cookie keeps that tag for 30 days. It holds no personal details. It is read once when you create an account, then deleted.
@@ -101,20 +123,21 @@ Our providers may store or process your data outside Ghana, for example in the U
 - The installed app keeps an offline page and app files.
 - To save mobile data, your browser may keep a copy of public photos for up to one day. Private, shared and link-only photos are never kept this way.
 
-## 10. How long we keep it
+## 12. How long we keep it
 
 | Data | How long |
 | --- | --- |
 | Your account and content | Until you delete it, or until your account is deleted. |
 | After you ask to delete your account | Everything stays for 30 days so you can change your mind. Then your posts, photos, videos, recordings, comments, reviews, collections, saves, likes, follows, notifications and profile are removed. |
-| Kept after deletion | Enquiry messages (shown as "Deleted account"), reports, moderation records, billing records and staff audit records, because other people or the law rely on them. Bookings, Ads sponsorships and issued invoices keep their amounts and dates under "Deleted account", without your notes, payout details or email address; open bookings are cancelled and the other person is told. **[OWNER TO CONFIRM: how long.]** |
+| Kept after deletion | Enquiry messages (shown as "Deleted account"), reports, moderation records, billing records and staff audit records, because other people or the law rely on them. Bookings, Ads sponsorships and issued invoices keep their amounts and dates under "Deleted account", without your notes, payout details or email address; open bookings are cancelled and the other person is told. We keep them for as long as they are needed for that, and money records for as long as tax and accounting law requires. |
+| Delivery address and phone number of a shop order | With the order, or until your account is deleted. |
 | Messages you send through Contact Matlao | Until 24 months after we answer or close them, or until your account is deleted. A visitor's email address is kept with the message for the same time. |
-| Backups | **[OWNER TO CONFIRM]** |
-| Server logs | **[OWNER TO CONFIRM]** |
+| Backups | Deleted data can stay in our backups for a time, until newer backups replace them. |
+| Server logs | A short time. New entries replace the oldest ones. |
 
 Deleting your Matlao account does not delete your AccessLobby account or your accounts in other apps.
 
-## 11. Your rights
+## 13. Your rights
 
 Under Ghana's Data Protection Act, 2012 (Act 843) you have the right to:
 
@@ -123,7 +146,7 @@ Under Ghana's Data Protection Act, 2012 (Act 843) you have the right to:
 - object to how we use it, and ask us to stop using it for marketing;
 - complain to the Data Protection Commission.
 
-Other laws may give you more rights where you live **[OWNER TO CONFIRM: for example Nigeria's Data Protection Act, 2023]**.
+Other laws may give you more rights where you live.
 
 You can do much of this yourself in **Account and settings**:
 
@@ -133,27 +156,27 @@ You can do much of this yourself in **Account and settings**:
 - **Notifications** lets you choose what reaches you.
 - Each collection and post lets you choose who sees it.
 
-For anything else, write to the contact above. We may need to check it is you first. We will answer within **[OWNER TO CONFIRM: response time]**.
+For anything else, write to the contact above. We may need to check it is you first. We answer as soon as we can, and within the time the law sets.
 
-## 12. Legal bases
+## 14. Why we may use your data
 
-**[OWNER TO CONFIRM with legal review.]** In draft: we use your data to provide the service you asked for; to keep Matlao and its members safe; to meet the law; and with your consent where the law requires it, for example for notifications on your device.
+We use your data to provide the service you asked for; to keep Matlao and its members safe; to meet the law; and with your consent where the law requires it, for example for notifications on your device.
 
-## 13. Security and data breaches
+## 15. Security and data breaches
 
 We use HTTPS, a secure sign-in cookie, private storage for original files and short-lived links to media. Staff access is limited and recorded. No system is completely safe.
 
 If a breach puts your data at risk, we will tell the Data Protection Commission and the people affected as soon as reasonably possible after we find it, as Act 843 requires. We will say what happened, what data was involved and what you can do.
 
-## 14. Age
+## 16. Age
 
 You must be 18 or older to use Matlao. If you think someone under 18 has an account, tell us and we will close it.
 
-## 15. Changes to this notice
+## 17. Changes to this notice
 
 We will update this notice when Matlao changes. We will change the version and date above. For important changes we will tell you in the app before they take effect.
 
-## 16. Contact and complaints
+## 18. Contact and complaints
 
 - Matlao: support@matlao.com
 - Data-protection contact: privacy@matlao.com

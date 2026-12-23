@@ -1,20 +1,38 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { headingId, linkTarget, pageBlocks, parseInline, parseLegal } from "../src/features/connected/legal-markdown.ts";
+import { headingId, inForce, linkTarget, pageBlocks, parseInline, parseLegal } from "../src/features/connected/legal-markdown.ts";
 import { legalSources } from "../src/features/connected/legal-sources.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
-const FILES = { terms: "terms-of-service.md", privacy: "privacy-notice.md", rules: "community-rules.md", help: "help.md" } as const;
+const FILES = { terms: "terms-of-service.md", privacy: "privacy-notice.md", rules: "community-rules.md", help: "help.md", shopTerms: "shop-terms.md", returns: "shop-returns.md", hairReturns: "hair-returns.md", delivery: "shop-delivery.md", protection: "buyer-protection.md", wallet: "wallet-rules.md", fraud: "fraud-rules.md" } as const;
+type Key = keyof typeof FILES;
+const DRAFTS: Key[] = ["rules", "help"];
+const IN_FORCE = (Object.keys(FILES) as Key[]).filter(key => !DRAFTS.includes(key));
 const draft = (file: string) => readFileSync(new URL("../../../docs/legal/matlao/" + file, import.meta.url), "utf8");
 
-test("the app's copy of the drafts matches docs/legal/matlao (run apps/web/scripts/sync-legal.mjs)", () => {
+test("the app's copy of the policies matches docs/legal/matlao (run apps/web/scripts/sync-legal.mjs)", () => {
   for (const [key, file] of Object.entries(FILES)) assert.equal(legalSources[key as keyof typeof FILES], draft(file), file);
 });
 
-test("every page is a dated draft with a version, and its opening draft box is replaced by the page notice", () => {
-  for (const key of Object.keys(FILES) as (keyof typeof FILES)[]) {
+test("policies in force carry a version and a date, and leave nothing undecided or marked as a draft", () => {
+  for (const key of IN_FORCE) {
     const doc = parseLegal(legalSources[key]);
+    assert.ok(doc.title, key);
+    assert.equal(doc.version, "1.0", key);
+    assert.equal(doc.effective, "26 December 2026", key);
+    assert.equal(inForce(doc), true, key);
+    assert.doesNotMatch(legalSources[key], /TO CONFIRM|\bDraft\b|not in force|\[[a-z ]+\](?!\()/, key);
+    // Nothing claims a review that has not happened.
+    assert.doesNotMatch(legalSources[key], /lawyer (has )?(reviewed|approved)|legally approved|certified/i, key);
+  }
+  assert.equal(inForce(parseLegal("# T\n\n| | |\n| --- | --- |\n| In force from | **[OWNER TO CONFIRM: effective date]** |")), false);
+});
+
+test("the pages still in draft say so, and their opening draft box is replaced by the page notice", () => {
+  for (const key of DRAFTS) {
+    const doc = parseLegal(legalSources[key]);
+    assert.equal(inForce(doc), false, key);
     assert.ok(doc.title, key);
     assert.equal(doc.version, "Draft 0.1", key);
     assert.equal(doc.date, "13 December 2026", key);
@@ -27,13 +45,13 @@ test("every page is a dated draft with a version, and its opening draft box is r
 
 test("the drafts describe what Matlao actually does", () => {
   const privacy = legalSources.privacy;
-  for (const fact of ["AccessLobby", "OpenAI", "Anthropic", "Made with AI", "Backblaze B2", "Cloudflare", "WooCommerce", "MoMo", "up to one day", "30 days", "Download my data", "Act 843", "Data Protection Commission", "18 or older", "__Host-matlao_session"]) assert.ok(privacy.includes(fact), fact);
+  for (const fact of ["AccessLobby", "OpenAI", "Anthropic", "Made with AI", "Backblaze B2", "Cloudflare", "Paystack", "Medusa", "Consolidated Businesses", "WooCommerce", "MoMo", "up to one day", "30 days", "Download my data", "Act 843", "Data Protection Commission", "18 or older", "__Host-matlao_session"]) assert.ok(privacy.includes(fact), fact);
   assert.match(privacy, /tell the Data Protection Commission and the people affected/);
   const rules = legalSources.rules;
   for (const fact of ["Harassment", "Hate", "under 18", "Nudity", "Scams", "Spam", "Impersonation", "without rights", "Misleading AI images", "Unsafe hair and beauty claims", "within 24 hours", "**hide**", "**remove**", "**suspend**", "within 7 days", "\"Made with AI\" label"]) assert.ok(rules.includes(fact), fact);
   assert.match(legalSources.terms, /\*\*18 or older\*\*/);
   for (const fact of ["Report or block", "Delete account", "Keep my account", "community-rules.md", "/help/contact/", "support@matlao.com", "privacy@matlao.com", "+233 59 602 1590", "Ashaley Botwe"]) assert.ok(legalSources.help.includes(fact), fact);
-  assert.match(draft("README.md"), /lawyer must review/);
+  assert.match(draft("README.md"), /Legal review is still outstanding/);
 });
 
 test("links between drafts become app pages, and unsafe addresses become plain text", () => {
@@ -70,14 +88,40 @@ test("bold, placeholders, code, lists and tables are read without HTML", () => {
   assert.equal(doc.blocks.length, 6);
 });
 
-test("the four pages exist, show the draft notice and ask search engines not to index them", () => {
-  for (const [route, key] of [["terms", "terms"], ["privacy", "privacy"], ["rules", "rules"], ["help", "help"]]) {
+test("the shop's rules agree with each other and with what the owner approved (M-152)", () => {
+  const { returns, hairReturns, delivery, protection, shopTerms } = legalSources;
+  assert.match(returns, /Tell us within 14 days/);
+  assert.match(returns, /within 5 working days of receiving it/);
+  assert.match(returns, /within 2 working days after we approve it/);
+  assert.match(returns, /Within 30 days for hair, 90 days for other goods/);
+  assert.match(returns, /never replace a refund you are owed with store credit/);
+  assert.match(hairReturns, /as long as the product pack is still sealed/);
+  assert.match(hairReturns, /covered even after you open it/);
+  assert.match(delivery, /We do not offer cash on delivery/);
+  assert.match(delivery, /no later than 14 days after your payment is confirmed/);
+  assert.match(protection, /We decide within 10 working days/);
+  for (const text of [returns, shopTerms]) assert.match(text, /Consolidated Businesses/);
+  for (const text of [returns, hairReturns, delivery, protection, shopTerms, legalSources.fraud]) assert.match(text, /\/help\/contact\/|WhatsApp|reference number/);
+});
+
+test("every link between the policies leads to a page that exists", () => {
+  for (const key of Object.keys(FILES) as Key[]) for (const [, href] of legalSources[key].matchAll(/\]\(([^)\s]+)\)/g)) {
+    const target = linkTarget(href);
+    assert.ok(target, `${key}: ${href}`);
+    if (target.external || target.href.startsWith("#")) continue;
+    const path = target.href.split(/[?#]/)[0];
+    assert.doesNotThrow(() => read(`app${path}page.tsx`), `${key}: ${href}`);
+  }
+});
+
+test("the pages exist, show the draft notice only while a page is a draft, and ask search engines not to index them", () => {
+  for (const [route, key] of [["terms", "terms"], ["privacy", "privacy"], ["rules", "rules"], ["help", "help"], ["shop/returns", "returns"], ["shop/returns/hair", "hairReturns"], ["shop/delivery", "delivery"], ["shop/protection", "protection"], ["shop/terms", "shopTerms"], ["wallet/rules", "wallet"], ["trust/fraud", "fraud"]]) {
     const page = read(`app/${route}/page.tsx`);
     assert.match(page, /robots: \{ index: false, follow: false \}/, route);
     assert.ok(page.includes(`<LegalPage page="${key}" />`), route);
   }
   const legal = read("features/connected/Legal.tsx");
-  assert.match(legal, /<DraftNotice doc=\{doc\} \/>/);
+  assert.match(legal, /!inForce\(doc\) && <DraftNotice doc=\{doc\} \/>/);
   assert.match(legal, /Draft, not yet in force/);
 });
 

@@ -1,13 +1,13 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { pageBlocks, parseLegal, type Block, type Inline, type LegalDocument } from "./legal-markdown";
+import { inForce, pageBlocks, parseLegal, type Block, type Inline, type LegalDocument } from "./legal-markdown";
 import { legalSources, type LegalKey } from "./legal-sources";
-import { LegalLinks } from "./legal-links";
+import { isShopPolicy, LegalLinks } from "./legal-links";
 
 /**
- * Terms, privacy notice, community rules and help (M-069). The text comes from
- * docs/legal/matlao through legal-sources.ts; every page says it is a draft until a
- * lawyer has reviewed it and the owner has filled the placeholders.
+ * Terms, privacy, community rules and help (M-069), and the shop, wallet and fraud policies
+ * (M-152). The text comes from docs/legal/matlao through legal-sources.ts. A page says it is a
+ * draft until its "In force from" row holds a date, which only the owner decides.
  */
 const parsed = new Map<LegalKey, LegalDocument>();
 export function legalDocument(key: LegalKey) {
@@ -57,14 +57,14 @@ export default function LegalPage({ page }: { page: LegalKey }) {
   const sections = blocks.filter(block => block.kind === "heading" && block.level === 2);
   return <article className="ct-page ct-narrow ct-legal">
     <header className="ct-legal-heading">
-      <span className="ct-eyebrow">{page === "help" ? "Help" : "Matlao policies"}</span>
+      <span className="ct-eyebrow">{page === "help" ? "Help" : isShopPolicy(page) ? "Matlao Shop" : "Matlao policies"}</span>
       <h1>{doc.title}</h1>
     </header>
     {page === "help" && <aside className="ct-legal-contact" aria-label="Contact Matlao">
       <div><strong>Need us?</strong><p>The contact form is the fastest way to reach our team. You get a reference number and can follow the answer in Matlao.</p></div>
       <Link className="ct-button" href="/help/contact/">Contact Matlao</Link>
     </aside>}
-    <DraftNotice doc={doc} />
+    {!inForce(doc) && <DraftNotice doc={doc} />}
     {sections.length > 3 && <nav className="ct-legal-contents" aria-label="On this page"><strong>On this page</strong><ol>{sections.map(block => block.kind === "heading" && <li key={block.id}><a href={"#" + block.id}>{block.text.replace(/^\d+\.\s*/, "")}</a></li>)}</ol></nav>}
     <div className="ct-legal-body">{blocks.map((block, index) => <BlockView key={index} block={block} />)}</div>
     <LegalLinks current={page} />

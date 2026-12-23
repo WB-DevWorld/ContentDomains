@@ -186,7 +186,7 @@ export function AddMoney({ wallet, needMinor, csrfToken, onError, reload, leavin
   return <div className="prm-short">
     <p>{wallet.balanceMinor > 0 ? <>Your wallet has {money(wallet.balanceMinor)}. </> : null}Add {money(amount)} to your Matlao wallet first{leaving ? ", then come back here to finish. We’ll keep your choices." : ". Then come back to choose your posts and pay."}{amount > missing ? ` ${money(top.minimumMinor)} is the least you can add.` : amount < missing ? ` That is the most you can add in one payment, so you’ll need another after it.` : ""}</p>
     {Boolean(wallet.rules?.length) && <details className="prm-details"><summary>Wallet rules</summary><ul className="prm-rules">{wallet.rules!.map(rule => <li key={rule}>{rule}</li>)}</ul></details>}
-    <label className="ct-check"><input type="checkbox" checked={accepted} onChange={event => setAccepted(event.target.checked)} /> I accept the wallet rules. This money can’t be withdrawn or refunded.</label>
+    <label className="ct-check"><input type="checkbox" checked={accepted} onChange={event => setAccepted(event.target.checked)} /> <span>I accept the <Link href="/wallet/rules/">wallet rules</Link>. This money normally can’t be withdrawn or refunded.</span></label>
     <button type="button" className="ct-button prm-main" disabled={busy || !accepted} onClick={() => void add()}>{busy ? "Opening payment…" : `Add ${money(amount)} by card or Mobile Money`}</button>
   </div>;
 }
