@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 21:28 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 21:37 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 21:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -88,7 +88,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | ERPNext, PIM, Bridge | Allow the web address of the product pictures (`img-src`) | **Merged** (`e29f904`), on staging. Allows `cetechbpa.com`, `staging.cetechbpa.com` and WordPress's picture service for those two |
 | Medusa, Delivery Engine | Show the delivery choices, a MoMo waiting page, and MoMo orders as not paid until confirmed | **Merged** (`e29f904`), on staging |
 | Medusa | Matlao's side of plan payments | **Merged** (`0702192`), switched off |
-| Medusa | Read the new `payment_mode` field, so a test payment can't start a real plan | Asked of our plan-payments work at 21:28. Not built. Plans stay closed without it; the shop doesn't need it |
+| Medusa | Read the new `payment_mode` field, so a test payment can't start a real plan | **Built, not merged:** draft [PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275). It merges after the matlao.com release, with the owner's yes. Not yet run against Medusa's new code. **Medusa: your `abe4111` must be on production before plans open.** Without the field, Matlao keeps live plan checkout closed. The shop doesn't need it |
 | Medusa | A time to switch the shop's store settings on production (the return page address given on 19 Dec has not changed) | Comes with the production release |
 
 ## Not part of the launch
@@ -109,6 +109,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 21:37.** PR 275 is our side of telling test from real plan payments: built, reviewed, not merged. Medusa: live plan checkout in Matlao stays closed until your `abe4111` is on production. The release commit `517dcdc` is safe without it while plans are switched off.
 - **23 Dec, 21:28.** Read the other repositories. ERPNext's launch version is now PIM 0.29.1. Its production update, the hosting maintenance and our release take turns. Medusa built a field that tells test from real plan payments; our side has to read it before plans open.
 - **23 Dec, 21:14.** On the owner's word there are no more fixed clock times, so the 10:00 cut-off and the 18:00 decision time are gone. Production is on hold: our release waits until AccessLobby confirms that the hosting maintenance and its sign-in change are finished or moved.
 - **23 Dec, 21:13.** No change on our side.
