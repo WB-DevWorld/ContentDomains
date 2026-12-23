@@ -9,6 +9,7 @@ import { DatabaseService } from './database.js';
 import { MediaEdgeInterceptor } from './media-edge.js';
 import { Alerts, alertWebhookUrl, cspReport, logEvent, requestContext } from './observability.js';
 import { paystackStartupProblem } from './billing/paystack.js';
+import { medusaPlansStartupProblem } from './billing/medusa-plans.js';
 import { clientErrors, errorReporter } from './error-reporting.js';
 import { Metrics, metricsHandler, metricsToken } from './metrics.js';
 
@@ -55,8 +56,12 @@ if (cluster.isPrimary && processes > 1) {
   app.use('/api/billing/woocommerce/webhook',raw({limit:'512kb',type:()=>true}));
   // Paystack signs the exact bytes too: HMAC-SHA512 with the secret key (M-119).
   app.use('/api/billing/paystack/webhook',raw({limit:'512kb',type:()=>true}));
+  // Medusa signs the exact bytes with the shared plans secret (M-150).
+  app.use('/api/billing/medusa/webhook',raw({limit:'64kb',type:()=>true}));
   const paystackProblem=paystackStartupProblem();
   if(paystackProblem) logEvent({level:'error',event:'paystack_refused',reason:paystackProblem});
+  const medusaPlans=medusaPlansStartupProblem();
+  if(medusaPlans) logEvent({level:'error',event:'medusa_plans_refused',reason:medusaPlans});
   // Browsers post security-policy violations here (M-085). Small bodies only, logged without detail.
   app.use('/api/csp-report',json({limit:'16kb',type:()=>true}),cspReport());
   // M-126: uncaught browser errors, passed to GlitchTip when MATLAO_ERROR_DSN is set.
