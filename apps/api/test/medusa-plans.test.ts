@@ -22,7 +22,7 @@ const sql = client(pg);
 const database = { ...sql, transaction: (fn: any) => pg.transaction((tx) => fn(client(tx))) };
 const actor = (displayName: string, email: string | null = `${randomUUID()}@example.test`) => ({ identityId: randomUUID(), accountId: randomUUID(), plan: 'Free', displayName, email });
 const admin = actor('Billing admin');
-const people = Object.fromEntries(['ama', 'kofi', 'esi', 'yaw', 'abena', 'kwame', 'adjoa', 'kojo', 'efua', 'akua', 'yaa', 'fiifi', 'araba', 'nana', 'adwoa', 'mansa'].map((name) => [name, actor(name)]));
+const people = Object.fromEntries(['ama', 'kofi', 'esi', 'yaw', 'abena', 'kwame', 'adjoa', 'kojo', 'efua', 'akua', 'yaa', 'fiifi', 'araba', 'nana', 'adwoa', 'mansa', 'kobby'].map((name) => [name, actor(name)]));
 const noEmail = actor('No Email', null);
 const SECRET = 'plans-secret-'.padEnd(48, 'x');
 const env = { MATLAO_BILLING_MODE: 'test', MATLAO_BILLING_PROVIDER: 'medusa', MATLAO_PLANS_MEDUSA_URL: 'https://medusa.example.test/', MATLAO_PLANS_SECRET: SECRET, APP_ORIGIN: 'https://staging.example.test' };
@@ -402,7 +402,7 @@ test('test money never starts a real plan, and real money never starts one in te
     says = 'live';
     await assert.rejects(billing.choose(nana, { plan: 'Basic', interval: 'monthly' }), /Nothing was charged/);
     // The page said live, but the payment read back does not: staff, and no plan.
-    for (const [answer, note] of [['test', /^This was a test payment.*No plan was started\.$/], [null, /cannot say whether this was real money/], [undefined, /cannot say whether this was real money/]] as const) {
+    for (const [answer, note] of [['test', /^This was a test payment.*This payment started no plan\.$/], [null, /cannot say whether this was real money/], [undefined, /cannot say whether this was real money/]] as const) {
       says = 'live';
       const chosen: any = await live.choose(nana, { plan: 'Basic', interval: 'monthly' });
       pay(chosen.invoice, { payment_mode: answer });
@@ -441,9 +441,25 @@ test('an older Medusa that does not say the mode still works in test mode, and a
     await live.reconcileInvoice(await row(chosen.invoice));
     assert.equal((await row(chosen.invoice)).status, 'paid');
   }
+  // Real plans are left alone when a server is put in test mode by mistake.
+  set(chosen.invoice, { payment_mode: 'live' });
+  await billing.reconcileInvoice(await row(chosen.invoice));
+  assert.equal((await row(chosen.invoice)).status, 'paid');
   // A plan started with test money before the switch to live comes to staff; the plan itself is left alone.
   set(chosen.invoice, { payment_mode: 'test' });
   await live.reconcileInvoice(await row(chosen.invoice));
   assert.match((await row(chosen.invoice)).note, /test payment.*already started/);
   assert.equal(await planOf(mansa), 'Basic');
+  // What staff wrote stays in view when a payment they closed as unpaid turns out to be doubtful.
+  const { kobby } = people;
+  const closed: any = await billing.choose(kobby, { plan: 'Basic', interval: 'monthly' });
+  broken.add(closed.invoice);
+  await billing.reconcileInvoice(await row(closed.invoice));
+  await sql.query(DAY_OLD, [closed.invoice]);
+  await billing.runCycle();
+  await billing.resolveInvoice(admin, closed.invoice, { note: 'Plan given by hand.' });
+  broken.delete(closed.invoice);
+  pay(closed.invoice, { payment_mode: null });
+  await billing.reconcileInvoice(await row(closed.invoice));
+  assert.match((await row(closed.invoice)).note, /cannot say whether.*started no plan\. Staff closed it before and wrote: Plan given by hand\.$/);
 });

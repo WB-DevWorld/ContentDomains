@@ -549,9 +549,12 @@ export class BillingService {
     return this.applyPayment(invoice.id, { id: 0, status: 'processing', currency: data.currency, total: (data.amount / 100).toFixed(2), payment_method_title: `Paystack (${channel})`, transaction_id: txn.reference });
   }
 
-  /** Like flag, but money did move: records when it was seen. */
+  /** Like flag, but money did move: records when it was seen. What staff wrote when they closed it stays in view. */
   private async flagPaid(invoiceId: string, note: string) {
-    await this.db.query("UPDATE billing_invoices SET status='needs_review',paid_at=coalesce(paid_at,now()),note=$2,updated_at=now() WHERE id=$1 AND status<>'needs_review'", [invoiceId, note]);
+    await this.db.query(
+      `UPDATE billing_invoices SET status='needs_review',paid_at=coalesce(paid_at,now()),updated_at=now(),
+         note=$2::text || CASE WHEN note LIKE $3 THEN ' Staff closed it before and wrote: ' || substr(note,$4::int) ELSE '' END
+       WHERE id=$1 AND status<>'needs_review'`, [invoiceId, note, `${RESOLVED}%`, RESOLVED.length + 1]);
     return 'needs_review';
   }
 
@@ -663,12 +666,13 @@ export class BillingService {
         return this.flagPaid(invoice.id, payment.status === 'cancelled' ? 'The Medusa order was cancelled. Review the plan.' : `Refunded in Medusa (${refunded}). Review the plan.`);
       case 'partially_refunded': return this.flagPaid(invoice.id, `Partly refunded in Medusa (${refunded}). Review the plan.`);
       case 'paid':
-        // A plan that already started is questioned only on a clear answer, never because Medusa cannot say.
-        if (current.status === 'paid' ? payment.paymentMode && payment.paymentMode !== medusa.mode : !paymentModeFits(payment.paymentMode, medusa.mode)) {
+        // A plan that already started is questioned only when it was clearly test money, never because
+        // Medusa cannot say, or because this server was put in test mode later.
+        if (current.status === 'paid' ? medusa.mode === 'live' && payment.paymentMode === 'test' : !paymentModeFits(payment.paymentMode, medusa.mode)) {
           const why = payment.paymentMode === 'test' ? 'This was a test payment, so no real money arrived.'
             : payment.paymentMode === 'live' ? 'This was real money, but Matlao is in test mode. Refund it in Medusa.'
               : 'Medusa cannot say whether this was real money. Check it in Paystack before giving the plan or a refund.';
-          return this.flagPaid(invoice.id, `${why} ${current.status === 'paid' ? 'The plan had already started. Review it.' : 'No plan was started.'}`);
+          return this.flagPaid(invoice.id, `${why} ${current.status === 'paid' ? 'The plan had already started. Review it.' : 'This payment started no plan.'}`);
         }
         if (payment.amountMinor !== expectedMinor || payment.capturedMinor !== expectedMinor || payment.currency !== invoice.currency) {
           return this.flagPaid(invoice.id, `Medusa took ${payment.currency} ${(payment.capturedMinor / 100).toFixed(2)}, which does not match the invoice. Refund or settle it in Medusa.`);

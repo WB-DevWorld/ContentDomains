@@ -24,7 +24,7 @@ Matlao still decides who is on which plan, what it costs, when it ends and when 
 | `paid`, but test money in live mode, real money in test mode, or `payment_mode` unknown | Staff review, with the reason. The plan is not started. |
 | `partially_refunded`, `refunded`, `cancelled` | Staff review. **The plan is not changed automatically**; staff decide on Admin › Users. |
 
-**Test or real money (`payment_mode`).** Medusa says for each payment whether it was `test` or `live`. In live mode Matlao shows a payment page, and starts a plan, only for `live`. In test mode it needs `test`; an older Medusa that does not send the field is accepted in test mode only. So **Medusa's `payment_mode` change must be on production before plans open there**; until then checkout answers that nothing was charged. A plan that has already started is sent to staff only when Medusa clearly says the other mode.
+**Test or real money (`payment_mode`).** Medusa says for each payment whether it was `test` or `live`. In live mode Matlao shows a payment page, and starts a plan, only for `live`. In test mode it needs `test`; an older Medusa that does not send the field is accepted in test mode only. So **Medusa's `payment_mode` change must be on production before plans open there**; until then checkout answers that nothing was charged. A plan that has already started is sent to staff only in live mode, when Medusa clearly says it was test money.
 
 **When Medusa does not answer** and a payment is waiting, Matlao changes nothing: choosing, cancelling and paying from the wallet are refused, because the member may already have paid. After a day without an answer the payment goes to staff review and the member can choose again. Staff then check it in Paystack.
 
