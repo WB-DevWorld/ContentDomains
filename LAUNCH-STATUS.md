@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 16:58 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 17:01 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 16:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -58,7 +58,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Waiting for the owner
 
-- Signed-in checks of the new sign-in on staging.
+- A first practice order on staging, signed in (the six launch products show there since about 17:00), and a check of the new sign-in.
 - Which 5 to 20 products to sell, and pickup hours and contact.
 - Who checks returns, sends refunds and answers disputes within the promised times.
 - Later: the production release and the live payment settings.
@@ -71,7 +71,6 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Medusa | Its MoMo fix (`e66780f`, merged) running on staging and production. Until then, staff use only Confirm on the MoMo page |
 | Medusa | PR 263 is now on our staging. **Staging:** switch the flat GHS 30 option off only after the new delivery options are live on staging Medusa; the other way round, buyers would have only pickup or nothing. **Production:** keep it until matlao.com runs a version with PR 263. **New rule since PR 263:** as soon as Medusa offers any option coded `cb-delivery-…`, Matlao stops selling the flat one. Every named option needs a price, and its code may use only letters and hyphens |
 | Medusa | For plans on staging: the plan company, the plan products and the three `MATLAO_PLANS_*` settings, which the owner sets in Dokploy. Its plan address still answered 503 at 11:11 |
-| Medusa | The six launch products published on **staging** Medusa (drafts there since 13:30, sent by ERPNext), so that the first practice order can go through our staging. The owner has this step |
 | ERPNext, PIM, Bridge | Launch products, prices and stock in production Medusa |
 | AccessLobby | Confirm that used renewal tokens are refused before we turn on longer sign-ins |
 
@@ -102,6 +101,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 17:01.** The six launch products now show in our shop on staging, with prices, stock and picture addresses from Medusa. The first practice order can start; it needs someone signed in. The shop list answers in 0.3 to 0.8 seconds.
 - **23 Dec, 16:58.** The shop list on staging now takes about half a second instead of about 15 (PR 272). PR 273 (taking part in link-only posts) is open and reviewed; it has no migration and does not block the release.
 - **23 Dec, 16:58.** PR 271 (easier wallet, profile and membership pages) is merged as `517dcdc`. The owner approved installing the fixed scripts on production and dry-running the release there; both are under way. matlao.com itself is unchanged.
 - **23 Dec, 16:47.** PR 269 (clearer sign-in and join links) is merged as `0e87f6a` on the owner's yes. PR 271 is next.
