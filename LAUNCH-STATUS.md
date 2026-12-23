@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 13:44 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 13:47 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 13:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -32,7 +32,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Hiding a person suspended in AccessLobby until they are admitted again (PR 262, `1b92290`, migration 0117) | Merged 11:18 on the owner's yes. On staging. Never tried with a real suspension |
 | Returns, delivery, Buyer Protection, shop terms, terms of service and privacy pages (PR 254, `04f5fc9`, M-152) | Merged 11:38. On staging: all nine pages open there signed out |
 | Easier pages across Matlao (PR 268, `8c6e902`, M-154, web only) | Merged. On staging since 12:21 |
-| The bag, delivery and payment as three short steps (PR 267, `d95e905`, web only) | Merged 13:31. Not on staging yet |
+| The bag, delivery and payment as three short steps (PR 267, `d95e905`, web only) | Merged 13:31. On staging since 13:46; checked signed out only |
 | Staging release script fix (PR 270, `c2a14a4`) | Merged 13:38 on the owner's yes, installed on the staging server 13:39 |
 | Release rehearsal: production's recorded version up to `main` with PRs 262 and 263 included (68 to 98 migrations), a repeat run and the role check | Test database (PostgreSQL 16) with made-up data, 23 Dec. Not on the production server |
 
@@ -89,7 +89,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Risks
 
-0. **Staging server.** Our release script used to stop by chance after its backup; the fixed one (PR 270) was installed at 13:39 and waits when less than 4 GB is free. The disk had 17.6 GB free at 13:40, after the ERPNext team and we each cleared our own files on the owner's yes. The backup check that stopped last night was run again and passed. Staging backups are kept only on that server.
+0. **Staging server.** Our release script used to stop by chance after its backup; the fixed one (PR 270) was installed at 13:39 and waits when less than 4 GB is free. The disk had 15.7 GB free at 13:47, after the ERPNext team and we each cleared our own files on the owner's yes. The backup check that stopped last night was run again and passed. Staging backups are kept only on that server.
 1. **Time.** Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
 2. **Products.** Without a stock count and approved products there is nothing to sell.
 3. **Real Medusa.** Delivery choices and MoMo have met a real Medusa only on a local machine. Plans have only met stand-ins. Every test so far used a pretend Paystack.
@@ -101,6 +101,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 13:47.** Staging runs `d95e905` (three-step bag) since 13:46, released by the fixed script on its first try, and is healthy.
 - **23 Dec, 13:44.** PR 269 and PR 272 have passed their reviews and wait for the owner; checks are still running on both. Staging still runs `8c6e902` and takes the newer `main` once its checks finish. matlao.com is unchanged.
 - **23 Dec, 13:41.** The staging server has 17.6 GB free: we deleted our own old releases (6.8 GB) on the owner's yes. Our fixed release script is installed, and last night's failed backup check has now passed.
 - **23 Dec, 13:40.** For Medusa: when the flat GHS 30 delivery option can go is now split by staging and production (see "What we need from other teams"). PR 272 (faster shop list) passed its review and waits for the owner.
