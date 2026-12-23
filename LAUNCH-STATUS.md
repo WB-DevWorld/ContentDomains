@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 11:27 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 11:30 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 11:14
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested with the real Medusa. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -47,7 +47,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 2. Test plans on staging, once Medusa's plan set-up has run there.
 3. Dry run on the production server for the final commit.
 4. Release matlao.com with the shop closed (planned Thu 24 Dec), with the owner's typed approval. Check first that production sells only through Medusa and has no products in the older shop catalogue, whose checkout says delivery is quoted separately.
-5. Turn on longer sign-ins with AccessLobby, step by step.
+5. Check on matlao.com that joining asks for an invite code before AccessLobby's form (today it does not), then turn on longer sign-ins with AccessLobby, step by step.
 6. One practice order on production, then open the shop on the owner's go.
 
 ## Waiting for the owner
@@ -87,13 +87,15 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 1. **Time.** Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
 2. **Products.** Without a stock count and approved products there is nothing to sell.
 3. **Real Medusa.** Delivery choices, MoMo and plans have only met stand-ins or a pretend Paystack.
-4. **Production.** Matlao's production server has not been checked for this release.
-5. **Sign-in length.** Until step 5 is done, people on matlao.com are signed out after about 15 minutes.
-6. **Legal pages.** The owner approved them for use. No lawyer's review has been reported, and Ghana's 14-day return right may not allow the unopened-hair rule.
-7. **One test can fail by chance** (`write-limits.test.ts`, when the clock passes a whole minute during it). It passed on three repeats. A red check there is not a launch fault, but it does need a re-run.
+4. **Production.** matlao.com runs `84a21e7` (19 Dec), the version our release rehearsal started from. Its shop has no products and payments are off. We can see its public pages only, not its settings or server.
+5. **Slow shop on staging.** The shop list took about 14 seconds at 11:30. The cause is being looked for; production has no connected store yet, so check this before the practice order.
+6. **Sign-in length.** Until step 5 is done, people on matlao.com are signed out after about 15 minutes.
+7. **Legal pages.** The owner approved them for use. No lawyer's review has been reported, and Ghana's 14-day return right may not allow the unopened-hair rule.
+8. **One test can fail by chance** (`write-limits.test.ts`, when the clock passes a whole minute during it). It passed on three repeats. A red check there is not a launch fault, but it does need a re-run.
 
 ## Updates
 
+- **23 Dec, 11:30.** We can now reach matlao.com: it runs `84a21e7`, with no products and payments off. Found: the shop list on staging takes about 14 seconds, and joining on matlao.com does not ask for the invite code first until the next release.
 - **23 Dec, 11:27.** PR 254 (policy pages) passed its review and goes in first; PR 267 (three-step bag) follows. Staging still runs `2617dd5`; the checks for `1b92290` are running.
 - **23 Dec, 11:18.** PR 262 is merged as `1b92290` on the owner's yes.
 - **23 Dec, 11:17.** PR 266 (small billing fix) is merged as `364f9e7`. Matlao's staging is ready for the plan test; it waits for the plan set-up on staging Medusa. PR 262 has all checks green and waits for the owner.
