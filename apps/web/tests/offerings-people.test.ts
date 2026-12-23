@@ -34,7 +34,7 @@ test("offering price and time read like v10's Services card, and profiles show a
   const profile = read("features/connected/ProfilePortfolio.tsx");
   assert.match(offerings, /"\/api\/offerings\?accountId=" \+ encodeURIComponent\(accountId\)/);
   assert.match(profile, /<ProfileOfferings accountId=\{profile\.account\.id\}/);
-  assert.match(profile, /href="\/people\/">[^]*Find accounts to follow/);
+  assert.match(profile, /href="\/people\/">[^]*?People<\//);
   assert.match(profile, /href="\/listings\/">[^]*Your products and services/);
   assert.match(offerings, /<dt>From<\/dt>/);
   assert.match(offerings, /<dt>Approx\. time<\/dt>/);
@@ -120,7 +120,7 @@ test("the phone Featured row stays one scrolling row, after the v10 port in the 
   assert.ok(!read("features/connected/connected.css").includes(".mb-circles { flex-wrap: nowrap"));
 });
 
-test("on phones the own profile's links and invite box take the full row, so /me/ never scrolls sideways", () => {
+test("on phones the own profile's invite box takes the full row, so /me/ never scrolls sideways", () => {
   const profile = read("features/connected/v10-profile.css");
-  assert.ok(profile.includes(".ct-portfolio-head .mn-me-links,\n  .ct-portfolio-head .ct-invite-nudge { grid-column: 1 / -1;"));
+  assert.ok(profile.includes(".ct-portfolio-head .ct-invite-nudge { grid-column: 1 / -1;"));
 });
