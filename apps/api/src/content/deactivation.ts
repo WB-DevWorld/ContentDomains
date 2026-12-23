@@ -19,13 +19,15 @@ export async function deactivatedAmong(client: Pick<SqlClient, 'query'>, ids: st
   return new Set(rows.rows.map((row) => row.id));
 }
 
-export type DeactivationNotice = { by: 'owner' | 'moderation'; at: string; message: string };
+/** 'unavailable': suspended in AccessLobby (M-149). Visitors are not told why. */
+export type DeactivationNotice = { by: 'owner' | 'moderation' | 'unavailable'; at: string; message: string };
 
 /** What a visitor sees on a deactivated profile. Nothing else about the account is shown. */
 export async function deactivationNotice(client: Pick<SqlClient, 'query'>, accountId: string): Promise<DeactivationNotice | null> {
   if (!await deactivationReady(client)) return null;
   const row = (await client.query<{ deactivated_at: Date | string | null; deactivated_by: string | null }>('SELECT deactivated_at,deactivated_by FROM accounts WHERE id=$1', [accountId])).rows[0];
   if (!row?.deactivated_at) return null;
+  if (row.deactivated_by === 'accesslobby') return { by: 'unavailable', at: new Date(row.deactivated_at).toISOString(), message: 'This account is unavailable.' };
   const by = row.deactivated_by === 'moderation' ? 'moderation' : 'owner';
   return {
     by, at: new Date(row.deactivated_at).toISOString(),

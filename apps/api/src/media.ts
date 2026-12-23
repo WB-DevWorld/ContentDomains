@@ -1,4 +1,5 @@
 import {deleteStoredObjects} from './storage-deletions.js';
+import {deactivatedAmong} from './content/deactivation.js';
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpException, Injectable, Module, NotFoundException, Param, Patch, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -29,7 +30,7 @@ export const PUBLIC_REF_SQL=`SELECT EXISTS (
     UNION ALL SELECT 1 FROM posts p WHERE p.narration_asset_id=$1 AND p.status='published' AND p.narration_visibility='public' AND ${POST_SEEN}
     UNION ALL SELECT 1 FROM offering_media om JOIN content_offerings o ON o.id=om.offering_id
      JOIN accounts owner ON owner.id=o.account_id
-     WHERE om.asset_id=$1 AND o.status='active'
+     WHERE om.asset_id=$1 AND o.status='active' AND (owner.deactivated_at IS NULL OR owner.id=$2::uuid)
       AND (o.kind='product' OR matlao_service_shown(owner.plan,o.id,o.account_id))
       AND (om.kind='image' OR owner.plan IN ('Pro','Max','Ultra'))
     UNION ALL SELECT 1 FROM accounts portrait
@@ -315,7 +316,8 @@ export class MediaService {
    // A file that follows its post is treated like a public one here: the post decides.
    const visibility=a.privacy_from==='post'?'public':a.visibility??'public';
    const sharedWithViewer=visibility==='person'&&Boolean(accountId)&&(await this.db.query('SELECT 1 FROM media_shares WHERE asset_id=$1 AND account_id=$2',[id,accountId])).rows.length>0;
-   const direct=sharedWithViewer||(visibility==='link'&&linkParam(mediaKey)!==null&&a.link_token===mediaKey);
+   const opened=sharedWithViewer||(visibility==='link'&&linkParam(mediaKey)!==null&&a.link_token===mediaKey);
+   const direct=opened&&(await deactivatedAmong(this.db,[a.account_id])).size===0;
    const seen=visibility==='public'?Boolean(publicRef.rows[0]?.allowed):direct&&!publicRef.rows[0]?.blocked;
    if(!canReadAsset(a.account_id,accountId,seen))throw new NotFoundException();
    // M-118: a public read (no link key) may go to the file's fixed public copy when it has one.

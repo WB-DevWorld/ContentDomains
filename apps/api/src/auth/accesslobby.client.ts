@@ -6,6 +6,8 @@ export class ProviderUnavailable extends Error {}
 /** `code` is AccessLobby's own error code when it gave one; `reference` its request ID, for support. */
 export class ProviderRejected extends Error {
   constructor(message: string, readonly code?: string, readonly reference?: string) { super(message); }
+  /** The person is suspended everywhere, said by AccessLobby itself. An ended session never means this. */
+  get suspended(): boolean { return this.code === 'identity_suspended'; }
 }
 const rejected = (message: string, data: any): ProviderRejected => new ProviderRejected(message,
   typeof data?.error === 'string' && /^[a-z_]{1,64}$/.test(data.error) ? data.error : undefined,
@@ -260,6 +262,14 @@ export class AccessLobbyClient {
     };
   }
 
+  /** Why did a session end? Only a plain "suspended" counts; any other answer, or none, is false. */
+  async personSuspended(accessToken: string): Promise<boolean> {
+    try {
+      const { response, data } = await this.request(this.config.apiUrl + '/v1/me', { headers: { accept: 'application/json', authorization: 'Bearer ' + accessToken } });
+      return response.status === 403 && rejected('', data).suspended;
+    } catch { return false; }
+  }
+
   /** No legacy allowlist or missing-receipt fallback for a new Matlao client. */
   async resolveAndAdmit(login: VerifiedLogin): Promise<PersonAndReceipt> {
     const headers = { accept: 'application/json', authorization: 'Bearer ' + login.accessToken };
@@ -355,6 +365,7 @@ export class AccessLobbyClient {
     const { response, data } = await this.request(this.config.apiUrl + '/v1/session/end', {
       method: 'POST', headers: { authorization: 'Bearer ' + accessToken },
     });
+    if (response.status === 403) throw rejected('Shared session ending denied', data);
     if (!response.ok || data.contract !== 'accesslobby.browser-session.v0.1' || data.ended !== true) {
       throw new ProviderUnavailable('Shared session ending unavailable');
     }
