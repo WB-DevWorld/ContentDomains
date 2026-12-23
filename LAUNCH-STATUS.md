@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 12:58 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 13:13 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 12:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -101,6 +101,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 13:13.** No change. Staging and matlao.com answer normally. Merges wait for disk space on the shared staging server, which waits for the owner.
 - **23 Dec, 12:58.** Read the other repositories: every team waits for the owner on the shared staging server's disk space (408 MB free at 12:54), and ERPNext on a time for its production update. Staging ran `8c6e902` without faults for the 45 minutes we watched it. Nothing else changed.
 - **23 Dec, 12:43.** No change: staging runs `8c6e902` and is healthy, matlao.com runs `84a21e7`. Merges are still on hold for disk space, which waits for the owner.
 - **23 Dec, 12:32.** Correction: PR 271 makes the wallet, own profile and membership pages easier. It is not the faster shop list, whose PR is not open yet.
