@@ -149,6 +149,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-109 | Shop, bag | Journey | After "Continue to payment" a second page asked the member to press pay again. | S2 | Fixed in source 23 Dec: Paystack opens directly when the total is the one agreed. |
 | EA-110 | Shop, bag | Responsiveness | On a computer the left half stood empty beside a long narrow column, and the install card covered the form. | S3 | Fixed in source 23 Dec: two real columns from 761 px, the total stays in view, the install card waits. |
 | EA-111 | Shop, bag | Journey | Refreshing the page in the middle of checkout loses a newly typed address (one from an earlier order comes back). | S3 | Open: keep it on the device until the order is placed, cleared on sign-out. |
+| EA-112 | Shop, all pages | Performance | About once a minute a visitor waited 15 to 17 seconds for the shop, because the page waited for the slowest connected store. | S1 | Fixed in source 23 Dec (M-117 addendum): the last list shows at once and a slow store is left out after 4 seconds, with a note. |
 
 ## Design decisions recorded here
 

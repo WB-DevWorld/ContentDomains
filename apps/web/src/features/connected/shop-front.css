@@ -251,7 +251,7 @@
 .shp-choices small { font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: 1.4; }
 .shp-choice-head { display: flex; justify-content: space-between; gap: var(--space-3); }
 .shp-choice-head b { white-space: nowrap; }
-.shp-bag .ms-fields { grid-template-columns: 1fr; margin: 0 0 var(--space-5); }
+.shp-bag .ms-fields { grid-template-columns: minmax(0, 1fr); margin: 0 0 var(--space-5); }
 .shp-summary > [data-total] { padding-top: var(--space-2); border-top: 1px solid var(--color-border); font-size: var(--text-lg); font-weight: var(--weight-bold); }
 
 /* Checkout in steps: what to do on the left, what it costs and the way on beside it */
