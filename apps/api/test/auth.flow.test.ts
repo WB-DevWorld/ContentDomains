@@ -857,16 +857,24 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       as('owner', 'owner');
       const seats = await service.organizationSeats(owner.req);
       assert.deepEqual([seats.used, seats.people.filter(person => person.you).map(person => person.id), seats.people.at(-1)], [3, [owner.id], { id: helper.id, name: 'Test member', role: 'viewer', you: false }]);
-      await assert.rejects(() => service.freeOrganizationSeat(owner.write, third.id), status(400));
+      await assert.rejects(() => service.freeOrganizationSeat(owner.write, owner.id), status(400));
       await assert.rejects(() => service.freeOrganizationSeat(owner.write, 'everyone'), status(400));
-      // Freed: back on their own account at once, still signed in, and no team notifications.
+      // Another owner's seat too: their role here may be out of date, and a real owner gets back in.
+      assert.deepEqual(await service.freeOrganizationSeat(owner.write, third.id), { freed: true });
+      as('third', 'owner');
+      await assert.rejects(() => service.me(third.req), status(403));
+      await open(third);
+      as('owner', 'owner');
+      // Freed: what their open page sends next is refused, then they are on their own account,
+      // still signed in, with no team notifications.
       assert.deepEqual(await service.freeOrganizationSeat(owner.write, helper.id), { freed: true });
       assert.deepEqual(await service.freeOrganizationSeat(owner.write, helper.id), { freed: false });
-      as('helper', 'member');
-      assert.equal((await service.me(helper.req)).account.id, helper.home);
+      as('helper', 'administrator');
+      await assert.rejects(() => service.assertMutation(helper.write), (error: any) => error?.getStatus?.() === 403 && /freed your team seat/.test(error.message));
+      assert.equal((await service.assertMutation(helper.write)).accountId, helper.home);
       await assert.rejects(() => open(helper), full);
       assert.equal((await db.query("SELECT 1 FROM push_subscriptions WHERE endpoint='https://push.test/seat'")).rows.length, 0);
-      assert.equal((await db.query("SELECT 1 FROM audit_events WHERE action='organization.seat_freed' AND account_id=$1 AND actor_id=$2", [account, owner.id])).rows.length, 1);
+      assert.equal((await db.query("SELECT 1 FROM audit_events WHERE action='organization.seat_freed' AND account_id=$1 AND actor_id=$2", [account, owner.id])).rows.length, 2);
       // Someone else's own account has no seats to manage.
       await assert.rejects(() => service.freeOrganizationSeat(helper.write, owner.id), status(400));
     } finally { delete process.env.MATLAO_ORGANIZATIONS; organizations = []; subject = savedSubject; personId = savedPerson; }

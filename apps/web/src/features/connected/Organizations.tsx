@@ -143,9 +143,9 @@ function TeamSeats() {
       {data.used > data.limit && <p className="ct-field-note">Everyone here keeps their seat. Nobody new can join until there is room.</p>}
       <ul className="ct-settings-list ct-seat-list">{data.people.map(person => <li key={person.id}>
         <div><strong>{person.name}</strong><small>{SEAT_ROLE[person.role]}{person.you ? " · you" : ""}</small></div>
-        {person.role !== "owner" && <button type="button" className="ct-text-button" disabled={Boolean(busy)} onClick={() => void free(person)}>{busy === person.id ? "Freeing…" : "Free up seat"}<span className="sf-sr"> held by {person.name}</span></button>}
+        {!person.you && <button type="button" className="ct-text-button" disabled={Boolean(busy)} onClick={() => void free(person)}>{busy === person.id ? "Freeing…" : "Free up seat"}<span className="sf-sr"> held by {person.name}</span></button>}
       </li>)}</ul>
-      {data.people.some(person => person.role !== "owner") && <p className="ct-field-note">Freeing a seat stops that person acting for the organisation now. To keep them out, remove them in AccessLobby too.</p>}
+      {data.people.length > 1 && <p className="ct-field-note">Freeing a seat stops that person acting for the organisation now. To keep them out, remove them in AccessLobby too. An owner can always come back.</p>}
     </>}
     <p ref={result} tabIndex={-1} role="status" className="ct-field-note">{note}</p>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}

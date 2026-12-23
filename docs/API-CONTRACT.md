@@ -721,8 +721,9 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   are all taken, except for an owner or someone already in. GET
   /auth/organization-seats (owner, acting for it) -> {limit,used,people:[{id,name,
   role,you}]}. DELETE /auth/organization-seats/:id (owner) frees a seat ->
-  {freed}; the person's sessions return to their own account. An owner's seat
-  cannot be freed (400).
+  {freed}. Each of the person's sessions acting for the organisation is refused
+  once with 403 and is then on their own account. Your own seat cannot be freed
+  (400). Names are Matlao display names.
 - GET /admin/moderation/reasons -> {reasons:[{code,label}]}.
 - GET /admin/moderation -> {items} flagged, hidden and returned posts and
   offerings, newest change first, at most 100.

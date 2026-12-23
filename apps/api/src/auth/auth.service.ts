@@ -366,6 +366,7 @@ export class AuthService {
     const { config, client } = this.provider();
     const token = this.token(req, config);
     const row = (await this.db.query<SessionRow>(SESSION_SQL, [hash(token)])).rows[0];
+    if (!row) await this.leaveFreedSeat(token);
     this.assertCurrentSession(row, config);
     // An organisation context exists only through openOrganization, after a live AccessLobby
     // membership check, and is rechecked in authenticate. Never inferred from a posted ID.
@@ -373,6 +374,20 @@ export class AuthService {
       throw new ForbiddenException('Organization sign-in is not enabled in this release');
     }
     return { session: row, token, config, client };
+  }
+
+  /**
+   * A session acting for an organisation whose seat was freed (M-146) goes back to the person's
+   * own account. The request that finds out is refused once, so what an open page was about to
+   * post for the organisation never goes out under the person's own name.
+   */
+  private async leaveFreedSeat(token: string) {
+    const moved = await this.db.query(
+      `UPDATE auth_sessions s SET active_account_id=i.account_id FROM identities i, accounts o
+       WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND i.id=s.identity_id AND o.id=s.active_account_id AND o.kind='organization'
+         AND NOT EXISTS (SELECT 1 FROM account_memberships m WHERE m.identity_id=s.identity_id AND m.account_id=s.active_account_id)
+       RETURNING s.id`, [hash(token)]);
+    if (moved.rows.length) throw new ForbiddenException('An owner freed your team seat in this organisation. You are back on your own account.');
   }
 
   /** True only when this browser's own session ran out on time: not signed out, not ended
@@ -671,6 +686,7 @@ export class AuthService {
       await this.db.transaction(async tx => {
         await tx.query('UPDATE auth_sessions SET active_account_id=$2 WHERE id=$1 AND active_account_id=$3', [session.id, session.home_account_id, session.active_account_id]);
         await tx.query('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [session.identity_id, session.active_account_id]);
+        await tx.query('DELETE FROM push_subscriptions WHERE identity_id=$1 AND account_id=$2', [session.identity_id, session.active_account_id]);
         await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
           [randomUUID(), session.identity_id, session.active_account_id, 'organization.membership_ended', session.active_account_id, '{}']);
       });
@@ -749,7 +765,7 @@ export class AuthService {
       // gets smaller, and an owner always gets in. The lock above keeps two from sharing the last.
       const seats = await this.teamSeats(tx, account);
       if (membership.role !== 'owner' && seats.used >= seats.limit && !seats.people.some(person => person.id === session.identity_id)) {
-        throw new ForbiddenException('All of this organisation’s team seats are taken. Ask an owner to free one or choose a bigger plan.');
+        throw new ForbiddenException('All of this organisation’s team seats are taken. Ask an owner to free one, or to choose a bigger plan for the organisation.');
       }
       await tx.query('INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,$3) ON CONFLICT(identity_id,account_id) DO UPDATE SET role=excluded.role', [session.identity_id, account, role]);
       await tx.query('UPDATE auth_sessions SET active_account_id=$2 WHERE id=$1', [session.id, account]);
@@ -765,8 +781,8 @@ export class AuthService {
     const [{ plans }, account, people] = [await loadSettings(client),
       await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1', [accountId]),
       await client.query<{ id: string; display_name: string; role: string }>(
-        `SELECT i.id,i.display_name,m.role FROM account_memberships m JOIN identities i ON i.id=m.identity_id
-         WHERE m.account_id=$1 ORDER BY (m.role='owner') DESC,(m.role='editor') DESC,i.display_name,i.id`, [accountId])];
+        `SELECT i.id,home.display_name,m.role FROM account_memberships m JOIN identities i ON i.id=m.identity_id JOIN accounts home ON home.id=i.account_id
+         WHERE m.account_id=$1 ORDER BY (m.role='owner') DESC,(m.role='editor') DESC,home.display_name,i.id`, [accountId])];
     return { limit: allowance(plans, account.rows[0]?.plan ?? 'Free', 'organizationSeats'), used: people.rows.length, people: people.rows };
   }
 
@@ -786,21 +802,21 @@ export class AuthService {
   }
 
   /**
-   * Frees a seat. AccessLobby still decides who belongs to the organisation, so the person can
-   * take a free seat again until they are removed there. Owners always keep theirs.
+   * Frees someone else's seat. AccessLobby still decides who belongs to the organisation, so
+   * the person can take a free seat again until they are removed there. That includes another
+   * owner's: roles here are as last seen, and a real owner always gets back in. Their sessions
+   * leave at their next request (leaveFreedSeat).
    */
   async freeOrganizationSeat(req: AuthRequest, person: unknown) {
     const session = await this.asOrganizationOwner(req, true);
     if (typeof person !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(person)) throw new BadRequestException('Choose a person.');
+    if (person.toLowerCase() === session.identity_id) throw new BadRequestException('You can’t free your own seat.');
     const account = session.active_account_id;
     return this.db.transaction(async tx => {
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['organization\n' + session.organization_id]);
-      const held = (await tx.query<{ role: string }>('SELECT role FROM account_memberships WHERE identity_id=$1 AND account_id=$2 FOR UPDATE', [person, account])).rows[0];
-      if (held?.role === 'owner') throw new BadRequestException('An owner always keeps a seat. Change their role in AccessLobby first.');
+      const held = (await tx.query<{ role: string }>('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2 RETURNING role', [person, account])).rows[0];
       if (held) {
-        await tx.query('UPDATE auth_sessions s SET active_account_id=i.account_id FROM identities i WHERE i.id=s.identity_id AND s.identity_id=$1 AND s.active_account_id=$2', [person, account]);
         await tx.query('DELETE FROM push_subscriptions WHERE identity_id=$1 AND account_id=$2', [person, account]);
-        await tx.query('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [person, account]);
         await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
           [randomUUID(), session.identity_id, account, 'organization.seat_freed', person, JSON.stringify({ role: held.role })]);
       }
