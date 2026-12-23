@@ -20,6 +20,8 @@ type SessionContext = SessionState & {
   reauthenticationError: string;
   reauthenticationUrl: string;
 };
+/** The token's first part belongs to the sign-in; the rest names the account it acts for. */
+const signInPart = (token: string | null | undefined) => token?.split(".")[0] ?? null;
 const completionPath = "/auth-complete/";
 const Context = createContext<SessionContext>({
   ...initialSessionState, refresh() {}, reauthenticate() {}, passwordCheck: "idle", dismissPasswordCheck() {}, reauthenticating: false,
@@ -87,7 +89,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         else if (next.status === "guest" || next.status === "expired") lastKnownExpiry = null;
         setState(next);
         const pending = pendingSignIn.current;
-        if (pending && next.status === "authenticated" && next.session?.csrfToken !== pending.previousCsrf) {
+        if (pending && next.status === "authenticated" && signInPart(next.session?.csrfToken) !== signInPart(pending.previousCsrf)) {
           pendingSignIn.current = null;
           setReauthenticating(false);
           setReauthenticationError("");

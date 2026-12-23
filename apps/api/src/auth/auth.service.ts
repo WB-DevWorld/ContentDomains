@@ -557,6 +557,8 @@ export class AuthService {
       // No late response can revive logout or a changed local membership.
       const current = await this.localSession(req);
       if (current.session.id !== session.id) throw new UnauthorizedException('Your session changed');
+      // The account may have changed while AccessLobby answered.
+      if (mutation) this.assertCsrf(req, token, config, current.session);
       if (current.session.credential_generation !== session.credential_generation + (renewed ? 1 : 0)) {
         forceFresh = true; continue;
       }

@@ -43,6 +43,8 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
   let subject = 'person-a';
   let personId = 'a5b9cc28-1926-4bb8-a437-9dcf83bc54c3';
   let receiptExpiry = Math.floor(Date.now() / 1000) + 300;
+  // Runs once while AccessLobby is answering a receipt check.
+  let duringCheck: (() => Promise<unknown>) | null = null;
   let organizations: { id: string; name: string; role: string }[] = [];
   // Seconds since the person last entered their password at AccessLobby (auth_time).
   let passwordAge = 0;
@@ -102,6 +104,8 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
           clientId: 'matlao-test', admitted: true,
         });
       } else if (url.pathname === '/identity/v1/peer-sessions/status') {
+        const meanwhile = duringCheck; duringCheck = null;
+        await meanwhile?.();
         if (mode === 'outage') reply(503, { error: 'unavailable' });
         else reply(200, {
           contract: 'accesslobby.peer-session.v0.1', active: mode !== 'revoked',
@@ -875,6 +879,10 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       assert.equal((await service.assertMutation(teamPage)).accountId, account);
       const otherPage = (error: any) => error?.getStatus?.() === 403 && /opened for another account/.test(error.message);
       await assert.rejects(() => service.assertMutation(helper.write), otherPage);
+      // Also when the account changes while AccessLobby is answering the check on that write.
+      duringCheck = () => db.query('UPDATE auth_sessions SET active_account_id=$1 WHERE identity_id=$2', [helper.home, helper.id]);
+      await assert.rejects(() => service.assertMutation(teamPage), otherPage);
+      await open(helper);
       as('owner', 'owner');
       assert.deepEqual(await service.freeOrganizationSeat(ownerPage, helper.id), { freed: true });
       assert.deepEqual(await service.freeOrganizationSeat(ownerPage, helper.id), { freed: false });
