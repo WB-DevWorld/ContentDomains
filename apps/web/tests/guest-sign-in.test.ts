@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { headerReturn, signInPath, signupPath } from "../src/features/connected/mode.ts";
+import { headerReturn, safeReturnTo, signInPath, signupPath } from "../src/features/connected/mode.ts";
 import { showsOffer } from "../src/features/connected/install-rules.ts";
 
 const dir = new URL("../src/features/connected/", import.meta.url);
@@ -22,6 +22,7 @@ test("pages about signing in are never where a sign-in ends", () => {
 
 test("no address can send a sign-in to another site", () => {
   for (const page of ["//evil.example/", "/join/?next=https%3A%2F%2Fevil.example%2F", "/join/?next=%2F%2Fevil.example", "/account/?next=%2F%2Fevil.example"]) assert.equal(headerReturn(page), "/", page);
+  for (const path of ["/..//evil.example", "/.//evil.example/x", "/%2e//evil.example"]) assert.equal(safeReturnTo(path), "/", path);
 });
 
 test("an invite code keeps the page the person came from", () => {
@@ -35,7 +36,7 @@ test("an invite code keeps the page the person came from", () => {
 
 test("every page that needs an account says what it is for, and staff pages offer sign-in only", () => {
   const prompts = source("guest-prompt.tsx");
-  for (const page of ["activity", "bookings", "insights", "library", "listings", "offerings", "plans", "promote/results", "promote/several", "promote/sponsor", "studio", "wallet"]) assert.ok(prompts.includes(`["/${page}", {`), page);
+  for (const page of ["activity", "bookings", "insights", "library", "listings", "offerings", "plans", "promote/results", "promote/several", "promote/sponsor", "shop/pay", "studio", "wallet"]) assert.ok(prompts.includes(`["/${page}", {`), page);
   for (const page of ["admin", "moderation", "review-queue", "curated-accounts", "settings/articles"]) assert.ok(prompts.includes(`["/${page}", STAFF]`), page);
   assert.match(source("session.tsx"), /create=\{!staff\}/);
   assert.doesNotMatch(prompts, /GHS|price/i);

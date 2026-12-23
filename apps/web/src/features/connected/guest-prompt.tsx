@@ -21,6 +21,7 @@ const PROMPTS: [prefix: string, prompt: Prompt][] = [
   ["/promote/results", { title: "Your promoted posts", text: "Sign in to see how they are doing." }],
   ["/promote/several", { title: "Promote several posts", text: "Sign in to choose the posts, then pay for them together." }],
   ["/promote/sponsor", { title: "Sponsor a page", text: "Sign in to put your name at the top of a page people visit." }],
+  ["/shop/pay", { title: "Pay for your order", text: "Sign in with the account that placed the order." }],
   ["/studio", { title: "Create a post", text: "Sign in to share a look and the story behind it." }],
   ["/wallet", { title: "Your wallet", text: "Sign in to see your balance, top-ups and payments." }],
 ];

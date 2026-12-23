@@ -2,7 +2,7 @@ export function safeReturnTo(value: string | null | undefined): string {
   if (!value || !value.startsWith("/") || value.startsWith("//") || /[\\\r\n]/.test(value)) return "/";
   try {
     const url = new URL(value, "https://matlao.invalid");
-    if (url.origin !== "https://matlao.invalid" || /^\/(?:api\/auth|account)(?:\/|$)/.test(url.pathname)) return "/";
+    if (url.origin !== "https://matlao.invalid" || /^\/(?:\/|(?:api\/auth|account)(?:\/|$))/.test(url.pathname)) return "/"; // "/..//x" only turns into "//x" here
     return url.pathname + url.search + url.hash;
   } catch {
     return "/";

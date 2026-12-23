@@ -29,7 +29,7 @@ export default function JoinMatlao() {
   const mode = useResource<{ inviteOnly: boolean; closed?: boolean }>("/api/signup-mode");
   const name = inviter.data?.inviterName;
   const open = mode.data?.inviteOnly === false;
-  const closed = search.has("closed") || mode.data?.closed === true;
+  const closed = mode.data ? mode.data.closed === true : search.has("closed");
   async function listMe() {
     if (busy) return;
     setBusy(true); setIssue(""); setNote("");
@@ -52,7 +52,7 @@ export default function JoinMatlao() {
     <span className="ct-eyebrow">{name ? "You're invited" : "Join Matlao"}</span>
     <h1 id="join-heading">{name ? `${name} invited you to Matlao.` : open ? "Join Matlao." : closed ? "Matlao isn’t open in your country yet." : "Matlao is invite only for now."}</h1>
     <p>Share the looks you love, keep your ideas together and follow the people behind them.</p>
-    {closed && <p role="status">Nothing was changed on your AccessLobby account.</p>}
+    {closed && <p role="status">{name ? "Matlao isn’t open to new members in your country yet, so an invite can’t be used there. " : ""}{search.has("closed") ? "Nothing was changed. " : ""}Leave your email below and we’ll let you know when it opens.</p>}
     {search.has("needed") && <p role="status">To create a Matlao profile you need an invite code from a member that hasn’t been used yet. Your AccessLobby account is fine and nothing was changed.</p>}
     {closed ? null : open
       ? <div className="ct-actions"><a className="ct-button" href={signupPath(next)}>Create an account</a></div>
@@ -63,7 +63,7 @@ export default function JoinMatlao() {
       </form>}
     {!closed && <SignupConsent />}
     {!open && <form className="ct-confirm" onSubmit={event => { event.preventDefault(); void listMe(); }}>
-      <p>{closed ? "Get told when Matlao opens in your country." : "No code yet? Leave your email and we'll send one when there's a place. Can be as early as a few days or some hours from now."}</p>
+      {!closed && <p>No code yet? Leave your email and we'll send one when there's a place. Can be as early as a few days or some hours from now.</p>}
       <label className="ct-field">Email<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required /></label>
       <div className="ct-actions"><button className="ct-button ct-button-soft" type="submit" disabled={busy || !email}>{busy ? "Adding…" : closed ? "Tell me when it opens" : "Join the waitlist"}</button></div>
       {note && <p role="status">{note}</p>}

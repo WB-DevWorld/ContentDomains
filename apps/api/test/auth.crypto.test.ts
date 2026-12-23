@@ -30,7 +30,7 @@ test('authentication config has no implicit owner/password fallback and rejects 
 });
 
 test('return navigation stays on this app and refuses encoded and literal redirect tricks', () => {
-  for (const input of ['https://evil.test', '//evil.test', '/\\evil.test', '/%2f%2fevil.test', '/%5cevil.test',
+  for (const input of ['https://evil.test', '/..//evil.test', '/.//evil.test/x', '/%2e//evil.test', '//evil.test', '/\\evil.test', '/%2f%2fevil.test', '/%5cevil.test',
     '/hello\nLocation: evil', '/api/auth/callback?code=x', ['/', '//evil.test']]) assert.equal(safeReturnTo(input), '/');
   assert.equal(safeReturnTo('/posts/hello?from=feed#comments'), '/posts/hello?from=feed#comments');
 });
