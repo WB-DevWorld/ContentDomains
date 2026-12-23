@@ -1610,6 +1610,15 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Only the member sees their choice.** It is in their data export, removed with the account, and named in the privacy notice draft. It is not used for ads.
 - **Migration 0112** adds `accounts.interests`: null until asked, an empty list once skipped. The feed's own answer says whether to ask, so the feed makes no extra request.
 
+### M-148 addendum · 22 December 2026 · "Let others promote my posts" is on by default
+
+**Authority:** the owner, 22 December 2026, about this switch: "this should be one by default", read as "on". Supersedes M-091 (off by default, owner, 13 December).
+
+- New accounts start with it on (migration `0116_promotion_default_on.sql`).
+- Existing accounts turn on too, as M-091 did in the other direction, except where the member's last recorded choice was off, or the account is deactivated, being deleted or deleted.
+- Unchanged: only public, published posts, never products or services; the creator is always credited; blocks and moderation still apply; turning it off stops other people's promotions of those posts.
+- Account and settings now says that others can promote your public posts and where to turn it off. An account deactivated and restored after this release stays off until its owner turns it on.
+
 ### M-146 addendum · 22 December 2026 · Where you're signed in
 
 - **Settings lists the devices signed in to a member's Matlao account** and signs out one, or everywhere else. The current device keeps its own sign-out.
