@@ -1775,3 +1775,11 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Settings are in four named groups.** Inviting friends stays first on the account page (M-090).
 - **Fields that are not open are short cards on phones.** The picture is hidden and the examples move into "Ideas & details". All 20 fields and their shortlist button remain, and page titles keep their v10 wording.
 - **Left alone on purpose:** shop, membership, wallet, sign-in, organisations, own profile and policy pages, which other work is changing before the 26 December launch.
+
+### M-154 addendum · 23 December 2026 · Wallet, own profile and membership
+
+**Authority:** the same owner request. These are the agent's choices and open to change.
+
+- **The membership page never opens on a downgrade.** It opens on the plan to renew when payment is due, else the next plan up, else the current plan. A smaller plan is offered only after the member picks it. Payment steps, amounts and the M-150 double-payment guards are unchanged.
+- **The wallet shows its rules once an amount is chosen.** All rules, the acceptance and the button then appear together. Nothing can be paid without them (M-100).
+- **Your own profile leads with your work.** v10's links to your other pages stay, below it, with the same names as the menu. The invite box keeps its place under the heading (M-090).

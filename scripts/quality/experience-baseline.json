@@ -175,8 +175,6 @@
         ".ct-problem { padding: 18px 20px; background: #fff4ef; border: 1px solid #efd6c9; border-radius: 9px; margin-block: 16px; color: #793c2e; line-height: 1.6; font-size: .9rem; }",
         ".ct-profile-links > a:hover { border-color: #bb91aa; }",
         ".ct-profile-menu-list button:hover { background: #f4eff2; color: var(--plum); }",
-        ".ct-profile-menu-list { position: absolute; z-index: 6; top: 40px; left: 0; display: grid; width: max-content; min-width: 200px; max-width: min(280px, 80vw); padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 12px 30px rgba(32, 35, 34, 0.12); }",
-        ".ct-profile-menu-list { position: absolute; z-index: 6; top: 40px; left: 0; display: grid; width: max-content; min-width: 200px; max-width: min(280px, 80vw); padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 12px 30px rgba(32, 35, 34, 0.12); }",
         ".ct-ranking li small { display: block; color: var(--muted, #6d6761); font-size: .82rem; }",
         ".ct-recorder-dot.live { background: #b42346; border-color: #b42346; animation: ct-recorder-pulse 1.2s ease-in-out infinite; }",
         ".ct-recorder-dot.live { background: #b42346; border-color: #b42346; animation: ct-recorder-pulse 1.2s ease-in-out infinite; }",

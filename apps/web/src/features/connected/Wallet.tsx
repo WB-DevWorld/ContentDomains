@@ -70,6 +70,7 @@ function WalletContent() {
     finally { setBusy(false); }
   }
   const t = data.topUp;
+  const asked = budgetMinor(amount);
   const startTopUp = () => run(async () => {
     const top = await api<TopUp>("/api/wallet/top-ups", { method: "POST", csrfToken: session.csrfToken, body: { amount, acceptRules: accepted } });
     setAmount(""); setAccepted(false);
@@ -89,28 +90,31 @@ function WalletContent() {
       <span className="ct-eyebrow" id="wl-balance">Balance</span>
       <strong className="wl-amount">{walletMoney(data.currency, data.balanceMinor)}</strong>
       {data.simulatedMinor > 0 && <small className="mb-fine">{walletMoney(data.currency, data.simulatedMinor)} of this is simulated staging money.</small>}
-      <div className="mb-actions">
+      {data.balanceMinor > 0 ? <div className="mb-actions">
         {data.payPlans && <Link className="ct-button ct-button-soft" href="/plans/">Pay for a plan</Link>}
-        {data.payPromotions && <Link className="ct-button ct-button-soft" href="/promote/">Promote a post</Link>}{data.payPromotions && <Link className="ct-button ct-button-soft" href="/promote/several/">Promote several at once</Link>}
-      </div>
+        {data.payPromotions && <><Link className="ct-button ct-button-soft" href="/promote/">Promote a post</Link><Link className="ct-button ct-button-soft" href="/promote/several/">Promote several at once</Link></>}
+      </div> : t.available && <p className="mb-fine">Add money here, then use it to pay for a plan or promote a post.</p>}
     </section>
 
     <section className="mb-card" aria-labelledby="wl-top-up">
       <h2 id="wl-top-up">Top up</h2>
       {!t.available ? <p className="ct-muted">{t.reason}</p> : <form onSubmit={event => { event.preventDefault(); void startTopUp(); }} className="wl-form">
         <div className="wl-presets" role="group" aria-label="Amount">
-          {t.presetsMinor.map(p => <button key={p} type="button" className={`ct-chip${amount === String(p / 100) ? " is-active" : ""}`} aria-pressed={amount === String(p / 100)} onClick={() => setAmount(String(p / 100))}>{walletMoney(data.currency, p)}</button>)}
+          {t.presetsMinor.map(p => <button key={p} type="button" className={`ct-chip${amount === String(p / 100) ? " is-active" : ""}`} aria-pressed={amount === String(p / 100)} onClick={() => setAmount(String(p / 100))}>{p % 100 ? walletMoney(data.currency, p) : `${data.currency} ${(p / 100).toLocaleString("en-GB")}`}</button>)}
         </div>
         <label className="ct-field">Amount ({data.currency})
           <input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} placeholder={`${t.minimumMinor / 100}–${t.maximumMinor / 100}`} />
           <small className="ap-hint">Between {walletMoney(data.currency, t.minimumMinor)} and {walletMoney(data.currency, t.maximumMinor)}. A wallet holds up to {walletMoney(data.currency, t.maximumBalanceMinor)}.</small>
         </label>
+        {/* One step at a time: the rules and the button come once there is an amount to agree to (M-154). */}
+        {asked === null ? <p className="mb-fine">Choose an amount to see the rules and pay.</p> : <>
         <div className="mb-model wl-rules" role="note">
           <strong>Before you top up</strong>
           <ul>{data.rules.map(rule => <li key={rule}>{rule}</li>)}</ul>
         </div>
         <label className="wl-accept"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} /> <span>I understand that this money normally can’t be withdrawn or refunded. <a href="/wallet/rules/" target="_blank" rel="noopener">Wallet rules<span className="sf-sr"> (opens in a new tab)</span></a></span></label>
-        <button type="submit" className="ct-button" disabled={busy || !accepted || !amount.trim()}>{busy ? "Working…" : t.simulated ? "Top up (simulated)" : "Top up by card or mobile money"}</button>
+        <button type="submit" className="ct-button" disabled={busy || !accepted}>{busy ? "Working…" : t.simulated ? "Top up (simulated)" : `Top up ${walletMoney(data.currency, asked)} by card or mobile money`}</button>
+        </>}
       </form>}
       {data.pending.map(top => <div key={top.id} className="wl-pending">
         <p><strong>{walletMoney(top.currency, top.amountMinor)}</strong> · {top.status === "needs_review" ? "Staff are checking this payment." : top.simulated ? "Waiting for the simulated payment." : "Waiting for your payment."}</p>

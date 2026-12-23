@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { openingPlan } from "./plan-default";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
@@ -52,6 +53,8 @@ const AUDIENCE_ROWS: Record<Audience, Set<string>> = {
   creators: new Set(["storageGb", "articleGenerations", "narrationMinutes", "videoPublications", "bioCharacters", "privatePosts", "chosenPeople", "privateLink", "privateNarration", "shortNarration", "featured", "insights", "insightsTrends"]),
   businesses: new Set(["activeServices", "activeProducts", "attachmentsOnOthers", "organizationSeats", "storageGb", "attachOthers", "controlAttachments", "featured", "insights", "insightsTrends", "insightsAudience", "insightsHistory"]),
 };
+/** The same words as "This month" above, so a member can match what they used to what a plan gives. */
+const ALLOWANCE_LABEL: Record<string, string> = { articleGenerations: "AI-written articles per month", videoPublications: "Videos in posts per month" };
 const AUDIENCE_TEXT: Record<Audience, string> = {
   creators: "Post, narrate, write articles and grow an audience.",
   businesses: "List services and products, get enquiries, see who is interested and promote your work.",
@@ -71,7 +74,7 @@ function MembershipContent() {
   const view = useResource<View>(session ? "/api/billing/me" : null, viewerScope(session));
   const pilot = usePilotOffer();
   const [interval, setInterval] = useState<Interval>("monthly");
-  const [audience, setAudience] = useState<Audience>("creators");
+  const [audience, setAudience] = useState<Audience>(session?.account.kind === "organization" ? "businesses" : "creators");
   const [selection, setSelection] = useState<PlanName | "">("");
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteIssue, setQuoteIssue] = useState("");
@@ -98,7 +101,8 @@ function MembershipContent() {
   // Owner, 21 Dec 2026: a Free member sees only the plans they can upgrade to; a paid member
   // also sees Free, so they can step down. Both the choices and the comparison table follow this.
   const choices = data ? data.plans.filter(entry => entry.plan !== "Free" || data.plan !== "Free") : [];
-  const plan = (choices.find(entry => entry.plan === selection) ?? choices.find(entry => entry.plan !== data?.plan && entry.plan !== "Free") ?? choices[0])?.plan;
+  const plan = choices.find(entry => entry.plan === selection)?.plan
+    ?? (data ? openingPlan(PLAN_ORDER, choices.map(entry => entry.plan), data.plan, data.term && data.term.status !== "active" ? data.term.plan : null) : undefined);
 
   useEffect(() => {
     if (!session || !plan || !data?.canManage) { setQuote(null); setQuoteIssue(""); return; }
@@ -194,7 +198,7 @@ function MembershipContent() {
 
   return <div className="ct-page mb-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Membership</span><h1>{data.plan === "Free" ? "Upgrade" : "Manage membership"}</h1><p>Find a plan for the way you create. You are on <strong>{data.plan}</strong>.</p></div></header>
-    <nav aria-label="Post tools" className="pr-links"><Link href="/plans/" aria-current="page">Membership</Link><Link href="/promote/">Promotions</Link><Link href="/account/">Account</Link></nav>
+    <nav aria-label="Post tools" className="pr-links"><Link href="/plans/" aria-current="page">Membership</Link><Link href="/promote/">Promotions</Link><Link href="/wallet/">Wallet</Link><Link href="/account/">Account</Link></nav>
     <PilotOffer pilot={pilot} onClaimed={view.reload} />
     {data.checkout.simulated && <p className="mb-test" role="note">Staging preview: payments here are simulated and recorded on the server. No money moves, and production never offers this.</p>}
     {data.checkout.testPayments && <p className="mb-test" role="note">Test payments: this server uses {onPaystack ? "Paystack’s test mode" : "WooCommerce’s test settings"}. No real money moves.</p>}
@@ -230,7 +234,7 @@ function MembershipContent() {
       {foreign && plan !== "Free" && <p className="mb-fine">Prices are in {shownCurrency}. Payment is taken in Ghana cedis: {money(data.currency, entry.prices[interval])} for this plan{data.rate ? ` (${data.currency} ${data.rate} to ${shownCurrency} 1)` : ""}. Your bank converts it, so your statement may differ slightly.</p>}
       <p>{entry.summary}</p>
       <details><summary>View {plan} allowances</summary>
-        <dl className="mb-rows">{data.allowances.map(row => <div key={row.key}><dt>{row.label}</dt><dd>{(entry.allowances[row.key] ?? 0).toLocaleString()}</dd></div>)}</dl>
+        <dl className="mb-rows">{data.allowances.map(row => <div key={row.key}><dt>{ALLOWANCE_LABEL[row.key] ?? row.label}</dt><dd>{(entry.allowances[row.key] ?? 0).toLocaleString()}</dd></div>)}</dl>
       </details>
       {data.canManage && !waiting?.confirming && quote?.action === "pay" && wallet.data?.payPlans && <div className="mb-wallet-pay">
         <button type="button" className="ct-button" onClick={() => void payFromWallet()} disabled={busy || wallet.data.balanceMinor < Math.round(quote.amount * 100)}>Pay {money(data.currency, quote.amount)} from wallet</button>
@@ -267,7 +271,7 @@ function MembershipContent() {
         </th>)}</tr></thead>
         <tbody>
           <tr><th scope="row">Price</th>{choices.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{money(shownCurrency, shownPrice(item, interval))}</td>)}</tr>
-          {data.allowances.filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{choices.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{(item.allowances[row.key] ?? 0) === 0 ? <span aria-label="Not included">–</span> : (item.allowances[row.key] ?? 0).toLocaleString()}</td>)}</tr>)}
+          {data.allowances.filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{ALLOWANCE_LABEL[row.key] ?? row.label}</th>{choices.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{(item.allowances[row.key] ?? 0) === 0 ? <span aria-label="Not included">–</span> : (item.allowances[row.key] ?? 0).toLocaleString()}</td>)}</tr>)}
           {audience === "businesses" && data.business && <tr><th scope="row">Promote credit each month<small>For Promote only. Unused credit ends with the month.</small></th>{choices.map(item => { const credit = data.business!.promoteCreditMinor[item.plan] ?? 0; return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{credit > 0 ? money(data.business!.currency, credit / 100) : <span aria-label="Not included">–</span>}</td>; })}</tr>}
           {(data.features ?? []).filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{choices.map(item => { const has = row.from !== null && PLAN_ORDER.indexOf(item.plan) >= PLAN_ORDER.indexOf(row.from); return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{has ? <span aria-label="Included">✓</span> : <span aria-label="Not included">–</span>}</td>; })}</tr>)}
         </tbody>
