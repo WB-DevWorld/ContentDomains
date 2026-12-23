@@ -9,7 +9,7 @@ import type { SqlClient } from '../database.js';
 import { readAuthConfig, AuthConfigurationError, type AuthConfig } from './auth.config.js';
 import { loginBudgets } from './login-budget.js';
 import {
-  cookie, cookieValue, csrfToken, equalSecret, flowCookieName, hash, randomToken,
+  accountCsrfToken, cookie, cookieValue, csrfToken, equalSecret, flowCookieName, hash, randomToken,
   safeReturnTo, seal, sessionCookieName, signedOutCookieName, SIGNED_OUT_SECONDS, unseal,
 } from './auth.crypto.js';
 import {
@@ -147,11 +147,18 @@ export class AuthService {
     if (req.headers.origin !== config.origin) throw new ForbiddenException('This request must originate from Matlao');
     if (req.headers['sec-fetch-site'] === 'cross-site') throw new ForbiddenException('Cross-site action refused');
   }
-  private assertCsrf(req: AuthRequest, token: string, config: AuthConfig): void {
+  /**
+   * The token also names the account a page was opened for, so a page left open while the session
+   * moved to another account cannot write as that one. Signing out needs no account.
+   */
+  private assertCsrf(req: AuthRequest, token: string, config: AuthConfig, session?: SessionRow): void {
     this.assertOrigin(req, config);
     const supplied = req.headers['x-csrf-token'];
-    if (typeof supplied !== 'string' || !equalSecret(supplied, csrfToken(token, config.encryptionKey))) {
+    if (typeof supplied !== 'string' || !equalSecret(supplied.split('.')[0]!, csrfToken(token, config.encryptionKey))) {
       throw new ForbiddenException('Reload the page before trying this action');
+    }
+    if (session && !equalSecret(supplied, accountCsrfToken(token, config.encryptionKey, session.active_account_id, session.home_account_id))) {
+      throw new ForbiddenException('This page was opened for another account. Reload it before you try again.');
     }
   }
 
@@ -365,8 +372,9 @@ export class AuthService {
     }
     const { config, client } = this.provider();
     const token = this.token(req, config);
-    const row = (await this.db.query<SessionRow>(SESSION_SQL, [hash(token)])).rows[0];
-    if (!row) await this.leaveFreedSeat(token);
+    const read = async () => (await this.db.query<SessionRow>(SESSION_SQL, [hash(token)])).rows[0];
+    let row = await read();
+    if (!row) { await this.leaveFreedSeat(token); row = await read(); }
     this.assertCurrentSession(row, config);
     // An organisation context exists only through openOrganization, after a live AccessLobby
     // membership check, and is rechecked in authenticate. Never inferred from a posted ID.
@@ -377,17 +385,15 @@ export class AuthService {
   }
 
   /**
-   * A session acting for an organisation whose seat was freed (M-146) goes back to the person's
-   * own account. The request that finds out is refused once, so what an open page was about to
-   * post for the organisation never goes out under the person's own name.
+   * A session acting for an organisation in which the person no longer has a seat (M-146) goes
+   * back to their own account. Pages opened for the organisation cannot write as the person:
+   * their request token names the organisation (assertCsrf).
    */
   private async leaveFreedSeat(token: string) {
-    const moved = await this.db.query(
+    await this.db.query(
       `UPDATE auth_sessions s SET active_account_id=i.account_id FROM identities i, accounts o
        WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND i.id=s.identity_id AND o.id=s.active_account_id AND o.kind='organization'
-         AND NOT EXISTS (SELECT 1 FROM account_memberships m WHERE m.identity_id=s.identity_id AND m.account_id=s.active_account_id)
-       RETURNING s.id`, [hash(token)]);
-    if (moved.rows.length) throw new ForbiddenException('An owner freed your team seat in this organisation. You are back on your own account.');
+         AND NOT EXISTS (SELECT 1 FROM account_memberships m WHERE m.identity_id=s.identity_id AND m.account_id=s.active_account_id)`, [hash(token)]);
   }
 
   /** True only when this browser's own session ran out on time: not signed out, not ended
@@ -509,7 +515,7 @@ export class AuthService {
     let forceFresh = requireFresh;
     for (let pass = 0; pass < 3; pass++) {
       const { session, token, config, client } = await this.localSession(req);
-      if (mutation) this.assertCsrf(req, token, config);
+      if (mutation) this.assertCsrf(req, token, config, session);
       const checkedAt = time(session.last_verified_at);
       const started = Date.now();
       const renew = this.renewalDue(session, config, started);
@@ -877,7 +883,7 @@ export class AuthService {
       account: { id: session.active_account_id, displayName: session.account_display_name, kind: session.kind, plan: session.plan, ...(managed ? { managed: true } : {}),
         ...(session.kind === 'organization' ? { role: session.role, organizationType: organizationTypeView(session.organization_type, session.organization_business_category) } : {}) },
       user: { id: session.identity_id, displayName: session.user_display_name },
-      csrfToken: csrfToken(token, config.encryptionKey),
+      csrfToken: accountCsrfToken(token, config.encryptionKey, session.active_account_id, session.home_account_id),
       capabilities: {
         publishing: ['owner', 'editor'].includes(session.role),
         media: ['B2_ENDPOINT', 'B2_REGION', 'B2_BUCKET', 'B2_ACCESS_KEY_ID', 'B2_SECRET_ACCESS_KEY'].every(key => Boolean(process.env[key])),

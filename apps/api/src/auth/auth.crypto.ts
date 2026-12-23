@@ -5,6 +5,10 @@ export const hash = (value: string): string => createHash('sha256').update(value
 export const pkceChallenge = (verifier: string): string => createHash('sha256').update(verifier).digest('base64url');
 export const csrfToken = (sessionToken: string, key: Buffer): string =>
   createHmac('sha256', key).update('matlao:csrf:' + sessionToken).digest('base64url');
+/** The same, with the account it was given for when that is not the person's own (M-146). */
+export const accountCsrfToken = (sessionToken: string, key: Buffer, activeAccount: string, ownAccount: string): string =>
+  csrfToken(sessionToken, key) + (activeAccount === ownAccount ? '' :
+    '.' + createHmac('sha256', key).update('matlao:csrf-account:' + sessionToken + ':' + activeAccount).digest('base64url'));
 
 export function equalSecret(a: string, b: string): boolean {
   const left = Buffer.from(a);

@@ -827,7 +827,9 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     process.env.MATLAO_ORGANIZATIONS = 'true';
     try {
       const owner = await join('owner', 'administrator'), helper = await join('helper', 'member'), third = await join('third', 'member');
-      const open = (person: typeof owner) => service.openOrganization(person.write, { organizationId: guild });
+      // A page the person has open now, for whichever account they are acting as.
+      const page = async (person: typeof owner) => ({ ...person.write, headers: { ...person.write.headers, 'x-csrf-token': (await service.me(person.req)).csrfToken } });
+      const open = async (person: typeof owner) => service.openOrganization(await page(person), { organizationId: guild });
       // An administrator brought it to Matlao and holds Free's only seat.
       as('owner', 'administrator');
       const account = (await open(owner)).accountId;
@@ -849,28 +851,37 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       await open(helper);
       // Back on Free, the people already in stay and can come and go.
       await db.query("UPDATE accounts SET plan='Free' WHERE id=$1", [account]);
-      await service.switchAccount(helper.write, { accountId: 'own' });
+      await service.switchAccount(await page(helper), { accountId: 'own' });
       await open(helper);
-      await assert.rejects(() => service.freeOrganizationSeat(helper.write, owner.id), status(403));
+      await assert.rejects(async () => service.freeOrganizationSeat(await page(helper), owner.id), (error: any) => /Only an owner/.test(error.message));
       await db.query("INSERT INTO push_subscriptions(id,account_id,identity_id,endpoint,p256dh,auth) VALUES(gen_random_uuid(),$1,$2,'https://push.test/seat',repeat('a',87),repeat('b',22))", [account, helper.id]);
 
       as('owner', 'owner');
+      const ownerPage = await page(owner);
       const seats = await service.organizationSeats(owner.req);
       assert.deepEqual([seats.used, seats.people.filter(person => person.you).map(person => person.id), seats.people.at(-1)], [3, [owner.id], { id: helper.id, name: 'Test member', role: 'viewer', you: false }]);
-      await assert.rejects(() => service.freeOrganizationSeat(owner.write, owner.id), status(400));
-      await assert.rejects(() => service.freeOrganizationSeat(owner.write, 'everyone'), status(400));
+      await assert.rejects(() => service.freeOrganizationSeat(ownerPage, owner.id), status(400));
+      await assert.rejects(() => service.freeOrganizationSeat(ownerPage, 'everyone'), status(400));
       // Another owner's seat too: their role here may be out of date, and a real owner gets back in.
-      assert.deepEqual(await service.freeOrganizationSeat(owner.write, third.id), { freed: true });
+      assert.deepEqual(await service.freeOrganizationSeat(ownerPage, third.id), { freed: true });
       as('third', 'owner');
-      await assert.rejects(() => service.me(third.req), status(403));
+      assert.equal((await service.me(third.req)).account.id, third.home);
       await open(third);
       as('owner', 'owner');
-      // Freed: what their open page sends next is refused, then they are on their own account,
-      // still signed in, with no team notifications.
-      assert.deepEqual(await service.freeOrganizationSeat(owner.write, helper.id), { freed: true });
-      assert.deepEqual(await service.freeOrganizationSeat(owner.write, helper.id), { freed: false });
+      // Freed: they carry on as themselves, still signed in, with no team notifications. A page
+      // they had open for the organisation cannot post under their own name.
       as('helper', 'administrator');
-      await assert.rejects(() => service.assertMutation(helper.write), (error: any) => error?.getStatus?.() === 403 && /freed your team seat/.test(error.message));
+      const teamPage = await page(helper);
+      assert.equal((await service.assertMutation(teamPage)).accountId, account);
+      const otherPage = (error: any) => error?.getStatus?.() === 403 && /opened for another account/.test(error.message);
+      await assert.rejects(() => service.assertMutation(helper.write), otherPage);
+      as('owner', 'owner');
+      assert.deepEqual(await service.freeOrganizationSeat(ownerPage, helper.id), { freed: true });
+      assert.deepEqual(await service.freeOrganizationSeat(ownerPage, helper.id), { freed: false });
+      as('helper', 'administrator');
+      // Several requests at once, reads first: nobody is told they are signed out.
+      assert.deepEqual((await Promise.all([1, 2, 3].map(() => service.me(helper.req)))).map(me => me.account.id), [helper.home, helper.home, helper.home]);
+      for (let attempt = 0; attempt < 2; attempt++) await assert.rejects(() => service.assertMutation(teamPage), otherPage);
       assert.equal((await service.assertMutation(helper.write)).accountId, helper.home);
       await assert.rejects(() => open(helper), full);
       assert.equal((await db.query("SELECT 1 FROM push_subscriptions WHERE endpoint='https://push.test/seat'")).rows.length, 0);
