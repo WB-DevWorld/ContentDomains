@@ -245,7 +245,6 @@
     },
     "apps/web/src/features/connected/install.css": {
       "css-raw-colour": [
-        ".ct-push { margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }",
         ".mn-install-guide::backdrop { background: rgb(42 32 38 / 45%); }",
         "background: #fff; color: var(--ink); font: 400 .95rem/1.55 var(--sans);",
         "background: #fff; color: var(--ink); font: 500 .9rem/1.4 var(--sans);",

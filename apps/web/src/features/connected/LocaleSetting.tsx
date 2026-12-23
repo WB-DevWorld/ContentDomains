@@ -20,7 +20,7 @@ export function LocaleSetting() {
   const [open, setOpen] = useState(false);
   return <li className="ct-settings-locale">
     <div><strong>Country and currency</strong><small>Where you live sets the currency you see prices in and the time zone for dates. Matlao suggests it from your connection; you can change it.</small></div>
-    {open ? <LocaleForm close={() => setOpen(false)} /> : <button className="ct-text-link" type="button" onClick={() => setOpen(true)}>Change</button>}
+    {open ? <LocaleForm close={() => setOpen(false)} /> : <button className="ct-text-button" type="button" onClick={() => setOpen(true)}>Change</button>}
   </li>;
 }
 

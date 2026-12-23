@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import { openInstallGuide } from "./InstallOffer";
 import { hourLabel } from "./hour-label";
@@ -39,7 +39,7 @@ async function deviceKey(endpoint: string) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export default function PushSettings({ onChange }: { onChange?: () => void }) {
+export default function PushSettings({ onChange, ready = true }: { onChange?: () => void; /** The updates above have loaded or failed, so this section stays where it is. */ ready?: boolean }) {
   const { session } = useSession();
   const [state, setState] = useState<State>("checking");
   const [groups, setGroups] = useState<Groups | null>(null);
@@ -48,6 +48,8 @@ export default function PushSettings({ onChange }: { onChange?: () => void }) {
   // This browser's fingerprint and the ones the server still sends to: "Sign out everywhere else" can turn this device off (M-146).
   const [ownKey, setOwnKey] = useState<string | null>(null);
   const [keys, setKeys] = useState<string[] | null>(null);
+  // The choices stay folded under the updates people came to read, unless Settings linked here.
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     (navigator as Navigator & { clearAppBadge?: () => Promise<void> }).clearAppBadge?.().catch(() => {});
     if (!("serviceWorker" in navigator) || !("Notification" in window) || !("PushManager" in window)) { setState(iPhoneWithoutInstall() ? "install-first" : "unsupported"); return; }
@@ -65,8 +67,17 @@ export default function PushSettings({ onChange }: { onChange?: () => void }) {
   useEffect(() => { if (state === "on" && ownKey && keys && !keys.includes(ownKey)) setState("off"); }, [state, ownKey, keys]);
   useEffect(() => {
     // Account > Settings links here as /activity/#notification-settings.
-    if (state !== "checking" && window.location.hash === "#notification-settings") document.getElementById("notification-settings")?.scrollIntoView({ block: "start" });
+    if (state !== "checking" && window.location.hash === "#notification-settings") setOpen(true);
   }, [state]);
+  const arrived = useRef(false);
+  useEffect(() => {
+    // Wait for the updates above and for the choices themselves: both move this section while they load.
+    if (arrived.current || !ready || !open || window.location.hash !== "#notification-settings") return;
+    const section = document.getElementById("notification-settings");
+    if (!section) return;
+    section.scrollIntoView({ block: "start" });
+    if (groups) { arrived.current = true; section.focus({ preventScroll: true }); }
+  }, [ready, open, groups]);
   if (!session || state === "checking") return null;
 
   async function turnOn() {
@@ -106,17 +117,19 @@ export default function PushSettings({ onChange }: { onChange?: () => void }) {
     catch (error) { setGroups(groups); setIssue(errorText(error)); }
   }
 
-  return <section className="ct-push" id="notification-settings" aria-labelledby="ct-push-title">
+  return <section className="ct-push" id="notification-settings" tabIndex={-1} aria-labelledby="ct-push-title">
     <h3 id="ct-push-title">Notifications</h3>
     {state === "unsupported" && <p>This browser can’t show Matlao notifications. Your updates still appear here.</p>}
     {state === "install-first" && <><p>On iPhone and iPad, notifications work once Matlao is on your Home Screen.</p><button type="button" className="ct-button ct-button-soft" onClick={() => openInstallGuide()}>Show me how</button></>}
     {state === "blocked" && <p>Notifications are blocked for Matlao in this browser’s settings. Allow them there, then come back.</p>}
     {(state === "off" || state === "busy") && <><p>Get replies, comments and news about your posts, even when Matlao is closed.</p><button type="button" className="ct-button" disabled={state === "busy"} onClick={() => void turnOn()}>{state === "busy" ? "Turning on…" : "Turn on notifications"}</button></>}
     {state === "on" && <><p>On for this device. <button type="button" className="ct-text-button" onClick={() => void turnOff()}>Turn off on this device</button></p></>}
+    <details className="ct-more-detail" open={open} onToggle={event => setOpen(event.currentTarget.open)}><summary>Choose what reaches you</summary>
     {groups && <fieldset className="ct-push-groups"><legend>Tell me about</legend>
       {GROUPS.map(([key, label]) => <label key={key}><input type="checkbox" checked={groups[key]} onChange={event => void setGroup(key, event.target.checked)} /> {label}</label>)}
     </fieldset>}
     <p className="ct-field-note">Safety, moderation and billing notices always show. These choices apply to this list and all your devices.{rules && rules.on ? ` On devices: ${rules.quietStart === rules.quietEnd ? "no quiet hours" : `quiet from ${hourLabel(rules.quietStart)} to ${hourLabel(rules.quietEnd)}`}, at most ${rules.dailyLimit} a day, and followers and likes arrive as one summary at ${hourLabel(rules.digestHour)}.` : ""}{rules && !rules.on ? " Matlao isn’t sending to devices at the moment; everything still shows here." : ""}</p>
+    </details>
     {issue && <p role="alert">{issue}</p>}
   </section>;
 }

@@ -41,11 +41,10 @@ export default function ConnectedAccount() {
     {status === "loading" ? <Loading text="Opening your account…" /> : status === "error" ? <Problem message={error} retry={refresh} /> : !session ? <Suspense fallback={<Loading text="Opening your account…" />}><ProfileWelcome /></Suspense> : <section>
       <header className="ct-profile-heading"><span className="ct-avatar ct-avatar-large">{initials(session.account.displayName)}</span><div><span className="ct-eyebrow">Your account</span><h1>{session.account.displayName}</h1><p>{session.account.kind.toLowerCase() === "organization" ? `Organisation account${session.account.organizationType ? " · " + [session.account.organizationType.label, session.account.organizationType.businessCategory].filter(Boolean).join(" · ") + " (self-described)" : ""}` : "Personal account"} · {session.account.plan}</p></div></header>
       <InvitePanel />
-      <div className="ct-profile-links"><Link href="/studio/"><strong>Create a post</strong><span>Share a look and the story behind it.</span></Link><Link href="/library/"><strong>Your media library</strong><span>Photos, clips and narration you can reuse.</span></Link><Link href="/activity/"><strong>Your activity</strong><span>Read and respond to enquiries.</span></Link><Link href="/insights/"><strong>Your insights</strong><span>Views, saves and followers on your posts.</span></Link></div>
-      <p className="ct-account-more"><Link className="ct-text-link" href="/people/">Find accounts to follow</Link>{!session.account.managed && <Link className="ct-text-link" href="/offerings/">Your products & services</Link>}</p>
+      <nav className="ct-account-more" aria-label="Your pages"><Link className="ct-text-link" href="/library/">Media library</Link>{!session.account.managed && <Link className="ct-text-link" href="/listings/">Your products and services</Link>}<Link className="ct-text-link" href="/insights/">Insights</Link><Link className="ct-text-link" href="/people/">People</Link></nav>
+      <AccountSettings managed={session.account.managed === true} personal={session.account.kind.toLowerCase() === "personal"} plan={session.account.plan} />
       <OrganizationsPanel />
-      <section className="ct-own-posts"><div className="ct-section-heading"><h2>Your posts</h2><button type="button" className="ct-text-button" onClick={posts.reload} disabled={posts.loading}>Refresh</button></div>{posts.loading && !posts.data ? <Loading text="Opening your posts…" /> : posts.error ? <Problem message={posts.error} retry={posts.reload} /> : !posts.data?.items.length ? <p className="ct-muted">Your submitted and published posts will appear here.</p> : <div className="ct-profile-links">{posts.data.items.map(post => <Link key={post.id} href={postPath(post.id)}><strong>{post.caption || post.collection?.name || "Your post"}</strong><span>{post.place?.name} · {post.status === "published" ? "Published" : post.status === "needs_review" ? "Waiting for review" : post.status === "failed" ? "Needs attention" : post.status === "removed" ? "Removed" : post.status === "hidden" ? "Hidden by Matlao" : post.status === "returned" ? "Back in draft" : "Processing"}</span></Link>)}</div>}</section>
-      <AccountSettings managed={session.account.managed === true} plan={session.account.plan} />
+      <OwnPosts posts={posts} />
       <BlockedAccounts />
       {!session.account.managed && session.account.kind.toLowerCase() === "personal" && <YourData />}
       {(session.capabilities.editorialReview || session.capabilities.platformSettings || Boolean(session.capabilities.staffDuties?.length) || (session.capabilities.accountManagement && !session.account.managed)) && <p><Link className="ct-text-link" href="/admin/">Admin: settings, review, moderation and curated accounts</Link></p>}
@@ -59,35 +58,53 @@ export default function ConnectedAccount() {
   </div>;
 }
 
+const POSTS_SHOWN = 3;
+/** The newest few, with where each one has got to. */
+function OwnPosts({ posts }: { posts: ReturnType<typeof useResource<Page<Post>>> }) {
+  const [all, setAll] = useState(false);
+  const items = posts.data?.items ?? [];
+  const shown = all ? items : items.slice(0, POSTS_SHOWN);
+  return <section className="ct-own-posts"><div className="ct-section-heading"><h2>Your posts</h2><button type="button" className="ct-text-button" onClick={posts.reload} disabled={posts.loading}>Refresh</button></div>{posts.loading && !posts.data ? <Loading text="Opening your posts…" /> : posts.error ? <Problem message={posts.error} retry={posts.reload} /> : !posts.data?.items.length ? <p className="ct-muted">Your submitted and published posts will appear here.</p> : <div className="ct-profile-links">{shown.map(post => <Link key={post.id} href={postPath(post.id)}><strong>{post.caption || post.collection?.name || "Your post"}</strong><span>{post.place?.name} · {post.status === "published" ? "Published" : post.status === "needs_review" ? "Waiting for review" : post.status === "failed" ? "Needs attention" : post.status === "removed" ? "Removed" : post.status === "hidden" ? "Hidden by Matlao" : post.status === "returned" ? "Back in draft" : "Processing"}</span></Link>)}</div>}
+    {items.length > POSTS_SHOWN && <button type="button" className="ct-text-button" aria-expanded={all} onClick={() => setAll(value => !value)}>{all ? "Show fewer posts" : `Show ${items.length - POSTS_SHOWN} more`}</button>}
+  </section>;
+}
+
 /**
  * One place for the member's settings (v10 /me "settings"): data saver on this device,
  * membership, profile, privacy, reports and blocked accounts. Each row links to the
- * screen that owns the setting, so nothing is duplicated.
+ * screen that owns the setting, so nothing is duplicated. Four named groups (M-154), so a
+ * person looks in one place instead of reading seventeen rows.
  */
-function AccountSettings({ managed, plan }: { managed: boolean; plan: string }) {
+function AccountSettings({ managed, personal, plan }: { managed: boolean; personal: boolean; plan: string }) {
   const dataSaver = useDataSaver();
   const links = useResource<{ signInSecurityUrl: string | null }>("/api/account/links");
   const security = links.data?.signInSecurityUrl;
   return <section className="ct-settings" id="settings" aria-labelledby="settings-heading">
     <div className="ct-section-heading"><h2 id="settings-heading">Settings</h2></div>
-    <ul className="ct-settings-list">
-      <li><div><strong id="setting-data-saver">Data saver</strong><small>{dataSaver ? "On for this device: smaller photos where one is ready, and videos wait until you press play." : "Off for this device. Turn on to load smaller photos and save mobile data."}</small></div><button type="button" role="switch" className="ct-switch" aria-checked={dataSaver} aria-labelledby="setting-data-saver" onClick={() => setDataSaver(!dataSaver)}><span aria-hidden="true" /></button></li>
-      {security && <li><div><strong>Sign-in and security</strong><small>Your email and password are kept by AccessLobby, which signs you in to Matlao. After you change your email there, confirm the new address and sign in again; until then Matlao keeps using your old one.</small></div><a className="ct-text-link" href={security} target="_blank" rel="noopener noreferrer">Manage<span className="sf-sr"> (opens AccessLobby)</span></a></li>}
-      <SignInsSetting securityUrl={security ?? null} />
+    <div className="ct-settings-group"><h3 id="settings-profile">Profile and feed</h3><ul className="ct-settings-list" aria-labelledby="settings-profile">
       <li><div><strong>Profile</strong><small>Your Matlao name, @handle, photo and About you are set in Edit profile.</small></div><Link className="ct-text-link" href="/me/">Edit profile</Link></li>
-      {!managed && <LocaleSetting />}
-      {!managed && <li><div><strong>Membership</strong><small>You are on {plan}.</small></div><Link className="ct-text-link" href="/plans/">{plan === "Free" ? "See plans" : "Manage membership"}</Link></li>}
-      <li><div><strong>Bookings</strong><small>Book services with a prepaid booking fee, and take bookings for your own services.</small></div><Link className="ct-text-link" href="/bookings/">Open bookings</Link></li>
-      <li><div><strong>Wallet</strong><small>Credit for plans and promotions. It can’t be withdrawn or refunded.</small></div><Link className="ct-text-link" href="/wallet/">Open wallet</Link></li>
-      <li><div><strong>Promotions</strong><small>Pay to show a public post to more people. Others can promote your public posts too, unless you turn that off there.</small></div><Link className="ct-text-link" href="/promote/">Promote a post</Link></li>
       <li><div><strong>Privacy</strong><small>Choose who sees each collection and post. Open a collection or post to change it.</small></div><Link className="ct-text-link" href="/me/">Your collections</Link></li>
       <InterestsSetting />
       <li><div><strong>Notifications</strong><small>Choose what reaches you. Safety, moderation and billing notices always do.</small></div><Link className="ct-text-link" href="/activity/#notification-settings">Choose</Link></li>
-      <li><div><strong>Your data</strong><small>Download a copy of everything you added, or delete your account.</small></div><a className="ct-text-link" href="#your-data">Open</a></li>
-      <li><div><strong>Reports</strong><small>Reports you have sent and their review status.</small></div><Link className="ct-text-link" href="/activity/?tab=reports">Your reports</Link></li>
-      <li><div><strong>Help and policies</strong><small>Get help, report a problem, appeal a decision, and read the community rules, terms and privacy notice.</small></div><Link className="ct-text-link" href="/help/">Get help</Link></li>
+    </ul></div>
+    <div className="ct-settings-group"><h3 id="settings-sign-in">Sign-in and this device</h3><ul className="ct-settings-list" aria-labelledby="settings-sign-in">
+      {security && <li><div><strong>Sign-in and security</strong><small>Change your email or password at AccessLobby, which signs you in to Matlao. Matlao keeps using your old email until you confirm the new one and sign in again.</small></div><a className="ct-text-link" href={security} target="_blank" rel="noopener noreferrer">Manage<span className="sf-sr"> (opens AccessLobby)</span></a></li>}
+      <SignInsSetting securityUrl={security ?? null} />
+      <li><div><strong id="setting-data-saver">Data saver</strong><small>{dataSaver ? "On for this device: smaller photos where one is ready, and videos wait until you press play." : "Off for this device. Turn on to load smaller photos and save mobile data."}</small></div><button type="button" role="switch" className="ct-switch" aria-checked={dataSaver} aria-labelledby="setting-data-saver" onClick={() => setDataSaver(!dataSaver)}><span aria-hidden="true" /></button></li>
+      {!managed && <LocaleSetting />}
+    </ul></div>
+    <div className="ct-settings-group"><h3 id="settings-plan">Plan and money</h3><ul className="ct-settings-list" aria-labelledby="settings-plan">
+      {!managed && <li><div><strong>Membership</strong><small>You are on {plan}.</small></div><Link className="ct-text-link" href="/plans/">{plan === "Free" ? "See plans" : "Manage membership"}</Link></li>}
+      <li><div><strong>Wallet</strong><small>Credit for plans and promotions. It can’t be withdrawn or refunded.</small></div><Link className="ct-text-link" href="/wallet/">Open wallet</Link></li>
+      <li><div><strong>Promotions</strong><small>Pay to show a public post to more people. Others can promote your public posts too, unless you turn that off there.</small></div><Link className="ct-text-link" href="/promote/">Promote a post</Link></li>
+      <li><div><strong>Bookings</strong><small>Book services with a prepaid booking fee, and take bookings for your own services.</small></div><Link className="ct-text-link" href="/bookings/">Open bookings</Link></li>
+    </ul></div>
+    <div className="ct-settings-group"><h3 id="settings-safety">Safety, data and help</h3><ul className="ct-settings-list" aria-labelledby="settings-safety">
       <li><div><strong>Blocked accounts</strong><small>People you blocked cannot see your posts or contact you.</small></div><a className="ct-text-link" href="#blocked">Manage</a></li>
-    </ul>
+      <li><div><strong>Reports</strong><small>Reports you have sent and their review status.</small></div><Link className="ct-text-link" href="/activity/?tab=reports">Your reports</Link></li>
+      {!managed && personal && <li><div><strong>Your data</strong><small>Download a copy of everything you added, or delete your account.</small></div><a className="ct-text-link" href="#your-data">Open</a></li>}
+      <li><div><strong>Help and policies</strong><small>Get help, report a problem, appeal a decision, and read the community rules, terms and privacy notice.</small></div><Link className="ct-text-link" href="/help/">Get help</Link></li>
+    </ul></div>
   </section>;
 }
 
@@ -149,7 +166,7 @@ function YourData() {
   }
   return <section className="ct-your-data" id="your-data" aria-labelledby="your-data-heading">
     <div className="ct-section-heading"><h2 id="your-data-heading">Your data</h2></div>
-    <div className="ct-data-row"><div><strong>Download my data</strong><small>Your profile, the styles you like, collections, posts with their private notes, comments, reviews, likes, saves, follows, blocks, products and services, enquiry messages, reports, notifications, shop orders, the Promote campaigns you paid for, how you joined, how many people joined from your invites and your recent sign-ins, as one JSON file. Photos, videos and recordings are listed; open them in your library to save copies.</small></div><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void download()}>{busy === "export" ? "Preparing…" : "Download"}</button></div>
+    <div className="ct-data-row"><div><strong>Download my data</strong><small>A copy of everything you added, as one JSON file.</small><details className="ct-more-detail"><summary>What’s in it</summary><small>Your profile, the styles you like, collections, posts with their private notes, comments, reviews, likes, saves, follows, blocks, products and services, enquiry messages, reports, notifications, shop orders, the Promote campaigns you paid for, how you joined, how many people joined from your invites and your recent sign-ins. Photos, videos and recordings are listed; open them in your library to save copies.</small></details></div><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void download()}>{busy === "export" ? "Preparing…" : "Download"}</button></div>
     {status.loading && !status.data ? <Loading text="Checking your account…" /> : status.error ? <Problem message={status.error} retry={status.reload} /> : deletion
       ? <div className="ct-deletion-pending" role="status"><strong>Your account will be deleted on {longDate(deletion.dueAt)}.</strong><p>Until then everything stays as it is and you can change your mind. After that, your posts, photos, videos, recordings, comments, reviews, collections, follows and profile are removed, and your name shows as “Deleted account” on enquiries you took part in. Your Matlao sessions end. Your AccessLobby account and other apps are not affected, and signing in again starts a new Matlao profile.</p><button className="ct-button" type="button" disabled={Boolean(busy)} onClick={() => void cancel()}>{busy === "cancel" ? "Cancelling…" : "Keep my account"}</button></div>
       : held ? <div className="ct-data-row ct-data-danger"><div><strong>Delete my account</strong><small>Your wallet holds {held.currency} {(held.balanceMinor / 100).toFixed(2)}, so this account can’t be deleted yet. Wallet money can’t be withdrawn or refunded, so deleting would lose it.</small>

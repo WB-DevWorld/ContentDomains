@@ -4,6 +4,8 @@ Part of the [Product Experience and Quality Standard](README.md) (M-136). Applie
 
 ## Before building
 
+Read the [ten ease-of-use checks](README.md#easy-to-use-ten-checks-for-every-page-m-154) (M-154) and apply them to each page you touch.
+
 Write down, in the pull request or the task:
 
 1. **The need.** Who it is for and the problem it solves, with evidence where there is any (audit entry, feedback, Insights, a support request).
@@ -21,9 +23,9 @@ A change is finished only when the answer to each question is yes, or it truly d
 
 | ID | Question | Matlao's typical evidence | Chameleon pillars | Chameleon requirements |
 | --- | --- | --- | --- | --- |
-| Q01 Need | Who benefits, and what can we remove? | The need, named; what was removed or simplified | P01, P02, P03 | CX-01, CX-02, CE-11 |
-| Q02 Fit | Does Matlao speak in its own voice? | Design-system components, tokens and terms; v10 look | P05, P10, P11, P19 | CX-03, CX-04, CX-08 |
-| Q03 Journey | Can people start, finish, leave and return, across services? | Walk-through from entry to after completion; hand-offs to AccessLobby, Paystack or Medusa confirmed by the side that owns them | P03, P06, P07, P09 | CX-02, CX-06, CA-03, CA-07, CA-08 |
+| Q01 Need | Who benefits, and what can we remove? | The need, named; what was removed or simplified; ease checks 1 to 5 (M-154) | P01, P02, P03 | CX-01, CX-02, CE-11 |
+| Q02 Fit | Does Matlao speak in its own voice? | Design-system components, tokens and terms; v10 look; ease checks 6 and 7 (M-154) | P05, P10, P11, P19 | CX-03, CX-04, CX-08 |
+| Q03 Journey | Can people start, finish, leave and return, across services? | Walk-through from entry to after completion, with no dead end for any kind of account (M-154); hand-offs to AccessLobby, Paystack or Medusa confirmed by the side that owns them | P03, P06, P07, P09 | CX-02, CX-06, CA-03, CA-07, CA-08 |
 | Q04 States | Can a person tell what is true right now? | Loading, empty, error, slow, offline, partial, success; nothing unconfirmed shown as done | P04, P05, P15, P16 | CX-05, CX-07, CA-04, CA-06, CT-03 |
 | Q05 Correctness | Does the intended effect happen once, within authority? | Tests incl. repeated and concurrent requests; a hand run on staging | P15, P16, P18 | CE-04, CE-09, CT-01 |
 | Q06 Inclusion | Can the supported audience complete the whole task? | Keyboard, focus, labels, contrast, 24px targets, 200% zoom, screen-reader names | P01, P08, P11 | CX-09, CX-10 |

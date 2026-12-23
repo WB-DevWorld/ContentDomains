@@ -63,6 +63,21 @@ Typography, colour and semantic colour, spacing and sizing, buttons, links, form
 
 A screen can look excellent on its own and still make the experience worse. For every interaction ask: what happens just before; what the person expects; whether the next step is obvious; what feedback they get; what happens when something goes wrong; whether they can recover or change their mind; what happens after; and whether it stays consistent as they move around Matlao.
 
+### Easy to use: ten checks for every page (M-154)
+
+On 23 December 2026 the owner asked that what made the new Promote pages easy (M-148) reach every part of Matlao, for every kind of account, now and in future. The yardstick is a sixteen-year-old opening Matlao for the first time. It is a test of clarity only; the terms still set the minimum age. Think about each page before applying a check: keep what already works, and never remove an ability to make a page shorter.
+
+1. **One purpose.** Say in one sentence what the page is for. Something with another purpose gets its own page or goes lower down.
+2. **What people came for is on the first phone screen** (390 × 844), above settings, rules and explanations.
+3. **One main action.** One filled button at a time. Other actions look secondary.
+4. **One step at a time.** A job with several decisions is split into short steps, each with a sensible choice already made, and Back keeps the answers.
+5. **Rare and advanced things are folded** under a heading that says what is inside. Prices, rules that cost money and anything irreversible are never hidden.
+6. **One name, one place.** A link, the page it opens and every menu use the same name. Account destinations are listed once, in `menu-groups.ts`, and both menus are drawn from it.
+7. **Plain words.** Short sentences, no internal terms (eligible, offering, account setting), decision numbers or repeated explanations. "1 like", not "1 likes".
+8. **Nothing covers the work.** Floating cards stay off pages where someone is doing a task (`install-rules.ts`).
+9. **No dead ends.** A visitor or a lower plan is not sent to a page that can only refuse them. Every empty or refused page says why and gives the next step.
+10. **Every kind of person.** Look at it signed out, new and empty, on a paid plan, acting for an organisation and as staff, at 320, 390, 834 and 1440 px, with no sideways scrolling.
+
 ## 6. Measure quality and keep improving it
 
 Use evidence, not taste alone:

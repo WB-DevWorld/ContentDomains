@@ -94,8 +94,10 @@ export function isInstalled(state: Pick<InstallState, "now" | "standalone" | "in
   return state.installedAt !== null && state.installedAt <= state.now && state.now - state.installedAt < INSTALLED_MARK_MS;
 }
 
-// Never over work in progress or staff tools, and never during sign-in.
-const quietPaths = /^\/(?:studio|promote|admin|review-queue|moderation|curated-accounts|auth-complete|signin-problem)(?:\/|$)/;
+// Shown while people look around, never over something they are doing (M-154): writing, choosing,
+// paying, booking, answering or changing a setting. On a phone the card covers an eighth of the
+// screen, often the very button they need. Never over staff tools or sign-in either.
+const quietPaths = /^\/(?:studio|promote|library|listings|offerings|activity|insights|account|settings|plans|wallet|book|bookings|questions|join|help\/contact|shop\/(?:bag|pay|return|orders)|admin|review-queue|moderation|curated-accounts|auth-complete|signin-problem)(?:\/|$)/;
 
 export function showsOffer(state: InstallState) {
   if (isInstalled(state) || !state.online || quietPaths.test(state.pathname)) return false;
