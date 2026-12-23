@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 14:58 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 15:13 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 14:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -102,6 +102,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 15:13.** No change. Staging and matlao.com answer. PR 269 and PR 272 wait for the owner.
 - **23 Dec, 14:58.** Read the other repositories: no change that affects us. Every team waits for the owner. Staging and matlao.com answer.
 - **23 Dec, 14:43.** No change. Staging and matlao.com answer. PR 269 and PR 272 wait for the owner.
 - **23 Dec, 14:28.** Read the other repositories: no change that affects us. Our staging is ready for the first practice order, which waits for the six products to be published in staging Medusa. PR 269 and PR 272 wait for the owner.
