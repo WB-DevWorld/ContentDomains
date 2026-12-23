@@ -111,7 +111,8 @@ export class UsersService {
       const shown = await restoreAccount(client, id);
       await audit(client, account, id, 'admin.account_restored', { reason, postsShown: shown });
       const held = (await client.query("SELECT 1 FROM accounts WHERE id=$1 AND deactivated_by='accesslobby'", [id])).rows.length > 0;
-      await notify(client, id, `account-restored:${id}:${Date.now()}`, 'Your account is restored', `Matlao reviewed your account and restored it. Reason: ${reason}.`);
+      await notify(client, id, `account-restored:${id}:${Date.now()}`, held ? 'Matlao lifted its decision on your account' : 'Your account is restored',
+        held ? `Reason: ${reason}. Your account shows again once AccessLobby lets you sign in.` : `Matlao reviewed your account and restored it. Reason: ${reason}.`);
       return { account: { id, deactivated: held ? 'accesslobby' : null }, changed: true };
     });
   }

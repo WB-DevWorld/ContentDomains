@@ -487,6 +487,13 @@ test('a block between the viewer and a provider hides that attached service from
       assert.equal((await engagement.attachments(post.id, provider.accountId)).items.length, 1);
       await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [blocker, blocked]);
     }
+    // M-149: a deactivated provider is left out; the creator's own product stays, and the provider still sees theirs.
+    const own = await offering(creator, 'product');
+    await engagement.attachOffering(creator, post.id, { offeringId: own.id });
+    await sql.query('UPDATE accounts SET deactivated_at=now() WHERE id=$1', [provider.accountId]);
+    assert.deepEqual((await engagement.attachments(post.id, viewer.accountId)).items.map((item: any) => item.kind), ['own']);
+    assert.equal((await engagement.attachments(post.id, provider.accountId)).items.length, 2);
+    await sql.query('UPDATE accounts SET deactivated_at=NULL WHERE id=$1', [provider.accountId]);
     await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [viewer.accountId, creator.accountId]);
     await assert.rejects(engagement.attachments(post.id, viewer.accountId), /Post not found/);
     await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [viewer.accountId, creator.accountId]);

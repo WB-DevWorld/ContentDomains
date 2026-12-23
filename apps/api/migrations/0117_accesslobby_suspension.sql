@@ -13,3 +13,11 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS accesslobby_suspended_at timestamp
 ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_deactivated_by_check;
 ALTER TABLE accounts ADD CONSTRAINT accounts_deactivated_by_check
   CHECK (deactivated_by IS NULL OR deactivated_by IN ('owner','moderation','accesslobby'));
+
+-- A deactivated owner's photos are not public (PUBLIC_REF_SQL), so their public copies are checked
+-- again when that changes, not only when the profile's own state does. Otherwise as in 0071.
+DROP TRIGGER IF EXISTS media_placement_mark ON accounts;
+CREATE TRIGGER media_placement_mark AFTER UPDATE OF portrait_asset_id, profile_status, plan, deactivated_at ON accounts
+  FOR EACH ROW WHEN (OLD.portrait_asset_id IS DISTINCT FROM NEW.portrait_asset_id OR OLD.profile_status IS DISTINCT FROM NEW.profile_status
+    OR OLD.plan IS DISTINCT FROM NEW.plan OR OLD.deactivated_at IS DISTINCT FROM NEW.deactivated_at)
+  EXECUTE FUNCTION media_placement_mark();

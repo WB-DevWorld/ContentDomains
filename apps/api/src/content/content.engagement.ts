@@ -83,13 +83,14 @@ export class ContentEngagementService {
     const last = selected.at(-1);
     // M-100: a deactivated account's comments keep their place in the thread, without name or text.
     const [gone, mentions] = await Promise.all([
-      deactivatedAmong(this.db, selected.map((row) => row.account_id)),
+      deactivatedAmong(this.db, selected.flatMap((row) => row.reply_to_account_id ? [row.account_id, row.reply_to_account_id] : [row.account_id])),
       mentionsOf(this.db, selected.filter((row) => row.status === 'visible'), viewerAccountId),
     ]);
+    const unnamed = new Set([...hiddenAuthors, ...gone]);
     return {
       items: selected.map((row) => gone.has(row.account_id)
-        ? { ...this.commentDto(row, hiddenAuthors), status: 'deactivated', message: null, mentions: [], author: { id: null, displayName: 'Deactivated account' } }
-        : this.commentDto(row, hiddenAuthors, mentions.get(row.id))),
+        ? { ...this.commentDto(row, unnamed), status: 'deactivated', message: null, mentions: [], author: { id: null, displayName: 'Deactivated account' } }
+        : this.commentDto(row, unnamed, mentions.get(row.id))),
       nextCursor: rows.rows.length > limit && last ? encodeCursor(last.created_at, last.id) : null,
     };
   }
@@ -581,6 +582,7 @@ export class ContentEngagementService {
        JOIN accounts a ON a.id=pa.provider_account_id JOIN content_offerings o ON o.id=pa.offering_id
        WHERE pa.post_id=$1 AND pa.status='active' AND o.status='active'
        AND (o.kind='product' OR matlao_service_shown(a.plan,o.id,o.account_id))
+       AND (a.deactivated_at IS NULL OR a.id=$2)
        AND (pa.kind='own' OR (a.plan IN ('Plus','Pro','Max','Ultra')
          AND NOT(creator.plan IN ('Pro','Max','Ultra') AND p.allow_service_attachments=false)
          AND NOT EXISTS(SELECT 1 FROM account_blocks b WHERE
@@ -597,7 +599,7 @@ export class ContentEngagementService {
         try { await requireDifferentServiceAreas(this.db, row.offering_id, row.place_id); }
         catch (error) { if (error instanceof ContentValidationError) continue; throw error; }
       }
-      const { offering } = await this.content.getOffering(row.offering_id);
+      const { offering } = await this.content.getOffering(row.offering_id, row.provider_account_id === viewerAccountId ? viewerAccountId : undefined);
       items.push({ id: row.id, postId, kind: row.kind, pinned: row.kind === 'own', offering });
     }
     return { items };
