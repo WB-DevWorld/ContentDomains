@@ -16,6 +16,7 @@ import {
   AccessLobbyClient, passwordOnly, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type SharedOrganizations, type VerifiedLogin,
 } from './accesslobby.client.js';
 import { accessLobbyPage } from '../account-links.js';
+import { holdSuspended, liftSuspension, lockPerson } from './suspension.js';
 import { dutiesOf } from './staff-duties.js';
 import { deviceName } from './device-name.js';
 import { clearSourceCookie, parseSourceCookie, recordSignupSource } from './signup-source.js';
@@ -158,6 +159,16 @@ export class AuthService {
     throw error;
   }
 
+  /** M-149: whenever AccessLobby says a person is suspended, their sign-ins end and their public side is hidden. */
+  private async noteSuspension(error: unknown, config: AuthConfig, subject: string | undefined): Promise<boolean> {
+    if (!(error instanceof ProviderRejected) || !error.suspended || !subject) return false;
+    const at = new Date();
+    // The refusal stands even if this cannot be stored; their next attempt stores it.
+    try { await this.db.transaction(tx => holdSuspended(tx, config.issuer, subject, at)); }
+    catch (failure) { process.stderr.write('A suspended person could not be hidden: ' + (failure instanceof Error ? failure.name : 'unknown') + '\n'); }
+    return true;
+  }
+
   private token(req: AuthRequest, config: AuthConfig): string {
     const value = cookieValue(req.headers.cookie, sessionCookieName(config.secureCookies));
     if (!value) throw new UnauthorizedException('Sign in to continue');
@@ -237,13 +248,13 @@ export class AuthService {
         typeof query.code !== 'string' || query.code.length < 1 || query.code.length > 4096) {
       throw new BadRequestException('AccessLobby did not complete this sign-in');
     }
-    let login: VerifiedLogin;
+    let login: VerifiedLogin | undefined;
     let person: PersonAndReceipt;
     const startedAt = new Date(Date.now());
     try {
       login = await client.exchange(query.code, unseal(flow.verifier_ciphertext, config.encryptionKey, 'oidc-verifier'), flow.nonce);
       person = await client.resolveAndAdmit(login);
-    } catch (e) { this.convertProviderError(e); }
+    } catch (e) { await this.noteSuspension(e, config, login?.subject); this.convertProviderError(e); }
     // M-045: a password check must show a password entered just now. Staff powers last
     // only a short time after the last password entry, so an old remembered AccessLobby
     // sign-in is sent through a password check first.
@@ -266,7 +277,7 @@ export class AuthService {
     try {
       await this.db.transaction(async tx => {
         // Serialize the first-account path without weakening unique identity constraints.
-        await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [config.issuer + '\n' + login!.subject]);
+        await lockPerson(tx, config.issuer, login!.subject);
         const found = await tx.query<{ id: string; account_id: string; accesslobby_person_id: string | null; password_needed_after: Date | string | null }>(
           'SELECT id,account_id,accesslobby_person_id,password_needed_after FROM identities WHERE issuer=$1 AND subject=$2 FOR UPDATE',
           [config.issuer, login!.subject]);
@@ -287,6 +298,7 @@ export class AuthService {
           }
           identityId = existing.id;
           accountId = existing.account_id;
+          if (!await liftSuspension(tx, accountId, startedAt)) throw new SignInRefused('AccessLobby did not admit this sign-in', 'suspended');
           // Keep AccessLobby's name and email current (invoices go to the stored address).
           // Only a confirmed address replaces the stored one, and the row is written only
           // when something changed, so a normal sign-in costs no extra write.
@@ -487,6 +499,7 @@ export class AuthService {
       // that may have occurred during the refresh and new-receipt requests.
       const oldStatus = await client.checkReceipt(unseal(session.receipt_ciphertext, config.encryptionKey, 'peer-receipt'),
         Math.floor(time(session.receipt_expires_at) / 1000));
+      if (!oldStatus.active && await client.personSuspended(login.accessToken)) throw new ProviderRejected('Suspended', 'identity_suspended');
       const completed = Date.now();
       const expiresAt = Math.min(time(session.absolute_expires_at!), login.expiresAt * 1000, person.expiresAt * 1000);
       if (!oldStatus.active || oldStatus.expiresAt * 1000 <= completed || effectiveExpiry(session) <= completed ||
@@ -518,6 +531,7 @@ export class AuthService {
         return true;
       });
     } catch (error) {
+      await this.noteSuspension(error, config, session.subject);
       // A reason for the operator, never a token or provider text: provider errors carry fixed messages.
       process.stderr.write('Session renewal ended a session: ' + (error instanceof ProviderRejected || error instanceof ProviderUnavailable
         ? error.message : error instanceof Error ? error.name : 'unknown') + '\n');
@@ -551,6 +565,10 @@ export class AuthService {
           );
           if (!status.active) {
             if (!await this.revokeGeneration(session)) { forceFresh = true; continue; }
+            // An ended session hides nothing by itself, so AccessLobby is asked whether this is a suspension.
+            if (await client.personSuspended(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'))) {
+              await this.noteSuspension(new ProviderRejected('Suspended', 'identity_suspended'), config, session.subject);
+            }
             throw new UnauthorizedException('Your AccessLobby session has ended');
           }
           if (Date.now() < started) throw new ProviderUnavailable('Clock changed during validation');
@@ -706,6 +724,7 @@ export class AuthService {
     try { shared = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
     catch (error) {
       organizationChecks.delete(key);
+      if (await this.noteSuspension(error, config, session.subject)) throw new UnauthorizedException('Your AccessLobby session has ended');
       if (error instanceof ProviderRejected) throw new ServiceUnavailableException('AccessLobby did not confirm your organisation membership. Sign in again to act for this organisation.');
       throw new ServiceUnavailableException('Your organisation membership could not be checked. Try again shortly.');
     }
@@ -738,7 +757,7 @@ export class AuthService {
     const { session, config, client } = await this.authenticate(req, false, true);
     let shared: SharedOrganizations;
     try { shared = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
-    catch (error) { this.convertProviderError(error); }
+    catch (error) { await this.noteSuspension(error, config, session.subject); this.convertProviderError(error); }
     const memberships = shared!.organizations;
     const linked = memberships.length ? await this.db.query<{ id: string; organization_id: string; display_name: string; organization_type: string | null; organization_business_category: string | null }>(
       'SELECT id,accesslobby_organization_id AS organization_id,display_name,organization_type,organization_business_category FROM accounts WHERE accesslobby_organization_id=ANY($1::uuid[])', [memberships.map(item => item.id)]) : { rows: [] };
@@ -781,7 +800,7 @@ export class AuthService {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(organizationId)) throw new BadRequestException('Choose an organisation.');
     let shared: SharedOrganizations;
     try { shared = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
-    catch (error) { this.convertProviderError(error); }
+    catch (error) { await this.noteSuspension(error, config, session.subject); this.convertProviderError(error); }
     const membership = shared!.organizations.find(item => item.id === organizationId);
     if (!membership) throw new ForbiddenException('AccessLobby does not share this organisation with Matlao.');
     if (membership.suspended) throw new ForbiddenException('This organisation is suspended in AccessLobby, so nobody can act for it now.');
@@ -989,7 +1008,10 @@ export class AuthService {
           await client.endBrowserSession(unseal(row.access_token_ciphertext, config.encryptionKey, 'access-token'));
           result.redirectTo = await client.logoutUrl(unseal(row.id_token_ciphertext, config.encryptionKey, 'id-token'));
           result.sharedSignOut = 'issuer_confirmation_required';
-        } catch { /* Local logout succeeded; do not claim issuer/all-app completion. */ }
+        } catch (error) {
+          // Local logout succeeded; do not claim issuer/all-app completion.
+          await this.noteSuspension(error, config, row.subject);
+        }
       }
     }
     return {

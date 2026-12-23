@@ -301,13 +301,68 @@ test('wallet money blocks deletion; owners deactivate and reactivate; staff deac
   assert.equal((await data.accountState(keeper) as any).deactivatedAt, null);
   assert.equal((await sql.query('SELECT visibility FROM posts WHERE id=$1', [postId])).rows[0].visibility, 'public');
 
+  // Suspended in AccessLobby (M-149): hidden without a reason; staff can neither lift it nor lose their own decision to it.
+  const { holdSuspended, liftSuspension } = await import('../dist/auth/suspension.js');
+  const promoted = async () => (await sql.query('SELECT allow_promotion FROM accounts WHERE id=$1', [keeper.accountId])).rows[0];
+  await sql.query('UPDATE accounts SET allow_promotion=true WHERE id=$1', [keeper.accountId]);
+  const product = randomUUID();
+  await sql.query(`INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id,price_minor,price_currency)
+    VALUES($1,$2,$3,'x','product','Comb','A comb.',$4,4000,'GHS')`, [product, keeper.accountId, randomUUID(), placeId]);
+  assert.equal((await content.getOffering(product, friend.accountId) as any).offering.name, 'Comb');
+  const { PUBLIC_REF_SQL } = await import('../dist/media.js');
+  const { ContentReviewService } = await import('../dist/content/content.reviews.js');
+  const { BookingService } = await import('../dist/bookings/booking.service.js');
+  const reviews = new ContentReviewService(database as any), bookings = new (BookingService as any)(database), productPhoto = randomUUID();
+  await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at)
+    VALUES($1,$2,'image','ready','p.jpg','p','p','image/jpeg',10,now())`, [productPhoto, keeper.accountId]);
+  await sql.query("INSERT INTO offering_media(offering_id,asset_id,kind,position) VALUES($1,$2,'image',0)", [product, productPhoto]);
+  await sql.query("INSERT INTO booking_payouts(account_id,business_name,settlement_kind,bank_code,bank_name,account_last4,subaccount_code,mode,link_key) VALUES($1,'Keeper','mobile_money','MTN','MTN','0001','ACCT_held','simulate','held-booking-link-key-0001')", [keeper.accountId]);
+  await sql.query("UPDATE posts SET visibility='link',link_token='held-link-key-held-link-key-held-link-key-000' WHERE id=$1", [privatePost]);
+  const photo = async () => (await sql.query(PUBLIC_REF_SQL, [productPhoto, friend.accountId, keeper.accountId, null])).rows[0].allowed;
+  assert.equal(await photo(), true);
+  assert.ok(await bookings.sellerLink(keeper.accountId, 'held-booking-link-key-0001'));
+  await content.publicCollection(collection, {}, friend.accountId);
+  const hold = () => database.transaction((client: any) => holdSuspended(client, 'https://data.example.test', keeper.identityId, new Date(Date.now() - 1000)));
+  await hold();
+  assert.equal(await photo(), false);
+  await assert.rejects(bookings.sellerLink(keeper.accountId, 'held-booking-link-key-0001'), /not valid/);
+  await assert.rejects(content.getPost(privatePost, friend.accountId, 'held-link-key-held-link-key-held-link-key-000'), /not found|unavailable/i);
+  await assert.rejects(content.publicCollection(collection, {}, friend.accountId), /not found/i);
+  await assert.rejects(reviews.offeringReviews(product, friend.accountId), /not found/i);
+  await assert.rejects(reviews.sellerReviews(keeper.accountId, friend.accountId), /not found/i);
+  await assert.rejects(content.getOffering(product, friend.accountId), /not found/i);
+  assert.equal((await content.listOfferings(keeper.accountId, friend.accountId)).items.length, 0);
+  assert.equal((await content.listOfferings(keeper.accountId, keeper.accountId)).items.length, 1, 'the owner still has it');
+  const away: any = await content.publicProfile(keeper.accountId, friend.accountId);
+  assert.deepEqual([away.deactivated.by, away.account.displayName, away.posts.length], ['unavailable', 'Account unavailable', 0]);
+  assert.doesNotMatch(JSON.stringify(away), /suspend|accesslobby/i);
+  await assert.rejects(users.setDeactivation(staffer as any, keeper.accountId, { deactivate: false, reason: 'Try' }), /AccessLobby suspended/);
+  await users.setDeactivation(staffer as any, keeper.accountId, { deactivate: true, reason: 'Spam too' });
+  assert.equal((await content.publicProfile(keeper.accountId, friend.accountId) as any).deactivated.by, 'moderation');
+  assert.equal((await users.setDeactivation(staffer as any, keeper.accountId, { deactivate: false, reason: 'Appeal upheld' }) as any).account.deactivated, 'accesslobby');
+  assert.equal((await content.publicProfile(keeper.accountId, friend.accountId) as any).deactivated.by, 'unavailable');
+  await sql.query('UPDATE accounts SET allow_promotion=true WHERE id=$1', [keeper.accountId]);
+  assert.equal(await database.transaction((client: any) => liftSuspension(client, keeper.accountId, new Date())), true);
+  assert.deepEqual((await sql.query('SELECT id,visibility FROM posts WHERE account_id=$1 ORDER BY visibility', [keeper.accountId])).rows.map((row: any) => [row.id, row.visibility]),
+    [[privatePost, 'link'], [postId, 'public']], 'only the posts the hold hid come back');
+  assert.equal(await photo(), true);
+  assert.equal((await content.getPost(privatePost, friend.accountId, 'held-link-key-held-link-key-held-link-key-000') as any).post.id, privatePost, 'a link-only post opens again as it was');
+  // A hold flag left behind by the earlier release does not stop the next suspension from hiding.
+  await sql.query('UPDATE accounts SET accesslobby_suspended_at=now() WHERE id=$1', [keeper.accountId]);
+  await hold();
+  assert.equal((await content.publicProfile(keeper.accountId, friend.accountId) as any).deactivated.by, 'unavailable');
+  await database.transaction((client: any) => liftSuspension(client, keeper.accountId, new Date(Date.now() + 5000)));
+  assert.deepEqual(await promoted(), { allow_promotion: true }, 'the hold leaves the promotion choice alone');
+
   // Money that arrives after a deletion request turns the purge into a deactivation.
   await sql.query("DELETE FROM wallet_entries WHERE account_id=$1", [keeper.accountId]);
   await data.requestDeletion(keeper, { confirm: 'DELETE' });
   await sql.query("INSERT INTO wallet_entries(id,account_id,kind,amount_minor,currency,reference_type,reference_id) VALUES($1,$2,'campaign_credit',900,'GHS','promotion_campaign',$3)", [randomUUID(), keeper.accountId, randomUUID()]);
   await sql.query("UPDATE account_deletions SET requested_at=requested_at-interval '31 days',due_at=due_at-interval '31 days' WHERE account_id=$1 AND completed_at IS NULL AND cancelled_at IS NULL", [keeper.accountId]);
+  await hold();
   const purged = await purgeDueAccounts(database as any);
   assert.ok(!purged.some((d) => d.accountId === keeper.accountId));
+  await database.transaction((client: any) => liftSuspension(client, keeper.accountId, new Date()));
   const after: any = await data.accountState(keeper);
   assert.deepEqual([after.deletion, after.deactivatedBy, (await sql.query('SELECT status FROM posts WHERE id=$1', [postId])).rows[0].status], [null, 'owner', 'published']);
 });

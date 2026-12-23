@@ -1686,6 +1686,18 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - Not in this change: warning that same-day delivery has closed for the day (Medusa's description gives the time), and who checks MoMo payments, which the owner still has to name.
 - **Product photos from cetechbpa.com are allowed** (and its staging site, and WordPress's picture service for those two only), because the ERPNext team's launch products use them. Only pictures: no script or data from there.
 
+### M-149 addendum · 23 December 2026 · A person suspended in AccessLobby is hidden here too
+
+**Authority:** the fifth of AccessLobby's requests the owner passed on, following its guide `docs/peers/moderation.md`. The details are the agent's and open to change.
+
+- **When AccessLobby says "suspended", all the person's Matlao sign-ins end and their own profile, posts, comments, reviews, products and services are hidden.** Visitors of the profile read "Account unavailable", never why; comments keep their place without name or text, as for any deactivated account. Organisations they work for stay as they are. Notifications to their devices stop, and they turn them on again after coming back.
+- **An ended session alone hides nothing.** Matlao then asks AccessLobby once whether the person is suspended, because a suspended person may never try to sign in again.
+- **It is AccessLobby's hold, not Matlao's decision** (`accounts.accesslobby_suspended_at`, migration 0117). Staff see it but cannot set or lift it. It ends at the next sign-in AccessLobby admits, and only what it hid comes back. An owner's or staff's own deactivation outlives it, and a member's choice about others promoting their posts is left alone.
+- **Matlao only learns of a suspension or a return when the person uses Matlao**, until AccessLobby builds its standing signal.
+- **Also closed, for every deactivated account:** posts shared by link or with chosen people, collections, library files shared by link or with people, products, services, their photos, reviews received and booking links could still be opened by address, although M-100 says the account is hidden from everyone. They open again as they were when the account returns.
+- **Also fixed:** a deletion stopped by wallet money while the person is suspended now stays a deactivation after they return, as the message to them says.
+- **Not covered yet:** a hidden person's name can still show as the promoter on adverts they paid for on other people's posts, on their invite link, and in their followers' lists of accounts they follow. M-100 lets a member who deactivated keep promoting; whether a suspended person's adverts should stop is the owner's choice.
+
 ## M-147 · 22 December 2026 · Shop returns, delivery and buyer protection policies (proposed)
 
 **Status:** proposed. Drafts are written; nothing is published and no code changed. The owner decides the rules and a Ghana lawyer reviews them first.

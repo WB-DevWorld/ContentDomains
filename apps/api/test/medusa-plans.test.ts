@@ -351,7 +351,7 @@ test('no final answer for a day goes to staff, and the member can choose again',
   pay(chosen.invoice);
   await age(chosen.invoice, '20 minutes');
   await billing.runCycle();
-  assert.match((await row(chosen.invoice)).note, /Paid after it was replaced or cancelled/);
+  assert.equal((await row(chosen.invoice)).note, 'Paid after staff closed it. Check what was done before crediting or refunding it. Staff wrote: Not paid in Paystack.');
   await billing.resolveInvoice(admin, chosen.invoice, { note: 'Refunded in Medusa.' });
   await message(chosen.invoice);
   assert.deepEqual([(await row(chosen.invoice)).status, await planOf(yaa)], ['void', 'Free']);
