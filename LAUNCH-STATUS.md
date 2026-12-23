@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 13:32 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 13:38 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 13:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -33,6 +33,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Returns, delivery, Buyer Protection, shop terms, terms of service and privacy pages (PR 254, `04f5fc9`, M-152) | Merged 11:38. On staging: all nine pages open there signed out |
 | Easier pages across Matlao (PR 268, `8c6e902`, M-154, web only) | Merged. On staging since 12:21 |
 | The bag, delivery and payment as three short steps (PR 267, `d95e905`, web only) | Merged 13:31. Not on staging yet |
+| Staging release script fix (PR 270, `c2a14a4`) | Merged 13:38 on the owner's yes. Being installed on the staging server |
 | Release rehearsal: production's recorded version up to `main` with PRs 262 and 263 included (68 to 98 migrations), a repeat run and the role check | Test database (PostgreSQL 16) with made-up data, 23 Dec. Not on the production server |
 
 ## In progress
@@ -41,8 +42,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 |---|---|
 | PR 269 (clearer sign-in and join links, M-153) | Passed its independent review. Goes into the release only if merged and checked on staging by the cut-off |
 | PR 271 (easier wallet, own profile and membership pages, M-154) | Open, not yet reviewed. Goes after PR 269 |
-| Faster shop list | Built, final review under way; its PR opens after PR 267, then needs the owner's yes |
-| PR 270 (staging release script) | Passed its independent review and all checks. Waits for the owner |
+| Faster shop list (PR 272) | Final review under way, then needs the owner's yes |
 
 **Cut-off for the matlao.com release: Thu 24 Dec, 10:00.** After that only launch fixes are merged until the shop is open.
 
@@ -57,7 +57,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Waiting for the owner
 
-- A yes to PR 270 (`8dd01cf`), and to removing Matlao's old releases from the staging server (about 6.8 GB; less urgent now).
+- A yes to PR 269 (`01103ad`), and to the faster shop list (PR 272) once its review is done.
 - Signed-in checks of the new sign-in on staging.
 - Which 5 to 20 products to sell, and pickup hours and contact.
 - Who checks returns, sends refunds and answers disputes within the promised times.
@@ -101,6 +101,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 13:38.** PR 270 is merged as `c2a14a4` on the owner's yes. On the owner's yes, we are also deleting Matlao's own old releases from the staging server (about 6.8 GB). Nothing of any other team is touched.
 - **23 Dec, 13:32.** PR 267 (three-step bag) is merged as `d95e905`. Staging takes it once its checks pass. The staging server has 11.3 GB free (13:29) and all of our containers there are healthy.
 - **23 Dec, 13:28.** The staging server has space again (11.4 GB free at 13:07, by the ERPNext team), so our merges go on: PR 267 first, then PR 269 and PR 271. PR 270 waits for the owner and can go in at any point. ERPNext put six prepared launch products in the PIM on staging; they wait for approval there.
 - **23 Dec, 13:13.** No change. Staging and matlao.com answer normally. Merges wait for disk space on the shared staging server, which waits for the owner.
