@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 10:56 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 11:00 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 10:56
 **Overall: not ready yet.** Plan payments are merged. Delivery choices and manual MoMo are built and not merged. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -35,6 +35,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | What | State |
 |---|---|
 | PR 263: delivery choices, manual MoMo, product picture addresses for the CETECH shop site (M-151, migration 0119) | The approved commit `dcd77d0` no longer merges cleanly, because PR 265 changed the same notes. A new commit, review and owner approval are needed. Tried only against a stand-in Medusa |
+| Returns and refund pages (M-152) | The owner approved the returns draft as the launch-day rule on 23 Dec: 14 days for a change of mind, hair only if unopened, and wrong, faulty or late items covered even when opened. Being built. Not checked by a lawyer yet |
 | PR 262: hide a person suspended in AccessLobby (M-149, migration 0117); draft terms and privacy notice name Medusa and Paystack | Built. Not needed for the launch. Its final review follows once PR 263 is merged |
 
 **No other merges to `main`** until PR 263 is in.
@@ -51,7 +52,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 ## Waiting for the owner
 
 - A new yes to PR 263, once its new commit is reviewed.
-- **Terms and privacy notice.** Both pages still say "Draft, not yet in force. A lawyer must review it". The refund policy in them is empty. This needs a decision before customers pay.
+- **A Ghana lawyer's answer** on the terms, privacy notice and returns rule, asked for by Thu 24 Dec, 18:00. The pages still say "Draft, not yet in force". We recommend taking no real payments before that answer.
 - Signed-in checks of the new sign-in on staging.
 - Which 5 to 20 products to sell, and pickup hours and contact.
 - Later: the production release and the live payment settings.
@@ -78,6 +79,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Not part of the launch
 
+- PR 266 (small billing fix: staff keep seeing their own note when a payment they closed is paid later): in review, needs the owner, waits for PR 263.
 - PR 254 (shop policy drafts): needs the owner and a lawyer.
 - PRs 243 and 244 (library updates): after the launch. PR 244 fixes no known security problem, and would run our tests on PostgreSQL 19 while the servers run 17.
 
@@ -92,6 +94,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 11:00.** The owner approved the returns draft as the launch-day refund rule. The lawyer's check is still open. PR 266 added to the list.
 - **23 Dec, 10:56.** PR 263 needs a new commit, review and owner approval, because PR 265 (notes for plan payments) changed the same lines. Merges to main are paused until it is in.
 - **23 Dec, 10:56.** PRs 261 and 245 are merged. PR 263 passed its review and waits for the owner. Release rehearsal repeated with all of them, passed. Read the other repositories: Medusa merged manual MoMo and answered our three questions; ERPNext's production update is approved and under way.
 - **23 Dec, 10:41.** The status is now also a file on its own branch, as the ERPNext and Delivery Engine teams do. No launch part changed.
