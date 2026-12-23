@@ -68,12 +68,12 @@ export class SignInRefused extends ForbiddenException {
 // A code missing here is an unexpected failure, never a decision about the person's access.
 const REFUSALS: Record<string, SignInRefusal> = {
   identity_suspended: 'suspended', application_signup_closed: 'signup_closed', application_entry_denied: 'no_access',
-  invalid_peer_session: 'no_access', session_ended: 'session_ended',
+  application_unavailable: 'no_access', invalid_peer_session: 'no_access', session_ended: 'session_ended', missing_session: 'session_ended',
 };
 /** Why a session stopped acting for an organisation the person no longer shares with Matlao. */
-function notShared(shared: SharedOrganizations): string {
+function notShared(shared: SharedOrganizations, suspended: boolean): string {
   const back = ' You are back on your own account.';
-  if (shared.organizations.some(item => item.suspended)) return 'This organisation is suspended in AccessLobby, so nobody can act for it now.' + back;
+  if (suspended) return 'This organisation is suspended in AccessLobby, so nobody can act for it now.' + back;
   if (shared.choice === 'not_chosen') return 'Choose in AccessLobby which organisation to share with Matlao.' + back;
   if (shared.choice === 'none') return 'You chose not to share an organisation with Matlao.' + back;
   if (shared.choice === 'chosen') return 'You chose to share a different organisation with Matlao.' + back;
@@ -709,17 +709,20 @@ export class AuthService {
       if (error instanceof ProviderRejected) throw new ServiceUnavailableException('AccessLobby did not confirm your organisation membership. Sign in again to act for this organisation.');
       throw new ServiceUnavailableException('Your organisation membership could not be checked. Try again shortly.');
     }
-    const membership = shared.organizations.find(item => item.id === session.organization_id && !item.suspended);
+    const listed = shared.organizations.find(item => item.id === session.organization_id);
+    const membership = listed?.suspended ? undefined : listed;
     if (!membership) {
+      // Not chosen yet, or suspended for now: nothing ended, so the person keeps their team seat.
+      const paused = Boolean(listed) || shared.choice === 'not_chosen';
       organizationChecks.delete(key);
       await this.db.transaction(async tx => {
         await tx.query('UPDATE auth_sessions SET active_account_id=$2 WHERE id=$1 AND active_account_id=$3', [session.id, session.home_account_id, session.active_account_id]);
-        await tx.query('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [session.identity_id, session.active_account_id]);
+        if (!paused) await tx.query('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [session.identity_id, session.active_account_id]);
         await tx.query('DELETE FROM push_subscriptions WHERE identity_id=$1 AND account_id=$2', [session.identity_id, session.active_account_id]);
         await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
-          [randomUUID(), session.identity_id, session.active_account_id, 'organization.membership_ended', session.active_account_id, JSON.stringify({ choice: shared.choice })]);
+          [randomUUID(), session.identity_id, session.active_account_id, paused ? 'organization.membership_paused' : 'organization.membership_ended', session.active_account_id, JSON.stringify({ choice: shared.choice })]);
       });
-      throw new ForbiddenException(notShared(shared));
+      throw new ForbiddenException(notShared(shared, Boolean(listed)));
     }
     const role = ORGANIZATION_ROLES[membership.role];
     if (role !== session.role) {

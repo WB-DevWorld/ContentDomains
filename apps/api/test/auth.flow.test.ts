@@ -49,6 +49,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
   // Set: this AccessLobby knows memberships v0.3. Unset: it refuses v0.3, like production today.
   let choice: { state: string; organizations: Record<string, unknown>[]; path?: string } | null = null;
   let contractsAsked: string[] = [];
+  let choiceRefusal: { status: number; error: string } | null = null;
   // How AccessLobby refuses the next sign-ins.
   let refusal: { status: number; error: string } | null = null;
   // Seconds since the person last entered their password at AccessLobby (auth_time).
@@ -122,6 +123,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
         const asked = String(req.headers['x-accesslobby-memberships-contract'] ?? 'accesslobby.memberships.v0.1');
         contractsAsked.push(asked);
         if (mode === 'orgOutage') reply(503, { error: 'unavailable' });
+        else if (asked === 'accesslobby.memberships.v0.3' && choiceRefusal) reply(choiceRefusal.status, { error: choiceRefusal.error });
         else if (asked === 'accesslobby.memberships.v0.3') {
           if (choice) reply(200, { contract: asked, person: { id: personId }, organizations: choice.organizations,
             choice: { state: choice.state, path: choice.path ?? '/apps/connected/matlao-test/organization' } });
@@ -363,12 +365,14 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       choice = chosen;
       const listed = await chooser.organizations(first.req);
       assert.deepEqual(listed.organizations.map((item: any) => [item.name, item.canOpen, item.suspended]), [['Labone Salon', true, false]]);
-      for (const [next, message] of [
-        [{ state: 'none', organizations: [] }, /chose not to share/],
-        [{ state: 'not_chosen', organizations: [] }, /Choose in AccessLobby which/],
-        [{ state: 'ended', organizations: [] }, /no longer available/],
-        [{ state: 'chosen', organizations: [{ ...salon, id: newId(), name: 'Another' }] }, /different organisation/],
-        [{ state: 'chosen', organizations: [{ ...salon, organizationStatus: 'suspended' }] }, /suspended/],
+      // The last number is the team seat: kept unless the person stopped sharing the organisation.
+      for (const [next, message, seats] of [
+        [{ state: 'none', organizations: [] }, /chose not to share/, 0],
+        [{ state: 'not_chosen', organizations: [] }, /Choose in AccessLobby which/, 1],
+        [{ state: 'ended', organizations: [] }, /no longer available/, 0],
+        [{ state: 'chosen', organizations: [{ ...salon, id: newId(), name: 'Another' }] }, /different organisation/, 0],
+        [{ state: 'chosen', organizations: [{ ...salon, id: newId(), name: 'Another', organizationStatus: 'suspended' }] }, /different organisation/, 0],
+        [{ state: 'chosen', organizations: [{ ...salon, organizationStatus: 'suspended' }] }, /suspended/, 1],
       ] as const) {
         choice = chosen;
         await chooser.openOrganization(await post(), { organizationId: salon.id });
@@ -377,6 +381,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
         choice = next as any;
         await assert.rejects(() => chooser.assertMutation(write), says(message));
         assert.equal((await chooser.me(first.req)).account.id, own.account.id);
+        assert.equal((await db.query<{ count: number }>("SELECT count(*)::int AS count FROM account_memberships m JOIN accounts a ON a.id=m.account_id WHERE a.accesslobby_organization_id=$1", [salon.id])).rows[0]!.count, seats, String(message));
       }
       // The last choice is still the suspended organisation: it is listed, but cannot be opened.
       assert.deepEqual((await chooser.organizations(first.req)).organizations.map((item: any) => [item.canOpen, item.suspended]), [[false, true]]);
@@ -387,11 +392,26 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
         await assert.rejects(() => chooser.organizations(first.req), status(503));
       }
       assert.ok(contractsAsked.every(asked => asked === 'accesslobby.memberships.v0.3'));
-    } finally { choice = null; delete process.env.MATLAO_ORGANIZATIONS; delete process.env.ACCESSLOBBY_ACCOUNT_URL; }
+      // Only the exact "I do not know v0.3" answer falls back to the list of every organisation.
+      choice = null; contractsAsked = [];
+      for (const answer of [{ status: 503, error: 'unavailable' }, { status: 400, error: 'something_else' }, { status: 500, error: 'unsupported_memberships_contract' }]) {
+        choiceRefusal = answer;
+        await assert.rejects(() => chooser.organizations(first.req), status(503));
+      }
+      assert.deepEqual([...new Set(contractsAsked)], ['accesslobby.memberships.v0.3']);
+      choiceRefusal = null; contractsAsked = [];
+      assert.equal((await chooser.organizations(first.req)).choice, null);
+      await chooser.organizations(first.req);
+      assert.deepEqual(contractsAsked, ['accesslobby.memberships.v0.3', 'accesslobby.memberships.v0.1', 'accesslobby.memberships.v0.1']);
+      // Ten minutes later v0.3 is asked for again. Only the client's own clock is moved.
+      ((chooser as any).provider().client as any).choiceUnsupportedUntil -= 600001;
+      choice = { state: 'none', organizations: [] };
+      assert.equal((await chooser.organizations(first.req)).choice?.state, 'none');
+    } finally { choice = null; choiceRefusal = null; delete process.env.MATLAO_ORGANIZATIONS; delete process.env.ACCESSLOBBY_ACCOUNT_URL; }
   });
   await t.test('a refused sign-in carries the true reason, and an unknown one is never a decision about access', async () => {
     try {
-      for (const [code, error, reason] of [[403, 'identity_suspended', 'suspended'], [403, 'application_signup_closed', 'signup_closed'], [401, 'session_ended', 'session_ended'],
+      for (const [code, error, reason] of [[403, 'identity_suspended', 'suspended'], [403, 'application_signup_closed', 'signup_closed'], [401, 'session_ended', 'session_ended'], [401, 'missing_session', 'session_ended'], [403, 'application_unavailable', 'no_access'],
         [401, 'invalid_peer_session', 'no_access'], [403, 'something_new', 'refused'], [401, 'unauthorized', 'refused']] as const) {
         refusal = { status: code, error };
         const flow = await begin();
