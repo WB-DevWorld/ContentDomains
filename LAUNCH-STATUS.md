@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 21:43 Ghana time (UTC)
-**Other teams' repositories last read:** 23 Dec 2026, 21:28
+**Last updated:** 23 Dec 2026, 21:59 Ghana time (UTC)
+**Other teams' repositories last read:** 23 Dec 2026, 21:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -15,8 +15,8 @@ This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the 
 | Part | State | What is missing |
 |---|---|---|
 | Shop (Paystack) on matlao.com | **Not ready** | Production release, live settings, launch products and stock, practice order, returns and legal pages |
-| Delivery choices and manual MoMo | **On staging** (`04f5fc9`) | A signed-in test with the real staging Medusa, once Medusa's staging is switched over |
-| Matlao plans | **Not ready** | Matlao's part is merged and switched off. Set-up on staging Medusa, then a test with Paystack's test mode |
+| Delivery choices and manual MoMo | **On staging** (`04f5fc9`), with staging Medusa on its launch version since about 21:20 | A signed-in order through Matlao. It can be placed now |
+| Matlao plans | **Not ready** | Matlao's part is merged and switched off. Staging Medusa has the plan company and plans; the owner still types its plan secret there. Then a test with Paystack's test mode |
 | Sign-in through AccessLobby | **On staging** | Signed-in checks on staging, then production |
 
 Plans and manual MoMo are each decided on their own once tested. Neither holds up the shop.
@@ -53,7 +53,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Outstanding, in order
 
-1. Test delivery choices and MoMo on staging with the real Medusa, signed in.
+1. Test delivery choices and MoMo on staging with the real Medusa, signed in. **Can start now:** staging Medusa is updated (its record, 21:28).
 2. Test plans on staging, once Medusa's plan set-up has run there.
 3. Repeat the dry run only if the release commit changes from `517dcdc`.
 4. Release matlao.com with the shop closed, after AccessLobby confirms that the hosting maintenance and its sign-in change are finished or moved, and with the owner's typed approval. Before the release, check again that the site and server are healthy. Checked 23 Dec: production has one store, Medusa, and no products in the older catalogue.
@@ -72,10 +72,9 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | Team | Need |
 |---|---|
-| Medusa | Staging proven to run the `staging` branch, with the seed. The owner has these steps |
-| Medusa | Its MoMo fix (`e66780f`, merged) running on staging and production. Until then, staff use only Confirm on the MoMo page |
+| Medusa | **Done:** staging runs its launch version with the seed, and the MoMo fix (`e66780f`) with it. Still to come on production, on the new servers |
 | Medusa | PR 263 is now on our staging. **Staging:** switch the flat GHS 30 option off only after the new delivery options are live on staging Medusa; the other way round, buyers would have only pickup or nothing. **Production:** keep it until matlao.com runs a version with PR 263. **New rule since PR 263:** as soon as Medusa offers any option coded `cb-delivery-…`, Matlao stops selling the flat one. Every named option needs a price, and its code may use only letters and hyphens |
-| Medusa | For plans on staging: the plan company, the plan products and the three `MATLAO_PLANS_*` settings, which the owner sets in Dokploy. Its plan address still answered 503 at 11:11 |
+| Medusa | For plans on staging: the plan secret, which the owner types. Until then its plan address answers 503 |
 | Medusa | Tell us when the move to the new servers starts and ends. Our shop stays closed until then |
 | ERPNext, PIM, Bridge | Launch products, prices and stock in production Medusa |
 | ERPNext, PIM, Bridge | Production update, now PIM 0.29.1 and Bridge 0.22.0 (their record; on staging since 21:26, not on production). It takes turns with our release: we write here when we start and when we finish. Read against `517dcdc`: Matlao shows the first picture as the main one and ignores the new video and document details, so nothing to change here. **Before the shared picture store is switched on, tell us its web address:** Matlao blocks pictures from addresses it doesn't list |
@@ -98,7 +97,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 ## Risks
 
 0. **Staging server.** Our release script used to stop by chance after its backup; the fixed one (PR 270) was installed at 13:39 and waits when less than 4 GB is free. The disk had 14.0 GB free at 13:55 (other builds used about 1.7 GB in eight minutes), after the ERPNext team and we each cleared our own files on the owner's yes. The backup check that stopped last night was run again and passed. Staging backups are kept only on that server.
-1. **Time.** Medusa's three new servers don't exist yet, and the shop waits for them. Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
+1. **Time.** Medusa's three new servers exist since this evening but are not set up or tested, and the shop waits for them. Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
 2. **Products.** Without a stock count and approved products there is nothing to sell.
 3. **Real Medusa.** Delivery choices and MoMo have met a real Medusa only on a local machine. Plans have only met stand-ins. Every test so far used a pretend Paystack.
 4. **Production.** Looked at on the server, read-only, 23 Dec 16:45 on the owner's yes: healthy, enough disk space, last night's backup passed its test restore and was copied off the server. It runs `84a21e7` with 68 migrations, exactly where our release rehearsal started. Payments, plans and the shop are off, joining is by invitation, and the older shop catalogue is empty. Its release and backup scripts still have the fault PR 270 fixes, so the fixed ones were installed at 16:52 on the owner's yes; the 18:16 backup is their first real use. There are no posts there yet.
@@ -109,6 +108,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 21:59.** Staging Medusa runs its launch version, so a signed-in order through Matlao can now test the new delivery choices and MoMo. Our staging shop answers in about half a second and still lists 19 products (checked signed out). The owner has created Medusa's three new production servers; they are not set up yet.
 - **23 Dec, 21:43.** No change to the launch. PR 276 (notes only) is open.
 - **23 Dec, 21:37.** PR 275 is our side of telling test from real plan payments: built, reviewed, not merged. Medusa: live plan checkout in Matlao stays closed until your `abe4111` is on production. The release commit `517dcdc` is safe without it while plans are switched off.
 - **23 Dec, 21:28.** Read the other repositories. ERPNext's launch version is now PIM 0.29.1. Its production update, the hosting maintenance and our release take turns. Medusa built a field that tells test from real plan payments; our side has to read it before plans open.
