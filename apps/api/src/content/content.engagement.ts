@@ -49,7 +49,7 @@ export class ContentEngagementService {
     const part = <T>(work: Promise<T>) => withinBudget(work, POST_PAGE_PART_BUDGET_MS);
     const [comments, attachments, related] = await Promise.all([
       part(this.comments(post.id, shareKey ? { limit: '50', key: shareKey } : { limit: '50' }, viewerAccountId)),
-      part(this.attachments(post.id, viewerAccountId, linkKey)),
+      part(this.attachments(post.id, viewerAccountId, shareKey)),
       part(this.content.relatedPosts(post.id, viewerAccountId)),
     ]);
     return { post, comments, attachments, related };

@@ -1418,6 +1418,11 @@ test('a post\'s own privacy hides it everywhere except from the people it allows
     await assert.rejects(content.getPost(post.id, undefined, 'x'.repeat(32)), /Post not found/);
     await assert.rejects(engagement.comments(post.id, {}, undefined), /Post not found/);
     assert.ok((await engagement.comments(post.id, { key }, undefined)).items);
+    // The combined page answers exactly what each part's own endpoint does, with the link too (M-111).
+    const page = await engagement.postPage(post.id, provider.accountId, key);
+    assert.ok(page.comments && page.attachments);
+    assert.deepEqual(page.comments, await engagement.comments(post.id, { limit: '50', key }, provider.accountId));
+    assert.deepEqual(page.attachments, await engagement.attachments(post.id, provider.accountId, key));
     // Someone holding the link takes part like any other viewer; without it, or with a wrong one, nothing is written.
     for (const wrong of [undefined, 'x'.repeat(32), key + 'a', [key]]) {
       await assert.rejects(engagement.setLike(provider, post.id, true, wrong), /Post not found/);

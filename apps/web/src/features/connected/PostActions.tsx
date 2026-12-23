@@ -145,7 +145,7 @@ export function PostActions({ post, photoIndex = 0, linkKey, more }: { post: Pos
   const [manualUrl, setManualUrl] = useState("");
   const title = post.caption || "Post by " + post.author.displayName;
   // Saved keeps no link key, so a post shared by link only could not be opened again from there.
-  const canSave = !linkKey || post.visibility !== "link" || saved || session?.account.id === post.accountId;
+  const canSave = !linkKey || post.visibility !== "link" || Boolean(post.saved) || saved || session?.account.id === post.accountId;
   useEffect(() => {
     setLiked(Boolean(post.liked));
     setLikeCount(post.likeCount ?? 0);
