@@ -273,6 +273,8 @@ checks at all shows `ci=none` in the status file and waits for the next merge; f
 successful release the script keeps the three newest build folders and Matlao image tags
 (`MATLAO_KEEP_RELEASES`, at least 2, always including the running and previous release).
 Blobs in the local registry are not garbage-collected; watch free disk space.
+A release does not start with less than `MATLAO_MIN_FREE_MB` (4,000) free; the status file
+then says "waiting for disk space", and the timer tries again by itself once there is room.
 
 `matlao-backup.timer` runs [backup-nightly.sh](../scripts/backup-nightly.sh) at 02:30 UTC:
 dump, checksum, restore check and, once `MATLAO_BACKUP_COPY_CMD` is set, an off-host copy.
