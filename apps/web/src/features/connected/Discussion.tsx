@@ -7,6 +7,7 @@ import type { Page } from "./contracts";
 import { MentionPicker } from "./MentionPicker";
 import { MAX_MENTIONS, mentionBeingTyped, mentionParts, mentionsFull, withMention } from "./mentions";
 import { postPath, profilePath, signInPath } from "./mode";
+import { GuestCreate } from "./guest-prompt";
 import { useResource } from "./resource";
 import { postCommentsPath } from "./page-paths";
 import { useSession } from "./session";
@@ -38,6 +39,7 @@ function initialsOf(name: string) {
 /** The post's conversation, laid out like v10's Discussion: threads, inline Reply · Report, composer below. */
 export function Discussion({ postId, linkKey, authorId }: { postId: string; linkKey?: string; authorId?: string }) {
   const { session, status } = useSession();
+  const here = postPath(postId, linkKey) + "#comments";
   const resource = useResource<Page<Comment>>(postCommentsPath(postId, linkKey), session?.account.id ?? "guest");
   const [extra, setExtra] = useState<Comment[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>();
@@ -106,7 +108,7 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
           <p>{comment.replyTo && <strong>@{comment.replyTo.displayName} </strong>}{mentionParts(comment.message ?? "", comment.mentions).map((part, index) => part.accountId ? <Link key={index} className="ma-mention" href={profilePath(part.accountId)}>{part.text}</Link> : part.text)}</p>
           <div className="ma-note-actions">
             {session ? <button type="button" onClick={() => { setReplyTo(comment); setPosted(""); editor.current?.focus(); }}>Reply<span className="ma-social-sr"> to {comment.author.displayName}</span></button>
-              : status !== "loading" && <a href={signInPath(postPath(postId) + "#comments")}>Reply<span className="ma-social-sr"> to {comment.author.displayName}</span></a>}
+              : status !== "loading" && <a href={signInPath(here)}>Reply<span className="ma-social-sr"> to {comment.author.displayName}</span></a>}
             {session && comment.author.id !== session.account.id && <ReportMember kind="comment" id={comment.id} label="Report" title={"Report " + comment.author.displayName + "’s comment"} />}
             {session && comment.author.id === session.account.id && <DeleteComment commentId={comment.id} onDeleted={changed} />}
             <ModerationPanel compact kind="comment" id={comment.id} onChanged={resource.reload} />
@@ -128,7 +130,10 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
       {typing && !busy && (mentionsFull(body, typing) ? <p className="ma-mention-full" role="status">A comment can mention up to {MAX_MENTIONS} people.</p> : <MentionPicker query={typing.query} onPick={mention} />)}
       <div className="ma-compose-foot"><small>Be kind. Comments are public on public posts. Type @ to mention someone.</small><button className="ma-post-comment" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : replyTo ? "Post reply" : "Post comment"}</button></div>
       {issue ? <Problem message={issue} /> : <span className={posted ? "ma-social-feedback" : "ma-social-sr"} role="status" aria-live="polite">{posted}</span>}
-    </form> : status !== "loading" && <a className="ma-follow ct-comment-signin" href={signInPath(postPath(postId) + "#comments")}>{replyTo ? "Sign in to reply" : "Sign in to comment"}</a>}
+    </form> : status !== "loading" && <>
+      <a className="ma-follow ct-comment-signin" href={signInPath(here)}>{replyTo ? "Sign in to reply" : "Sign in to comment"}</a>
+      {status === "guest" && <GuestCreate to={here} />}
+    </>}
   </section>;
 }
 
@@ -150,7 +155,7 @@ export function InlineReport({ label, title, intro, ariaLabel, signInHref, maxDe
   const [issue, setIssue] = useState("");
   const [receipt, setReceipt] = useState(false);
   if (receipt) return <span className="ac-receipt" role="status">{receiptText ?? "Report received"} · <Link href="/activity/?tab=reports">View receipt</Link></span>;
-  if (!session) return status !== "loading" && signInHref ? <div className="ac-report"><a className="ac-sub" href={signInHref}>{label}</a></div> : null;
+  if (!session) return status !== "loading" && signInHref ? <div className="ac-report"><a className="ac-sub" href={signInHref} aria-label={"Sign in to " + title.charAt(0).toLowerCase() + title.slice(1)}>{label}</a></div> : null;
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!reason || busy) return;
@@ -175,10 +180,10 @@ export function InlineReport({ label, title, intro, ariaLabel, signInHref, maxDe
   </div>;
 }
 
-export function ReportPost({ postId, attachmentId, label = "Report this post" }: { postId: string; attachmentId?: string; label?: string }) {
+export function ReportPost({ postId, attachmentId, label = "Report this post", returnTo }: { postId: string; attachmentId?: string; label?: string; returnTo?: string }) {
   const { session } = useSession();
   const request = useRef<{ payload: string; id: string } | null>(null);
-  return <InlineReport label={attachmentId ? "Report" : label} title={label} signInHref={signInPath(postPath(postId))}
+  return <InlineReport label={attachmentId ? "Report" : label} title={label} signInHref={signInPath(returnTo ?? postPath(postId))}
     intro={attachmentId ? "Tell us what is wrong with this service on the post. Matlao staff will look at the service, the post and your reasons." : "Tell us what needs a closer look."}
     send={async value => {
       if (!session) return;

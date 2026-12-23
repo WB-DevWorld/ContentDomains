@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { signInPath } from "./mode";
+import { GuestCreate } from "./guest-prompt";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
@@ -101,6 +102,7 @@ export default function Intelligence() {
           </button> : <a className="ct-button ct-button-soft" href={signInPath("/intelligence/")}>Sign in to buy</a>}
         </article>)}
       </div>
+      {status === "guest" && <GuestCreate to="/intelligence/" />}
     </section>
 
     {mine && <Checkout data={mine} plan={chosen} term={term} setTerm={setTerm} reload={view.reload} setNotice={setNotice} />}

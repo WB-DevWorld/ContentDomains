@@ -23,7 +23,7 @@ export function useBillingName() {
     if (next === (stored.data?.billingName ?? "")) return;
     await api("/api/me/billing-name", { method: "PUT", csrfToken: session.csrfToken, body: { billingName: next } });
   }
-  return { name, setName: (value: string) => { setTouched(true); setName(value); }, valid, save, ready: Boolean(stored.data) };
+  return { name, setName: (value: string) => { setTouched(true); setName(value); }, valid, save, ready: Boolean(stored.data), /** Nothing usable to start from: the member has to type it. */ missing: Boolean(stored.error) || (Boolean(stored.data) && stored.data!.suggested.trim().length < 2) };
 }
 
 export function BillingNameField({ billing, disabled = false }: { billing: ReturnType<typeof useBillingName>; disabled?: boolean }) {

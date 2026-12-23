@@ -42,7 +42,8 @@ export function safeReturnTo(value: unknown): string {
       /%(?:2f|5c|0[0-9a-f]|7f)/i.test(value)) return '/';
   try {
     const url = new URL(value, 'https://matlao.invalid');
-    if (url.origin !== 'https://matlao.invalid' || url.pathname.startsWith('/api/auth')) return '/';
+    // Removing dot segments can leave '//host', which a browser reads as another site.
+    if (url.origin !== 'https://matlao.invalid' || url.pathname.startsWith('//') || url.pathname.startsWith('/api/auth')) return '/';
     return url.pathname + url.search + url.hash;
   } catch { return '/'; }
 }

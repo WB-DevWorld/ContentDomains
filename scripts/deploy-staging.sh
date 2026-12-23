@@ -14,6 +14,7 @@
 #   MATLAO_STATE_DIR=/opt/matlao/staging
 #   MATLAO_ENVIRONMENT=staging                      refuses anything else
 #   MATLAO_KEEP_RELEASES=3                          build folders and images kept (min 2)
+#   MATLAO_MIN_FREE_MB=4000                         free disk space a release needs
 # Usage: deploy-staging.sh [--sha <40-char sha>] [--dry-run]
 # A commit whose release failed is written to $MATLAO_STATE_DIR/failed-revisions and the
 # timer never retries it. Retry it by hand with --sha after fixing the cause.
@@ -90,6 +91,14 @@ fi
 if [ "$ci_ok" != ok ]; then log "CI for $sha is $ci_ok; not deploying."; status "skipped $sha ci=$ci_ok $(date -u +%FT%TZ)"; exit 0; fi
 log "Deploying $sha (running $current)"
 [ "$dry_run" = 1 ] && { log "Dry run: stopping before any change."; exit 0; }
+# Building images on a nearly full disk could stop every app on this shared server
+# (23 December: 99% full). Wait for space; this does not count as an attempt.
+min_free_mb="${MATLAO_MIN_FREE_MB:-4000}"; [[ "$min_free_mb" =~ ^[0-9]+$ ]] || min_free_mb=4000
+free_mb="$(df -Pm "$MATLAO_BUILD_ROOT" | awk 'NR==2{print $4}')"
+if [ "$free_mb" -lt "$min_free_mb" ]; then
+  log "Only $free_mb MB free, $min_free_mb MB needed; not deploying $sha."
+  status "waiting for disk space: $free_mb MB free, $min_free_mb MB needed, for $sha $(date -u +%FT%TZ)"; exit 1
+fi
 # A release that stops before the switch (backup, restore check, build) is not in
 # failed-revisions, so count attempts and stop retrying a commit after three.
 attempts_file="$MATLAO_STATE_DIR/deploy-attempts"
@@ -110,8 +119,10 @@ compose_old() { docker compose -p matlao --env-file "$MATLAO_ENV_FILE" -f "$MATL
 compose_new() { docker compose -p matlao --env-file "$MATLAO_ENV_FILE" -f "$src/ops/compose.yml" -f "$MATLAO_ROUTING_FILE" "$@"; }
 
 # 1. Recovery point, checked by a real restore into a throwaway container.
+# `sed -n 1p` reads the whole list. `head -1` closed the pipe early, and once there were
+# enough backups ls failed and pipefail stopped the release by chance (23 December).
 ( cd "$src" && MATLAO_COMPOSE_FILE="$MATLAO_BUILD_ROOT/src-${current:0:7}/ops/compose.yml" bash scripts/backup.sh "$MATLAO_BACKUP_DIR" ) </dev/null
-dump="$(ls -1t "$MATLAO_BACKUP_DIR"/matlao-*.dump | head -1)"
+dump="$(ls -1t "$MATLAO_BACKUP_DIR"/matlao-*.dump | sed -n 1p)"
 ( cd "$MATLAO_BACKUP_DIR" && sha256sum -c "$(basename "$dump").sha256" ) </dev/null
 POSTGRES_IMAGE="$(sed -n 's/^POSTGRES_IMAGE=//p' "$MATLAO_ENV_FILE" | tail -1)" bash "$src/scripts/restore-check.sh" "$dump" </dev/null
 log "Recovery point $dump"

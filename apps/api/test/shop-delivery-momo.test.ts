@@ -398,3 +398,12 @@ test('a payment Medusa has no record of goes to staff after a day instead of wai
   shop.momoDoubts.set(id, { of: 'unfunded', at: 0 }); await shop.completeMedusa(id, true); assert.equal((await row(id)).stage, 'awaiting-payment', 'another doubt has its own wait');
   shop.momoDoubts.set(id, { of: 'unknown', at: 0 }); await shop.completeMedusa(id, true); assert.equal((await row(id)).stage, 'needs-review');
 });
+
+test('the bag and the delivery step agree on what can be bought, even when the shelf is a few minutes behind (M-117)', async () => {
+  const who = await buyer(2);
+  const listed = shop.storeCache.get('cetech');
+  shop.storeCache.set('cetech', { at: Date.now() - 5 * 60_000, products: listed.products.map((p: any) => ({ ...p, stock: 0, variations: p.variations?.map((v: any) => ({ ...v, stock: 0 })) })) });
+  const { lines } = await shop.bag(who);
+  assert.equal(lines[0].available, true, 'the bag asks for the list of the last minute');
+  assert.equal((await shop.checkoutOptions(who, 'cetech')).options.length, 4);
+});

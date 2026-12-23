@@ -167,7 +167,7 @@ dump="none (first install)"
 if [ "$first_install" = 0 ]; then
   ( cd "$src" && MATLAO_COMPOSE_PROJECT="$project" MATLAO_COMPOSE_FILE="$MATLAO_BUILD_ROOT/src-${current:0:7}/ops/compose.yml:$MATLAO_BUILD_ROOT/src-${current:0:7}/$override" \
       bash scripts/backup.sh "$MATLAO_BACKUP_DIR" ) </dev/null
-  dump="$(ls -1t "$MATLAO_BACKUP_DIR"/matlao-*.dump | head -1)"
+  dump="$(ls -1t "$MATLAO_BACKUP_DIR"/matlao-*.dump | sed -n 1p)"
   ( cd "$MATLAO_BACKUP_DIR" && sha256sum -c "$(basename "$dump").sha256" ) </dev/null
   POSTGRES_IMAGE="$(envval POSTGRES_IMAGE)" bash "$src/scripts/restore-check.sh" "$dump" </dev/null
   log "Recovery point $dump"

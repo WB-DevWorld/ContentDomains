@@ -82,7 +82,7 @@ export class ProductReviews {
     const ids = [...new Set((typeof idsValue === 'string' ? idsValue : '').split(',').filter(Boolean))];
     if (!ids.length || ids.length > COMPARE_MAX || !ids.every(isProductId)) throw new BadRequestException(`Choose up to ${COMPARE_MAX} products to compare.`);
     if (!(await loadShopSettings(this.db)).settings.officialEnabled) throw new NotFoundException('The official shop is closed.');
-    const { products, down } = await this.shop.products();
+    const { products, down } = await this.shop.products('browse');
     const found = ids.map((id) => products.find((item) => item.id === id)).filter((item): item is Product => Boolean(item));
     return { products: found.map(forMembers), reviews: await this.totals(found.map((item) => item.id)),
       missing: ids.filter((id) => !found.some((item) => item.id === id)), incomplete: down.length > 0 };

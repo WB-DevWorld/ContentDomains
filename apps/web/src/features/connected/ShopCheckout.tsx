@@ -1,53 +1,79 @@
 "use client";
-import { isGhanaPhone } from "./shop-helpers";
+import { useState } from "react";
+import { BillingNameField, type useBillingName } from "./BillingName";
 import { money } from "./Shop";
 import { Problem } from "./Shell";
-import type { CheckoutOptions, DeliveryChoice, DeliveryDetails } from "./shop-delivery";
+import { CHECKOUT_STEPS, placeLine, type CheckoutOptions, type CheckoutStep, type DeliveryChoice, type DeliveryDetails, type MissingPart } from "./shop-delivery";
 
-/** M-151: how the order reaches the member. Names, words and prices are the shop's own (Medusa). */
+/** Where the member is in checkout. Finished steps can be opened again; the ones ahead cannot be skipped to. */
+export function CheckoutSteps({ at, go }: { at: CheckoutStep; go: (step: CheckoutStep) => void }) {
+  const now = CHECKOUT_STEPS.findIndex(item => item.step === at);
+  return <nav aria-label="Checkout steps"><ol className="shp-steps shp-checkout-steps">
+    {CHECKOUT_STEPS.map((item, index) => <li key={item.step} data-state={index < now ? "done" : index === now ? "now" : "next"} aria-current={index === now ? "step" : undefined}>
+      {index < now ? <button type="button" onClick={() => go(item.step)}>{item.label}</button> : <span>{item.label}</span>}
+    </li>)}
+  </ol></nav>;
+}
+
+/** What was settled on the delivery step, with the way back to it. */
+export function DeliveryChosen({ choice, details, change }: { choice: DeliveryChoice; details: DeliveryDetails; change: () => void }) {
+  const station = choice.kind === "station", pickup = choice.kind === "pickup";
+  const place = pickup ? details.phone.trim() ? `WhatsApp ${details.phone}` : ""
+    : placeLine({ method: "delivery", area: station ? details.town : details.area, address: station ? details.station : details.address, phone: details.phone, deliveryOption: station ? { code: "delivery-station", name: choice.title } : null });
+  return <section className="shp-chosen" aria-label="Delivery">
+    <div><strong>{choice.title}</strong>{place && <span>{place}</span>}{choice.description && <small>{choice.description}</small>}</div>
+    <button type="button" className="ms-linkish" onClick={change} aria-label="Change delivery">Change</button>
+  </section>;
+}
+
+/** M-151: how the order reaches the member. Names, words and prices are the shop's own (Medusa); the longer words show for the one chosen. */
 export function DeliveryChoices({ options, value, onChange, busy, error, retry }: { options: CheckoutOptions | null; value: string; onChange: (code: string) => void; busy: boolean; error: string; retry: () => void }) {
   if (error && !options) return <Problem message={error} retry={retry} />;
-  return <fieldset className="shp-choices" aria-busy={busy}>
-    <legend>How would you like to get it?</legend>
+  return <fieldset className="shp-choices" aria-label="How do you want to get it?" aria-busy={busy}>
     {!options ? <p role="status" className="ms-fine">Reading delivery prices…</p>
       : !options.options.length ? <p role="status">Delivery and pickup aren’t offered for these items right now. Your bag is kept.</p>
       : options.options.map(option => <label key={option.code}>
         <input type="radio" name="delivery-choice" value={option.code} checked={value === option.code} onChange={() => onChange(option.code)} />
-        <span><span className="shp-choice-head"><strong>{option.title}</strong><b>{option.price ? money(option.price) : "Free"}</b></span>{option.description && <small>{option.description}</small>}</span>
+        <span><span className="shp-choice-head"><strong>{option.title}</strong><b>{option.price ? money(option.price) : "Free"}</b></span>{value === option.code && option.description && <small>{option.description}</small>}</span>
       </label>)}
     {options && busy && <p role="status" className="ms-fine">Updating prices…</p>}
   </fieldset>;
 }
 
 /** Only what the chosen way needs. */
-export function DeliveryFields({ choice, details, change, areas }: { choice: DeliveryChoice; details: DeliveryDetails; change: (next: Partial<DeliveryDetails>) => void; areas: string[] }) {
+export function DeliveryFields({ choice, details, change, areas, missing }: { choice: DeliveryChoice; details: DeliveryDetails; change: (next: Partial<DeliveryDetails>) => void; areas: string[]; /** Set once the member has tried to go on. */ missing: MissingPart | null }) {
   const pickup = choice.kind === "pickup"; const station = choice.kind === "station";
-  const badPhone = details.phone.length > 0 && !isGhanaPhone(details.phone);
+  const wrong = (field: MissingPart["field"]) => missing?.field === field;
+  /** The help under a field, or what to put right in its place. */
+  const hint = (field: MissingPart["field"], text = "") => wrong(field) ? <small id={"shp-" + field} className="shp-field-issue">{missing!.text}</small> : text ? <small id={"shp-" + field} className="ms-fine">{text}</small> : null;
+  const marks = (field: MissingPart["field"], hinted = false) => ({ name: field, "aria-invalid": wrong(field) || undefined, "aria-describedby": wrong(field) || hinted ? "shp-" + field : undefined });
   return <div className="ms-fields">
     {station && <>
       <label>Town it’s going to
-        <input required value={details.town} minLength={2} maxLength={120} placeholder="Tamale" onChange={event => change({ town: event.target.value })} />
+        <input required {...marks("town")} value={details.town} maxLength={120} placeholder="Tamale" onChange={event => change({ town: event.target.value })} />
+        {hint("town")}
       </label>
       <label>Accra bus station
-        <input required value={details.station} minLength={3} maxLength={150} placeholder="VIP station, Circle" onChange={event => change({ station: event.target.value })} />
-        <small className="ms-fine">One that sends goods to your town.</small>
+        <input required {...marks("station", true)} value={details.station} maxLength={150} placeholder="VIP station, Circle" onChange={event => change({ station: event.target.value })} />
+        {hint("station", "One that sends goods to your town.")}
       </label>
     </>}
     {!station && !pickup && <>
       <label>Area
-        <select required value={areas.includes(details.area) ? details.area : ""} onChange={event => change({ area: event.target.value })}>
+        <select required {...marks("area", true)} value={areas.includes(details.area) ? details.area : ""} onChange={event => change({ area: event.target.value })}>
           <option value="" disabled>Choose your area</option>
           {areas.map(name => <option key={name} value={name}>{name}</option>)}
         </select>
-        <small className="ms-fine">Not listed? Choose pickup, or a bus station outside Greater Accra.</small>
+        {hint("area", "Not listed? Choose pickup or a bus station above.")}
       </label>
       <label>Street and house number, or a landmark
-        <input required value={details.address} minLength={5} maxLength={200} autoComplete="street-address" placeholder="12 Palm Street, behind the pharmacy" onChange={event => change({ address: event.target.value })} />
+        <input required {...marks("address")} value={details.address} maxLength={200} autoComplete="street-address" placeholder="12 Palm Street, behind the pharmacy" onChange={event => change({ address: event.target.value })} />
+        {hint("address")}
       </label>
     </>}
     <label>{pickup ? "WhatsApp number (optional)" : station ? "Phone number for the station" : "Phone number for the courier"}
-      <input required={!pickup} type="tel" inputMode="tel" autoComplete="tel" value={details.phone} maxLength={20} placeholder="024 123 4567" aria-invalid={badPhone} aria-describedby="shp-phone-hint" onChange={event => change({ phone: event.target.value })} />
-      <small id="shp-phone-hint" className="ms-fine">{badPhone ? "Enter a Ghana number, for example 024 123 4567." : pickup ? "The shop confirms your pickup there. We tell you here too." : station ? "The station calls you when the goods are with them." : "Only the shop and its courier use it, for this order."}</small>
+      <input required={!pickup} type="tel" inputMode="tel" {...marks("phone", true)} autoComplete="tel" value={details.phone} maxLength={20} placeholder="024 123 4567" onChange={event => change({ phone: event.target.value })} />
+      {hint("phone", pickup ? "The shop confirms your pickup there. We tell you here too." : station ? "The station calls you when the goods are with them." : "Only the shop and its courier use it, for this order.")}
     </label>
   </div>;
 }
@@ -58,8 +84,16 @@ export function PaymentChoices({ value, onChange }: { value: PayWith; onChange: 
   return <fieldset className="shp-choices">
     <legend>How will you pay?</legend>
     <label><input type="radio" name="pay-with" checked={value === "paystack"} onChange={() => onChange("paystack")} />
-      <span><strong>Card or Mobile Money</strong><small>On Paystack’s secure page. Confirmed at once.</small></span></label>
+      <span><strong>Card or Mobile Money</strong><small>Quickest. You pay on Paystack’s secure page and it’s confirmed at once.</small></span></label>
     <label><input type="radio" name="pay-with" checked={value === "momo"} onChange={() => onChange("momo")} />
-      <span><strong>Pay with MoMo on your phone</strong><small>Send the money yourself, then add the transaction ID and a screenshot. We keep your items for 15 minutes, and the shop checks the payment before it packs.</small></span></label>
+      <span><strong>Pay with MoMo on your phone</strong><small>Send the money yourself. The shop checks it before it packs.</small>
+        {value === "momo" && <small>You’ll need the transaction ID and a screenshot of the payment. We keep your items for 15 minutes.</small>}</span></label>
   </fieldset>;
+}
+
+/** The receipt's name is almost always right already, so it is one line until the member wants to change it. */
+export function ReceiptName({ billing, disabled, tried }: { billing: ReturnType<typeof useBillingName>; disabled: boolean; tried: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (open || billing.missing) return <div className="shp-receipt-field"><BillingNameField billing={billing} disabled={disabled} />{tried && !billing.valid && <p role="alert" className="shp-field-issue">Enter the name for the receipt.</p>}</div>;
+  return <p className="shp-receipt-name"><span>Receipt for <strong>{billing.name || "…"}</strong></span><button type="button" className="ms-linkish" disabled={disabled} onClick={() => setOpen(true)} aria-label="Change the name on the receipt">Change</button></p>;
 }
