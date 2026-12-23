@@ -99,6 +99,11 @@ async function momoOrder(body: any = { ...same, deliveryPrice: 80 }) {
   return { who, id: order.id as string, order, medusaId, m: momos.get(medusaId), o: orders.get(medusaId) };
 }
 const proof = { transactionId: ' 1234 5678 90 ', screenshot: PNG };
+/** The worker sees the confirmation twice, minutes apart, with no money either time. */
+async function confirmedForMinutes(id: string) {
+  await shop.completeMedusa(id, true); assert.equal((await row(id)).stage, 'awaiting-payment', 'the money may be a moment behind');
+  shop.momoUnfunded.set(id, Date.now() - 5 * 60_000); await shop.completeMedusa(id, true);
+}
 const old = (id: string) => sql.query("UPDATE shop_orders SET updated_at=now()-interval '5 minutes',created_at=now()-interval '30 hours' WHERE id=$1", [id]);
 
 before(async () => {
@@ -238,7 +243,7 @@ test('confirmed with the full amount captured: paid once, told once', async () =
 
 test('confirmed without the full amount goes to staff, and cannot be continued as paid', async () => {
   const { id, m, o } = await momoOrder();
-  m.status = 'confirmed'; await shop.completeMedusa(id);
+  m.status = 'confirmed'; await confirmedForMinutes(id);
   assert.equal((await row(id)).stage, 'needs-review');
   const staff = await buyer(); await sql.query("INSERT INTO staff_roles(identity_id,role,granted_by) VALUES($1,'admin',$1)", [staff.identityId]);
   await assert.rejects(shop.act(staff, id, { action: 'resume' }, true), /does not show this order as paid/);
@@ -326,7 +331,7 @@ test('money taken after the order closed is found and goes to staff', async () =
 });
 
 test('no refund is promised when no money was taken', async () => {
-  const { who, id, m, o } = await momoOrder(); m.status = 'confirmed'; await shop.completeMedusa(id);
+  const { who, id, m, o } = await momoOrder(); m.status = 'confirmed'; await confirmedForMinutes(id);
   assert.equal((await row(id)).stage, 'needs-review');
   o.status = 'canceled'; await shop.readBackMedusa();
   const after = await row(id); assert.equal(after.stage, 'cancelled'); assert.equal(after.refund_amount, null);
@@ -335,10 +340,10 @@ test('no refund is promised when no money was taken', async () => {
 
 test('a confirmation read before its money waits, and a slow read never pulls back a paid order', async () => {
   const { who, id, m, o } = await momoOrder(); m.status = 'confirmed';
-  await shop.momo(who, id); assert.equal((await row(id)).stage, 'awaiting-payment');
+  await shop.momo(who, id); await shop.act(who, id, { action: 'check-payment' }); assert.equal((await row(id)).stage, 'awaiting-payment');
   const stale = await row(id); capture(o, 1080); await shop.momo(who, id); assert.equal((await row(id)).stage, 'ready-to-dispatch');
   o.payment_collections = [{ captured_amount: 0, refunded_amount: 0 }];
-  await shop.syncMomo(stale, null, true); assert.equal((await row(id)).stage, 'ready-to-dispatch');
+  shop.momoUnfunded.set(id, 0); await shop.syncMomo(stale, null, true); assert.equal((await row(id)).stage, 'ready-to-dispatch');
 });
 
 test('the total on the button is the total of the order', async () => {
@@ -356,4 +361,23 @@ test('an email Medusa keeps differently is read from the order', async () => {
   const order = await shop.checkout(who, { ...same, payment: 'momo' });
   assert.equal((await shop.momo(who, order.id)).momo.status, 'awaiting_payment');
   assert.equal((await shop.sendMomoProof(who, order.id, proof)).momo.status, 'submitted');
+});
+
+test('once the order is paid, closed or with staff, nobody is shown an account to pay', async () => {
+  const cases: [string, (x: any) => void, string][] = [
+    ['captured', (x) => capture(x.o, 1080), 'ready-to-dispatch'], ['part captured', (x) => capture(x.o, 500), 'needs-review'],
+    ['cancelled', (x) => { x.o.status = 'canceled'; }, 'cancelled'], ['captured, then expired', (x) => { x.m.status = 'expired'; capture(x.o, 1080); }, 'ready-to-dispatch'],
+  ];
+  for (const [name, change, stage] of cases) {
+    const x = await momoOrder(); assert.ok((await shop.momo(x.who, x.id)).momo.account); change(x);
+    for (let i = 0; i < 2; i++) { const read = await shop.momo(x.who, x.id); assert.equal(read.order.stage, stage, name); assert.equal(read.momo, null, name); }
+  }
+  const closed = await momoOrder(); closed.m.status = 'expired';
+  assert.equal((await shop.momo(closed.who, closed.id)).momo.message, 'msg:expired', 'an ending both sides agree on keeps its own words');
+});
+
+test('a payment Medusa has no record of goes to staff after a day instead of waiting for ever', async () => {
+  const { id, medusaId } = await momoOrder(); momos.delete(medusaId);
+  await shop.completeMedusa(id, true); assert.equal((await row(id)).stage, 'awaiting-payment');
+  await old(id); await shop.completeMedusa(id, true); assert.equal((await row(id)).stage, 'needs-review');
 });

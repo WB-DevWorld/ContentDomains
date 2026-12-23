@@ -1671,3 +1671,4 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **The pickup desk becomes CETECH Ghana, School Junction, Ashaley Botwe**, only where the first example text was never changed.
 - Deleting an account does not cancel a MoMo order whose proof was already sent, because money may have moved.
 - Not in this change: warning that same-day delivery has closed for the day (Medusa's description gives the time), and who checks MoMo payments, which the owner still has to name.
+- **Product photos from cetechbpa.com are allowed** (and its staging site, and WordPress's picture service for those two only), because the ERPNext team's launch products use them. Only pictures: no script or data from there.

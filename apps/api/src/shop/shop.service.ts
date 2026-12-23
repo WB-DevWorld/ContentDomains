@@ -347,6 +347,8 @@ export class ShopService {
   /** M-151: delivery prices by basket, and the email each open MoMo order was placed with. Memory only. */
   private readonly quotes = new Map<string, { at: number; answer: Promise<{ shipping: ShippingOption[]; momo: boolean; goods: number | null }> }>();
   private readonly momoEmails = new Map<string, string>();
+  /** M-151: when the worker first saw a MoMo order confirmed without its money. */
+  private readonly momoUnfunded = new Map<string, number>();
   // M-073/M-074: the FLAIROC source and commerce events, shared with the commerce module.
   private readonly flairoc: FlairocCatalog;
   private readonly events: CommerceEvents | null;
@@ -833,11 +835,11 @@ export class ShopService {
    * M-143: an order Matlao had already closed is checked too. If its payment arrived late,
    * it goes to staff, who continue it or refund it in Medusa; the member is told.
    */
-  async completeMedusa(id: string): Promise<'paid' | 'waiting' | 'needs_review' | 'not_found' | 'unavailable'> {
+  async completeMedusa(id: string, settle = false): Promise<'paid' | 'waiting' | 'needs_review' | 'not_found' | 'unavailable'> {
     const found = await this.db.query<OrderRow>("SELECT * FROM shop_orders WHERE id=$1 AND backend='medusa'", [id]);
     const row = found.rows[0];
     if (!row || !row.medusa_cart_id) return 'not_found';
-    if (row.payment_method === 'momo') return row.stage === 'cancelled' ? this.lateMomo(row) : (await this.syncMomo(row, null, true)).outcome;
+    if (row.payment_method === 'momo') return row.stage === 'cancelled' ? this.lateMomo(row) : (await this.syncMomo(row, null, settle)).outcome;
     const late = row.stage === 'cancelled' && !row.medusa_order_id;
     if (row.stage !== 'awaiting-payment' && !late) return row.goods_paid_at ? 'paid' : 'waiting';
     // Marked first, so one closed order Medusa cannot answer for never blocks the ones behind it.
@@ -902,8 +904,8 @@ export class ShopService {
    * when the full amount has been captured, which staff do when they confirm it. Staff may also
    * take the payment or cancel on the order itself, which leaves MoMo's own record waiting, so
    * the order is read every time and no order is closed without reading it. settle is the
-   * worker's: only it sends a confirmation without money to staff, because a member's page can
-   * ask in the moment between the two.
+   * worker's: only it sends a confirmation without money to staff, and only when the money is
+   * still missing minutes later, because both can be asked in the moment between the two.
    */
   private async syncMomo(row: OrderRow, answered: MedusaMomo | null = null, settle = false): Promise<{ outcome: 'paid' | 'waiting' | 'needs_review' | 'unavailable'; momo: MomoView | null }> {
     const open = row.stage === 'awaiting-payment';
@@ -925,7 +927,11 @@ export class ShopService {
         // A proof that was just taken is recorded below even when this second read fails.
         state = await (read.status === 'awaiting_payment' || read.status === 'submitted' ? order.catch(() => null) : order);
       }
-    } catch {
+    } catch (error) {
+      // A day of "no such payment" will not mend itself: staff look, and the member can order again.
+      if (open && settle && error instanceof MedusaError && error.status === 404 && Date.now() - new Date(row.created_at).getTime() > 24 * 3_600_000) {
+        return { outcome: await this.review(row.id, 'Medusa has no MoMo payment for this order. Check it there before anything is sent.', 'awaiting-payment') as 'needs_review', momo: null };
+      }
       if (open) await this.db.query('UPDATE shop_orders SET updated_at=now() WHERE id=$1', [row.id]);
       return { outcome: 'unavailable', momo: null };
     }
@@ -942,7 +948,14 @@ export class ShopService {
       await this.closeMomo(row, note.slice(0, 600), { key: `shop:momo-rejected:${row.id}`, title: 'Your order was cancelled', body: note.slice(0, 600) }, false);
       return { outcome: 'waiting', momo };
     }
-    if (state && (captured > 0 || (read.status === 'confirmed' && settle))) {
+    let unfunded = false;
+    if (read.status === 'confirmed' && !captured && settle) {
+      const since = this.momoUnfunded.get(row.id) ?? Date.now();
+      this.momoUnfunded.set(row.id, since);
+      unfunded = Date.now() - since >= UNFUNDED_MS;
+    } else if (settle) this.momoUnfunded.delete(row.id);
+    if (state && (captured > 0 || unfunded)) {
+      this.momoUnfunded.delete(row.id);
       const expected = Math.round((Number(row.goods_total) + Number(row.delivery_quote ?? 0)) * 100);
       if (!state.cancelled && !state.refundedMinor && state.capturedMinor === expected) {
         await this.markPaid(row, row.medusa_order_id, null);
@@ -984,7 +997,12 @@ export class ShopService {
   }
   private async momoAnswer(account: ActingAccount, row: OrderRow, answered?: MedusaMomo) {
     const { momo } = await this.syncMomo(row, answered ?? null);
-    return { order: await this.order(account, row.id), momo };
+    const order = await this.order(account, row.id);
+    // The order decides. Once it is paid, closed or with staff, MoMo's own record may still say
+    // "send your payment": nobody may be shown an account to pay for it.
+    const agrees = order.stage === 'awaiting-payment' || (momo?.status === 'confirmed' && order.goodsPaidAt !== null)
+      || ((momo?.status === 'expired' || momo?.status === 'rejected') && order.stage === 'cancelled');
+    return { order, momo: agrees ? momo : null };
   }
 
   /** GET /shop/orders/:id/momo. momo is null when Medusa does not answer; the order still says where it stands. */
@@ -1140,7 +1158,7 @@ export class ShopService {
          AND updated_at < now() - interval '1 minute' ORDER BY updated_at LIMIT $1`, [limit]);
     let paid = 0;
     for (const row of waiting.rows) {
-      const outcome = await this.completeMedusa(row.id).catch(() => 'unavailable');
+      const outcome = await this.completeMedusa(row.id, true).catch(() => 'unavailable');
       if (outcome === 'paid') paid++;
       else if (outcome === 'waiting' && row.old) await this.db.query("UPDATE shop_orders SET stage='cancelled',note='Not paid within a day.',version=version+1,updated_at=now() WHERE id=$1 AND stage='awaiting-payment'", [row.id]);
     }
@@ -1691,6 +1709,8 @@ const readyNotice = (row: Pick<OrderRow, 'id' | 'area' | 'medusa_display_id'>): 
   body: `Collect it at ${row.area}. Bring your order number, ${row.medusa_display_id ? `No. ${row.medusa_display_id}` : row.id.slice(0, 8).toUpperCase()}.`,
 });
 /** Shown to the member and staff, so it promises only what is known. */
+/** M-151: how long a confirmed MoMo payment may show no money before staff look. */
+const UNFUNDED_MS = 4 * 60_000;
 const LATE_PAYMENT_NOTE = 'Your payment arrived after this order had closed. Please don’t pay again: the shop will either send this order or refund you in full.';
 
 /** What the member reads when the shop's order service fails before payment. Nothing was charged and the bag is kept. */

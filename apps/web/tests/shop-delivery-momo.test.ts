@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { NO_DETAILS, checkoutOptionsPath, deliveryBody, detailsFrom, missingDetail, placeLine, type DeliveryChoice } from "../src/features/connected/shop-delivery.ts";
-import { EMPTY_DRAFT, clearDrafts, clock, isTransactionId, keepDraft, nextAsk, readDraft } from "../src/features/connected/shop-momo.ts";
+import { EMPTY_DRAFT, afterPayment, clearDrafts, clock, isTransactionId, keepDraft, nextAsk, readDraft } from "../src/features/connected/shop-momo.ts";
 
 // M-151: delivery choices in the bag and the MoMo page.
 const choice = (kind: DeliveryChoice["kind"], price = 80): DeliveryChoice => ({ code: kind === "pickup" ? "pickup" : "delivery-" + kind, kind, method: kind === "pickup" ? "pickup" : "delivery", title: kind, description: "", price });
@@ -47,6 +47,12 @@ test("the MoMo clock and when the page asks again", () => {
   assert.equal(nextAsk("awaiting_payment", 4), 5_000); assert.equal(nextAsk("awaiting_payment", 0), 10_000);
   assert.equal(nextAsk("submitted", 0), 30_000); assert.equal(nextAsk("confirmed", 0), 30_000, "until the order itself has moved on");
   assert.equal(isTransactionId(" 1234 567 "), true); assert.equal(isTransactionId("12345"), false);
+});
+
+test("a member never reads a note meant for staff, and a paid order says so", () => {
+  assert.doesNotMatch(afterPayment({ stage: "needs-review", note: "Medusa shows GHS 0.00 taken" }), /Medusa/);
+  assert.match(afterPayment({ stage: "pickup", goodsPaidAt: "2026-12-23T10:00:00Z" }), /nothing more to pay/);
+  assert.equal(afterPayment({ stage: "cancelled", note: "The shop cancelled this order." }), "The shop cancelled this order.");
 });
 
 test("the form is kept in this tab until it is sent, and a broken store never breaks the page", () => {

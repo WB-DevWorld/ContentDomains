@@ -32,6 +32,8 @@ The rest of this page describes the original WooCommerce shop. An order from the
 | Cancelled in Medusa, money not yet back | Medusa `canceled` | `refund-pending`; it can no longer be dispatched. |
 | Full refund | Medusa `refunded` | `refunded`. |
 
+**Rolling back to a release before M-151:** switch manual MoMo off in Medusa first, and settle its open orders there. The older release cannot mark them paid, because the database refuses it, but it can promise a refund for one cancelled in Medusa before any money came, and 20 or more open ones would hold up its Paystack checks.
+
 Refunds are made in Medusa, never in Matlao. Open orders are read every 10 minutes and finished ones twice a day for 60 days. Matlao's commission is returned in proportion to the goods refunded: a refund up to the goods total counts as goods, because Medusa does not say which part was delivery. A commission already paid goes back to the store owner's wallet; one still owed is reduced.
 
 **Not covered:** An order in review that has had any refund cannot be continued; refund the rest in Medusa. A payment Medusa refuses for stock reaches staff only after the order closes (24 hours). Matlao does not write back to Medusa, so staff who press Mark dispatched here must also ship the order there. If Medusa refuses to place a late order (for example out of stock), it stops before asking Paystack, and refunds by itself only when Paystack's webhook had already recorded the payment. Matlao therefore lists the order in Admin > Shop with Medusa's reason, and staff check Paystack.

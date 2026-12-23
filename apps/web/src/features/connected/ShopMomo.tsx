@@ -8,7 +8,7 @@ import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { ShopBar } from "./ShopParts";
 import { money, stageText, type Order } from "./Shop";
-import { EMPTY_DRAFT, cleanTransactionId, clock, isTransactionId, keepDraft, nextAsk, QUIET_MS, readDraft, readScreenshot, type Momo, type MomoDraft, type MomoStatus } from "./shop-momo";
+import { EMPTY_DRAFT, afterPayment, cleanTransactionId, clock, isTransactionId, keepDraft, nextAsk, QUIET_MS, readDraft, readScreenshot, type Momo, type MomoDraft, type MomoStatus } from "./shop-momo";
 import "./v10-shop.css";
 
 // M-151: "Pay with MoMo on your phone". The order's own page while its money is on the way: the
@@ -82,10 +82,10 @@ function MomoPage() {
     {id === "" ? <Missing /> : !order ? (read.error ? <Problem message={read.error} retry={reload} /> : <Loading text="Opening your payment…" />) : <section className="shp-momo">
       <header><small>Order {order.orderNumber ? `No. ${order.orderNumber}` : order.id.slice(0, 8).toUpperCase()} · {order.lines.reduce((sum, line) => sum + line.quantity, 0)} {order.lines.reduce((sum, line) => sum + line.quantity, 0) === 1 ? "item" : "items"}</small>
         <h1>{momo ? HEADINGS[momo.status] : waiting ? "Your MoMo payment" : stageText(order)}</h1></header>
-      <p role="status" className="shp-momo-message" data-status={momo?.status}>{momo?.message ?? order.note ?? (waiting ? "" : "This order is no longer waiting for a payment.")}{momo?.reason && momo.status === "rejected" ? ` Reason: ${momo.reason}` : ""}</p>
+      <p role="status" className="shp-momo-message" data-status={momo?.status}>{momo?.message ?? (waiting ? "" : afterPayment(order))}{momo?.reason && momo.status === "rejected" ? ` Reason: ${momo.reason}` : ""}</p>
       {quiet && !answer!.silent && <p role="status" className="shp-bag-note">We can’t reach Matlao just now. Check your connection. What you typed is kept, and we keep trying.</p>}
       {answer!.silent && <p role="status" className="shp-bag-note">The payment service isn’t answering just now. We keep trying. {momo ? "" : "Please don’t send money until the account shows here."}</p>}
-      {momo?.status === "awaiting_payment" && <>
+      {waiting && momo?.status === "awaiting_payment" && <>
         <Countdown left={left} canExtend={momo.canExtend && left > 0} extended={momo.extended} busy={busy} extend={() => void send("extend")} />
         <PayTo momo={momo} />
         <ProofForm key={order.id} id={order.id} busy={busy} closed={left <= 0} problem={problem} send={body => void send("proof", body)} />
@@ -95,7 +95,7 @@ function MomoPage() {
       {momo?.status === "submitted" && <p>You can close this page. We’ll send you a notification as soon as the shop has checked it.</p>}
       {momo?.status !== "awaiting_payment" && <p className="shp-momo-next">
         <Link className="ms-primary" href="/shop/orders/">See your orders</Link>
-        {(momo?.status === "expired" || (!momo && order.stage === "cancelled")) && <Link className="shp-quiet" href="/shop/bag/">Open your bag</Link>}
+        {(momo?.status === "expired" || (!momo && order.stage === "cancelled" && !order.orderNumber)) && <Link className="shp-quiet" href="/shop/bag/">Open your bag</Link>}
         <Link className="shp-quiet" href="/help/contact/">Contact us</Link>
       </p>}
     </section>}

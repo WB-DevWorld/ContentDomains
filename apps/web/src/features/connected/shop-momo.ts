@@ -21,6 +21,14 @@ export function nextAsk(status: MomoStatus | undefined, secondsLeft: number): nu
   const mark = secondsLeft > 300 ? secondsLeft - 300 : secondsLeft;
   return Math.min(30_000, Math.ceil(mark + 1) * 1000);
 }
+/** The sentence under the heading once the order has moved on without MoMo's own message. A note for staff is never shown. */
+export function afterPayment(order: { stage: string; goodsPaidAt?: string | null; note?: string | null }): string {
+  if (order.stage === "needs-review") return MOMO_REVIEW;
+  if (order.stage === "cancelled") return order.note || "This order is closed. If money left your wallet, contact us with the transaction ID.";
+  if (order.stage === "refund-pending" || order.stage === "refunded") return "See your orders for the refund.";
+  return order.goodsPaidAt ? "We have your payment. There’s nothing more to pay." : "This order is no longer waiting for a payment.";
+}
+export const MOMO_REVIEW = "The shop is checking this payment. Please don’t pay again. We’ll tell you what happens next.";
 export const cleanTransactionId = (value: string) => value.replace(/\s+/g, "");
 export const isTransactionId = (value: string) => /^[A-Za-z0-9.-]{6,40}$/.test(cleanTransactionId(value));
 
