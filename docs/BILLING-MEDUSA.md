@@ -2,7 +2,7 @@
 
 **23 December 2026 · M-150.** The owner decided that members pay for Matlao plans through CETECH's Medusa, like the shop. BPA CETECH GLOBAL LTD sells the plans, and the money goes into the same Paystack account as the shop's. Medusa's side and the full contract are in [`docs/handover/MATLAO-PLAN-PAYMENTS.md`](https://github.com/WB-DevWorld/CETECH_Medusa) of `WB-DevWorld/CETECH_Medusa` (CM-032).
 
-Matlao still decides who is on which plan, what it costs, when it ends and when to remind. Medusa takes one exact amount and keeps the order. It is **off** until `MATLAO_BILLING_PROVIDER=medusa`. Plans only: with this provider wallet top-ups by card are closed. Bookings and Data & Intelligence plans charge Paystack directly whenever Matlao has its own Paystack key, so **leave `PAYSTACK_SECRET_KEY` empty on production**.
+Matlao still decides who is on which plan, what it costs, when it ends and when to remind. Medusa takes one exact amount and keeps the order. It is **off** until `MATLAO_BILLING_PROVIDER=medusa`. Plans only: with this provider wallet top-ups by card are closed, unless WooCommerce is still connected (`WOOCOMMERCE_*`), which then takes them. Bookings and Data & Intelligence plans charge Paystack directly whenever Matlao has its own Paystack key, so **leave `PAYSTACK_SECRET_KEY` empty on production**.
 
 ## How it works
 
@@ -18,16 +18,18 @@ Matlao still decides who is on which plan, what it costs, when it ends and when 
 | Answer | Matlao |
 | --- | --- |
 | `awaiting_payment` | Waits. Closed after 14 days unpaid. |
-| `confirming` | The money has arrived. The payment link is removed, the member is told not to pay again, and paying, changing or cancelling is refused until it settles. Never closed by the worker. |
+| `confirming` | The money has arrived. The payment link is removed, the member is told not to pay again, and paying, changing or cancelling is refused until it settles. Never closed for being unpaid. After a day without an order it goes to staff review. |
 | `paid` | The plan starts. If the invoice was replaced or closed, it goes to staff review instead. |
 | `refused`, or any other amount or currency | Staff review. The plan is not changed. |
 | `partially_refunded`, `refunded`, `cancelled` | Staff review. **The plan is not changed automatically**; staff decide on Admin › Users. |
 
-If Medusa's message is lost, the worker still finds it: closed invoices are asked about for 30 days, and paid ones while their period runs, at most every six hours each.
+**When Medusa does not answer** and a payment is waiting, Matlao changes nothing: choosing, cancelling and paying from the wallet are refused, because the member may already have paid. After a day without an answer the payment goes to staff review and the member can choose again. Staff then check it in Paystack.
+
+If Medusa's message is lost, the worker still finds it: closed invoices are asked about until 30 days after they were made, and paid ones while their period runs, at most every six hours each.
 
 **Renewals** are paid by the member after the usual reminders. Each is a new invoice and a new order. No card is charged automatically.
 
-**Refunds** are made in Medusa Admin, on the order whose number Admin › Plans shows. A `refused` payment has no Medusa order, so refund it in Paystack.
+**Refunds** are made in Medusa Admin, on the order whose number Admin › Plans shows. Once staff have resolved a payment, later refunds of the same order are not reported again, so finish the refund before resolving. A `refused` payment has no Medusa order, so refund it in Paystack.
 
 ## Settings (API and worker)
 

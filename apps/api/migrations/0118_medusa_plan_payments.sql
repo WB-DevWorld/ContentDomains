@@ -14,5 +14,7 @@ ALTER TABLE billing_invoices ADD COLUMN IF NOT EXISTS medusa_order_id text;
 ALTER TABLE billing_invoices ADD COLUMN IF NOT EXISTS medusa_display_id bigint;
 -- When Medusa was last asked about a closed or paid invoice (late payments and refunds).
 ALTER TABLE billing_invoices ADD COLUMN IF NOT EXISTS provider_checked_at timestamptz;
+-- Since when a waiting payment has had no final answer from Medusa; staff get it after a day.
+ALTER TABLE billing_invoices ADD COLUMN IF NOT EXISTS provider_unsettled_since timestamptz;
 CREATE UNIQUE INDEX IF NOT EXISTS billing_invoices_payment_reference ON billing_invoices(payment_reference) WHERE payment_reference IS NOT NULL;
 CREATE INDEX IF NOT EXISTS billing_invoices_medusa_recheck ON billing_invoices(provider_checked_at) WHERE provider = 'medusa' AND status IN ('paid','void');

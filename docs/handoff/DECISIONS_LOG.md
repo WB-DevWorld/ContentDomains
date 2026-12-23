@@ -1650,9 +1650,9 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 
 - **Matlao stays the only subscription scheduler.** It keeps prices, invoices, reminders, grace and plan rules. Medusa takes one exact amount per invoice and keeps the order. The contract is the Medusa team's (CM-032).
 - **A plan starts only after Matlao reads the payment back from Medusa** as paid for the exact amount and currency, once per invoice. A message or a browser return proves nothing.
-- **Nobody is asked to pay twice.** Before a waiting payment is cancelled or replaced, Matlao asks Medusa whether it was just paid.
+- **Nobody is asked to pay twice.** Before a waiting payment is cancelled or replaced, Matlao asks Medusa whether it was just paid. If Medusa cannot say, nothing changes; after a day without a final answer the payment goes to staff and the member can choose again (found by the second review).
 - **Refunds go to staff, not to the plan.** A refund or cancelled order is flagged for a person; the plan does not change by itself, as with the other providers.
 - **Off until chosen,** and separate from the shop launch: the Medusa team's plan proposes a yes or no for plans on 24 December at 18:00. The owner has not ruled on that.
-- **Agent choices, open to change:** Paystack only, with no manual MoMo for plans, as on Medusa's side; with this provider, card top-ups of the wallet are closed, because Paystack's one webhook address is Medusa's; closed invoices are checked for late payments for 30 days.
+- **Agent choices, open to change:** Paystack only, with no manual MoMo for plans, as on Medusa's side; with this provider, card top-ups of the wallet are closed unless WooCommerce is still connected, because Paystack's one webhook address is Medusa's; closed invoices are checked for late payments until 30 days after they were made.
 - **Known limit:** Medusa's answer does not say whether it used Paystack's test or live key, so `MATLAO_BILLING_MODE` must be set to match by hand.
 - **Migration 0118** allows the provider `medusa` and adds the payment reference, the Medusa order and the last check to `billing_invoices`.

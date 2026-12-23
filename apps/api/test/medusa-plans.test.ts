@@ -22,7 +22,7 @@ const sql = client(pg);
 const database = { ...sql, transaction: (fn: any) => pg.transaction((tx) => fn(client(tx))) };
 const actor = (displayName: string, email: string | null = `${randomUUID()}@example.test`) => ({ identityId: randomUUID(), accountId: randomUUID(), plan: 'Free', displayName, email });
 const admin = actor('Billing admin');
-const people = Object.fromEntries(['ama', 'kofi', 'esi', 'yaw', 'abena', 'kwame', 'adjoa', 'kojo', 'efua'].map((name) => [name, actor(name)]));
+const people = Object.fromEntries(['ama', 'kofi', 'esi', 'yaw', 'abena', 'kwame', 'adjoa', 'kojo', 'efua', 'akua', 'yaa', 'fiifi', 'araba'].map((name) => [name, actor(name)]));
 const noEmail = actor('No Email', null);
 const SECRET = 'plans-secret-'.padEnd(48, 'x');
 const env = { MATLAO_BILLING_MODE: 'test', MATLAO_BILLING_PROVIDER: 'medusa', MATLAO_PLANS_MEDUSA_URL: 'https://medusa.example.test/', MATLAO_PLANS_SECRET: SECRET, APP_ORIGIN: 'https://staging.example.test' };
@@ -30,6 +30,7 @@ const env = { MATLAO_BILLING_MODE: 'test', MATLAO_BILLING_PROVIDER: 'medusa', MA
 const payments = new Map<string, any>();
 const calls: { path: string; body: any }[] = [];
 let down = 0;
+const broken = new Set<string>();
 let pageHost = 'https://checkout.paystack.com';
 const fetcher = async (url: string, init: any) => {
   const { origin, pathname } = new URL(url);
@@ -47,6 +48,7 @@ const fetcher = async (url: string, init: any) => {
     return Response.json({ plan_payment: payments.get(body.invoice_id) });
   }
   const check = /^\/matlao\/plan-payments\/([^/]+)\/check$/.exec(pathname);
+  if (check && broken.has(check[1])) return new Response('broken', { status: 500 });
   const found = check && payments.get(check[1]);
   return found ? Response.json({ plan_payment: found }) : Response.json({ type: 'not_found', message: 'No plan payment for this invoice.' }, { status: 404 });
 };
@@ -286,11 +288,89 @@ test('switched off, checkout is closed, but payments already started still finis
   await billing.resolveInvoice(admin, (await sql.query("SELECT id FROM billing_invoices WHERE account_id=$1 AND status='needs_review'", [who.accountId])).rows[0].id, { note: 'Refunded.' });
   const chosen: any = await billing.choose(who, { plan: 'Basic', interval: 'monthly' });
   const unset = new BillingService(database as any, { env: { ...env, MATLAO_PLANS_SECRET: '' }, fetcher: fetcher as any, now: () => clock });
-  await assert.rejects(unset.choose(who, { plan: 'Plus', interval: 'monthly' }), /not connected/);
+  await assert.rejects(unset.choose(who, { plan: 'Plus', interval: 'monthly' }), /cannot check your earlier payment/);
+  await assert.rejects(unset.choose(people.ama, { plan: 'Ultra', interval: 'monthly' }), /not connected/);
   const woo = new BillingService(database as any, { env: { ...env, MATLAO_BILLING_PROVIDER: '' }, fetcher: fetcher as any, now: () => clock });
   assert.equal(((await woo.catalog()) as any).checkout.available, false);
   pay(chosen.invoice);
   await age(chosen.invoice, '10 minutes');
   await woo.runCycle();
   assert.equal(await planOf(who), 'Basic');
+});
+
+const DAY_OLD = "UPDATE billing_invoices SET provider_unsettled_since=now()-interval '25 hours',updated_at=now()-interval '10 minutes' WHERE id=$1";
+
+test('Medusa down while a payment waits: nothing is replaced or cancelled, by card or wallet', async () => {
+  const { akua } = people;
+  const chosen: any = await billing.choose(akua, { plan: 'Basic', interval: 'monthly' });
+  const attempts = [
+    () => billing.choose(akua, { plan: 'Plus', interval: 'monthly' }),
+    () => billing.choose(akua, { plan: 'Plus', interval: 'monthly', payWith: 'wallet' }),
+    () => billing.cancelInvoice(akua, chosen.invoice),
+  ];
+  broken.add(chosen.invoice);
+  await sql.query("INSERT INTO commercial_settings(key,value) VALUES('wallet',$1::jsonb) ON CONFLICT(key) DO NOTHING", [JSON.stringify({ enabled: true, payPlans: true })]);
+  for (const attempt of attempts) await assert.rejects(attempt(), /cannot check your earlier payment/);
+  // Once the money is known to have arrived, an outage does not make Matlao forget it.
+  broken.delete(chosen.invoice);
+  set(chosen.invoice, { status: 'confirming', payment_url: null });
+  await billing.invoice(akua, chosen.invoice);
+  broken.add(chosen.invoice);
+  for (const attempt of attempts) await assert.rejects(attempt(), /Do not pay again/);
+  assert.equal((await row(chosen.invoice)).status, 'awaiting_payment');
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM billing_invoices WHERE account_id=$1', [akua.accountId])).rows[0].n, 1);
+  // The money arriving between the check and the change is caught by the change itself.
+  const guarded = billing as any;
+  const settle = guarded.settleMedusaFirst;
+  guarded.settleMedusaFirst = async () => undefined;
+  try {
+    await assert.rejects(attempts[0](), /Do not pay again/);
+    await assert.rejects(attempts[2](), /can no longer be cancelled/);
+  } finally { guarded.settleMedusaFirst = settle; }
+  broken.delete(chosen.invoice);
+  pay(chosen.invoice);
+  await message(chosen.invoice);
+  assert.equal(await planOf(akua), 'Basic');
+});
+
+test('no final answer for a day goes to staff, and the member can choose again', async () => {
+  const { yaa } = people;
+  const chosen: any = await billing.choose(yaa, { plan: 'Basic', interval: 'monthly' });
+  broken.add(chosen.invoice);
+  await age(chosen.invoice, '10 minutes');
+  await billing.runCycle();
+  assert.equal((await row(chosen.invoice)).status, 'awaiting_payment');
+  await sql.query(DAY_OLD, [chosen.invoice]);
+  await billing.runCycle();
+  assert.deepEqual([(await row(chosen.invoice)).status, (await row(chosen.invoice)).paid_at], ['needs_review', null]);
+  assert.match((await row(chosen.invoice)).note, /not been able to say/);
+  const next: any = await billing.choose(yaa, { plan: 'Plus', interval: 'monthly' });
+  set(next.invoice, { status: 'confirming', payment_url: null });
+  await age(next.invoice, '10 minutes');
+  await billing.runCycle();
+  await sql.query(DAY_OLD, [next.invoice]);
+  await billing.runCycle();
+  assert.match((await row(next.invoice)).note, /Paystack has the money/);
+  assert.ok((await row(next.invoice)).paid_at);
+  // An answer in between starts the day again.
+  const { fiifi } = people;
+  const third: any = await billing.choose(fiifi, { plan: 'Basic', interval: 'monthly' });
+  await sql.query(DAY_OLD, [third.invoice]);
+  await billing.runCycle();
+  assert.deepEqual([(await row(third.invoice)).status, (await row(third.invoice)).provider_unsettled_since], ['awaiting_payment', null]);
+});
+
+test('one closed payment Medusa cannot answer for does not hold up the others', async () => {
+  const { araba } = people;
+  const old: any = await billing.choose(araba, { plan: 'Basic', interval: 'monthly' });
+  const late: any = await billing.choose(araba, { plan: 'Plus', interval: 'monthly' });
+  await billing.cancelInvoice(araba, late.invoice);
+  broken.add(old.invoice);
+  pay(late.invoice);
+  await sql.query("UPDATE billing_invoices SET provider_checked_at=now() WHERE id<>ALL($1::uuid[])", [[old.invoice, late.invoice]]);
+  await age(old.invoice, '20 minutes');
+  await age(late.invoice, '20 minutes');
+  await billing.runCycle();
+  assert.equal((await row(late.invoice)).status, 'needs_review');
+  assert.ok((await row(old.invoice)).provider_checked_at);
 });
