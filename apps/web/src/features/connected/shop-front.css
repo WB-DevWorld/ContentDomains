@@ -3,7 +3,7 @@
 .ms-shop.shp-shop { max-width: var(--content-max); padding-top: 0; }
 .shp-shop :is(a, button, select, input, summary):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 
-:is(.shp-facts, .shp-nudge, .shp-shop .ms-receive, .shp-empty) a:not(.ms-primary) { text-decoration: underline; text-underline-offset: 3px; }
+:is(.shp-facts, .shp-paying, .shp-nudge, .shp-shop .ms-receive, .shp-empty) a:not(.ms-primary) { text-decoration: underline; text-underline-offset: 3px; }
 /* A control reached by keyboard never ends up under the bars above and below it (WCAG 2.2, 2.4.11). */
 .shp-shop :is(a, button, input, select, summary) { scroll-margin-block: calc(var(--mast-height, 58px) + 66px) 150px; }
 
@@ -262,11 +262,13 @@
 .shp-side-items { display: grid; gap: var(--space-1); margin: 0 0 var(--space-2); color: var(--color-text-secondary); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .shp-receipt-field .ct-field { margin: 0; }
 .shp-side .ms-fine { margin: var(--space-2) 0 0; }
+.shp-side .shp-paying { margin-bottom: var(--space-3); }
+.shp-side .shp-paybar-terms { margin: 0; }
 .shp-side .ms-fine a { text-decoration: underline; text-underline-offset: 3px; }
 /* Nothing else asks for attention while someone is buying. */
 body:has(.shp-checkout) .mn-install { display: none; }
 .shp-paybar { display: block; }
-.shp-paybar > span { display: none; }
+.shp-paybar > span, .shp-paybar > .shp-paybar-terms { display: none; }
 .ms-shop .shp-paybar .ms-primary { width: 100%; min-height: 48px; }
 .shp-checkout-steps { max-width: 480px; margin-top: var(--space-5); }
 .shp-checkout-steps li { font-size: var(--text-sm); }
@@ -283,8 +285,10 @@ body:has(.shp-checkout) .mn-install { display: none; }
   .shp-side { position: sticky; top: calc(var(--space-16) + var(--space-4)); }
 }
 @media (max-width: 760px) {
-  .shp-paybar { display: flex; }
+  .shp-paybar { display: flex; flex-wrap: wrap; }
   .shp-paybar > span { display: grid; }
+  .shp-paybar > .shp-paybar-terms { display: block; flex: 1 0 100%; margin: 0; color: var(--color-text-secondary); font-size: var(--text-xs); }
+  .ms-shop.shp-shop:has(.shp-paybar-terms) { padding-bottom: 10rem; }
   .ms-shop .shp-paybar .ms-primary { width: auto; min-width: 9.5rem; }
 }
 @media (max-height: 500px) { .shp-side { position: static; } }
