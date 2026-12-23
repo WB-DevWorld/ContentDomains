@@ -127,6 +127,10 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-087 | Admin | Trust | Anyone handling refunds, campaigns or shop orders had to be a full admin. | S2 | Fixed in source 22 Dec (M-146): finance, campaigns and shop roles; pages show only what the role can do. |
 | EA-088 | Organisations | Trust | Plans promised team seats, but nothing counted them and an owner could not see who acts for the organisation. | S2 | Fixed in source 23 Dec (M-146): seats count, and owners see and free them. |
 | EA-089 | Sign-in, organisations | Trust | Every refused sign-in suggested an unverified email, and sharing another organisation said the person was no longer a member. | S2 | Fixed in source 23 Dec (M-149): the true reason and next step are shown, with AccessLobby's reference. |
+| EA-090 | Shop, bag | Journey | After changing a quantity in a bag with several products, checkout refused every time with "Your bag changed". | S1 | Fixed in source 23 Dec (M-151): the bag and checkout read the items in the same order. A test fails without the fix. |
+| EA-091 | Shop, bag | Journey | Delivery was one flat price with no explanation, and nobody outside nine Accra areas could order for delivery. | S2 | Fixed in source 23 Dec (M-151): Medusa's choices with descriptions and prices, and a bus station option for any town. |
+| EA-092 | Shop, payment | Trust | The only way to pay was Paystack's page. | S3 | Fixed in source 23 Dec (M-151): Pay with MoMo on your phone, with time left, saved form and "being checked" until the shop confirms. |
+| EA-093 | Shop, bag | Journey | Same-day delivery can still be chosen after the shop's closing time for the day; only its description says so. | S3 | Open: needs Medusa to say when an option is closed. |
 
 ## Design decisions recorded here
 
@@ -146,6 +150,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | 21 Dec 2026 | Production (matlao.com) signed out, 1024 and 375 px: feed, explore, rankings, shop, join, plans, help, studio, community, people, 404. Per page: sideways scroll, control names, target sizes, images, headings, text under 12px, placeholders, `/api` reads (3 to 6 per page, one round). | No sideways scroll, unnamed controls, missing alt text or broken images. Found EA-031 to EA-036; EA-019 confirmed fixed, EA-017 and EA-013 confirmed open. Staging signed-in journeys blocked (EA-037). |
 | 22 Dec 2026 | Shop shelf, product, bag and orders, production build with a stand-in API, signed in and signed out, 320 to 2560 px, plus a phone held sideways (M-144) | No overflow, cut text, unnamed or covered control; keyboard order and focus ring checked with 70 Tab presses per page. `/api` reads: shelf 1 plus the session, product 1 plus looks when scrolled near. Not checked: a screen reader, real phones, a real catalogue. |
 | 22 Dec 2026 | Promote, all six pages, against a stand-in API at 320, 390, 834 and 1440 px, with keyboard-only and payment failure runs; then an independent code review | No sideways scroll or page errors. Not checked: a screen reader, a real payment, staging. |
+| 23 Dec 2026 | Bag, MoMo payment page, orders and Admin › Shop at 390, 834 and 1440 px, bag and payment page also at 320 px; production build with a stand-in Medusa (M-151) | No sideways scroll or page errors. Checked: free delivery from GHS 10,000, empty form, reload and sign-in with the form kept, more time, used transaction ID, unreadable picture, time run out, Medusa not answering, arrow keys on the choices. Not checked: the real Medusa, a real phone, a screen reader, 200% zoom. |
 
 ## Next action
 
