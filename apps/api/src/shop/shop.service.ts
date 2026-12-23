@@ -347,8 +347,8 @@ export class ShopService {
   /** M-151: delivery prices by basket, and the email each open MoMo order was placed with. Memory only. */
   private readonly quotes = new Map<string, { at: number; answer: Promise<{ shipping: ShippingOption[]; momo: boolean; goods: number | null }> }>();
   private readonly momoEmails = new Map<string, string>();
-  /** M-151: when the worker first saw a MoMo order confirmed without its money. */
-  private readonly momoUnfunded = new Map<string, number>();
+  /** M-151: when the worker first saw a MoMo order confirmed without its money, or unknown to Medusa. */
+  private readonly momoDoubts = new Map<string, number>();
   // M-073/M-074: the FLAIROC source and commerce events, shared with the commerce module.
   private readonly flairoc: FlairocCatalog;
   private readonly events: CommerceEvents | null;
@@ -779,9 +779,11 @@ export class ShopService {
       await this.db.query('UPDATE shop_orders SET medusa_cart_id=$2,updated_at=now() WHERE id=$1', [prepared.id, cart.id]);
       if (momo && !(await medusa.paymentProviders(region.id)).includes(MOMO_PROVIDER)) return await chooseAgain('Medusa does not offer manual MoMo.', 'MoMo on your phone is not offered right now. Nothing was charged and your items are back in your bag: pay with Paystack instead.');
       const offered = await medusa.shippingOptions(cart.id);
-      const option = offered.find((o) => o.code === `${company}-${choice}`);
+      // The flat price is never sold beside the named choices that replace it, nor to a page opened before them.
+      const replaced = method === 'delivery' && offered.some((o) => o.code.startsWith(`${company}-delivery-`));
+      const option = choice === 'delivery' && replaced ? undefined : offered.find((o) => o.code === `${company}-${choice}`);
       if (!option) {
-        if (chosen || offered.some((o) => o.code.startsWith(`${company}-delivery-`))) return await chooseAgain(`${store.label} no longer offers ${choice} for ${company}.`, 'The delivery choices changed. Nothing was charged and your items are back in your bag: reload the page and choose again.');
+        if (chosen || replaced) return await chooseAgain(`${store.label} no longer offers ${choice} for ${company}.`, 'The delivery choices changed. Nothing was charged and your items are back in your bag: reload the page and choose again.');
         return await fail(`${store.label} offers no ${method} for ${company}.`, method === 'pickup' ? 'Pickup is not offered for these items. Nothing was charged and your items are back in your bag: choose delivery and check out again.' : 'Delivery is not offered for these items. Nothing was charged and your items are back in your bag: choose pickup and check out again.');
       }
       const priced = await medusa.addShippingMethod(cart.id, option.id);
@@ -928,8 +930,9 @@ export class ShopService {
         state = await (read.status === 'awaiting_payment' || read.status === 'submitted' ? order.catch(() => null) : order);
       }
     } catch (error) {
-      // A day of "no such payment" will not mend itself: staff look, and the member can order again.
-      if (open && settle && error instanceof MedusaError && error.status === 404 && Date.now() - new Date(row.created_at).getTime() > 24 * 3_600_000) {
+      // On an order a day old, "no such payment" that lasts will not mend itself: staff look, and the member can order again.
+      if (open && settle && error instanceof MedusaError && error.status === 404 && Date.now() - new Date(row.created_at).getTime() > 24 * 3_600_000 && this.doubted(row.id)) {
+        this.momoDoubts.delete(row.id);
         return { outcome: await this.review(row.id, 'Medusa has no MoMo payment for this order. Check it there before anything is sent.', 'awaiting-payment') as 'needs_review', momo: null };
       }
       if (open) await this.db.query('UPDATE shop_orders SET updated_at=now() WHERE id=$1', [row.id]);
@@ -948,14 +951,10 @@ export class ShopService {
       await this.closeMomo(row, note.slice(0, 600), { key: `shop:momo-rejected:${row.id}`, title: 'Your order was cancelled', body: note.slice(0, 600) }, false);
       return { outcome: 'waiting', momo };
     }
-    let unfunded = false;
-    if (read.status === 'confirmed' && !captured && settle) {
-      const since = this.momoUnfunded.get(row.id) ?? Date.now();
-      this.momoUnfunded.set(row.id, since);
-      unfunded = Date.now() - since >= UNFUNDED_MS;
-    } else if (settle) this.momoUnfunded.delete(row.id);
+    const unfunded = read.status === 'confirmed' && !captured && settle && this.doubted(row.id);
+    if (settle && (read.status !== 'confirmed' || captured)) this.momoDoubts.delete(row.id);
     if (state && (captured > 0 || unfunded)) {
-      this.momoUnfunded.delete(row.id);
+      this.momoDoubts.delete(row.id);
       const expected = Math.round((Number(row.goods_total) + Number(row.delivery_quote ?? 0)) * 100);
       if (!state.cancelled && !state.refundedMinor && state.capturedMinor === expected) {
         await this.markPaid(row, row.medusa_order_id, null);
@@ -967,6 +966,13 @@ export class ShopService {
     await this.db.query('UPDATE shop_orders SET momo_expires_at=$2,momo_submitted_at=CASE WHEN $3 THEN coalesce(momo_submitted_at,now()) ELSE momo_submitted_at END,updated_at=now() WHERE id=$1',
       [row.id, read.expires_at, read.status === 'submitted']);
     return { outcome: 'waiting', momo };
+  }
+
+  /** True once the worker has kept seeing the same doubtful answer for some minutes. A restart starts the wait again. */
+  private doubted(id: string): boolean {
+    const since = this.momoDoubts.get(id) ?? Date.now();
+    this.momoDoubts.set(id, since);
+    return Date.now() - since >= DOUBT_MS;
   }
 
   /** Worker step: money staff took in Medusa for a MoMo order Matlao had already closed goes to staff, never lost. */
@@ -1000,8 +1006,10 @@ export class ShopService {
     const order = await this.order(account, row.id);
     // The order decides. Once it is paid, closed or with staff, MoMo's own record may still say
     // "send your payment": nobody may be shown an account to pay for it.
-    const agrees = order.stage === 'awaiting-payment' || (momo?.status === 'confirmed' && order.goodsPaidAt !== null)
-      || ((momo?.status === 'expired' || momo?.status === 'rejected') && order.stage === 'cancelled');
+    // An ending counts only when it is the one the order closed with, not one MoMo reached later.
+    const agrees = order.stage === 'awaiting-payment'
+      || (momo?.status === 'confirmed' && ['ready-to-dispatch', 'dispatched', 'pickup', 'collected'].includes(order.stage))
+      || ((momo?.status === 'expired' || momo?.status === 'rejected') && order.stage === 'cancelled' && Boolean(order.note?.startsWith(momo.message)));
     return { order, momo: agrees ? momo : null };
   }
 
@@ -1709,9 +1717,9 @@ const readyNotice = (row: Pick<OrderRow, 'id' | 'area' | 'medusa_display_id'>): 
   body: `Collect it at ${row.area}. Bring your order number, ${row.medusa_display_id ? `No. ${row.medusa_display_id}` : row.id.slice(0, 8).toUpperCase()}.`,
 });
 /** Shown to the member and staff, so it promises only what is known. */
-/** M-151: how long a confirmed MoMo payment may show no money before staff look. */
-const UNFUNDED_MS = 4 * 60_000;
 const LATE_PAYMENT_NOTE = 'Your payment arrived after this order had closed. Please don’t pay again: the shop will either send this order or refund you in full.';
+/** M-151: how long a MoMo answer that makes no sense must last before staff look, so one slow moment never counts. */
+const DOUBT_MS = 4 * 60_000;
 
 /** What the member reads when the shop's order service fails before payment. Nothing was charged and the bag is kept. */
 const SHOP_UNAVAILABLE = 'The shop did not answer. Nothing was charged and your items are still in your bag. Please try again in a few minutes.';

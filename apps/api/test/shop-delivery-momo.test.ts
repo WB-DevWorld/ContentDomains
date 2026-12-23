@@ -102,7 +102,7 @@ const proof = { transactionId: ' 1234 5678 90 ', screenshot: PNG };
 /** The worker sees the confirmation twice, minutes apart, with no money either time. */
 async function confirmedForMinutes(id: string) {
   await shop.completeMedusa(id, true); assert.equal((await row(id)).stage, 'awaiting-payment', 'the money may be a moment behind');
-  shop.momoUnfunded.set(id, Date.now() - 5 * 60_000); await shop.completeMedusa(id, true);
+  shop.momoDoubts.set(id, Date.now() - 5 * 60_000); await shop.completeMedusa(id, true);
 }
 const old = (id: string) => sql.query("UPDATE shop_orders SET updated_at=now()-interval '5 minutes',created_at=now()-interval '30 hours' WHERE id=$1", [id]);
 
@@ -168,9 +168,9 @@ test('a choice Medusa no longer has, or that does not match the method, is refus
   assert.equal((await shop.bag(who)).lines.length, 1);
   await assert.rejects(shop.checkout(who, { ...same, deliveryOption: 'pickup' }), /Choose how/);
   await assert.rejects(shop.checkout(who, { ...same, deliveryOption: "x' OR 1" }), /Choose how/);
-  // An older page, once the flat price is switched off.
-  named = true; flat = false; const { deliveryOption: _, ...before } = same;
-  await assert.rejects(shop.checkout(who, before), /reload the page/);
+  // An older page, or a request for the flat price, once the named choices are there: switched off or not.
+  named = true; const { deliveryOption: _, ...before } = same;
+  for (const on of [true, false]) { flat = on; await assert.rejects(shop.checkout(who, before), /reload the page/); await assert.rejects(shop.checkout(who, { ...same, deliveryOption: 'delivery' }), /reload the page/); }
 });
 
 test('the bus station choice takes any town and an Accra station; other deliveries keep the listed areas', async () => {
@@ -343,7 +343,7 @@ test('a confirmation read before its money waits, and a slow read never pulls ba
   await shop.momo(who, id); await shop.act(who, id, { action: 'check-payment' }); assert.equal((await row(id)).stage, 'awaiting-payment');
   const stale = await row(id); capture(o, 1080); await shop.momo(who, id); assert.equal((await row(id)).stage, 'ready-to-dispatch');
   o.payment_collections = [{ captured_amount: 0, refunded_amount: 0 }];
-  shop.momoUnfunded.set(id, 0); await shop.syncMomo(stale, null, true); assert.equal((await row(id)).stage, 'ready-to-dispatch');
+  shop.momoDoubts.set(id, 0); await shop.syncMomo(stale, null, true); assert.equal((await row(id)).stage, 'ready-to-dispatch');
 });
 
 test('the total on the button is the total of the order', async () => {
@@ -372,6 +372,14 @@ test('once the order is paid, closed or with staff, nobody is shown an account t
     const x = await momoOrder(); assert.ok((await shop.momo(x.who, x.id)).momo.account); change(x);
     for (let i = 0; i < 2; i++) { const read = await shop.momo(x.who, x.id); assert.equal(read.order.stage, stage, name); assert.equal(read.momo, null, name); }
   }
+  // Paid, then cancelled and refunded: no page may go on saying the payment is confirmed.
+  const back = await momoOrder(); back.m.status = 'confirmed'; capture(back.o, 1080);
+  assert.equal((await shop.momo(back.who, back.id)).momo.status, 'confirmed');
+  back.o.status = 'canceled'; await shop.readBackMedusa(); const refunding = await shop.momo(back.who, back.id);
+  assert.deepEqual([refunding.order.stage, refunding.momo], ['refund-pending', null]);
+  // Cancelled by the shop; MoMo's own time runs out later. The first reason stays.
+  const shut = await momoOrder(); shut.o.status = 'canceled'; await shop.momo(shut.who, shut.id); shut.m.status = 'expired';
+  const later = await shop.momo(shut.who, shut.id); assert.equal(later.momo, null); assert.match(later.order.note, /The shop cancelled/);
   const closed = await momoOrder(); closed.m.status = 'expired';
   assert.equal((await shop.momo(closed.who, closed.id)).momo.message, 'msg:expired', 'an ending both sides agree on keeps its own words');
 });
@@ -379,5 +387,6 @@ test('once the order is paid, closed or with staff, nobody is shown an account t
 test('a payment Medusa has no record of goes to staff after a day instead of waiting for ever', async () => {
   const { id, medusaId } = await momoOrder(); momos.delete(medusaId);
   await shop.completeMedusa(id, true); assert.equal((await row(id)).stage, 'awaiting-payment');
-  await old(id); await shop.completeMedusa(id, true); assert.equal((await row(id)).stage, 'needs-review');
+  await old(id); await shop.completeMedusa(id, true); assert.equal((await row(id)).stage, 'awaiting-payment', 'one such answer may be a restart');
+  shop.momoDoubts.set(id, Date.now() - 5 * 60_000); await shop.completeMedusa(id, true); assert.equal((await row(id)).stage, 'needs-review');
 });

@@ -22,8 +22,9 @@ export function nextAsk(status: MomoStatus | undefined, secondsLeft: number): nu
   return Math.min(30_000, Math.ceil(mark + 1) * 1000);
 }
 /** The sentence under the heading once the order has moved on without MoMo's own message. A note for staff is never shown. */
-export function afterPayment(order: { stage: string; goodsPaidAt?: string | null; note?: string | null }): string {
+export function afterPayment(order: { stage: string; goodsPaidAt?: string | null; note?: string | null; orderNumber?: string | number | null }): string {
   if (order.stage === "needs-review") return MOMO_REVIEW;
+  if (order.stage === "cancelled" && !order.orderNumber) return "This order could not be placed. Nothing was charged.";
   if (order.stage === "cancelled") return order.note || "This order is closed. If money left your wallet, contact us with the transaction ID.";
   if (order.stage === "refund-pending" || order.stage === "refunded") return "See your orders for the refund.";
   return order.goodsPaidAt ? "We have your payment. There’s nothing more to pay." : "This order is no longer waiting for a payment.";

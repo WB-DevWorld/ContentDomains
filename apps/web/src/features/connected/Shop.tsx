@@ -23,7 +23,7 @@ import { isSavedMessage } from "./shop-saves";
 import { canReview, checkedMessage, orderSteps } from "./shop-journey";
 import { DeliveryChoices, DeliveryFields, PaymentChoices, type PayWith } from "./ShopCheckout";
 import { checkoutOptionsPath, deliveryBody, detailsFrom, missingDetail, placeLine, type CheckoutOptions, type DeliveryDetails } from "./shop-delivery";
-import { MOMO_REVIEW } from "./shop-momo";
+import { MOMO_REVIEW, afterPayment } from "./shop-momo";
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
 // stock come from WooCommerce through the API; the bag and orders live on the server.
@@ -214,7 +214,7 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
       ? <p>Collect it at {order.area}. Bring the order number.</p>
       : <p className="ms-fine">The shop is preparing it. Please don’t travel yet: we’ll tell you when it’s ready to collect at {order.area}.</p>)}
     {stage === "cancelled" && order.checkingPayment && <p className="ms-fine">This order closed without a confirmed payment. If you did pay, please don’t pay again: we’re still checking. If nothing changes, <Link href="/help/contact/">contact Matlao</Link> with this order number.</p>}
-    {stage === "cancelled" && order.payment === "momo" && order.note && <p>{order.note} <Link href="/help/contact/">Contact us</Link></p>}
+    {stage === "cancelled" && order.payment === "momo" && <p>{afterPayment(order)} <Link href="/help/contact/">Contact us</Link></p>}
     {stage === "needs-review" && <p>{order.payment === "momo" ? MOMO_REVIEW : order.note ?? "The shop is checking this payment."}</p>}
     {order.goodsPaidAt && <p className="ms-fine">Something wrong with this order? <Link href="/help/contact/">Contact Matlao</Link> with the order number above.</p>}
     <details><summary>Payment record</summary>
