@@ -7,6 +7,13 @@ If you pay inside the Matlao Shop and your order does not come, or is not what w
 | Version | 1.0 |
 | In force from | 26 December 2026 |
 
+## In short
+
+- **It is free and automatic** for every order you pay for inside the Matlao Shop.
+- **Did not arrive, wrong, faulty or not genuine?** We put it right or refund you.
+- **If you disagree with us,** someone else looks at it again.
+- **Your legal rights stay.** You can go to a court, a public authority or your bank at any time.
+
 ## What is protected
 
 | Problem | What we do |

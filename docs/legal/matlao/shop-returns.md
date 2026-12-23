@@ -7,6 +7,13 @@ You have 14 days after your order arrives to change your mind. If we got somethi
 | Version | 1.0 |
 | In force from | 26 December 2026 |
 
+## In short
+
+- **Changed your mind?** Tell us within 14 days. The item must be unused, and hair and beauty items still sealed.
+- **Wrong, damaged or faulty?** You choose a replacement or a full refund, even if you opened it. We pay the return.
+- **Your money** goes back the way you paid, within 2 working days after we approve the refund.
+- **To start,** send us your order number through [Contact Matlao](/help/contact/?topic=orders).
+
 ## What this covers
 
 This policy covers products you order and pay for inside the Matlao Shop. The seller is Consolidated Businesses. Matlao is run by BPA CETECH GLOBAL LTD, No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana.

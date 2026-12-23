@@ -9,6 +9,12 @@ You have 14 days to change your mind about hair and beauty products, as long as 
 
 These rules add to the [returns policy](shop-returns.md). They cover wigs, bundles, closures, frontals, clip-ins, ponytails, braiding hair, haircare, beauty products and hair tools bought in the Matlao Shop.
 
+## In short
+
+- **Still sealed?** You can return it for any reason within 14 days.
+- **Opened?** You can return it if it is wrong, damaged, faulty or not as described.
+- **Check before you break the seal.** Look at the colour, length and texture through the pack.
+
 ## The sealed pack
 
 The pack is the sealed bag, box or bottle the product itself comes in, inside the delivery parcel. **Look at everything through the pack before you break the seal.**

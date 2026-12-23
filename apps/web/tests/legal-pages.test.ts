@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { headingId, inForce, linkTarget, pageBlocks, parseInline, parseLegal } from "../src/features/connected/legal-markdown.ts";
+import { headingId, inForce, legalLayout, linkTarget, pageBlocks, parseInline, parseLegal } from "../src/features/connected/legal-markdown.ts";
 import { legalSources } from "../src/features/connected/legal-sources.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
@@ -160,4 +160,21 @@ test("the returns rule is said where people decide: product, bag, checkout and o
   const shop = read("features/connected/Shop.tsx");
   assert.ok(shop.indexOf("<PayingMeans />") > 0 && shop.indexOf("<PayingMeans />") < shop.lastIndexOf("type=\"submit\""));
   assert.match(shop, /order\.goodsPaidAt && <OrderHelp \/>/);
+});
+
+test("a policy in force opens with the answer: its first lines, then In short, then the full text (M-152)", () => {
+  for (const key of ["returns", "hairReturns", "delivery", "protection"] as const) {
+    const doc = parseLegal(legalSources[key]);
+    const all = pageBlocks(doc);
+    const { lead, short, blocks } = legalLayout(all, true);
+    assert.equal(lead[0].kind, "paragraph", key);
+    assert.ok(!lead.some(block => block.kind === "table"), key);
+    assert.ok(short.length === 1 && short[0].kind === "list" && short[0].items.length <= 4, key);
+    // Only the dates table and the "In short" heading are drawn another way; no rule is lost.
+    assert.equal(lead.length + short.length + blocks.length, all.length - 2, key);
+  }
+  // The terms name the company and the law in their first table, so it stays.
+  assert.ok(legalLayout(pageBlocks(parseLegal(legalSources.terms)), true).lead.some(block => block.kind === "table"));
+  const draftBlocks = pageBlocks(parseLegal(legalSources.rules));
+  assert.deepEqual(legalLayout(draftBlocks, false), { lead: [], short: [], blocks: draftBlocks });
 });

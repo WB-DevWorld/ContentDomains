@@ -7,6 +7,13 @@ You pay when you order, and your payment confirms the order. If we do not delive
 | Version | 1.0 |
 | In force from | 26 December 2026 |
 
+## In short
+
+- **You pay first.** We do not offer cash on delivery.
+- **Before we send it,** you can cancel for a full refund, for any reason.
+- **If it is late,** you can cancel for a full refund, including delivery.
+- **Until it reaches you,** loss and damage are our responsibility.
+
 ## 1. Paying
 
 1. Your bag shows the full price, including delivery, before you pay.
