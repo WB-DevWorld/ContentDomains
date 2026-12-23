@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 20:13 Ghana time (UTC)
-**Other teams' repositories last read:** 23 Dec 2026, 19:58
+**Last updated:** 23 Dec 2026, 20:28 Ghana time (UTC)
+**Other teams' repositories last read:** 23 Dec 2026, 20:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, until the launch. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
@@ -73,6 +73,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Medusa | PR 263 is now on our staging. **Staging:** switch the flat GHS 30 option off only after the new delivery options are live on staging Medusa; the other way round, buyers would have only pickup or nothing. **Production:** keep it until matlao.com runs a version with PR 263. **New rule since PR 263:** as soon as Medusa offers any option coded `cb-delivery-…`, Matlao stops selling the flat one. Every named option needs a price, and its code may use only letters and hyphens |
 | Medusa | For plans on staging: the plan company, the plan products and the three `MATLAO_PLANS_*` settings, which the owner sets in Dokploy. Its plan address still answered 503 at 11:11 |
 | ERPNext, PIM, Bridge | Launch products, prices and stock in production Medusa |
+| ERPNext, PIM, Bridge | Production update, now PIM 0.29.0 and Bridge 0.22.0 (their record, 20:19). Read against `517dcdc`: Matlao shows the first picture as the main one and ignores the new video and document details, so nothing to change here. **Before the shared picture store is switched on, tell us its web address:** Matlao blocks pictures from addresses it doesn't list |
 | AccessLobby | Answered 23 Dec: used renewal tokens are refused (from its source and local tests, not tried on production). Still needed: agree a time for its production change. We suggest: our release, a sign-in check, then its change |
 
 ## What other teams need from us
@@ -102,6 +103,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 20:28.** Read the other repositories: the ERPNext team's launch versions are now PIM 0.29.0 and Bridge 0.22.0. Our release commit needs no change for them (read in the code, not tried). The shared picture store, if it is switched on, needs its address added to Matlao first.
 - **23 Dec, 20:13.** No change on our side.
 - **23 Dec, 19:58.** Read the other repositories: no change that affects us. No change on our side.
 - **23 Dec, 19:43.** No change on our side.
