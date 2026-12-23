@@ -132,6 +132,11 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-092 | Shop, payment | Trust | The only way to pay was Paystack's page. | S3 | Fixed in source 23 Dec (M-151): Pay with MoMo on your phone, with time left, saved form and "being checked" until the shop confirms. |
 | EA-093 | Shop, bag | Journey | Same-day delivery can still be chosen after the shop's closing time for the day; only its description says so. | S3 | Open: needs Medusa to say when an option is closed. |
 | EA-095 | Shop, bag | Journey | After changing a quantity in a bag with several products, checkout refused every time with "Your bag changed". | S1 | Fixed in source 23 Dec (M-151): the bag and checkout read the items in the same order. A test fails without the fix. |
+| EA-096 | Shop, bag | Simplicity | The bag asked for everything at once: items, four long delivery texts, address, phone, payment, receipt name and total. About three phone screens, with the button at the end. | S2 | Fixed in source 23 Dec (M-151 addendum): Bag, Delivery and Pay as separate steps, with the total and button always in view on phones. |
+| EA-097 | Shop, bag | Clarity | The pay button was greyed out until every detail was in, with one small line saying why. | S2 | Fixed in source 23 Dec: the button works, names what is missing under its field and moves there. |
+| EA-098 | Shop, bag | Journey | After "Continue to payment" a second page asked the member to press pay again. | S2 | Fixed in source 23 Dec: Paystack opens directly when the total is the one agreed. |
+| EA-099 | Shop, bag | Responsiveness | On a computer the left half stood empty beside a long narrow column, and the install card covered the form. | S3 | Fixed in source 23 Dec: two real columns from 761 px, the total stays in view, the install card waits. |
+| EA-100 | Shop, bag | Journey | Refreshing the page in the middle of checkout loses a newly typed address (one from an earlier order comes back). | S3 | Open: keep it on the device until the order is placed, cleared on sign-out. |
 
 ## Design decisions recorded here
 

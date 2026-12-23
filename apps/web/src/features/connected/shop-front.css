@@ -173,8 +173,7 @@
 .shp-undo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); padding: var(--space-1) var(--space-4); border-radius: var(--radius-md); background: var(--color-bg-subtle); font-size: var(--text-md); }
 .ms-shop .shp-undo button { min-height: var(--target-min); }
 .shp-bag-note { padding: var(--space-3) var(--space-4); border: 1px solid var(--danger-line); border-radius: var(--radius-md); background: var(--danger-surface); color: var(--color-danger); font-size: var(--text-md); }
-.shp-bag form, .shp-guest-checkout { padding: var(--space-4); border-radius: var(--radius-xl); background: var(--color-bg-subtle); }
-.shp-bag form .ms-primary { width: 100%; min-height: 48px; }
+.shp-side, .shp-guest-checkout { padding: var(--space-4); border-radius: var(--radius-xl); background: var(--color-bg-subtle); }
 .shp-summary { margin: 0 0 var(--space-4); }
 .shp-summary > div { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-1) 0; }
 .shp-summary dd { margin: 0; font-weight: var(--weight-bold); }
@@ -187,10 +186,10 @@
 .shp-steps [data-state="done"] { border-color: var(--color-accent); }
 .shp-steps [data-state="now"] { border-image: linear-gradient(90deg, var(--color-accent) 50%, var(--color-border) 50%) 1; color: var(--color-text-primary); font-weight: var(--weight-bold); }
 @media (min-width: 900px) {
-  .shp-bag:not([data-empty="true"]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 0 var(--space-8); align-items: start; }
+  .shp-bag:has(> .shp-guest-checkout) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 0 var(--space-8); align-items: start; }
   .shp-bag > * { grid-column: 1; }
-  .shp-bag > .ms-heading, .shp-bag[data-empty="true"] > * { grid-column: 1 / -1; }
-  .shp-bag > :is(form, .shp-guest-checkout) { grid-column: 2; grid-row: 2 / span 4; margin: 0; }
+  .shp-bag > .ms-heading { grid-column: 1 / -1; }
+  .shp-bag > .shp-guest-checkout { grid-column: 2; grid-row: 2 / span 4; margin: 0; }
 }
 @media (max-width: 1140px) { .ms-products.shp-products { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 850px) { .ms-shop.shp-shop { padding-bottom: 7rem; } }
@@ -253,7 +252,40 @@
 .shp-choice-head { display: flex; justify-content: space-between; gap: var(--space-3); }
 .shp-choice-head b { white-space: nowrap; }
 .shp-bag .ms-fields { grid-template-columns: 1fr; margin: 0 0 var(--space-5); }
-.shp-summary > div:last-child { padding-top: var(--space-2); border-top: 1px solid var(--color-border); font-size: var(--text-lg); font-weight: var(--weight-bold); }
+.shp-summary > [data-total] { padding-top: var(--space-2); border-top: 1px solid var(--color-border); font-size: var(--text-lg); font-weight: var(--weight-bold); }
+
+/* Checkout in steps: what to do on the left, what it costs and the way on beside it */
+.ms-shop .shp-bag form.shp-checkout { display: grid; gap: var(--space-5); max-width: none; margin: 0; }
+.shp-checkout-main { min-width: 0; }
+.shp-checkout-main ul { margin: 0; }
+.shp-side .shp-summary { margin-bottom: var(--space-3); }
+.shp-side .ms-fine { margin: var(--space-2) 0 0; }
+.shp-side .ms-fine a { text-decoration: underline; text-underline-offset: 3px; }
+/* Nothing else asks for attention while someone is buying. */
+body:has(.shp-checkout) .mn-install { display: none; }
+.shp-paybar { display: block; }
+.shp-paybar > span { display: none; }
+.ms-shop .shp-paybar .ms-primary { width: 100%; min-height: 48px; }
+.shp-checkout-steps { max-width: 480px; margin-top: var(--space-5); }
+.shp-checkout-steps li { font-size: var(--text-sm); }
+.ms-shop .shp-checkout-steps button { min-height: var(--target-min); padding: 0; border: 0; background: none; color: var(--color-accent); font: inherit; font-weight: var(--weight-bold); text-decoration: underline; text-underline-offset: 3px; }
+.shp-checkout-steps span { display: inline-flex; align-items: center; min-height: var(--target-min); }
+.shp-chosen, .shp-receipt-name { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-surface); }
+.shp-receipt-name { align-items: center; }
+.shp-chosen > div { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
+.shp-chosen small { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.ms-shop :is(.shp-chosen, .shp-receipt-name) button { flex: none; min-height: var(--target-min); }
+.ms-shop .shp-field-issue { color: var(--color-danger); font-weight: var(--weight-bold); }
+@media (min-width: 761px) {
+  .ms-shop .shp-bag form.shp-checkout { grid-template-columns: minmax(0, 1fr) minmax(270px, 340px); gap: var(--space-8); align-items: start; }
+  .shp-side { position: sticky; top: calc(var(--space-16) + var(--space-4)); }
+}
+@media (max-width: 760px) {
+  .shp-paybar { display: flex; }
+  .shp-paybar > span { display: grid; }
+  .ms-shop .shp-paybar .ms-primary { width: auto; min-width: 9.5rem; }
+}
+@media (max-height: 500px) { .shp-side { position: static; } }
 
 .shp-momo { display: grid; gap: var(--space-5); max-width: 620px; }
 .shp-momo > * { margin: 0; min-width: 0; }

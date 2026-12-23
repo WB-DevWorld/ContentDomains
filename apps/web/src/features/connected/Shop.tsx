@@ -21,8 +21,8 @@ import { setGuestQuantity } from "./shop-local";
 import { useShopSaves } from "./ShopSaves";
 import { isSavedMessage } from "./shop-saves";
 import { canReview, checkedMessage, orderSteps } from "./shop-journey";
-import { DeliveryChoices, DeliveryFields, PaymentChoices, type PayWith } from "./ShopCheckout";
-import { checkoutOptionsPath, deliveryBody, detailsFrom, missingDetail, placeLine, type CheckoutOptions, type DeliveryDetails } from "./shop-delivery";
+import { CheckoutSteps, DeliveryChoices, DeliveryChosen, DeliveryFields, PaymentChoices, ReceiptName, type PayWith } from "./ShopCheckout";
+import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, missingPart, openStep, payNow, placeLine, stepFromSearch, stepPath, type CheckoutOptions, type CheckoutStep, type DeliveryDetails } from "./shop-delivery";
 import { MOMO_REVIEW, afterPayment } from "./shop-momo";
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
@@ -274,6 +274,11 @@ function ShopFor({ view }: { view: ShopView }) {
   const [typedDetails, setTypedDetails] = useState<DeliveryDetails | null>(null);
   const [payWith, setPayWith] = useState<PayWith>("paystack");
   const [accept, setAccept] = useState(false);
+  const [step, setStep] = useState<CheckoutStep>("bag");
+  /** The member has tried to go on, so what is missing is pointed out. */
+  const [tried, setTried] = useState(false);
+  const stepTitle = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
   const billing = useBillingName();
   // M-117/M-124: a bag can hold items from several shops; one checkout covers one shop.
   const [seller, setSeller] = useState("");
@@ -298,6 +303,15 @@ function ShopFor({ view }: { view: ShopView }) {
     } else setFilters({ ...DEFAULT_FILTERS, inStock: false }); // A sold-out item in the bag still has a name and a photo.
     setNow(Date.now());
     setReady(true);
+  }, [view]);
+  // The checkout step is in the address, so the phone's own Back button goes back one step.
+  useEffect(() => {
+    if (view !== "bag") return;
+    const read = () => setStep(stepFromSearch(location.search));
+    read();
+    const back = () => { moved.current = true; read(); };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
   }, [view]);
   // Older links pointed at the bag and orders on this page.
   useEffect(() => {
@@ -373,8 +387,34 @@ function ShopFor({ view }: { view: ShopView }) {
   // The shop's own price for the items wins over the listed ones, so the total here is the one charged.
   const goods = offer?.goods ?? total;
   const choice = offer?.options.find(option => option.code === (picked || last.choice));
-  const missing = missingDetail(choice, details, areas);
+  const missing = missingPart(choice, details, areas);
+  const due = goods + (choice && step !== "bag" ? choice.price : 0);
+  // One thing at a time: the bag, then delivery, then paying.
+  const at: CheckoutStep = !lines.length || !session || unavailableLines ? "bag" : openStep(step, !pricedNow || !missing || !offer);
   if (payWith === "momo" && offer && !offer.momo) setPayWith("paystack");
+
+  const paying = at === "pay" || (at === "delivery" && !pricedNow);
+  function go(next: CheckoutStep) {
+    moved.current = true; setTried(false); setStatus(""); setStep(next);
+    history.pushState(null, "", stepPath(next));
+  }
+  /** On from the bag; a member whose last order already settles delivery goes straight to paying. */
+  const checkOut = () => go(pricedNow && choice && !missing ? "pay" : "delivery");
+  const form = useRef<HTMLFormElement>(null);
+  function next() {
+    if (at === "bag") return checkOut();
+    if (at === "pay" || !pricedNow) return void checkout();
+    if (!missing) return go("pay");
+    setTried(true);
+    form.current?.querySelector<HTMLElement>(missing.field === "choice" ? "[name=delivery-choice]" : `[name=${missing.field}]`)?.focus();
+  }
+  // A new step starts at its top, and a screen reader hears its name.
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    window.scrollTo({ top: 0 });
+    stepTitle.current?.focus({ preventScroll: true });
+  }, [at]);
 
   async function run<T>(job: () => Promise<T>, message: string | ((result: T) => string) = "") {
     if (busy) return;
@@ -422,7 +462,13 @@ function ShopFor({ view }: { view: ShopView }) {
       try {
         const order = await api<Order>("/api/shop/checkout", { method: "POST", csrfToken: session!.csrfToken, timeoutMs: 60_000, body: { ...how, market, seller: sellerGroup, bagSnapshot } });
         setAccept(false);
-        if (stillHere()) router.push(order.payment === "momo" ? "/shop/pay/?order=" + order.id : "/shop/orders/?placed=1");
+        if (!stillHere()) return;
+        const pay = payNow(order, due);
+        if (!pay) return router.push(order.payment === "momo" ? "/shop/pay/?order=" + order.id : "/shop/orders/?placed=1");
+        // The member has just agreed to this total, so nothing else stands before Paystack. Coming back lands on the order.
+        history.replaceState(null, "", "/shop/orders/");
+        window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); }, { once: true });
+        location.assign(pay);
       } catch (error) {
         // The items are back in the bag; its prices and choices may have changed.
         reloadBag(); if (pricedNow) offerRead.reload();
@@ -544,86 +590,94 @@ function ShopFor({ view }: { view: ShopView }) {
   </div>;
 
   return <div className="ms-shop shp-shop">
-    <ShopBar current="bag" count={qty} />
+    {at === "bag" ? <ShopBar current="bag" count={qty} /> : <CheckoutSteps at={at} go={go} />}
     {notes}
     <section id="ms-bag" className="ms-bag shp-bag" data-empty={!qty}>
-      <div className="ms-heading"><h1>Your bag</h1><small>{qty} {qty === 1 ? "item" : "items"}</small></div>
-      {session && removed && <p className="shp-undo" role="status">{removed.title} was removed. <button type="button" className="ms-linkish" disabled={busy} onClick={() => void run(async () => {
+      <div className="ms-heading"><h1 ref={stepTitle} tabIndex={-1}>{CHECKOUT_STEPS.find(item => item.step === at)!.title}</h1>{at === "bag" && <small>{qty} {qty === 1 ? "item" : "items"}</small>}</div>
+      {session && removed && at === "bag" && <p className="shp-undo" role="status">{removed.title} was removed. <button type="button" className="ms-linkish" disabled={busy} onClick={() => void run(async () => {
         setBag(await api<Bag>(`/api/shop/bag/${encodeURIComponent(removed.id)}`, { method: "PUT", csrfToken: session!.csrfToken, body: { quantity: removed.quantity } }));
         setRemoved(null);
       })}>Undo</button></p>}
       {!session ? sessionStatus === "expired" ? <div className="shp-empty"><h2>Sign in again to see your bag</h2><p>Your session ended. Everything in your bag is kept in your account.</p><a className="ms-primary" href={signInPath("/shop/bag/")}>Sign in</a></div> : guest ? <GuestBag lines={guestLines} products={data?.products ?? []} closed={data && !marketOpen ? countries[market] ?? market : ""} loading={!data} /> : <Loading text="Opening your bag…" /> : bagProblem ?? (bagLoading ? <Loading text="Opening your bag…" /> : !lines.length ? <EmptyBag /> : <>
-        <ul>{lines.map(l => <li key={l.productId}>
-          <span className="shp-line">
-            <ShopPhoto src={catalogItem(data?.products ?? [], l.productId)?.variation?.image ?? catalogItem(data?.products ?? [], l.productId)?.product.image ?? null} category={catalogItem(data?.products ?? [], l.productId)?.product.category ?? "Shop"} size={72} />
-            <span><strong>{l.pageId ? <Link href={productPath(l.productId)} className="ms-card-link">{l.title}</Link> : l.title}</strong>{l.options && <small className="ms-line-options">{l.options}</small>}<small>{money(l.unitPrice)} each{sellers.length > 1 && l.seller ? ` · ${l.seller.label}` : ""}</small>
-              {!l.available && <small className="shp-line-issue">{l.stock > 0 ? `Only ${l.stock} left` : l.unitPrice > 0 ? "Out of stock" : "No longer offered"}</small>}
-              <button type="button" className="ms-linkish" disabled={busy} aria-label={`Remove ${l.title}${l.options ? ", " + l.options : ""}`} onClick={() => removeLine(l)}>Remove</button></span>
-          </span>
-          <div className="ms-stepper">
-            <button type="button" disabled={busy} aria-label={"Remove one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => l.quantity === 1 ? removeLine(l) : void setQuantity(l.productId, l.quantity - 1)}>−</button>
-            <span>{l.quantity}</span>
-            <button type="button" disabled={busy || l.quantity >= l.stock} aria-label={"Add one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity + 1)}>+</button>
-          </div>
-          <strong>{money(l.quantity * l.unitPrice)}</strong>
-        </li>)}</ul>
-        {unavailableLines && <p role="status" className="shp-bag-note">{marketOpen ? "Something in your bag can’t be bought as it is. Lower the number or remove it to continue." : `The shop isn’t open in ${countries[market] ?? market}. Choose another shopping country on the shop page to continue.`}</p>}
-        <form onSubmit={event => { event.preventDefault(); void checkout(); }}>
-          {sellers.length > 1 && <label>Check out items from
-            <select value={sellerGroup} onChange={event => { setSeller(event.target.value); setAccept(false); }}>
-              {sellers.map(([group, label]) => <option key={group} value={group}>{label}</option>)}
-            </select>
-            <small className="ms-fine">Each shop is paid separately. The other items stay in your bag.</small>
-          </label>}
-          {pricedNow ? <>
-            <DeliveryChoices options={offer} value={choice?.code ?? ""} onChange={setPicked} busy={offerRead.loading} error={offerRead.error} retry={offerRead.reload} />
-            {choice && <DeliveryFields choice={choice} details={details} change={next => setTypedDetails({ ...details, ...next })} areas={areas} />}
-            {offer?.momo && <PaymentChoices value={payWith} onChange={setPayWith} />}
-          </> : <>
-            <label>Receive your order
-              <select value={method} onChange={event => { setMethod(event.target.value as typeof method); setAccept(false); }}>
-                <option value="delivery">Prepaid delivery · quote follows</option>
-                {settings?.pickupEnabled && <option value="pickup">Pickup · {settings.pickupDesk}</option>}
-              </select>
-            </label>
-            {method === "delivery" && <>
-              <div className="ms-fields">
-                <label>Delivery country
-                  <select value={destination} onChange={event => { setDestination(event.target.value); setAccept(false); }}>
-                    {Object.entries(countries).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-                  </select>
-                </label>
-                {deliverable && <label>Delivery area
-                  <input required value={area} maxLength={120} placeholder="Neighbourhood or town" onChange={event => { setArea(event.target.value); setAccept(false); }} />
-                </label>}
+        <form ref={form} noValidate={pricedNow} className="shp-checkout" onSubmit={event => { event.preventDefault(); next(); }}>
+          <div className="shp-checkout-main">
+            {at === "bag" ? <>
+            <ul>{lines.map(l => <li key={l.productId}>
+              <span className="shp-line">
+                <ShopPhoto src={catalogItem(data?.products ?? [], l.productId)?.variation?.image ?? catalogItem(data?.products ?? [], l.productId)?.product.image ?? null} category={catalogItem(data?.products ?? [], l.productId)?.product.category ?? "Shop"} size={72} />
+                <span><strong>{l.pageId ? <Link href={productPath(l.productId)} className="ms-card-link">{l.title}</Link> : l.title}</strong>{l.options && <small className="ms-line-options">{l.options}</small>}<small>{money(l.unitPrice)} each{sellers.length > 1 && l.seller ? ` · ${l.seller.label}` : ""}</small>
+                  {!l.available && <small className="shp-line-issue">{l.stock > 0 ? `Only ${l.stock} left` : l.unitPrice > 0 ? "Out of stock" : "No longer offered"}</small>}
+                  <button type="button" className="ms-linkish" disabled={busy} aria-label={`Remove ${l.title}${l.options ? ", " + l.options : ""}`} onClick={() => removeLine(l)}>Remove</button></span>
+              </span>
+              <div className="ms-stepper">
+                <button type="button" disabled={busy} aria-label={"Remove one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => l.quantity === 1 ? removeLine(l) : void setQuantity(l.productId, l.quantity - 1)}>−</button>
+                <span>{l.quantity}</span>
+                <button type="button" disabled={busy || l.quantity >= l.stock} aria-label={"Add one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity + 1)}>+</button>
               </div>
-              {!deliverable
-                ? <p role="status">Delivery to this destination is unavailable. Choose an eligible destination or pickup.</p>
-                : <p>Today covers the goods. Delivery is quoted separately. Declining cancels the order and starts a full goods refund. Dispatch waits for both payments.</p>}
+              <strong>{money(l.quantity * l.unitPrice)}</strong>
+            </li>)}</ul>
+            {unavailableLines && <p role="status" className="shp-bag-note">{marketOpen ? "Something in your bag can’t be bought as it is. Lower the number or remove it to continue." : `The shop isn’t open in ${countries[market] ?? market}. Choose another shopping country on the shop page to continue.`}</p>}
+            </> : !pricedNow ? <>
+              <label>Receive your order
+                <select value={method} onChange={event => { setMethod(event.target.value as typeof method); setAccept(false); }}>
+                  <option value="delivery">Prepaid delivery · quote follows</option>
+                  {settings?.pickupEnabled && <option value="pickup">Pickup · {settings.pickupDesk}</option>}
+                </select>
+              </label>
+              {method === "delivery" && <>
+                <div className="ms-fields">
+                  <label>Delivery country
+                    <select value={destination} onChange={event => { setDestination(event.target.value); setAccept(false); }}>
+                      {Object.entries(countries).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                    </select>
+                  </label>
+                  {deliverable && <label>Delivery area
+                    <input required value={area} maxLength={120} placeholder="Neighbourhood or town" onChange={event => { setArea(event.target.value); setAccept(false); }} />
+                  </label>}
+                </div>
+                {!deliverable
+                  ? <p role="status">Delivery to this destination is unavailable. Choose an eligible destination or pickup.</p>
+                  : <p>Today covers the goods. Delivery is quoted separately. Declining cancels the order and starts a full goods refund. Dispatch waits for both payments.</p>}
+              </>}
+              {!simulated && <BillingNameField billing={billing} disabled={busy} />}
+              <label className="ms-consent"><input type="checkbox" checked={accept} onChange={event => setAccept(event.target.checked)} required /> {method === "delivery" ? "I understand the separate delivery quote." : `I’ll collect at ${settings?.pickupDesk ?? "the pickup desk"}.`}</label>
+            </> : at === "delivery" ? <>
+              <DeliveryChoices options={offer} value={choice?.code ?? ""} onChange={code => { setPicked(code); setTried(false); }} busy={offerRead.loading} error={offerRead.error} retry={offerRead.reload} />
+              {tried && missing?.field === "choice" && <p role="alert" className="shp-field-issue">{missing.text}</p>}
+              {choice && <DeliveryFields choice={choice} details={details} change={next => setTypedDetails({ ...details, ...next })} areas={areas} missing={tried ? missing : null} />}
+            </> : !choice ? offerRead.error ? <Problem message={offerRead.error} retry={offerRead.reload} /> : <Loading text="Reading delivery prices…" /> : <>
+              <DeliveryChosen choice={choice} details={details} change={() => go("delivery")} />
+              {offer?.momo && <PaymentChoices value={payWith} onChange={setPayWith} />}
+              {!simulated && <ReceiptName billing={billing} disabled={busy} />}
             </>}
-          </>}
-          {!simulated && <BillingNameField billing={billing} disabled={busy} />}
-          {pricedNow ? <>
-            {choice && <dl className="shp-summary">
-              <div><dt>Items</dt><dd>{money(goods)}</dd></div>
-              <div><dt>{choice.method === "pickup" ? "Pickup" : "Delivery"}</dt><dd>{choice.price ? money(choice.price) : "Free"}</dd></div>
-              <div><dt>Total to pay</dt><dd>{money(goods + choice.price)}</dd></div>
-            </dl>}
-            <button type="submit" className="ms-primary" aria-describedby="shp-missing" disabled={busy || unavailableLines || offerRead.loading || Boolean(missing) || (!simulated && !billing.valid)}>
-              {simulated ? "Simulate payment" : payWith === "momo" ? "Place order and pay with MoMo" : "Continue to payment"}{choice ? ` · ${money(goods + choice.price)}` : ""}
-            </button>
-            <p id="shp-missing" className="ms-fine">{unavailableLines ? "" : missing || (payWith === "momo" ? "We show you the account to send the money to next." : simulated ? "" : "You pay on Paystack’s secure page. Nothing is charged before that.")}</p>
-          </> : <>
-            <label className="ms-consent"><input type="checkbox" checked={accept} onChange={event => setAccept(event.target.checked)} required /> {method === "delivery" ? "I understand the separate delivery quote." : `I’ll collect at ${settings?.pickupDesk ?? "the pickup desk"}.`}</label>
-            <button type="submit" className="ms-primary" disabled={busy || unavailableLines || !accept || (!simulated && !billing.valid) || (method === "delivery" && (!deliverable || area.trim().length < 2))}>
-              {simulated ? "Simulate goods payment" : "Pay for goods"} · {money(total)}
-            </button>
-          </>}
+          </div>
+          <aside className="shp-side" aria-label="Order summary">
+            {at === "bag" && sellers.length > 1 && <label>Check out items from
+              <select value={sellerGroup} onChange={event => { setSeller(event.target.value); setAccept(false); }}>
+                {sellers.map(([group, label]) => <option key={group} value={group}>{label}</option>)}
+              </select>
+              <small className="ms-fine">Each shop is paid separately. The other items stay in your bag.</small>
+            </label>}
+            <dl className="shp-summary">
+              <div><dt>Items ({checkoutLines.reduce((sum, l) => sum + l.quantity, 0)})</dt><dd>{money(goods)}</dd></div>
+              {at !== "bag" && choice ? <>
+                <div><dt>{choice.method === "pickup" ? "Pickup" : "Delivery"}</dt><dd>{choice.price ? money(choice.price) : "Free"}</dd></div>
+                <div data-total><dt>Total to pay</dt><dd>{money(due)}</dd></div>
+              </> : <div><dt>Delivery or pickup</dt><dd>{at === "bag" ? "Next step" : pricedNow ? "Not chosen yet" : "Quoted after"}</dd></div>}
+            </dl>
+            <div className="shp-buybar shp-paybar">
+              <span><small>{at !== "bag" && choice ? "Total to pay" : "Items"}</small><strong>{money(due)}</strong></span>
+              <button type="submit" className="ms-primary" disabled={busy || unavailableLines || (at !== "bag" && pricedNow && !offer) || (paying && (pricedNow ? offerRead.loading || !choice : !accept || (method === "delivery" && (!deliverable || area.trim().length < 2)))) || (paying && !simulated && !billing.valid)}>
+                {at === "bag" ? "Check out" : !paying ? "Continue" : simulated ? "Simulate payment" : payWith === "momo" ? "Place order" : "Pay now"}
+              </button>
+            </div>
+            {paying && pricedNow && !simulated && <p className="ms-fine">{payWith === "momo" ? "Next, we show you where to send the money." : "Next, you pay on Paystack’s secure page. Nothing is charged before that."}</p>}
+            <p className="ms-fine">Need help? <Link href="/help/contact/">Ask Matlao</Link></p>
+          </aside>
         </form>
       </>)}
     </section>
-    <RecentlyViewed />
-    <ShopFacts catalog={data} products={offered.current} />
+    {at === "bag" && <RecentlyViewed />}
     <div ref={toastRef} role="status" aria-live="polite" className={status ? "ms-toast" : ""}>{status}</div>
     <ShopToast message={added} onClose={() => setAdded("")} />
   </div>;

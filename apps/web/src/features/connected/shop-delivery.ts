@@ -18,13 +18,38 @@ export function checkoutOptionsPath(seller: string, lines: { productId: string; 
   return `/api/shop/checkout-options?seller=${encodeURIComponent(seller)}&bag=${lines.length}-${hash.toString(36)}`;
 }
 
-/** The first thing still missing, in words; empty when the order can go ahead. */
-export function missingDetail(choice: DeliveryChoice | undefined, details: DeliveryDetails, areas: string[]): string {
-  if (!choice) return "Choose how to receive your order.";
+export type MissingPart = { field: "choice" | keyof DeliveryDetails; text: string };
+/** The first thing still missing: which field, and what to do about it. Null when delivery is settled. */
+export function missingPart(choice: DeliveryChoice | undefined, details: DeliveryDetails, areas: string[]): MissingPart | null {
+  if (!choice) return { field: "choice", text: "Choose how to receive your order." };
   const phoned = isGhanaPhone(details.phone);
-  if (choice.kind === "pickup") return !details.phone.trim() || phoned ? "" : "Check the WhatsApp number, or leave it empty.";
-  if (choice.kind === "station") return details.town.trim().length < 2 ? "Enter the town the goods are going to." : details.station.trim().length < 3 ? "Enter the Accra bus station." : phoned ? "" : "Enter a Ghana phone number the station can call.";
-  return !areas.includes(details.area) ? "Choose your area." : details.address.trim().length < 5 ? "Enter your street and house number, or a landmark." : phoned ? "" : "Enter a Ghana phone number the courier can call.";
+  const phone = (text: string): MissingPart | null => phoned ? null : { field: "phone", text };
+  if (choice.kind === "pickup") return details.phone.trim() ? phone("Check the WhatsApp number, or leave it empty.") : null;
+  if (choice.kind === "station") {
+    if (details.town.trim().length < 2) return { field: "town", text: "Enter the town the goods are going to." };
+    if (details.station.trim().length < 3) return { field: "station", text: "Enter the Accra bus station." };
+    return phone("Enter a Ghana phone number the station can call.");
+  }
+  if (!areas.includes(details.area)) return { field: "area", text: "Choose your area." };
+  if (details.address.trim().length < 5) return { field: "address", text: "Enter your street and house number, or a landmark." };
+  return phone("Enter a Ghana phone number the courier can call.");
+}
+
+/** Checkout is three small steps on one page; the address carries the step, so Back works (M-151). */
+export type CheckoutStep = "bag" | "delivery" | "pay";
+export const CHECKOUT_STEPS: { step: CheckoutStep; label: string; title: string }[] = [
+  { step: "bag", label: "Bag", title: "Your bag" },
+  { step: "delivery", label: "Delivery", title: "How do you want to get it?" },
+  { step: "pay", label: "Pay", title: "Check and pay" },
+];
+export function stepFromSearch(search: string): CheckoutStep {
+  const step = new URLSearchParams(search).get("step");
+  return step === "delivery" || step === "pay" ? step : "bag";
+}
+export const stepPath = (step: CheckoutStep) => step === "bag" ? "/shop/bag/" : `/shop/bag/?step=${step}`;
+/** Where the page really is: an unsettled delivery comes before paying, whatever the address says. */
+export function openStep(asked: CheckoutStep, settled: boolean): CheckoutStep {
+  return asked === "pay" && !settled ? "delivery" : asked;
 }
 
 /** What checkout sends for a choice: only the details that choice uses. */
@@ -33,6 +58,15 @@ export function deliveryBody(choice: DeliveryChoice, details: DeliveryDetails, t
   if (choice.kind === "pickup") return { ...base, area: "", ...(details.phone.trim() ? { phone: details.phone } : {}) };
   if (choice.kind === "station") return { ...base, area: details.town.trim(), address: details.station.trim(), phone: details.phone };
   return { ...base, area: details.area, address: details.address.trim(), phone: details.phone };
+}
+
+/**
+ * Paystack's page for an order just placed, when it asks for exactly the total the member agreed to.
+ * Otherwise null: the order's own page then shows the shop's figures before any payment.
+ */
+export function payNow(order: { payment?: string | null; backend?: string; stage: string; goodsPaymentUrl?: string | null; amountDue?: number | null }, agreed: number): string | null {
+  if (order.payment === "momo" || order.backend !== "medusa" || order.stage !== "awaiting-payment" || !order.goodsPaymentUrl?.startsWith("https://")) return null;
+  return typeof order.amountDue === "number" && Math.abs(order.amountDue - agreed) < 0.005 ? order.goodsPaymentUrl : null;
 }
 
 type Placed = { method: "pickup" | "delivery"; area: string; address?: string | null; phone?: string | null; deliveryOption?: { code: string; name: string } | null };

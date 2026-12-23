@@ -1,11 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { NO_DETAILS, checkoutOptionsPath, deliveryBody, detailsFrom, missingDetail, placeLine, type DeliveryChoice } from "../src/features/connected/shop-delivery.ts";
+import { NO_DETAILS, checkoutOptionsPath, deliveryBody, detailsFrom, missingPart, openStep, payNow, placeLine, stepFromSearch, stepPath, type DeliveryChoice } from "../src/features/connected/shop-delivery.ts";
 import { EMPTY_DRAFT, afterPayment, clearDrafts, clock, isTransactionId, keepDraft, nextAsk, readDraft } from "../src/features/connected/shop-momo.ts";
 
 // M-151: delivery choices in the bag and the MoMo page.
 const choice = (kind: DeliveryChoice["kind"], price = 80): DeliveryChoice => ({ code: kind === "pickup" ? "pickup" : "delivery-" + kind, kind, method: kind === "pickup" ? "pickup" : "delivery", title: kind, description: "", price });
 const full = { area: "Labone", address: "12 Palm Street", town: "Tamale", station: "VIP, Circle", phone: "024 123 4567" };
+
+/** What the member is told is missing, or "" when delivery is settled. */
+const missingDetail = (...of: Parameters<typeof missingPart>) => missingPart(...of)?.text ?? "";
 
 test("prices are asked again after every change to the bag, and not for the same bag in another order", () => {
   const a = { productId: "med-cetech-variant_A", quantity: 1 }; const b = { productId: "med-cetech-variant_B", quantity: 2 };
@@ -68,4 +71,34 @@ test("the form is kept in this tab until it is sent, and a broken store never br
   Object.assign(globalThis, { sessionStorage: tab }); clearDrafts(); assert.deepEqual(Object.keys(tab), ["matlao.other"], "signing out leaves no payment form");
   Object.assign(globalThis, { sessionStorage: { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("full"); } } });
   keepDraft("o1", draft); assert.deepEqual(readDraft("o1"), EMPTY_DRAFT);
+});
+
+test("checkout is three steps, each with its own address", () => {
+  for (const step of ["bag", "delivery", "pay"] as const) assert.equal(stepFromSearch(new URL(stepPath(step), "https://matlao.com").search), step);
+  assert.equal(stepFromSearch("?step=done"), "bag", "an unknown step opens the bag");
+  assert.equal(openStep("pay", false), "delivery", "nobody pays before delivery is settled");
+  assert.equal(openStep("pay", true), "pay");
+  assert.equal(openStep("bag", false), "bag");
+});
+
+test("what is missing names its field, in the order the fields are shown", () => {
+  const areas = ["Labone"];
+  assert.equal(missingPart(undefined, NO_DETAILS, areas)?.field, "choice");
+  assert.equal(missingPart(choice("next-day"), NO_DETAILS, areas)?.field, "area");
+  assert.equal(missingPart(choice("next-day"), { ...NO_DETAILS, area: "Labone" }, areas)?.field, "address");
+  assert.equal(missingPart(choice("next-day"), { ...NO_DETAILS, area: "Labone", address: "12 Palm Street" }, areas)?.field, "phone");
+  assert.equal(missingPart(choice("station"), NO_DETAILS, areas)?.field, "town");
+  assert.equal(missingPart(choice("station"), { ...NO_DETAILS, town: "Tamale" }, areas)?.field, "station");
+  assert.equal(missingPart(choice("pickup"), NO_DETAILS, areas), null);
+});
+
+test("Paystack opens straight away only for the exact total the member agreed to", () => {
+  const order = { payment: "paystack", backend: "medusa", stage: "awaiting-payment", goodsPaymentUrl: "https://checkout.paystack.com/abc", amountDue: 1390 };
+  assert.equal(payNow(order, 1390), order.goodsPaymentUrl);
+  assert.equal(payNow(order, 1340), null, "a different total is shown on the order first");
+  assert.equal(payNow({ ...order, amountDue: null }, 1390), null);
+  assert.equal(payNow({ ...order, payment: "momo" }, 1390), null);
+  assert.equal(payNow({ ...order, backend: "woo" }, 1390), null);
+  assert.equal(payNow({ ...order, stage: "needs-review" }, 1390), null);
+  assert.equal(payNow({ ...order, goodsPaymentUrl: "javascript:alert(1)" }, 1390), null);
 });
