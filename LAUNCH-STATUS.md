@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 21:59 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 22:03 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 21:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -47,6 +47,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | What | State |
 |---|---|
+| Launch products show code marks such as `<p>` in their descriptions on staging (their text arrives as HTML) | Fix built in [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277), no migration. Needs its checks, an independent review and the owner's yes. Not in `517dcdc`: it must be live on matlao.com before the shop opens, not before the first release. ERPNext and Medusa: nothing to change |
 | Release commit for matlao.com: `517dcdc` | Dry run on the production server passed at 17:07: no refusals, no setting named. It checks that settings are valid in form, not that outside services work, and it runs no migrations. Waits for the owner's typed approval |
 
 **There is no cut-off time for merges.** `517dcdc` is the release commit. A later commit replaces it only for a launch fault, and then needs a new dry run. Other merges wait until matlao.com is released.
@@ -108,6 +109,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 22:03.** Fault found on staging: the six launch products show code marks in their descriptions. The fix is in PR 277, not merged. It must be live before the shop opens, and doesn't hold up our release with the shop closed.
 - **23 Dec, 21:59.** Staging Medusa runs its launch version, so a signed-in order through Matlao can now test the new delivery choices and MoMo. Our staging shop answers in about half a second and still lists 19 products (checked signed out). The owner has created Medusa's three new production servers; they are not set up yet.
 - **23 Dec, 21:43.** No change to the launch. PR 276 (notes only) is open.
 - **23 Dec, 21:37.** PR 275 is our side of telling test from real plan payments: built, reviewed, not merged. Medusa: live plan checkout in Matlao stays closed until your `abe4111` is on production. The release commit `517dcdc` is safe without it while plans are switched off.
