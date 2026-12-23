@@ -19,6 +19,10 @@ The rest of this page describes the original WooCommerce shop. An order from the
 | Event | How Matlao learns it | What happens |
 | --- | --- | --- |
 | Checkout for delivery | Member | Needs an area from Admin > Shop > Delivery areas (`deliveryAreas`; empty means pickup only), a Ghana phone number and an address. They go to Medusa's shipping address (`city`, `phone`, `address_1`). Prices stay in Medusa. |
+| Delivery choice (M-151) | Medusa's delivery options for that bag | The member picks same day, next day, bus station or pickup, at Medusa's price. The flat option is used only when Medusa offers no named one. A bus station order takes any town plus the Accra station, not a listed area. |
+| Pay with MoMo on your phone (M-151) | Medusa's MoMo status | Order `awaiting-payment`; Medusa holds the goods for a limited time that can be extended once. The member sends the money, then the transaction ID and screenshot. |
+| MoMo proof sent | Medusa accepts it | Still `awaiting-payment`, shown as being checked. Admin shows **MoMo payment to check**; staff check it in Medusa. It cannot be dispatched, and the 24-hour rule does not close it. |
+| MoMo confirmed / rejected or out of time | Medusa captures the full amount / Medusa's status | As Paid below / `cancelled` with Medusa's reason. The goods go back in the bag only when the time ran out, because a rejected order had a payment claimed. Medusa's order is read first: captured money is never closed as unpaid, and money taken within 14 days of the order goes to review. |
 | Paid | Medusa completes the cart after Paystack verifies | `ready-to-dispatch` or `pickup` ("being prepared"). |
 | Not paid in 24 hours | Worker | `cancelled`. The order is asked about again for 14 days, hourly at first, then less often. |
 | Paid after that | Worker | `needs-review`, and the member is told not to pay again. Staff press **Paid, continue order**, or refund it in Medusa. Matlao never continues it by itself, because the member may have ordered again. |
@@ -27,6 +31,8 @@ The rest of this page describes the original WooCommerce shop. An order from the
 | Part refund | Medusa `refunded_amount` | The stage stays; the amount shows as "Refunded so far". |
 | Cancelled in Medusa, money not yet back | Medusa `canceled` | `refund-pending`; it can no longer be dispatched. |
 | Full refund | Medusa `refunded` | `refunded`. |
+
+**Rolling back to a release before M-151:** switch manual MoMo off in Medusa first, and settle its open orders there. The older release cannot mark them paid, because the database refuses it, but it can promise a refund for one cancelled in Medusa before any money came, and 20 or more open ones would hold up its Paystack checks.
 
 Refunds are made in Medusa, never in Matlao. Open orders are read every 10 minutes and finished ones twice a day for 60 days. Matlao's commission is returned in proportion to the goods refunded: a refund up to the goods total counts as goods, because Medusa does not say which part was delivery. A commission already paid goes back to the store owner's wallet; one still owed is reduced.
 

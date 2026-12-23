@@ -26,7 +26,9 @@ const contentSecurityPolicy = [
   "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
   // flairoc.com: product photos of FLAIROC's connected redirect store (M-145).
-  "img-src 'self' data: blob: https://*.backblazeb2.com https://*.matlao.com https://flairoc.com https://tiles.openfreemap.org" + mediaOrigin,
+  // cetechbpa.com: photos of the CETECH store's products (M-151), direct or through WordPress's picture
+  // service, which is limited to that site's folder.
+  "img-src 'self' data: blob: https://*.backblazeb2.com https://*.matlao.com https://flairoc.com https://cetechbpa.com https://staging.cetechbpa.com https://i0.wp.com/cetechbpa.com/ https://i0.wp.com/staging.cetechbpa.com/ https://tiles.openfreemap.org" + mediaOrigin,
   "media-src 'self' blob: https://*.backblazeb2.com https://*.matlao.com" + mediaOrigin,
   "connect-src 'self' https://*.backblazeb2.com https://cloudflareinsights.com https://tiles.openfreemap.org",
   "worker-src 'self' blob:",

@@ -169,6 +169,9 @@ test('the download includes shop orders and paid campaigns; the purge keeps mone
   const unpaid = await order('awaiting-payment', 'delivery', '12 Secret Street, Osu', false);
   const open = await order('ready-to-dispatch', 'delivery', '14 Open Road, Osu', true);
   const done = await order('collected', 'delivery', '16 Done Lane, Osu', true);
+  // M-151: a MoMo payment already sent for checking is not cancelled by the deletion.
+  const checked = await order('awaiting-payment', 'pickup', 'The desk', false);
+  await sql.query("UPDATE shop_orders SET payment_method='momo',momo_submitted_at=now() WHERE id=$1", [checked]);
   await sql.query("UPDATE shop_orders SET contact_phone='+233241234567',delivery_address='16 Done Lane' WHERE id=ANY($1::uuid[])", [[unpaid, open, done]]);
   const campaign = async (payer: typeof buyer, postId: string, creator: typeof buyer, status: string, paid: boolean, extra: Record<string, unknown> = {}) => {
     const id = randomUUID();
@@ -198,7 +201,7 @@ test('the download includes shop orders and paid campaigns; the purge keeps mone
   assert.equal(exported.note, EXPORT_NOTE);
   assert.match(exported.note, /shop orders and the Promote campaigns/);
   assert.match(exported.note, /not part of this download/);
-  assert.deepEqual(exported.shopOrders.map((o: any) => o.id).sort(), [unpaid, open, done].sort());
+  assert.deepEqual(exported.shopOrders.map((o: any) => o.id).sort(), [unpaid, open, done, checked].sort());
   const shown = exported.shopOrders.find((o: any) => o.id === open);
   assert.equal(shown.goodsTotal, 25.5);
   assert.equal(shown.stage, 'ready-to-dispatch');
@@ -221,6 +224,7 @@ test('the download includes shop orders and paid campaigns; the purge keeps mone
   const one = async (q: string, params: unknown[]) => (await sql.query(q, params)).rows[0] as any;
   assert.equal((await one('SELECT count(*)::int AS n FROM shop_bag_items WHERE account_id=$1', [buyer.accountId])).n, 0);
   assert.deepEqual(await one('SELECT stage FROM shop_orders WHERE id=$1', [unpaid]), { stage: 'cancelled' });
+  assert.deepEqual(await one('SELECT stage FROM shop_orders WHERE id=$1', [checked]), { stage: 'awaiting-payment' });
   assert.deepEqual(await one('SELECT stage,area,goods_total::float8 AS total FROM shop_orders WHERE id=$1', [open]), { stage: 'ready-to-dispatch', area: '14 Open Road, Osu', total: 25.5 }, 'a paid order stays for fulfilment');
   assert.deepEqual(await one('SELECT stage,area,goods_total::float8 AS total FROM shop_orders WHERE id=$1', [done]), { stage: 'collected', area: '', total: 25.5 }, 'finished: money kept, area cleared');
   // M-143: the courier's phone and address go with the area; an order still being fulfilled keeps them.
