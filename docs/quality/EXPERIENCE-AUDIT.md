@@ -143,7 +143,12 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-103 | Staff pages | Content | Some staff wording shows decision numbers such as "(M-058)", and wide tables are cut off on phones until scrolled. | S4 | Open. |
 | EA-104 | Profile | Consistency | On your own profile some links use other names than the menu ("Find accounts to follow", "Your library", "Activity and enquiries"), and "•••" can wrap onto its own line on phones. | S3 | Open: left until after the 26 December launch, because that page is being changed elsewhere. |
 | EA-106 | People, Activity | Accessibility | Some name links on People and "Open post" in Activity are 16 to 18 px high. | S4 | Open. |
-| EA-105 | Shop, bag | Responsive | The bag page scrolls sideways by 127 px at 320 px. | S3 | Open: with the work that is redesigning the bag and checkout. |
+| EA-105 | Shop, bag | Responsive | The bag page scrolls sideways by 127 px at 320 px. | S3 | Fixed in source 23 Dec (M-151 addendum): no sideways scrolling measured on the bag, delivery and pay steps at 320 px. |
+| EA-107 | Shop, bag | Simplicity | The bag asked for everything at once: items, four long delivery texts, address, phone, payment, receipt name and total. About three phone screens, with the button at the end. | S2 | Fixed in source 23 Dec (M-151 addendum): Bag, Delivery and Pay as separate steps, with the total and button always in view on phones. |
+| EA-108 | Shop, bag | Clarity | The pay button was greyed out until every detail was in, with one small line saying why. | S2 | Fixed in source 23 Dec: the button works, names what is missing under its field and moves there. |
+| EA-109 | Shop, bag | Journey | After "Continue to payment" a second page asked the member to press pay again. | S2 | Fixed in source 23 Dec: Paystack opens directly when the total is the one agreed. |
+| EA-110 | Shop, bag | Responsiveness | On a computer the left half stood empty beside a long narrow column, and the install card covered the form. | S3 | Fixed in source 23 Dec: two real columns from 761 px, the total stays in view, the install card waits. |
+| EA-111 | Shop, bag | Journey | Refreshing the page in the middle of checkout loses a newly typed address (one from an earlier order comes back). | S3 | Open: keep it on the device until the order is placed, cleared on sign-out. |
 
 ## Design decisions recorded here
 
