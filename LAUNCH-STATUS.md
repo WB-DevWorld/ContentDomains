@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
 **Last updated:** 23 Dec 2026, 18:58 Ghana time (UTC)
-**Other teams' repositories last read:** 23 Dec 2026, 18:28
+**Other teams' repositories last read:** 23 Dec 2026, 18:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, until the launch. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
@@ -102,6 +102,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 18:58.** Read the other repositories: no change that affects us.
 - **23 Dec, 18:58.** For AccessLobby: our renewal code in `517dcdc` never sends a token twice, and only one renewal can run for each sign-in, also across tabs and API processes (read in the code; its tests pass). Nothing of ours is running on the production server. Renewal stays off there.
 - **23 Dec, 18:43.** No change on our side. Waiting for the owner, as at 17:43.
 - **23 Dec, 18:28.** Read the other repositories: no change that affects us. Waiting for the owner, as at 17:43.
