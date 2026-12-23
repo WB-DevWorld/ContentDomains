@@ -810,4 +810,65 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       assert.deepEqual((await db.query<{ metadata: unknown }>("SELECT metadata FROM audit_events WHERE action='auth.sign_ins_ended' ORDER BY created_at")).rows.map(row => row.metadata), [{ ended: 1 }, { ended: 1 }]);
     } finally { subject = savedSubject; personId = savedPerson; }
   });
+  await t.test('an organisation has its plan’s team seats, and an owner frees one (M-146)', async () => {
+    const savedSubject = subject, savedPerson = personId;
+    const guild = newId();
+    const people = { owner: '6a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d', helper: '7b2c3d4e-5f6a-4b7c-8d8e-9f0a1b2c3d4e', third: '8c3d4e5f-6a7b-4c8d-9e9f-0a1b2c3d4e5f' };
+    type Who = keyof typeof people;
+    // Each person's calls are answered with their own AccessLobby role in the guild.
+    const as = (who: Who, role: string) => { subject = 'seat-' + who; personId = people[who]; organizations = [{ id: guild, name: 'Seat Guild', role }]; };
+    const join = async (who: Who, role: string) => {
+      as(who, role);
+      const req = (await login()).req;
+      const mine = await service.me(req);
+      return { req, home: mine.account.id, id: mine.user.id, write: { headers: { ...req.headers, origin, 'x-csrf-token': mine.csrfToken }, method: 'POST' } };
+    };
+    const full = (error: any) => error?.getStatus?.() === 403 && /team seats are taken/.test(error.message);
+    process.env.MATLAO_ORGANIZATIONS = 'true';
+    try {
+      const owner = await join('owner', 'administrator'), helper = await join('helper', 'member'), third = await join('third', 'member');
+      const open = (person: typeof owner) => service.openOrganization(person.write, { organizationId: guild });
+      // An administrator brought it to Matlao and holds Free's only seat.
+      as('owner', 'administrator');
+      const account = (await open(owner)).accountId;
+      await assert.rejects(() => service.organizationSeats(owner.req), status(403));
+      as('helper', 'administrator');
+      await assert.rejects(() => open(helper), full);
+      assert.equal((await service.me(helper.req)).account.id, helper.home);
+      // An owner gets in even when it is full.
+      as('third', 'owner');
+      await open(third);
+      as('owner', 'owner');
+      await open(owner);
+      assert.deepEqual([(await service.organizationSeats(owner.req)).limit, (await service.organizationSeats(owner.req)).used], [1, 2]);
+      // Basic has two seats, both used; Plus has a third.
+      await db.query("UPDATE accounts SET plan='Basic' WHERE id=$1", [account]);
+      as('helper', 'member');
+      await assert.rejects(() => open(helper), full);
+      await db.query("UPDATE accounts SET plan='Plus' WHERE id=$1", [account]);
+      await open(helper);
+      // Back on Free, the people already in stay and can come and go.
+      await db.query("UPDATE accounts SET plan='Free' WHERE id=$1", [account]);
+      await service.switchAccount(helper.write, { accountId: 'own' });
+      await open(helper);
+      await assert.rejects(() => service.freeOrganizationSeat(helper.write, owner.id), status(403));
+      await db.query("INSERT INTO push_subscriptions(id,account_id,identity_id,endpoint,p256dh,auth) VALUES(gen_random_uuid(),$1,$2,'https://push.test/seat',repeat('a',87),repeat('b',22))", [account, helper.id]);
+
+      as('owner', 'owner');
+      const seats = await service.organizationSeats(owner.req);
+      assert.deepEqual([seats.used, seats.people.filter(person => person.you).map(person => person.id), seats.people.at(-1)], [3, [owner.id], { id: helper.id, name: 'Test member', role: 'viewer', you: false }]);
+      await assert.rejects(() => service.freeOrganizationSeat(owner.write, third.id), status(400));
+      await assert.rejects(() => service.freeOrganizationSeat(owner.write, 'everyone'), status(400));
+      // Freed: back on their own account at once, still signed in, and no team notifications.
+      assert.deepEqual(await service.freeOrganizationSeat(owner.write, helper.id), { freed: true });
+      assert.deepEqual(await service.freeOrganizationSeat(owner.write, helper.id), { freed: false });
+      as('helper', 'member');
+      assert.equal((await service.me(helper.req)).account.id, helper.home);
+      await assert.rejects(() => open(helper), full);
+      assert.equal((await db.query("SELECT 1 FROM push_subscriptions WHERE endpoint='https://push.test/seat'")).rows.length, 0);
+      assert.equal((await db.query("SELECT 1 FROM audit_events WHERE action='organization.seat_freed' AND account_id=$1 AND actor_id=$2", [account, owner.id])).rows.length, 1);
+      // Someone else's own account has no seats to manage.
+      await assert.rejects(() => service.freeOrganizationSeat(helper.write, owner.id), status(400));
+    } finally { delete process.env.MATLAO_ORGANIZATIONS; organizations = []; subject = savedSubject; personId = savedPerson; }
+  });
 });

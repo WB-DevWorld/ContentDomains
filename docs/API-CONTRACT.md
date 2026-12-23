@@ -716,6 +716,13 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   owners, capabilities.organizationManagement true. Public profiles of
   organisations carry account.organizationType, shown as self-described, never
   as verified. Migration 0021_organisation_accounts.sql.
+  Team seats (M-146): everyone who has opened the organisation holds one of its
+  plan's organizationSeats. POST /auth/organizations/open answers 403 when they
+  are all taken, except for an owner or someone already in. GET
+  /auth/organization-seats (owner, acting for it) -> {limit,used,people:[{id,name,
+  role,you}]}. DELETE /auth/organization-seats/:id (owner) frees a seat ->
+  {freed}; the person's sessions return to their own account. An owner's seat
+  cannot be freed (400).
 - GET /admin/moderation/reasons -> {reasons:[{code,label}]}.
 - GET /admin/moderation -> {items} flagged, hidden and returned posts and
   offerings, newest change first, at most 100.

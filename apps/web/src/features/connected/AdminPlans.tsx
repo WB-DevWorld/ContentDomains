@@ -154,7 +154,7 @@ function AdminPlansContent() {
         {CREDIT_PLANS.map(plan => <label key={plan} className="ct-field">{plan} Promote credit a month<input type="number" min={0} step="0.01" value={cedis(business.promoteCreditMinor[plan])} onChange={event => setBusiness({ ...business, promoteCreditMinor: { ...business.promoteCreditMinor, [plan]: pesewas(event.target.value) } })} /></label>)}
         <label className="ct-field">Extra team seat a month<input type="number" min={0} step="0.01" value={cedis(business.extraSeatMinor)} onChange={event => setBusiness({ ...business, extraSeatMinor: pesewas(event.target.value) })} /></label>
       </div>
-      <small className="ap-hint">The seat price is shown on the plans page. Nobody is charged for seats until team seats are enforced.</small>
+      <small className="ap-hint">The seat price is shown on the plans page. Each plan’s own seats are enforced. Extra seats are not sold yet, so nobody is charged.</small>
       <div className="ap-save">
         <button className="ct-button" type="button" disabled={!businessDirty || busy !== ""} onClick={() => void run("business", "/api/admin/billing/business", "PUT", business, "Business extras saved.")}>{busy === "business" ? "Saving…" : "Save business extras"}</button>
         {businessDirty && <button className="ct-button ct-button-soft" type="button" onClick={() => setBusiness(structuredClone(view.business!))}>Undo changes</button>}

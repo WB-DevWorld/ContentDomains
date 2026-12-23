@@ -19,6 +19,7 @@ import { dutiesOf } from './staff-duties.js';
 import { deviceName } from './device-name.js';
 import { clearSourceCookie, parseSourceCookie, recordSignupSource } from './signup-source.js';
 import { ORGANIZATION_TYPES, cleanBusinessCategory, organizationTypeView } from './organization-types.js';
+import { allowance, loadSettings } from '../billing/plan-settings.js';
 import { loadCountrySettings, networkCountry, signupRule, type SignupRule } from '../countries/country-settings.js';
 
 export interface AuthRequest {
@@ -744,12 +745,66 @@ export class AuthService {
         await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
           [randomUUID(), session.identity_id, account, 'organization.account_created', account, JSON.stringify({ organizationId })]);
       }
+      // Team seats (M-146): someone new needs a free one. People already in stay when a plan
+      // gets smaller, and an owner always gets in. The lock above keeps two from sharing the last.
+      const seats = await this.teamSeats(tx, account);
+      if (membership.role !== 'owner' && seats.used >= seats.limit && !seats.people.some(person => person.id === session.identity_id)) {
+        throw new ForbiddenException('All of this organisation’s team seats are taken. Ask an owner to free one or choose a bigger plan.');
+      }
       await tx.query('INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,$3) ON CONFLICT(identity_id,account_id) DO UPDATE SET role=excluded.role', [session.identity_id, account, role]);
       await tx.query('UPDATE auth_sessions SET active_account_id=$2 WHERE id=$1', [session.id, account]);
       await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
         [randomUUID(), session.identity_id, account, 'organization.switch_in', account, JSON.stringify({ from: session.active_account_id, role: membership.role })]);
       rememberOrganizationCheck(session.id + ':' + account, role);
       return { accountId: account, organizationId, role: membership.role };
+    });
+  }
+
+  /** Everyone who has opened the organisation in Matlao holds one of its plan's team seats. */
+  private async teamSeats(client: Pick<SqlClient, 'query'>, accountId: string) {
+    const [{ plans }, account, people] = [await loadSettings(client),
+      await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1', [accountId]),
+      await client.query<{ id: string; display_name: string; role: string }>(
+        `SELECT i.id,i.display_name,m.role FROM account_memberships m JOIN identities i ON i.id=m.identity_id
+         WHERE m.account_id=$1 ORDER BY (m.role='owner') DESC,(m.role='editor') DESC,i.display_name,i.id`, [accountId])];
+    return { limit: allowance(plans, account.rows[0]?.plan ?? 'Free', 'organizationSeats'), used: people.rows.length, people: people.rows };
+  }
+
+  private async asOrganizationOwner(req: AuthRequest, mutation: boolean): Promise<SessionRow> {
+    const { session } = await this.authenticate(req, mutation, true);
+    if (session.kind !== 'organization') throw new BadRequestException('Switch to the organisation first.');
+    if (session.role !== 'owner') throw new ForbiddenException('Only an owner of the organisation can manage its team seats.');
+    return session;
+  }
+
+  /** Who holds a team seat, for the organisation's owners (M-146). */
+  async organizationSeats(req: AuthRequest) {
+    const session = await this.asOrganizationOwner(req, false);
+    const seats = await this.teamSeats(this.db, session.active_account_id);
+    return { limit: seats.limit, used: seats.used, people: seats.people.map(person => ({
+      id: person.id, name: person.display_name, role: person.role, you: person.id === session.identity_id })) };
+  }
+
+  /**
+   * Frees a seat. AccessLobby still decides who belongs to the organisation, so the person can
+   * take a free seat again until they are removed there. Owners always keep theirs.
+   */
+  async freeOrganizationSeat(req: AuthRequest, person: unknown) {
+    const session = await this.asOrganizationOwner(req, true);
+    if (typeof person !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(person)) throw new BadRequestException('Choose a person.');
+    const account = session.active_account_id;
+    return this.db.transaction(async tx => {
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['organization\n' + session.organization_id]);
+      const held = (await tx.query<{ role: string }>('SELECT role FROM account_memberships WHERE identity_id=$1 AND account_id=$2 FOR UPDATE', [person, account])).rows[0];
+      if (held?.role === 'owner') throw new BadRequestException('An owner always keeps a seat. Change their role in AccessLobby first.');
+      if (held) {
+        await tx.query('UPDATE auth_sessions s SET active_account_id=i.account_id FROM identities i WHERE i.id=s.identity_id AND s.identity_id=$1 AND s.active_account_id=$2', [person, account]);
+        await tx.query('DELETE FROM push_subscriptions WHERE identity_id=$1 AND account_id=$2', [person, account]);
+        await tx.query('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [person, account]);
+        await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+          [randomUUID(), session.identity_id, account, 'organization.seat_freed', person, JSON.stringify({ role: held.role })]);
+      }
+      return { freed: Boolean(held) };
     });
   }
 

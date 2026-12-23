@@ -134,7 +134,7 @@ export class BillingService {
     return { settings: { ...loaded, plans: pricing.plans }, pricing };
   }
 
-  /** M-131: Promote credit and the extra-seat price, for the plans page. Seats are not charged yet. */
+  /** M-131: Promote credit and the extra-seat price, for the plans page. Extra seats are not sold yet. */
   private async businessView() {
     const business = (await loadBusinessSettings(this.db).catch(() => ({ settings: DEFAULT_BUSINESS_SETTINGS }))).settings;
     return { ...business, seatsCharged: false };

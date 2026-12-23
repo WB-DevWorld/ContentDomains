@@ -83,9 +83,12 @@ test('deleting waits 30 days, can be cancelled, then removes the member and noth
 
   // Nothing happens before the 30 days pass.
   assert.deepEqual(await purgeDueAccounts(database as any), []);
+  // They and a friend hold seats in an organisation (M-146).
+  for (const person of [member, friend]) await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'viewer')", [person.identityId, org.accountId]);
   assert.equal((await sql.query("SELECT status FROM posts WHERE id=$1", [ownPost])).rows[0].status, 'published');
   await sql.query("UPDATE account_deletions SET requested_at=requested_at-interval '31 days',due_at=due_at-interval '31 days' WHERE account_id=$1 AND completed_at IS NULL AND cancelled_at IS NULL", [member.accountId]);
   const done = await purgeDueAccounts(database as any);
+  assert.deepEqual((await sql.query('SELECT identity_id FROM account_memberships WHERE account_id=$1', [org.accountId])).rows, [{ identity_id: friend.identityId }]);
   assert.deepEqual(done.map((d) => d.accountId), [member.accountId]);
   assert.deepEqual(done[0].keys.map((k) => k.Key).sort(), ['original/' + ownAsset, 'upload/' + ownAsset]);
   assert.deepEqual((await sql.query('SELECT display_name,handle,bio FROM accounts WHERE id=$1', [member.accountId])).rows[0], { display_name: DELETED_NAME, handle: null, bio: '' });

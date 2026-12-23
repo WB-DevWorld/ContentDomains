@@ -340,6 +340,9 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',interests=NULL,portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
       // Again, now that the handle is gone: a comment written during this purge may have mentioned it.
       await client.query('DELETE FROM comment_mentions WHERE account_id=$1', [id]);
+      // M-146: their seat in any organisation is free again. A session acting for one ends with it.
+      await client.query(`DELETE FROM account_memberships m USING identities i, accounts o
+        WHERE i.id=m.identity_id AND i.account_id=$1 AND o.id=m.account_id AND o.kind='organization'`, [id]);
       // End every Matlao session on the account; AccessLobby and other apps are not affected.
       await client.query('UPDATE auth_sessions SET revoked_at=now() WHERE active_account_id=$1 AND revoked_at IS NULL', [id]);
       await client.query('UPDATE account_deletions SET completed_at=now() WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [id]);
