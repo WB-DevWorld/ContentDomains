@@ -20,7 +20,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 ### L-02
 
 **Make a test person for automation on the first day.**
-- *What happened:* agents may not type passwords, staging had an extra access wall until 18 December, and the agents' workspace could not reach staging until about 23 December. Signed-in checks waited for the owner again and again (EA-037, EA-039, EA-047).
+- *What happened:* agents may not type passwords, staging had an extra access wall until 18 December, and the agents' workspace could not reach staging until about 23 December. Signed-in checks waited for the owner again and again (EA-039, EA-047).
 - *Do this:* ask the identity team for a staging-only test identity that can sign in without a typed password, cannot exist on production, and can be a buyer, a seller or staff. Note that staff-managed sample accounts may not sell (EA-027), so make a normal seller too.
 
 ### L-03
