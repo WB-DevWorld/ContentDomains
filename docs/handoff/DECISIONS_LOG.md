@@ -1697,3 +1697,69 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Also closed, for every deactivated account:** posts shared by link or with chosen people, collections, library files shared by link or with people, products, services, their photos, reviews received and booking links could still be opened by address, although M-100 says the account is hidden from everyone. They open again as they were when the account returns.
 - **Also fixed:** a deletion stopped by wallet money while the person is suspended now stays a deactivation after they return, as the message to them says.
 - **Not covered yet:** a hidden person's name can still show as the promoter on adverts they paid for on other people's posts, on their invite link, and in their followers' lists of accounts they follow. M-100 lets a member who deactivated keep promoting; whether a suspended person's adverts should stop is the owner's choice.
+
+## M-147 · 22 December 2026 · Shop returns, delivery and buyer protection policies (proposed)
+
+**Status:** proposed. Drafts are written; nothing is published and no code changed. The owner decides the rules and a Ghana lawyer reviews them first.
+
+**Authority:** owner request, 22 December 2026, 18:19 UTC: research and create the trust, returns, refund, delivery and dispute policies for the Matlao Shop, its Hair Domain and later all sellers and service providers, with payment before delivery and no cash on delivery.
+
+- **Owner's instruction (decided).** No cash on delivery: payment confirms the order. A refund a buyer is owed is never replaced by wallet credit.
+- **Proposed rules.** (1) 14 days to change your mind, including opened hair while its numbered hygiene tag is on. (2) Wrong, damaged or faulty goods are replaced or refunded even if worn, when use did not cause the fault: 30 days for hair, 90 days for other goods; the 48-hour report is a request, not a cut-off. (3) The shop pays every return that is its mistake or late; the buyer pays the courier only for a change of mind. (4) Refunds go to the original payment. (5) Every order has a deliver-by date, at most 14 days after payment unless the buyer agrees to more; late means cancel, refuse or return free for a full refund, or keep it with the delivery fee back from 3 days late. (6) Photos and a tag number are recorded before dispatch; where the shop has no clear record, the buyer is believed on that point. (7) One appeal to a person who did not decide first.
+- **Why.** Act 772 s.49 gives 14 days after receipt with only the direct cost of return chargeable, and its exceptions name no hygiene or opened goods, so the earlier "unopened hair only" idea is a legal risk. UK wig shops allow trying on over a cap with tags on.
+- **Alternatives.** Unopened only (rejected: legal risk and the rule buyers fear most); 30 days as US-facing wig brands offer (later, once return costs are known); refunds to the wallet (rejected: it cannot be withdrawn or spent in the shop).
+- **Gaps before publication.** Legal review; hygiene tags and dispatch photos; a deliver-by date at checkout and on orders; a return and cancel request with a return number; a list of refunds waiting; courier terms; a timed Mobile Money refund. EA-068 stays open.
+
+### M-147 addendum · 22 December 2026 · Hair can be returned for a change of mind only while sealed
+
+**Owner decision, 22 December 2026 (18:39 UTC, decision card):** "Unopened hair only."
+
+- **Decision.** Replaces proposed rule (1) for hair and beauty: 14 days to change your mind while the product's own pack is sealed. Opening the delivery box is fine; breaking the pack's numbered seal is not. Wrong, damaged, faulty or late goods are still covered when opened. Other goods keep 14 days, opened but unused.
+- **Consequences.** Hair ships in a clear pack with a numbered seal, so buyers can look before they open it, and the product page and checkout say the rule before payment.
+- **Risk recorded.** Act 772 s.49 names no exception for opened or hygiene goods. The rule is not published until a Ghana lawyer clears it. The other M-147 rules are still proposed.
+
+### M-147 addendum · 22 December 2026 · Trust pages (proposed)
+
+**Status:** proposed; drafts only, nothing published and no code changed.
+
+- **Pages.** Five Matlao-wide pages: Trust Centre (`/trust/`), About (`/about/`), Paying safely with the official channels (`/trust/paying-safely/`), Questions before you pay (`/trust/questions/`), and Reviews and labels (`/trust/reviews-and-labels/`). The last is held until reviews or checked labels exist. "How it works", "Why shop here", "Payment and security" and "Verified sellers" are sections, not pages, so no rule is written twice.
+- **Rules for the words.** State only what is true today. No invented seal, no "100% secure", "verified seller" or "guaranteed by Paystack". Matlao never takes payment in a chat or to a personal number.
+- **Gaps before publication.** The M-147 rules approved; a deliver-by date; company details at the foot of shop pages (none exists); the payee name on a real Mobile Money prompt; and the drafts in `docs/legal/matlao/` corrected, because the terms and the privacy notice still say WooCommerce takes payments.
+- **Owner to supply.** Official social accounts, company registration number, a named person for the shop, and which company the shop's seller is.
+
+### M-147 addendum · 22 December 2026 · Seller, service provider and conduct rules (proposed)
+
+**Status:** proposed; drafts only, nothing in force and no code changed.
+
+- **Documents.** Seller agreement (`/sell/agreement/`), product rules with hair and beauty sections (`/sell/products/`), service provider agreement (`/services/agreement/`), one code of conduct for buyers, sellers and providers (`/rules/buying-and-selling/`), and an internal team guide. The provider agreement follows the booking rules built under M-133.
+- **Proposed rules.** Suppliers are paid weekly once the 14-day return time has passed; no fines, only real costs, then a pause or removal; every action comes with written reasons and an appeal within 14 days; 30 days' notice before a removal or a change of terms, except for fraud, copies or danger. Identity and business labels show only what ZeroTrust Verify reports (M-036). Beauty products need a Ghana FDA number, and FDA approval of the advert before they are promoted.
+- **Gaps before use.** Legal review; a lawful way to hold and pay supplier money (M-115); supplier statements; recorded acceptance of an agreement; person checks in ZeroTrust Verify; Paystack's answer on refunds of split bookings; hair and beauty fields on the product form; an FDA check in Promote; a line on members' own listings that Buyer Protection does not cover them.
+- **Owner to decide.** When suppliers are paid, the commission, a 2-hour refund window for mistaken bookings, fines, and one appeal period (the draft community rules say 7 days).
+- **Correction.** Reviews already exist on members' own listings, from people who enquired (M-025). Only shop products have none.
+
+### M-147 addendum · 22 December 2026 · Terms, wallet, fraud, privacy, other countries and customer service (proposed)
+
+**Status:** proposed; drafts only, nothing in force and no code changed.
+
+- **Documents.** Shop terms (`/shop/terms/`), wallet policy (`/wallet/rules/`), fraud and misuse (`/trust/fraud/`), replacement text for the privacy notice and the main terms, a map of other countries' rules, and customer service procedures.
+- **Proposed rules.** The buyer-friendlier page wins if two pages disagree. Shop refunds never go to the wallet unasked. Wallet money is returned for a double or wrong charge, unauthorised use, closing the wallet, closing an account without a rule broken, or when the law says so. Refunds: one person to GHS 300, two to GHS 1,000, then the owner. Delivery stays in Ghana; next, buyers abroad paying for a receiver in Ghana; then one test in Canada outside Quebec.
+- **Findings.** `docs/legal/matlao/` still names WooCommerce for payments and omits Paystack, the shop system, the courier, Cloudflare R2, Forward Email and ZeroTrust Verify. Admin > Contact sorts by plan first, so a Free member's order problem can sit last. Finished orders keep the address and phone until the account is deleted. Paystack gives businesses in Nigeria 16 hours to answer a chargeback; the time for Ghana is not confirmed.
+- **Gaps before use.** Legal review, including Act 987 (no exemption found for a closed wallet) before real-money top-ups in production; a written answer from Paystack on dispute times; retention periods confirmed by an accountant and a lawyer; address clearing built.
+- **Depends on.** The owner's 22 December request that "Let others promote my posts" is on by default, built in its own thread. The privacy text describes it and must not be published before it is live.
+- **Owner to decide.** Top-ups before legal advice, wallet refunds, deleting an account with a balance, refund approval limits, the country order, and the order of the contact inbox.
+- **Update, same day.** Shop products now have reviews from people who received them (M-146 addendum, PR 255), so the notes above that say they have none, and that the reviews page waits for reviews to be built, are out of date. The drafts are corrected to match.
+
+## M-152 · 23 December 2026 · The shop policies, terms and privacy notice are in force from the shop's launch
+
+**Authority:** the owner, 23 December 2026. Asked whether the returns draft could be the launch-day refund rule, the owner answered "approved go ahead and use it". Asked then whether a lawyer had seen the returns, terms and privacy drafts, the owner answered "I said its approved and that you should use it". This is read as approval of M-147 part 1 (returns, delivery, Buyer Protection) and part 4 (shop terms, wallet, fraud, privacy and terms), for use without waiting for a lawyer. It replaces "proposed" for those two parts. Parts 2 and 3 stay proposed.
+
+- **Legal review is still outstanding.** No page says or suggests that a lawyer has reviewed it; a test checks this. The first question for a lawyer is whether hair must still be sealed for a change of mind (Act 772, section 49).
+- **Nine pages carry version 1.0 and "In force from 26 December 2026":** `/terms/`, `/privacy/`, `/shop/terms/`, `/shop/returns/`, `/shop/returns/hair/`, `/shop/delivery/`, `/shop/protection/`, `/wallet/rules/` and `/trust/fraud/`. A page shows the draft notice until its date row holds a real date. The community rules and help page were not in the approval and stay drafts.
+- **A page in force has no blanks.** Facts nobody has given (Data Protection Commission number, server company and country, storage region, how long backups are kept) are left out, not guessed. The owner still has to supply them.
+- **The agent fitted the approved text to what the shop does today:** the seller is Consolidated Businesses; manual MoMo goes only to the account on the order's own payment page and is refunded by hand to the number that paid; "late" is counted from the time shown beside the delivery choice, or 14 days after payment when it shows none; the bus station's own fare is paid to the station, and a buyer who does not agree with it is refunded; the reference number from Contact Matlao serves as the return number. Promises that need things the shop does not have yet were dropped: numbered seals, photographing every item, handing over to a courier within two working days, a deliver-by date on the order. Where the shop has no clear record, the buyer is believed on that point.
+- **The rule is said where people decide:** the product page, the shelf and bag, above the Pay button and on paid orders. The sealed-hair part is on those pages, not only behind a link.
+- **Not decided:** refunds of plan payments when a member changes their mind. The terms cover double and wrong charges only.
+- **Known mismatch:** the wallet's rule list comes from the API and says money "is not refunded", while the wallet rules now list five cases when it is. The API wording is an owner path and is left for a later change. Real-money wallet top-ups should wait for legal advice on Act 987, as M-147 recommends.
+- **Settled after the first independent review** (all in the buyer's favour or as the approved text implies): one 14-day period to disagree with a return check, where the draft said 7 on one page and 14 on another; a late order may come back opened but unused, now said on the hair page too; a refused bus fare is refunded with the delivery fee; cancelling after two failed deliveries follows the same sum as refusing a parcel; the hair fault period covers haircare and beauty. The privacy notice now names account-linked views and searches and what the shop keeps itself. ZeroTrust Verify is left out until it is connected.
+- **To build (found by the reviews, owner path `content/account-data.ts`):** deleting an account or an item leaves `article_versions`, the caption and article of deleted posts, the body of deleted comments and the details of archived offerings in the database, and `promotion_impressions.viewer_key`, `shop_store_clicks` and `featured_appearances` keep the old account id. The privacy notice now says so. Erase them, clean the existing rows, then shorten the notice.
+- **The pages open with the answer** (owner's direction of 23 December to apply the Promote lessons everywhere): the opening lines, an "In short" list of at most four points on the shop pages, then the contents and the full text. Nothing is hidden. On phones, tables with three columns or more become cards.

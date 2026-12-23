@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import LegalPage from "@/features/connected/Legal";
-// Draft until a lawyer has reviewed it (M-069), so search engines are asked not to index it.
+// In force from 26 December 2026 (M-152). Kept out of search engines while Matlao is invite-only.
 export const metadata: Metadata = { title: "Privacy notice", robots: { index: false, follow: false } };
 export default function Page() {
   return <LegalPage page="privacy" />;

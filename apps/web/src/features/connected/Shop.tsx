@@ -19,6 +19,7 @@ import { EmptyBag, GuestBag, RecentlyViewed, ShopBar, ShopCard, ShopFacts, ShopP
 import { NO_REFINE, refineFromSearch, refineProducts, withRefine, type Refine } from "./shop-refine";
 import { setGuestQuantity } from "./shop-local";
 import { useShopSaves } from "./ShopSaves";
+import { OrderHelp, PayingMeans } from "./ShopPromise";
 import { isSavedMessage } from "./shop-saves";
 import { canReview, checkedMessage, orderSteps } from "./shop-journey";
 import { DeliveryChoices, DeliveryFields, PaymentChoices, type PayWith } from "./ShopCheckout";
@@ -216,7 +217,7 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
     {stage === "cancelled" && order.checkingPayment && <p className="ms-fine">This order closed without a confirmed payment. If you did pay, please don’t pay again: we’re still checking. If nothing changes, <Link href="/help/contact/">contact Matlao</Link> with this order number.</p>}
     {stage === "cancelled" && order.payment === "momo" && <p>{afterPayment(order)} <Link href="/help/contact/">Contact us</Link></p>}
     {stage === "needs-review" && <p>{order.payment === "momo" ? MOMO_REVIEW : order.note ?? "The shop is checking this payment."}</p>}
-    {order.goodsPaidAt && <p className="ms-fine">Something wrong with this order? <Link href="/help/contact/">Contact Matlao</Link> with the order number above.</p>}
+    {order.goodsPaidAt && <OrderHelp />}
     <details><summary>Payment record</summary>
       <p>Goods · {money(order.goods)}</p>
       {order.deliveryPaidAt && order.quote !== null && <p>Delivery · {money(order.quote)}</p>}
@@ -603,6 +604,7 @@ function ShopFor({ view }: { view: ShopView }) {
             </>}
           </>}
           {!simulated && <BillingNameField billing={billing} disabled={busy} />}
+          <PayingMeans />
           {pricedNow ? <>
             {choice && <dl className="shp-summary">
               <div><dt>Items</dt><dd>{money(goods)}</dd></div>

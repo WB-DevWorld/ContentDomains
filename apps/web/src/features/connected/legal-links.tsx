@@ -10,12 +10,32 @@ export const LEGAL_PAGES: { key: LegalKey; href: string; label: string }[] = [
   { key: "privacy", href: "/privacy/", label: "Privacy notice" },
 ];
 
-/** Help, rules, terms and privacy, for the foot of pages and the account page. */
+/** The shop's own policies (M-152), and the wallet and fraud rules they lead to. */
+export const SHOP_POLICIES: { key: LegalKey; href: string; label: string }[] = [
+  { key: "returns", href: "/shop/returns/", label: "Returns and refunds" },
+  { key: "hairReturns", href: "/shop/returns/hair/", label: "Hair and beauty returns" },
+  { key: "delivery", href: "/shop/delivery/", label: "Delivery and cancelling" },
+  { key: "protection", href: "/shop/protection/", label: "Buyer Protection" },
+  { key: "shopTerms", href: "/shop/terms/", label: "Shop terms" },
+];
+const MORE_PAGES: { key: LegalKey; href: string; label: string }[] = [
+  { key: "wallet", href: "/wallet/rules/", label: "Wallet rules" },
+  { key: "fraud", href: "/trust/fraud/", label: "Fraud and misuse" },
+];
+export const isShopPolicy = (key: LegalKey) => SHOP_POLICIES.some(page => page.key === key);
+
+/** Help and every policy, for the foot of pages and the account page. The shop's own come first on a shop page. */
 export function LegalLinks({ current }: { current?: LegalKey }) {
-  return <nav className="ct-legal-links" aria-label="Help and policies">
-    {LEGAL_PAGES.map(page => <Link key={page.key} href={page.href} aria-current={page.key === current ? "page" : undefined}>{page.label}</Link>)}
-    <Link href="/help/rankings/">How Rankings work</Link>
-  </nav>;
+  const groups = [
+    { name: "Help and policies", pages: [...LEGAL_PAGES, ...MORE_PAGES] },
+    { name: "Buying in the shop", pages: SHOP_POLICIES },
+  ];
+  if (current && isShopPolicy(current)) groups.reverse();
+  return <div className="ct-legal-links">{groups.map(group => <nav key={group.name} aria-label={group.name}>
+    <strong>{group.name}</strong>
+    {group.pages.map(page => <Link key={page.key} href={page.href} aria-current={page.key === current ? "page" : undefined}>{page.label}</Link>)}
+    {group.pages !== SHOP_POLICIES && <Link href="/help/rankings/">How Rankings work</Link>}
+  </nav>)}</div>;
 }
 
 /** Shown next to every "Create an account" button. */
