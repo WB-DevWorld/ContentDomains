@@ -20,7 +20,7 @@ const DISCOVER: MenuGroup = { id: "discover", title: "Discover", links: [
 
 export function menuGroups(viewer: MenuViewer): MenuGroup[] {
   if (!viewer) return [DISCOVER];
-  // Curated accounts can't hold a plan, sell, book or buy.
+  // Curated accounts can't hold a plan, sell or buy. They can book a service.
   const own = !viewer.managed;
   return [
     { id: "you", title: "You", links: [PROFILE, SAVED] },
@@ -28,7 +28,7 @@ export function menuGroups(viewer: MenuViewer): MenuGroup[] {
       { href: "/library/", label: "Media library", icon: "studio" },
       ...(own ? [{ href: "/listings/", label: "Your products and services", icon: "bag" } as const] : []),
       { href: "/promote/", label: "Promote a post", icon: "discover" },
-      ...(own ? [{ href: "/bookings/", label: "Bookings", icon: "check" } as const] : []),
+      { href: "/bookings/", label: "Bookings", icon: "check" },
       { href: "/insights/", label: "Insights", icon: "rankings" },
     ] },
     { id: "money", title: "Plan and money", links: [

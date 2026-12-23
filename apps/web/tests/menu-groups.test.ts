@@ -26,7 +26,8 @@ test("the plan link says what it does on each plan, and curated accounts see no 
   assert.equal(label("Free"), "Upgrade");
   assert.equal(label("Pro"), "Manage membership");
   const curated = paths({ plan: "Free", managed: true });
-  for (const path of ["/plans/", "/listings/", "/bookings/", "/shop/orders/"]) assert.ok(!curated.includes(path), path);
+  for (const path of ["/plans/", "/listings/", "/shop/orders/"]) assert.ok(!curated.includes(path), path);
+  assert.ok(curated.includes("/bookings/"), "they can book as a customer");
 });
 
 test("the More sheet does not repeat the bottom bar", () => {

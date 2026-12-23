@@ -97,7 +97,7 @@ function AccountSettings({ managed, personal, plan }: { managed: boolean; person
       {!managed && <li><div><strong>Membership</strong><small>You are on {plan}.</small></div><Link className="ct-text-link" href="/plans/">{plan === "Free" ? "See plans" : "Manage membership"}</Link></li>}
       <li><div><strong>Wallet</strong><small>Credit for plans and promotions. It can’t be withdrawn or refunded.</small></div><Link className="ct-text-link" href="/wallet/">Open wallet</Link></li>
       <li><div><strong>Promotions</strong><small>Pay to show a public post to more people. Others can promote your public posts too, unless you turn that off there.</small></div><Link className="ct-text-link" href="/promote/">Promote a post</Link></li>
-      {!managed && <li><div><strong>Bookings</strong><small>Book services with a prepaid booking fee, and take bookings for your own services.</small></div><Link className="ct-text-link" href="/bookings/">Open bookings</Link></li>}
+      <li><div><strong>Bookings</strong><small>Book services with a prepaid booking fee, and take bookings for your own services.</small></div><Link className="ct-text-link" href="/bookings/">Open bookings</Link></li>
     </ul></div>
     <div className="ct-settings-group"><h3 id="settings-safety">Safety, data and help</h3><ul className="ct-settings-list" aria-labelledby="settings-safety">
       <li><div><strong>Blocked accounts</strong><small>People you blocked cannot see your posts or contact you.</small></div><a className="ct-text-link" href="#blocked">Manage</a></li>
