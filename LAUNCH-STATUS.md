@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 12:08 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 12:13 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 11:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -38,7 +38,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | What | State |
 |---|---|
-| PR 267: the bag, delivery and payment as three short steps (web only) | In review. PR 254 is in, so it goes next |
+| PR 267: the bag, delivery and payment as three short steps (web only) | Passed its independent review. Held until there is disk space on staging |
 | PR 269 (clearer sign-in and join links, M-153) | Passed its independent review. Goes into the release only if merged and checked on staging by the cut-off |
 | PR 270 (staging release script) | Passed its independent review and all checks. Waits for the owner |
 
@@ -99,6 +99,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 12:13.** All merges to `main` are on hold until the staging server has disk space. Order after that: PR 270 (if the owner has said yes), PR 267, PR 269. Staging is healthy on `04f5fc9`; matlao.com is unchanged. `8c6e902`, merged before the hold, may still release to staging by itself.
 - **23 Dec, 12:08.** **The shared staging server has only 453 MB of disk left.** Please don't build or pull images there. The release of `04f5fc9` passed its backup restore, migrations 0117 and 0119 and the role check, and its containers are healthy.
 - **23 Dec, 12:07.** **Staging now runs `04f5fc9`**: delivery choices, MoMo, picture addresses, the suspension change and the policy pages are there. The pages open signed out; checkout still needs a signed-in test. PR 270 is still needed, because the release fault comes and goes.
 - **23 Dec, 11:58.** Read the other repositories: the Delivery Engine team tested our shop code with a real local Medusa, 29 of 29 checks passed. PR 268 is merged as `8c6e902`. Staging still runs `2617dd5`; the fix (PR 270) waits for the owner. The slow shop list comes from FLAIROC's server, not Medusa.
