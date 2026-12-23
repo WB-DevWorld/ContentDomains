@@ -26,9 +26,9 @@ const W = `variant_${'C'.padEnd(26, '0')}`; const OTHER = `med-cetech-${W}`;
 const second = { ...product, id: `prod_${'D'.padEnd(26, '0')}`, title: 'Satin scarf', variants: [{ ...product.variants[0], id: W }] };
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 
-let carts = 0; let named = true; let flat = true; let momoOn = true; let soldOut = false; let orderDown = false; let dayPrice = 80; let quoteCarts = 0;
+let carts = 0; let named = true; let flat = true; let momoOn = true; let soldOut = false; let orderDown = false; let dayPrice = 80; let quoteCarts = 0; let unit = 1000; let lowerEmails = false;
 const basket = new Map<string, any>(); const orders = new Map<string, any>(); const momos = new Map<string, any>(); const sent: any[] = [];
-const goodsOf = (cart: any) => cart.items.reduce((sum: number, i: any) => sum + i.quantity * 1000, 0);
+const goodsOf = (cart: any) => cart.items.reduce((sum: number, i: any) => sum + i.quantity * unit, 0);
 const fees = (goods: number) => [
   ...(flat ? [{ id: 'cb-delivery', name: 'Delivery from Consolidated Businesses', amount: 30, type: { code: 'cb-delivery', description: 'Flat' } }] : []),
   ...(named ? [
@@ -49,7 +49,7 @@ const fetcher = async (url: string, init: any = {}) => {
   if (path === '/store/regions') return Response.json({ regions: [{ id: 'reg', currency_code: 'ghs' }] });
   if (path === '/store/products') return Response.json({ products: [product, second], count: 2 });
   if (path === '/store/payment-providers') return Response.json({ payment_providers: [{ id: 'pp_paystack_paystack' }, ...(momoOn ? [{ id: 'pp_momo_momo' }] : [])] });
-  if (path === '/store/carts') { const id = `cart_${++carts}`; basket.set(id, body); if (body.metadata.matlao_quote) quoteCarts++; return Response.json({ cart: { id } }); }
+  if (path === '/store/carts') { const id = `cart_${++carts}`; basket.set(id, body); if (body.metadata.matlao_quote) quoteCarts++; return Response.json({ cart: { id, total: goodsOf(body) } }); }
   if (path === '/store/shipping-options') return Response.json({ shipping_options: fees(goodsOf(basket.get(at.searchParams.get('cart_id')!))) });
   const cart = /^\/store\/carts\/(cart_\d+)\/(.+)$/.exec(path);
   if (cart?.[2] === 'shipping-methods') { const b = basket.get(cart[1]); const goods = goodsOf(b); b.option = body.option_id; b.fee = fees(goods).find((o) => o.id === body.option_id)!.amount; return Response.json({ cart: { id: cart[1], total: goods + b.fee, shipping_total: b.fee } }); }
@@ -61,7 +61,7 @@ const fetcher = async (url: string, init: any = {}) => {
     if (b.provider !== 'pp_momo_momo') return Response.json({ type: 'cart', error: { message: 'not paid' } });
     if (soldOut) return Response.json({ message: 'Some variant does not have the required inventory' }, { status: 400 });
     const id = `order_${cart[1]}`;
-    orders.set(id, { id, email: b.email, display_id: carts, total: goodsOf(b) + b.fee, currency_code: 'ghs', status: 'pending', payment_status: 'authorized', fulfillment_status: 'not_fulfilled', payment_collections: [{ captured_amount: 0, refunded_amount: 0 }] });
+    orders.set(id, { id, email: lowerEmails ? b.email.toLowerCase() : b.email, display_id: carts, total: goodsOf(b) + b.fee, currency_code: 'ghs', status: 'pending', payment_status: 'authorized', fulfillment_status: 'not_fulfilled', payment_collections: [{ captured_amount: 0, refunded_amount: 0 }] });
     momos.set(id, { status: 'awaiting_payment', ends: Date.now() + 900_000, canExtend: false, extended: false });
     return Response.json({ type: 'order', order: orders.get(id) });
   }
@@ -107,7 +107,7 @@ before(async () => {
   for (const name of [...all, '0119_shop_delivery_options_momo.sql']) await pg.exec(await readFile(new URL(name, dir), 'utf8'));
   await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
 });
-beforeEach(async () => { shop = make(); named = true; flat = true; momoOn = true; soldOut = false; orderDown = false; dayPrice = 80; await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'"); });
+beforeEach(async () => { shop = make(); named = true; flat = true; momoOn = true; soldOut = false; orderDown = false; dayPrice = 80; unit = 1000; lowerEmails = false; await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'"); });
 
 test('the migration moves the pickup desk only where it was still the first example', async () => {
   const desk = async () => (await sql.query("SELECT value->>'pickupDesk' AS d FROM commercial_settings WHERE key='shop'")).rows[0].d;
@@ -295,4 +295,65 @@ test('changing the number of an item never makes checkout think the bag changed'
   const { lines } = await shop.bag(who); assert.equal(lines.length, 2);
   const order = await shop.checkout(who, { ...same, bagSnapshot: JSON.stringify(lines.map((l: any) => [l.productId, l.quantity, l.unitPrice])) });
   assert.equal(order.lines.length, 2);
+});
+
+const capture = (o: any, amount: number) => { o.payment_status = 'captured'; o.payment_collections = [{ captured_amount: amount, refunded_amount: 0 }]; };
+
+test('the database refuses a paid MoMo order without checked money, so the previous release cannot make one', async () => {
+  const { id } = await momoOrder();
+  // What the release before M-151 runs once Medusa answers with the placed order.
+  await assert.rejects(sql.query("UPDATE shop_orders SET stage='ready-to-dispatch',goods_paid_at=now(),delivery_paid_at=now(),version=version+1 WHERE id=$1 AND stage='awaiting-payment'", [id]), /shop_orders_momo_paid_check/);
+  assert.equal((await row(id)).stage, 'awaiting-payment');
+});
+
+test('money staff already took wins over a MoMo time that ran out or a refusal', async () => {
+  for (const status of ['expired', 'rejected', 'awaiting_payment']) {
+    const { who, id, m, o } = await momoOrder(); m.status = status; capture(o, 1080);
+    await shop.momo(who, id); assert.equal((await row(id)).stage, 'ready-to-dispatch', status); assert.ok((await row(id)).momo_captured_at);
+  }
+  const short = await momoOrder(); short.m.status = 'expired'; capture(short.o, 500);
+  await shop.momo(short.who, short.id); assert.equal((await row(short.id)).stage, 'needs-review');
+  const unread = await momoOrder(); unread.m.status = 'expired'; orderDown = true;
+  await shop.momo(unread.who, unread.id); assert.equal((await row(unread.id)).stage, 'awaiting-payment', 'never closed without reading the order');
+});
+
+test('money taken after the order closed is found and goes to staff', async () => {
+  const { who, id, m, o } = await momoOrder(); m.status = 'expired'; await shop.momo(who, id);
+  await shop.recheckClosed(); assert.equal((await row(id)).stage, 'cancelled');
+  capture(o, 1080); await sql.query('UPDATE shop_orders SET backend_checked_at=NULL WHERE id=$1', [id]);
+  await shop.recheckClosed(); assert.equal((await row(id)).stage, 'needs-review');
+  assert.equal((await titles(who)).at(-1), 'We received your payment');
+});
+
+test('no refund is promised when no money was taken', async () => {
+  const { who, id, m, o } = await momoOrder(); m.status = 'confirmed'; await shop.completeMedusa(id);
+  assert.equal((await row(id)).stage, 'needs-review');
+  o.status = 'canceled'; await shop.readBackMedusa();
+  const after = await row(id); assert.equal(after.stage, 'cancelled'); assert.equal(after.refund_amount, null);
+  assert.deepEqual(await titles(who), ['Your order was cancelled']);
+});
+
+test('a confirmation read before its money waits, and a slow read never pulls back a paid order', async () => {
+  const { who, id, m, o } = await momoOrder(); m.status = 'confirmed';
+  await shop.momo(who, id); assert.equal((await row(id)).stage, 'awaiting-payment');
+  const stale = await row(id); capture(o, 1080); await shop.momo(who, id); assert.equal((await row(id)).stage, 'ready-to-dispatch');
+  o.payment_collections = [{ captured_amount: 0, refunded_amount: 0 }];
+  await shop.syncMomo(stale, null, true); assert.equal((await row(id)).stage, 'ready-to-dispatch');
+});
+
+test('the total on the button is the total of the order', async () => {
+  const who = await buyer(); await shop.bag(who); unit = 1200;
+  const { goods } = await shop.checkoutOptions(who, 'cetech'); assert.equal(goods, 1200, "Medusa's own price, not the listed one");
+  const placed = orders.size;
+  await assert.rejects(shop.checkout(who, { ...same, deliveryPrice: 80, total: 1080, payment: 'momo' }), (e: any) => e.getStatus() === 409 && /GHS 1280\.00.*back in your bag/.test(e.message));
+  assert.equal(orders.size, placed); assert.equal((await shop.bag(who)).lines.length, 1);
+  assert.equal((await shop.checkout(who, { ...same, deliveryPrice: 80, total: 1280, payment: 'momo' })).amountDue, 1280);
+});
+
+test('an email Medusa keeps differently is read from the order', async () => {
+  lowerEmails = true; const who = await buyer();
+  await sql.query("UPDATE identities SET email=$2 WHERE id=$1", [who.identityId, `Ama.${who.accountId}@Example.test`]);
+  const order = await shop.checkout(who, { ...same, payment: 'momo' });
+  assert.equal((await shop.momo(who, order.id)).momo.status, 'awaiting_payment');
+  assert.equal((await shop.sendMomoProof(who, order.id, proof)).momo.status, 'submitted');
 });

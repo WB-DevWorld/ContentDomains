@@ -8,7 +8,7 @@ import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { ShopBar } from "./ShopParts";
 import { money, stageText, type Order } from "./Shop";
-import { EMPTY_DRAFT, cleanTransactionId, clock, isTransactionId, keepDraft, nextAsk, readDraft, readScreenshot, type Momo, type MomoDraft, type MomoStatus } from "./shop-momo";
+import { EMPTY_DRAFT, cleanTransactionId, clock, isTransactionId, keepDraft, nextAsk, QUIET_MS, readDraft, readScreenshot, type Momo, type MomoDraft, type MomoStatus } from "./shop-momo";
 import "./v10-shop.css";
 
 // M-151: "Pay with MoMo on your phone". The order's own page while its money is on the way: the
@@ -31,8 +31,11 @@ function MomoPage() {
   const read = useResource<Answer>(path, viewerScope(session));
   const [answer, setAnswer] = useState<{ order: Order; momo: Momo | null; endsAt: number; silent: boolean } | null>(null);
   const [now, setNow] = useState(0);
+  /** When the page last heard from the shop, or was opened again after being hidden. */
+  const heard = useRef(0);
   /** A read the shop's payment service did not answer keeps what was known, and says so. */
   const take = (next: Answer) => {
+    heard.current = Date.now();
     setNow(Date.now());
     setAnswer(before => next.momo ? { order: next.order, momo: next.momo, endsAt: Date.now() + next.momo.secondsLeft * 1000, silent: false }
       : { order: next.order, momo: next.order.stage === "awaiting-payment" ? before?.momo ?? null : null, endsAt: before?.endsAt ?? 0, silent: next.order.stage === "awaiting-payment" });
@@ -52,8 +55,8 @@ function MomoPage() {
     if (!answer || !waiting) return;
     const wait = nextAsk(answer.momo?.status, answer.momo ? (answer.endsAt - Date.now()) / 1000 : 0);
     // Rescheduled by every answer; a hidden page asks again when it is looked at.
-    const timer = wait === null ? 0 : window.setInterval(() => { if (!document.hidden) reload(); }, wait);
-    const returned = () => { if (!document.hidden) { setNow(Date.now()); reload(); } };
+    const timer = window.setInterval(() => { if (!document.hidden) reload(); }, wait);
+    const returned = () => { if (!document.hidden) { heard.current = Date.now(); setNow(Date.now()); reload(); } };
     document.addEventListener("visibilitychange", returned);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", returned); };
   }, [answer, waiting, reload]);
@@ -62,6 +65,9 @@ function MomoPage() {
 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  // A send that seemed to fail may still have arrived: once the payment moves on, the old problem is over.
+  useEffect(() => setProblem(""), [status]);
+  const quiet = status === "awaiting_payment" && now - heard.current > QUIET_MS;
   async function send(step: "extend" | "proof", body?: unknown) {
     if (busy || !path) return;
     setBusy(true); setProblem("");
@@ -77,6 +83,7 @@ function MomoPage() {
       <header><small>Order {order.orderNumber ? `No. ${order.orderNumber}` : order.id.slice(0, 8).toUpperCase()} · {order.lines.reduce((sum, line) => sum + line.quantity, 0)} {order.lines.reduce((sum, line) => sum + line.quantity, 0) === 1 ? "item" : "items"}</small>
         <h1>{momo ? HEADINGS[momo.status] : waiting ? "Your MoMo payment" : stageText(order)}</h1></header>
       <p role="status" className="shp-momo-message" data-status={momo?.status}>{momo?.message ?? order.note ?? (waiting ? "" : "This order is no longer waiting for a payment.")}{momo?.reason && momo.status === "rejected" ? ` Reason: ${momo.reason}` : ""}</p>
+      {quiet && !answer!.silent && <p role="status" className="shp-bag-note">We can’t reach Matlao just now. Check your connection. What you typed is kept, and we keep trying.</p>}
       {answer!.silent && <p role="status" className="shp-bag-note">The payment service isn’t answering just now. We keep trying. {momo ? "" : "Please don’t send money until the account shows here."}</p>}
       {momo?.status === "awaiting_payment" && <>
         <Countdown left={left} canExtend={momo.canExtend && left > 0} extended={momo.extended} busy={busy} extend={() => void send("extend")} />

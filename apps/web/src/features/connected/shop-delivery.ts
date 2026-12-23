@@ -3,7 +3,8 @@ import { isGhanaPhone } from "./shop-helpers.ts";
 
 export type DeliveryKind = "same-day" | "next-day" | "station" | "delivery" | "pickup";
 export type DeliveryChoice = { code: string; kind: DeliveryKind; method: "delivery" | "pickup"; title: string; description: string; price: number };
-export type CheckoutOptions = { options: DeliveryChoice[]; momo: boolean };
+/** goods is what the shop charges for the items; null when it did not say. */
+export type CheckoutOptions = { options: DeliveryChoice[]; momo: boolean; goods?: number | null };
 export type DeliveryDetails = { area: string; address: string; town: string; station: string; phone: string };
 export const NO_DETAILS: DeliveryDetails = { area: "", address: "", town: "", station: "", phone: "" };
 
@@ -27,8 +28,8 @@ export function missingDetail(choice: DeliveryChoice | undefined, details: Deliv
 }
 
 /** What checkout sends for a choice: only the details that choice uses. */
-export function deliveryBody(choice: DeliveryChoice, details: DeliveryDetails) {
-  const base = { method: choice.method, country: "GH", deliveryOption: choice.code, deliveryPrice: choice.price, accept: true };
+export function deliveryBody(choice: DeliveryChoice, details: DeliveryDetails, total?: number) {
+  const base = { method: choice.method, country: "GH", deliveryOption: choice.code, deliveryPrice: choice.price, ...(total === undefined ? {} : { total }), accept: true };
   if (choice.kind === "pickup") return { ...base, area: "", ...(details.phone.trim() ? { phone: details.phone } : {}) };
   if (choice.kind === "station") return { ...base, area: details.town.trim(), address: details.station.trim(), phone: details.phone };
   return { ...base, area: details.area, address: details.address.trim(), phone: details.phone };

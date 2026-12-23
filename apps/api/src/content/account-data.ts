@@ -94,7 +94,7 @@ export class AccountDataService {
     // M-079: the member's shop orders and the campaigns they paid for. Payment links, order
     // keys and internal WooCommerce addresses are left out; the WooCommerce order number is
     // the one on the member's receipt.
-    const shopOrders = await q(`SELECT id,stage,method,country,area,delivery_address AS "deliveryAddress",contact_phone AS "contactPhone",delivery_option_name AS "deliveryOption",payment_method AS "paymentMethod",ready_at AS "readyAt",delivered_at AS "deliveredAt",refunded_total::float8 AS "refunded",lines,goods_total::float8 AS "goodsTotal",delivery_quote::float8 AS "deliveryQuote",
+    const shopOrders = await q(`SELECT id,stage,method,country,area,delivery_address AS "deliveryAddress",contact_phone AS "contactPhone",delivery_option_name AS "deliveryOption",payment_method AS "paymentMethod",momo_submitted_at AS "momoProofSentAt",ready_at AS "readyAt",delivered_at AS "deliveredAt",refunded_total::float8 AS "refunded",lines,goods_total::float8 AS "goodsTotal",delivery_quote::float8 AS "deliveryQuote",
         refund_amount::float8 AS "refundAmount",currency,simulated,goods_woo_order_id::text AS "wooOrderNumber",goods_paid_at AS "goodsPaidAt",
         delivery_paid_at AS "deliveryPaidAt",note,created_at AS "createdAt",updated_at AS "updatedAt"
       FROM shop_orders WHERE account_id=$1 ORDER BY created_at`);

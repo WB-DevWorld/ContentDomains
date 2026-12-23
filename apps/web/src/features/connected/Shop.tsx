@@ -366,8 +366,11 @@ function ShopFor({ view }: { view: ShopView }) {
   const offerRead = useResource<CheckoutOptions>(view === "bag" && session && pricedNow && checkoutLines.length && !unavailableLines ? checkoutOptionsPath(sellerGroup, checkoutLines) : null, viewerScope(session));
   const lastOffer = useRef<{ seller: string; offer: CheckoutOptions } | null>(null);
   if (offerRead.data) lastOffer.current = { seller: sellerGroup, offer: offerRead.data };
-  // While new prices load the earlier choices stay in place; continuing waits for the new ones.
-  const offer = offerRead.data ?? (lastOffer.current?.seller === sellerGroup ? lastOffer.current.offer : null);
+  // While new prices load the earlier choices stay in place; continuing waits for the new ones. If
+  // they could not be read, the earlier prices go: they were for another bag.
+  const offer = offerRead.data ?? (!offerRead.error && lastOffer.current?.seller === sellerGroup ? lastOffer.current.offer : null);
+  // The shop's own price for the items wins over the listed ones, so the total here is the one charged.
+  const goods = offer?.goods ?? total;
   const choice = offer?.options.find(option => option.code === (picked || last.choice));
   const missing = missingDetail(choice, details, areas);
   if (payWith === "momo" && offer && !offer.momo) setPayWith("paystack");
@@ -414,7 +417,7 @@ function ShopFor({ view }: { view: ShopView }) {
     await run(async () => {
       if (!simulated) await billing.save();
       const bagSnapshot = JSON.stringify(checkoutLines.map(l => [l.productId, l.quantity, l.unitPrice]));
-      const how = pricedNow ? { ...deliveryBody(choice!, details), payment: payWith } : { method, country: destination, area, accept };
+      const how = pricedNow ? { ...deliveryBody(choice!, details, offer?.goods ? goods + choice!.price : undefined), payment: payWith } : { method, country: destination, area, accept };
       try {
         const order = await api<Order>("/api/shop/checkout", { method: "POST", csrfToken: session!.csrfToken, timeoutMs: 60_000, body: { ...how, market, seller: sellerGroup, bagSnapshot } });
         setAccept(false);
@@ -601,12 +604,12 @@ function ShopFor({ view }: { view: ShopView }) {
           {!simulated && <BillingNameField billing={billing} disabled={busy} />}
           {pricedNow ? <>
             {choice && <dl className="shp-summary">
-              <div><dt>Items</dt><dd>{money(total)}</dd></div>
+              <div><dt>Items</dt><dd>{money(goods)}</dd></div>
               <div><dt>{choice.method === "pickup" ? "Pickup" : "Delivery"}</dt><dd>{choice.price ? money(choice.price) : "Free"}</dd></div>
-              <div><dt>Total to pay</dt><dd>{money(total + choice.price)}</dd></div>
+              <div><dt>Total to pay</dt><dd>{money(goods + choice.price)}</dd></div>
             </dl>}
             <button type="submit" className="ms-primary" aria-describedby="shp-missing" disabled={busy || unavailableLines || offerRead.loading || Boolean(missing) || (!simulated && !billing.valid)}>
-              {simulated ? "Simulate payment" : payWith === "momo" ? "Place order and pay with MoMo" : "Continue to payment"}{choice ? ` · ${money(total + choice.price)}` : ""}
+              {simulated ? "Simulate payment" : payWith === "momo" ? "Place order and pay with MoMo" : "Continue to payment"}{choice ? ` · ${money(goods + choice.price)}` : ""}
             </button>
             <p id="shp-missing" className="ms-fine">{unavailableLines ? "" : missing || (payWith === "momo" ? "We show you the account to send the money to next." : simulated ? "" : "You pay on Paystack’s secure page. Nothing is charged before that.")}</p>
           </> : <>

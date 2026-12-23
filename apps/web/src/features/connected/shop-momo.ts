@@ -12,11 +12,11 @@ export function clock(seconds: number): string {
 }
 /**
  * How long until the page should ask the shop again: at five minutes left (the extra time opens) and
- * at zero (the order closes), otherwise every 30 seconds, and every 10 once the time is up.
+ * at zero (the order closes), otherwise every 30 seconds, and every 10 once the time is up. Asked
+ * only while the order itself still waits, which can last a moment longer than its payment.
  */
-export function nextAsk(status: MomoStatus | undefined, secondsLeft: number): number | null {
-  if (status === "submitted" || status === undefined) return 30_000;
-  if (status !== "awaiting_payment") return null;
+export function nextAsk(status: MomoStatus | undefined, secondsLeft: number): number {
+  if (status !== "awaiting_payment") return 30_000;
   if (secondsLeft <= 0) return 10_000;
   const mark = secondsLeft > 300 ? secondsLeft - 300 : secondsLeft;
   return Math.min(30_000, Math.ceil(mark + 1) * 1000);
@@ -26,8 +26,9 @@ export const isTransactionId = (value: string) => /^[A-Za-z0-9.-]{6,40}$/.test(c
 
 export type MomoDraft = { transactionId: string; screenshot: string; name: string };
 export const EMPTY_DRAFT: MomoDraft = { transactionId: "", screenshot: "", name: "" };
-const draftKey = (order: string) => "matlao:momo:" + order;
-/** Kept in this tab only, so signing in again finds the form as it was. Cleared once it is sent. */
+const DRAFTS = "matlao:momo:";
+const draftKey = (order: string) => DRAFTS + order;
+/** Kept in this tab only, so signing in again finds the form as it was. Cleared once it is sent or the member signs out. */
 export function readDraft(order: string): MomoDraft {
   try {
     const kept = JSON.parse(sessionStorage.getItem(draftKey(order)) ?? "null") as Partial<MomoDraft> | null;
@@ -41,6 +42,14 @@ export function keepDraft(order: string, draft: MomoDraft) {
     else sessionStorage.setItem(draftKey(order), JSON.stringify(draft));
   } catch { /* A full or blocked store only means the form is not kept. */ }
 }
+
+/** Signing out on purpose leaves nothing of a payment behind; a sign-in that ran out keeps the form. */
+export function clearDrafts() {
+  try { for (const key of Object.keys(sessionStorage)) if (key.startsWith(DRAFTS)) sessionStorage.removeItem(key); } catch { /* nothing to clear */ }
+}
+
+/** No answer for this long while the clock runs: three missed asks, so the page says so. */
+export const QUIET_MS = 75_000;
 
 /** Small enough for slow mobile data and for the shop's limit, still readable. */
 const LONG_EDGE = 1600;

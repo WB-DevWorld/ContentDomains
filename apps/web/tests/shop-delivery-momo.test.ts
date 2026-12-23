@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { NO_DETAILS, checkoutOptionsPath, deliveryBody, detailsFrom, missingDetail, placeLine, type DeliveryChoice } from "../src/features/connected/shop-delivery.ts";
-import { EMPTY_DRAFT, clock, isTransactionId, keepDraft, nextAsk, readDraft } from "../src/features/connected/shop-momo.ts";
+import { EMPTY_DRAFT, clearDrafts, clock, isTransactionId, keepDraft, nextAsk, readDraft } from "../src/features/connected/shop-momo.ts";
 
 // M-151: delivery choices in the bag and the MoMo page.
 const choice = (kind: DeliveryChoice["kind"], price = 80): DeliveryChoice => ({ code: kind === "pickup" ? "pickup" : "delivery-" + kind, kind, method: kind === "pickup" ? "pickup" : "delivery", title: kind, description: "", price });
@@ -27,6 +27,7 @@ test("each choice asks only for what it needs, and says what is missing", () => 
 test("checkout sends the choice, the price shown and only its own details", () => {
   assert.deepEqual(deliveryBody(choice("station", 30), full), { method: "delivery", country: "GH", deliveryOption: "delivery-station", deliveryPrice: 30, accept: true, area: "Tamale", address: "VIP, Circle", phone: "024 123 4567" });
   assert.equal("address" in deliveryBody(choice("pickup", 0), full), false);
+  assert.equal(deliveryBody(choice("station", 30), full, 1030).total, 1030);
 });
 
 test("a repeat order starts from the last one, keeping a station apart from a street", () => {
@@ -44,7 +45,7 @@ test("the MoMo clock and when the page asks again", () => {
   assert.equal(nextAsk("awaiting_payment", 900), 30_000);
   assert.equal(nextAsk("awaiting_payment", 305), 6_000, "just after five minutes left, when more time can be added");
   assert.equal(nextAsk("awaiting_payment", 4), 5_000); assert.equal(nextAsk("awaiting_payment", 0), 10_000);
-  assert.equal(nextAsk("submitted", 0), 30_000); assert.equal(nextAsk("confirmed", 0), null);
+  assert.equal(nextAsk("submitted", 0), 30_000); assert.equal(nextAsk("confirmed", 0), 30_000, "until the order itself has moved on");
   assert.equal(isTransactionId(" 1234 567 "), true); assert.equal(isTransactionId("12345"), false);
 });
 
@@ -55,6 +56,9 @@ test("the form is kept in this tab until it is sent, and a broken store never br
   keepDraft("o1", draft); assert.deepEqual(readDraft("o1"), draft); assert.deepEqual(readDraft("o2"), EMPTY_DRAFT);
   keepDraft("o1", EMPTY_DRAFT); assert.equal(kept.size, 0);
   kept.set("matlao:momo:o3", JSON.stringify({ screenshot: "https://elsewhere.example/x.png" })); assert.equal(readDraft("o3").screenshot, "");
+  const tab: Record<string, unknown> = { "matlao:momo:o1": "x", "matlao.other": "y" };
+  Object.defineProperty(tab, "removeItem", { value: (k: string) => { delete tab[k]; } });
+  Object.assign(globalThis, { sessionStorage: tab }); clearDrafts(); assert.deepEqual(Object.keys(tab), ["matlao.other"], "signing out leaves no payment form");
   Object.assign(globalThis, { sessionStorage: { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("full"); } } });
   keepDraft("o1", draft); assert.deepEqual(readDraft("o1"), EMPTY_DRAFT);
 });
