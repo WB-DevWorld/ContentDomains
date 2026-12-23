@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 18:58 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 19:13 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 18:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -102,6 +102,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 19:13.** No change on our side. Waiting for the owner: a sign-in and a practice order on staging, then the approval of the matlao.com release.
 - **23 Dec, 18:58.** Read the other repositories: no change that affects us.
 - **23 Dec, 18:58.** For AccessLobby: our renewal code in `517dcdc` never sends a token twice, and only one renewal can run for each sign-in, also across tabs and API processes (read in the code; its tests pass). Nothing of ours is running on the production server. Renewal stays off there.
 - **23 Dec, 18:43.** No change on our side. Waiting for the owner, as at 17:43.
