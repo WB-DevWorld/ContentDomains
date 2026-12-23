@@ -1827,3 +1827,13 @@ The comment box, the products and services on a post and on a profile, and the D
 - Known limit: hiding a product still waits for every store to answer.
 - Not changed: Matlao's original WooCommerce shop is still read as before, and pages wait for it when it is connected.
 - **The bag step shows the returns promise again (M-152).** Checkout in three steps had dropped it with the shop facts.
+
+## M-155 · 23 December 2026 · A retrospective in the repository, updated every three days
+
+**Authority:** the owner's two requests of 23 December 2026: a full retrospective and knowledge transfer for this repository, with an adapted version in the shared storefront repository, and then "Do this every 3 days and add your need findings to your repo so that other projects and teams can learn from you."
+
+- **Decision.** [docs/retrospective](../retrospective/README.md) holds the project's history, retrospective, lessons (L), what we would do differently, a second look at technical decisions, known issues (TD), recommendations (R) and an AI agent guide. It explains and links; this log, the status and AGENTS.md stay the authority.
+- **Every three days from 23 December** the new work is reviewed and only new findings are added. When there is nothing worth adding, nothing is added. Numbers are never reused.
+- **What stays out.** Names, private conversations, keys, server details and the owner's private design files. Lessons that only fit Matlao are not copied to other repositories; general ones are.
+- **Agent's choices, open to change.** The folder and file names inside it. Ease-of-use lessons stay in the cross-app record and are linked, not repeated.
+- **Alternatives.** Adding everything to this log and the status (rejected: both are already too long, see TD-17). A private document (rejected: other teams could not learn from it).
