@@ -9,16 +9,17 @@ import { billingMode, type Fetcher } from './woocommerce.js';
 // A browser return or an unverified webhook body proves nothing. The secret key never
 // leaves the server; card auto-renew is not built (members renew each period themselves).
 
-export type BillingProvider = 'woocommerce' | 'paystack';
+export type BillingProvider = 'woocommerce' | 'paystack' | 'medusa';
 export type PaystackConfig = { secretKey: string; publicKey: string | null; mode: 'test' | 'live'; baseUrl: string };
 
 export const PAYSTACK_API = 'https://api.paystack.co';
 /** Paystack's checkout shows only these: card and Mobile Money (M-119, same as the shop, M-117). */
 export const PAYSTACK_CHANNELS = ['card', 'mobile_money'] as const;
 
-/** MATLAO_BILLING_PROVIDER: paystack, or woocommerce (the default, today's behaviour). */
+/** MATLAO_BILLING_PROVIDER: medusa (M-150), paystack, or woocommerce (the default). */
 export function billingProvider(env: NodeJS.ProcessEnv = process.env): BillingProvider {
-  return env.MATLAO_BILLING_PROVIDER?.trim().toLowerCase() === 'paystack' ? 'paystack' : 'woocommerce';
+  const chosen = env.MATLAO_BILLING_PROVIDER?.trim().toLowerCase();
+  return chosen === 'paystack' || chosen === 'medusa' ? chosen : 'woocommerce';
 }
 
 /**

@@ -126,6 +126,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-086 | Settings | Trust | A member who lost a phone could not see where they were signed in, or end it from another device. | S2 | Fixed in source 22 Dec (M-146): Settings lists sign-ins and ends one or all others. |
 | EA-087 | Admin | Trust | Anyone handling refunds, campaigns or shop orders had to be a full admin. | S2 | Fixed in source 22 Dec (M-146): finance, campaigns and shop roles; pages show only what the role can do. |
 | EA-088 | Organisations | Trust | Plans promised team seats, but nothing counted them and an owner could not see who acts for the organisation. | S2 | Fixed in source 23 Dec (M-146): seats count, and owners see and free them. |
+| EA-089 | Membership | Trust | A member whose payment had arrived but was not confirmed yet still saw Open checkout and could pay twice, or cancel a payment already made. | S1 | Fixed in source 23 Dec for payments through Medusa (M-150): the page says the payment has arrived, takes the link away and refuses a second payment. |
 
 ## Design decisions recorded here
 

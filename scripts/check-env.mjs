@@ -77,7 +77,7 @@ function checkProduction(){
  if(mode==='simulate')problems.push('MATLAO_BILLING_MODE=simulate is refused in production');
  else if(!['','test','live'].includes(mode))problems.push('MATLAO_BILLING_MODE must be empty, test or live');
  const provider=env.MATLAO_BILLING_PROVIDER||'';
- if(!['','woocommerce','paystack'].includes(provider))problems.push('MATLAO_BILLING_PROVIDER must be empty, woocommerce or paystack');
+ if(!['','woocommerce','paystack','medusa'].includes(provider))problems.push('MATLAO_BILLING_PROVIDER must be empty, woocommerce, paystack or medusa');
  const secretKey=env.PAYSTACK_SECRET_KEY||'',publicKey=env.PAYSTACK_PUBLIC_KEY||'';
  if(mode==='live'&&(/^sk_test_/.test(secretKey)||/^pk_test_/.test(publicKey)))problems.push('Paystack test keys are refused with MATLAO_BILLING_MODE=live');
  if(provider==='paystack'&&mode==='live'){
@@ -85,6 +85,12 @@ function checkProduction(){
   if(publicKey&&!/^pk_live_[A-Za-z0-9]+$/.test(publicKey))problems.push('PAYSTACK_PUBLIC_KEY must be a live public key (pk_live_...) in live mode');
  }
  if(provider==='paystack'&&mode==='test')console.warn('Note: production is set to Paystack test mode; no real money moves until the owner sets live keys.');
+ // Plan payments through Medusa (M-150): its address and the shared secret, right whenever either is set.
+ if(provider==='medusa'||env.MATLAO_PLANS_SECRET||env.MATLAO_PLANS_MEDUSA_URL){
+  need('MATLAO_PLANS_MEDUSA_URL');need('MATLAO_PLANS_SECRET');
+  if(set('MATLAO_PLANS_MEDUSA_URL')){try{const u=new URL(env.MATLAO_PLANS_MEDUSA_URL);if(u.protocol!=='https:')throw 0;if(/staging/i.test(u.hostname))problems.push('MATLAO_PLANS_MEDUSA_URL points at staging');}catch{problems.push('MATLAO_PLANS_MEDUSA_URL must be an https URL');}}
+  if(set('MATLAO_PLANS_SECRET')&&env.MATLAO_PLANS_SECRET.length<32)problems.push('MATLAO_PLANS_SECRET must be at least 32 characters');
+ }
  // Mail (M-104, M-120): SMTP, or Forward Email's HTTPS API where mail ports are blocked.
  if(!set('MATLAO_SMTP_URL')&&!set('FORWARDEMAIL_API_TOKEN'))problems.push('MATLAO_SMTP_URL is missing (or set FORWARDEMAIL_API_TOKEN)');
  if(set('MATLAO_SMTP_URL')){try{if(!['smtp:','smtps:'].includes(new URL(env.MATLAO_SMTP_URL).protocol))throw 0;}catch{problems.push('MATLAO_SMTP_URL must be an smtp:// or smtps:// address');}}

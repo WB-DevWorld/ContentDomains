@@ -289,6 +289,8 @@ other apps slowing, a failed backup.
 
 ### Paystack live (later, separately) — **OWNER YES**
 
+> M-150 (23 December): plans are paid through Medusa instead, and production holds no Paystack key of its own. Follow [BILLING-MEDUSA.md](BILLING-MEDUSA.md); the rest of this section applies only if the owner goes back to direct Paystack.
+
 After the test-mode steps in [BILLING-PAYSTACK.md](BILLING-PAYSTACK.md) pass on staging, the
 owner sets `MATLAO_BILLING_PROVIDER=paystack`, `MATLAO_BILLING_MODE=live` and `sk_live_` /
 `pk_live_` keys, the operator reruns `check-env --production` (it refuses test keys in live

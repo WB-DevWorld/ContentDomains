@@ -59,6 +59,17 @@ export class BillingController {
     res.redirect(303, this.billing.returnUrl(outcome));
   }
 
+  /** Medusa's signed messages about plan payments (M-150). The raw body is kept by main.ts for the signature check. */
+  @Post('billing/medusa/webhook')
+  @HttpCode(200)
+  medusaWebhook(@Req() request: Request & { rawBody?: Buffer }) { return this.billing.medusaWebhook(request.rawBody ?? (Buffer.isBuffer(request.body) ? request.body : undefined), request.headers); }
+
+  /** Paystack sends the member back here after a plan payment through Medusa (M-150). Like Paystack's own return, it proves nothing. */
+  @Get('billing/medusa/return')
+  async medusaReturn(@Query('reference') reference: unknown, @Query('trxref') trxref: unknown, @Res() res: Response) {
+    res.redirect(303, this.billing.returnUrl(await this.billing.medusaReturn(typeof reference === 'string' ? reference : trxref)));
+  }
+
   @Get('admin/billing')
   async adminView(@Req() request: Request) { return this.billing.adminView(await this.auth.requireFreshAccount(request)); }
 

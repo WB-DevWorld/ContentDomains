@@ -1643,3 +1643,16 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **A deleted Matlao account gives up its seats.**
 - **Extra seats are not sold yet** (M-131 set about GHS 20 a month each). The plans page says a bigger plan gives more for now.
 - **Agent choices, open to change:** the rules for owners and for smaller plans. No migration.
+
+### M-150 · 23 December 2026 · Matlao plans are paid through Medusa
+
+**Authority:** the owner, 23 December 2026: "the actual paying for the matlao plans is also supposed to go through medusa", and "it should be done be done now". The owner also chose BPA CETECH GLOBAL LTD as the seller and the shop's Paystack account for the money. Supersedes M-119 for plan payments. M-119's Paystack code and WooCommerce stay available as providers.
+
+- **Matlao stays the only subscription scheduler.** It keeps prices, invoices, reminders, grace and plan rules. Medusa takes one exact amount per invoice and keeps the order. The contract is the Medusa team's (CM-032).
+- **A plan starts only after Matlao reads the payment back from Medusa** as paid for the exact amount and currency, once per invoice. A message or a browser return proves nothing.
+- **Nobody is asked to pay twice.** Before a waiting payment is cancelled or replaced, Matlao asks Medusa whether it was just paid.
+- **Refunds go to staff, not to the plan.** A refund or cancelled order is flagged for a person; the plan does not change by itself, as with the other providers.
+- **Off until chosen,** and separate from the shop launch: the Medusa team's plan proposes a yes or no for plans on 24 December at 18:00. The owner has not ruled on that.
+- **Agent choices, open to change:** Paystack only, with no manual MoMo for plans, as on Medusa's side; with this provider, card top-ups of the wallet are closed, because Paystack's one webhook address is Medusa's; closed invoices are checked for late payments for 30 days.
+- **Known limit:** Medusa's answer does not say whether it used Paystack's test or live key, so `MATLAO_BILLING_MODE` must be set to match by hand.
+- **Migration 0118** allows the provider `medusa` and adds the payment reference, the Medusa order and the last check to `billing_invoices`.
