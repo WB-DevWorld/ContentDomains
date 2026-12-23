@@ -113,6 +113,16 @@ export class AuthController {
     this.privateResponse(res);
     return this.auth.setOrganizationType(req, body);
   }
+  @Get('organization-seats')
+  async organizationSeats(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    this.privateResponse(res);
+    return this.auth.organizationSeats(req);
+  }
+  @Delete('organization-seats/:person')
+  async freeOrganizationSeat(@Req() req: Request, @Param('person') person: string, @Res({ passthrough: true }) res: Response) {
+    this.privateResponse(res);
+    return this.auth.freeOrganizationSeat(req, person);
+  }
 
   @Get('sign-ins')
   async signIns(@Req() req: Request, @Res({ passthrough: true }) res: Response) {

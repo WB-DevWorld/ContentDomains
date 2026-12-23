@@ -340,6 +340,11 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',interests=NULL,portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
       // Again, now that the handle is gone: a comment written during this purge may have mentioned it.
       await client.query('DELETE FROM comment_mentions WHERE account_id=$1', [id]);
+      // M-146: sessions acting for an organisation end, their seat there is free again and its notifications stop.
+      await client.query(`UPDATE auth_sessions s SET revoked_at=now() FROM identities i, accounts o
+        WHERE s.revoked_at IS NULL AND i.id=s.identity_id AND i.account_id=$1 AND o.id=s.active_account_id AND o.kind='organization'`, [id]);
+      for (const table of ['account_memberships', 'push_subscriptions']) await client.query(`DELETE FROM ${table} t USING identities i, accounts o
+        WHERE i.id=t.identity_id AND i.account_id=$1 AND o.id=t.account_id AND o.kind='organization'`, [id]);
       // End every Matlao session on the account; AccessLobby and other apps are not affected.
       await client.query('UPDATE auth_sessions SET revoked_at=now() WHERE active_account_id=$1 AND revoked_at IS NULL', [id]);
       await client.query('UPDATE account_deletions SET completed_at=now() WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [id]);

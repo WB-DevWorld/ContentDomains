@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
@@ -77,7 +78,7 @@ export function OrganizationsPanel() {
     return () => removeEventListener("focus", reload);
   }, [choosing, reload]);
   if (!session || !enabled) return null;
-  if (inside) return session.capabilities.organizationManagement ? <><OrganizationTypeForm /><QuickQuestion placement="business" /></> : null;
+  if (inside) return session.capabilities.organizationManagement ? <><OrganizationTypeForm /><TeamSeats /><QuickQuestion placement="business" /></> : null;
   async function open(id: string) {
     if (!session || busy) return;
     setBusy(id); setIssue("");
@@ -128,5 +129,45 @@ function OrganizationTypeForm() {
     <p><button className="ct-button" type="button" disabled={busy || !valid} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button></p>
     {receipt && <p className="ct-field-note" role="status">{receipt}</p>}
     {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
+  </section>;
+}
+
+type Seats = { limit: number; used: number; people: { id: string; name: string; role: "owner" | "editor" | "viewer"; you: boolean }[] };
+const SEAT_ROLE: Record<Seats["people"][number]["role"], string> = { owner: "Owner", editor: "Administrator", viewer: "Member" };
+
+/** Who acts for the organisation in Matlao, and freeing a seat, for its owners (M-146). */
+function TeamSeats() {
+  const { session } = useSession();
+  const seats = useResource<Seats>("/api/auth/organization-seats", session?.account.id ?? "guest");
+  const [busy, setBusy] = useState("");
+  const [note, setNote] = useState("");
+  const [issue, setIssue] = useState("");
+  const result = useRef<HTMLParagraphElement>(null);
+  async function free(person: Seats["people"][number]) {
+    if (!session || busy) return;
+    setBusy(person.id); setIssue(""); setNote("");
+    try {
+      await api("/api/auth/organization-seats/" + person.id, { method: "DELETE", csrfToken: session.csrfToken });
+      setNote(`${person.name} no longer has a seat.`);
+      seats.reload();
+      // The pressed button goes away with its row, so the result takes the focus.
+      requestAnimationFrame(() => result.current?.focus());
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(""); }
+  }
+  const data = seats.data;
+  return <section className="ct-form-section" aria-labelledby="team-seats"><h2 id="team-seats">Team seats</h2>
+    <p className="ct-field-note">Everyone who has opened this organisation in Matlao uses one seat. To add someone, invite them to the organisation in AccessLobby; they then open it from their own Matlao account.</p>
+    {seats.error ? <p className="ct-error-text" role="alert">{seats.error} <button type="button" className="ct-text-button" onClick={seats.reload}>Try again</button></p> : !data ? <p className="ct-muted">Opening your team…</p> : <>
+      <p><strong>{data.used} of {data.limit} {data.limit === 1 ? "seat" : "seats"} used</strong>{data.used >= data.limit && <> · <Link className="ct-text-link" href="/plans/">See plans with more seats</Link></>}</p>
+      {data.used > data.limit && <p className="ct-field-note">Everyone here keeps their seat. Nobody new can join until there is room.</p>}
+      <ul className="ct-settings-list ct-seat-list">{data.people.map(person => <li key={person.id}>
+        <div><strong>{person.name}</strong><small>{SEAT_ROLE[person.role]}{person.you ? " · you" : ""}</small></div>
+        {!person.you && <button type="button" className="ct-text-button" disabled={Boolean(busy)} onClick={() => void free(person)}>{busy === person.id ? "Freeing…" : "Free up seat"}<span className="sf-sr"> held by {person.name}</span></button>}
+      </li>)}</ul>
+      {data.people.length > 1 && <p className="ct-field-note">Freeing a seat stops that person acting for the organisation now. To keep them out, remove them in AccessLobby too. An owner can always come back.</p>}
+    </>}
+    <p ref={result} tabIndex={-1} role="status" className="ct-field-note">{note}</p>
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
   </section>;
 }

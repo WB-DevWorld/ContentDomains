@@ -125,6 +125,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-085 | Feed | Journey | A new member's feed knew nothing about what they like. | S3 | Fixed in source 22 Dec (M-146): one optional question, changeable in Settings. |
 | EA-086 | Settings | Trust | A member who lost a phone could not see where they were signed in, or end it from another device. | S2 | Fixed in source 22 Dec (M-146): Settings lists sign-ins and ends one or all others. |
 | EA-087 | Admin | Trust | Anyone handling refunds, campaigns or shop orders had to be a full admin. | S2 | Fixed in source 22 Dec (M-146): finance, campaigns and shop roles; pages show only what the role can do. |
+| EA-088 | Organisations | Trust | Plans promised team seats, but nothing counted them and an owner could not see who acts for the organisation. | S2 | Fixed in source 23 Dec (M-146): seats count, and owners see and free them. |
 
 ## Design decisions recorded here
 

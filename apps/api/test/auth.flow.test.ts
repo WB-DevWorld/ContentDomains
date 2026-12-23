@@ -43,6 +43,8 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
   let subject = 'person-a';
   let personId = 'a5b9cc28-1926-4bb8-a437-9dcf83bc54c3';
   let receiptExpiry = Math.floor(Date.now() / 1000) + 300;
+  // Runs once while AccessLobby is answering a receipt check.
+  let duringCheck: (() => Promise<unknown>) | null = null;
   let organizations: { id: string; name: string; role: string }[] = [];
   // Set: this AccessLobby knows memberships v0.3. Unset: it refuses v0.3, like production today.
   let choice: { state: string; organizations: Record<string, unknown>[]; path?: string } | null = null;
@@ -109,6 +111,8 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
           clientId: 'matlao-test', admitted: true,
         });
       } else if (url.pathname === '/identity/v1/peer-sessions/status') {
+        const meanwhile = duringCheck; duringCheck = null;
+        await meanwhile?.();
         if (mode === 'outage') reply(503, { error: 'unavailable' });
         else reply(200, {
           contract: 'accesslobby.peer-session.v0.1', active: mode !== 'revoked',
@@ -890,5 +894,89 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       await service.me(stranger);
       assert.deepEqual((await db.query<{ metadata: unknown }>("SELECT metadata FROM audit_events WHERE action='auth.sign_ins_ended' ORDER BY created_at")).rows.map(row => row.metadata), [{ ended: 1 }, { ended: 1 }]);
     } finally { subject = savedSubject; personId = savedPerson; }
+  });
+  await t.test('an organisation has its plan’s team seats, and an owner frees one (M-146)', async () => {
+    const savedSubject = subject, savedPerson = personId;
+    const guild = newId();
+    const people = { owner: '6a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d', helper: '7b2c3d4e-5f6a-4b7c-8d8e-9f0a1b2c3d4e', third: '8c3d4e5f-6a7b-4c8d-9e9f-0a1b2c3d4e5f' };
+    type Who = keyof typeof people;
+    // Each person's calls are answered with their own AccessLobby role in the guild.
+    const as = (who: Who, role: string) => { subject = 'seat-' + who; personId = people[who]; organizations = [{ id: guild, name: 'Seat Guild', role }]; };
+    const join = async (who: Who, role: string) => {
+      as(who, role);
+      const req = (await login()).req;
+      const mine = await service.me(req);
+      return { req, home: mine.account.id, id: mine.user.id, write: { headers: { ...req.headers, origin, 'x-csrf-token': mine.csrfToken }, method: 'POST' } };
+    };
+    const full = (error: any) => error?.getStatus?.() === 403 && /team seats are taken/.test(error.message);
+    process.env.MATLAO_ORGANIZATIONS = 'true';
+    try {
+      const owner = await join('owner', 'administrator'), helper = await join('helper', 'member'), third = await join('third', 'member');
+      // A page the person has open now, for whichever account they are acting as.
+      const page = async (person: typeof owner) => ({ ...person.write, headers: { ...person.write.headers, 'x-csrf-token': (await service.me(person.req)).csrfToken } });
+      const open = async (person: typeof owner) => service.openOrganization(await page(person), { organizationId: guild });
+      // An administrator brought it to Matlao and holds Free's only seat.
+      as('owner', 'administrator');
+      const account = (await open(owner)).accountId;
+      await assert.rejects(() => service.organizationSeats(owner.req), status(403));
+      as('helper', 'administrator');
+      await assert.rejects(() => open(helper), full);
+      assert.equal((await service.me(helper.req)).account.id, helper.home);
+      // An owner gets in even when it is full.
+      as('third', 'owner');
+      await open(third);
+      as('owner', 'owner');
+      await open(owner);
+      assert.deepEqual([(await service.organizationSeats(owner.req)).limit, (await service.organizationSeats(owner.req)).used], [1, 2]);
+      // Basic has two seats, both used; Plus has a third.
+      await db.query("UPDATE accounts SET plan='Basic' WHERE id=$1", [account]);
+      as('helper', 'member');
+      await assert.rejects(() => open(helper), full);
+      await db.query("UPDATE accounts SET plan='Plus' WHERE id=$1", [account]);
+      await open(helper);
+      // Back on Free, the people already in stay and can come and go.
+      await db.query("UPDATE accounts SET plan='Free' WHERE id=$1", [account]);
+      await service.switchAccount(await page(helper), { accountId: 'own' });
+      await open(helper);
+      await assert.rejects(async () => service.freeOrganizationSeat(await page(helper), owner.id), (error: any) => /Only an owner/.test(error.message));
+      await db.query("INSERT INTO push_subscriptions(id,account_id,identity_id,endpoint,p256dh,auth) VALUES(gen_random_uuid(),$1,$2,'https://push.test/seat',repeat('a',87),repeat('b',22))", [account, helper.id]);
+
+      as('owner', 'owner');
+      const ownerPage = await page(owner);
+      const seats = await service.organizationSeats(owner.req);
+      assert.deepEqual([seats.used, seats.people.filter(person => person.you).map(person => person.id), seats.people.at(-1)], [3, [owner.id], { id: helper.id, name: 'Test member', role: 'viewer', you: false }]);
+      await assert.rejects(() => service.freeOrganizationSeat(ownerPage, owner.id), status(400));
+      await assert.rejects(() => service.freeOrganizationSeat(ownerPage, 'everyone'), status(400));
+      // Another owner's seat too: their role here may be out of date, and a real owner gets back in.
+      assert.deepEqual(await service.freeOrganizationSeat(ownerPage, third.id), { freed: true });
+      as('third', 'owner');
+      assert.equal((await service.me(third.req)).account.id, third.home);
+      await open(third);
+      as('owner', 'owner');
+      // Freed: they carry on as themselves, still signed in, with no team notifications. A page
+      // they had open for the organisation cannot post under their own name.
+      as('helper', 'administrator');
+      const teamPage = await page(helper);
+      assert.equal((await service.assertMutation(teamPage)).accountId, account);
+      const otherPage = (error: any) => error?.getStatus?.() === 403 && /opened for another account/.test(error.message);
+      await assert.rejects(() => service.assertMutation(helper.write), otherPage);
+      // Also when the account changes while AccessLobby is answering the check on that write.
+      duringCheck = () => db.query('UPDATE auth_sessions SET active_account_id=$1 WHERE identity_id=$2', [helper.home, helper.id]);
+      await assert.rejects(() => service.assertMutation(teamPage), otherPage);
+      await open(helper);
+      as('owner', 'owner');
+      assert.deepEqual(await service.freeOrganizationSeat(ownerPage, helper.id), { freed: true });
+      assert.deepEqual(await service.freeOrganizationSeat(ownerPage, helper.id), { freed: false });
+      as('helper', 'administrator');
+      // Several requests at once, reads first: nobody is told they are signed out.
+      assert.deepEqual((await Promise.all([1, 2, 3].map(() => service.me(helper.req)))).map(me => me.account.id), [helper.home, helper.home, helper.home]);
+      for (let attempt = 0; attempt < 2; attempt++) await assert.rejects(() => service.assertMutation(teamPage), otherPage);
+      assert.equal((await service.assertMutation(helper.write)).accountId, helper.home);
+      await assert.rejects(() => open(helper), full);
+      assert.equal((await db.query("SELECT 1 FROM push_subscriptions WHERE endpoint='https://push.test/seat'")).rows.length, 0);
+      assert.equal((await db.query("SELECT 1 FROM audit_events WHERE action='organization.seat_freed' AND account_id=$1 AND actor_id=$2", [account, owner.id])).rows.length, 2);
+      // Someone else's own account has no seats to manage.
+      await assert.rejects(() => service.freeOrganizationSeat(helper.write, owner.id), status(400));
+    } finally { delete process.env.MATLAO_ORGANIZATIONS; organizations = []; subject = savedSubject; personId = savedPerson; }
   });
 });
