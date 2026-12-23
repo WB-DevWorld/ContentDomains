@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
 **Last updated:** 23 Dec 2026, 16:58 Ghana time (UTC)
-**Other teams' repositories last read:** 23 Dec 2026, 16:28
+**Other teams' repositories last read:** 23 Dec 2026, 16:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, until the launch. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
@@ -34,7 +34,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Easier pages across Matlao (PR 268, `8c6e902`, M-154, web only) | Merged. On staging since 12:21 |
 | The bag, delivery and payment as three short steps (PR 267, `d95e905`, web only) | Merged 13:31. On staging since 13:46; checked signed out only |
 | Staging release script fix (PR 270, `c2a14a4`) | Merged 13:38 on the owner's yes, installed on the staging server 13:39 |
-| Faster shop list (PR 272, `c49f4a0`) | Merged 16:46 on the owner's yes. Not on staging yet |
+| Faster shop list (PR 272, `c49f4a0`) | Merged 16:46 on the owner's yes. On staging since about 16:57 |
 | Clearer sign-in and join links (PR 269, `0e87f6a`, M-153) | Merged 16:47 on the owner's yes. Not on staging yet |
 | Easier wallet, own profile and membership pages (PR 271, `517dcdc`, M-154, web only) | Merged 16:57. Not on staging yet |
 | Release rehearsal: production's recorded version up to `main` with PRs 262 and 263 included (68 to 98 migrations), a repeat run and the role check | Test database (PostgreSQL 16) with made-up data, 23 Dec. Not on the production server |
@@ -95,13 +95,14 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 2. **Products.** Without a stock count and approved products there is nothing to sell.
 3. **Real Medusa.** Delivery choices and MoMo have met a real Medusa only on a local machine. Plans have only met stand-ins. Every test so far used a pretend Paystack.
 4. **Production.** Looked at on the server, read-only, 23 Dec 16:45 on the owner's yes: healthy, enough disk space, last night's backup passed its test restore and was copied off the server. It runs `84a21e7` with 68 migrations, exactly where our release rehearsal started. Payments, plans and the shop are off, joining is by invitation, and the older shop catalogue is empty. Its release and backup scripts still have the fault PR 270 fixes, which should not matter for tomorrow; the fix is being installed on the owner's yes. There are no posts there yet.
-5. **Slow shop on staging.** The first shop list after a quiet minute takes about 14 seconds, because the FLAIROC store's server needs about 10 seconds to prepare 100 products (measured from the staging server). Medusa's own list takes 0.1 to 0.2 seconds. A fix is being built. Production has no connected store yet.
+5. **Slow shop: fixed on staging.** The shop list takes about half a second there since PR 272 (measured 16:58, three tries); it took about 15 seconds before.
 6. **Sign-in length.** Until step 5 is done, people on matlao.com are signed out after about 15 minutes.
 7. **Legal pages.** The owner approved them for use. No lawyer's review has been reported, and Ghana's 14-day return right may not allow the unopened-hair rule.
 8. **One test can fail by chance** (`write-limits.test.ts`, when the clock passes a whole minute during it). It passed on three repeats. A red check there is not a launch fault, but it does need a re-run.
 
 ## Updates
 
+- **23 Dec, 16:58.** The shop list on staging now takes about half a second instead of about 15 (PR 272). PR 273 (taking part in link-only posts) is open and reviewed; it has no migration and does not block the release.
 - **23 Dec, 16:58.** PR 271 (easier wallet, profile and membership pages) is merged as `517dcdc`. The owner approved installing the fixed scripts on production and dry-running the release there; both are under way. matlao.com itself is unchanged.
 - **23 Dec, 16:47.** PR 269 (clearer sign-in and join links) is merged as `0e87f6a` on the owner's yes. PR 271 is next.
 - **23 Dec, 16:47.** PR 272 (faster shop list) is merged as `c49f4a0` on the owner's yes. Staging takes it once its checks pass.
