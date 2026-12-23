@@ -1666,6 +1666,5 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Refunds go to staff, not to the plan.** A refund or cancelled order is flagged for a person; the plan does not change by itself, as with the other providers.
 - **Off until chosen,** and separate from the shop launch: the Medusa team's plan proposes a yes or no for plans on 24 December at 18:00. The owner has not ruled on that.
 - **Agent choices, open to change:** Paystack only, with no manual MoMo for plans, as on Medusa's side; with this provider, card top-ups of the wallet are closed unless WooCommerce is still connected, because Paystack's one webhook address is Medusa's; closed invoices are checked for late payments until 30 days after they were made.
-- **A payment staff closed that is paid later** returns to them with their own note, so a plan already given by hand is not refunded by mistake.
 - **Known limit:** Medusa's answer does not say whether it used Paystack's test or live key, so `MATLAO_BILLING_MODE` must be set to match by hand.
 - **Migration 0118** allows the provider `medusa` and adds the payment reference, the Medusa order and the last check to `billing_invoices`.
