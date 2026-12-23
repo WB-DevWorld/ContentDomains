@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 17:13 Ghana time (UTC)
-**Other teams' repositories last read:** 23 Dec 2026, 16:58
+**Last updated:** 23 Dec 2026, 17:28 Ghana time (UTC)
+**Other teams' repositories last read:** 23 Dec 2026, 17:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, until the launch. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
@@ -102,6 +102,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 17:28.** Staging runs `4c40f91`, which is `517dcdc` plus notes only. The Delivery Engine team re-ran its local Matlao and Medusa test on `517dcdc`: 29 of 29 passed. Until staging Medusa is updated, a practice order can only use the old GHS 30 delivery or pickup.
 - **23 Dec, 17:13.** Staging runs `517dcdc`, the planned matlao.com release. Its main pages open signed out. PR 273 (link-only posts) waits until after that release.
 - **23 Dec, 17:08.** The dry run of `517dcdc` on the production server passed, and the fixed scripts are installed there. matlao.com is unchanged. The release waits for the owner's typed approval.
 - **23 Dec, 17:01.** The six launch products now show in our shop on staging, with prices, stock and picture addresses from Medusa. The first practice order can start; it needs someone signed in. The shop list answers in 0.3 to 0.8 seconds.
