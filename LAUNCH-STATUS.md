@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 13:13 Ghana time (UTC)
-**Other teams' repositories last read:** 23 Dec 2026, 12:58
+**Last updated:** 23 Dec 2026, 13:28 Ghana time (UTC)
+**Other teams' repositories last read:** 23 Dec 2026, 13:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, until the launch. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
@@ -38,9 +38,9 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | What | State |
 |---|---|
-| PR 267: the bag, delivery and payment as three short steps (web only) | Passed its independent review. Held until there is disk space on staging |
+| PR 267: the bag, delivery and payment as three short steps (web only) | Passed its independent review. Merging now |
 | PR 269 (clearer sign-in and join links, M-153) | Passed its independent review. Goes into the release only if merged and checked on staging by the cut-off |
-| PR 271 (easier wallet, own profile and membership pages, M-154) | Open, not yet reviewed. Held like the others |
+| PR 271 (easier wallet, own profile and membership pages, M-154) | Open, not yet reviewed. Goes after PR 269 |
 | Faster shop list | Built, final review under way; its PR opens after PR 267, then needs the owner's yes |
 | PR 270 (staging release script) | Passed its independent review and all checks. Waits for the owner |
 
@@ -57,7 +57,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Waiting for the owner
 
-- A yes to PR 270 (`8dd01cf`), and then to freeing disk space on the staging server.
+- A yes to PR 270 (`8dd01cf`), and to removing Matlao's old releases from the staging server (about 6.8 GB; less urgent now).
 - Signed-in checks of the new sign-in on staging.
 - Which 5 to 20 products to sell, and pickup hours and contact.
 - Who checks returns, sends refunds and answers disputes within the promised times.
@@ -89,7 +89,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Risks
 
-0. **Staging releases can stop by chance.** Staging moved to `04f5fc9` at 12:01 and `8c6e902` at 12:21 after being stuck since 11:13, but it can stick again. Our release script stops by chance after its backup, now that there are many backups. Fixed in PR 270, which waits for the owner. **Urgent for every team on the shared staging server:** 408 MB of disk was free at 12:54 (lowest reading 378 MB). Our last two releases used about 414 MB and 71 MB. Please don't build or pull images there until space is freed. Our automatic releases are still switched on, but nothing is waiting to release while merges to `main` are on hold. The same fault stopped last night's staging backup before its restore check; the backup file itself was made. The backup made at 12:00 today passed its test restore.
+0. **Staging releases can stop by chance.** Staging moved to `04f5fc9` at 12:01 and `8c6e902` at 12:21 after being stuck since 11:13, but it can stick again. Our release script stops by chance after its backup, now that there are many backups. Fixed in PR 270, which waits for the owner. The shared staging server's disk was almost full from about 11:45. The ERPNext team freed space on the owner's yes: 11.4 GB free at 13:07 (their figure). The same fault stopped last night's staging backup before its restore check; the backup file itself was made. The backup made at 12:00 today passed its test restore.
 1. **Time.** Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
 2. **Products.** Without a stock count and approved products there is nothing to sell.
 3. **Real Medusa.** Delivery choices and MoMo have met a real Medusa only on a local machine. Plans have only met stand-ins. Every test so far used a pretend Paystack.
@@ -101,6 +101,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 13:28.** The staging server has space again (11.4 GB free at 13:07, by the ERPNext team), so our merges go on: PR 267 first, then PR 269 and PR 271. PR 270 waits for the owner and can go in at any point. ERPNext put six prepared launch products in the PIM on staging; they wait for approval there.
 - **23 Dec, 13:13.** No change. Staging and matlao.com answer normally. Merges wait for disk space on the shared staging server, which waits for the owner.
 - **23 Dec, 12:58.** Read the other repositories: every team waits for the owner on the shared staging server's disk space (408 MB free at 12:54), and ERPNext on a time for its production update. Staging ran `8c6e902` without faults for the 45 minutes we watched it. Nothing else changed.
 - **23 Dec, 12:43.** No change: staging runs `8c6e902` and is healthy, matlao.com runs `84a21e7`. Merges are still on hold for disk space, which waits for the owner.
