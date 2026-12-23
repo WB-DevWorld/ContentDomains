@@ -16,6 +16,7 @@ import "./v10-shell.css";
 import "./connected.css";
 import "./admin.css";
 import { AdminFrame, isAdminPath } from "./AdminNav";
+import { canSeeAdmin } from "./admin-sections";
 import { CuratedSessionBanner } from "./Curated";
 import { setDataSaver, useDataSaver } from "./data-saver";
 import { OrganizationSessionBanner } from "./Organizations";
@@ -213,7 +214,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         {session && !session.account.managed && <Link href="/plans/"><Icon name="plus" size={19} />{session.account.plan === "Free" ? "Upgrade" : "Manage membership"}</Link>}
         <Link href="/people/"><Icon name="makers" size={19} />People</Link>
         <Link href="/domains/"><Icon name="grid" size={19} />Fields of inspiration</Link>
-        {session && (session.capabilities.editorialReview || session.capabilities.platformSettings || session.capabilities.accountManagement) && <Link href="/admin/"><Icon name="info" size={19} />Admin</Link>}
+        {canSeeAdmin(session) && <Link href="/admin/"><Icon name="info" size={19} />Admin</Link>}
         <button type="button" role="switch" aria-checked={dataSaver} aria-describedby="mn-data-saver-hint" onClick={() => setDataSaver(!dataSaver)}>
           <Icon name="leaf" size={20} />Data saver<i aria-hidden="true" />
         </button>

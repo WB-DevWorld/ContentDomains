@@ -8,6 +8,7 @@ import { billingMode, type Fetcher } from '../billing/woocommerce.js';
 import { PaystackClient, PaystackRefused, PaystackUnavailable, isPaystackReference, paystackConfig, type PaystackRefund, type PaystackTransaction } from '../billing/paystack.js';
 import { COUNTED_STATUSES, REFUNDED_STATUSES, bookingFeeFor, formatMinor, formatPercent, matlaoFee, monthStart, owedSummary, parseFees, splitCharge } from './booking-fees.js';
 import { loadBookingSettings, parseBookingSettings, type BookingSettings } from './booking-settings.js';
+import { requireDuty } from '../auth/staff-duties.js';
 
 // Bookings (M-133). Owner, 21 Dec 2026:
 // - Any member who lists a service, creators included, can take bookings.
@@ -132,9 +133,9 @@ export class BookingService {
     return found.rows[0]?.role ?? null;
   }
 
-  private async requireStaff(client: Pick<SqlClient, 'query'>, account: ActingAccount, admin = false) {
-    const role = await client.query(`SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role ${admin ? "='admin'" : "IN ('admin','moderator')"}`, [account.identityId]);
-    if (!role.rows.length) throw new ForbiddenException(admin ? 'An operator-assigned Matlao admin role is required.' : 'An operator-assigned Matlao review role is required.');
+  private async requireAdmin(account: ActingAccount) {
+    const role = await this.db.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin'", [account.identityId]);
+    if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao admin role is required.');
   }
 
   // ---------- Seller: payout account ----------
@@ -639,7 +640,7 @@ export class BookingService {
 
   /** Staff change a seller's balance (write-off, correction), always with a reason. */
   async staffAdjustOwed(account: ActingAccount, sellerValue: unknown, value: unknown) {
-    await this.requireStaff(this.db, account, true);
+    await this.requireAdmin(account);
     const sellerId = uuid(sellerValue, 'Seller');
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     const amount = typeof body.amountMinor === 'number' && Number.isSafeInteger(body.amountMinor) && body.amountMinor !== 0 && Math.abs(body.amountMinor) <= 100_000_000 ? body.amountMinor : null;
@@ -978,7 +979,7 @@ export class BookingService {
   // ---------- Staff ----------
 
   async adminView(account: ActingAccount) {
-    await this.requireStaff(this.db, account);
+    await requireDuty(this.db, account.identityId, 'bookings.view');
     const { settings, updated } = await loadBookingSettings(this.db);
     const rows = await this.db.query<BookingRow & { client_name: string; seller_name: string }>(
       `SELECT b.*,c.display_name AS client_name,s.display_name AS seller_name FROM bookings b
@@ -1009,7 +1010,7 @@ export class BookingService {
   }
 
   async updateSettings(account: ActingAccount, value: unknown) {
-    await this.requireStaff(this.db, account, true);
+    await this.requireAdmin(account);
     const next = parseBookingSettings(value);
     const { settings } = await loadBookingSettings(this.db);
     await this.db.query(`INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('bookings',$1::jsonb,$2,now())
@@ -1028,7 +1029,8 @@ export class BookingService {
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     const action = typeof body.action === 'string' ? body.action : '';
     const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '';
-    await this.requireStaff(this.db, account, action === 'mark_refunded');
+    await requireDuty(this.db, account.identityId, action === 'mark_refunded' ? 'bookings.mark-refunded'
+      : action === 'check_payment' || action === 'retry_refund' ? 'bookings.refunds' : 'bookings.decide');
     const row = await this.row(id);
     if (action === 'check_payment') {
       if (!row.paid_at && row.paystack_reference) await this.reconcile(row).catch(() => 'unavailable');

@@ -54,6 +54,15 @@ session ran out on time; the page may then open GET /auth/login?quiet=1, which
 asks AccessLobby with prompt=none. If AccessLobby declines, the callback removes
 the ended session cookie and returns to the page (M-051).
 
+GET /auth/sign-ins lists the person's own Matlao sign-ins that still work, this one
+first: { items: [{ id, device, current, signedInAt, lastUsedAt }] }. device is a short
+name such as "Chrome on Android", or null. DELETE /auth/sign-ins/:id ends one other
+sign-in; DELETE /auth/sign-ins/others ends all of them but this one and stops
+notifications on every other device ({ keepEndpoint } names this browser's own push
+address, which is kept). Both return { ended: n }. After either, any
+browser that is not still signed in must enter the password at its next sign-in. AccessLobby's own sign-in on that
+device is not ended (M-146).
+
 Errors are JSON with a message and an error string. Every response has an X-Request-Id
 header (an incoming one is kept when it is 8-64 letters, digits or hyphens); a 5xx
 answer is {error:"temporarily_unavailable",message,reference} where reference is that id
@@ -610,6 +619,9 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   account it changes the plan at once; for any other account it opens a request
   (M-109) -> {pending:true,request:{id,kind,status}}, 409 when one is already open.
   Approval records admin.plan_changed with {from,to,reason,paid:false,request,requestedBy,approvedBy}.
+  Staff roles are admin, moderator, account_manager, finance, campaigns and shop. For staff,
+  /auth/me capabilities.staffDuties lists the money, campaign and shop work their roles cover
+  (apps/api/src/auth/staff-duties.ts); other staff get 403 (M-146).
   There is no API that grants or removes staff roles; the runtime database role
   cannot write staff_roles.
 - M-109 staff approvals and names. GET /admin/requests (any staff role; admins see all,
@@ -1082,7 +1094,7 @@ moments, menu, phoneCode, hideDays }`, defaults all `true` and 7.
 - `POST /api/push/subscriptions` (signed in) with the browser's `PushSubscription` JSON `{ endpoint, keys: { p256dh, auth } }`. The endpoint must be https on a known push service. A device already saved moves to the current member. At most 10 devices per member; the oldest goes.
 - `DELETE /api/push/subscriptions` (signed in) with `{ endpoint }`.
 - `GET /api/notification-settings` and `PUT /api/notification-settings` (signed in) → `{ comments, likes, follows, enquiries, updates }`, each true or false; unknown keys are refused (M-063). A switched-off group is left out of `GET /api/notifications` and push. Kinds `comment`, `reply`, `like`, `follow`, `enquiry`, `enquiry_reply`, `post_published`, `article_ready` and `featured` are switchable; every other kind always shows.
-- `GET /api/admin/notifications` (staff) → `{ rules, devices, sentLast7Days }`; `PUT /api/admin/notifications` (admin, recent password) with `{ on, quietStart, quietEnd, digestHour, dailyLimit, maxAgeHours }`, all required (M-086). `GET /api/notification-settings` also returns the rules in force (without `maxAgeHours`). Settings gain `shares` (kind `share`).
+- `GET /api/admin/notifications` (staff) → `{ rules, devices, sentLast7Days }`; `PUT /api/admin/notifications` (admin, recent password) with `{ on, quietStart, quietEnd, digestHour, dailyLimit, maxAgeHours }`, all required (M-086). `GET /api/notification-settings` also returns the rules in force (without `maxAgeHours`). Settings gain `shares` (kind `share`). `GET /api/notification-settings` also returns `deviceKeys`, the SHA-256 of each address notifications go to, so a browser can tell whether it is still on (M-146).
 - Push payload, read by `/app-sw.js`: `{ title, body, url, tag, unread }`. `url` is a Matlao path; anything else opens `/activity/`.
 
 ## Per-account write limits (M-065)

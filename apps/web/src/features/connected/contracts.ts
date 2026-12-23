@@ -20,6 +20,8 @@ export type Session = {
     platformSettings?: boolean;
     /** Account managers: create curated accounts and switch into them (M-020). */
     accountManagement?: boolean;
+    /** What this person's staff roles let them do in money, campaigns and the shop (M-146). */
+    staffDuties?: string[];
     /** The server lets people act for their AccessLobby organisations (M-027). */
     organizations?: boolean;
   };

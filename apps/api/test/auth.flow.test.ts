@@ -237,6 +237,11 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
   await t.test('editorial capability follows the current staff identity grant, not the paid plan', async () => {
     const me = await service.me(first.req);
     assert.equal(me.capabilities.editorialReview, false);
+    assert.equal('staffDuties' in me.capabilities, false);
+    await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'shop')", [me.user.id]);
+    const shopStaff = (await service.me(first.req)).capabilities;
+    assert.deepEqual([shopStaff.staffDuties, shopStaff.editorialReview, shopStaff.platformSettings], [['shop.orders'], false, false]);
+    await db.query('DELETE FROM staff_roles WHERE identity_id=$1', [me.user.id]);
     await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [me.user.id]);
     assert.equal((await service.me(first.req)).capabilities.editorialReview, true);
     await db.query('DELETE FROM staff_roles WHERE identity_id=$1', [me.user.id]);
@@ -730,5 +735,79 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     } finally {
       subject = savedSubject; personId = savedPerson; idClaims = {};
     }
+  });
+  await t.test('a member sees their sign-ins and can end the ones on other devices (M-146)', async () => {
+    const savedSubject = subject; const savedPerson = personId;
+    const phone = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
+    const signIn = async (agent?: string) => {
+      const flow = await begin();
+      const done = await service.callback({ headers: { ...flow.req.headers, 'user-agent': agent } }, flow.query);
+      return { headers: { cookie: done.cookies.find(x => x.startsWith('matlao_session='))!.split(';')[0]! } };
+    };
+    const changing = async (req: { headers: { cookie: string } }) => ({ headers: { ...req.headers, origin, 'x-csrf-token': (await service.me(req)).csrfToken } });
+    const names = async (req: { headers: { cookie: string } }) => (await service.signIns(req)).items.map(item => [item.device, item.current]);
+    try {
+      subject = 'person-other'; personId = '5a1c7e90-1b2d-4c3e-8f4a-6b7c8d9e0f1a';
+      const stranger = await signIn(phone);
+      subject = 'person-devices'; personId = '4b2d8f01-2c3e-4d4f-9a5b-7c8d9e0f1a2b';
+      const lost = await signIn(phone);
+      const old = await signIn();
+      const here = await signIn('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0');
+      const items = (await service.signIns(here)).items;
+      assert.deepEqual(Object.keys(items[0]!).sort(), ['current', 'device', 'id', 'lastUsedAt', 'signedInAt']);
+      assert.deepEqual(items[0]!.device, 'Edge on Windows');
+      assert.deepEqual(items.map(item => item.current), [true, false, false]);
+      assert.deepEqual(new Set(items.slice(1).map(item => item.device)), new Set(['Chrome on Android', null]));
+
+      const write = await changing(here);
+      await assert.rejects(() => service.endSignIns(here, 'others'), status(403));
+      await assert.rejects(() => service.endSignIns(write, 'nonsense'), status(400));
+      await assert.rejects(() => service.endSignIns(write, items[0]!.id), status(400));
+      // Someone else's sign-in is never touched, and the answer does not say that it exists.
+      const theirs = (await service.signIns(stranger)).items[0]!.id;
+      assert.deepEqual(await service.endSignIns(write, theirs), { ended: 0 });
+      await service.me(stranger);
+
+      const lostId = items.find(item => item.device === 'Chrome on Android')!.id;
+      assert.deepEqual(await service.endSignIns(write, lostId), { ended: 1 });
+      assert.deepEqual(await service.endSignIns(write, lostId), { ended: 0 });
+      await assert.rejects(() => service.me(lost), status(401));
+      assert.deepEqual(await names(here), [['Edge on Windows', true], [null, false]]);
+      // AccessLobby's remembered sign-in (an older password entry) cannot let the ended browser
+      // back in, also when its flow had begun before or its old sign-in row is long deleted.
+      const back = async (req: { headers: { cookie?: string } }) => {
+        const flow = await begin();
+        return service.callback({ headers: { cookie: [req.headers.cookie, flow.req.headers.cookie].filter(Boolean).join('; ') } }, flow.query);
+      };
+      const askedAgain = (error: any) => error?.constructor?.name === 'PasswordCheckNeeded';
+      passwordAge = 60;
+      await assert.rejects(() => back(lost), askedAgain);
+      await db.query('DELETE FROM auth_sessions WHERE token_hash=$1', [hash(lost.headers.cookie.split('=')[1]!)]);
+      await assert.rejects(() => back(lost), askedAgain);
+      await assert.rejects(() => back({ headers: {} }), askedAgain);
+      // A browser that is still signed in comes back as before; so does one with a new password entry.
+      const returned = await back(old);
+      old.headers.cookie = returned.cookies.find(x => x.startsWith('matlao_session='))!.split(';')[0]!;
+      assert.equal((await names(here)).length, 2);
+      passwordAge = 0;
+      await back({ headers: {} });
+      await db.query("DELETE FROM auth_sessions WHERE id=(SELECT id FROM auth_sessions WHERE identity_id=(SELECT id FROM identities WHERE subject='person-devices') ORDER BY created_at DESC LIMIT 1)");
+
+      // A sign-in whose short token ran out but could quietly return is listed and can be ended.
+      await db.query("UPDATE auth_sessions SET expires_at=now()-interval '1 minute',absolute_expires_at=now()+interval '1 day' WHERE token_hash=$1", [hash(old.headers.cookie.split('=')[1]!)]);
+      assert.equal((await names(here)).length, 2);
+      const accountId = (await service.me(here)).account.id;
+      const strangerId = (await service.me(stranger)).account.id;
+      const push = (id: string, endpoint: string) => db.query("INSERT INTO push_subscriptions(id,account_id,endpoint,p256dh,auth) VALUES(gen_random_uuid(),$1,$2,repeat('a',87),repeat('b',22))", [id, endpoint]);
+      await push(accountId, 'https://push.test/here'); await push(accountId, 'https://push.test/lost'); await push(strangerId, 'https://push.test/stranger');
+      // Turned on while acting for an organisation: this person's own device goes, a colleague's stays.
+      const person = (await service.me(here)).user.id;
+      await db.query("INSERT INTO push_subscriptions(id,account_id,identity_id,endpoint,p256dh,auth) SELECT gen_random_uuid(),$1,i.id,'https://push.test/team-'||i.subject,repeat('a',87),repeat('b',22) FROM identities i WHERE i.id=$2 OR i.subject='person-other'", [strangerId, person]);
+      assert.deepEqual(await service.endSignIns(write, 'others', { keepEndpoint: 'https://push.test/here' }), { ended: 1 });
+      assert.deepEqual(await names(here), [['Edge on Windows', true]]);
+      assert.deepEqual((await db.query<{ endpoint: string }>('SELECT endpoint FROM push_subscriptions ORDER BY endpoint')).rows.map(row => row.endpoint), ['https://push.test/here', 'https://push.test/stranger', 'https://push.test/team-person-other']);
+      await service.me(stranger);
+      assert.deepEqual((await db.query<{ metadata: unknown }>("SELECT metadata FROM audit_events WHERE action='auth.sign_ins_ended' ORDER BY created_at")).rows.map(row => row.metadata), [{ ended: 1 }, { ended: 1 }]);
+    } finally { subject = savedSubject; personId = savedPerson; }
   });
 });

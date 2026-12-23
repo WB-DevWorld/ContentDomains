@@ -56,8 +56,8 @@ before(async () => {
   await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'admin')", [admin.identityId]);
 });
 
-test('only admins hide, and a hide needs a reason and something real to hide', async () => {
-  await assert.rejects(shop.addHide(member as any, { kind: 'product', target: `med-cb-${V1}`, reason: 'Complaint' }), /admin role/);
+test('only admins and shop staff hide, and a hide needs a reason and something real to hide', async () => {
+  await assert.rejects(shop.addHide(member as any, { kind: 'product', target: `med-cb-${V1}`, reason: 'Complaint' }), /staff role/);
   await assert.rejects(shop.addHide(admin as any, { kind: 'product', target: `med-cb-${V1}` }), /reason/);
   await assert.rejects(shop.addHide(admin as any, { kind: 'product', target: `med-cb-${U(99)}`, reason: 'Typo' }), /not in the catalogue/);
   await assert.rejects(shop.addHide(admin as any, { kind: 'owner', store: 'cb', target: 'nobody', reason: 'Typo' }), /No product of that owner/);

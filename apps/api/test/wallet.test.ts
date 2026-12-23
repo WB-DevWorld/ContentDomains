@@ -147,7 +147,7 @@ test('a WooCommerce top-up is credited only after the paid order is read back, o
 });
 
 test('admins see totals and can correct a balance with a reason; members cannot', async () => {
-  await assert.rejects(simWallet.adminView(ama as any), /admin role/);
+  await assert.rejects(simWallet.adminView(ama as any), /staff role/);
   await assert.rejects(simWallet.adjust(staff as any, { accountId: kofi.accountId, amount: '5', reason: 'x' }), /reason/);
   await assert.rejects(simWallet.adjust(staff as any, { accountId: kofi.accountId, amount: '-100', reason: 'Correcting a test' }), /holds GHS 20.50/);
   const view: any = await simWallet.adjust(staff as any, { accountId: kofi.accountId, amount: '-0.50', reason: 'Correcting a test' });

@@ -33,25 +33,36 @@ function keyBytes(value: string) {
   return Uint8Array.from(atob(padded), char => char.charCodeAt(0));
 }
 
+/** The same fingerprint the server gives for a device's address. */
+async function deviceKey(endpoint: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export default function PushSettings({ onChange }: { onChange?: () => void }) {
   const { session } = useSession();
   const [state, setState] = useState<State>("checking");
   const [groups, setGroups] = useState<Groups | null>(null);
   const [rules, setRules] = useState<Rules | null>(null);
   const [issue, setIssue] = useState("");
+  // This browser's fingerprint and the ones the server still sends to: "Sign out everywhere else" can turn this device off (M-146).
+  const [ownKey, setOwnKey] = useState<string | null>(null);
+  const [keys, setKeys] = useState<string[] | null>(null);
   useEffect(() => {
     (navigator as Navigator & { clearAppBadge?: () => Promise<void> }).clearAppBadge?.().catch(() => {});
     if (!("serviceWorker" in navigator) || !("Notification" in window) || !("PushManager" in window)) { setState(iPhoneWithoutInstall() ? "install-first" : "unsupported"); return; }
     if (Notification.permission === "denied") { setState("blocked"); return; }
     void navigator.serviceWorker.getRegistration().then(async registration => {
       const subscription = await registration?.pushManager.getSubscription();
+      if (subscription) setOwnKey(await deviceKey(subscription.endpoint));
       setState(subscription && Notification.permission === "granted" ? "on" : "off");
     }).catch(() => setState("off"));
   }, []);
   useEffect(() => {
     if (!session) return;
-    void api<{ settings: Groups; rules?: Rules }>("/api/notification-settings").then(result => { setGroups(result.settings); setRules(result.rules ?? null); }).catch(() => {});
+    void api<{ settings: Groups; rules?: Rules; deviceKeys?: string[] }>("/api/notification-settings").then(result => { setGroups(result.settings); setKeys(result.deviceKeys ?? null); setRules(result.rules ?? null); }).catch(() => {});
   }, [session]);
+  useEffect(() => { if (state === "on" && ownKey && keys && !keys.includes(ownKey)) setState("off"); }, [state, ownKey, keys]);
   useEffect(() => {
     // Account > Settings links here as /activity/#notification-settings.
     if (state !== "checking" && window.location.hash === "#notification-settings") document.getElementById("notification-settings")?.scrollIntoView({ block: "start" });
@@ -70,6 +81,7 @@ export default function PushSettings({ onChange }: { onChange?: () => void }) {
       const registration = await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
       await api("/api/push/subscriptions", { method: "POST", csrfToken: session.csrfToken, body: subscription.toJSON() });
+      setOwnKey(null);
       setState("on");
     } catch (error) { setIssue(errorText(error)); setState("off"); }
   }

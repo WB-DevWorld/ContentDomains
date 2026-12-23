@@ -1618,3 +1618,18 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - Existing accounts turn on too, as M-091 did in the other direction, except where the member's last recorded choice was off, or the account is deactivated, being deleted or deleted.
 - Unchanged: only public, published posts, never products or services; the creator is always credited; blocks and moderation still apply; turning it off stops other people's promotions of those posts.
 - Account and settings now says that others can promote your public posts and where to turn it off. An account deactivated and restored after this release stays off until its owner turns it on.
+
+### M-146 addendum · 22 December 2026 · Where you're signed in
+
+- **Settings lists the devices signed in to a member's Matlao account** and signs out one, or everywhere else. The current device keeps its own sign-out.
+- **Only a short device name is stored** (migration 0113), such as "Chrome on Android", built from fixed words. The browser's full text and network address are not kept with the sign-in, and no place is shown.
+- **After that, any browser that is not still signed in must enter the password again**, however much later. Otherwise AccessLobby's remembered sign-in would reopen the account by itself. The moment is kept with the person, not the device. Matlao cannot end AccessLobby's own sign-in on another device, so the page tells the member to change that password when a device is lost.
+- **"Sign out everywhere else" also turns off notifications on the other devices.** Matlao does not know which notification address belongs to which sign-in, so signing out one device leaves notifications alone and the page says so. The button also stays when no other device is listed, because a lost phone's sign-in may already have run out. Notifications turned on before this change while acting for an organisation or a curated account are not covered, because nobody recorded who turned them on.
+
+### M-146 addendum · 22 December 2026 · Finance, campaigns and shop staff
+
+- **Three narrower staff roles** (migration 0114), so handling money, campaigns or orders no longer needs a full admin. **Finance** reads revenue, wallet balances, bookings and promotions, retries refunds, records refunds made by hand and settles campaigns. **Campaigns** reviews promotions and sponsorships. **Shop** moves orders on, gives delivery quotes and hides products.
+- **Only admins** change prices, switches, settings, wallet or seller balances, store fees and plans, or mark a real shop order as refunded by hand. Moderators and account managers keep what they had.
+- **One table decides** (`apps/api/src/auth/staff-duties.ts`): the server checks it on every request and tells the pages, so staff see only what will work.
+- **Nobody was given a role.** The owner decides who gets one, and an operator records it, as before. The app still cannot grant roles. Like every staff role, these end sign-ins sooner, lift the posting limits and leave the person's own activity out of the revenue and insights figures.
+- **Agent choices, open to change:** what each role covers; no-show reports stay with moderators and admins because they are judgements between two members.

@@ -7,6 +7,7 @@ import type { BillingService } from '../billing/billing.service.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooConfig, type Fetcher, type WooOrder } from '../billing/woocommerce.js';
 import { PaystackClient, PaystackUnavailable, billingProvider, isPaystackReference, paystackConfig, type PaystackTransaction } from '../billing/paystack.js';
 import { formatMinor, loadWalletSettings, parseWalletSettings, walletBalance, walletCredit, type WalletSettings } from './wallet-ledger.js';
+import { requireDuty } from '../auth/staff-duties.js';
 
 // Matlao wallet (M-100). Members top up through WooCommerce, or Paystack's hosted page when
 // MATLAO_BILLING_PROVIDER=paystack (M-119, M-142), or a labelled simulated payment on staging
@@ -383,13 +384,13 @@ export class WalletService {
 
   // ---------- Staff ----------
 
-  private async requireStaff(account: ActingAccount, admin: boolean) {
-    const role = await this.db.query(`SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role ${admin ? "='admin'" : "IN ('admin','moderator')"}`, [account.identityId]);
+  private async requireAdmin(account: ActingAccount) {
+    const role = await this.db.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin'", [account.identityId]);
     if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao admin role is required.');
   }
 
   async adminView(account: ActingAccount) {
-    await this.requireStaff(account, true);
+    await requireDuty(this.db, account.identityId, 'wallet.view');
     const { settings, updated } = await loadWalletSettings(this.db);
     const totals = await this.db.query<{ currency: string; simulated: boolean; balance: string; topped_up: string; spent: string; credited: string; accounts: string }>(
       `SELECT currency, simulated,
@@ -413,7 +414,7 @@ export class WalletService {
   }
 
   async updateSettings(account: ActingAccount, value: unknown) {
-    await this.requireStaff(account, true);
+    await this.requireAdmin(account);
     const settings = parseWalletSettings(value);
     await this.db.transaction(async (client) => {
       await client.query("INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('wallet',$1::jsonb,$2,now()) ON CONFLICT (key) DO UPDATE SET value=excluded.value,updated_by=excluded.updated_by,updated_at=now()",
@@ -428,7 +429,7 @@ export class WalletService {
    * example a top-up paid after it was replaced. It never sends money out of Matlao.
    */
   async adjust(account: ActingAccount, value: unknown) {
-    await this.requireStaff(account, true);
+    await this.requireAdmin(account);
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     const accountId = uuid(body.accountId, 'Account');
     const reason = typeof body.reason === 'string' ? body.reason.trim() : '';

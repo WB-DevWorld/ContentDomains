@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { requireDuty } from '../auth/staff-duties.js';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
 import { enforceWriteLimit } from '../content/write-limits.js';
@@ -1074,13 +1075,13 @@ export class PromotionService {
 
   // ---------- Staff ----------
 
-  private async requireStaff(client: Pick<SqlClient, 'query'>, account: ActingAccount, admin = false) {
-    const role = await client.query(`SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role ${admin ? "='admin'" : "IN ('admin','moderator')"}`, [account.identityId]);
-    if (!role.rows.length) throw new ForbiddenException(admin ? 'An operator-assigned Matlao admin role is required.' : 'An operator-assigned Matlao review role is required.');
+  private async requireAdmin(account: ActingAccount) {
+    const role = await this.db.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin'", [account.identityId]);
+    if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao admin role is required.');
   }
 
   async adminView(account: ActingAccount) {
-    await this.requireStaff(this.db, account);
+    await requireDuty(this.db, account.identityId, 'promotions.view');
     const { settings, updated } = await loadPromotionSettings(this.db);
     const rows = await this.db.query<CampaignRow & { payer_name: string }>(
       `SELECT c.*,a.display_name AS payer_name FROM promotion_campaigns c JOIN accounts a ON a.id=c.payer_account_id
@@ -1109,7 +1110,7 @@ export class PromotionService {
   }
 
   async ledger(account: ActingAccount, idValue: unknown) {
-    await this.requireStaff(this.db, account);
+    await requireDuty(this.db, account.identityId, 'promotions.view');
     const id = uuid(idValue, 'Campaign');
     const rows = await this.db.query<{ id: string; kind: string; amount_micros: string; impression_id: string; enquiry_id: string | null; at: Date | string }>(
       'SELECT id,kind,amount_micros::text,impression_id,enquiry_id,at FROM promotion_ledger WHERE campaign_id=$1 ORDER BY at DESC,id LIMIT 500', [id]);
@@ -1121,7 +1122,7 @@ export class PromotionService {
   }
 
   async updateSettings(account: ActingAccount, value: unknown) {
-    await this.requireStaff(this.db, account, true);
+    await this.requireAdmin(account);
     const next = parsePromotionSettings(value);
     const { settings } = await loadPromotionSettings(this.db);
     await this.db.query(`INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('promotion',$1::jsonb,$2,now())
@@ -1137,8 +1138,7 @@ export class PromotionService {
     const action = typeof body.action === 'string' ? body.action : '';
     const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
     const now = this.now();
-    if (action === 'settle' || action === 'check-refund') await this.requireStaff(this.db, account, true);
-    else await this.requireStaff(this.db, account);
+    await requireDuty(this.db, account.identityId, action === 'settle' || action === 'check-refund' ? 'promotions.settle' : 'promotions.review');
     if (action === 'settle') {
       if (!await this.settleCampaign(id, account, 'staff')) throw new ConflictException('Only ended or suspended campaigns can be settled.');
       return this.staffCampaign(id);

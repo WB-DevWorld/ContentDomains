@@ -15,6 +15,8 @@ import {
 import {
   AccessLobbyClient, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type VerifiedLogin,
 } from './accesslobby.client.js';
+import { dutiesOf } from './staff-duties.js';
+import { deviceName } from './device-name.js';
 import { clearSourceCookie, parseSourceCookie, recordSignupSource } from './signup-source.js';
 import { ORGANIZATION_TYPES, cleanBusinessCategory, organizationTypeView } from './organization-types.js';
 import { loadCountrySettings, networkCountry, signupRule, type SignupRule } from '../countries/country-settings.js';
@@ -96,6 +98,9 @@ const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS ac
   'JOIN identities i ON i.id=s.identity_id JOIN accounts a ON a.id=s.active_account_id ' +
   'JOIN account_memberships m ON m.identity_id=s.identity_id AND m.account_id=s.active_account_id ' +
   'WHERE s.token_hash=$1 AND (NOT a.managed OR EXISTS(SELECT 1 FROM staff_roles r WHERE r.identity_id=s.identity_id AND r.role=\'account_manager\'))';
+
+// A person's sign-ins ($1) that still work or could quietly come back; mirrors quietReturnPossible.
+const OPEN_SIGN_IN = 'identity_id=$1 AND revoked_at IS NULL AND COALESCE(absolute_expires_at,LEAST(expires_at,receipt_expires_at))>now()';
 
 /** Renewal starts this long before a token runs out. Five minutes, not 90 seconds, so a
  * background tab, whose timers browsers slow to about once a minute, still gets several
@@ -233,8 +238,8 @@ export class AuthService {
       await this.db.transaction(async tx => {
         // Serialize the first-account path without weakening unique identity constraints.
         await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [config.issuer + '\n' + login!.subject]);
-        const found = await tx.query<{ id: string; account_id: string; accesslobby_person_id: string | null }>(
-          'SELECT id,account_id,accesslobby_person_id FROM identities WHERE issuer=$1 AND subject=$2 FOR UPDATE',
+        const found = await tx.query<{ id: string; account_id: string; accesslobby_person_id: string | null; password_needed_after: Date | string | null }>(
+          'SELECT id,account_id,accesslobby_person_id,password_needed_after FROM identities WHERE issuer=$1 AND subject=$2 FOR UPDATE',
           [config.issuer, login!.subject]);
         let identityId: string;
         let accountId: string;
@@ -242,6 +247,14 @@ export class AuthService {
           const existing = found.rows[0];
           if (existing.accesslobby_person_id !== person!.personId) {
             throw new ConflictException('The identity mapping needs an account review');
+          }
+          // After a sign-in was ended from another device (M-146), only a browser that is still
+          // signed in as this person comes back without a password entered since. AccessLobby
+          // gives that time in whole seconds.
+          const needed = existing.password_needed_after === null ? null : Math.floor(time(existing.password_needed_after) / 1000) * 1000;
+          if (needed !== null && (enteredAt === null || enteredAt < needed) && !(oldToken && (await tx.query(
+            `SELECT 1 FROM auth_sessions WHERE ${OPEN_SIGN_IN} AND token_hash=$2`, [existing.id, hash(oldToken)])).rows.length)) {
+            throw new PasswordCheckNeeded(safeReturnTo(flow.return_to));
           }
           identityId = existing.id;
           accountId = existing.account_id;
@@ -317,15 +330,16 @@ export class AuthService {
           'INSERT INTO auth_sessions(id,token_hash,identity_id,active_account_id,issuer,client_id,subject,provider_sid,' +
           'provider_issued_at,receipt_ciphertext,access_token_ciphertext,id_token_ciphertext,receipt_expires_at,expires_at,' +
           'last_verified_at,check_after_seconds,offline_grace_seconds,absolute_expires_at,refresh_token_ciphertext,' +
-          'refresh_expires_at,oidc_nonce,provider_auth_time,renewal_attempted_at) ' +
-          'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)',
+          'refresh_expires_at,oidc_nonce,provider_auth_time,renewal_attempted_at,device) ' +
+          'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)',
           [randomUUID(), hash(sessionToken), identityId, accountId, config.issuer, config.clientId, login!.subject, login!.sid,
             new Date(login!.issuedAt * 1000), seal(person!.receipt, config.encryptionKey, 'peer-receipt'),
             seal(login!.accessToken, config.encryptionKey, 'access-token'), seal(login!.idToken, config.encryptionKey, 'id-token'),
             new Date(person!.expiresAt * 1000), expiresAt, startedAt, person!.checkAfterSeconds, person!.offlineGraceSeconds,
             renewable ? absoluteExpiresAt : null, renewable ? seal(login!.refreshToken!, config.encryptionKey, 'refresh-token') : null,
             renewable ? new Date(Math.min(login!.refreshExpiresAt! * 1000, absoluteExpiresAt.getTime())) : null,
-            renewable ? flow.nonce : null, login!.authTime ?? null, renewable ? startedAt : null]);
+            renewable ? flow.nonce : null, login!.authTime ?? null, renewable ? startedAt : null,
+            deviceName(req.headers['user-agent'])]);
         await tx.query('INSERT INTO audit_events(actor_id,account_id,action) VALUES($1,$2,\'auth.signed_in\')', [identityId, accountId]);
       });
     } catch (e) {
@@ -786,10 +800,7 @@ export class AuthService {
   async me(req: AuthRequest) {
     const { session, token, config } = await this.authenticate(req, false);
     const managed = (session as SessionRow & { managed?: boolean }).managed === true;
-    const editorial = await this.db.query<{ allowed: boolean; admin: boolean; manager: boolean }>(
-      "SELECT EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role IN('admin','moderator')) AS allowed,EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin') AS admin,EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='account_manager') AS manager",
-      [session.identity_id],
-    );
+    const roles = (await this.db.query<{ role: string }>('SELECT role FROM staff_roles WHERE identity_id=$1', [session.identity_id])).rows.map(row => row.role);
     return {
       expiresAt: new Date(effectiveExpiry(session)).toISOString(),
       account: { id: session.active_account_id, displayName: session.account_display_name, kind: session.kind, plan: session.plan, ...(managed ? { managed: true } : {}),
@@ -799,13 +810,55 @@ export class AuthService {
       capabilities: {
         publishing: ['owner', 'editor'].includes(session.role),
         media: ['B2_ENDPOINT', 'B2_REGION', 'B2_BUCKET', 'B2_ACCESS_KEY_ID', 'B2_SECRET_ACCESS_KEY'].every(key => Boolean(process.env[key])),
-        editorialReview: editorial.rows[0]?.allowed === true,
-        platformSettings: editorial.rows[0]?.admin === true,
-        accountManagement: editorial.rows[0]?.manager === true,
+        editorialReview: roles.includes('admin') || roles.includes('moderator'),
+        platformSettings: roles.includes('admin'),
+        accountManagement: roles.includes('account_manager'),
+        ...(roles.length ? { staffDuties: dutiesOf(roles) } : {}),
         enquiries: !managed, commerce: false, promotions: false, organizationManagement: session.kind === 'organization' && session.role === 'owner',
         organizations: organizationsEnabled(),
       },
     };
+  }
+
+  /**
+   * The person's own Matlao sign-ins that still work, on every device (M-146). A sign-in whose
+   * short token ran out still counts while a quiet return could bring it back (M-051).
+   */
+  async signIns(req: AuthRequest) {
+    const { session } = await this.authenticate(req, false);
+    const rows = (await this.db.query<{ id: string; device: string | null; created_at: Date; last_verified_at: Date }>(
+      `SELECT id,device,created_at,last_verified_at FROM auth_sessions WHERE ${OPEN_SIGN_IN}
+       ORDER BY (id=$2) DESC,last_verified_at DESC,id LIMIT 50`, [session.identity_id, session.id])).rows;
+    return { items: rows.map(row => ({ id: row.id, device: row.device, current: row.id === session.id,
+      signedInAt: new Date(row.created_at).toISOString(), lastUsedAt: new Date(row.last_verified_at).toISOString() })) };
+  }
+
+  /**
+   * Ends one other sign-in, or all of them. This device stays signed in; it has its own sign-out.
+   * Ending all of them also stops notifications on every device but this one, because a lost
+   * phone would otherwise keep showing them. Which phone belongs to which sign-in is not known,
+   * so ending a single one leaves notifications alone. Either way, a browser that is not still
+   * signed in needs the password at its next sign-in (see callback).
+   */
+  async endSignIns(req: AuthRequest, target: unknown, value?: unknown) {
+    const { session } = await this.authenticate(req, true);
+    const all = target === 'others';
+    if (!all && (typeof target !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(target))) throw new BadRequestException('Choose a sign-in to end.');
+    if (target === session.id) throw new BadRequestException('Use “Sign out of Matlao” to end the sign-in on this device.');
+    const body = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    const keep = typeof body.keepEndpoint === 'string' ? body.keepEndpoint.slice(0, 1000) : '';
+    return this.db.transaction(async tx => {
+      // The same lock a completing sign-in takes, so none slips in between.
+      await tx.query('SELECT 1 FROM identities WHERE id=$1 FOR UPDATE', [session.identity_id]);
+      const ended = (await tx.query<{ id: string }>(
+        `UPDATE auth_sessions SET revoked_at=now(),refresh_token_ciphertext=NULL,renewal_attempt_id=NULL
+         WHERE ${OPEN_SIGN_IN} AND id<>$2 ${all ? '' : 'AND id=$3'} RETURNING id`, all ? [session.identity_id, session.id] : [session.identity_id, session.id, target])).rows.length;
+      if (ended || all) await tx.query('UPDATE identities SET password_needed_after=clock_timestamp() WHERE id=$1', [session.identity_id]);
+      if (all) await tx.query('DELETE FROM push_subscriptions WHERE (account_id=$1 OR identity_id=$2) AND endpoint<>$3', [session.home_account_id, session.identity_id, keep]);
+      if (ended) await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), session.identity_id, session.home_account_id, 'auth.sign_ins_ended', all ? null : target, JSON.stringify({ ended })]);
+      return { ended };
+    });
   }
 
   async logout(req: AuthRequest, scope: unknown): Promise<{ setCookie: string[]; result: { signedOut: true; sharedSignOut: string; redirectTo?: string } }> {

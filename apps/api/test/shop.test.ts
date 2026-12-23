@@ -169,7 +169,7 @@ test('with WooCommerce the shelf, prices and orders come from WooCommerce and th
   assert.equal(((await shop.order(yaw, order.id)) as any).stage, 'ready-to-dispatch');
   const view: any = await shop.adminView(admin);
   assert.ok(view.orders.some((o: any) => o.id === order.id && o.displayName === 'Yaw Darko'));
-  await assert.rejects(shop.adminView(yaw), /admin role/);
+  await assert.rejects(shop.adminView(yaw), /staff role/);
 });
 
 test('admins change markets and FLAIROC links, only to flairoc.com', async () => {
@@ -251,6 +251,12 @@ test('declining keeps the goods on hold with a refund note; a failed or late ref
   await shop.act(admin, order.id, { action: 'issue-quote', amount: 20 }, true);
   const declined: any = await shop.act(esi, order.id, { action: 'decline-quote' });
   assert.equal(declined.stage, 'refund-pending');
+  // M-146: shop staff move orders on, but only an admin says by hand that a real order's money went back.
+  const clerk = { ...admin, identityId: randomUUID() };
+  await pg.exec(await readFile(new URL('../migrations/0114_staff_duty_roles.sql', import.meta.url), 'utf8'));
+  await sql.query("INSERT INTO identities(id,issuer,subject,account_id,display_name) SELECT $1,'https://issuer.test','shop-clerk',account_id,'Clerk' FROM identities WHERE id=$2", [clerk.identityId, admin.identityId]);
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'shop')", [clerk.identityId]);
+  await assert.rejects(shop.act(clerk, declined.id, { action: 'confirm-refund' }, true), /staff role/);
   const goods = orders.get(order.wooOrderId);
   assert.equal(goods.status, 'on-hold');
   assert.match(notes(goods), /member cancelled this order \(Matlao\)\. Refund GHS 45\.00/);
