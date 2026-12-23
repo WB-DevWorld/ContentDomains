@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 12:24 Ghana time (UTC)
-**Other teams' repositories last read:** 23 Dec 2026, 11:58
+**Last updated:** 23 Dec 2026, 12:28 Ghana time (UTC)
+**Other teams' repositories last read:** 23 Dec 2026, 12:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, until the launch. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
@@ -40,6 +40,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 |---|---|
 | PR 267: the bag, delivery and payment as three short steps (web only) | Passed its independent review. Held until there is disk space on staging |
 | PR 269 (clearer sign-in and join links, M-153) | Passed its independent review. Goes into the release only if merged and checked on staging by the cut-off |
+| PR 271 (faster shop list) | Opened; needs its final review and the owner's yes. Held like the others |
 | PR 270 (staging release script) | Passed its independent review and all checks. Waits for the owner |
 
 **Cut-off for the matlao.com release: Thu 24 Dec, 10:00.** After that only launch fixes are merged until the shop is open.
@@ -99,6 +100,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 12:28.** Read the other repositories: Medusa and ERPNext are also holding work on the shared staging server until there is disk space. ERPNext's production update did not happen in its first window and waits for a new time with the owner. The staff guide now follows our delivery policy (Medusa PR 41). PR 271 (faster shop list) is open. Staging and matlao.com answer normally.
 - **23 Dec, 12:24.** Staging runs `8c6e902` (the newest `main`) and is healthy. The shared server has 381 MB of disk left. Merges stay on hold, in this order: PR 267, PR 270, PR 269.
 - **23 Dec, 12:13.** All merges to `main` are on hold until the staging server has disk space. Order after that: PR 270 (if the owner has said yes), PR 267, PR 269. Staging is healthy on `04f5fc9`; matlao.com is unchanged. `8c6e902`, merged before the hold, may still release to staging by itself.
 - **23 Dec, 12:08.** **The shared staging server has only 453 MB of disk left.** Please don't build or pull images there. The release of `04f5fc9` passed its backup restore, migrations 0117 and 0119 and the role check, and its containers are healthy.
