@@ -80,7 +80,7 @@ Paid plans and the shop are off until the owner switches them on. When they are 
 
 We do not sell your personal information. We share it only with:
 
-- **AccessLobby** (DesignJenius), for sign-in;
+- **AccessLobby** (BPA CETECH GLOBAL LTD, the company that also runs Matlao), for sign-in;
 - **Backblaze B2**, which stores photos, videos and recordings **[OWNER TO CONFIRM: storage region]**;
 - **Cloudflare**, which carries traffic to Matlao and protects it from attacks;
 - **OpenAI** and **Anthropic**, for the AI work in section 5;

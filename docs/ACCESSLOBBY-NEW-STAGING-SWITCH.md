@@ -1,6 +1,8 @@
 # Switch Matlao staging to the new AccessLobby staging
 
-Prepared 15 December 2026. Status: **planned**. Nothing below has been run.
+Prepared 15 December 2026. Status: **done, 16 December 2026**. Staging signs in through
+`stagingiam.accesslobby.com`; the address, client and callback were read again on
+23 December 2026. The steps below are kept as the record of the switch.
 
 AccessLobby's runbook for its side is `docs/runbooks/move-matlao-to-new-staging.md`
 in WB-DevWorld/AccessLobby (PR 213). This page is Matlao's side: what changes,
