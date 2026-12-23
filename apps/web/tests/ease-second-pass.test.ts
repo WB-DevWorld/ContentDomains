@@ -34,10 +34,13 @@ test("a member who came to renew, or already chose a change, opens on that", () 
 test("an open payment, or coming back from the payment page, keeps the page on that payment's plan", () => {
   const paid = { plan: "Pro", interval: "annual", status: "paid" }, open = { plan: "Max", interval: "monthly", status: "awaiting_payment" };
   assert.deepEqual(paymentChoice([paid], true), { plan: "Pro", interval: "annual" });
-  assert.equal(paymentChoice([paid], false), null, "an old payment does not hold the page");
+  assert.equal(paymentChoice([paid], false), null, "an old payment, not seen in this visit, does not hold the page");
   assert.deepEqual(paymentChoice([paid, open], false), { plan: "Max", interval: "monthly" });
   assert.equal(paymentChoice([], true), null);
-  assert.match(read("Membership.tsx"), /setReturned\(true\)/);
+  const page = read("Membership.tsx");
+  assert.match(page, /if \(waiting\) setPaymentSeen\(true\)/, "a payment that settles while the page is open keeps holding it");
+  assert.match(page, /if \(!state\) return;\s+setPaymentSeen\(true\)/);
+  assert.equal(page.match(/!checking|&& checking/g)?.length, 2, "no pay button while staff check money that has arrived");
 });
 
 test("paying keeps the page on the plan that was paid for, so a second tap cannot buy the next one", () => {

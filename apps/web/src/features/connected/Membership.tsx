@@ -74,7 +74,7 @@ function MembershipContent() {
   const view = useResource<View>(session ? "/api/billing/me" : null, viewerScope(session));
   const pilot = usePilotOffer();
   const [chosenInterval, setChosenInterval] = useState<Interval | null>(null);
-  const [returned, setReturned] = useState(false);
+  const [paymentSeen, setPaymentSeen] = useState(false);
   const [audience, setAudience] = useState<Audience>(session?.account.kind === "organization" ? "businesses" : "creators");
   const [selection, setSelection] = useState<PlanName | "">("");
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -90,19 +90,23 @@ function MembershipContent() {
   // M-100: the Matlao wallet can pay for a plan, with no payment service needed.
   const wallet = useResource<{ currency: string; balanceMinor: number; payPlans: boolean; canSpend: boolean }>(session ? "/api/wallet" : null, viewerScope(session));
   const waiting = data?.invoices.find(invoice => invoice.status === "awaiting_payment") ?? null;
+  // Staff are checking money that has already arrived: asking for it again would take it twice.
+  const checking = data?.invoices[0]?.status === "needs_review";
 
+  // An open payment holds the page on its plan, also after it settles.
+  useEffect(() => { if (waiting) setPaymentSeen(true); }, [waiting]);
   // Back from Paystack (M-119): the server has already checked the payment; say what it found.
   useEffect(() => {
     const state = new URLSearchParams(window.location.search).get("payment");
     if (!state) return;
-    setReturned(true);
+    setPaymentSeen(true);
     setNotice(state === "paid" ? "Payment received. Your plan is active." : state === "review" ? "Payment received, but it needs a check by Matlao staff before your plan changes. We will let you know." : state === "confirming" ? CONFIRMING : "We have not had confirmation of this payment yet. This page updates once it is confirmed.");
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
   // Owner, 21 Dec 2026: a Free member sees only the plans they can upgrade to; a paid member
   // also sees Free, so they can step down. Both the choices and the comparison table follow this.
   const choices = data ? data.plans.filter(entry => entry.plan !== "Free" || data.plan !== "Free") : [];
-  const opening = paymentChoice(data?.invoices ?? [], returned) ?? openingTerm(data?.term, data?.reminderDays ?? [], Date.now());
+  const opening = paymentChoice(data?.invoices ?? [], paymentSeen) ?? openingTerm(data?.term, data?.reminderDays ?? [], Date.now());
   const interval: Interval = chosenInterval ?? opening?.interval ?? data?.term?.interval ?? "monthly";
   const plan = choices.find(entry => entry.plan === selection)?.plan
     ?? choices.find(entry => entry.plan === opening?.plan)?.plan
@@ -244,12 +248,13 @@ function MembershipContent() {
       <details><summary>View {plan} allowances</summary>
         <dl className="mb-rows">{data.allowances.map(row => <div key={row.key}><dt>{ALLOWANCE_LABEL[row.key] ?? row.label}</dt><dd>{(entry.allowances[row.key] ?? 0).toLocaleString()}</dd></div>)}</dl>
       </details>
-      {data.canManage && !waiting?.confirming && quote?.action === "pay" && wallet.data?.payPlans && <div className="mb-wallet-pay">
+      {data.canManage && !waiting?.confirming && !checking && quote?.action === "pay" && wallet.data?.payPlans && <div className="mb-wallet-pay">
         <button type="button" className="ct-button" onClick={() => void payFromWallet()} disabled={busy || wallet.data.balanceMinor < Math.round(quote.amount * 100)}>Pay {money(data.currency, quote.amount)} from wallet</button>
         <small className="mb-fine">Wallet balance {money(wallet.data.currency, wallet.data.balanceMinor / 100)}{wallet.data.balanceMinor < Math.round(quote.amount * 100) ? <> · <Link href="/wallet/">Top up your wallet</Link></> : " · the plan starts at once"}</small>
       </div>}
       {!data.canManage ? <p className="ct-muted">{data.manageReason}</p>
         : waiting?.confirming ? <p className="ct-muted">You can change your plan once this payment is confirmed.</p>
+        : quote?.action === "pay" && checking ? <p className="ct-muted">Matlao staff are checking your last payment. Please do not pay again. We will let you know.</p>
         : quote?.action === "pay" && !data.checkout.available ? <p className="ct-muted">{data.checkout.reason}</p>
         : action ? <>
           {quote?.action === "pay" && <p>{quote.kind === "upgrade" ? `The difference for the rest of this period. ${plan} starts as soon as the payment is confirmed.` : quote.kind === "reactivation" ? `The rest of the current period, through ${date(quote.periodEnd)}. No missed periods are charged.` : `Access through ${date(quote.periodEnd)}.`}</p>}

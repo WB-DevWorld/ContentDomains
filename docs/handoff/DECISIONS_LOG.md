@@ -1780,6 +1780,6 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 
 **Authority:** the same owner request. These are the agent's choices and open to change.
 
-- **The membership page never opens on a downgrade.** It opens on a change the member already scheduled, on their own plan from the first renewal reminder until it is paid, and otherwise on the next plan up. While a payment is open, after paying, and on the way back from the payment page, it stays on the plan and period that payment is for. Payment steps, amounts and the M-150 double-payment guards are unchanged.
+- **The membership page never opens on a downgrade.** It opens on a change the member already scheduled, on their own plan from the first renewal reminder until it is paid, and otherwise on the next plan up. While a payment is open, after paying, and on the way back from the payment page, it stays on the plan and period that payment is for. While staff check a payment that has arrived, no pay button shows. Payment steps, amounts and the M-150 double-payment guards are unchanged.
 - **The wallet shows its rules once an amount is chosen.** All rules, the acceptance and the button then appear together. Nothing can be paid without them (M-100).
 - **Your own profile leads with your work.** v10's links to your other pages stay, below it, with the same names as the menu. The invite box keeps its place under the heading (M-090).
