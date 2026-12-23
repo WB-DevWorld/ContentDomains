@@ -46,8 +46,16 @@ export function stepFromSearch(search: string): CheckoutStep {
   const step = new URLSearchParams(search).get("step");
   return step === "delivery" || step === "pay" ? step : "bag";
 }
-export const stepPath = (step: CheckoutStep) => step === "bag" ? "/shop/bag/" : `/shop/bag/?step=${step}`;
-/** Where the page really is: an unsettled delivery comes before paying, whatever the address says. */
+/** `from` names the shop being paid when the bag holds several, so a refresh never switches to another one. */
+export const stepPath = (step: CheckoutStep, from = "") => {
+  const query = new URLSearchParams({ ...(step === "bag" ? {} : { step }), ...(from ? { from } : {}) }).toString();
+  return "/shop/bag/" + (query ? "?" + query : "");
+};
+export const sellerFromSearch = (search: string) => new URLSearchParams(search).get("from") ?? "";
+/**
+ * Where the page really is: an unsettled delivery comes before paying, whatever the address says.
+ * The page then takes this as its step, so filling in the last detail never moves the member on by itself.
+ */
 export function openStep(asked: CheckoutStep, settled: boolean): CheckoutStep {
   return asked === "pay" && !settled ? "delivery" : asked;
 }

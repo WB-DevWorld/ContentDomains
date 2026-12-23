@@ -92,8 +92,8 @@ export function PaymentChoices({ value, onChange }: { value: PayWith; onChange: 
 }
 
 /** The receipt's name is almost always right already, so it is one line until the member wants to change it. */
-export function ReceiptName({ billing, disabled }: { billing: ReturnType<typeof useBillingName>; disabled: boolean }) {
+export function ReceiptName({ billing, disabled, tried }: { billing: ReturnType<typeof useBillingName>; disabled: boolean; tried: boolean }) {
   const [open, setOpen] = useState(false);
-  if (open || (billing.ready && !billing.valid)) return <BillingNameField billing={billing} disabled={disabled} />;
+  if (open || billing.missing) return <div className="shp-receipt-field"><BillingNameField billing={billing} disabled={disabled} />{tried && !billing.valid && <p role="alert" className="shp-field-issue">Enter the name for the receipt.</p>}</div>;
   return <p className="shp-receipt-name"><span>Receipt for <strong>{billing.name || "…"}</strong></span><button type="button" className="ms-linkish" disabled={disabled} onClick={() => setOpen(true)} aria-label="Change the name on the receipt">Change</button></p>;
 }

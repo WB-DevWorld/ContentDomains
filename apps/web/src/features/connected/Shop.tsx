@@ -22,7 +22,7 @@ import { useShopSaves } from "./ShopSaves";
 import { isSavedMessage } from "./shop-saves";
 import { canReview, checkedMessage, orderSteps } from "./shop-journey";
 import { CheckoutSteps, DeliveryChoices, DeliveryChosen, DeliveryFields, PaymentChoices, ReceiptName, type PayWith } from "./ShopCheckout";
-import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, missingPart, openStep, payNow, placeLine, stepFromSearch, stepPath, type CheckoutOptions, type CheckoutStep, type DeliveryDetails } from "./shop-delivery";
+import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, missingPart, openStep, payNow, placeLine, sellerFromSearch, stepFromSearch, stepPath, type CheckoutOptions, type CheckoutStep, type DeliveryDetails } from "./shop-delivery";
 import { MOMO_REVIEW, afterPayment } from "./shop-momo";
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
@@ -278,7 +278,10 @@ function ShopFor({ view }: { view: ShopView }) {
   /** The member has tried to go on, so what is missing is pointed out. */
   const [tried, setTried] = useState(false);
   const stepTitle = useRef<HTMLHeadingElement>(null);
-  const moved = useRef(false);
+  /** The bag and prices have been read once, so later step changes are the member's (or the shop's) doing. */
+  const arrived = useRef(false);
+  /** Paystack's page is opening. */
+  const [leaving, setLeaving] = useState(false);
   const billing = useBillingName();
   // M-117/M-124: a bag can hold items from several shops; one checkout covers one shop.
   const [seller, setSeller] = useState("");
@@ -307,11 +310,10 @@ function ShopFor({ view }: { view: ShopView }) {
   // The checkout step is in the address, so the phone's own Back button goes back one step.
   useEffect(() => {
     if (view !== "bag") return;
-    const read = () => setStep(stepFromSearch(location.search));
+    const read = () => { setStep(stepFromSearch(location.search)); setSeller(sellerFromSearch(location.search)); setTried(false); };
     read();
-    const back = () => { moved.current = true; read(); };
-    window.addEventListener("popstate", back);
-    return () => window.removeEventListener("popstate", back);
+    window.addEventListener("popstate", read);
+    return () => window.removeEventListener("popstate", read);
   }, [view]);
   // Older links pointed at the bag and orders on this page.
   useEffect(() => {
@@ -388,33 +390,47 @@ function ShopFor({ view }: { view: ShopView }) {
   const goods = offer?.goods ?? total;
   const choice = offer?.options.find(option => option.code === (picked || last.choice));
   const missing = missingPart(choice, details, areas);
-  const due = goods + (choice && step !== "bag" ? choice.price : 0);
   // One thing at a time: the bag, then delivery, then paying.
   const at: CheckoutStep = !lines.length || !session || unavailableLines ? "bag" : openStep(step, !pricedNow || !missing || !offer);
+  const due = goods + (choice && at !== "bag" ? choice.price : 0);
+  const byMomo = pricedNow && payWith === "momo" && offer?.momo === true;
+  const from = sellers.length > 1 ? sellerGroup : "";
   if (payWith === "momo" && offer && !offer.momo) setPayWith("paystack");
 
   const paying = at === "pay" || (at === "delivery" && !pricedNow);
   function go(next: CheckoutStep) {
-    moved.current = true; setTried(false); setStatus(""); setStep(next);
-    history.pushState(null, "", stepPath(next));
+    setTried(false); setStatus(""); setStep(next);
+    history.pushState(null, "", stepPath(next, from));
   }
   /** On from the bag; a member whose last order already settles delivery goes straight to paying. */
   const checkOut = () => go(pricedNow && choice && !missing ? "pay" : "delivery");
   const form = useRef<HTMLFormElement>(null);
   function next() {
     if (at === "bag") return checkOut();
-    if (at === "pay" || !pricedNow) return void checkout();
+    if (paying && !simulated && !billing.valid) {
+      setTried(true);
+      return form.current?.querySelector<HTMLElement>("[autocomplete=name]")?.focus();
+    }
+    if (paying) return void checkout();
     if (!missing) return go("pay");
     setTried(true);
     form.current?.querySelector<HTMLElement>(missing.field === "choice" ? "[name=delivery-choice]" : `[name=${missing.field}]`)?.focus();
   }
   // A new step starts at its top, and a screen reader hears its name.
   useEffect(() => {
-    if (!moved.current) return;
-    moved.current = false;
+    if (!arrived.current) return;
     window.scrollTo({ top: 0 });
     stepTitle.current?.focus({ preventScroll: true });
   }, [at]);
+  // Sent back (a choice went away, stock dropped, or a link opened too far on)? Then that is the step now, and only the button leads on.
+  const known = view === "bag" && !leaving && Boolean(session && bag && data);
+  useEffect(() => {
+    if (!known) return;
+    if (at === "bag" || !pricedNow || offer) arrived.current = true;
+    if (at === step) return;
+    setStep(at);
+    history.replaceState(null, "", stepPath(at, from));
+  }, [known, at, step, from, pricedNow, offer]);
 
   async function run<T>(job: () => Promise<T>, message: string | ((result: T) => string) = "") {
     if (busy) return;
@@ -466,6 +482,7 @@ function ShopFor({ view }: { view: ShopView }) {
         const pay = payNow(order, due);
         if (!pay) return router.push(order.payment === "momo" ? "/shop/pay/?order=" + order.id : "/shop/orders/?placed=1");
         // The member has just agreed to this total, so nothing else stands before Paystack. Coming back lands on the order.
+        setLeaving(true);
         history.replaceState(null, "", "/shop/orders/");
         window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); }, { once: true });
         location.assign(pay);
@@ -648,7 +665,7 @@ function ShopFor({ view }: { view: ShopView }) {
             </> : !choice ? offerRead.error ? <Problem message={offerRead.error} retry={offerRead.reload} /> : <Loading text="Reading delivery prices…" /> : <>
               <DeliveryChosen choice={choice} details={details} change={() => go("delivery")} />
               {offer?.momo && <PaymentChoices value={payWith} onChange={setPayWith} />}
-              {!simulated && <ReceiptName billing={billing} disabled={busy} />}
+              {!simulated && <ReceiptName billing={billing} disabled={busy || leaving} tried={tried} />}
             </>}
           </div>
           <aside className="shp-side" aria-label="Order summary">
@@ -658,6 +675,7 @@ function ShopFor({ view }: { view: ShopView }) {
               </select>
               <small className="ms-fine">Each shop is paid separately. The other items stay in your bag.</small>
             </label>}
+            {at !== "bag" && <p className="shp-side-items">{sellers.length > 1 && <strong>{sellers.find(([group]) => group === sellerGroup)?.[1]}</strong>}{checkoutLines.map(l => `${l.quantity} × ${l.title}${l.options ? ` (${l.options})` : ""}`).join(", ")}</p>}
             <dl className="shp-summary">
               <div><dt>Items ({checkoutLines.reduce((sum, l) => sum + l.quantity, 0)})</dt><dd>{money(goods)}</dd></div>
               {at !== "bag" && choice ? <>
@@ -667,11 +685,11 @@ function ShopFor({ view }: { view: ShopView }) {
             </dl>
             <div className="shp-buybar shp-paybar">
               <span><small>{at !== "bag" && choice ? "Total to pay" : "Items"}</small><strong>{money(due)}</strong></span>
-              <button type="submit" className="ms-primary" disabled={busy || unavailableLines || (at !== "bag" && pricedNow && !offer) || (paying && (pricedNow ? offerRead.loading || !choice : !accept || (method === "delivery" && (!deliverable || area.trim().length < 2)))) || (paying && !simulated && !billing.valid)}>
-                {at === "bag" ? "Check out" : !paying ? "Continue" : simulated ? "Simulate payment" : payWith === "momo" ? "Place order" : "Pay now"}
+              <button type="submit" className="ms-primary" disabled={busy || leaving || unavailableLines || (at !== "bag" && pricedNow && !offer?.options.length) || (paying && (pricedNow ? offerRead.loading || !choice : !accept || (method === "delivery" && (!deliverable || area.trim().length < 2)))) || (paying && !simulated && !billing.ready && !billing.missing)}>
+                {at === "bag" ? "Check out" : !paying ? "Continue" : simulated ? "Simulate payment" : byMomo ? "Place order" : "Pay now"}
               </button>
             </div>
-            {paying && pricedNow && !simulated && <p className="ms-fine">{payWith === "momo" ? "Next, we show you where to send the money." : "Next, you pay on Paystack’s secure page. Nothing is charged before that."}</p>}
+            {paying && pricedNow && !simulated && <p className="ms-fine" role="status">{leaving ? <>Opening Paystack… Nothing happening? <Link href="/shop/orders/">See your order</Link></> : byMomo ? "Next, we show you where to send the money." : "Next, you pay on Paystack’s secure page. Nothing is charged before that."}</p>}
             <p className="ms-fine">Need help? <Link href="/help/contact/">Ask Matlao</Link></p>
           </aside>
         </form>

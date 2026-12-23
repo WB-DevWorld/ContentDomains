@@ -259,6 +259,8 @@
 .shp-checkout-main { min-width: 0; }
 .shp-checkout-main ul { margin: 0; }
 .shp-side .shp-summary { margin-bottom: var(--space-3); }
+.shp-side-items { display: grid; gap: var(--space-1); margin: 0 0 var(--space-2); color: var(--color-text-secondary); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.shp-receipt-field .ct-field { margin: 0; }
 .shp-side .ms-fine { margin: var(--space-2) 0 0; }
 .shp-side .ms-fine a { text-decoration: underline; text-underline-offset: 3px; }
 /* Nothing else asks for attention while someone is buying. */
