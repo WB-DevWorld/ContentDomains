@@ -44,7 +44,7 @@ test("the post page and other people's profiles count views; owners' own views a
 });
 
 test("Insights pages: member page from the account page, admin page in the admin list, no viewer names", () => {
-  assert.match(read("../src/features/connected/Account.tsx"), /href="\/insights\/"><strong>Your insights<\/strong>/);
+  assert.match(read("../src/features/connected/Account.tsx"), /href="\/insights\/">Insights<\/Link>/);
   assert.match(read("../src/features/connected/admin-sections.ts"), /href: "\/admin\/insights\/", label: "Insights", show: admin/);
   const member = read("../src/features/connected/Insights.tsx");
   assert.match(member, /\/api\/insights\?days=/);

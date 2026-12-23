@@ -45,7 +45,7 @@ export function Tiles({ items }: { items: { label: string; pair?: Measure; value
 
 /** Daily counts as thin bars anchored to the baseline, rounded at the data end. */
 export function DailyBars({ title, rows, unit, bucket = "day" }: { title: string; rows: { day: string; value: number }[]; unit: string; bucket?: "day" | "month" }) {
-  const width = 640, height = 140, left = 4, right = 4, base = 118;
+  const width = 640, height = 120, left = 4, right = 4, base = 118;
   const max = Math.max(1, ...rows.map(r => r.value));
   const step = (width - left - right) / Math.max(1, rows.length);
   const bar = Math.max(2, Math.min(14, step - 2));
@@ -65,11 +65,8 @@ export function DailyBars({ title, rows, unit, bucket = "day" }: { title: string
           {h > 0 && <path className="in-bar" d={`M${x} ${base}V${base - h + radius}Q${x} ${base - h} ${x + radius} ${base - h}H${x + bar - radius}Q${x + bar} ${base - h} ${x + bar} ${base - h + radius}V${base}Z`}><title>{`${label(r.day)}: ${fmt(r.value)} ${unit}`}</title></path>}
         </g>;
       })}
-      {rows.length > 0 && <>
-        <text x={left} y={height - 4}>{label(rows[0].day)}</text>
-        <text x={width - right} y={height - 4} textAnchor="end">{label(rows[rows.length - 1].day)}</text>
-        <text x={width - right} y={10} textAnchor="end">{`Most in a ${per}: ${fmt(max)}`}</text>
-      </>}
     </svg>
+    {/* Page text, not chart text: text drawn in the chart shrinks with it to about 7px on a phone. */}
+    {rows.length > 0 && <p className="in-chart-range"><span>{label(rows[0].day)}</span>{total > 0 && <span>{`Most in a ${per}: ${fmt(max)}`}</span>}<span>{label(rows[rows.length - 1].day)}</span></p>}
   </figure>;
 }

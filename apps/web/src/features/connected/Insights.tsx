@@ -25,6 +25,8 @@ type MemberInsights = { locked: true; access: Access } | {
 };
 const SURFACE: Record<string, string> = { post: "Post page", feed: "Feed", explore: "Explore", profile: "Profile", search: "Search", share: "Shared links", saved: "Saved", shop: "Shop" };
 
+const many = (count: number, noun: string) => `${count.toLocaleString("en-GH")} ${noun}${count === 1 ? "" : "s"}`;
+
 export default function Insights() {
   return <AccountRequired><InsightsContent /></AccountRequired>;
 }
@@ -55,10 +57,10 @@ function InsightsContent() {
       {view.byDay && <DailyBars title={view.period.bucket === "month" ? "Post views by month" : "Post views by day"} unit="views" bucket={view.period.bucket} rows={view.byDay.map(d => ({ day: d.day, value: d.postViews }))} />}
       {view.topPosts && <section className="ap-section" aria-labelledby="in-top"><h2 id="in-top">Your posts that did best</h2>
         {view.topPosts.length === 0 ? <p className="ct-muted">No views, likes or saves in this period yet. <Link className="ct-text-link" href="/studio/">Create a post</Link></p>
-          : <ul className="in-list">{view.topPosts.map(p => <li key={p.id}><Link href={postPath(p.id)}>{p.caption || "Untitled post"}</Link><span>{p.views} views · {p.saves} saves · {p.likes} likes</span></li>)}</ul>}
+          : <ul className="in-list">{view.topPosts.map(p => <li key={p.id}><Link href={postPath(p.id)}>{p.caption || "Untitled post"}</Link><span>{many(p.views, "view")} · {many(p.saves, "save")} · {many(p.likes, "like")}</span></li>)}</ul>}
       </section>}
       {view.surfaces && view.surfaces.length > 0 && <section className="ap-section" aria-labelledby="in-where"><h2 id="in-where">Where people saw your posts</h2>
-        <ul className="in-list">{view.surfaces.map(s => <li key={s.surface}>{SURFACE[s.surface] ?? s.surface}<span>{s.views} views</span></li>)}</ul></section>}
+        <ul className="in-list">{view.surfaces.map(s => <li key={s.surface}>{SURFACE[s.surface] ?? s.surface}<span>{many(s.views, "view")}</span></li>)}</ul></section>}
       <More access={view.access} />
       <ul className="in-notes">{view.notes.map(note => <li key={note}>{note}</li>)}</ul>
     </>}

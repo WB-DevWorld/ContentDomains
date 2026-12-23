@@ -81,8 +81,8 @@ export function ConnectedPeople() {
     {session && own.data && <div className="cc-banner" role="status">
       <strong>{following} following · {followers} followers</strong>
       <p>{session.account.plan === "Free" && following < FREE_FOLLOW_TARGET
-        ? `Follow ${FREE_FOLLOW_TARGET - following} more eligible accounts to receive new follows on Free. You can publish now.`
-        : "Your account can receive new follows."}</p>
+        ? `Follow ${FREE_FOLLOW_TARGET - following} more ${FREE_FOLLOW_TARGET - following === 1 ? "person" : "people"}, and new people can follow you. You can post now.`
+        : "New people can follow you."}</p>
     </div>}
     <div className="cc-toolbar">
       <label className="cc-search"><span className="sf-sr">Search people by name</span><input type="search" placeholder="Search people by name" value={draft} onChange={event => setDraft(event.target.value)} /></label>
@@ -100,7 +100,7 @@ export function ConnectedPeople() {
         <PeopleGrid people={choices} sponsored={sponsored} every={people.data?.sponsoredEvery ?? 6} />
         <div className="cc-more"><MorePosts nextCursor={people.nextCursor} more={people.more} busy={people.loading || people.moreBusy} error={people.moreError} count={people.items.length} label="Show more people" noun={["person", "people"]} /></div></>
       : <div className="cc-empty">{filtered
-        ? <><strong>No one matches these choices yet.</strong>Try another name, style or area, <button type="button" className="ct-text-link" onClick={clear}>show everyone</button>, or browse <Link href="/collections/">collections</Link>.</>
+        ? <><strong>No one matches these choices yet.</strong>Try another name, style or area, <button type="button" className="ct-text-button" onClick={clear}>show everyone</button>, or browse <Link href="/collections/">collections</Link>.</>
         : <><strong>No one has published yet.</strong>People appear here once they publish a post.</>}</div>}
     {session && <Link className="cc-pill is-primary cc-done" href="/">Done, back to my feed</Link>}
   </div>;

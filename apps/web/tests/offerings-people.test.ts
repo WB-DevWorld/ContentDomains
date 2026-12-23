@@ -19,7 +19,7 @@ test("either side can close an enquiry, which then takes no replies", () => {
 });
 
 test("one People page at /people/: Explore, Collections, Account, your own profile, the feed and menus lead there (EA-017)", () => {
-  for (const file of ["ExploreGrid.tsx", "Destinations.tsx", "Account.tsx", "ProfilePortfolio.tsx", "Feed.tsx", "Shell.tsx"]) assert.match(read("features/connected/" + file), /href[=:] ?"\/people\/"/, file);
+  for (const file of ["ExploreGrid.tsx", "Destinations.tsx", "Account.tsx", "ProfilePortfolio.tsx", "Feed.tsx", "menu-groups.ts"]) assert.match(read("features/connected/" + file), /href[=:] ?"\/people\/"/, file);
   // The three old pages are gone, and nothing links to them.
   for (const old of ["community", "makers", "discover-people"]) assert.equal(existsSync(new URL("../src/app/" + old + "/page.tsx", import.meta.url)), false, old);
   for (const file of ["ExploreGrid.tsx", "Destinations.tsx", "Account.tsx", "ProfilePortfolio.tsx", "Feed.tsx", "Shell.tsx", "People.tsx"]) assert.doesNotMatch(read("features/connected/" + file), /"\/(community|makers|discover-people)\//, file);
@@ -47,7 +47,7 @@ test("Explore search bar, Filters button and header links follow v10", () => {
   assert.ok(explore.includes('aria-label="Clear search"'));
   assert.ok(explore.includes('<Icon name="x" size={18} />'));
   assert.ok(explore.includes('<Icon name="filter" size={18} /> Filters'));
-  assert.ok(explore.includes('<span className="ct-ex-short-domain">Domains</span>'));
+  assert.ok(explore.includes('<span className="ct-ex-short-domain">Fields</span>'));
   assert.match(css, /\.ct-ex-toolbar form button \{[^}]*width: 42px;[^}]*border-radius: 50%;/);
   assert.match(css, /\.ct-ex-toolbar \.ct-ex-filter span \{[^}]*background: #634959;/);
   const narrow = css.slice(css.indexOf("@container ct-explore (max-width: 610px)"));
@@ -66,7 +66,7 @@ test("header shows Feed, Explore, Shop and Rankings; phones get a scrolling bar 
   assert.ok(extras.indexOf('href: "/saved/"') < extras.indexOf('href: "/people/"'));
   assert.ok(shell.includes("const desktopItems = [destinations[0], destinations[1], extraDestinations[3], extraDestinations[0]];"));
   assert.ok(extras.indexOf('href: "/shop/"') > 0);
-  assert.ok(shell.includes('<Link href="/saved/"><Icon name="saved" size={19} />Saved posts</Link>'));
+  assert.ok(read("features/connected/menu-groups.ts").includes('{ href: "/saved/", label: "Saved posts", icon: "saved" }'));
   assert.ok(shell.includes('className="ct-bottom-scroll"'));
   assert.ok(shell.includes('className={"mn-nav-item ct-bottom-more"'));
   assert.ok(read("features/connected/connected.css").includes(".ct-bottom-more {\n    position: relative; z-index: 2;"));

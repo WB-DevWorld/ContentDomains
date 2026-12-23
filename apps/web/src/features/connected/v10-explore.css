@@ -291,6 +291,9 @@
 }
 @container ct-explore (max-width: 300px) {
   .ct-ex-grid { grid-template-columns: 1fr; }
+}
+/* Two narrow columns: the place gets its own line instead of being cut in half. */
+@container ct-explore (max-width: 560px) {
   .ct-ex-credit { flex-wrap: wrap; }
   .ct-ex-place { max-width: 100%; margin-left: 32px; }
   .ct-ex-place::before { content: none; padding: 0; }

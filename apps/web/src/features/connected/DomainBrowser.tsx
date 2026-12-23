@@ -43,7 +43,6 @@ function DomainArtwork({ domain }: { domain: ContentDomain }) {
 export function ConnectedDomains() {
   const { session } = useSession();
   const accountId = session?.account.id ?? "guest";
-  const accountName = session?.account.displayName;
   const raw = useSyncExternalStore(
     listener => {
       const notify = () => listener();
@@ -98,13 +97,13 @@ export function ConnectedDomains() {
         <div className="md-fields-heading"><div><p className="md-kicker">Find your next idea</p><h2 id="fields-heading">Fields of inspiration</h2></div><button type="button" className={"md-shortlist-toggle" + (savedOnly ? " selected" : "")} aria-pressed={savedOnly} onClick={() => setSavedOnly(!savedOnly)}><Icon name="saved" size={18} fill={savedOnly} />Your shortlist <span>{shortlist.length}</span></button></div>
         <div className="md-search-wrap"><Icon name="search" size={20} /><label className="md-visually-hidden" htmlFor="domain-query">Search fields, occasions and ideas</label><input id="domain-query" type="search" placeholder="Try kente, funeral, room ideas or a gaming setup" value={query} onChange={event => setQuery(event.target.value)} />{query && <button type="button" aria-label="Clear field search" onClick={() => setQuery("")}><Icon name="x" size={18} /></button>}</div>
         <div className="md-family-filters" aria-label="Filter fields by family">{(["All fields", ...domainFamilies] as const).map(item => <button type="button" key={item} onClick={() => setFamily(item)} aria-pressed={family === item} className={family === item ? "selected" : ""}>{item}</button>)}</div>
-        <div className="md-results-note"><p role="status">{matches.length} {matches.length === 1 ? "field" : "fields"}{savedOnly ? " in your shortlist" : " to explore"}{query.trim() ? " matching “" + query.trim() + "”" : ""}</p><span>Saved on this device{accountName ? " for " + accountName : " for this guest"}. Not an account setting yet.</span></div>
+        <div className="md-results-note"><p role="status">{matches.length} {matches.length === 1 ? "field" : "fields"}{savedOnly ? " in your shortlist" : " to explore"}{query.trim() ? " matching “" + query.trim() + "”" : ""}</p><span>Your shortlist is kept on this device only.</span></div>
         {temporary && <p className="md-storage-notice" role="status">{storageNote || "Storage is unavailable. Your shortlist will last for this visit."}</p>}
         <p className="md-visually-hidden" aria-live="polite">{message}</p>
         {matches.length ? <div className="md-domain-grid">{matches.map(domain => {
           const saved = shortlist.includes(domain.id);
           const open = domain.readiness === "preview";
-          return <article className="md-domain-card" key={domain.id} id={"field-" + domain.id}>
+          return <article className={"md-domain-card" + (open ? "" : " is-planned")} key={domain.id} id={"field-" + domain.id}>
             <DomainArtwork domain={domain} />
             <div className="md-card-body">
               <div className="md-card-meta"><span>{domain.family}</span><span className={"md-readiness " + domain.readiness}>{open ? "Open" : "Not open for publishing yet"}</span></div>
@@ -112,6 +111,7 @@ export function ConnectedDomains() {
               <p className="md-card-summary">{domain.summary}</p>
               <div className="md-example-tags" aria-label="Examples">{domain.examples.map(example => <span key={example}>{example}</span>)}</div>
               <details className="md-domain-details"><summary>Ideas & details<Icon name="down" size={17} /></summary><div className="md-details-content">
+                <p className="md-detail-examples">{domain.examples.join(" · ")}</p>
                 <h4>Ideas to look for</h4><ul>{domain.searchIdeas.map(idea => <li key={idea}>{idea}</li>)}</ul>
                 <h4>From inspiration to action</h4><p>{domain.nextAction}</p>
                 <h4>Why it is on the list</h4><p>{domain.rationale}</p>
