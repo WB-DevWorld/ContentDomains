@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 11:12 Ghana time (UTC)
-**Other teams' repositories last read:** 23 Dec 2026, 10:56
+**Last updated:** 23 Dec 2026, 11:13 Ghana time (UTC)
+**Other teams' repositories last read:** 23 Dec 2026, 11:14
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested with the real Medusa. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, until the launch. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
@@ -36,7 +36,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | What | State |
 |---|---|
 | PR 254: returns, hair returns, delivery, Buyer Protection, shop terms, terms of service and privacy pages | The owner approved the drafts for use on 23 Dec. Returns: 14 days for a change of mind, hair only if unopened, and wrong, faulty or late items covered even when opened. Being built, not merged |
-| PR 262: hide a person suspended in AccessLobby (M-149, migration 0117) | Built, brought up to date with `main` at `b7a2d44`. All tests pass; final review running. Not needed for the launch |
+| PR 262: hide a person suspended in AccessLobby (M-149, migration 0117) | Built, brought up to date with `main` at `b7a2d44`. All tests and the final review pass; waits for the owner. Not needed for the launch |
 
 **Cut-off for the matlao.com release: Thu 24 Dec, 10:00.** After that only launch fixes are merged until the shop is open.
 
@@ -51,7 +51,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Waiting for the owner
 
-- A yes to PR 262, once its final review ends. Not needed for the launch.
+- A yes to PR 262 (`b7a2d44`). Not needed for the launch.
 - Signed-in checks of the new sign-in on staging.
 - Which 5 to 20 products to sell, and pickup hours and contact.
 - Later: the production release and the live payment settings.
@@ -61,7 +61,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Team | Need |
 |---|---|
 | Medusa | Staging proven to run the `staging` branch, with the seed. The owner has these steps |
-| Medusa | The MoMo fix for payments captured with Medusa's own button. Until then, staff use only Confirm on the MoMo page |
+| Medusa | Its MoMo fix (`e66780f`, merged) running on staging and production. Until then, staff use only Confirm on the MoMo page |
 | Medusa | Keep the flat GHS 30 option until we confirm here that PR 263 is on staging. **New rule since PR 263:** as soon as Medusa offers any option coded `cb-delivery-…`, Matlao stops selling the flat one. Every named option needs a price, and its code may use only letters and hyphens |
 | Medusa, Delivery Engine | Add the approved refund deadlines to the staff guide: returns checked within 5 working days; refunds, including MoMo sent by hand, sent within 2 working days of approval; sold-out orders refunded within 7 days; disputes decided in 10 working days |
 | Medusa | For plans on staging: the shared secret and addresses, and the plan products |
@@ -75,7 +75,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | ERPNext, PIM, Bridge | Allow the web address of the product pictures (`img-src`) | **Merged** (`e29f904`), on staging soon. Allows `cetechbpa.com`, `staging.cetechbpa.com` and WordPress's picture service for those two |
 | Medusa, Delivery Engine | Show the delivery choices, a MoMo waiting page, and MoMo orders as not paid until confirmed | **Merged** (`e29f904`), on staging soon |
 | Medusa | Matlao's side of plan payments | **Merged** (`0702192`), switched off |
-| Medusa | Production return page address, and a time to switch the shop's store settings | Not given yet. It comes with the production release |
+| Medusa | A time to switch the shop's store settings on production (the return page address given on 19 Dec has not changed) | Comes with the production release |
 
 ## Not part of the launch
 
@@ -94,6 +94,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 11:13.** Read the other repositories: Medusa merged its MoMo fix; ERPNext's production update still waits for the owner's Deploy; staging Medusa is not switched over yet, so the staging test can't start. PR 262 passed its final review and waits for the owner.
 - **23 Dec, 11:12.** PR 263 (delivery choices, manual MoMo, product pictures) is merged as `e29f904`; keep the flat GHS 30 option until we confirm staging. Staging now runs `52b57c5`. Release cut-off set: Thu 24 Dec, 10:00.
 - **23 Dec, 11:03.** PR 254 (policy and legal pages) is now part of the launch and in progress. It brings refund deadlines the Medusa staff guide needs.
 - **23 Dec, 11:01.** The owner approved the returns, terms and privacy drafts for use, so the launch no longer waits for a lawyer. PR 263 has a new commit, `28b55e6`, with checks running.
