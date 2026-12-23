@@ -1827,3 +1827,11 @@ The comment box, the products and services on a post and on a profile, and the D
 - Known limit: hiding a product still waits for every store to answer.
 - Not changed: Matlao's original WooCommerce shop is still read as before, and pages wait for it when it is connected.
 - **The bag step shows the returns promise again (M-152).** Checkout in three steps had dropped it with the shop facts.
+
+### M-140 addendum · 23 December 2026 · The ease-of-use lessons join Chameleon
+
+**Authority:** on 23 December 2026 the owner asked for the lessons from the Promote redesign and the platform-wide pass after it to be included in Chameleon, for the owner's Chameleon folder to be updated, and for the other projects and repositories to be told.
+
+- **Sixteen lessons, XL-009 to XL-024,** are in [CROSS-APP-LEARNING.md](../quality/CROSS-APP-LEARNING.md), each marked tested, fault found and fixed, or judgement. The wording and the marks are the agent's.
+- **The private Chameleon master has a new edition of 23 December** with these lessons as chapter 9. The 21 December edition is kept. The Constitution, its 20 pillars and 34 requirements are unchanged.
+- **Nothing is made a portfolio-wide rule by this.** Each product adapts the lessons and records its own result; a pattern is shared as standard only after a second product succeeds with it.
