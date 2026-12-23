@@ -35,14 +35,14 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | The bag, delivery and payment as three short steps (PR 267, `d95e905`, web only) | Merged 13:31. On staging since 13:46; checked signed out only |
 | Staging release script fix (PR 270, `c2a14a4`) | Merged 13:38 on the owner's yes, installed on the staging server 13:39 |
 | Faster shop list (PR 272, `c49f4a0`) | Merged 16:46 on the owner's yes. Not on staging yet |
+| Clearer sign-in and join links (PR 269, `0e87f6a`, M-153) | Merged 16:47 on the owner's yes. Not on staging yet |
 | Release rehearsal: production's recorded version up to `main` with PRs 262 and 263 included (68 to 98 migrations), a repeat run and the role check | Test database (PostgreSQL 16) with made-up data, 23 Dec. Not on the production server |
 
 ## In progress
 
 | What | State |
 |---|---|
-| PR 269 (clearer sign-in and join links, M-153) | Passed its independent review. Goes into the release only if merged and checked on staging by the cut-off |
-| PR 271 (easier wallet, own profile and membership pages, M-154) | Open, not yet reviewed. Goes after PR 269 |
+| PR 271 (easier wallet, own profile and membership pages, M-154) | Being refreshed, then its final review |
 
 **Cut-off for the matlao.com release: Thu 24 Dec, 10:00.** After that only launch fixes are merged until the shop is open.
 
@@ -57,7 +57,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Waiting for the owner
 
-- A yes to PR 269 (`01103ad`).
+- A yes to installing the fixed release and backup scripts on production and dry-running the release there.
 - Signed-in checks of the new sign-in on staging.
 - Which 5 to 20 products to sell, and pickup hours and contact.
 - Who checks returns, sends refunds and answers disputes within the promised times.
@@ -102,6 +102,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 16:47.** PR 269 (clearer sign-in and join links) is merged as `0e87f6a` on the owner's yes. PR 271 is next.
 - **23 Dec, 16:47.** PR 272 (faster shop list) is merged as `c49f4a0` on the owner's yes. Staging takes it once its checks pass.
 - **23 Dec, 16:46.** Production server checked, read-only, on the owner's yes: healthy, with space and working backups. It is on the version our rehearsal started from. AccessLobby's check of our production client secret passed. Installing the fixed scripts and the dry run wait for the owner.
 - **23 Dec, 16:43.** No change. Staging and matlao.com answer. PR 269 and PR 272 wait for the owner.
