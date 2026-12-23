@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 22:28 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 22:43 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 22:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -93,7 +93,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Not part of the launch
 
-- PRs 243 and 244 (library updates): after the launch. PR 244 fixes no known security problem, and would run our tests on PostgreSQL 19 while the servers run 17.
+- PRs 243 and 278 (library updates; 278 replaces 244): after the launch. When we read PR 244, it fixed no known security problem and would have run our tests on PostgreSQL 19 while the servers run 17.
 
 ## Risks
 
@@ -109,6 +109,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 22:43.** No change to the launch. A new library update (PR 278) replaces PR 244 and waits until after the launch.
 - **23 Dec, 22:28.** Read the other repositories. ERPNext is updating production, so we keep off it. matlao.com answers normally. Medusa merged its test-or-real field for plan payments. No change on our side.
 - **23 Dec, 22:13.** PR 277 passed its independent review and waits for the owner's yes. No other change on our side.
 - **23 Dec, 22:03.** Fault found on staging: the six launch products show code marks in their descriptions. The fix is in PR 277, not merged. It must be live before the shop opens, and doesn't hold up our release with the shop closed.
