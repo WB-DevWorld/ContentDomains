@@ -519,6 +519,15 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       await assert.rejects(() => service.me(session.req), status(401));
       assert.equal((await row()).held, true);
 
+      // So does an organisation answer, which also stops notifications to the person's devices.
+      mode = 'normal'; refusal = null; session = await login();
+      await db.query("INSERT INTO push_subscriptions(id,account_id,endpoint,p256dh,auth,identity_id) SELECT $2,account_id,'https://push.example/held',$3,$4,id FROM identities WHERE account_id=$1", [account, newId(), 'k'.repeat(87), 'a'.repeat(22)]);
+      process.env.MATLAO_ORGANIZATIONS = 'true'; choiceRefusal = suspend;
+      ((service as any).provider().client as any).choiceUnsupportedUntil = 0;
+      await assert.rejects(() => service.organizations(session.req), (thrown: any) => thrown.reason === 'suspended');
+      choiceRefusal = null; delete process.env.MATLAO_ORGANIZATIONS;
+      assert.deepEqual([(await row()).held, await open(), (await db.query('SELECT 1 FROM push_subscriptions WHERE account_id=$1', [account])).rows.length], [true, 0, 0]);
+
       // The owner's own deactivation outlives the hold, and Matlao's does too.
       mode = 'normal'; refusal = null; await login();
       for (const by of ['owner', 'moderation']) {

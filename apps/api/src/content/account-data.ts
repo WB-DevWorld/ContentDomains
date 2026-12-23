@@ -291,7 +291,7 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       const held = await walletHeld(client, id);
       if (held && held.balanceMinor > 0) {
         await client.query("UPDATE account_deletions SET cancelled_at=now() WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL", [id]);
-        await client.query("UPDATE accounts SET deactivated_by=coalesce(deactivated_by,'owner'),deactivated_profile_status=CASE WHEN deactivated_at IS NULL THEN profile_status ELSE deactivated_profile_status END,deactivated_at=coalesce(deactivated_at,now()),profile_status='hidden' WHERE id=$1", [id]);
+        await client.query("UPDATE accounts SET deactivated_by=CASE WHEN deactivated_by='moderation' THEN 'moderation' ELSE 'owner' END,deactivated_profile_status=CASE WHEN deactivated_at IS NULL THEN profile_status ELSE deactivated_profile_status END,deactivated_at=coalesce(deactivated_at,now()),profile_status='hidden' WHERE id=$1", [id]);
         await hidePublic(client, id);
         await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,NULL,$2,$3,$4,$5::jsonb)', [randomUUID(), id, 'account.deletion_blocked_by_wallet', id, JSON.stringify({ balanceMinor: held.balanceMinor })]);
         await client.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,$3,'account',$4,$5) ON CONFLICT (event_key) DO NOTHING",

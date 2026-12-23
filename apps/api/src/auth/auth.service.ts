@@ -499,6 +499,7 @@ export class AuthService {
       // that may have occurred during the refresh and new-receipt requests.
       const oldStatus = await client.checkReceipt(unseal(session.receipt_ciphertext, config.encryptionKey, 'peer-receipt'),
         Math.floor(time(session.receipt_expires_at) / 1000));
+      if (!oldStatus.active && await client.personSuspended(login.accessToken)) throw new ProviderRejected('Suspended', 'identity_suspended');
       const completed = Date.now();
       const expiresAt = Math.min(time(session.absolute_expires_at!), login.expiresAt * 1000, person.expiresAt * 1000);
       if (!oldStatus.active || oldStatus.expiresAt * 1000 <= completed || effectiveExpiry(session) <= completed ||
@@ -1007,7 +1008,10 @@ export class AuthService {
           await client.endBrowserSession(unseal(row.access_token_ciphertext, config.encryptionKey, 'access-token'));
           result.redirectTo = await client.logoutUrl(unseal(row.id_token_ciphertext, config.encryptionKey, 'id-token'));
           result.sharedSignOut = 'issuer_confirmation_required';
-        } catch { /* Local logout succeeded; do not claim issuer/all-app completion. */ }
+        } catch (error) {
+          // Local logout succeeded; do not claim issuer/all-app completion.
+          await this.noteSuspension(error, config, row.subject);
+        }
       }
     }
     return {

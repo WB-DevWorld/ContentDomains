@@ -7,7 +7,8 @@
 -- leaves deactivated accounts out leaves these out too.
 --
 -- Additive and safe to run again. The earlier release reads the new value as an owner's
--- deactivation, so the account stays hidden if the images are rolled back.
+-- deactivation, so the account stays hidden if the images are rolled back, until that release
+-- lets the person, or staff, bring it back.
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS accesslobby_suspended_at timestamptz;
 ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_deactivated_by_check;
 ALTER TABLE accounts ADD CONSTRAINT accounts_deactivated_by_check

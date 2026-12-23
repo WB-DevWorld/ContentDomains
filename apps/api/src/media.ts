@@ -29,7 +29,7 @@ export const PUBLIC_REF_SQL=`SELECT EXISTS (
     UNION ALL SELECT 1 FROM posts p WHERE p.narration_asset_id=$1 AND p.status='published' AND p.narration_visibility='public' AND ${POST_SEEN}
     UNION ALL SELECT 1 FROM offering_media om JOIN content_offerings o ON o.id=om.offering_id
      JOIN accounts owner ON owner.id=o.account_id
-     WHERE om.asset_id=$1 AND o.status='active'
+     WHERE om.asset_id=$1 AND o.status='active' AND (owner.deactivated_at IS NULL OR owner.id=$2::uuid)
       AND (o.kind='product' OR matlao_service_shown(owner.plan,o.id,o.account_id))
       AND (om.kind='image' OR owner.plan IN ('Pro','Max','Ultra'))
     UNION ALL SELECT 1 FROM accounts portrait

@@ -365,6 +365,7 @@ export class AccessLobbyClient {
     const { response, data } = await this.request(this.config.apiUrl + '/v1/session/end', {
       method: 'POST', headers: { authorization: 'Bearer ' + accessToken },
     });
+    if (response.status === 403) throw rejected('Shared session ending denied', data);
     if (!response.ok || data.contract !== 'accesslobby.browser-session.v0.1' || data.ended !== true) {
       throw new ProviderUnavailable('Shared session ending unavailable');
     }

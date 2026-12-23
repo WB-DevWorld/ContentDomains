@@ -615,7 +615,8 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   hold. A session that merely ended hides nothing; Matlao asks AccessLobby once whether
   it was a suspension. GET /admin/users items carry deactivated.by "accesslobby" and
   deactivated.suspendedInAccessLobby; staff cannot lift that hold (400).
-  Products, services and booking links of any deactivated account are not served to others.
+  Posts shared by link or with chosen people, collections, products, services, their
+  photos, reviews received and booking links of any deactivated account are not served to others.
   The page reads old not_admitted links as refused. Other errors still return the JSON error envelope.
 - GET /admin/settings/keys (admin role) -> {storageReady,workerCanRead,workerReportedAt,
   keys:[{provider,label,usedFor,saved:{last4,updatedAt,updatedBy}|null,serverHasKey,

@@ -27,7 +27,7 @@ export async function holdSuspended(client: Pick<SqlClient, 'query'>, issuer: st
        deactivated_profile_status=CASE WHEN deactivated_at IS NULL THEN profile_status ELSE deactivated_profile_status END,
        deactivated_by=CASE WHEN deactivated_at IS NULL THEN 'accesslobby' ELSE deactivated_by END,
        deactivated_at=coalesce(deactivated_at,$2)
-     WHERE id=$1 AND kind='personal' AND accesslobby_suspended_at IS NULL RETURNING id`, [person.account_id, at]);
+     WHERE id=$1 AND kind='personal' AND (accesslobby_suspended_at IS NULL OR deactivated_at IS NULL) RETURNING id`, [person.account_id, at]);
   if (!held.rows.length) {
     // Suspended again before anyone signed in: only the time moves on.
     await client.query('UPDATE accounts SET accesslobby_suspended_at=GREATEST(accesslobby_suspended_at,$2) WHERE id=$1 AND accesslobby_suspended_at IS NOT NULL', [person.account_id, at]);
