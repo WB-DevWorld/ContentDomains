@@ -206,11 +206,13 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         <div className="mn-session"><strong>{session ? session.account.displayName : status === "loading" ? "Account" : "Guest"}</strong><small>{session ? kind + " · " + session.account.plan : status === "loading" ? "Opening your account…" : "Browsing as a guest"}</small></div>
         {session ? null : status !== "loading" && <Suspense fallback={<GuestLinks here={pathname} />}><GuestRouteLinks pathname={pathname} /></Suspense>}
         {status !== "loading" && <MenuSections groups={menuGroups(viewer)} pathname={pathname} prefix="mn-menu-" />}
-        <div className="mn-group"><span className="mn-group-title" id="mn-menu-settings">{session ? "Settings and help" : "Help and this device"}</span>
+        <div className="mn-group" role="group" aria-labelledby="mn-menu-settings"><span className="mn-group-title" id="mn-menu-settings">{session ? "Settings and help" : "Help and this device"}</span>
+          <div className="mn-group-links">
           {session && <Link href="/account/"><Icon name="filter" size={19} />Account and settings</Link>}
           {session && <InviteMenuItem />}
           {canSeeAdmin(session) && <Link href="/admin/"><Icon name="info" size={19} />Admin</Link>}
           <Link href="/help/"><Icon name="info" size={19} />Help and contact</Link>
+          </div>
         </div>
         <button type="button" role="switch" aria-checked={dataSaver} aria-describedby="mn-data-saver-hint" onClick={() => setDataSaver(!dataSaver)}>
           <Icon name="leaf" size={20} />Data saver<i aria-hidden="true" />
