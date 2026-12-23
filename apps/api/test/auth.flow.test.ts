@@ -411,13 +411,14 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
   });
   await t.test('a refused sign-in carries the true reason, and an unknown one is never a decision about access', async () => {
     try {
+      subject = 'person-refused';
       for (const [code, error, reason] of [[403, 'identity_suspended', 'suspended'], [403, 'application_signup_closed', 'signup_closed'], [401, 'session_ended', 'session_ended'], [401, 'missing_session', 'session_ended'], [403, 'application_unavailable', 'no_access'],
         [401, 'invalid_peer_session', 'no_access'], [403, 'something_new', 'refused'], [401, 'unauthorized', 'refused']] as const) {
         refusal = { status: code, error };
         const flow = await begin();
         await assert.rejects(() => service.callback(flow.req, flow.query), (thrown: any) => thrown.reason === reason && thrown.reference === 'req-42' && thrown.getStatus() === 403, error);
       }
-    } finally { refusal = null; }
+    } finally { refusal = null; subject = 'person-a'; }
   });
   await t.test('a negotiated 90-second grace permits 89.999 seconds but refuses exactly 90 seconds', async () => {
     const originalNow = Date.now;
@@ -483,6 +484,58 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     } }), status(401));
     mode = 'normal';
     await assert.rejects(() => service.me(second.req), status(401));
+  });
+  await t.test('a person suspended in AccessLobby is signed out and hidden until AccessLobby admits them again (M-149)', async () => {
+    const before = [subject, personId];
+    subject = 'person-suspended'; personId = newId();
+    const suspend = { status: 403, error: 'identity_suspended' };
+    try {
+      let session = await login();
+      const account = (await service.me(session.req)).account.id;
+      const row = async () => (await db.query<any>('SELECT deactivated_by AS by,accesslobby_suspended_at IS NOT NULL AS held,profile_status AS profile,allow_promotion AS promote FROM accounts WHERE id=$1', [account])).rows[0];
+      const open = async () => (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM auth_sessions s JOIN identities i ON i.id=s.identity_id WHERE i.account_id=$1 AND s.revoked_at IS NULL', [account])).rows[0]!.n;
+      const shown = { by: null, held: false, profile: 'visible', promote: true };
+      const refusedSignIn = async () => { const flow = await begin(); await assert.rejects(() => service.callback(flow.req, flow.query), (thrown: any) => thrown.reason === 'suspended'); };
+      const stale = () => db.query("UPDATE auth_sessions SET last_verified_at=now()-interval '40 seconds' WHERE revoked_at IS NULL");
+
+      // Suspension also ends the person's other sign-ins, and is learnt at the next sign-in.
+      await login();
+      assert.equal(await open(), 2);
+      refusal = suspend;
+      await refusedSignIn();
+      assert.deepEqual([await row(), await open()], [{ by: 'accesslobby', held: true, profile: 'hidden', promote: true }, 0]);
+      await refusedSignIn();
+      assert.equal((await row()).held, true);
+      refusal = null;
+      session = await login();
+      assert.deepEqual(await row(), shown, 'the next admitted sign-in ends the hold');
+
+      // A session that merely ended hides nothing; one that ended because of a suspension does.
+      mode = 'revoked'; await stale();
+      await assert.rejects(() => service.me(session.req), status(401));
+      assert.deepEqual(await row(), shown);
+      mode = 'normal'; session = await login();
+      mode = 'revoked'; refusal = suspend; await stale();
+      await assert.rejects(() => service.me(session.req), status(401));
+      assert.equal((await row()).held, true);
+
+      // The owner's own deactivation outlives the hold, and Matlao's does too.
+      mode = 'normal'; refusal = null; await login();
+      for (const by of ['owner', 'moderation']) {
+        await db.query("UPDATE accounts SET deactivated_at=now(),deactivated_by=$2,deactivated_profile_status='visible',profile_status='hidden' WHERE id=$1", [account, by]);
+        refusal = suspend; await refusedSignIn();
+        assert.deepEqual([(await row()).by, (await row()).held], [by, true]);
+        refusal = null; await login();
+        assert.deepEqual(await row(), { ...shown, by, profile: 'hidden' });
+      }
+      await db.query("UPDATE accounts SET deactivated_at=NULL,deactivated_by=NULL,deactivated_profile_status=NULL,profile_status='visible' WHERE id=$1", [account]);
+
+      // An admission AccessLobby gave before the suspension was seen does not lift it.
+      refusal = null;
+      await db.query("UPDATE accounts SET accesslobby_suspended_at=now()+interval '1 minute',deactivated_at=now(),deactivated_by='accesslobby' WHERE id=$1", [account]);
+      await refusedSignIn();
+      assert.equal((await row()).held, true);
+    } finally { mode = 'normal'; refusal = null; [subject, personId] = before as [string, string]; }
   });
   await t.test('two-step sign-in is suggested only after a sign-in with a password and nothing else', async () => {
     const before = [subject, personId] as const;

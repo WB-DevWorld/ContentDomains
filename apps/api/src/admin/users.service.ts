@@ -44,10 +44,10 @@ export class UsersService {
          ORDER BY a.created_at DESC, a.id LIMIT $3 OFFSET $4`,
         [q, like, PAGE + 1, offset]);
       const ready = await deactivationReady(client);
-      const states = ready && rows.rows.length ? new Map((await client.query<{ id: string; deactivated_by: string | null; deactivation_reason: string | null }>(
-        'SELECT id,deactivated_by,deactivation_reason FROM accounts WHERE id = ANY($1::uuid[]) AND deactivated_at IS NOT NULL', [rows.rows.map(r => r.id)])).rows.map(r => [r.id, r])) : new Map();
+      const states = ready && rows.rows.length ? new Map((await client.query<{ id: string; deactivated_by: string | null; deactivation_reason: string | null; suspended: boolean }>(
+        'SELECT id,deactivated_by,deactivation_reason,accesslobby_suspended_at IS NOT NULL AS suspended FROM accounts WHERE id = ANY($1::uuid[]) AND deactivated_at IS NOT NULL', [rows.rows.map(r => r.id)])).rows.map(r => [r.id, r])) : new Map();
       const items = rows.rows.slice(0, PAGE).map(row => ({
-        deactivated: states.has(row.id) ? { by: states.get(row.id)!.deactivated_by, reason: states.get(row.id)!.deactivation_reason } : null,
+        deactivated: states.has(row.id) ? { by: states.get(row.id)!.deactivated_by, reason: states.get(row.id)!.deactivation_reason, suspendedInAccessLobby: states.get(row.id)!.suspended } : null,
         id: row.id, kind: row.kind, displayName: row.display_name, handle: row.handle, plan: row.plan, curated: row.managed,
         createdAt: new Date(row.created_at).toISOString(), posts: Number(row.posts),
         people: (typeof row.people === 'string' ? JSON.parse(row.people) : row.people) as unknown[],
@@ -106,11 +106,13 @@ export class UsersService {
           `Reason: ${reason}. Your account is hidden from everyone for breaking the community rules. You can still sign in and contact support to ask for a review.`);
         return { account: { id, deactivated: 'moderation' }, changed: true };
       }
+      if (found.deactivated_by === 'accesslobby') throw new BadRequestException('AccessLobby suspended this person. Their account comes back when AccessLobby admits them again.');
       if (found.deactivated_by !== 'moderation') throw new BadRequestException('Only an account Matlao deactivated can be restored here. Owners reactivate their own.');
       const shown = await restoreAccount(client, id);
       await audit(client, account, id, 'admin.account_restored', { reason, postsShown: shown });
+      const held = (await client.query("SELECT 1 FROM accounts WHERE id=$1 AND deactivated_by='accesslobby'", [id])).rows.length > 0;
       await notify(client, id, `account-restored:${id}:${Date.now()}`, 'Your account is restored', `Matlao reviewed your account and restored it. Reason: ${reason}.`);
-      return { account: { id, deactivated: null }, changed: true };
+      return { account: { id, deactivated: held ? 'accesslobby' : null }, changed: true };
     });
   }
 }

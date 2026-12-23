@@ -608,7 +608,15 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   (any refusal Matlao does not recognise; never shown as a decision about access),
   unavailable and expired. ref is AccessLobby's request ID, kept only when it is
   1-80 letters, digits, hyphens or underscores. Nothing else from the provider is
-  reflected. The page reads old not_admitted links as refused. Other errors still return the JSON error envelope.
+  reflected. A 403 identity_suspended from AccessLobby, here or on any later call for
+  the person, also ends all their Matlao sign-ins and hides their own account (M-149,
+  migration 0117): GET /profiles/:id then answers deactivated.by "unavailable" with
+  "This account is unavailable." and no reason. The next admitted sign-in ends only that
+  hold. A session that merely ended hides nothing; Matlao asks AccessLobby once whether
+  it was a suspension. GET /admin/users items carry deactivated.by "accesslobby" and
+  deactivated.suspendedInAccessLobby; staff cannot lift that hold (400).
+  Products, services and booking links of any deactivated account are not served to others.
+  The page reads old not_admitted links as refused. Other errors still return the JSON error envelope.
 - GET /admin/settings/keys (admin role) -> {storageReady,workerCanRead,workerReportedAt,
   keys:[{provider,label,usedFor,saved:{last4,updatedAt,updatedBy}|null,serverHasKey,
   inEffect:"matlao"|"server"|"none"|null,unreadable}],autoArticles:{saved,server,inEffect,source}}

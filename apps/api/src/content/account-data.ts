@@ -499,13 +499,22 @@ async function closeBookingsAndPlans(client: SqlClient, id: string) {
  * restored), active products and services pause, and "let others promote my posts" is off.
  */
 export async function hidePublic(client: Pick<SqlClient, 'query'>, accountId: string): Promise<number> {
-  const hidden = await client.query("UPDATE posts SET visibility='private',hidden_by_deactivation=true,version=version+1,updated_at=now() WHERE account_id=$1 AND visibility='public' AND status<>'deleted' RETURNING id", [accountId]);
+  const hidden = await hidePosts(client, accountId);
   await client.query('UPDATE accounts SET allow_promotion=false WHERE id=$1', [accountId]);
+  return hidden;
+}
+
+/** Makes public posts private, marked so that restoreAccount brings back exactly these. */
+export async function hidePosts(client: Pick<SqlClient, 'query'>, accountId: string): Promise<number> {
+  const hidden = await client.query("UPDATE posts SET visibility='private',hidden_by_deactivation=true,version=version+1,updated_at=now() WHERE account_id=$1 AND visibility='public' AND status<>'deleted' RETURNING id", [accountId]);
   return hidden.rows.length;
 }
 
 /** Undoes a deactivation: exactly what hidePublic changed, and the profile's earlier state. */
 export async function restoreAccount(client: Pick<SqlClient, 'query'>, accountId: string): Promise<number> {
+  // Suspended in AccessLobby too (M-149): Matlao's part ends, and the account stays hidden until AccessLobby admits the person.
+  const held = await client.query("UPDATE accounts SET deactivated_by='accesslobby',deactivated_at=accesslobby_suspended_at,deactivation_reason=NULL WHERE id=$1 AND accesslobby_suspended_at IS NOT NULL RETURNING id", [accountId]);
+  if (held.rows.length) return 0;
   // A profile staff hid separately stays hidden: only the deactivation is undone.
   await client.query(`UPDATE accounts SET profile_status=CASE WHEN profile_flagged_at IS NOT NULL THEN profile_status ELSE coalesce(deactivated_profile_status,'visible') END,
       deactivated_at=NULL,deactivated_by=NULL,deactivation_reason=NULL,deactivated_profile_status=NULL WHERE id=$1`, [accountId]);

@@ -127,6 +127,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-087 | Admin | Trust | Anyone handling refunds, campaigns or shop orders had to be a full admin. | S2 | Fixed in source 22 Dec (M-146): finance, campaigns and shop roles; pages show only what the role can do. |
 | EA-088 | Organisations | Trust | Plans promised team seats, but nothing counted them and an owner could not see who acts for the organisation. | S2 | Fixed in source 23 Dec (M-146): seats count, and owners see and free them. |
 | EA-089 | Sign-in, organisations | Trust | Every refused sign-in suggested an unverified email, and sharing another organisation said the person was no longer a member. | S2 | Fixed in source 23 Dec (M-149): the true reason and next step are shown, with AccessLobby's reference. |
+| EA-090 | Profile, services | Trust | A person suspended in AccessLobby kept their public posts and profile here, and a deactivated account's products and booking link still opened. | S2 | Fixed in source 23 Dec (M-149): hidden as "Account unavailable" until AccessLobby admits them again. |
 
 ## Design decisions recorded here
 
