@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 11:17 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 11:18 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 11:14
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested with the real Medusa. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -29,6 +29,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Plan payments through Medusa, switched off (PR 261, `0702192`; small fix PR 266, `364f9e7`) | Merged; PR 261 is on staging. Our staging has the shared secret and Medusa's address. Tested with a pretend Paystack only |
 | Email library update, which clears 20 known security advisories (PR 245, `52b57c5`) | Merged 10:52. Mail delivered to a local test server. On staging (health check shows this commit). No real mail sent |
 | Delivery choices, manual MoMo and product picture addresses (PR 263, `e29f904`, migration 0119) | Merged 11:07 on the owner's yes. **Not on staging yet.** Tried only against a stand-in Medusa |
+| Hiding a person suspended in AccessLobby until they are admitted again (PR 262, `1b92290`, migration 0117) | Merged 11:18 on the owner's yes. Not on staging yet. Never tried with a real suspension |
 | Release rehearsal: production's recorded version up to `main` with PRs 262 and 263 included (68 to 98 migrations), a repeat run and the role check | Test database (PostgreSQL 16) with made-up data, 23 Dec. Not on the production server |
 
 ## In progress
@@ -36,7 +37,6 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | What | State |
 |---|---|
 | PR 254: returns, hair returns, delivery, Buyer Protection, shop terms, terms of service and privacy pages | The owner approved the drafts for use on 23 Dec. Returns: 14 days for a change of mind, hair only if unopened, and wrong, faulty or late items covered even when opened. Being built, not merged |
-| PR 262: hide a person suspended in AccessLobby (M-149, migration 0117) | Built, brought up to date with `main` at `b7a2d44`. All tests and the final review pass; waits for the owner. Not needed for the launch |
 
 **Cut-off for the matlao.com release: Thu 24 Dec, 10:00.** After that only launch fixes are merged until the shop is open.
 
@@ -51,7 +51,6 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Waiting for the owner
 
-- A yes to PR 262 (`b7a2d44`). Not needed for the launch.
 - Signed-in checks of the new sign-in on staging.
 - Which 5 to 20 products to sell, and pickup hours and contact.
 - Later: the production release and the live payment settings.
@@ -93,6 +92,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 11:18.** PR 262 is merged as `1b92290` on the owner's yes.
 - **23 Dec, 11:17.** PR 266 (small billing fix) is merged as `364f9e7`. Matlao's staging is ready for the plan test; it waits for the plan set-up on staging Medusa. PR 262 has all checks green and waits for the owner.
 - **23 Dec, 11:13.** Read the other repositories: Medusa merged its MoMo fix; ERPNext's production update still waits for the owner's Deploy; staging Medusa is not switched over yet, so the staging test can't start. PR 262 passed its final review and waits for the owner.
 - **23 Dec, 11:12.** PR 263 (delivery choices, manual MoMo, product pictures) is merged as `e29f904`; keep the flat GHS 30 option until we confirm staging. Staging now runs `52b57c5`. Release cut-off set: Thu 24 Dec, 10:00.
