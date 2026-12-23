@@ -11,7 +11,7 @@ Matlao still decides who is on which plan, what it costs, when it ends and when 
 | Choose | `POST /api/billing/choose` makes one invoice (`provider='medusa'`) and asks Medusa to take its amount in pesewas (`POST /matlao/plan-payments`). If the answer is lost, Matlao asks once more; Medusa never makes a second payment page for an invoice. |
 | Pay | The member pays by card or Mobile Money on Paystack's page. Any other address is refused. |
 | Confirm | Paystack tells Medusa, which makes the order and sends Matlao a signed message at `/api/billing/medusa/webhook`. Paystack sends the browser to `/api/billing/medusa/return?reference=…`. The worker also checks every five minutes. |
-| Start | On any of the three, Matlao reads the payment back (`POST /matlao/plan-payments/:invoice/check`). The plan starts, once, only on `paid` with the invoice's exact amount, captured amount and currency. |
+| Start | On any of the three, Matlao reads the payment back (`POST /matlao/plan-payments/:invoice/check`). The plan starts, once, only on `paid` with the invoice's exact amount, captured amount and currency, and only when the payment is in Matlao's own mode (below). |
 
 **What Medusa's answer means here**
 
@@ -21,7 +21,10 @@ Matlao still decides who is on which plan, what it costs, when it ends and when 
 | `confirming` | The money has arrived. The payment link is removed, the member is told not to pay again, and paying, changing or cancelling is refused until it settles. Never closed for being unpaid. After a day without an order it goes to staff review. |
 | `paid` | The plan starts. If the invoice was replaced or closed, it goes to staff review instead. |
 | `refused`, or any other amount or currency | Staff review. The plan is not changed. |
+| `paid`, but test money in live mode, real money in test mode, or `payment_mode` unknown | Staff review, with the reason. The plan is not started. |
 | `partially_refunded`, `refunded`, `cancelled` | Staff review. **The plan is not changed automatically**; staff decide on Admin › Users. |
+
+**Test or real money (`payment_mode`).** Medusa says for each payment whether it was `test` or `live`. In live mode Matlao shows a payment page, and starts a plan, only for `live`. In test mode it needs `test`; an older Medusa that does not send the field is accepted in test mode only. So **Medusa's `payment_mode` change must be on production before plans open there**; until then checkout answers that nothing was charged. A plan that has already started is sent to staff only when Medusa clearly says the other mode.
 
 **When Medusa does not answer** and a payment is waiting, Matlao changes nothing: choosing, cancelling and paying from the wallet are refused, because the member may already have paid. After a day without an answer the payment goes to staff review and the member can choose again. Staff then check it in Paystack.
 
@@ -38,7 +41,7 @@ If Medusa's message is lost, the worker still finds it: closed invoices are aske
 | `MATLAO_BILLING_PROVIDER=medusa` | New plan payments go through Medusa. Payments already started with another provider are still finished. |
 | `MATLAO_PLANS_MEDUSA_URL` | Medusa's https address. |
 | `MATLAO_PLANS_SECRET` | At least 32 characters (`openssl rand -hex 32`). The same value in Medusa. Never in the repository or the browser. |
-| `MATLAO_BILLING_MODE` | `test` or `live`. Matlao cannot see which Paystack key Medusa holds, so set it to match: `test` while Medusa has a test key. |
+| `MATLAO_BILLING_MODE` | `test` or `live`. Set it to match Medusa's Paystack key: `test` while Medusa has a test key. If they differ, no payment page is shown. |
 
 A missing or wrong setting keeps plan checkout closed, logs `medusa_plans_refused` once at startup, and is named on Admin › Plans. Never the secret.
 

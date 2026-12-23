@@ -22,7 +22,7 @@ const sql = client(pg);
 const database = { ...sql, transaction: (fn: any) => pg.transaction((tx) => fn(client(tx))) };
 const actor = (displayName: string, email: string | null = `${randomUUID()}@example.test`) => ({ identityId: randomUUID(), accountId: randomUUID(), plan: 'Free', displayName, email });
 const admin = actor('Billing admin');
-const people = Object.fromEntries(['ama', 'kofi', 'esi', 'yaw', 'abena', 'kwame', 'adjoa', 'kojo', 'efua', 'akua', 'yaa', 'fiifi', 'araba'].map((name) => [name, actor(name)]));
+const people = Object.fromEntries(['ama', 'kofi', 'esi', 'yaw', 'abena', 'kwame', 'adjoa', 'kojo', 'efua', 'akua', 'yaa', 'fiifi', 'araba', 'nana', 'adwoa', 'mansa'].map((name) => [name, actor(name)]));
 const noEmail = actor('No Email', null);
 const SECRET = 'plans-secret-'.padEnd(48, 'x');
 const env = { MATLAO_BILLING_MODE: 'test', MATLAO_BILLING_PROVIDER: 'medusa', MATLAO_PLANS_MEDUSA_URL: 'https://medusa.example.test/', MATLAO_PLANS_SECRET: SECRET, APP_ORIGIN: 'https://staging.example.test' };
@@ -31,6 +31,7 @@ const payments = new Map<string, any>();
 const calls: { path: string; body: any }[] = [];
 let down = 0;
 const broken = new Set<string>();
+let says: unknown = 'test';
 let pageHost = 'https://checkout.paystack.com';
 const fetcher = async (url: string, init: any) => {
   const { origin, pathname } = new URL(url);
@@ -43,7 +44,7 @@ const fetcher = async (url: string, init: any) => {
     if (!payments.has(body.invoice_id)) {
       const n = payments.size + 1;
       payments.set(body.invoice_id, { invoice_id: body.invoice_id, status: 'awaiting_payment', plan: body.plan, interval: body.interval, kind: body.kind, amount_minor: body.amount_minor, currency: 'GHS',
-        payment_url: `${pageHost}/ac${n}`, reference: `psref${1000 + n}`, order: null, captured_minor: 0, refunded_minor: 0 });
+        payment_url: `${pageHost}/ac${n}`, reference: `psref${1000 + n}`, order: null, captured_minor: 0, refunded_minor: 0, ...(says === undefined ? {} : { payment_mode: says }) });
     }
     return Response.json({ plan_payment: payments.get(body.invoice_id) });
   }
@@ -384,4 +385,65 @@ test('one closed payment Medusa cannot answer for does not hold up the others', 
   await billing.runCycle();
   assert.equal((await row(late.invoice)).status, 'needs_review');
   assert.ok((await row(old.invoice)).provider_checked_at);
+});
+
+test('test money never starts a real plan, and real money never starts one in test mode', async () => {
+  const { nana } = people;
+  const live = new BillingService(database as any, { env: { ...env, MATLAO_BILLING_MODE: 'live' }, fetcher: fetcher as any, now: () => clock });
+  const open = async () => (await sql.query("SELECT count(*)::int AS n FROM billing_invoices WHERE account_id=$1 AND status IN ('open','awaiting_payment')", [nana.accountId])).rows[0].n;
+  try {
+    // Live: only a payment Medusa calls live gets a payment page. Test, unknown and an older Medusa do not.
+    for (const answer of ['test', null, 'something else', undefined]) {
+      says = answer;
+      await assert.rejects(live.choose(nana, { plan: 'Basic', interval: 'monthly' }), /Nothing was charged/);
+      assert.equal(await open(), 0);
+    }
+    // Test: a live page is refused too.
+    says = 'live';
+    await assert.rejects(billing.choose(nana, { plan: 'Basic', interval: 'monthly' }), /Nothing was charged/);
+    // The page said live, but the payment read back does not: staff, and no plan.
+    for (const [answer, note] of [['test', /^This was a test payment.*No plan was started\.$/], [null, /cannot say whether this was real money/], [undefined, /cannot say whether this was real money/]] as const) {
+      says = 'live';
+      const chosen: any = await live.choose(nana, { plan: 'Basic', interval: 'monthly' });
+      pay(chosen.invoice, { payment_mode: answer });
+      await live.medusaReturn(payments.get(chosen.invoice).reference);
+      assert.equal((await row(chosen.invoice)).status, 'needs_review');
+      assert.match((await row(chosen.invoice)).note, note);
+      assert.equal(await planOf(nana), 'Free');
+      await live.resolveInvoice(admin, chosen.invoice, { note: 'Checked.' });
+    }
+    const real: any = await live.choose(nana, { plan: 'Basic', interval: 'monthly' });
+    pay(real.invoice);
+    await live.medusaReturn(payments.get(real.invoice).reference);
+    assert.equal(await planOf(nana), 'Basic');
+    // Real money paid while Matlao is in test mode goes to staff as well.
+    const { adwoa } = people;
+    says = 'test';
+    const odd: any = await billing.choose(adwoa, { plan: 'Basic', interval: 'monthly' });
+    pay(odd.invoice, { payment_mode: 'live' });
+    await message(odd.invoice);
+    assert.match((await row(odd.invoice)).note, /real money, but Matlao is in test mode/);
+    assert.equal(await planOf(adwoa), 'Free');
+  } finally { says = 'test'; }
+});
+
+test('an older Medusa that does not say the mode still works in test mode, and a started plan is only questioned on a clear answer', async () => {
+  const { mansa } = people;
+  says = undefined;
+  let chosen: any;
+  try { chosen = await billing.choose(mansa, { plan: 'Basic', interval: 'monthly' }); } finally { says = 'test'; }
+  pay(chosen.invoice);
+  await message(chosen.invoice);
+  assert.equal(await planOf(mansa), 'Basic');
+  const live = new BillingService(database as any, { env: { ...env, MATLAO_BILLING_MODE: 'live' }, fetcher: fetcher as any, now: () => clock });
+  for (const answer of [undefined, null]) {
+    set(chosen.invoice, { payment_mode: answer });
+    await live.reconcileInvoice(await row(chosen.invoice));
+    assert.equal((await row(chosen.invoice)).status, 'paid');
+  }
+  // A plan started with test money before the switch to live comes to staff; the plan itself is left alone.
+  set(chosen.invoice, { payment_mode: 'test' });
+  await live.reconcileInvoice(await row(chosen.invoice));
+  assert.match((await row(chosen.invoice)).note, /test payment.*already started/);
+  assert.equal(await planOf(mansa), 'Basic');
 });

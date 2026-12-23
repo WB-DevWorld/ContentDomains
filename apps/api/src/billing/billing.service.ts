@@ -14,7 +14,7 @@ import { loadWalletSettings, walletDebit } from '../wallet/wallet-ledger.js';
 import { memberPricing, shownAmount, visitorPricing, type Pricing } from './pricing.js';
 import { DAY, changeOutcome, effectivePlan, paidThrough, type Quote, type Term } from './terms.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, WooUnavailable, billingMode, metaValue, verifyWebhook, wooConfig, type Fetcher, type WooOrder } from './woocommerce.js';
-import { MEDUSA_RETURN_PATH, MEDUSA_WEBHOOK_PATH, MedusaPlansClient, MedusaPlansUnavailable, medusaPlansConfig, medusaPlansProblem, verifyMedusaSignature, type PlanPayment } from './medusa-plans.js';
+import { MEDUSA_RETURN_PATH, MEDUSA_WEBHOOK_PATH, MedusaPlansClient, MedusaPlansUnavailable, medusaPlansConfig, medusaPlansProblem, paymentModeFits, verifyMedusaSignature, type PlanPayment } from './medusa-plans.js';
 import { logEvent } from '../observability.js';
 import { PaystackClient, PaystackUnavailable, billingProvider, isPaystackCheckoutUrl, isPaystackReference, paystackConfig, paystackKeyProblem, verifyPaystackSignature, type PaystackTransaction } from './paystack.js';
 
@@ -579,6 +579,8 @@ export class BillingService {
       // Asking twice for one invoice is safe: Medusa answers with the payment it already has.
       started = await medusa.start(ask).catch((error) => { if (error instanceof MedusaPlansUnavailable) return medusa.start(ask); throw error; });
       if (started.status !== 'awaiting_payment' || started.amountMinor !== amountMinor || started.currency !== currency || !isPaystackReference(started.reference)) throw new Error('Medusa answered with another payment.');
+      // A test page in live mode, or the other way round, is never shown.
+      if (!paymentModeFits(started.paymentMode, medusa.mode)) throw new Error(`Medusa's payment is ${started.paymentMode ?? 'of unknown mode'}, but Matlao is in ${medusa.mode} mode.`);
       if (!isPaystackCheckoutUrl(started.paymentUrl)) throw new Error('Medusa sent an unexpected checkout address.');
     } catch (error) {
       // The member never saw a payment page, so nothing can have been charged.
@@ -661,6 +663,13 @@ export class BillingService {
         return this.flagPaid(invoice.id, payment.status === 'cancelled' ? 'The Medusa order was cancelled. Review the plan.' : `Refunded in Medusa (${refunded}). Review the plan.`);
       case 'partially_refunded': return this.flagPaid(invoice.id, `Partly refunded in Medusa (${refunded}). Review the plan.`);
       case 'paid':
+        // A plan that already started is questioned only on a clear answer, never because Medusa cannot say.
+        if (current.status === 'paid' ? payment.paymentMode && payment.paymentMode !== medusa.mode : !paymentModeFits(payment.paymentMode, medusa.mode)) {
+          const why = payment.paymentMode === 'test' ? 'This was a test payment, so no real money arrived.'
+            : payment.paymentMode === 'live' ? 'This was real money, but Matlao is in test mode. Refund it in Medusa.'
+              : 'Medusa cannot say whether this was real money. Check it in Paystack before giving the plan or a refund.';
+          return this.flagPaid(invoice.id, `${why} ${current.status === 'paid' ? 'The plan had already started. Review it.' : 'No plan was started.'}`);
+        }
         if (payment.amountMinor !== expectedMinor || payment.capturedMinor !== expectedMinor || payment.currency !== invoice.currency) {
           return this.flagPaid(invoice.id, `Medusa took ${payment.currency} ${(payment.capturedMinor / 100).toFixed(2)}, which does not match the invoice. Refund or settle it in Medusa.`);
         }

@@ -1827,3 +1827,12 @@ The comment box, the products and services on a post and on a profile, and the D
 - Known limit: hiding a product still waits for every store to answer.
 - Not changed: Matlao's original WooCommerce shop is still read as before, and pages wait for it when it is connected.
 - **The bag step shows the returns promise again (M-152).** Checkout in three steps had dropped it with the shop facts.
+
+### M-150 addendum · 23 December 2026 · Only real money starts a real plan
+
+**Authority:** a gap the Medusa team found before launch. The behaviour is the agents' choice and waits for the owner's approval of the change.
+
+- **The gap.** Medusa did not say whether a payment was made with Paystack's test or live key, so in live mode a test payment for the exact amount would have started a real plan. Nobody was affected: plans are closed on matlao.com.
+- **Now** Medusa sends `payment_mode` with each payment. In live mode Matlao shows a payment page and starts a plan only for `live`; anything else, including no answer, goes to staff. In test mode it needs `test`, and still accepts a Medusa that does not send the field.
+- **A plan that has already started** is sent to staff only when Medusa clearly says the other mode, and is never changed automatically.
+- **No fixed time for plans.** The entry above mentions a proposed yes or no on 24 December at 18:00. The launch work reported on 23 December that the owner no longer wants set times; plans are decided once one has been paid on staging with a test card.
