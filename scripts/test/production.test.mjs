@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, mkdirSync, existsSync, chmodSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -196,4 +196,16 @@ test('production compose: isolated project, no host ports, limits, proxy only on
   assert.match(labels['traefik.http.routers.matlao-prod-web.rule'], /Host\(`matlao\.com`\) \|\| Host\(`www\.matlao\.com`\)/);
   assert.equal(c.services.api.environment.MATLAO_SIGNUP_MODE, 'invite');
   for (const s of ['api', 'worker']) assert.ok(!('POSTGRES_PASSWORD' in c.services[s].environment), `${s} must not get the admin password`);
+});
+
+test('picking the newest backup works with any number of backups (staging stopped releasing, 23 December)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'matlao-dumps-'));
+  for (let i = 0; i < 1500; i += 1) writeFileSync(join(dir, `matlao-a-long-enough-backup-name-${i}.dump`), '');
+  for (const name of ['deploy-staging.sh', 'deploy-production.sh', 'backup-nightly.sh']) {
+    const line = readFileSync(join(root, 'scripts', name), 'utf8').split('\n').map((l) => l.trim()).find((l) => l.startsWith('dump="$(ls -1t'));
+    assert.ok(line, name);
+    // systemd services ignore SIGPIPE, so an early-closing reader makes ls itself fail.
+    const run = spawnSync('bash', ['-c', `set -euo pipefail; trap '' PIPE; ${line}; test -f "$dump"`], { env: { ...process.env, MATLAO_BACKUP_DIR: dir }, encoding: 'utf8' });
+    assert.equal(run.status, 0, `${name}: ${run.stderr}`);
+  }
 });

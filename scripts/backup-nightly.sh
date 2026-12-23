@@ -47,7 +47,7 @@ src="$MATLAO_BUILD_ROOT/src-${current:0:7}"
 compose_files="$src/ops/compose.yml"
 [ -z "${MATLAO_COMPOSE_OVERRIDE:-}" ] || compose_files="$compose_files:$src/$MATLAO_COMPOSE_OVERRIDE"
 ( cd "$src" && MATLAO_COMPOSE_FILE="$compose_files" bash scripts/backup.sh "$MATLAO_BACKUP_DIR" ) </dev/null
-dump="$(ls -1t "$MATLAO_BACKUP_DIR"/matlao-*.dump | head -1)"
+dump="$(ls -1t "$MATLAO_BACKUP_DIR"/matlao-*.dump | sed -n 1p)"
 ( cd "$MATLAO_BACKUP_DIR" && sha256sum -c "$(basename "$dump").sha256" ) </dev/null
 pg_image="$(envval POSTGRES_IMAGE)"
 if [ "${MATLAO_BACKUP_OFFSITE:-}" != s3 ] && [ "$restore_check" = 1 ]; then
