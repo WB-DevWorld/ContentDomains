@@ -240,7 +240,7 @@ test('the revenue report counts only verified money, keeps currencies apart, sho
   const today = new Date().toISOString().slice(0, 10);
   const flairoc = new FlairocCatalog({ env: {} });
   const revenue = new RevenueService(database as any, flairoc, { MATLAO_BILLING_MODE: 'live' });
-  await assert.rejects(revenue.report(esi, '2026-12-01', today), /admin role/);
+  await assert.rejects(revenue.report(esi, '2026-12-01', today), /staff role/);
   const report: any = await revenue.report(admin, '2026-12-01', today);
   assert.deepEqual(report.revenue, [
     { currency: 'GHS', plans: 40, goods: 100 + 45, delivery: 18, refunds: 45, net: 40 + 145 + 18 - 45 },

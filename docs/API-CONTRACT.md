@@ -54,6 +54,15 @@ session ran out on time; the page may then open GET /auth/login?quiet=1, which
 asks AccessLobby with prompt=none. If AccessLobby declines, the callback removes
 the ended session cookie and returns to the page (M-051).
 
+GET /auth/sign-ins lists the person's own Matlao sign-ins that still work, this one
+first: { items: [{ id, device, current, signedInAt, lastUsedAt }] }. device is a short
+name such as "Chrome on Android", or null. DELETE /auth/sign-ins/:id ends one other
+sign-in; DELETE /auth/sign-ins/others ends all of them but this one and stops
+notifications on every other device ({ keepEndpoint } names this browser's own push
+address, which is kept). Both return { ended: n }. After either, any
+browser that is not still signed in must enter the password at its next sign-in. AccessLobby's own sign-in on that
+device is not ended (M-146).
+
 Errors are JSON with a message and an error string. Every response has an X-Request-Id
 header (an incoming one is kept when it is 8-64 letters, digits or hyphens); a 5xx
 answer is {error:"temporarily_unavailable",message,reference} where reference is that id
@@ -385,7 +394,10 @@ GET /me/deletion returns {deletion:{requestedAt,dueAt}|null}. POST /me/deletion 
 {confirm:"DELETE"} needs a recent password (403 reauth_required otherwise) and
 schedules deletion 30 days ahead, personal accounts only; repeating keeps the date.
 DELETE /me/deletion cancels (409 when nothing is scheduled).
-GET /account/links returns {signInSecurityUrl|null} from ACCESSLOBBY_ACCOUNT_URL.
+GET /account/links returns {signInSecurityUrl|null,verifyEmailUrl|null}, both from
+ACCESSLOBBY_ACCOUNT_URL (M-149: other AccessLobby pages use its origin).
+GET /auth/me adds twoStepUrl (AccessLobby's two-step page) only when AccessLobby's
+signed amr claim says a password was all this sign-in used, and that setting is set.
 GET /me/blocks returns {items:[{id,displayName,blockedAt}]}, the accounts the
 signed-in member blocked, newest first, so they can unblock them.
 GET /me/reports returns the member's own report receipts:
@@ -591,9 +603,12 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   row is kept for deleted posts, the name becomes free, and it leaves every page.
   Owner deletions of posts, files and collections are audited.
 - GET /auth/callback that cannot finish redirects (303) to
-  /signin-problem/?reason=not_admitted|unavailable|expired instead of returning
-  JSON (M-041). Only those fixed codes are used; nothing from the provider is
-  reflected. Other errors still return the JSON error envelope.
+  /signin-problem/?reason=<code>[&ref=<id>] instead of returning JSON (M-041, M-149).
+  Codes: unverified, suspended, signup_closed, no_access, session_ended, refused
+  (any refusal Matlao does not recognise; never shown as a decision about access),
+  unavailable and expired. ref is AccessLobby's request ID, kept only when it is
+  1-80 letters, digits, hyphens or underscores. Nothing else from the provider is
+  reflected. The page reads old not_admitted links as refused. Other errors still return the JSON error envelope.
 - GET /admin/settings/keys (admin role) -> {storageReady,workerCanRead,workerReportedAt,
   keys:[{provider,label,usedFor,saved:{last4,updatedAt,updatedBy}|null,serverHasKey,
   inEffect:"matlao"|"server"|"none"|null,unreadable}],autoArticles:{saved,server,inEffect,source}}
@@ -610,6 +625,9 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   account it changes the plan at once; for any other account it opens a request
   (M-109) -> {pending:true,request:{id,kind,status}}, 409 when one is already open.
   Approval records admin.plan_changed with {from,to,reason,paid:false,request,requestedBy,approvedBy}.
+  Staff roles are admin, moderator, account_manager, finance, campaigns and shop. For staff,
+  /auth/me capabilities.staffDuties lists the money, campaign and shop work their roles cover
+  (apps/api/src/auth/staff-duties.ts); other staff get 403 (M-146).
   There is no API that grants or removes staff roles; the runtime database role
   cannot write staff_roles.
 - M-109 staff approvals and names. GET /admin/requests (any staff role; admins see all,
@@ -684,15 +702,22 @@ Staff capability is an operator-assigned identity grant, independent of plan.
 - Organisation accounts (M-028), off unless the server sets
   MATLAO_ORGANIZATIONS=true and AccessLobby allowlists Matlao for
   GET /v1/my-organizations. GET /auth/organizations -> {enabled,activeAccountId,
-  organizations:[{id,name,role,accountId,type,canOpen}]} from a live AccessLobby
-  call (503 when it is unavailable). POST /auth/organizations/open with
+  choice:{state,url}|null,organizations:[{id,name,role,accountId,type,suspended,
+  canOpen}]} from a live AccessLobby call (503 when it is unavailable). M-149: Matlao
+  asks for accesslobby.memberships.v0.3, where the person chooses one organisation to
+  share; state is not_chosen, chosen, none or ended and url is where they change it.
+  An AccessLobby that answers 400 unsupported_memberships_contract is asked for v0.1
+  instead (choice null, every organisation listed) and asked for v0.3 again after ten
+  minutes. A suspended organisation is listed and nobody can act for it. POST /auth/organizations/open with
   {organizationId} rechecks the membership live, creates the Matlao organisation
   account the first time (owner or administrator only) and switches this session
   into it; roles map owner->owner, administrator->editor, member->viewer. While
   acting for an organisation, every write and fresh read rechecks the membership
   with AccessLobby (other reads reuse a check for up to 30 seconds) and fails
-  closed with 503 when AccessLobby is unavailable; an ended membership returns
-  the session to the person's own account with 403. PUT /auth/organization-type
+  closed with 503 when AccessLobby is unavailable; an organisation AccessLobby no
+  longer shares returns the session to the person's own account with 403, and the
+  message says why (a different one was chosen, none, not chosen yet, no longer
+  available, or suspended). PUT /auth/organization-type
   with {type?,businessCategory?} (owner only; at least one) sets one of
   AccessLobby's ten shared kinds (ADR 023): business, sole_proprietor,
   nonprofit, educational_institution, association, cooperative,
@@ -704,6 +729,15 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   owners, capabilities.organizationManagement true. Public profiles of
   organisations carry account.organizationType, shown as self-described, never
   as verified. Migration 0021_organisation_accounts.sql.
+  Team seats (M-146): everyone who has opened the organisation holds one of its
+  plan's organizationSeats. POST /auth/organizations/open answers 403 when they
+  are all taken, except for an owner or someone already in. GET
+  /auth/organization-seats (owner, acting for it) -> {limit,used,people:[{id,name,
+  role,you}]}. DELETE /auth/organization-seats/:id (owner) frees a seat ->
+  {freed}. The person's sessions acting for the organisation continue on their own
+  account. csrfToken from /auth/me names the account it was given for: a write
+  from a page opened for another account gets 403. Your own seat cannot be freed
+  (400). Names are Matlao display names.
 - GET /admin/moderation/reasons -> {reasons:[{code,label}]}.
 - GET /admin/moderation -> {items} flagged, hidden and returned posts and
   offerings, newest change first, at most 100.
@@ -915,12 +949,14 @@ Payments run through headless WooCommerce; see [BILLING-WOOCOMMERCE.md](BILLING-
 | `GET /api/billing/me` | Signed in | The catalogue plus the account's plan, `canManage` (owner, not curated), current `term` (interval, status `active`/`grace`/`lapsed`, `anchorAt`, `paidThrough`, `graceEndsAt`, scheduled change) and the last ten invoices. |
 | `POST /api/billing/quote` `{plan, interval}` | Signed in | `{action:"pay", kind, amount, currency, periodEnd}` or `{action:"schedule"|"none", message}`. Changes nothing. |
 | `POST /api/billing/choose` `{plan, interval}` | Owner, CSRF | Schedules a downgrade or interval change, or creates an invoice and a payment with the configured provider (M-119): a WooCommerce order, or a Paystack transaction whose `paymentUrl` is Paystack's hosted checkout (`https://checkout.paystack.com/…`, card and Mobile Money). Returns `{action:"pay", invoice, amount, currency, paymentUrl}`. 503 when checkout is closed or the provider does not answer (nothing charged); 400 with Paystack when the sign-in has no email for the receipt. A newer choice voids an unpaid one. The catalogue's `checkout.provider` says `woocommerce` or `paystack`. |
-| `GET /api/billing/invoices/:id` | Owner of the invoice | The invoice; asks the provider (WooCommerce or Paystack) first while it is waiting. |
+| `GET /api/billing/invoices/:id` | Owner of the invoice | The invoice; asks the provider (WooCommerce, Paystack or Medusa) first while it is waiting. `confirming: true` (M-150) means the money has arrived and the order is being finished: `paymentUrl` is null, and choosing or cancelling answers 409. |
 | `DELETE /api/billing/invoices/:id` | Owner, CSRF | Cancels a waiting invoice and its WooCommerce order. |
 | `POST /api/billing/woocommerce/webhook` | WooCommerce | Raw body, `X-WC-Webhook-Signature` checked; 403 on a bad signature; duplicates by `X-WC-Webhook-Delivery-ID` are ignored. The order is read back before any change. |
 | `POST /api/billing/paystack/webhook` | Paystack | M-119. Raw body; `x-paystack-signature` must be the hex HMAC-SHA512 of the body with the secret key, else 403; 503 when Paystack keys are not usable. Every delivery is recorded in `billing_events` (source `paystack`, event, reference, outcome). Only `charge.success` for a Matlao reference acts, and only after `GET /transaction/verify/:reference` says `success` with the invoice's amount (pesewas), currency and key mode; a mismatch goes to staff review, never applied. A repeat of a delivery that reached a final outcome answers `{received:true, duplicate:true}`. 503 when Paystack cannot be reached, so Paystack retries. |
 | `GET /api/billing/paystack/callback?reference=` | Anyone (Paystack's return) | M-119. Verifies the reference with Paystack and applies a verified payment once, then answers 303 to `/plans/?payment=paid|pending|review|unknown`. Reveals nothing; the browser's return is never proof of payment. |
-| `GET /api/admin/billing` | Admin | Settings, server mode, WooCommerce origin, paid memberships and recent invoices (needs-review first). M-119: `server.provider` (`woocommerce`/`paystack`) and `server.paystack` `{secretKeySet, publicKeySet, ready, problem, webhookPath, callbackPath}`: whether keys are set, never their values. Invoices carry `provider` and `paystackReference`. |
+| `POST /api/billing/medusa/webhook` | Medusa | M-150. Raw body; `x-medusa-signature` must be base64 HMAC-SHA256 of `x-medusa-timestamp` + `.` + body with the shared secret, at most five minutes old, else 403; 503 when not set up or when the payment is not settled yet, so Medusa sends it again. The body only names an invoice: the payment is read back from Medusa before any change. Recorded once per message `id` in `billing_events` (source `medusa`). |
+| `GET /api/billing/medusa/return?reference=` | Anyone (Paystack's return) | M-150. Reads the payment back from Medusa, applies it once, then 303 to `/plans/?payment=paid|confirming|pending|review|unknown`. Proves nothing by itself. |
+| `GET /api/admin/billing` | Admin | M-150: `server.provider` may be `medusa`; `server.medusa` is `{ready, problem, webhookPath, returnPath}`; invoices add `medusaOrder` (the order number in Medusa Admin). Settings, server mode, WooCommerce origin, paid memberships and recent invoices (needs-review first). M-119: `server.provider` (`woocommerce`/`paystack`) and `server.paystack` `{secretKeySet, publicKeySet, ready, problem, webhookPath, callbackPath}`: whether keys are set, never their values. Invoices carry `provider` and `paystackReference`. |
 | `PUT /api/admin/billing/plans` `{plans}` | Admin, recent password | Saves prices, summaries and allowances; audited `admin.plans_changed`. |
 | `PUT /api/admin/billing/settings` | Admin, recent password | Saves reminder days, grace and cleanup days, intervals and the checkout switch; audited `admin.billing_changed`. |
 | `PUT /api/admin/billing/business` | Admin, recent password | M-131: `{promoteCreditMinor: {Pro, Max, Ultra}, extraSeatMinor}` in pesewas, or `{reset: true}`; audited `admin.business_changed`. `GET /api/plans`, `GET /api/billing/me` and `GET /api/admin/billing` return it as `business` (`seatsCharged: false` until seats are enforced). |
@@ -1082,7 +1118,7 @@ moments, menu, phoneCode, hideDays }`, defaults all `true` and 7.
 - `POST /api/push/subscriptions` (signed in) with the browser's `PushSubscription` JSON `{ endpoint, keys: { p256dh, auth } }`. The endpoint must be https on a known push service. A device already saved moves to the current member. At most 10 devices per member; the oldest goes.
 - `DELETE /api/push/subscriptions` (signed in) with `{ endpoint }`.
 - `GET /api/notification-settings` and `PUT /api/notification-settings` (signed in) → `{ comments, likes, follows, enquiries, updates }`, each true or false; unknown keys are refused (M-063). A switched-off group is left out of `GET /api/notifications` and push. Kinds `comment`, `reply`, `like`, `follow`, `enquiry`, `enquiry_reply`, `post_published`, `article_ready` and `featured` are switchable; every other kind always shows.
-- `GET /api/admin/notifications` (staff) → `{ rules, devices, sentLast7Days }`; `PUT /api/admin/notifications` (admin, recent password) with `{ on, quietStart, quietEnd, digestHour, dailyLimit, maxAgeHours }`, all required (M-086). `GET /api/notification-settings` also returns the rules in force (without `maxAgeHours`). Settings gain `shares` (kind `share`).
+- `GET /api/admin/notifications` (staff) → `{ rules, devices, sentLast7Days }`; `PUT /api/admin/notifications` (admin, recent password) with `{ on, quietStart, quietEnd, digestHour, dailyLimit, maxAgeHours }`, all required (M-086). `GET /api/notification-settings` also returns the rules in force (without `maxAgeHours`). Settings gain `shares` (kind `share`). `GET /api/notification-settings` also returns `deviceKeys`, the SHA-256 of each address notifications go to, so a browser can tell whether it is still on (M-146).
 - Push payload, read by `/app-sw.js`: `{ title, body, url, tag, unread }`. `url` is a Matlao path; anything else opens `/activity/`.
 
 ## Per-account write limits (M-065)

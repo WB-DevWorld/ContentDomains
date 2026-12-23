@@ -31,7 +31,7 @@ export const ALLOWANCES = [
   { key: 'activeProducts', label: 'Active products', enforced: true },
   { key: 'activeServices', label: 'Active services', enforced: true },
   { key: 'attachmentsOnOthers', label: 'Services attached to others’ posts', enforced: true },
-  { key: 'organizationSeats', label: 'Organisation seats', enforced: false },
+  { key: 'organizationSeats', label: 'Organisation team seats', enforced: true },
   { key: 'bioCharacters', label: 'Biography characters', enforced: true },
 ] as const;
 export type AllowanceKey = (typeof ALLOWANCES)[number]['key'];

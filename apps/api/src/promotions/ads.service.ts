@@ -13,6 +13,7 @@ import {
   readSponsorToken, seasonFor, secondPrices, type Booked, type Mode, type Pricing, type Tab,
 } from './ads-math.js';
 import { measuredReach, recordTraffic, staffOrManaged, trafficSummary, viewerInterests, viewerKeyFor, type Surface } from './ad-traffic.js';
+import { requireDuty } from '../auth/staff-duties.js';
 
 // Matlao Ads: sponsor spots (M-132). Promote (M-058) grows into Matlao Ads (M-125). A sponsor
 // books a "Presented by" band on the Rankings page, a hub or a category page for chosen days:
@@ -479,13 +480,13 @@ export class AdsService {
 
   // ---------- Staff ----------
 
-  private async requireStaff(account: ActingAccount, admin = false) {
-    const role = await this.db.query(`SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role ${admin ? "='admin'" : "IN ('admin','moderator')"}`, [account.identityId]);
-    if (!role.rows.length) throw new ForbiddenException(admin ? 'An operator-assigned Matlao admin role is required.' : 'An operator-assigned Matlao review role is required.');
+  private async requireAdmin(account: ActingAccount) {
+    const role = await this.db.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin'", [account.identityId]);
+    if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao admin role is required.');
   }
 
   async adminView(account: ActingAccount) {
-    await this.requireStaff(account);
+    await requireDuty(this.db, account.identityId, 'ads.review');
     const { settings, updated } = await loadAdsSettings(this.db);
     const spots = await this.db.query<Spot & { updated_by: string | null; updated_at: Date | string }>('SELECT * FROM ad_spots ORDER BY page, label');
     const rows = await this.db.query<Row & { payer_name: string }>(
@@ -502,7 +503,7 @@ export class AdsService {
   }
 
   async updateSettings(account: ActingAccount, value: unknown) {
-    await this.requireStaff(account, true);
+    await this.requireAdmin(account);
     const next = parseAdsSettings(value);
     const { settings } = await loadAdsSettings(this.db);
     await this.db.query(`INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('ads',$1::jsonb,$2,now())
@@ -513,7 +514,7 @@ export class AdsService {
 
   /** Adds or changes a spot: its label, floor price, room for sponsors, bidding and whether it is sold. */
   async saveSpot(account: ActingAccount, keyValue: unknown, value: unknown) {
-    await this.requireStaff(account, true);
+    await this.requireAdmin(account);
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     const key = typeof keyValue === 'string' ? keyValue : '';
     const page = key === 'rankings' ? 'rankings' : key.startsWith('hub:') ? 'hub' : key.startsWith('category:') ? 'category' : '';
@@ -537,7 +538,7 @@ export class AdsService {
 
   /** Staff steps: approve, decline (full credit to the wallet), stop. */
   async staffAct(account: ActingAccount, idValue: unknown, value: unknown) {
-    await this.requireStaff(account);
+    await requireDuty(this.db, account.identityId, 'ads.review');
     const id = uuid(idValue, 'Sponsorship');
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     const action = typeof body.action === 'string' ? body.action : '';

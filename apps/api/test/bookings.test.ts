@@ -286,7 +286,7 @@ test('refunds: seller decline or cancel refunds; client cancel keeps the fee; no
   await assert.rejects(sim.act(clients[0], noShow, { action: 'cancel' }), /not found/); // not their booking
   const reported: any = await sim.act(clients[3], noShow, { action: 'report_no_show', reason: 'Nobody was at the salon' });
   assert.equal(reported.status, 'disputed');
-  await assert.rejects(sim.staffAct(clients[3], noShow, { action: 'seller_no_show' }), /review role/);
+  await assert.rejects(sim.staffAct(clients[3], noShow, { action: 'seller_no_show' }), /staff role/);
   const decided: any = await sim.staffAct(staff, noShow, { action: 'seller_no_show', note: 'Seller confirmed absence' });
   assert.equal(decided.booking.status, 'seller_no_show');
   assert.equal(decided.booking.refundStatus, 'simulated');

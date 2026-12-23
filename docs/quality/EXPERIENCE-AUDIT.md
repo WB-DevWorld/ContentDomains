@@ -123,6 +123,11 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-083 | Shop | Journey | Comparing two products meant going back and forth between their pages. | S3 | Fixed in source 22 Dec (M-146): Compare, up to four side by side. |
 | EA-084 | Comments | Journey | There was no way to bring someone into a conversation. | S3 | Fixed in source 22 Dec (M-146): @mentions with suggestions, a link and one notice. |
 | EA-085 | Feed | Journey | A new member's feed knew nothing about what they like. | S3 | Fixed in source 22 Dec (M-146): one optional question, changeable in Settings. |
+| EA-086 | Settings | Trust | A member who lost a phone could not see where they were signed in, or end it from another device. | S2 | Fixed in source 22 Dec (M-146): Settings lists sign-ins and ends one or all others. |
+| EA-087 | Admin | Trust | Anyone handling refunds, campaigns or shop orders had to be a full admin. | S2 | Fixed in source 22 Dec (M-146): finance, campaigns and shop roles; pages show only what the role can do. |
+| EA-088 | Organisations | Trust | Plans promised team seats, but nothing counted them and an owner could not see who acts for the organisation. | S2 | Fixed in source 23 Dec (M-146): seats count, and owners see and free them. |
+| EA-089 | Sign-in, organisations | Trust | Every refused sign-in suggested an unverified email, and sharing another organisation said the person was no longer a member. | S2 | Fixed in source 23 Dec (M-149): the true reason and next step are shown, with AccessLobby's reference. |
+| EA-090 | Membership | Trust | A member whose payment had arrived but was not confirmed yet still saw Open checkout and could pay twice, or cancel a payment already made. | S1 | Fixed in source 23 Dec for payments through Medusa (M-150): the page says the payment has arrived, takes the link away and refuses a second payment. |
 
 ## Design decisions recorded here
 

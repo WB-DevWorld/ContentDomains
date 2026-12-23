@@ -1610,6 +1610,65 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Only the member sees their choice.** It is in their data export, removed with the account, and named in the privacy notice draft. It is not used for ads.
 - **Migration 0112** adds `accounts.interests`: null until asked, an empty list once skipped. The feed's own answer says whether to ask, so the feed makes no extra request.
 
+### M-148 addendum · 22 December 2026 · "Let others promote my posts" is on by default
+
+**Authority:** the owner, 22 December 2026, about this switch: "this should be one by default", read as "on". Supersedes M-091 (off by default, owner, 13 December).
+
+- New accounts start with it on (migration `0116_promotion_default_on.sql`).
+- Existing accounts turn on too, as M-091 did in the other direction, except where the member's last recorded choice was off, or the account is deactivated, being deleted or deleted.
+- Unchanged: only public, published posts, never products or services; the creator is always credited; blocks and moderation still apply; turning it off stops other people's promotions of those posts.
+- Account and settings now says that others can promote your public posts and where to turn it off. An account deactivated and restored after this release stays off until its owner turns it on.
+
+### M-146 addendum · 22 December 2026 · Where you're signed in
+
+- **Settings lists the devices signed in to a member's Matlao account** and signs out one, or everywhere else. The current device keeps its own sign-out.
+- **Only a short device name is stored** (migration 0113), such as "Chrome on Android", built from fixed words. The browser's full text and network address are not kept with the sign-in, and no place is shown.
+- **After that, any browser that is not still signed in must enter the password again**, however much later. Otherwise AccessLobby's remembered sign-in would reopen the account by itself. The moment is kept with the person, not the device. Matlao cannot end AccessLobby's own sign-in on another device, so the page tells the member to change that password when a device is lost.
+- **"Sign out everywhere else" also turns off notifications on the other devices.** Matlao does not know which notification address belongs to which sign-in, so signing out one device leaves notifications alone and the page says so. The button also stays when no other device is listed, because a lost phone's sign-in may already have run out. Notifications turned on before this change while acting for an organisation or a curated account are not covered, because nobody recorded who turned them on.
+
+### M-146 addendum · 22 December 2026 · Finance, campaigns and shop staff
+
+- **Three narrower staff roles** (migration 0114), so handling money, campaigns or orders no longer needs a full admin. **Finance** reads revenue, wallet balances, bookings and promotions, retries refunds, records refunds made by hand and settles campaigns. **Campaigns** reviews promotions and sponsorships. **Shop** moves orders on, gives delivery quotes and hides products.
+- **Only admins** change prices, switches, settings, wallet or seller balances, store fees and plans, or mark a real shop order as refunded by hand. Moderators and account managers keep what they had.
+- **One table decides** (`apps/api/src/auth/staff-duties.ts`): the server checks it on every request and tells the pages, so staff see only what will work.
+- **Nobody was given a role.** The owner decides who gets one, and an operator records it, as before. The app still cannot grant roles. Like every staff role, these end sign-ins sooner, lift the posting limits and leave the person's own activity out of the revenue and insights figures.
+- **Agent choices, open to change:** what each role covers; no-show reports stay with moderators and admins because they are judgements between two members.
+
+### M-146 addendum · 23 December 2026 · Organisation team seats
+
+- **Each plan's team seats now count.** Everyone who has opened an organisation in Matlao holds one seat. When all are taken, nobody new gets in until an owner frees one or the plan grows. This supersedes "Not enforced yet: organisation seats" in the monthly limits addendum.
+- **An owner always gets in**, even when it is full, so an administrator who brought the organisation to Matlao cannot lock its owner out. Someone already in keeps their seat when the plan gets smaller, as products and services do.
+- **Owners see who holds a seat and free one** in the organisation's account page. The person carries on as their own account. Its notifications stop on their devices, except any turned on before migration 0113, when nobody recorded who did. AccessLobby still decides who belongs: a person freed here can take an empty seat again until they are removed there, and the page says so. Another owner's seat can be freed too, because Matlao only sees a changed role when that person comes back, and a real owner always gets in. Owners see each person's Matlao name.
+- **A page can only write as the account it was opened for.** The request token from `/api/auth/me` now names an organisation or curated account, so a page left open after a freed seat, an ended membership or a switch in another tab is asked to reload instead of posting under the wrong name.
+- **A deleted Matlao account gives up its seats.**
+- **Extra seats are not sold yet** (M-131 set about GHS 20 a month each). The plans page says a bigger plan gives more for now.
+- **Agent choices, open to change:** the rules for owners and for smaller plans. No migration.
+
+## M-149 · 23 December 2026 · Matlao follows AccessLobby's new sign-in contracts
+
+**Authority:** the owner passed on the AccessLobby team's findings on 23 December 2026 and asked for everything needed by 26 December. The choices below are the agent's and open to change.
+
+- **The person decides which organisation Matlao sees.** Matlao asks AccessLobby for memberships v0.3 and shows the choice with a link to change it. It says why an organisation is gone, and no longer tells someone who chose another one that they are "no longer a member".
+- **No setting for v0.3.** AccessLobby production still refuses it, so Matlao falls back to v0.1 on that exact refusal and asks again after ten minutes. A setting per environment would have to be remembered on the day AccessLobby updates. Any other unexpected answer closes organisation access.
+- **When a person stops sharing an organisation, the local membership is removed**, as before, which also frees the team seat. Sharing it again brings them back if a seat is free. Someone who has not chosen yet, or whose organisation is suspended, only goes back to their own account and keeps the seat, so nobody loses one on the day AccessLobby production updates. Nobody can act for a suspended organisation.
+- **A refused sign-in gives the true reason** (email not verified, account suspended, joining closed, no access, sign-in ended). A reason Matlao does not know is shown as a problem with this sign-in, never as a decision about the person. AccessLobby's reference is shown for support.
+- **Two-step sign-in is suggested, never required.** Only when AccessLobby's signed claim says a password was all that was used, on the feed and the account page, and "Not now" hides it for seven days on that device.
+- **The privacy notice names BPA CETECH GLOBAL LTD** as AccessLobby's company, as AccessLobby's own notice does.
+- Not in this change: hiding a suspended person's public content, which needs migration 0117.
+
+## M-150 · 23 December 2026 · Matlao plans are paid through Medusa
+
+**Authority:** the owner, 23 December 2026: "the actual paying for the matlao plans is also supposed to go through medusa", and "it should be done be done now". The owner also chose BPA CETECH GLOBAL LTD as the seller and the shop's Paystack account for the money. Supersedes M-119 for plan payments. M-119's Paystack code and WooCommerce stay available as providers.
+
+- **Matlao stays the only subscription scheduler.** It keeps prices, invoices, reminders, grace and plan rules. Medusa takes one exact amount per invoice and keeps the order. The contract is the Medusa team's (CM-032).
+- **A plan starts only after Matlao reads the payment back from Medusa** as paid for the exact amount and currency, once per invoice. A message or a browser return proves nothing.
+- **Nobody is asked to pay twice.** Before a waiting payment is cancelled or replaced, Matlao asks Medusa whether it was just paid. If Medusa cannot say, nothing changes; after a day without a final answer the payment goes to staff and the member can choose again (found by the second review).
+- **Refunds go to staff, not to the plan.** A refund or cancelled order is flagged for a person; the plan does not change by itself, as with the other providers.
+- **Off until chosen,** and separate from the shop launch: the Medusa team's plan proposes a yes or no for plans on 24 December at 18:00. The owner has not ruled on that.
+- **Agent choices, open to change:** Paystack only, with no manual MoMo for plans, as on Medusa's side; with this provider, card top-ups of the wallet are closed unless WooCommerce is still connected, because Paystack's one webhook address is Medusa's; closed invoices are checked for late payments until 30 days after they were made.
+- **Known limit:** Medusa's answer does not say whether it used Paystack's test or live key, so `MATLAO_BILLING_MODE` must be set to match by hand.
+- **Migration 0118** allows the provider `medusa` and adds the payment reference, the Medusa order and the last check to `billing_invoices`.
+
 ## M-147 · 22 December 2026 · Shop returns, delivery and buyer protection policies (proposed)
 
 **Status:** proposed. Drafts are written; nothing is published and no code changed. The owner decides the rules and a Ghana lawyer reviews them first.

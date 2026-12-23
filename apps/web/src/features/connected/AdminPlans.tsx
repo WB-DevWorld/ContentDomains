@@ -15,6 +15,7 @@ const INTERVALS: Interval[] = ["monthly", "quarterly", "annual"];
 const PLANS = ["Free", "Basic", "Plus", "Pro", "Max", "Ultra"] as const;
 type PlanEntry = { prices: Record<Interval, number>; summary: string; allowances: Record<string, number> };
 type PlanSettings = { currency: string; termsVersion: number; plans: Record<string, PlanEntry>; localPrices?: Record<string, Record<string, Record<Interval, number>>> };
+type Provider = "woocommerce" | "paystack" | "medusa";
 type Billing = { reminderDays: number[]; graceDays: number; cleanupDays: number; intervals: Record<Interval, boolean>; checkoutEnabled: boolean };
 // M-131: monthly Promote credit per plan and the extra-seat price, in pesewas.
 type Business = { currency: string; promoteCreditMinor: Record<"Pro" | "Max" | "Ultra", number>; extraSeatMinor: number };
@@ -27,14 +28,16 @@ type View = {
   allowances: { key: string; label: string; enforced: boolean }[];
   server: { mode: "off" | "simulate" | "test" | "live"; woocommerce: string | null; checkoutOpen: boolean; reason: string | null;
     // M-119: which service takes new plan payments; Paystack keys as set or not, never their values.
-    provider?: "woocommerce" | "paystack";
+    provider?: Provider;
+    medusa?: { ready: boolean; problem: string | null; webhookPath: string; returnPath: string };
     paystack?: { secretKeySet: boolean; publicKeySet: boolean; ready: boolean; problem: string | null; webhookPath: string; callbackPath: string } };
   subscriptions: { accountId: string; displayName: string; handle: string | null; plan: string; accountPlan: string; interval: Interval; status: string; paidThrough: string; scheduledPlan: string | null; cleanupDueAt: string | null }[];
-  invoices: { id: string; accountId: string; displayName: string; plan: string; interval: Interval; amount: number; currency: string; status: string; wooOrderId: number | null; paymentMethod: string | null; createdAt: string; note: string | null; provider?: string; paystackReference?: string | null }[];
+  invoices: { id: string; accountId: string; displayName: string; plan: string; interval: Interval; amount: number; currency: string; status: string; wooOrderId: number | null; paymentMethod: string | null; createdAt: string; note: string | null; provider?: string; paystackReference?: string | null; medusaOrder?: number | null }[];
 };
 const day = (value: string) => new Date(value).toLocaleDateString();
+const PROVIDER: Record<Provider, string> = { woocommerce: "WooCommerce", paystack: "Paystack", medusa: "Medusa, on Paystack’s page" };
 /** Where an invoice's money is, for staff to look it up: the WooCommerce order or the Paystack reference. */
-const orderOf = (invoice: View["invoices"][number]) => invoice.provider === "paystack" ? `Paystack ${invoice.paystackReference ?? "reference missing"}` : invoice.provider === "wallet" ? "Matlao wallet" : invoice.provider === "simulated" ? "Simulated (staging)" : `WooCommerce order ${invoice.wooOrderId ?? "none"}`;
+const orderOf = (invoice: View["invoices"][number]) => invoice.provider === "medusa" ? (invoice.medusaOrder ? `Medusa order ${invoice.medusaOrder}` : `Paystack ${invoice.paystackReference ?? "reference missing"}, no Medusa order yet`) : invoice.provider === "paystack" ? `Paystack ${invoice.paystackReference ?? "reference missing"}` : invoice.provider === "wallet" ? "Matlao wallet" : invoice.provider === "simulated" ? "Simulated (staging)" : `WooCommerce order ${invoice.wooOrderId ?? "none"}`;
 const yesNo = (value: boolean | undefined) => value ? "Set" : "Not set";
 const MODE: Record<View["server"]["mode"], string> = { off: "Off", simulate: "Simulated payments (staging only)", test: "Test payments", live: "Live payments" };
 
@@ -95,17 +98,20 @@ function AdminPlansContent() {
       <h2 id="ap-payments">Payments</h2>
       <dl className="ap-facts">
         <div><dt>Server</dt><dd>{MODE[view.server.mode]}</dd></div>
-        <div><dt>Plan payments by</dt><dd>{view.server.provider === "paystack" ? "Paystack" : "WooCommerce"}</dd></div>
+        <div><dt>Plan payments by</dt><dd>{PROVIDER[view.server.provider ?? "woocommerce"]}</dd></div>
         <div><dt>WooCommerce</dt><dd>{view.server.woocommerce ?? "Not connected"}</dd></div>
         {view.server.paystack && <>
           <div><dt>Paystack secret key</dt><dd>{yesNo(view.server.paystack.secretKeySet)}</dd></div>
           <div><dt>Paystack public key</dt><dd>{yesNo(view.server.paystack.publicKeySet)}</dd></div>
           <div><dt>Paystack</dt><dd>{view.server.paystack.ready ? "Ready" : view.server.paystack.problem ?? "Not connected"}</dd></div>
         </>}
+        {view.server.medusa && <div><dt>Medusa plan payments</dt><dd>{view.server.medusa.ready ? "Ready" : view.server.medusa.problem ?? "Not connected"}</dd></div>}
         <div><dt>Member checkout</dt><dd>{view.server.checkoutOpen ? "Open" : view.server.reason}</dd></div>
       </dl>
-      <label className="ap-switch"><input type="checkbox" checked={billing.checkoutEnabled} onChange={event => setBilling({ ...billing, checkoutEnabled: event.target.checked })} /> Let members buy plans{view.server.mode === "off" || !(view.server.provider === "paystack" ? view.server.paystack?.ready : view.server.woocommerce) ? " (also needs the server settings above)" : ""}</label>
-      {view.server.provider === "paystack"
+      <label className="ap-switch"><input type="checkbox" checked={billing.checkoutEnabled} onChange={event => setBilling({ ...billing, checkoutEnabled: event.target.checked })} /> Let members buy plans{view.server.mode === "off" || !(view.server.provider === "medusa" ? view.server.medusa?.ready : view.server.provider === "paystack" ? view.server.paystack?.ready : view.server.woocommerce) ? " (also needs the server settings above)" : ""}</label>
+      {view.server.provider === "medusa"
+        ? <small className="ap-hint">Members pay on Paystack’s page by card or Mobile Money. Medusa takes the money and keeps the order, and the plan starts here once Matlao has read the exact payment back from Medusa. Refund a plan in Medusa Admin; it then appears under Payments that need a person, so you can review the member’s plan.</small>
+        : view.server.provider === "paystack"
         ? <small className="ap-hint">Members pay on Paystack’s page by card or Mobile Money; the plan starts here once Matlao has checked the payment with Paystack. Keys are set on the server, never here. In the Paystack dashboard, set the webhook URL to this site’s address followed by {view.server.paystack?.webhookPath}. Refunds are made in Paystack; a MoMo transfer sent by hand is applied by staff giving the plan on Users.</small>
         : <small className="ap-hint">Payment methods, including manual MoMo, are set in WooCommerce. A manual MoMo order waits on hold; when staff mark it Processing or Completed in WooCommerce, the plan starts here.</small>}
     </section>
@@ -154,7 +160,7 @@ function AdminPlansContent() {
         {CREDIT_PLANS.map(plan => <label key={plan} className="ct-field">{plan} Promote credit a month<input type="number" min={0} step="0.01" value={cedis(business.promoteCreditMinor[plan])} onChange={event => setBusiness({ ...business, promoteCreditMinor: { ...business.promoteCreditMinor, [plan]: pesewas(event.target.value) } })} /></label>)}
         <label className="ct-field">Extra team seat a month<input type="number" min={0} step="0.01" value={cedis(business.extraSeatMinor)} onChange={event => setBusiness({ ...business, extraSeatMinor: pesewas(event.target.value) })} /></label>
       </div>
-      <small className="ap-hint">The seat price is shown on the plans page. Nobody is charged for seats until team seats are enforced.</small>
+      <small className="ap-hint">The seat price is shown on the plans page. Each plan’s own seats are enforced. Extra seats are not sold yet, so nobody is charged.</small>
       <div className="ap-save">
         <button className="ct-button" type="button" disabled={!businessDirty || busy !== ""} onClick={() => void run("business", "/api/admin/billing/business", "PUT", business, "Business extras saved.")}>{busy === "business" ? "Saving…" : "Save business extras"}</button>
         {businessDirty && <button className="ct-button ct-button-soft" type="button" onClick={() => setBusiness(structuredClone(view.business!))}>Undo changes</button>}
@@ -215,7 +221,7 @@ function AdminPlansContent() {
           <tbody>{view.invoices.map(invoice => <tr key={invoice.id}>
             <td>{day(invoice.createdAt)}</td><td>{invoice.displayName}</td><td>{invoice.plan}, {invoice.interval}</td>
             <td>{invoice.currency} {invoice.amount}</td><td>{invoice.status.replace("_", " ")}{invoice.paymentMethod && <small>{invoice.paymentMethod}</small>}</td>
-            <td>{invoice.provider === "paystack" ? <small>{invoice.paystackReference ?? "—"}</small> : invoice.wooOrderId ?? "—"}{invoice.status === "awaiting_payment" && <button className="ct-button ct-button-soft ap-check" type="button" disabled={busy !== ""} onClick={() => void run("check", `/api/admin/billing/invoices/${encodeURIComponent(invoice.id)}/check`, "POST", {}, invoice.provider === "paystack" ? "Checked with Paystack." : "Checked with WooCommerce.")}>Check now</button>}</td>
+            <td>{invoice.provider === "medusa" ? <small>{orderOf(invoice)}</small> : invoice.provider === "paystack" ? <small>{invoice.paystackReference ?? "—"}</small> : invoice.wooOrderId ?? "—"}{invoice.status === "awaiting_payment" && <button className="ct-button ct-button-soft ap-check" type="button" disabled={busy !== ""} onClick={() => void run("check", `/api/admin/billing/invoices/${encodeURIComponent(invoice.id)}/check`, "POST", {}, invoice.provider === "medusa" ? "Checked with Medusa." : invoice.provider === "paystack" ? "Checked with Paystack." : "Checked with WooCommerce.")}>Check now</button>}</td>
           </tr>)}</tbody>
         </table></div>}
     </section>

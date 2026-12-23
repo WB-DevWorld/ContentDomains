@@ -52,7 +52,7 @@ Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is neede
 | Notifications and your notification choices | To tell you about activity. If you turn on phone or computer notifications, we keep the address your browser gives us for them. |
 | Membership, invoices and payments | To run paid plans when billing is on (see section 6). |
 | Shop orders and, for a delivery, your area, address and phone number | To process orders, delivery or pickup. The shop that sells the goods and its courier receive the address and phone number. |
-| Technical records | Your IP address, browser details and times of requests, to run the service, stop abuse and fix problems. Staff actions are recorded so changes can be checked later. |
+| Technical records | Your IP address, browser details and times of requests, to run the service, stop abuse and fix problems. For each sign-in we keep a short device name, such as “Chrome on Android”, so you can see and end your sign-ins. Staff actions are recorded so changes can be checked later. |
 | Install counts | We count how often the "install Matlao" offer is shown and used. The network address is turned into a code that is kept in memory only and never stored. |
 
 ## 4. Who can see what
@@ -80,7 +80,7 @@ Paid plans and the shop are off until the owner switches them on. When they are 
 
 We do not sell your personal information. We share it only with:
 
-- **AccessLobby** (DesignJenius), for sign-in;
+- **AccessLobby** (BPA CETECH GLOBAL LTD, the company that also runs Matlao), for sign-in;
 - **Backblaze B2**, which stores photos, videos and recordings **[OWNER TO CONFIRM: storage region]**;
 - **Cloudflare**, which carries traffic to Matlao and protects it from attacks;
 - **OpenAI** and **Anthropic**, for the AI work in section 5;

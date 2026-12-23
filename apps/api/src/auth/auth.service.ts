@@ -9,14 +9,18 @@ import type { SqlClient } from '../database.js';
 import { readAuthConfig, AuthConfigurationError, type AuthConfig } from './auth.config.js';
 import { loginBudgets } from './login-budget.js';
 import {
-  cookie, cookieValue, csrfToken, equalSecret, flowCookieName, hash, randomToken,
+  accountCsrfToken, cookie, cookieValue, csrfToken, equalSecret, flowCookieName, hash, randomToken,
   safeReturnTo, seal, sessionCookieName, signedOutCookieName, SIGNED_OUT_SECONDS, unseal,
 } from './auth.crypto.js';
 import {
-  AccessLobbyClient, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type VerifiedLogin,
+  AccessLobbyClient, passwordOnly, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type SharedOrganizations, type VerifiedLogin,
 } from './accesslobby.client.js';
+import { accessLobbyPage } from '../account-links.js';
+import { dutiesOf } from './staff-duties.js';
+import { deviceName } from './device-name.js';
 import { clearSourceCookie, parseSourceCookie, recordSignupSource } from './signup-source.js';
 import { ORGANIZATION_TYPES, cleanBusinessCategory, organizationTypeView } from './organization-types.js';
+import { allowance, loadSettings } from '../billing/plan-settings.js';
 import { loadCountrySettings, networkCountry, signupRule, type SignupRule } from '../countries/country-settings.js';
 
 export interface AuthRequest {
@@ -56,6 +60,26 @@ export class PasswordCheckNeeded extends Error {
 /** A quiet return (prompt=none) that AccessLobby could not complete without showing a page (M-051). */
 /** A new person tried to join while Matlao is invite-only, without a usable code (M-066). */
 export class InviteNeeded extends Error {}
+/** Why a sign-in was refused, as a fixed Matlao code, with AccessLobby's request ID for support. */
+export type SignInRefusal = 'suspended' | 'signup_closed' | 'no_access' | 'session_ended' | 'unverified' | 'refused';
+export class SignInRefused extends ForbiddenException {
+  constructor(message: string, readonly reason: SignInRefusal, readonly reference?: string) { super(message); }
+}
+// A code missing here is an unexpected failure, never a decision about the person's access.
+const REFUSALS: Record<string, SignInRefusal> = {
+  identity_suspended: 'suspended', application_signup_closed: 'signup_closed', application_entry_denied: 'no_access',
+  application_unavailable: 'no_access', invalid_peer_session: 'no_access', session_ended: 'session_ended', missing_session: 'session_ended',
+};
+/** Why a session stopped acting for an organisation the person no longer shares with Matlao. */
+function notShared(shared: SharedOrganizations, suspended: boolean): string {
+  const back = ' You are back on your own account.';
+  if (suspended) return 'This organisation is suspended in AccessLobby, so nobody can act for it now.' + back;
+  if (shared.choice === 'not_chosen') return 'Choose in AccessLobby which organisation to share with Matlao.' + back;
+  if (shared.choice === 'none') return 'You chose not to share an organisation with Matlao.' + back;
+  if (shared.choice === 'chosen') return 'You chose to share a different organisation with Matlao.' + back;
+  if (shared.choice === 'ended') return 'The organisation you shared with Matlao is no longer available to you.' + back;
+  return 'Matlao can no longer see this organisation in your AccessLobby account.' + back;
+}
 /** M-129: Admin › Countries does not take new profiles from the visitor's country yet. */
 export class CountryClosed extends Error {}
 
@@ -97,6 +121,9 @@ const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS ac
   'JOIN account_memberships m ON m.identity_id=s.identity_id AND m.account_id=s.active_account_id ' +
   'WHERE s.token_hash=$1 AND (NOT a.managed OR EXISTS(SELECT 1 FROM staff_roles r WHERE r.identity_id=s.identity_id AND r.role=\'account_manager\'))';
 
+// A person's sign-ins ($1) that still work or could quietly come back; mirrors quietReturnPossible.
+const OPEN_SIGN_IN = 'identity_id=$1 AND revoked_at IS NULL AND COALESCE(absolute_expires_at,LEAST(expires_at,receipt_expires_at))>now()';
+
 /** Renewal starts this long before a token runs out. Five minutes, not 90 seconds, so a
  * background tab, whose timers browsers slow to about once a minute, still gets several
  * chances before expiry (staging, 12 December: a hidden tab missed a 90-second window). */
@@ -126,7 +153,7 @@ export class AuthService {
   }
 
   private convertProviderError(error: unknown): never {
-    if (error instanceof ProviderRejected) throw new ForbiddenException('AccessLobby did not admit this sign-in');
+    if (error instanceof ProviderRejected) throw new SignInRefused('AccessLobby did not admit this sign-in', REFUSALS[error.code ?? ''] ?? 'refused', error.reference);
     if (error instanceof ProviderUnavailable) throw new ServiceUnavailableException('AccessLobby is temporarily unavailable');
     throw error;
   }
@@ -141,11 +168,18 @@ export class AuthService {
     if (req.headers.origin !== config.origin) throw new ForbiddenException('This request must originate from Matlao');
     if (req.headers['sec-fetch-site'] === 'cross-site') throw new ForbiddenException('Cross-site action refused');
   }
-  private assertCsrf(req: AuthRequest, token: string, config: AuthConfig): void {
+  /**
+   * The token also names the account a page was opened for, so a page left open while the session
+   * moved to another account cannot write as that one. Signing out needs no account.
+   */
+  private assertCsrf(req: AuthRequest, token: string, config: AuthConfig, session?: SessionRow): void {
     this.assertOrigin(req, config);
     const supplied = req.headers['x-csrf-token'];
-    if (typeof supplied !== 'string' || !equalSecret(supplied, csrfToken(token, config.encryptionKey))) {
+    if (typeof supplied !== 'string' || !equalSecret(supplied.split('.')[0]!, csrfToken(token, config.encryptionKey))) {
       throw new ForbiddenException('Reload the page before trying this action');
+    }
+    if (session && !equalSecret(supplied, accountCsrfToken(token, config.encryptionKey, session.active_account_id, session.home_account_id))) {
+      throw new ForbiddenException('This page was opened for another account. Reload it before you try again.');
     }
   }
 
@@ -233,8 +267,8 @@ export class AuthService {
       await this.db.transaction(async tx => {
         // Serialize the first-account path without weakening unique identity constraints.
         await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [config.issuer + '\n' + login!.subject]);
-        const found = await tx.query<{ id: string; account_id: string; accesslobby_person_id: string | null }>(
-          'SELECT id,account_id,accesslobby_person_id FROM identities WHERE issuer=$1 AND subject=$2 FOR UPDATE',
+        const found = await tx.query<{ id: string; account_id: string; accesslobby_person_id: string | null; password_needed_after: Date | string | null }>(
+          'SELECT id,account_id,accesslobby_person_id,password_needed_after FROM identities WHERE issuer=$1 AND subject=$2 FOR UPDATE',
           [config.issuer, login!.subject]);
         let identityId: string;
         let accountId: string;
@@ -242,6 +276,14 @@ export class AuthService {
           const existing = found.rows[0];
           if (existing.accesslobby_person_id !== person!.personId) {
             throw new ConflictException('The identity mapping needs an account review');
+          }
+          // After a sign-in was ended from another device (M-146), only a browser that is still
+          // signed in as this person comes back without a password entered since. AccessLobby
+          // gives that time in whole seconds.
+          const needed = existing.password_needed_after === null ? null : Math.floor(time(existing.password_needed_after) / 1000) * 1000;
+          if (needed !== null && (enteredAt === null || enteredAt < needed) && !(oldToken && (await tx.query(
+            `SELECT 1 FROM auth_sessions WHERE ${OPEN_SIGN_IN} AND token_hash=$2`, [existing.id, hash(oldToken)])).rows.length)) {
+            throw new PasswordCheckNeeded(safeReturnTo(flow.return_to));
           }
           identityId = existing.id;
           accountId = existing.account_id;
@@ -282,7 +324,7 @@ export class AuthService {
         } else {
           // A new Matlao member needs a confirmed email address; existing members do not
           // lose access while a changed address waits for confirmation.
-          if (!login!.emailVerified) throw new ForbiddenException('Confirm your email address in AccessLobby, then sign in again.');
+          if (!login!.emailVerified) throw new SignInRefused('Confirm your email address in AccessLobby, then sign in again.', 'unverified');
           // M-066: while Matlao is invite-only, a new person needs an unused invite code.
           // M-129: the visitor's country may have its own rule (open, invite or closed).
           const country = networkCountry(req);
@@ -317,15 +359,16 @@ export class AuthService {
           'INSERT INTO auth_sessions(id,token_hash,identity_id,active_account_id,issuer,client_id,subject,provider_sid,' +
           'provider_issued_at,receipt_ciphertext,access_token_ciphertext,id_token_ciphertext,receipt_expires_at,expires_at,' +
           'last_verified_at,check_after_seconds,offline_grace_seconds,absolute_expires_at,refresh_token_ciphertext,' +
-          'refresh_expires_at,oidc_nonce,provider_auth_time,renewal_attempted_at) ' +
-          'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)',
+          'refresh_expires_at,oidc_nonce,provider_auth_time,renewal_attempted_at,device) ' +
+          'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)',
           [randomUUID(), hash(sessionToken), identityId, accountId, config.issuer, config.clientId, login!.subject, login!.sid,
             new Date(login!.issuedAt * 1000), seal(person!.receipt, config.encryptionKey, 'peer-receipt'),
             seal(login!.accessToken, config.encryptionKey, 'access-token'), seal(login!.idToken, config.encryptionKey, 'id-token'),
             new Date(person!.expiresAt * 1000), expiresAt, startedAt, person!.checkAfterSeconds, person!.offlineGraceSeconds,
             renewable ? absoluteExpiresAt : null, renewable ? seal(login!.refreshToken!, config.encryptionKey, 'refresh-token') : null,
             renewable ? new Date(Math.min(login!.refreshExpiresAt! * 1000, absoluteExpiresAt.getTime())) : null,
-            renewable ? flow.nonce : null, login!.authTime ?? null, renewable ? startedAt : null]);
+            renewable ? flow.nonce : null, login!.authTime ?? null, renewable ? startedAt : null,
+            deviceName(req.headers['user-agent'])]);
         await tx.query('INSERT INTO audit_events(actor_id,account_id,action) VALUES($1,$2,\'auth.signed_in\')', [identityId, accountId]);
       });
     } catch (e) {
@@ -350,7 +393,9 @@ export class AuthService {
     }
     const { config, client } = this.provider();
     const token = this.token(req, config);
-    const row = (await this.db.query<SessionRow>(SESSION_SQL, [hash(token)])).rows[0];
+    const read = async () => (await this.db.query<SessionRow>(SESSION_SQL, [hash(token)])).rows[0];
+    let row = await read();
+    if (!row) { await this.leaveFreedSeat(token); row = await read(); }
     this.assertCurrentSession(row, config);
     // An organisation context exists only through openOrganization, after a live AccessLobby
     // membership check, and is rechecked in authenticate. Never inferred from a posted ID.
@@ -358,6 +403,18 @@ export class AuthService {
       throw new ForbiddenException('Organization sign-in is not enabled in this release');
     }
     return { session: row, token, config, client };
+  }
+
+  /**
+   * A session acting for an organisation in which the person no longer has a seat (M-146) goes
+   * back to their own account. Pages opened for the organisation cannot write as the person:
+   * their request token names the organisation (assertCsrf).
+   */
+  private async leaveFreedSeat(token: string) {
+    await this.db.query(
+      `UPDATE auth_sessions s SET active_account_id=i.account_id FROM identities i, accounts o
+       WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND i.id=s.identity_id AND o.id=s.active_account_id AND o.kind='organization'
+         AND NOT EXISTS (SELECT 1 FROM account_memberships m WHERE m.identity_id=s.identity_id AND m.account_id=s.active_account_id)`, [hash(token)]);
   }
 
   /** True only when this browser's own session ran out on time: not signed out, not ended
@@ -479,7 +536,7 @@ export class AuthService {
     let forceFresh = requireFresh;
     for (let pass = 0; pass < 3; pass++) {
       const { session, token, config, client } = await this.localSession(req);
-      if (mutation) this.assertCsrf(req, token, config);
+      if (mutation) this.assertCsrf(req, token, config, session);
       const checkedAt = time(session.last_verified_at);
       const started = Date.now();
       const renew = this.renewalDue(session, config, started);
@@ -521,6 +578,8 @@ export class AuthService {
       // No late response can revive logout or a changed local membership.
       const current = await this.localSession(req);
       if (current.session.id !== session.id) throw new UnauthorizedException('Your session changed');
+      // The account may have changed while AccessLobby answered.
+      if (mutation) this.assertCsrf(req, token, config, current.session);
       if (current.session.credential_generation !== session.credential_generation + (renewed ? 1 : 0)) {
         forceFresh = true; continue;
       }
@@ -634,32 +693,36 @@ export class AuthService {
   }
 
   /**
-   * Live membership check for an organisation context (accesslobby.memberships.v0.1).
+   * Live membership check for an organisation context.
    * Writes and fresh reads always ask AccessLobby; other reads reuse a check for up
-   * to 30 seconds. Unavailable fails closed. An ended membership returns the session
-   * to the person's own account; a changed role updates the local membership.
+   * to 30 seconds. Unavailable fails closed. An organisation that ended, is suspended or is
+   * no longer shared with Matlao returns the session to the person's own account; a changed role updates the local membership.
    */
   private async checkOrganization(session: SessionRow, config: AuthConfig, client: AccessLobbyClient, live: boolean) {
     const key = session.id + ':' + session.active_account_id;
     const cached = organizationChecks.get(key);
     if (!live && cached && Date.now() - cached.at < 30000 && cached.role === session.role) return;
-    let memberships: OrganizationMembership[];
-    try { memberships = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
+    let shared: SharedOrganizations;
+    try { shared = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
     catch (error) {
       organizationChecks.delete(key);
       if (error instanceof ProviderRejected) throw new ServiceUnavailableException('AccessLobby did not confirm your organisation membership. Sign in again to act for this organisation.');
       throw new ServiceUnavailableException('Your organisation membership could not be checked. Try again shortly.');
     }
-    const membership = memberships.find(item => item.id === session.organization_id);
+    const listed = shared.organizations.find(item => item.id === session.organization_id);
+    const membership = listed?.suspended ? undefined : listed;
     if (!membership) {
+      // Not chosen yet, or suspended for now: nothing ended, so the person keeps their team seat.
+      const paused = Boolean(listed) || shared.choice === 'not_chosen';
       organizationChecks.delete(key);
       await this.db.transaction(async tx => {
         await tx.query('UPDATE auth_sessions SET active_account_id=$2 WHERE id=$1 AND active_account_id=$3', [session.id, session.home_account_id, session.active_account_id]);
-        await tx.query('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [session.identity_id, session.active_account_id]);
+        if (!paused) await tx.query('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [session.identity_id, session.active_account_id]);
+        await tx.query('DELETE FROM push_subscriptions WHERE identity_id=$1 AND account_id=$2', [session.identity_id, session.active_account_id]);
         await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
-          [randomUUID(), session.identity_id, session.active_account_id, 'organization.membership_ended', session.active_account_id, '{}']);
+          [randomUUID(), session.identity_id, session.active_account_id, paused ? 'organization.membership_paused' : 'organization.membership_ended', session.active_account_id, JSON.stringify({ choice: shared.choice })]);
       });
-      throw new ForbiddenException('You are no longer a member of this organisation in AccessLobby. You are back on your own account.');
+      throw new ForbiddenException(notShared(shared, Boolean(listed)));
     }
     const role = ORGANIZATION_ROLES[membership.role];
     if (role !== session.role) {
@@ -671,16 +734,17 @@ export class AuthService {
 
   /** The person's AccessLobby organisations, with the Matlao account for each if one exists. */
   async organizations(req: AuthRequest) {
-    if (!organizationsEnabled()) return { enabled: false, organizations: [] };
+    if (!organizationsEnabled()) return { enabled: false, choice: null, organizations: [] };
     const { session, config, client } = await this.authenticate(req, false, true);
-    let memberships: OrganizationMembership[];
-    try { memberships = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
+    let shared: SharedOrganizations;
+    try { shared = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
     catch (error) { this.convertProviderError(error); }
-    const linked = memberships!.length ? await this.db.query<{ id: string; organization_id: string; display_name: string; organization_type: string | null; organization_business_category: string | null }>(
-      'SELECT id,accesslobby_organization_id AS organization_id,display_name,organization_type,organization_business_category FROM accounts WHERE accesslobby_organization_id=ANY($1::uuid[])', [memberships!.map(item => item.id)]) : { rows: [] };
+    const memberships = shared!.organizations;
+    const linked = memberships.length ? await this.db.query<{ id: string; organization_id: string; display_name: string; organization_type: string | null; organization_business_category: string | null }>(
+      'SELECT id,accesslobby_organization_id AS organization_id,display_name,organization_type,organization_business_category FROM accounts WHERE accesslobby_organization_id=ANY($1::uuid[])', [memberships.map(item => item.id)]) : { rows: [] };
     // Keep organisation names as AccessLobby has them; written only when one changed.
     const renamed = linked.rows.flatMap(row => {
-      const name = memberships!.find(item => item.id === row.organization_id)?.name;
+      const name = memberships.find(item => item.id === row.organization_id)?.name;
       return name && name !== row.display_name ? [{ id: row.id, name }] : [];
     });
     if (renamed.length) {
@@ -693,11 +757,13 @@ export class AuthService {
     return {
       enabled: true,
       activeAccountId: session.active_account_id,
-      organizations: memberships!.map(item => {
+      // Null while AccessLobby has no such choice: every organisation is listed.
+      choice: shared!.choicePath ? { state: shared!.choice, url: accessLobbyPage(shared!.choicePath) } : null,
+      organizations: memberships.map(item => {
         const account = linked.rows.find(row => row.organization_id === item.id);
         return { id: item.id, name: item.name, role: item.role, accountId: account?.id ?? null,
           type: account ? organizationTypeView(account.organization_type, account.organization_business_category) : null,
-          canOpen: Boolean(account) || item.role !== 'member' };
+          suspended: item.suspended, canOpen: !item.suspended && (Boolean(account) || item.role !== 'member') };
       }),
     };
   }
@@ -713,11 +779,12 @@ export class AuthService {
     const body = value && typeof value === 'object' ? value as Record<string, unknown> : {};
     const organizationId = typeof body.organizationId === 'string' ? body.organizationId.toLowerCase() : '';
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(organizationId)) throw new BadRequestException('Choose an organisation.');
-    let memberships: OrganizationMembership[];
-    try { memberships = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
+    let shared: SharedOrganizations;
+    try { shared = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
     catch (error) { this.convertProviderError(error); }
-    const membership = memberships!.find(item => item.id === organizationId);
-    if (!membership) throw new ForbiddenException('AccessLobby does not list you as a member of this organisation.');
+    const membership = shared!.organizations.find(item => item.id === organizationId);
+    if (!membership) throw new ForbiddenException('AccessLobby does not share this organisation with Matlao.');
+    if (membership.suspended) throw new ForbiddenException('This organisation is suspended in AccessLobby, so nobody can act for it now.');
     const role = ORGANIZATION_ROLES[membership.role];
     return this.db.transaction(async tx => {
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['organization\n' + organizationId]);
@@ -730,12 +797,66 @@ export class AuthService {
         await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
           [randomUUID(), session.identity_id, account, 'organization.account_created', account, JSON.stringify({ organizationId })]);
       }
+      // Team seats (M-146): someone new needs a free one. People already in stay when a plan
+      // gets smaller, and an owner always gets in. The lock above keeps two from sharing the last.
+      const seats = await this.teamSeats(tx, account);
+      if (membership.role !== 'owner' && seats.used >= seats.limit && !seats.people.some(person => person.id === session.identity_id)) {
+        throw new ForbiddenException('All of this organisation’s team seats are taken. Ask an owner to free one, or to choose a bigger plan for the organisation.');
+      }
       await tx.query('INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,$3) ON CONFLICT(identity_id,account_id) DO UPDATE SET role=excluded.role', [session.identity_id, account, role]);
       await tx.query('UPDATE auth_sessions SET active_account_id=$2 WHERE id=$1', [session.id, account]);
       await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
         [randomUUID(), session.identity_id, account, 'organization.switch_in', account, JSON.stringify({ from: session.active_account_id, role: membership.role })]);
       rememberOrganizationCheck(session.id + ':' + account, role);
       return { accountId: account, organizationId, role: membership.role };
+    });
+  }
+
+  /** Everyone who has opened the organisation in Matlao holds one of its plan's team seats. */
+  private async teamSeats(client: Pick<SqlClient, 'query'>, accountId: string) {
+    const [{ plans }, account, people] = [await loadSettings(client),
+      await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1', [accountId]),
+      await client.query<{ id: string; display_name: string; role: string }>(
+        `SELECT i.id,home.display_name,m.role FROM account_memberships m JOIN identities i ON i.id=m.identity_id JOIN accounts home ON home.id=i.account_id
+         WHERE m.account_id=$1 ORDER BY (m.role='owner') DESC,(m.role='editor') DESC,home.display_name,i.id`, [accountId])];
+    return { limit: allowance(plans, account.rows[0]?.plan ?? 'Free', 'organizationSeats'), used: people.rows.length, people: people.rows };
+  }
+
+  private async asOrganizationOwner(req: AuthRequest, mutation: boolean): Promise<SessionRow> {
+    const { session } = await this.authenticate(req, mutation, true);
+    if (session.kind !== 'organization') throw new BadRequestException('Switch to the organisation first.');
+    if (session.role !== 'owner') throw new ForbiddenException('Only an owner of the organisation can manage its team seats.');
+    return session;
+  }
+
+  /** Who holds a team seat, for the organisation's owners (M-146). */
+  async organizationSeats(req: AuthRequest) {
+    const session = await this.asOrganizationOwner(req, false);
+    const seats = await this.teamSeats(this.db, session.active_account_id);
+    return { limit: seats.limit, used: seats.used, people: seats.people.map(person => ({
+      id: person.id, name: person.display_name, role: person.role, you: person.id === session.identity_id })) };
+  }
+
+  /**
+   * Frees someone else's seat. AccessLobby still decides who belongs to the organisation, so
+   * the person can take a free seat again until they are removed there. That includes another
+   * owner's: roles here are as last seen, and a real owner always gets back in. Their sessions
+   * leave at their next request (leaveFreedSeat).
+   */
+  async freeOrganizationSeat(req: AuthRequest, person: unknown) {
+    const session = await this.asOrganizationOwner(req, true);
+    if (typeof person !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(person)) throw new BadRequestException('Choose a person.');
+    if (person.toLowerCase() === session.identity_id) throw new BadRequestException('You can’t free your own seat.');
+    const account = session.active_account_id;
+    return this.db.transaction(async tx => {
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['organization\n' + session.organization_id]);
+      const held = (await tx.query<{ role: string }>('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2 RETURNING role', [person, account])).rows[0];
+      if (held) {
+        await tx.query('DELETE FROM push_subscriptions WHERE identity_id=$1 AND account_id=$2', [person, account]);
+        await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+          [randomUUID(), session.identity_id, account, 'organization.seat_freed', person, JSON.stringify({ role: held.role })]);
+      }
+      return { freed: Boolean(held) };
     });
   }
 
@@ -786,26 +907,68 @@ export class AuthService {
   async me(req: AuthRequest) {
     const { session, token, config } = await this.authenticate(req, false);
     const managed = (session as SessionRow & { managed?: boolean }).managed === true;
-    const editorial = await this.db.query<{ allowed: boolean; admin: boolean; manager: boolean }>(
-      "SELECT EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role IN('admin','moderator')) AS allowed,EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin') AS admin,EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='account_manager') AS manager",
-      [session.identity_id],
-    );
+    const twoStepUrl = accessLobbyPage('/two-step');
+    const roles = (await this.db.query<{ role: string }>('SELECT role FROM staff_roles WHERE identity_id=$1', [session.identity_id])).rows.map(row => row.role);
     return {
       expiresAt: new Date(effectiveExpiry(session)).toISOString(),
       account: { id: session.active_account_id, displayName: session.account_display_name, kind: session.kind, plan: session.plan, ...(managed ? { managed: true } : {}),
         ...(session.kind === 'organization' ? { role: session.role, organizationType: organizationTypeView(session.organization_type, session.organization_business_category) } : {}) },
       user: { id: session.identity_id, displayName: session.user_display_name },
-      csrfToken: csrfToken(token, config.encryptionKey),
+      csrfToken: accountCsrfToken(token, config.encryptionKey, session.active_account_id, session.home_account_id),
+      // AccessLobby said a password was all this sign-in used: the page may suggest two-step sign-in.
+      ...(twoStepUrl && passwordOnly(unseal(session.id_token_ciphertext, config.encryptionKey, 'id-token')) ? { twoStepUrl } : {}),
       capabilities: {
         publishing: ['owner', 'editor'].includes(session.role),
         media: ['B2_ENDPOINT', 'B2_REGION', 'B2_BUCKET', 'B2_ACCESS_KEY_ID', 'B2_SECRET_ACCESS_KEY'].every(key => Boolean(process.env[key])),
-        editorialReview: editorial.rows[0]?.allowed === true,
-        platformSettings: editorial.rows[0]?.admin === true,
-        accountManagement: editorial.rows[0]?.manager === true,
+        editorialReview: roles.includes('admin') || roles.includes('moderator'),
+        platformSettings: roles.includes('admin'),
+        accountManagement: roles.includes('account_manager'),
+        ...(roles.length ? { staffDuties: dutiesOf(roles) } : {}),
         enquiries: !managed, commerce: false, promotions: false, organizationManagement: session.kind === 'organization' && session.role === 'owner',
         organizations: organizationsEnabled(),
       },
     };
+  }
+
+  /**
+   * The person's own Matlao sign-ins that still work, on every device (M-146). A sign-in whose
+   * short token ran out still counts while a quiet return could bring it back (M-051).
+   */
+  async signIns(req: AuthRequest) {
+    const { session } = await this.authenticate(req, false);
+    const rows = (await this.db.query<{ id: string; device: string | null; created_at: Date; last_verified_at: Date }>(
+      `SELECT id,device,created_at,last_verified_at FROM auth_sessions WHERE ${OPEN_SIGN_IN}
+       ORDER BY (id=$2) DESC,last_verified_at DESC,id LIMIT 50`, [session.identity_id, session.id])).rows;
+    return { items: rows.map(row => ({ id: row.id, device: row.device, current: row.id === session.id,
+      signedInAt: new Date(row.created_at).toISOString(), lastUsedAt: new Date(row.last_verified_at).toISOString() })) };
+  }
+
+  /**
+   * Ends one other sign-in, or all of them. This device stays signed in; it has its own sign-out.
+   * Ending all of them also stops notifications on every device but this one, because a lost
+   * phone would otherwise keep showing them. Which phone belongs to which sign-in is not known,
+   * so ending a single one leaves notifications alone. Either way, a browser that is not still
+   * signed in needs the password at its next sign-in (see callback).
+   */
+  async endSignIns(req: AuthRequest, target: unknown, value?: unknown) {
+    const { session } = await this.authenticate(req, true);
+    const all = target === 'others';
+    if (!all && (typeof target !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(target))) throw new BadRequestException('Choose a sign-in to end.');
+    if (target === session.id) throw new BadRequestException('Use “Sign out of Matlao” to end the sign-in on this device.');
+    const body = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    const keep = typeof body.keepEndpoint === 'string' ? body.keepEndpoint.slice(0, 1000) : '';
+    return this.db.transaction(async tx => {
+      // The same lock a completing sign-in takes, so none slips in between.
+      await tx.query('SELECT 1 FROM identities WHERE id=$1 FOR UPDATE', [session.identity_id]);
+      const ended = (await tx.query<{ id: string }>(
+        `UPDATE auth_sessions SET revoked_at=now(),refresh_token_ciphertext=NULL,renewal_attempt_id=NULL
+         WHERE ${OPEN_SIGN_IN} AND id<>$2 ${all ? '' : 'AND id=$3'} RETURNING id`, all ? [session.identity_id, session.id] : [session.identity_id, session.id, target])).rows.length;
+      if (ended || all) await tx.query('UPDATE identities SET password_needed_after=clock_timestamp() WHERE id=$1', [session.identity_id]);
+      if (all) await tx.query('DELETE FROM push_subscriptions WHERE (account_id=$1 OR identity_id=$2) AND endpoint<>$3', [session.home_account_id, session.identity_id, keep]);
+      if (ended) await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), session.identity_id, session.home_account_id, 'auth.sign_ins_ended', all ? null : target, JSON.stringify({ ended })]);
+      return { ended };
+    });
   }
 
   async logout(req: AuthRequest, scope: unknown): Promise<{ setCookie: string[]; result: { signedOut: true; sharedSignOut: string; redirectTo?: string } }> {

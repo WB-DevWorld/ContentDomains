@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
+import { hasDuty } from "./admin-sections";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
@@ -28,7 +29,8 @@ export default function AdminWallet() {
 
 function AdminWalletContent() {
   const { session } = useSession();
-  const allowed = session?.capabilities.platformSettings === true;
+  const allowed = hasDuty(session, "wallet.view");
+  const admin = session?.capabilities.platformSettings === true;
   const result = useResource<View>(allowed ? "/api/admin/wallet" : null, viewerScope(session));
   const [draft, setDraft] = useState<Record<string, string | boolean> | null>(null);
   const [adjust, setAdjust] = useState({ accountId: "", amount: "", reason: "" });
@@ -85,7 +87,7 @@ function AdminWalletContent() {
         <small> Account id {r.account.id}</small></li>)}</ul>
     </section>}
 
-    <section className="ap-section"><h2>Correct a balance</h2>
+    {admin && <section className="ap-section"><h2>Correct a balance</h2>
       <p className="ct-muted">For example, credit a top-up paid after it was replaced. Use a minus sign to remove money. Needs a recent password; recorded under your name and shown to the member.</p>
       <div className="ap-grid">
         <label className="ct-field">Account id<input value={adjust.accountId} onChange={e => setAdjust({ ...adjust, accountId: e.target.value })} /></label>
@@ -93,9 +95,9 @@ function AdminWalletContent() {
         <label className="ct-field">Reason the member will see<input value={adjust.reason} onChange={e => setAdjust({ ...adjust, reason: e.target.value })} /></label>
       </div>
       <button type="button" className="ct-button" disabled={busy} onClick={() => void run("/api/admin/wallet/adjustments", "POST", adjust, "Balance corrected.").then(ok => { if (ok) setAdjust({ accountId: "", amount: "", reason: "" }); })}>Correct balance</button>
-    </section>
+    </section>}
 
-    <section className="ap-section"><h2>Settings</h2>
+    {admin && <section className="ap-section"><h2>Settings</h2>
       {toggle("enabled", "Wallet on")}
       {toggle("payPlans", "Members can pay for plans from the wallet")}
       {toggle("payPromotions", "Members can pay for promotions from the wallet")}
@@ -108,7 +110,7 @@ function AdminWalletContent() {
       </div>
       {view.updated && <p className="ct-muted">Last changed {new Date(view.updated.at).toLocaleString("en-GB")}.</p>}
       <button type="button" className="ct-button" disabled={busy} onClick={save}>Save wallet settings</button>
-    </section>
+    </section>}
 
     <section className="ap-section"><h2>Latest entries</h2>
       {view.recent.length === 0 ? <p className="ct-muted">Nothing yet.</p> : <div className="ct-admin-table-wrap"><table className="ct-admin-table">

@@ -155,6 +155,9 @@ export class AccountDataService {
     const intelInvoices = await q(`SELECT number,plan,months,amount::float8 AS amount,currency,period_start AS "periodStart",period_end AS "periodEnd",status,simulated,
         bill_to AS "billTo",payment_method AS "paymentMethod",created_at AS "createdAt",paid_at AS "paidAt"
       FROM intel_invoices WHERE account_id=$1 ORDER BY created_at`);
+    // M-146: this person's sign-ins to Matlao that are still kept; old ones are deleted about a day after they run out.
+    const signIns = await q(`SELECT s.device,s.created_at AS "signedInAt",s.last_verified_at AS "lastUsedAt",s.revoked_at AS "endedAt"
+      FROM auth_sessions s JOIN identities i ON i.id=s.identity_id WHERE i.account_id=$1 ORDER BY s.created_at`);
     // Only a count of the people this account brought in: who they are is their own data.
     const [invited] = await q<{ count: number }>(`SELECT count(*)::int AS count FROM signup_sources WHERE referrer_account_id=$1`);
     return {
@@ -167,7 +170,7 @@ export class AccountDataService {
       followerCount: Number(followers?.count ?? 0),
       blocked, offerings, enquiryMessages: messages, reports, reportAppeals, contentDecisions, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
-      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, reviews,
+      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, reviews, signIns,
       bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, payout: bookingPayout ?? null, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
       adSponsorships, intelligence: { subscription: intelSubscription ?? null, invoices: intelInvoices },
     };
@@ -335,6 +338,13 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
         "SELECT a.handle,(SELECT i.id FROM identities i WHERE i.account_id=a.id ORDER BY i.created_at LIMIT 1) AS owner FROM accounts a WHERE a.id=$1", [id])).rows[0];
       if (freed?.handle) await holdHandle(client, freed.handle, { accountId: id, identityId: freed.owner }, 'deleted');
       await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',interests=NULL,portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
+      // Again, now that the handle is gone: a comment written during this purge may have mentioned it.
+      await client.query('DELETE FROM comment_mentions WHERE account_id=$1', [id]);
+      // M-146: sessions acting for an organisation end, their seat there is free again and its notifications stop.
+      await client.query(`UPDATE auth_sessions s SET revoked_at=now() FROM identities i, accounts o
+        WHERE s.revoked_at IS NULL AND i.id=s.identity_id AND i.account_id=$1 AND o.id=s.active_account_id AND o.kind='organization'`, [id]);
+      for (const table of ['account_memberships', 'push_subscriptions']) await client.query(`DELETE FROM ${table} t USING identities i, accounts o
+        WHERE i.id=t.identity_id AND i.account_id=$1 AND o.id=t.account_id AND o.kind='organization'`, [id]);
       // End every Matlao session on the account; AccessLobby and other apps are not affected.
       await client.query('UPDATE auth_sessions SET revoked_at=now() WHERE active_account_id=$1 AND revoked_at IS NULL', [id]);
       await client.query('UPDATE account_deletions SET completed_at=now() WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [id]);

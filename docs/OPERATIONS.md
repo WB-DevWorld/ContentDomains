@@ -107,13 +107,12 @@ not latest. Set APP_REVISION to the source SHA. Pin POSTGRES_IMAGE to a tested
 PostgreSQL 17 digest before production. Record all three image identities.
 
 Plan allowances live in Admin > Plans (M-052): storage, active products and
-services, services attached to others' posts, biography length and monthly video
-publications are enforced from there. MEDIA_STORAGE_QUOTA_BYTES, when set, is a
+services, services attached to others' posts, organisation team seats, biography
+length and the monthly numbers of articles, narration minutes and videos are enforced from there. MEDIA_STORAGE_QUOTA_BYTES, when set, is a
 server-wide storage ceiling below any plan (compose keeps 1 GiB by default; raise
 or clear it when larger plans should get their full storage). The old
-MATLAO_ATTACHMENT_LIMIT_* variables are no longer read. Article generations,
-narration minutes and organisation seats are shown to members but not yet
-enforced. Video use currently counts a UTC calendar month.
+MATLAO_ATTACHMENT_LIMIT_* variables are no longer read. Extra seats cannot be
+bought yet. Months are UTC calendar months.
 
 ## Backblaze provisioning
 
@@ -302,7 +301,9 @@ The owner must first sign in with the intended, verified AccessLobby identity.
 Identify that exact local identity UUID from the authenticated session and
 confirm it belongs to the intended person. An operator with protected database
 access can use scripts/grant-review-role.mjs; it creates an audit record. The role is
-`admin`, `moderator` or `account_manager` (switching into curated accounts, M-022).
+`admin`, `moderator`, `account_manager` (switching into curated accounts, M-022), or one
+of the narrower roles `finance`, `campaigns` and `shop` (M-146; what each may do is in
+`apps/api/src/auth/staff-duties.ts`). One person can hold several.
 
 ```bash
 node --env-file=/protected/path/.env scripts/grant-review-role.mjs IDENTITY_UUID admin "Owner approved initial Matlao review access"

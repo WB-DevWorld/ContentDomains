@@ -127,8 +127,6 @@ before(async () => {
   assert.deepEqual([stored.baseImpressionMicros, stored.basePriceApproved], [25000, true], 'migration 0078 stores the owner-approved Promote price');
   // These tests check the mechanics at the old placeholder price, unapproved (migration 0078 sets the owner's GHS 0.025, approved).
   await setSettings({ requireMeasuredAudience: false, baseImpressionMicros: 15000, basePriceApproved: false });
-  // M-091: off by default; these creators opt in so others can promote their posts.
-  for (const who of [creator, other]) await sql.query('UPDATE accounts SET allow_promotion=true WHERE id=$1', [who.accountId]);
   crownPost = await publishedPost(creator, 'Braided crown for weddings #braids');
   crownOffering = await ownOffering(creator, crownPost);
 });
@@ -195,12 +193,32 @@ test('simulated payment is refused on the production origin; real checkout waits
   await promo.cancel(payer, draft.id);
 });
 
-test('letting others promote is off by default (M-091)', async () => {
+test('letting others promote is on by default (M-148 addendum, supersedes M-091)', async () => {
   const fresh = randomUUID();
   await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal','Fresh','Free')", [fresh]);
-  assert.deepEqual((await sql.query('SELECT allow_promotion FROM accounts WHERE id=$1', [fresh])).rows[0], { allow_promotion: false });
-  assert.equal((await promo.mine(payer)).allowOthers, false);
+  assert.deepEqual((await sql.query('SELECT allow_promotion FROM accounts WHERE id=$1', [fresh])).rows[0], { allow_promotion: true });
   assert.equal((await promo.mine(creator)).allowOthers, true);
+});
+
+test('migration 0116 turns the switch on, but never against a member\'s own choice or for an account that left', async () => {
+  const names = ['never', 'choseOff', 'offThenOn', 'deactivated', 'leaving', 'stayed', 'gone'] as const;
+  const ids = Object.fromEntries(names.map((name) => [name, randomUUID()])) as Record<typeof names[number], string>;
+  for (const name of names) await sql.query("INSERT INTO accounts(id,kind,display_name,plan,allow_promotion) VALUES($1,'personal',$2,'Free',false)", [ids[name], name]);
+  const deletionOf = (id: string, cancelled: boolean) => sql.query("INSERT INTO account_deletions(id,account_id,due_at,cancelled_at) VALUES($1,$2,now()+interval '30 days',$3)", [randomUUID(), id, cancelled ? new Date().toISOString() : null]);
+  const chose = (id: string, allowOthers: boolean, minutesAgo: number) => sql.query(
+    "INSERT INTO audit_events(account_id,action,resource_id,metadata,created_at) VALUES($1::uuid,'promotion.permission',$1::uuid::text,$2::jsonb,now()-make_interval(mins => $3))", [id, JSON.stringify({ allowOthers }), minutesAgo]);
+  await chose(ids.choseOff, true, 20);
+  await chose(ids.choseOff, false, 10);
+  await chose(ids.offThenOn, false, 20);
+  await chose(ids.offThenOn, true, 10);
+  await sql.query('UPDATE accounts SET deactivated_at=now() WHERE id=$1', [ids.deactivated]);
+  await deletionOf(ids.leaving, false);
+  await deletionOf(ids.stayed, true);
+  await deletionOf(ids.gone, false);
+  await sql.query('UPDATE account_deletions SET completed_at=now() WHERE account_id=$1', [ids.gone]);
+  await pg.exec(await readFile(new URL('../migrations/0116_promotion_default_on.sql', import.meta.url), 'utf8'));
+  const on = async (id: string) => (await sql.query('SELECT allow_promotion FROM accounts WHERE id=$1', [id])).rows[0].allow_promotion;
+  assert.deepEqual(await Promise.all(names.map((name) => on(ids[name]))), [true, false, true, false, false, true, false]);
 });
 
 test('any member can promote (any plan, staff and curated too); viewers of an account cannot; products are never promoted, only public posts', async () => {

@@ -15,13 +15,14 @@ import { QuickQuestion } from "./QuickQuestion";
 // Membership (M-052): the v10 plans page with real terms. Prices, allowances and
 // renewal rules come from the server, where admins set them. Payment happens on the
 // provider the server uses (M-119): Paystack's hosted checkout (card or Mobile Money) or
-// Matlao's WooCommerce checkout (including manual MoMo, confirmed by staff). The plan
+// Matlao's WooCommerce checkout (including manual MoMo, confirmed by staff), or Paystack's
+// page again when CETECH's Medusa collects the payment (M-150). The plan
 // changes here only once the server has verified the payment with that provider.
 type Interval = "monthly" | "quarterly" | "annual";
 type PlanName = "Free" | "Basic" | "Plus" | "Pro" | "Max" | "Ultra";
 const PLAN_ORDER: PlanName[] = ["Free", "Basic", "Plus", "Pro", "Max", "Ultra"];
 type PlanEntry = { plan: PlanName; prices: Record<Interval, number>; summary: string; allowances: Record<string, number> };
-type Invoice = { id: string; kind: string; plan: PlanName; interval: Interval; amount: number; currency: string; shownAmount?: number | null; shownCurrency?: string | null; periodEnd: string; status: string; paymentUrl: string | null; paymentMethod: string | null; createdAt: string; paidAt: string | null; simulated?: boolean };
+type Invoice = { id: string; kind: string; plan: PlanName; interval: Interval; amount: number; currency: string; shownAmount?: number | null; shownCurrency?: string | null; periodEnd: string; status: string; paymentUrl: string | null; paymentMethod: string | null; createdAt: string; paidAt: string | null; simulated?: boolean; confirming?: boolean };
 type View = {
   currency: string; intervals: Interval[];
   /** M-129: prices as this member sees them; plans[].prices stay the cedis charged. */
@@ -29,7 +30,7 @@ type View = {
   features?: { key: string; label: string; from: PlanName | null }[];
   business?: { currency: string; promoteCreditMinor: Partial<Record<PlanName, number>>; extraSeatMinor: number; seatsCharged: boolean };
   reminderDays: number[]; graceDays: number; cleanupDays: number;
-  checkout: { available: boolean; reason: string | null; testPayments: boolean; simulated?: boolean; provider?: "woocommerce" | "paystack" };
+  checkout: { available: boolean; reason: string | null; testPayments: boolean; simulated?: boolean; provider?: "woocommerce" | "paystack" | "medusa" };
   plan: PlanName; canManage: boolean; manageReason: string | null;
   term: null | { plan: PlanName; interval: Interval; status: string; anchorAt: string; paidThrough: string; graceEndsAt: string; scheduledPlan: PlanName | null; scheduledInterval: Interval | null; cleanupDueAt: string | null };
   invoices: Invoice[]; use?: MonthlyUse | null;
@@ -58,6 +59,9 @@ const AUDIENCE_TEXT: Record<Audience, string> = {
 const date = (value: string) => new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 const money = (currency: string, amount: number) => `${currency} ${amount.toLocaleString(undefined, { minimumFractionDigits: amount % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
+/** The money has arrived but the order is not finished (M-150): the one thing to prevent is paying twice. */
+const CONFIRMING = "Your payment has arrived and we are confirming it. Please do not pay again. This page updates by itself.";
+
 export default function Membership() {
   return <AccountRequired><MembershipContent /></AccountRequired>;
 }
@@ -77,6 +81,8 @@ function MembershipContent() {
   const [notice, setNotice] = useState("");
   const billing = useBillingName();
   const data = view.data;
+  // Members pay on Paystack's page whether Matlao or Medusa (M-150) starts the payment.
+  const onPaystack = data?.checkout.provider === "paystack" || data?.checkout.provider === "medusa";
   // M-100: the Matlao wallet can pay for a plan, with no payment service needed.
   const wallet = useResource<{ currency: string; balanceMinor: number; payPlans: boolean; canSpend: boolean }>(session ? "/api/wallet" : null, viewerScope(session));
   const waiting = data?.invoices.find(invoice => invoice.status === "awaiting_payment") ?? null;
@@ -86,7 +92,7 @@ function MembershipContent() {
   useEffect(() => {
     const state = new URLSearchParams(window.location.search).get("payment");
     if (!state) return;
-    setNotice(state === "paid" ? "Payment received. Your plan is active." : state === "review" ? "Payment received, but it needs a check by Matlao staff before your plan changes. We will let you know." : "We have not had confirmation of this payment yet. This page updates once it is confirmed.");
+    setNotice(state === "paid" ? "Payment received. Your plan is active." : state === "review" ? "Payment received, but it needs a check by Matlao staff before your plan changes. We will let you know." : state === "confirming" ? CONFIRMING : "We have not had confirmation of this payment yet. This page updates once it is confirmed.");
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
   // Owner, 21 Dec 2026: a Free member sees only the plans they can upgrade to; a paid member
@@ -109,11 +115,11 @@ function MembershipContent() {
     if (!waiting || !session) return;
     const timer = window.setInterval(() => {
       api<Invoice>(`/api/billing/invoices/${encodeURIComponent(waiting.id)}`).then(invoice => {
-        if (invoice.status !== "awaiting_payment") { view.reload(); refresh(); if (invoice.status === "paid") setNotice(`Payment received. ${invoice.plan} is active.`); }
+        if (invoice.status !== "awaiting_payment" || Boolean(invoice.confirming) !== Boolean(waiting.confirming)) { view.reload(); refresh(); if (invoice.status === "paid") setNotice(`Payment received. ${invoice.plan} is active.`); }
       }).catch(() => undefined);
     }, 15000);
     return () => window.clearInterval(timer);
-  }, [waiting?.id, session, view.reload, refresh]);
+  }, [waiting?.id, waiting?.confirming, session, view.reload, refresh]);
 
   if (view.error) return <div className="ct-page"><Problem message={view.error} retry={view.reload} /></div>;
   if (!data || !session) return <div className="ct-page"><Loading text="Opening membership…" /></div>;
@@ -131,7 +137,7 @@ function MembershipContent() {
         setNotice("Review the simulated payment below.");
       } else if (result.action === "pay" && result.paymentUrl) {
         // A new tab opened after a network wait is often blocked, so the member opens it.
-        setNotice(data?.checkout.provider === "paystack" ? "Your checkout is ready. Choose Open checkout below to pay by card or Mobile Money on Paystack. This page updates once the payment is confirmed."
+        setNotice(onPaystack ? "Your checkout is ready. Choose Open checkout below to pay by card or Mobile Money on Paystack. This page updates once the payment is confirmed."
           : "Your checkout is ready. Choose Open checkout below. This page updates once the payment is confirmed. Mobile money sent by hand is confirmed by staff, which can take a few hours.");
       } else setNotice(result.message ?? "Saved.");
       view.reload();
@@ -177,13 +183,13 @@ function MembershipContent() {
   // the member has just pressed the button (owner, 19 Dec 2026). Only the top copy is a
   // live region, so screen readers announce it once.
   const waitingCard = (top: boolean) => waiting && <section className="mb-card mb-waiting" aria-live={top ? "polite" : undefined} aria-label={top ? undefined : "Payment in progress"}>
-    <h2>{waiting.simulated ? "Simulated payment" : "Waiting for payment"}</h2>
+    <h2>{waiting.simulated ? "Simulated payment" : waiting.confirming ? "Confirming your payment" : "Waiting for payment"}</h2>
     <p>{waiting.plan}, {INTERVAL_LABEL[waiting.interval].toLowerCase()}: {waiting.shownCurrency ? `${money(waiting.shownCurrency, waiting.shownAmount ?? 0)}, charged as ${money(waiting.currency, waiting.amount)}` : money(waiting.currency, waiting.amount)}. Started {date(waiting.createdAt)}.</p>
-    <div className="mb-actions">
+    {waiting.confirming ? <p>{CONFIRMING}</p> : <div className="mb-actions">
       {waiting.simulated && <button type="button" className="ct-button" onClick={() => void simulatePayment(waiting)} disabled={busy}>Simulate payment of {money(waiting.currency, waiting.amount)}</button>}
       {waiting.paymentUrl && <a className="ct-button" href={waiting.paymentUrl} target="_blank" rel="noopener">Open checkout</a>}
       <button type="button" className="ct-button ct-button-soft" onClick={() => void cancelPayment(waiting)} disabled={busy}>Cancel this payment</button>
-    </div>
+    </div>}
   </section>;
 
   return <div className="ct-page mb-page">
@@ -191,7 +197,7 @@ function MembershipContent() {
     <nav aria-label="Post tools" className="pr-links"><Link href="/plans/" aria-current="page">Membership</Link><Link href="/promote/">Promotions</Link><Link href="/account/">Account</Link></nav>
     <PilotOffer pilot={pilot} onClaimed={view.reload} />
     {data.checkout.simulated && <p className="mb-test" role="note">Staging preview: payments here are simulated and recorded on the server. No money moves, and production never offers this.</p>}
-    {data.checkout.testPayments && <p className="mb-test" role="note">Test payments: this server uses {data.checkout.provider === "paystack" ? "Paystack’s test mode" : "WooCommerce’s test settings"}. No real money moves.</p>}
+    {data.checkout.testPayments && <p className="mb-test" role="note">Test payments: this server uses {onPaystack ? "Paystack’s test mode" : "WooCommerce’s test settings"}. No real money moves.</p>}
 
     {term && <section className="mb-card" aria-labelledby="mb-term">
       <h2 id="mb-term">Billing period</h2>
@@ -226,22 +232,23 @@ function MembershipContent() {
       <details><summary>View {plan} allowances</summary>
         <dl className="mb-rows">{data.allowances.map(row => <div key={row.key}><dt>{row.label}</dt><dd>{(entry.allowances[row.key] ?? 0).toLocaleString()}</dd></div>)}</dl>
       </details>
-      {data.canManage && quote?.action === "pay" && wallet.data?.payPlans && <div className="mb-wallet-pay">
+      {data.canManage && !waiting?.confirming && quote?.action === "pay" && wallet.data?.payPlans && <div className="mb-wallet-pay">
         <button type="button" className="ct-button" onClick={() => void payFromWallet()} disabled={busy || wallet.data.balanceMinor < Math.round(quote.amount * 100)}>Pay {money(data.currency, quote.amount)} from wallet</button>
         <small className="mb-fine">Wallet balance {money(wallet.data.currency, wallet.data.balanceMinor / 100)}{wallet.data.balanceMinor < Math.round(quote.amount * 100) ? <> · <Link href="/wallet/">Top up your wallet</Link></> : " · the plan starts at once"}</small>
       </div>}
       {!data.canManage ? <p className="ct-muted">{data.manageReason}</p>
+        : waiting?.confirming ? <p className="ct-muted">You can change your plan once this payment is confirmed.</p>
         : quote?.action === "pay" && !data.checkout.available ? <p className="ct-muted">{data.checkout.reason}</p>
         : action ? <>
           {quote?.action === "pay" && <p>{quote.kind === "upgrade" ? `The difference for the rest of this period. ${plan} starts as soon as the payment is confirmed.` : quote.kind === "reactivation" ? `The rest of the current period, through ${date(quote.periodEnd)}. No missed periods are charged.` : `Access through ${date(quote.periodEnd)}.`}</p>}
           {quote?.action === "schedule" && term && <p>No charge today. The change applies on {date(term.paidThrough)}.</p>}
           {quote?.action === "pay" && !data.checkout.simulated && <BillingNameField billing={billing} disabled={busy} />}
           <button type="button" className="ct-button" onClick={() => void choose()} disabled={busy || (quote?.action === "pay" && !data.checkout.simulated && !billing.valid)}>{busy ? "Working…" : action}</button>
-          {quote?.action === "pay" && <small className="mb-fine">{data.checkout.simulated ? "On staging the next step simulates the payment, as in the v10 prototype." : "You pay on Matlao’s secure checkout by card or mobile money. If you send mobile money by hand, staff confirm it and the plan starts then."}</small>}
+          {quote?.action === "pay" && <small className="mb-fine">{data.checkout.simulated ? "On staging the next step simulates the payment, as in the v10 prototype." : onPaystack ? "You pay on Paystack’s secure page by card or mobile money. The plan starts once the payment is confirmed." : "You pay on Matlao’s secure checkout by card or mobile money. If you send mobile money by hand, staff confirm it and the plan starts then."}</small>}
         </> : quoteIssue ? <p className="ct-error-text" role="alert">{quoteIssue} <button type="button" className="ct-button ct-button-soft" onClick={() => setQuoteTry(value => value + 1)}>Try again</button></p>
         : <p className="ct-muted">{quote?.action === "none" ? quote.message : "Checking the price…"}</p>}
       {issue && <p className="ct-error-text" role="alert">{issue}</p>}
-      {notice && <p className="mb-notice" role="status">{notice}</p>}
+      {notice && !waiting?.confirming && <p className="mb-notice" role="status">{notice}</p>}
     </section>
 
     {waitingCard(false)}
@@ -265,7 +272,7 @@ function MembershipContent() {
           {(data.features ?? []).filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{choices.map(item => { const has = row.from !== null && PLAN_ORDER.indexOf(item.plan) >= PLAN_ORDER.indexOf(row.from); return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{has ? <span aria-label="Included">✓</span> : <span aria-label="Not included">–</span>}</td>; })}</tr>)}
         </tbody>
       </table></div>
-      {audience === "businesses" && data.business && <p className="mb-fine">Extra team seats will cost {money(data.business.currency, data.business.extraSeatMinor / 100)} a month each{data.business.seatsCharged ? "" : " once team seats open. Nothing is charged for seats yet"}.</p>}
+      {audience === "businesses" && data.business && <p className="mb-fine">Extra team seats will cost {money(data.business.currency, data.business.extraSeatMinor / 100)} a month each{data.business.seatsCharged ? "" : " once they can be bought. For now, a bigger plan gives more"}.</p>}
     </section>
 
     <details className="mb-card">
@@ -279,7 +286,7 @@ function MembershipContent() {
     {data.invoices.length > 0 && <section className="mb-card"><h2>Payments</h2>
       <ul className="mb-history">{data.invoices.map(invoice => <li key={invoice.id}>
         <span>{date(invoice.createdAt)} · {invoice.plan}, {INTERVAL_LABEL[invoice.interval].toLowerCase()}</span>
-        <span>{invoice.shownCurrency ? `${money(invoice.shownCurrency, invoice.shownAmount ?? 0)} (${money(invoice.currency, invoice.amount)})` : money(invoice.currency, invoice.amount)} · {invoice.status === "paid" ? `paid${invoice.paymentMethod ? " by " + invoice.paymentMethod : ""}` : invoice.status === "awaiting_payment" ? "waiting" : invoice.status === "needs_review" ? "being checked by staff" : "cancelled"}</span>
+        <span>{invoice.shownCurrency ? `${money(invoice.shownCurrency, invoice.shownAmount ?? 0)} (${money(invoice.currency, invoice.amount)})` : money(invoice.currency, invoice.amount)} · {invoice.status === "paid" ? `paid${invoice.paymentMethod ? " by " + invoice.paymentMethod : ""}` : invoice.confirming ? "being confirmed" : invoice.status === "awaiting_payment" ? "waiting" : invoice.status === "needs_review" ? "being checked by staff" : "cancelled"}</span>
       </li>)}</ul>
     </section>}
     <QuickQuestion placement="plans" />

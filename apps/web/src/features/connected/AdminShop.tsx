@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
+import { hasDuty } from "./admin-sections";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
@@ -32,7 +33,8 @@ export default function AdminShop() {
 
 function AdminShopContent() {
   const { session } = useSession();
-  const allowed = session?.capabilities.platformSettings === true;
+  const allowed = hasDuty(session, "shop.orders");
+  const admin = session?.capabilities.platformSettings === true;
   const result = useResource<View>(allowed ? "/api/admin/shop" : null, viewerScope(session));
   const [draft, setDraft] = useState<Record<string, string | boolean> | null>(null);
   const [links, setLinks] = useState("");
@@ -89,7 +91,7 @@ function AdminShopContent() {
 
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Shop</h1>
-      <p>Where the official shop sells, delivery and pickup, and FLAIROC links. Products, prices and stock are managed in WooCommerce. Settings changes need a recent password and are recorded under your name.</p></div>
+      <p>Orders that need a step and hidden products{admin ? ", where the official shop sells, delivery and pickup, and FLAIROC links" : ""}. Products, prices and stock are managed in WooCommerce. {admin ? "Settings changes need a recent password. " : ""}What you do is recorded under your name.</p></div>
       <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
     {receipt && <p className="mb-notice" role="status">{receipt}</p>}
@@ -127,7 +129,7 @@ function AdminShopContent() {
       <AdminShopHides session={session} products={view.products} onChanged={result.reload} />
     </section>
 
-    <section className="ap-section" aria-labelledby="as-stores"><h2 id="as-stores">Connected stores</h2>
+    {admin && <><section className="ap-section" aria-labelledby="as-stores"><h2 id="as-stores">Connected stores</h2>
       <p className="ap-hint">Each WooCommerce or Medusa store connected to Matlao, what it pays (monthly fee, sale commission, per click or tracked sales) and whether it is listed. All fees are prepaid from the owner’s wallet.</p>
       <AdminStoreFees session={session} />
     </section>
@@ -152,6 +154,6 @@ function AdminShopContent() {
       <small className="ap-hint">FLAIROC cards never show prices; they open FLAIROC in a new tab.</small>
       <div className="ap-save"><button className="ct-button" type="button" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save shop settings"}</button>
         <small>{view.updated ? `Last changed ${new Date(view.updated.at).toLocaleDateString()}` : "Defaults from the v10 prototype"}</small></div>
-    </section>
+    </section></>}
   </div>;
 }

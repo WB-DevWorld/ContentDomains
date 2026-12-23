@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
+import { hasDuty } from "./admin-sections";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
@@ -46,7 +47,9 @@ export default function AdminBookings() {
 
 function Content() {
   const { session } = useSession();
-  const allowed = !!(session?.capabilities.platformSettings || session?.capabilities.editorialReview);
+  const allowed = hasDuty(session, "bookings.view");
+  const decides = hasDuty(session, "bookings.decide");
+  const marksRefunds = hasDuty(session, "bookings.mark-refunded");
   const admin = session?.capabilities.platformSettings === true;
   const result = useResource<View>(allowed ? "/api/admin/bookings" : null, viewerScope(session));
   const [draft, setDraft] = useState<Record<string, string | boolean> | null>(null);
@@ -108,11 +111,12 @@ function Content() {
         {b.disputeNote && <small> Client: {b.disputeNote}</small>}{b.staffNote && <small> {b.staffNote}</small>}{b.refundNote && <small> {b.refundNote}</small>}{b.paystackReference && <small> Paystack {b.paystackReference}</small>}
         <label className="ct-field">Note<input value={notes[b.id] ?? ""} onChange={e => setNotes({ ...notes, [b.id]: e.target.value })} /></label>
         <div className="mb-actions">
-          {b.status === "disputed" && <><button type="button" className="ct-button" disabled={busy} onClick={() => void act(b.id, "seller_no_show", "Refund sent.")}>Seller didn’t show: refund</button><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "client_kept", "Report closed. Fee stays with the seller.")}>Keep fee with seller</button></>}
+          {b.status === "disputed" && !decides && <small>A moderator or admin decides this report.</small>}
+          {b.status === "disputed" && decides && <><button type="button" className="ct-button" disabled={busy} onClick={() => void act(b.id, "seller_no_show", "Refund sent.")}>Seller didn’t show: refund</button><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "client_kept", "Report closed. Fee stays with the seller.")}>Keep fee with seller</button></>}
           {b.status === "needs_review" && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "check_payment", "Checked with Paystack.")}>Check with Paystack</button>}
           {["requested", "requesting"].includes(b.refundStatus) && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "check_payment", "Refund checked with Paystack.")}>Check refund with Paystack</button>}
           {b.refundStatus === "failed" && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "retry_refund", "Refund sent again.")}>Try refund again</button>}
-          {admin && ["due", "failed", "requested"].includes(b.refundStatus) && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "mark_refunded", "Marked as refunded.")}>Refunded by hand (say how in the note)</button>}
+          {marksRefunds && ["due", "failed", "requested"].includes(b.refundStatus) && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "mark_refunded", "Marked as refunded.")}>Refunded by hand (say how in the note)</button>}
         </div>
       </li>)}</ul>}
     </section>

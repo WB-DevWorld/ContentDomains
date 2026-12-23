@@ -43,7 +43,15 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
   let subject = 'person-a';
   let personId = 'a5b9cc28-1926-4bb8-a437-9dcf83bc54c3';
   let receiptExpiry = Math.floor(Date.now() / 1000) + 300;
+  // Runs once while AccessLobby is answering a receipt check.
+  let duringCheck: (() => Promise<unknown>) | null = null;
   let organizations: { id: string; name: string; role: string }[] = [];
+  // Set: this AccessLobby knows memberships v0.3. Unset: it refuses v0.3, like production today.
+  let choice: { state: string; organizations: Record<string, unknown>[]; path?: string } | null = null;
+  let contractsAsked: string[] = [];
+  let choiceRefusal: { status: number; error: string } | null = null;
+  // How AccessLobby refuses the next sign-ins.
+  let refusal: { status: number; error: string } | null = null;
   // Seconds since the person last entered their password at AccessLobby (auth_time).
   let passwordAge = 0;
   // Extra ID-token claims for the next code exchange (email change tests).
@@ -88,7 +96,8 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
         codes.delete(body.get('code')!);
         reply(200, await tokens(flow.nonce, { id: idClaims }));
       } else if (url.pathname === '/identity/v1/me') {
-        reply(200, {
+        if (refusal && refusal.error !== 'application_signup_closed') reply(refusal.status, { error: refusal.error, requestId: 'req-42' });
+        else reply(200, {
           contract: 'accesslobby.identity.v0.1', person: { id: personId, status: 'active' },
           ...(mode === 'missingReceipt' ? {} : { peerSession: {
             contract: 'accesslobby.peer-session.v0.1', receipt: 'r'.repeat(43), expiresAt: receiptExpiry,
@@ -97,19 +106,29 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
         });
       } else if (url.pathname === '/identity/v1/application-entry') {
         if (mode === 'denied') reply(403, { error: 'application_entry_denied' });
+        else if (refusal) reply(refusal.status, { error: refusal.error, requestId: 'req-42' });
         else reply(200, {
           contract: 'accesslobby.app-entry.v0.1', applicationId: '32b9f9a4-302a-4bae-a823-c5b69db944cf',
           clientId: 'matlao-test', admitted: true,
         });
       } else if (url.pathname === '/identity/v1/peer-sessions/status') {
+        const meanwhile = duringCheck; duringCheck = null;
+        await meanwhile?.();
         if (mode === 'outage') reply(503, { error: 'unavailable' });
         else reply(200, {
           contract: 'accesslobby.peer-session.v0.1', active: mode !== 'revoked',
           expiresAt: receiptExpiry, checkAfterSeconds: 30,
         });
       } else if (url.pathname === '/identity/v1/my-organizations') {
+        const asked = String(req.headers['x-accesslobby-memberships-contract'] ?? 'accesslobby.memberships.v0.1');
+        contractsAsked.push(asked);
         if (mode === 'orgOutage') reply(503, { error: 'unavailable' });
-        else reply(200, { contract: 'accesslobby.memberships.v0.1', person: { id: personId }, organizations });
+        else if (asked === 'accesslobby.memberships.v0.3' && choiceRefusal) reply(choiceRefusal.status, { error: choiceRefusal.error });
+        else if (asked === 'accesslobby.memberships.v0.3') {
+          if (choice) reply(200, { contract: asked, person: { id: personId }, organizations: choice.organizations,
+            choice: { state: choice.state, path: choice.path ?? '/apps/connected/matlao-test/organization' } });
+          else reply(400, { error: 'unsupported_memberships_contract' });
+        } else reply(200, { contract: 'accesslobby.memberships.v0.1', person: { id: personId }, organizations });
       } else if (url.pathname === '/identity/v1/session/end') reply(200, {
         contract: 'accesslobby.browser-session.v0.1', ended: true,
       });
@@ -237,6 +256,11 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
   await t.test('editorial capability follows the current staff identity grant, not the paid plan', async () => {
     const me = await service.me(first.req);
     assert.equal(me.capabilities.editorialReview, false);
+    assert.equal('staffDuties' in me.capabilities, false);
+    await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'shop')", [me.user.id]);
+    const shopStaff = (await service.me(first.req)).capabilities;
+    assert.deepEqual([shopStaff.staffDuties, shopStaff.editorialReview, shopStaff.platformSettings], [['shop.orders'], false, false]);
+    await db.query('DELETE FROM staff_roles WHERE identity_id=$1', [me.user.id]);
     await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [me.user.id]);
     assert.equal((await service.me(first.req)).capabilities.editorialReview, true);
     await db.query('DELETE FROM staff_roles WHERE identity_id=$1', [me.user.id]);
@@ -274,11 +298,13 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     const farm = newId(), club = newId();
     organizations = [{ id: farm, name: 'Green Valley Farm', role: 'owner' }, { id: club, name: 'Braiders Guild', role: 'member' }];
     // Off until the operator enables it: nothing is listed and nothing opens.
-    assert.deepEqual(await service.organizations(first.req), { enabled: false, organizations: [] });
+    assert.deepEqual(await service.organizations(first.req), { enabled: false, choice: null, organizations: [] });
     await assert.rejects(() => service.openOrganization(mutation, { organizationId: farm }), status(403));
     process.env.MATLAO_ORGANIZATIONS = 'true';
     try {
       const listed = await service.organizations(first.req);
+      assert.equal(listed.choice, null, 'an AccessLobby without the choice lists every organisation, as before');
+      assert.deepEqual(contractsAsked, ['accesslobby.memberships.v0.3', 'accesslobby.memberships.v0.1']);
       assert.deepEqual(listed.organizations.map((item: any) => [item.name, item.role, item.accountId, item.canOpen]), [['Green Valley Farm', 'owner', null, true], ['Braiders Guild', 'member', null, false]]);
       // A member cannot create the Matlao account; an ID AccessLobby does not list is refused.
       await assert.rejects(() => service.openOrganization(mutation, { organizationId: club }), status(403));
@@ -322,6 +348,76 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       const actions = (await db.query<{ action: string }>('SELECT action FROM audit_events WHERE account_id=$1 ORDER BY created_at', [opened.accountId])).rows.map(row => row.action);
       assert.deepEqual(actions, ['organization.account_created', 'organization.switch_in', 'organization.type_set', 'organization.membership_ended']);
     } finally { delete process.env.MATLAO_ORGANIZATIONS; organizations = []; }
+  });
+  await t.test('the person decides which organisation Matlao sees, and is told the true reason when it changes', async () => {
+    process.env.MATLAO_ORGANIZATIONS = 'true';
+    process.env.ACCESSLOBBY_ACCOUNT_URL = 'https://lobby.example/identity#account-settings';
+    const chooser = new AuthService(database as any);
+    const own = await chooser.me(first.req);
+    const salon = { id: newId(), name: 'Labone Salon', role: 'owner', organizationStatus: 'active' };
+    const post = async () => ({ headers: { ...first.req.headers, origin, 'x-csrf-token': (await chooser.me(first.req)).csrfToken }, method: 'POST' });
+    const says = (text: RegExp) => (error: any) => error?.getStatus?.() === 403 && text.test(error.message) && !/no longer a member/.test(error.message);
+    try {
+      contractsAsked = [];
+      choice = { state: 'not_chosen', organizations: [] };
+      assert.deepEqual((await chooser.organizations(first.req)).choice, { state: 'not_chosen', url: 'https://lobby.example/apps/connected/matlao-test/organization' });
+      const chosen = { state: 'chosen', organizations: [salon] };
+      choice = chosen;
+      const listed = await chooser.organizations(first.req);
+      assert.deepEqual(listed.organizations.map((item: any) => [item.name, item.canOpen, item.suspended]), [['Labone Salon', true, false]]);
+      // The last number is the team seat: kept unless the person stopped sharing the organisation.
+      for (const [next, message, seats] of [
+        [{ state: 'none', organizations: [] }, /chose not to share/, 0],
+        [{ state: 'not_chosen', organizations: [] }, /Choose in AccessLobby which/, 1],
+        [{ state: 'ended', organizations: [] }, /no longer available/, 0],
+        [{ state: 'chosen', organizations: [{ ...salon, id: newId(), name: 'Another' }] }, /different organisation/, 0],
+        [{ state: 'chosen', organizations: [{ ...salon, id: newId(), name: 'Another', organizationStatus: 'suspended' }] }, /different organisation/, 0],
+        [{ state: 'chosen', organizations: [{ ...salon, organizationStatus: 'suspended' }] }, /suspended/, 1],
+      ] as const) {
+        choice = chosen;
+        await chooser.openOrganization(await post(), { organizationId: salon.id });
+        assert.equal((await chooser.me(first.req)).account.kind, 'organization');
+        const write = await post();
+        choice = next as any;
+        await assert.rejects(() => chooser.assertMutation(write), says(message));
+        assert.equal((await chooser.me(first.req)).account.id, own.account.id);
+        assert.equal((await db.query<{ count: number }>("SELECT count(*)::int AS count FROM account_memberships m JOIN accounts a ON a.id=m.account_id WHERE a.accesslobby_organization_id=$1", [salon.id])).rows[0]!.count, seats, String(message));
+      }
+      // The last choice is still the suspended organisation: it is listed, but cannot be opened.
+      assert.deepEqual((await chooser.organizations(first.req)).organizations.map((item: any) => [item.canOpen, item.suspended]), [[false, true]]);
+      await assert.rejects(async () => chooser.openOrganization(await post(), { organizationId: salon.id }), says(/suspended/));
+      // Anything outside the contract fails closed.
+      for (const broken of [{ state: 'later', organizations: [] }, { state: 'none', organizations: [salon] }, { state: 'none', organizations: [], path: '//evil.example/x' }, { state: 'chosen', organizations: [{ ...salon, organizationStatus: undefined }] }]) {
+        choice = broken as any;
+        await assert.rejects(() => chooser.organizations(first.req), status(503));
+      }
+      assert.ok(contractsAsked.every(asked => asked === 'accesslobby.memberships.v0.3'));
+      // Only the exact "I do not know v0.3" answer falls back to the list of every organisation.
+      choice = null; contractsAsked = [];
+      for (const answer of [{ status: 503, error: 'unavailable' }, { status: 400, error: 'something_else' }, { status: 500, error: 'unsupported_memberships_contract' }]) {
+        choiceRefusal = answer;
+        await assert.rejects(() => chooser.organizations(first.req), status(503));
+      }
+      assert.deepEqual([...new Set(contractsAsked)], ['accesslobby.memberships.v0.3']);
+      choiceRefusal = null; contractsAsked = [];
+      assert.equal((await chooser.organizations(first.req)).choice, null);
+      await chooser.organizations(first.req);
+      assert.deepEqual(contractsAsked, ['accesslobby.memberships.v0.3', 'accesslobby.memberships.v0.1', 'accesslobby.memberships.v0.1']);
+      // Ten minutes later v0.3 is asked for again. Only the client's own clock is moved.
+      ((chooser as any).provider().client as any).choiceUnsupportedUntil -= 600001;
+      choice = { state: 'none', organizations: [] };
+      assert.equal((await chooser.organizations(first.req)).choice?.state, 'none');
+    } finally { choice = null; choiceRefusal = null; delete process.env.MATLAO_ORGANIZATIONS; delete process.env.ACCESSLOBBY_ACCOUNT_URL; }
+  });
+  await t.test('a refused sign-in carries the true reason, and an unknown one is never a decision about access', async () => {
+    try {
+      for (const [code, error, reason] of [[403, 'identity_suspended', 'suspended'], [403, 'application_signup_closed', 'signup_closed'], [401, 'session_ended', 'session_ended'], [401, 'missing_session', 'session_ended'], [403, 'application_unavailable', 'no_access'],
+        [401, 'invalid_peer_session', 'no_access'], [403, 'something_new', 'refused'], [401, 'unauthorized', 'refused']] as const) {
+        refusal = { status: code, error };
+        const flow = await begin();
+        await assert.rejects(() => service.callback(flow.req, flow.query), (thrown: any) => thrown.reason === reason && thrown.reference === 'req-42' && thrown.getStatus() === 403, error);
+      }
+    } finally { refusal = null; }
   });
   await t.test('a negotiated 90-second grace permits 89.999 seconds but refuses exactly 90 seconds', async () => {
     const originalNow = Date.now;
@@ -387,6 +483,20 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     } }), status(401));
     mode = 'normal';
     await assert.rejects(() => service.me(second.req), status(401));
+  });
+  await t.test('two-step sign-in is suggested only after a sign-in with a password and nothing else', async () => {
+    const before = [subject, personId] as const;
+    process.env.ACCESSLOBBY_ACCOUNT_URL = 'https://lobby.example/identity';
+    try {
+      subject = 'person-two-step'; personId = newId();
+      for (const [amr, shown] of [[['pwd'], true], [['pwd', 'otp'], false], [['hwk'], false], ['pwd', false], [undefined, false]] as const) {
+        idClaims = amr === undefined ? {} : { amr };
+        assert.equal((await service.me((await login()).req)).twoStepUrl, shown ? 'https://lobby.example/two-step' : undefined, String(amr));
+      }
+      delete process.env.ACCESSLOBBY_ACCOUNT_URL;
+      idClaims = { amr: ['pwd'] };
+      assert.equal((await service.me((await login()).req)).twoStepUrl, undefined, 'no link to offer');
+    } finally { idClaims = {}; [subject, personId] = before; delete process.env.ACCESSLOBBY_ACCOUNT_URL; }
   });
   await t.test('M-045: password checks for sensitive actions and staff work', async () => {
     subject = 'person-c';
@@ -730,5 +840,163 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     } finally {
       subject = savedSubject; personId = savedPerson; idClaims = {};
     }
+  });
+  await t.test('a member sees their sign-ins and can end the ones on other devices (M-146)', async () => {
+    const savedSubject = subject; const savedPerson = personId;
+    const phone = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
+    const signIn = async (agent?: string) => {
+      const flow = await begin();
+      const done = await service.callback({ headers: { ...flow.req.headers, 'user-agent': agent } }, flow.query);
+      return { headers: { cookie: done.cookies.find(x => x.startsWith('matlao_session='))!.split(';')[0]! } };
+    };
+    const changing = async (req: { headers: { cookie: string } }) => ({ headers: { ...req.headers, origin, 'x-csrf-token': (await service.me(req)).csrfToken } });
+    const names = async (req: { headers: { cookie: string } }) => (await service.signIns(req)).items.map(item => [item.device, item.current]);
+    try {
+      subject = 'person-other'; personId = '5a1c7e90-1b2d-4c3e-8f4a-6b7c8d9e0f1a';
+      const stranger = await signIn(phone);
+      subject = 'person-devices'; personId = '4b2d8f01-2c3e-4d4f-9a5b-7c8d9e0f1a2b';
+      const lost = await signIn(phone);
+      const old = await signIn();
+      const here = await signIn('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0');
+      const items = (await service.signIns(here)).items;
+      assert.deepEqual(Object.keys(items[0]!).sort(), ['current', 'device', 'id', 'lastUsedAt', 'signedInAt']);
+      assert.deepEqual(items[0]!.device, 'Edge on Windows');
+      assert.deepEqual(items.map(item => item.current), [true, false, false]);
+      assert.deepEqual(new Set(items.slice(1).map(item => item.device)), new Set(['Chrome on Android', null]));
+
+      const write = await changing(here);
+      await assert.rejects(() => service.endSignIns(here, 'others'), status(403));
+      await assert.rejects(() => service.endSignIns(write, 'nonsense'), status(400));
+      await assert.rejects(() => service.endSignIns(write, items[0]!.id), status(400));
+      // Someone else's sign-in is never touched, and the answer does not say that it exists.
+      const theirs = (await service.signIns(stranger)).items[0]!.id;
+      assert.deepEqual(await service.endSignIns(write, theirs), { ended: 0 });
+      await service.me(stranger);
+
+      const lostId = items.find(item => item.device === 'Chrome on Android')!.id;
+      assert.deepEqual(await service.endSignIns(write, lostId), { ended: 1 });
+      assert.deepEqual(await service.endSignIns(write, lostId), { ended: 0 });
+      await assert.rejects(() => service.me(lost), status(401));
+      assert.deepEqual(await names(here), [['Edge on Windows', true], [null, false]]);
+      // AccessLobby's remembered sign-in (an older password entry) cannot let the ended browser
+      // back in, also when its flow had begun before or its old sign-in row is long deleted.
+      const back = async (req: { headers: { cookie?: string } }) => {
+        const flow = await begin();
+        return service.callback({ headers: { cookie: [req.headers.cookie, flow.req.headers.cookie].filter(Boolean).join('; ') } }, flow.query);
+      };
+      const askedAgain = (error: any) => error?.constructor?.name === 'PasswordCheckNeeded';
+      passwordAge = 60;
+      await assert.rejects(() => back(lost), askedAgain);
+      await db.query('DELETE FROM auth_sessions WHERE token_hash=$1', [hash(lost.headers.cookie.split('=')[1]!)]);
+      await assert.rejects(() => back(lost), askedAgain);
+      await assert.rejects(() => back({ headers: {} }), askedAgain);
+      // A browser that is still signed in comes back as before; so does one with a new password entry.
+      const returned = await back(old);
+      old.headers.cookie = returned.cookies.find(x => x.startsWith('matlao_session='))!.split(';')[0]!;
+      assert.equal((await names(here)).length, 2);
+      passwordAge = 0;
+      await back({ headers: {} });
+      await db.query("DELETE FROM auth_sessions WHERE id=(SELECT id FROM auth_sessions WHERE identity_id=(SELECT id FROM identities WHERE subject='person-devices') ORDER BY created_at DESC LIMIT 1)");
+
+      // A sign-in whose short token ran out but could quietly return is listed and can be ended.
+      await db.query("UPDATE auth_sessions SET expires_at=now()-interval '1 minute',absolute_expires_at=now()+interval '1 day' WHERE token_hash=$1", [hash(old.headers.cookie.split('=')[1]!)]);
+      assert.equal((await names(here)).length, 2);
+      const accountId = (await service.me(here)).account.id;
+      const strangerId = (await service.me(stranger)).account.id;
+      const push = (id: string, endpoint: string) => db.query("INSERT INTO push_subscriptions(id,account_id,endpoint,p256dh,auth) VALUES(gen_random_uuid(),$1,$2,repeat('a',87),repeat('b',22))", [id, endpoint]);
+      await push(accountId, 'https://push.test/here'); await push(accountId, 'https://push.test/lost'); await push(strangerId, 'https://push.test/stranger');
+      // Turned on while acting for an organisation: this person's own device goes, a colleague's stays.
+      const person = (await service.me(here)).user.id;
+      await db.query("INSERT INTO push_subscriptions(id,account_id,identity_id,endpoint,p256dh,auth) SELECT gen_random_uuid(),$1,i.id,'https://push.test/team-'||i.subject,repeat('a',87),repeat('b',22) FROM identities i WHERE i.id=$2 OR i.subject='person-other'", [strangerId, person]);
+      assert.deepEqual(await service.endSignIns(write, 'others', { keepEndpoint: 'https://push.test/here' }), { ended: 1 });
+      assert.deepEqual(await names(here), [['Edge on Windows', true]]);
+      assert.deepEqual((await db.query<{ endpoint: string }>('SELECT endpoint FROM push_subscriptions ORDER BY endpoint')).rows.map(row => row.endpoint), ['https://push.test/here', 'https://push.test/stranger', 'https://push.test/team-person-other']);
+      await service.me(stranger);
+      assert.deepEqual((await db.query<{ metadata: unknown }>("SELECT metadata FROM audit_events WHERE action='auth.sign_ins_ended' ORDER BY created_at")).rows.map(row => row.metadata), [{ ended: 1 }, { ended: 1 }]);
+    } finally { subject = savedSubject; personId = savedPerson; }
+  });
+  await t.test('an organisation has its plan’s team seats, and an owner frees one (M-146)', async () => {
+    const savedSubject = subject, savedPerson = personId;
+    const guild = newId();
+    const people = { owner: '6a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d', helper: '7b2c3d4e-5f6a-4b7c-8d8e-9f0a1b2c3d4e', third: '8c3d4e5f-6a7b-4c8d-9e9f-0a1b2c3d4e5f' };
+    type Who = keyof typeof people;
+    // Each person's calls are answered with their own AccessLobby role in the guild.
+    const as = (who: Who, role: string) => { subject = 'seat-' + who; personId = people[who]; organizations = [{ id: guild, name: 'Seat Guild', role }]; };
+    const join = async (who: Who, role: string) => {
+      as(who, role);
+      const req = (await login()).req;
+      const mine = await service.me(req);
+      return { req, home: mine.account.id, id: mine.user.id, write: { headers: { ...req.headers, origin, 'x-csrf-token': mine.csrfToken }, method: 'POST' } };
+    };
+    const full = (error: any) => error?.getStatus?.() === 403 && /team seats are taken/.test(error.message);
+    process.env.MATLAO_ORGANIZATIONS = 'true';
+    try {
+      const owner = await join('owner', 'administrator'), helper = await join('helper', 'member'), third = await join('third', 'member');
+      // A page the person has open now, for whichever account they are acting as.
+      const page = async (person: typeof owner) => ({ ...person.write, headers: { ...person.write.headers, 'x-csrf-token': (await service.me(person.req)).csrfToken } });
+      const open = async (person: typeof owner) => service.openOrganization(await page(person), { organizationId: guild });
+      // An administrator brought it to Matlao and holds Free's only seat.
+      as('owner', 'administrator');
+      const account = (await open(owner)).accountId;
+      await assert.rejects(() => service.organizationSeats(owner.req), status(403));
+      as('helper', 'administrator');
+      await assert.rejects(() => open(helper), full);
+      assert.equal((await service.me(helper.req)).account.id, helper.home);
+      // An owner gets in even when it is full.
+      as('third', 'owner');
+      await open(third);
+      as('owner', 'owner');
+      await open(owner);
+      assert.deepEqual([(await service.organizationSeats(owner.req)).limit, (await service.organizationSeats(owner.req)).used], [1, 2]);
+      // Basic has two seats, both used; Plus has a third.
+      await db.query("UPDATE accounts SET plan='Basic' WHERE id=$1", [account]);
+      as('helper', 'member');
+      await assert.rejects(() => open(helper), full);
+      await db.query("UPDATE accounts SET plan='Plus' WHERE id=$1", [account]);
+      await open(helper);
+      // Back on Free, the people already in stay and can come and go.
+      await db.query("UPDATE accounts SET plan='Free' WHERE id=$1", [account]);
+      await service.switchAccount(await page(helper), { accountId: 'own' });
+      await open(helper);
+      await assert.rejects(async () => service.freeOrganizationSeat(await page(helper), owner.id), (error: any) => /Only an owner/.test(error.message));
+      await db.query("INSERT INTO push_subscriptions(id,account_id,identity_id,endpoint,p256dh,auth) VALUES(gen_random_uuid(),$1,$2,'https://push.test/seat',repeat('a',87),repeat('b',22))", [account, helper.id]);
+
+      as('owner', 'owner');
+      const ownerPage = await page(owner);
+      const seats = await service.organizationSeats(owner.req);
+      assert.deepEqual([seats.used, seats.people.filter(person => person.you).map(person => person.id), seats.people.at(-1)], [3, [owner.id], { id: helper.id, name: 'Test member', role: 'viewer', you: false }]);
+      await assert.rejects(() => service.freeOrganizationSeat(ownerPage, owner.id), status(400));
+      await assert.rejects(() => service.freeOrganizationSeat(ownerPage, 'everyone'), status(400));
+      // Another owner's seat too: their role here may be out of date, and a real owner gets back in.
+      assert.deepEqual(await service.freeOrganizationSeat(ownerPage, third.id), { freed: true });
+      as('third', 'owner');
+      assert.equal((await service.me(third.req)).account.id, third.home);
+      await open(third);
+      as('owner', 'owner');
+      // Freed: they carry on as themselves, still signed in, with no team notifications. A page
+      // they had open for the organisation cannot post under their own name.
+      as('helper', 'administrator');
+      const teamPage = await page(helper);
+      assert.equal((await service.assertMutation(teamPage)).accountId, account);
+      const otherPage = (error: any) => error?.getStatus?.() === 403 && /opened for another account/.test(error.message);
+      await assert.rejects(() => service.assertMutation(helper.write), otherPage);
+      // Also when the account changes while AccessLobby is answering the check on that write.
+      duringCheck = () => db.query('UPDATE auth_sessions SET active_account_id=$1 WHERE identity_id=$2', [helper.home, helper.id]);
+      await assert.rejects(() => service.assertMutation(teamPage), otherPage);
+      await open(helper);
+      as('owner', 'owner');
+      assert.deepEqual(await service.freeOrganizationSeat(ownerPage, helper.id), { freed: true });
+      assert.deepEqual(await service.freeOrganizationSeat(ownerPage, helper.id), { freed: false });
+      as('helper', 'administrator');
+      // Several requests at once, reads first: nobody is told they are signed out.
+      assert.deepEqual((await Promise.all([1, 2, 3].map(() => service.me(helper.req)))).map(me => me.account.id), [helper.home, helper.home, helper.home]);
+      for (let attempt = 0; attempt < 2; attempt++) await assert.rejects(() => service.assertMutation(teamPage), otherPage);
+      assert.equal((await service.assertMutation(helper.write)).accountId, helper.home);
+      await assert.rejects(() => open(helper), full);
+      assert.equal((await db.query("SELECT 1 FROM push_subscriptions WHERE endpoint='https://push.test/seat'")).rows.length, 0);
+      assert.equal((await db.query("SELECT 1 FROM audit_events WHERE action='organization.seat_freed' AND account_id=$1 AND actor_id=$2", [account, owner.id])).rows.length, 2);
+      // Someone else's own account has no seats to manage.
+      await assert.rejects(() => service.freeOrganizationSeat(helper.write, owner.id), status(400));
+    } finally { delete process.env.MATLAO_ORGANIZATIONS; organizations = []; subject = savedSubject; personId = savedPerson; }
   });
 });

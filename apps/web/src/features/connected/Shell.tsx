@@ -16,9 +16,11 @@ import "./v10-shell.css";
 import "./connected.css";
 import "./admin.css";
 import { AdminFrame, isAdminPath } from "./AdminNav";
+import { canSeeAdmin } from "./admin-sections";
 import { CuratedSessionBanner } from "./Curated";
 import { setDataSaver, useDataSaver } from "./data-saver";
 import { OrganizationSessionBanner } from "./Organizations";
+import { TwoStepReminder } from "./TwoStepReminder";
 import InstallOffer, { InstallMenuItem } from "./InstallOffer";
 import { SignupConsent } from "./legal-links";
 import { InviteHeaderButton, InviteMenuItem } from "./InviteFriends";
@@ -213,7 +215,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         {session && !session.account.managed && <Link href="/plans/"><Icon name="plus" size={19} />{session.account.plan === "Free" ? "Upgrade" : "Manage membership"}</Link>}
         <Link href="/people/"><Icon name="makers" size={19} />People</Link>
         <Link href="/domains/"><Icon name="grid" size={19} />Fields of inspiration</Link>
-        {session && (session.capabilities.editorialReview || session.capabilities.platformSettings || session.capabilities.accountManagement) && <Link href="/admin/"><Icon name="info" size={19} />Admin</Link>}
+        {canSeeAdmin(session) && <Link href="/admin/"><Icon name="info" size={19} />Admin</Link>}
         <button type="button" role="switch" aria-checked={dataSaver} aria-describedby="mn-data-saver-hint" onClick={() => setDataSaver(!dataSaver)}>
           <Icon name="leaf" size={20} />Data saver<i aria-hidden="true" />
         </button>
@@ -250,6 +252,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     </div></header>
     <CuratedSessionBanner />
     <OrganizationSessionBanner />
+    {(pathname === "/" || pathname.startsWith("/account")) && <TwoStepReminder />}
     <InstallOffer />
     <PendingActionPrompt />
     <main className="mn-main" id="content" tabIndex={-1}><AdminFrame><PasswordCheckNotice /><SignInExpiredNotice />{children}</AdminFrame></main>

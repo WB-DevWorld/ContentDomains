@@ -318,6 +318,9 @@ button.mn-continue { display: inline-flex; align-items: center; gap: 8px; min-he
 /* Curated (staff-managed) accounts, M-020 */
 .ct-curated-badge { display: inline-flex; align-items: center; margin-left: .4rem; padding: .1rem .5rem; border-radius: 999px; background: var(--ct-soft, #f1ece4); color: var(--ct-ink, #2b2118); font-size: var(--text-xs); font-weight: 600; letter-spacing: .01em; vertical-align: middle; white-space: nowrap; }
 .ct-curated-banner { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; padding: .6rem 1rem; background: #fff4d6; border-bottom: 1px solid #ecd9a2; color: #3a2c06; font-size: .9rem; }
+.ct-two-step { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; padding: .6rem max(1rem, calc((100% - 1180px) / 2)); background: var(--soft-plum); border-bottom: 1px solid var(--line); font-size: .9rem; }
+.ct-two-step p { flex: 1 1 18rem; margin: 0; }
+.ct-two-step div { display: flex; gap: 1rem; align-items: center; }
 .ct-curated-fields { display: grid; gap: .75rem; margin-top: 1rem; }
 .ct-managed-item { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
 .ct-managed-create { display: flex; gap: .75rem; align-items: flex-end; flex-wrap: wrap; }
@@ -510,6 +513,7 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .ct-settings-list strong { font-size: .92rem; }
 .ct-settings-list small { color: var(--muted); font-size: .8rem; line-height: 1.5; }
 .ct-settings-list .ct-text-link { flex: none; }
+.ct-seat-list button { flex: none; min-height: 44px; }
 .ct-switch { flex: none; position: relative; width: 46px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: #d9cfd4; transition: background 150ms; }
 .ct-switch span { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: white; box-shadow: 0 1px 2px #0003; transition: transform 150ms; }
 .ct-switch[aria-checked="true"] { background: var(--plum); }

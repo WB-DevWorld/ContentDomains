@@ -24,6 +24,11 @@ export type AdminPage = {
 };
 export type AdminGroup = { id: string; label: string; pages: AdminPage[] };
 
+/** Does this person's staff role cover the work? The server checks again on every request (M-146). */
+export function hasDuty(session: Session | null | undefined, duty: string) {
+  return !!session?.capabilities.staffDuties?.includes(duty);
+}
+const duty = (name: string) => ({ caps }: Ctx) => !!caps.staffDuties?.includes(name);
 const staff = ({ caps }: Ctx) => !!caps.editorialReview;
 const admin = ({ caps }: Ctx) => !!caps.platformSettings;
 const staffOrAdmin = ({ caps }: Ctx) => !!(caps.editorialReview || caps.platformSettings);
@@ -56,19 +61,19 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   { id: "money", label: "Money", pages: [
     { href: "/admin/plans/", label: "Plans", show: admin,
       text: "Plan prices, allowances and renewal rules. Changes apply to new payments." },
-    { href: "/admin/shop/", label: "Shop", show: admin,
-      text: "Where the official shop sells, delivery and pickup, and FLAIROC links." },
-    { href: "/admin/wallet/", label: "Wallet", show: admin,
+    { href: "/admin/shop/", label: "Shop", show: duty("shop.orders"),
+      text: "Orders that need a step and hidden products. Admins also set where the shop sells, delivery and store fees." },
+    { href: "/admin/wallet/", label: "Wallet", show: duty("wallet.view"),
       text: "Member credit for plans and promotions: balances and what Matlao owes as service." },
-    { href: "/admin/bookings/", label: "Bookings", show: staffOrAdmin,
+    { href: "/admin/bookings/", label: "Bookings", show: duty("bookings.view"),
       text: "Booking fees, Matlao’s new-client fee, no-show reports and refunds." },
-    { href: "/admin/promotions/", label: "Promotions", show: staffOrAdmin,
+    { href: "/admin/promotions/", label: "Promotions", show: duty("promotions.view"),
       text: "Paid post promotion: review campaigns, suspend, settle and refund." },
-    { href: "/admin/ads/", label: "Ads", show: staffOrAdmin,
+    { href: "/admin/ads/", label: "Ads", show: duty("ads.review"),
       text: "Sponsor spots on Rankings, hub and category pages: floor prices, seasons, bidding, review and real traffic." },
     { href: "/admin/intelligence/", label: "Data & Intelligence", show: admin,
       text: "Insight plans for marketers, researchers and investors: prices, invoices and buyers, and the business pilot offer." },
-    { href: "/admin/revenue/", label: "Revenue", show: admin,
+    { href: "/admin/revenue/", label: "Revenue", show: duty("revenue.view"),
       text: "Verified plan and shop payments by day and currency, the shop funnel and FLAIROC clicks." },
   ] },
   { id: "content", label: "Content", pages: [
@@ -108,7 +113,7 @@ export function isAdminPath(pathname: string) {
 
 export function canSeeAdmin(session: Session | null | undefined) {
   const caps = session?.capabilities;
-  return !!caps && !!(caps.editorialReview || caps.platformSettings || caps.accountManagement);
+  return !!caps && !!(caps.editorialReview || caps.platformSettings || caps.accountManagement || caps.staffDuties?.length);
 }
 
 /** The groups and pages this session may see; empty groups are dropped. */

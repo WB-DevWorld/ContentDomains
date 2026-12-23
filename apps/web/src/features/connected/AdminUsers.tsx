@@ -11,7 +11,7 @@ import { Loading, Problem } from "./Shell";
 type Person = { id: string; displayName: string; email: string | null; role: string; staffRoles: string[] };
 type Item = { id: string; kind: string; displayName: string; handle: string | null; plan: string; curated: boolean; createdAt: string; posts: number; people: Person[]; deactivated?: { by: string | null; reason: string | null } | null };
 type Page = { items: Item[]; total: number; nextOffset: number | null; plans: string[] };
-const ROLE_LABEL: Record<string, string> = { admin: "Admin", moderator: "Moderator", account_manager: "Account manager" };
+const ROLE_LABEL: Record<string, string> = { admin: "Admin", moderator: "Moderator", account_manager: "Account manager", finance: "Finance", campaigns: "Campaigns", shop: "Shop" };
 
 export default function AdminUsers() {
   return <AccountRequired><Users /></AccountRequired>;

@@ -289,7 +289,7 @@ test('declining credits the full payment; staff and money stay apart from Rankin
   await assert.rejects(ads.staffAct(staff, booked.id, { action: 'decline' }), /reason/);
   await ads.staffAct(staff, booked.id, { action: 'decline', reason: 'Product claims need an FDA number' });
   assert.equal(await balance(brand), before + booked.priceMinor);
-  await assert.rejects(ads.staffAct(member, booked.id, { action: 'approve' }), /review role/);
+  await assert.rejects(ads.staffAct(member, booked.id, { action: 'approve' }), /staff role/);
   const view: any = await ads.adminView(staff);
   assert.ok(view.traffic.some((row: any) => row.surface === 'rankings' && row.visitorsPerDay > 0));
 });
