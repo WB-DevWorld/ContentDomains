@@ -1023,3 +1023,8 @@ img[data-media-failed] { visibility: hidden; }
 .ct-legal-contact { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; margin: 0 0 20px; padding: 16px 18px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-accent-soft); }
 .ct-legal-contact p { margin: 4px 0 0; color: var(--color-text-secondary); }
 .ct-legal-contact > div { flex: 1 1 240px; }
+
+/* Sign-in prompts (M-153): full-size buttons on staff pages too, and links with room for a thumb. */
+.ct-shell .ct-guest-actions .ct-button { min-height: var(--target-min); padding: 12px 19px; font-size: .9rem; border-radius: 8px; }
+.ct-tap-link { display: inline-flex; align-items: center; min-height: var(--target-min); }
+.ac-report > a.ac-sub { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; }

@@ -132,6 +132,13 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-092 | Shop, payment | Trust | The only way to pay was Paystack's page. | S3 | Fixed in source 23 Dec (M-151): Pay with MoMo on your phone, with time left, saved form and "being checked" until the shop confirms. |
 | EA-093 | Shop, bag | Journey | Same-day delivery can still be chosen after the shop's closing time for the day; only its description says so. | S3 | Open: needs Medusa to say when an option is closed. |
 | EA-095 | Shop, bag | Journey | After changing a quantity in a bag with several products, checkout refused every time with "Your bag changed". | S1 | Fixed in source 23 Dec (M-151): the bag and checkout read the items in the same order. A test fails without the fix. |
+| EA-096 | Every page, signed out | Journey | A visitor saw only "Guest" (on phones, only a picture) in the header; Sign in was hidden inside the menu. | S2 | Fixed in source 23 Dec (M-153): Sign in is in the header of every page. |
+| EA-097 | Create an account, invite codes | Journey | Someone who chose Create an account from the bag, a post or a plan, then entered an invite code, landed on the feed instead of where they were. | S2 | Fixed in source 23 Dec (M-153): `/join/` carries the page. |
+| EA-098 | Join, sign-in problem, sign-in complete | Journey | Signing in from the header on these pages led back to them, so a signed-in member was told Matlao is invite only. | S2 | Fixed in source 23 Dec (M-153): they lead to the page the person came from, or the feed; `/join/` recognises a member. |
+| EA-099 | Pages that need an account | Content | Wallet, Bookings, Plans, Studio and 20 others all said "Make room for your ideas"; staff pages offered Create an account. | S2 | Fixed in source 23 Dec (M-153): each page says what it is; staff pages offer sign-in only. |
+| EA-100 | Shop orders, saved products, booking | Journey | Sign in was offered without a way to create an account. | S3 | Fixed in source 23 Dec (M-153). |
+| EA-101 | Join | States | The button stayed grey with no reason for a mistyped code; a visitor from a closed country was shown a code form that could not work; on phones the install card covered the waitlist. | S2 | Fixed in source 23 Dec (M-153). Open: the waitlist does not know the country, so an automatic invite can reach someone whose country is still closed. |
+| EA-102 | Feed at 1024 px | Responsive | The page is 3 px wider than the screen. | S4 | Open, seen on staging 23 Dec. |
 
 ## Design decisions recorded here
 
@@ -152,6 +159,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | 22 Dec 2026 | Shop shelf, product, bag and orders, production build with a stand-in API, signed in and signed out, 320 to 2560 px, plus a phone held sideways (M-144) | No overflow, cut text, unnamed or covered control; keyboard order and focus ring checked with 70 Tab presses per page. `/api` reads: shelf 1 plus the session, product 1 plus looks when scrolled near. Not checked: a screen reader, real phones, a real catalogue. |
 | 22 Dec 2026 | Promote, all six pages, against a stand-in API at 320, 390, 834 and 1440 px, with keyboard-only and payment failure runs; then an independent code review | No sideways scroll or page errors. Not checked: a screen reader, a real payment, staging. |
 | 23 Dec 2026 | Bag, MoMo payment page, orders and Admin › Shop at 390, 834 and 1440 px, bag and payment page also at 320 px; production build with a stand-in Medusa (M-151) | No sideways scroll or page errors. Checked: free delivery from GHS 10,000, empty form, reload and sign-in with the form kept, more time, used transaction ID, unreadable picture, time run out, Medusa not answering, arrow keys on the choices, 640 px for 200% zoom, axe for WCAG 2.2 AA. Not checked: the real Medusa, a real phone, a screen reader. |
+| 23 Dec 2026 | Every sign-in and create-account control, signed out: 99 addresses on staging and 93 on production at 390 and 1440 px, main controls pressed through to AccessLobby; then the fixed build at 320, 390, 834, 1024 and 1440 px with staging data | Every control pressed reached AccessLobby or `/join/`. Found EA-096 to EA-102. Not checked: completing a sign-in or a sign-up, a screen reader. |
 
 ## Next action
 

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { startErrorReports } from "../analytics/error-reports";
 import Icon, { BrandMark, type IconName } from "@/components/Icon";
@@ -8,7 +8,7 @@ import { errorText, splitReference } from "./api";
 import { clearShopLocal } from "./shop-local";
 import { clearProgress } from "./promote-plan";
 import { signOut, type SignOutScope } from "./signout";
-import { safeReturnTo, signInPath, signupPath } from "./mode";
+import { headerReturn, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
 import { PasswordCheckNotice, SignInExpiredNotice, useSession } from "./session";
 import { PendingActionPrompt } from "./pending-action";
@@ -95,8 +95,7 @@ function BottomBar({ items, isActive, pathname }: { items: Destination[]; isActi
   </nav>;
 }
 
-function GuestLinks({ here }: { here: string }) {
-  const destination = safeReturnTo(here);
+function GuestLinks({ destination }: { destination: string }) {
   return <>
     <a href={signInPath(destination)}><Icon name="user" size={19} />Sign in</a>
     <a href={signupPath(destination)}><Icon name="plus" size={19} />Create an account</a>
@@ -104,8 +103,21 @@ function GuestLinks({ here }: { here: string }) {
   </>;
 }
 
-function GuestRouteLinks({ pathname }: { pathname: string }) {
-  return <GuestLinks here={useRouteReturn(pathname)} />;
+/** The visible way in for visitors, next to the account menu on every page (M-153). */
+function HeaderSignIn() {
+  return <a className="mn-sign-in" href={signInPath(useHeaderReturn())}>Sign in</a>;
+}
+
+function useHeaderReturn() {
+  const route = useRouteReturn();
+  const pathname = usePathname() || "/";
+  const search = useSearchParams().toString();
+  // Account and settings is never a return address itself, so its own ?next= is read here.
+  return headerReturn(pathname.startsWith("/account") ? pathname + (search ? "?" + search : "") : route);
+}
+
+function GuestRouteLinks() {
+  return <GuestLinks destination={useHeaderReturn()} />;
 }
 
 export default function ConnectedShell({ children }: { children: ReactNode }) {
@@ -195,13 +207,13 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     : <details ref={accountMenu} className="mn-context">
       <summary aria-label={session ? "Account menu, " + session.account.displayName + ", " + kind : status === "loading" ? "Account menu" : "Account menu, browsing as guest"}>
         <span className="mn-avatar">{session ? <span className="ac-monogram">{initials(session.account.displayName)}</span> : <Icon name="user" size={21} />}</span>
-        <span className="mn-actor-label">{session ? session.account.displayName : status === "loading" ? "Account" : "Guest"}</span>
+        <span className="mn-actor-label">{session ? session.account.displayName : status === "loading" ? "Account" : ""}</span>
         <Icon name="down" size={17} />
       </summary>
       {/* experience-ok: closes the menu after a link or button inside it is used; not a control itself. */}
       <div className="mn-context-panel" onClick={event => { if ((event.target as Element).closest("a, button") && accountMenu.current) accountMenu.current.open = false; }}>
         <div className="mn-session"><strong>{session ? session.account.displayName : status === "loading" ? "Account" : "Guest"}</strong><small>{session ? kind + " · " + session.account.plan : status === "loading" ? "Opening your account…" : "Browsing as a guest"}</small></div>
-        {session ? null : status !== "loading" && <Suspense fallback={<GuestLinks here={pathname} />}><GuestRouteLinks pathname={pathname} /></Suspense>}
+        {session ? null : status !== "loading" && <Suspense fallback={<GuestLinks destination={headerReturn(pathname)} />}><GuestRouteLinks /></Suspense>}
         <Link href="/me/"><Icon name="user" size={19} />Profile</Link>
         <Link href="/saved/"><Icon name="saved" size={19} />Saved posts</Link>
         {session && <Link href="/account/"><Icon name="filter" size={19} />Account and settings</Link>}
@@ -241,12 +253,13 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
         <kbd aria-hidden="true">/</kbd>
         <button className="mn-dismiss" type="button" aria-label="Dismiss search" onClick={() => { setMobileSearch(false); searchToggle.current?.focus(); }}><Icon name="x" size={18} /></button>
       </form>
-      <div className="mn-mast-actions">
+      <div className="mn-mast-actions" data-guest={status === "guest" || undefined}>
         <button className="mn-mobile-search" aria-expanded={mobileSearch} aria-controls="mn-site-search" aria-label={mobileSearch ? "Close search" : "Search"} ref={searchToggle} type="button" onClick={() => setMobileSearch(!mobileSearch)}><Icon name={mobileSearch ? "x" : "search"} size={23} /></button>
         <Link href="/saved/" className="mn-tool mn-saved" aria-label="Saved posts" title="Saved posts"><Icon name="saved" size={21} /></Link>
         <Link className="mn-tool mn-bell" href="/activity/" title="Activity" aria-label="Activity" aria-current={isActive(destinations[3]) ? "page" : undefined}><Icon name="activity" size={22} /></Link>
         {session && <InviteHeaderButton />}
         <Link className="mn-post-link" href="/studio/" aria-label="Create a post" aria-current={pathname.startsWith("/studio") ? "page" : undefined}><Icon name="plus" size={20} /><span>Create</span></Link>
+        {status === "guest" && !recovering && <Suspense fallback={null}><HeaderSignIn /></Suspense>}
         {account}
       </div>
     </div></header>

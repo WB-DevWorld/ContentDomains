@@ -59,7 +59,9 @@ export class PasswordCheckNeeded extends Error {
 }
 /** A quiet return (prompt=none) that AccessLobby could not complete without showing a page (M-051). */
 /** A new person tried to join while Matlao is invite-only, without a usable code (M-066). */
-export class InviteNeeded extends Error {}
+export class InviteNeeded extends Error {
+  constructor(readonly returnTo = '/') { super('An invite is needed'); }
+}
 /** Why a sign-in was refused, as a fixed Matlao code, with AccessLobby's request ID for support. */
 export type SignInRefusal = 'suspended' | 'signup_closed' | 'no_access' | 'session_ended' | 'unverified' | 'refused';
 export class SignInRefused extends ForbiddenException {
@@ -81,7 +83,9 @@ function notShared(shared: SharedOrganizations, suspended: boolean): string {
   return 'Matlao can no longer see this organisation in your AccessLobby account.' + back;
 }
 /** M-129: Admin › Countries does not take new profiles from the visitor's country yet. */
-export class CountryClosed extends Error {}
+export class CountryClosed extends Error {
+  constructor(readonly returnTo = '/') { super('Not open in this country yet'); }
+}
 
 /** Invite codes are 10 characters without look-alikes (no I, O, 0 or 1). */
 export function inviteCode(value: unknown): string | null {
@@ -330,11 +334,11 @@ export class AuthService {
           const country = networkCountry(req);
           const countries = await loadCountrySettings(tx);
           const rule = signupRule(countries, (await this.currentSignupSettings(tx)).inviteOnly, country);
-          if (rule === 'closed') throw new CountryClosed();
+          if (rule === 'closed') throw new CountryClosed(safeReturnTo(flow.return_to));
           const inviteOnly = rule === 'invite';
           const invite = inviteOnly ? (await tx.query<{ id: string }>(
             'SELECT id FROM invite_codes WHERE code=$1 AND used_at IS NULL AND revoked_at IS NULL FOR UPDATE', [flow.invite_code ?? ''])).rows[0] : undefined;
-          if (inviteOnly && !invite) throw new InviteNeeded();
+          if (inviteOnly && !invite) throw new InviteNeeded(safeReturnTo(flow.return_to));
           identityId = randomUUID();
           accountId = randomUUID();
           // The currency is left empty: it follows the country until the member chooses one.

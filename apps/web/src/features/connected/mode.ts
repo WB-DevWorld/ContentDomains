@@ -42,6 +42,17 @@ export function routeReturnTo(pathname: string, search = "", hash = "") {
   return safeReturnTo(path + query + fragment);
 }
 
+/**
+ * Where the header's Sign in and Create an account lead back to. Pages about signing in are no
+ * use once signed in, so they give the page the person first came from, or the feed.
+ */
+export function headerReturn(here: string) {
+  const url = new URL(here.startsWith("/") && !here.startsWith("//") ? here : "/", "https://matlao.invalid");
+  if (/^\/account(?:\/|$)/.test(url.pathname)) return profileSignInReturn(url.searchParams.get("next"), url.searchParams.has("next"));
+  if (/^\/(?:join|signin-problem|auth-complete)(?:\/|$)/.test(url.pathname)) return safeReturnTo(url.searchParams.get("next"));
+  return safeReturnTo(here);
+}
+
 /** Profile sign-in returns to /me/ when the page did not ask for another destination. */
 export function profileSignInReturn(next: string | null | undefined, supplied: boolean) {
   if (!supplied) return safeReturnTo("/me/");

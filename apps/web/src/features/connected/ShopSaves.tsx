@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import { api, errorText } from "./api";
-import { signInPath } from "./mode";
+import { SignupConsent } from "./legal-links";
+import { signInPath, signupPath } from "./mode";
 import { signInFor } from "./pending-action";
 import { useResource } from "./resource";
 import { useSession } from "./session";
@@ -141,7 +142,7 @@ function SavedFor() {
   const body = () => {
     if (status === "loading") return <Loading text="Opening your saved products…" />;
     if (status === "error") return <Problem message="We couldn’t check that you’re signed in. Check your connection and try again." retry={() => location.reload()} />;
-    if (!session) return <div className="shp-empty"><h2>Sign in to see what you saved</h2><p>Products you save are kept in your account, on every device you use.</p><a className="ms-primary" href={signInPath("/shop/saved/")}>Sign in</a><Link href="/shop/">Browse the shop</Link></div>;
+    if (!session) return <div className="shp-empty"><h2>Sign in to see what you saved</h2><p>Products you save are kept in your account, on every device you use.</p><a className="ms-primary" href={signInPath("/shop/saved/")}>Sign in</a><a className="shp-quiet" href={signupPath("/shop/saved/")}>Create an account</a><SignupConsent /><Link href="/shop/">Browse the shop</Link></div>;
     if (saves.error && !answer) return <Problem message={saves.error} retry={saves.reload} />;
     if (!answer) return <Loading text="Opening your saved products…" />;
     if (!answer.reachable && answer.ids.length) return <Problem message={`The shop can’t be reached just now. ${answer.ids.length === 1 ? "Your saved product is" : `Your ${answer.ids.length} saved products are`} safe.`} retry={saves.reload} />;

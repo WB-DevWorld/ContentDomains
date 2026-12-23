@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
 import Icon from "@/components/Icon";
-import { SignupConsent } from "./legal-links";
+import { GuestActions } from "./guest-prompt";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import type { Page, Post, Session } from "./contracts";
 import { ExploreTile } from "./ExploreGrid";
-import { routeReturnTo, signInPath, signupPath } from "./mode";
+import { routeReturnTo } from "./mode";
 import { MorePosts, usePostPages } from "./post-pages";
 import { useRouteReturn } from "./route-return";
 import { useSession } from "./session";
@@ -23,8 +23,7 @@ function SavedSignIn() {
   return <section className="ct-saved-empty">
     <h2>Your saved posts live here</h2>
     <p>Sign in to keep posts for later. Only you can see what you save.</p>
-    <div className="ct-actions"><a className="ct-button" href={signInPath(here)}>Sign in</a><a className="ct-button ct-button-soft" href={signupPath(here)}>Create an account</a></div>
-    <SignupConsent />
+    <GuestActions to={here} />
   </section>;
 }
 

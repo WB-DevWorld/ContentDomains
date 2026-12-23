@@ -173,6 +173,21 @@ html {
 .mn-post-link:hover {
   background: var(--plum-dark);
 }
+.mn-sign-in {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: var(--target-min);
+  padding: 0 14px;
+  border-radius: 14px;
+  color: var(--plum);
+  font-size: 0.91rem;
+  font-weight: 680;
+  white-space: nowrap;
+}
+.mn-sign-in:hover {
+  background: var(--color-bg-accent-soft);
+}
 .mn-context {
   position: relative;
   flex: none;
@@ -372,6 +387,10 @@ html {
   }
   .mn-tool.mn-saved {
     display: grid;
+  }
+  /* Saved is in the bar below; a visitor needs the room for Sign in. */
+  .mn-mast-actions[data-guest] .mn-saved {
+    display: none;
   }
   .mn-avatar {
     width: 34px;

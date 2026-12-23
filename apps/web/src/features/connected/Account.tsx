@@ -9,20 +9,20 @@ import { InterestsSetting } from "./Interests";
 import { SignInsSetting } from "./SignIns";
 import { api, errorText } from "./api";
 import { signOut, type SignOutScope } from "./signout";
-import { postPath, profileSignInReturn, signInPath, signupPath } from "./mode";
+import { postPath, profileSignInReturn } from "./mode";
+import { GuestActions } from "./guest-prompt";
 import { useSession } from "./session";
 import { initials, Loading, Problem } from "./Shell";
 import { useResource } from "./resource";
 import type { Page, Post } from "./contracts";
-import { LegalLinks, SignupConsent } from "./legal-links";
+import { LegalLinks } from "./legal-links";
 import { InvitePanel } from "./InviteFriends";
 import { LocaleSetting } from "./LocaleSetting";
 
 function ProfileWelcome() {
   const search = useSearchParams();
   const returnTo = profileSignInReturn(search.get("next"), search.has("next"));
-  const signup = useResource<{ inviteOnly: boolean }>("/api/signup-mode");
-  return <section className="ct-account-welcome"><span className="ct-eyebrow">Welcome to Matlao</span><h1>A place for your inspiration.</h1><p>Share what you love, keep your ideas together and connect through the details.</p><div className="ct-actions"><a className="ct-button" href={signInPath(returnTo)}>Sign in</a><a className="ct-button ct-button-soft" href={signup.data?.inviteOnly ? "/join/" : signupPath(returnTo)}>Create an account</a></div><SignupConsent /><Link className="ct-text-link" href="/">Keep exploring</Link><LegalLinks /></section>;
+  return <section className="ct-account-welcome"><span className="ct-eyebrow">Welcome to Matlao</span><h1>A place for your inspiration.</h1><p>Share what you love, keep your ideas together and connect through the details.</p><GuestActions to={returnTo} /><Link className="ct-text-link" href="/">Keep exploring</Link><LegalLinks /></section>;
 }
 
 export default function ConnectedAccount() {

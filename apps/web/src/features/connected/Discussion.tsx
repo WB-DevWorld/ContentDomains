@@ -150,7 +150,7 @@ export function InlineReport({ label, title, intro, ariaLabel, signInHref, maxDe
   const [issue, setIssue] = useState("");
   const [receipt, setReceipt] = useState(false);
   if (receipt) return <span className="ac-receipt" role="status">{receiptText ?? "Report received"} · <Link href="/activity/?tab=reports">View receipt</Link></span>;
-  if (!session) return status !== "loading" && signInHref ? <div className="ac-report"><a className="ac-sub" href={signInHref}>{label}</a></div> : null;
+  if (!session) return status !== "loading" && signInHref ? <div className="ac-report"><a className="ac-sub" href={signInHref} aria-label={"Sign in to " + title.charAt(0).toLowerCase() + title.slice(1)}>{label}</a></div> : null;
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!reason || busy) return;

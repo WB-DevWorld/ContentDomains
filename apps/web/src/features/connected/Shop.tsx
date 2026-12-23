@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { signInPath } from "./mode";
+import { SignupConsent } from "./legal-links";
+import { signInPath, signupPath } from "./mode";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
@@ -484,7 +485,7 @@ function ShopFor({ view }: { view: ShopView }) {
     <div ref={toastRef} role="status" aria-live="polite" className={status ? "ms-toast" : ""}>{status}</div>
     {!session && <section id="ms-orders">
       <div className="ms-heading"><h1>Your orders</h1></div>
-      {guest ? <div className="shp-empty"><h2>Sign in to see your orders</h2><p>Your orders, payments and delivery updates are kept in your account.</p><a className="ms-primary" href={signInPath("/shop/orders/")}>Sign in</a></div> : <Loading text="Opening your orders…" />}
+      {guest ? <div className="shp-empty"><h2>Sign in to see your orders</h2><p>Your orders, payments and delivery updates are kept in your account.</p><a className="ms-primary" href={signInPath("/shop/orders/")}>Sign in</a><a className="shp-quiet" href={signupPath("/shop/orders/")}>Create an account</a><SignupConsent /></div> : <Loading text="Opening your orders…" />}
     </section>}
     {session && <section id="ms-orders">
       <div className="ms-heading"><h1>Your orders</h1><small>{session.account.displayName}</small></div>

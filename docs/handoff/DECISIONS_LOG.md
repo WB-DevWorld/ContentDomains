@@ -1685,3 +1685,14 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - Deleting an account does not cancel a MoMo order whose proof was already sent, because money may have moved.
 - Not in this change: warning that same-day delivery has closed for the day (Medusa's description gives the time), and who checks MoMo payments, which the owner still has to name.
 - **Product photos from cetechbpa.com are allowed** (and its staging site, and WordPress's picture service for those two only), because the ERPNext team's launch products use them. Only pictures: no script or data from there.
+
+## M-153 · 23 December 2026 · Every way in for a visitor
+
+**Authority:** the owner, 23 December 2026, asked that every sign-in and create-account button and link, and the words around them, be checked and made right. The choices below are the agent's and open to change.
+
+- **Sign in is visible in the header of every page** for a visitor. It takes the place of the word "Guest"; the menu beside it is unchanged. On phones the Saved bookmark makes room, because Saved is in the bar below.
+- **Create an account keeps the page a person came from**, also when they must enter an invite code first: `/join/` carries it as `next`, checked on the server and in the page so that it can only be a Matlao address.
+- **Join, sign-in problem and sign-in complete are never where a sign-in ends.** A member who opens an invite link is told they are already a member.
+- **Each page that needs an account says what it is**, in one place (`guest-prompt.tsx`). Staff pages offer sign-in only. Plans mention no prices to visitors, as before.
+- **The owner's invite-only wording (13 December) is unchanged.**
+- No migration. No new request on any page; Account makes one fewer.

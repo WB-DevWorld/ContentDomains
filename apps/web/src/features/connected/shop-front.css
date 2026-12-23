@@ -3,7 +3,7 @@
 .ms-shop.shp-shop { max-width: var(--content-max); padding-top: 0; }
 .shp-shop :is(a, button, select, input, summary):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 
-:is(.shp-facts, .shp-nudge, .shp-shop .ms-receive, .shp-empty) a:not(.ms-primary) { text-decoration: underline; text-underline-offset: 3px; }
+:is(.shp-facts, .shp-nudge, .shp-shop .ms-receive, .shp-empty) a:not(.ms-primary, .shp-quiet) { text-decoration: underline; text-underline-offset: 3px; }
 /* A control reached by keyboard never ends up under the bars above and below it (WCAG 2.2, 2.4.11). */
 .shp-shop :is(a, button, input, select, summary) { scroll-margin-block: calc(var(--mast-height, 58px) + 66px) 150px; }
 

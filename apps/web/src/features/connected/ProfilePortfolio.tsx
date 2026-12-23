@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
 import Icon from "@/components/Icon";
-import { SignupConsent } from "./legal-links";
+import { GuestActions } from "./guest-prompt";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { api, errorText } from "./api";
 import type { MediaItem, Post, ProfileCover, PublicProfile } from "./contracts";
-import { collectionPath, postPath, profilePath, signInPath, signupPath } from "./mode";
+import { collectionPath, postPath, profilePath } from "./mode";
 import { FollowControl, PostActions } from "./PostActions";
 import { useView } from "./view-beacon";
 import { useResource } from "./resource";
@@ -288,13 +288,9 @@ export function ConnectedProfile() {
 
 function OwnerWelcome() {
   return <section className="ct-account-welcome">
-    <span className="ct-eyebrow">Your profile</span>
-    <h1>Sign in to see your collections.</h1>
-    <div className="ct-actions">
-      <a className="ct-button" href={signInPath("/me/")}>Sign in</a>
-      <a className="ct-button ct-button-soft" href={signupPath("/me/")}>Create an account</a>
-    </div>
-    <SignupConsent />
+    <h1>Your profile</h1>
+    <p>Sign in to see your posts, collections, products and services in one place.</p>
+    <GuestActions to="/me/" />
   </section>;
 }
 
