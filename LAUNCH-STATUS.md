@@ -1,8 +1,8 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 11:52 Ghana time (UTC)
-**Other teams' repositories last read:** 23 Dec 2026, 11:32
-**Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested with the real Medusa. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
+**Last updated:** 23 Dec 2026, 11:58 Ghana time (UTC)
+**Other teams' repositories last read:** 23 Dec 2026, 11:58
+**Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, until the launch. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
 
@@ -28,9 +28,10 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | AccessLobby's sign-in changes (PR 260, `7f0bdd2`) | Merged, on staging. Checked there signed out only |
 | Plan payments through Medusa, switched off (PR 261, `0702192`; small fix PR 266, `364f9e7`) | Merged; PR 261 is on staging. Our staging has the shared secret and Medusa's address. Tested with a pretend Paystack only |
 | Email library update, which clears 20 known security advisories (PR 245, `52b57c5`) | Merged 10:52. Mail delivered to a local test server. On staging (health check shows this commit). No real mail sent |
-| Delivery choices, manual MoMo and product picture addresses (PR 263, `e29f904`, migration 0119) | Merged 11:07 on the owner's yes. **Not on staging yet.** Tried only against a stand-in Medusa |
+| Delivery choices, manual MoMo and product picture addresses (PR 263, `e29f904`, migration 0119) | Merged 11:07 on the owner's yes. ****Not on staging yet.** The Delivery Engine team ran our shop code against a real local Medusa at about 11:35: 29 of 29 checks passed, with a pretend Paystack |
 | Hiding a person suspended in AccessLobby until they are admitted again (PR 262, `1b92290`, migration 0117) | Merged 11:18 on the owner's yes. Not on staging yet. Never tried with a real suspension |
 | Returns, delivery, Buyer Protection, shop terms, terms of service and privacy pages (PR 254, `04f5fc9`, M-152) | Merged 11:38. Not on staging yet |
+| Easier pages across Matlao (PR 268, `8c6e902`, M-154, web only) | Merged. Not on staging yet |
 | Release rehearsal: production's recorded version up to `main` with PRs 262 and 263 included (68 to 98 migrations), a repeat run and the role check | Test database (PostgreSQL 16) with made-up data, 23 Dec. Not on the production server |
 
 ## In progress
@@ -38,7 +39,8 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | What | State |
 |---|---|
 | PR 267: the bag, delivery and payment as three short steps (web only) | In review. PR 254 is in, so it goes next |
-| PR 268 (easier pages, M-154) and PR 269 (clearer sign-in and join links, M-153) | Both passed their independent review. Each goes into the release only if merged and checked on staging by the cut-off |
+| PR 269 (clearer sign-in and join links, M-153) | Passed its independent review. Goes into the release only if merged and checked on staging by the cut-off |
+| PR 270 (staging release script) | Passed its independent review; one check still running at 11:58. Waits for the owner |
 
 **Cut-off for the matlao.com release: Thu 24 Dec, 10:00.** After that only launch fixes are merged until the shop is open.
 
@@ -85,18 +87,19 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Risks
 
-0. **Staging is not taking new versions.** It still runs `2617dd5`; nothing merged after 11:13 is there. Our release script stops by chance after its backup, now that there are many backups. Fixed in PR 270, which waits for the owner. The shared staging server's disk was also 99% full at 11:45 (868 MB free), which concerns every team that uses it: please don't build large images there until space is freed.
+0. **Staging is not taking new versions.** It still runs `2617dd5`; nothing merged after 11:13 is there. Our release script stops by chance after its backup, now that there are many backups. Fixed in PR 270, which waits for the owner. The shared staging server's disk was also 99% full at 11:45 (867 MB free at 11:57), which concerns every team that uses it: please don't build large images there until space is freed. Our automatic staging releases are still switched on. The same fault stopped last night's staging backup before its restore check; the backup file itself was made.
 1. **Time.** Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
 2. **Products.** Without a stock count and approved products there is nothing to sell.
-3. **Real Medusa.** Delivery choices, MoMo and plans have only met stand-ins or a pretend Paystack.
+3. **Real Medusa.** Delivery choices and MoMo have met a real Medusa only on a local machine. Plans have only met stand-ins. Every test so far used a pretend Paystack.
 4. **Production.** matlao.com runs `84a21e7` (19 Dec), the version our release rehearsal started from. Its shop has no products and payments are off. We can see its public pages only, not its settings or server.
-5. **Slow shop on staging.** The first shop list after a quiet minute takes about 14 seconds, because the FLAIROC store's product list is slow. A fix is being built. Production has no connected store yet.
+5. **Slow shop on staging.** The first shop list after a quiet minute takes about 14 seconds, because the FLAIROC store's server needs about 10 seconds to prepare 100 products (measured from the staging server). Medusa's own list takes 0.1 to 0.2 seconds. A fix is being built. Production has no connected store yet.
 6. **Sign-in length.** Until step 5 is done, people on matlao.com are signed out after about 15 minutes.
 7. **Legal pages.** The owner approved them for use. No lawyer's review has been reported, and Ghana's 14-day return right may not allow the unopened-hair rule.
 8. **One test can fail by chance** (`write-limits.test.ts`, when the clock passes a whole minute during it). It passed on three repeats. A red check there is not a launch fault, but it does need a re-run.
 
 ## Updates
 
+- **23 Dec, 11:58.** Read the other repositories: the Delivery Engine team tested our shop code with a real local Medusa, 29 of 29 checks passed. PR 268 is merged as `8c6e902`. Staging still runs `2617dd5`; the fix (PR 270) waits for the owner. The slow shop list comes from FLAIROC's server, not Medusa.
 - **23 Dec, 11:52.** Found why staging stopped: a fault in our release script (PR 270, reviewed, waits for the owner). No migration failed. The shared staging server's disk is 99% full.
 - **23 Dec, 11:44.** PR 254 (policy and legal pages) is merged as `04f5fc9`. **Staging has not taken a new version since `2617dd5`**, so delivery choices and MoMo can't be tested yet; cause being looked for.
 - **23 Dec, 11:32.** All checks on `1b92290` are green, so staging should take it next. Read the other repositories: Medusa rehearsed its production update again and put the refund deadlines in its staff guide; ERPNext's production update still waits for the owner's Deploy.
