@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 20:58 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 21:13 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 20:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -106,6 +106,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 21:13.** No change on our side.
 - **23 Dec, 20:58.** Read the other repositories: the owner launches the shop's Medusa on three new servers, and the shop waits for them even if that is after 26 Dec (Medusa's record). Our matlao.com release does not wait. ERPNext's staging runs PIM 0.29.0 and Bridge 0.22.0 since 20:55.
 - **23 Dec, 20:43.** No change on our side.
 - **23 Dec, 20:28.** Read the other repositories: the ERPNext team's launch versions are now PIM 0.29.0 and Bridge 0.22.0. Our release commit needs no change for them (read in the code, not tried). The shared picture store, if it is switched on, needs its address added to Matlao first.
