@@ -3,7 +3,7 @@ import Link from "next/link";
 import Icon from "@/components/Icon";
 import { SignupConsent } from "./legal-links";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import type { MediaItem, Post, ProfileCover, PublicProfile } from "./contracts";
 import { collectionPath, postPath, profilePath, signInPath, signupPath } from "./mode";
@@ -285,7 +285,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
 export function ConnectedProfile() {
   const id = useSearchParams().get("id");
   if (!id) return <div className="ct-page"><p>Open a profile from a post.</p></div>;
-  return <div className="ct-page"><PortfolioView accountId={id} /></div>;
+  return <div className="ct-page"><PortfolioView key={id} accountId={id} /></div>;
 }
 
 function OwnerWelcome() {
@@ -350,7 +350,10 @@ function ProfileMenu({ id, name, onChoose }: { id: string; name: string; onChoos
 }
 
 function ProfileAction({ action, id, name, onBlocked }: { action: ProfileChoice; id: string; name: string; onBlocked: () => void }) {
-  return <div className="ct-profile-action">
+  const panel = useRef<HTMLDivElement>(null);
+  // Report puts the cursor in its first field; the others start at the panel, so the keyboard follows.
+  useEffect(() => { if (action !== "report") panel.current?.focus(); }, [action]);
+  return <div className="ct-profile-action" ref={panel} tabIndex={-1}>
     {action === "report" && <ReportMember startOpen kind="profile" id={id} label="Report this profile" title={"Report " + name + "’s profile"} />}
     {action === "block" && <BlockAccount startOpen accountId={id} name={name} onChanged={blocked => { if (blocked) onBlocked(); }} />}
     {action === "moderate" && <ModerationPanel startOpen kind="profile" id={id} />}

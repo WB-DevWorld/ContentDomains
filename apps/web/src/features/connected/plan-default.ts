@@ -1,10 +1,25 @@
-/**
- * Which plan the membership page opens on (M-154). Someone whose renewal is due sees the plan they
- * need to renew. Everyone else sees the next plan up, or their own when nothing is above it. It never
- * opens on a smaller plan: a downgrade is offered only after the member picks one.
- */
-export function openingPlan<T extends string>(order: readonly T[], choices: readonly T[], current: T, due: T | null): T | undefined {
-  if (due && choices.includes(due)) return due;
+type Term<P, I> = { plan: P; interval: I; status: string; paidThrough: string; scheduledPlan: P | null; scheduledInterval: I | null };
+const DAY = 86_400_000;
+
+/** The next plan up that is offered, or the member's own when nothing is above it. */
+export function nextPlanUp<P extends string>(order: readonly P[], choices: readonly P[], current: P): P | undefined {
   const above = choices.filter(plan => order.indexOf(plan) > order.indexOf(current)).sort((a, b) => order.indexOf(a) - order.indexOf(b));
   return above[0] ?? choices.find(plan => plan === current) ?? choices[0];
+}
+
+/**
+ * What the membership page opens on (M-154), so that its main button is the thing this member most
+ * likely came to do and never a downgrade they did not ask for.
+ * - A change is already scheduled: that change, which the server answers with "already scheduled".
+ *   Once the period has ended, a scheduled paid plan is the one to renew.
+ * - Renewal is due, or a reminder has gone out and it can be paid early: the member's own plan.
+ * - Otherwise null: the page offers the next plan up.
+ */
+export function openingTerm<P extends string, I extends string>(term: Term<P, I> | null | undefined, reminderDays: readonly number[], now: number): { plan: P; interval: I } | null {
+  if (!term || term.status === "ended") return null;
+  const open = term.status === "active";
+  if (term.scheduledPlan && (open || term.scheduledPlan !== "Free")) return { plan: term.scheduledPlan, interval: term.scheduledInterval ?? term.interval };
+  const early = Math.max(0, ...reminderDays.map(day => -day)) * DAY;
+  if (!open || now >= new Date(term.paidThrough).getTime() - early) return { plan: term.plan, interval: term.interval };
+  return null;
 }

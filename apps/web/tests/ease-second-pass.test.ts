@@ -1,23 +1,46 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { openingPlan } from "../src/features/connected/plan-default.ts";
+import { nextPlanUp, openingTerm } from "../src/features/connected/plan-default.ts";
+import { typedMinor } from "../src/features/connected/promotion-rules.ts";
 
 const read = (file: string) => readFileSync(new URL("../src/features/connected/" + file, import.meta.url), "utf8");
 const ORDER = ["Free", "Basic", "Plus", "Pro", "Max", "Ultra"];
 
-test("the membership page never opens on a downgrade (M-154)", () => {
-  assert.equal(openingPlan(ORDER, ORDER.slice(1), "Free", null), "Basic");
-  assert.equal(openingPlan(ORDER, ORDER, "Pro", null), "Max");
-  assert.equal(openingPlan(ORDER, ORDER, "Ultra", null), "Ultra");
-  assert.equal(openingPlan(ORDER, ["Free", "Basic", "Pro", "Ultra"], "Pro", null), "Ultra", "a plan that is not offered is skipped");
-  assert.equal(openingPlan(ORDER, ["Free", "Basic"], "Pro", null), "Free", "nothing better is offered: the first choice");
-  assert.equal(openingPlan(ORDER, [], "Pro", null), undefined);
+test("the membership page offers the next plan up, never a smaller one (M-154)", () => {
+  assert.equal(nextPlanUp(ORDER, ORDER.slice(1), "Free"), "Basic");
+  assert.equal(nextPlanUp(ORDER, ORDER, "Pro"), "Max");
+  assert.equal(nextPlanUp(ORDER, ORDER, "Ultra"), "Ultra");
+  assert.equal(nextPlanUp(ORDER, ["Free", "Basic", "Pro", "Ultra"], "Pro"), "Ultra", "a plan that is not offered is skipped");
+  assert.equal(nextPlanUp(ORDER, [], "Pro"), undefined);
 });
 
-test("a member whose renewal is due opens on the plan to renew, even after the account moved to Free", () => {
-  assert.equal(openingPlan(ORDER, ORDER, "Pro", "Pro"), "Pro");
-  assert.equal(openingPlan(ORDER, ORDER.slice(1), "Free", "Pro"), "Pro");
+test("a member who came to renew, or already chose a change, opens on that", () => {
+  const now = Date.parse("2026-12-23T12:00:00Z"), days = [-7, -3, -1, 0, 2];
+  const term = (change = {}) => ({ plan: "Pro", interval: "monthly", status: "active", paidThrough: "2027-01-13T00:00:00Z", scheduledPlan: null as string | null, scheduledInterval: null as string | null, ...change });
+  const pro = { plan: "Pro", interval: "monthly" };
+  assert.equal(openingTerm(null, days, now), null);
+  assert.equal(openingTerm(term(), days, now), null, "nothing is due");
+  assert.equal(openingTerm(term({ status: "ended" }), days, now), null);
+  assert.deepEqual(openingTerm(term({ paidThrough: "2026-12-26T12:00:00Z" }), days, now), pro, "a reminder has gone out");
+  for (const status of ["grace", "lapsed"]) assert.deepEqual(openingTerm(term({ status }), days, now), pro);
+  const basic = { scheduledPlan: "Basic", scheduledInterval: "annual" };
+  assert.deepEqual(openingTerm(term(basic), days, now), { plan: "Basic", interval: "annual" });
+  assert.deepEqual(openingTerm(term({ ...basic, status: "grace" }), days, now), { plan: "Basic", interval: "annual" });
+  assert.deepEqual(openingTerm(term({ scheduledPlan: "Free" }), days, now), { plan: "Free", interval: "monthly" });
+  assert.deepEqual(openingTerm(term({ scheduledPlan: "Free", status: "grace" }), days, now), pro);
+});
+
+test("paying keeps the page on the plan that was paid for, so a second tap cannot buy the next one", () => {
+  const page = read("Membership.tsx");
+  for (const action of ["async function choose()", "async function payFromWallet()"]) {
+    const body = page.slice(page.indexOf(action));
+    assert.ok(body.indexOf("setSelection(plan)") > 0 && body.indexOf("setSelection(plan)") < body.indexOf("await "), action);
+  }
+});
+
+test("amounts are read as people type them", () => {
+  for (const [text, minor] of [["50", 5000], ["50.", 5000], ["50.5", 5050], ["GHS 50", 5000], ["1,000", 100000], ["GHS 1,000.50", 100050], ["", null], ["1,50", null], ["abc", null], ["-5", null]] as const) assert.equal(typedMinor(text, "GHS"), minor, text);
 });
 
 test("the wallet shows its rules and the acceptance before the only button that starts a top-up", () => {
@@ -25,6 +48,7 @@ test("the wallet shows its rules and the acceptance before the only button that 
   const gate = wallet.indexOf("asked === null ?"), rules = wallet.indexOf("data.rules.map"), accept = wallet.indexOf("checked={accepted}"), pay = wallet.indexOf('type="submit"');
   assert.ok(gate > 0 && gate < rules && rules < accept && accept < pay);
   assert.match(wallet, /disabled=\{busy \|\| !accepted\}/);
+  assert.match(wallet, /startTopUp = \(\) => asked === null \|\| !accepted \? undefined/, "pressing Enter cannot skip them");
 });
 
 test("your own profile leads with your work, and the links to your other pages follow it", () => {

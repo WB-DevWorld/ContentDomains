@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { openingPlan } from "./plan-default";
+import { nextPlanUp, openingTerm } from "./plan-default";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
@@ -90,7 +90,7 @@ function MembershipContent() {
   const wallet = useResource<{ currency: string; balanceMinor: number; payPlans: boolean; canSpend: boolean }>(session ? "/api/wallet" : null, viewerScope(session));
   const waiting = data?.invoices.find(invoice => invoice.status === "awaiting_payment") ?? null;
 
-  useEffect(() => { if (data?.term) setInterval(data.term.interval); }, [data?.term]);
+  useEffect(() => { if (data?.term) setInterval(openingTerm(data.term, data.reminderDays, Date.now())?.interval ?? data.term.interval); }, [data?.term, data?.reminderDays]);
   // Back from Paystack (M-119): the server has already checked the payment; say what it found.
   useEffect(() => {
     const state = new URLSearchParams(window.location.search).get("payment");
@@ -101,8 +101,10 @@ function MembershipContent() {
   // Owner, 21 Dec 2026: a Free member sees only the plans they can upgrade to; a paid member
   // also sees Free, so they can step down. Both the choices and the comparison table follow this.
   const choices = data ? data.plans.filter(entry => entry.plan !== "Free" || data.plan !== "Free") : [];
+  const opening = openingTerm(data?.term, data?.reminderDays ?? [], Date.now());
   const plan = choices.find(entry => entry.plan === selection)?.plan
-    ?? (data ? openingPlan(PLAN_ORDER, choices.map(entry => entry.plan), data.plan, data.term && data.term.status !== "active" ? data.term.plan : null) : undefined);
+    ?? choices.find(entry => entry.plan === opening?.plan)?.plan
+    ?? (data ? nextPlanUp(PLAN_ORDER, choices.map(entry => entry.plan), data.plan) : undefined);
 
   useEffect(() => {
     if (!session || !plan || !data?.canManage) { setQuote(null); setQuoteIssue(""); return; }
@@ -133,6 +135,8 @@ function MembershipContent() {
 
   async function choose() {
     if (!session || busy || !plan) return;
+    // Stay on this plan afterwards: the button must never turn into an offer to buy another one.
+    setSelection(plan);
     setBusy(true); setIssue(""); setNotice("");
     try {
       if (quote?.action === "pay" && !data?.checkout.simulated) await billing.save();
@@ -150,6 +154,8 @@ function MembershipContent() {
   }
   async function payFromWallet() {
     if (!session || busy || !plan) return;
+    // Stay on this plan afterwards: the button must never turn into an offer to buy another one.
+    setSelection(plan);
     setBusy(true); setIssue(""); setNotice("");
     try {
       const result = await api<{ message?: string }>("/api/billing/choose", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval, payWith: "wallet" } });

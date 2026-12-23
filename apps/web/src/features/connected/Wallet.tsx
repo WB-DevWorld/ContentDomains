@@ -7,7 +7,7 @@ import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { promoteHref, readProgress } from "./promote-plan";
-import { budgetMinor } from "./promotion-rules";
+import { budgetMinor, typedMinor } from "./promotion-rules";
 import "./v10-promote.css";
 
 // Matlao wallet (M-100). Credit for plans and promotions. Top-ups go through Paystack's or
@@ -50,6 +50,11 @@ function WalletContent() {
   const [returned, setReturned] = useState("");
   // A promotion waiting for this money (M-148): the choices are kept on this device for a day.
   const [promoting, setPromoting] = useState<{ postId: string; needMinor: number } | null>(null);
+  const limits = view.data?.topUp;
+  const typed = typedMinor(amount, view.data?.currency ?? "GHS");
+  const asked = typed !== null && limits && typed >= limits.minimumMinor && typed <= limits.maximumMinor ? typed : null;
+  // Agreement belongs to the amount on screen: when that goes, so does the tick.
+  useEffect(() => { if (asked === null) setAccepted(false); }, [asked]);
   const accountId = session?.account.id;
   useEffect(() => {
     const saved = accountId ? readProgress(accountId) : null;
@@ -70,9 +75,8 @@ function WalletContent() {
     finally { setBusy(false); }
   }
   const t = data.topUp;
-  const asked = budgetMinor(amount);
-  const startTopUp = () => run(async () => {
-    const top = await api<TopUp>("/api/wallet/top-ups", { method: "POST", csrfToken: session.csrfToken, body: { amount, acceptRules: accepted } });
+  const startTopUp = () => asked === null || !accepted ? undefined : run(async () => {
+    const top = await api<TopUp>("/api/wallet/top-ups", { method: "POST", csrfToken: session.csrfToken, body: { amount: (asked / 100).toFixed(2), acceptRules: accepted } });
     setAmount(""); setAccepted(false);
     if (top.paymentUrl) window.open(top.paymentUrl, "_blank", "noopener");
   }, t.simulated ? "Top-up ready. Simulate the payment below." : "Your checkout opened in a new tab. Your balance updates once the payment is confirmed.");
@@ -107,7 +111,7 @@ function WalletContent() {
           <small className="ap-hint">Between {walletMoney(data.currency, t.minimumMinor)} and {walletMoney(data.currency, t.maximumMinor)}. A wallet holds up to {walletMoney(data.currency, t.maximumBalanceMinor)}.</small>
         </label>
         {/* One step at a time: the rules and the button come once there is an amount to agree to (M-154). */}
-        {asked === null ? <p className="mb-fine">Choose an amount to see the rules and pay.</p> : <>
+        {asked === null ? <p className={amount.trim() ? "ct-error-text" : "mb-fine"} role="status">{!amount.trim() ? "Choose an amount to see the rules and pay." : typed === null ? "Write the amount in numbers, for example 50 or 50.50." : `Choose between ${walletMoney(data.currency, t.minimumMinor)} and ${walletMoney(data.currency, t.maximumMinor)}.`}</p> : <>
         <div className="mb-model wl-rules" role="note">
           <strong>Before you top up</strong>
           <ul>{data.rules.map(rule => <li key={rule}>{rule}</li>)}</ul>

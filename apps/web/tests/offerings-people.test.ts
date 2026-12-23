@@ -120,7 +120,7 @@ test("the phone Featured row stays one scrolling row, after the v10 port in the 
   assert.ok(!read("features/connected/connected.css").includes(".mb-circles { flex-wrap: nowrap"));
 });
 
-test("on phones the own profile's links and invite box take the full row, so /me/ never scrolls sideways", () => {
+test("on phones the own profile's invite box takes the full row, so /me/ never scrolls sideways", () => {
   const profile = read("features/connected/v10-profile.css");
   assert.ok(profile.includes(".ct-portfolio-head .ct-invite-nudge { grid-column: 1 / -1;"));
 });
