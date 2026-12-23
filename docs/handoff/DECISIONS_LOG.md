@@ -1644,7 +1644,19 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Extra seats are not sold yet** (M-131 set about GHS 20 a month each). The plans page says a bigger plan gives more for now.
 - **Agent choices, open to change:** the rules for owners and for smaller plans. No migration.
 
-### M-150 · 23 December 2026 · Matlao plans are paid through Medusa
+## M-149 · 23 December 2026 · Matlao follows AccessLobby's new sign-in contracts
+
+**Authority:** the owner passed on the AccessLobby team's findings on 23 December 2026 and asked for everything needed by 26 December. The choices below are the agent's and open to change.
+
+- **The person decides which organisation Matlao sees.** Matlao asks AccessLobby for memberships v0.3 and shows the choice with a link to change it. It says why an organisation is gone, and no longer tells someone who chose another one that they are "no longer a member".
+- **No setting for v0.3.** AccessLobby production still refuses it, so Matlao falls back to v0.1 on that exact refusal and asks again after ten minutes. A setting per environment would have to be remembered on the day AccessLobby updates. Any other unexpected answer closes organisation access.
+- **When a person stops sharing an organisation, the local membership is removed**, as before, which also frees the team seat. Sharing it again brings them back if a seat is free. Someone who has not chosen yet, or whose organisation is suspended, only goes back to their own account and keeps the seat, so nobody loses one on the day AccessLobby production updates. Nobody can act for a suspended organisation.
+- **A refused sign-in gives the true reason** (email not verified, account suspended, joining closed, no access, sign-in ended). A reason Matlao does not know is shown as a problem with this sign-in, never as a decision about the person. AccessLobby's reference is shown for support.
+- **Two-step sign-in is suggested, never required.** Only when AccessLobby's signed claim says a password was all that was used, on the feed and the account page, and "Not now" hides it for seven days on that device.
+- **The privacy notice names BPA CETECH GLOBAL LTD** as AccessLobby's company, as AccessLobby's own notice does.
+- Not in this change: hiding a suspended person's public content, which needs migration 0117.
+
+## M-150 · 23 December 2026 · Matlao plans are paid through Medusa
 
 **Authority:** the owner, 23 December 2026: "the actual paying for the matlao plans is also supposed to go through medusa", and "it should be done be done now". The owner also chose BPA CETECH GLOBAL LTD as the seller and the shop's Paystack account for the money. Supersedes M-119 for plan payments. M-119's Paystack code and WooCommerce stay available as providers.
 

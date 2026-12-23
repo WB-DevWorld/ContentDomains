@@ -7,8 +7,10 @@ a local-owner bypass.
 ## Configuration for Cursor
 
 AccessLobby staging client
-matlao-staging is active, with public authorization-code/PKCE S256 and no client
-secret. Protected HTTPS works. Earlier unverified callbacks were refused before
+matlao-staging is active on the new AccessLobby staging (16 December 2026), with
+authorization code, PKCE S256 and a client secret kept only on the server. The
+history below is about the earlier staging client, which had no secret. Protected
+HTTPS works. Earlier unverified callbacks were refused before
 resolveAndAdmit and created no local account/session.
 
 The latest owner/operator report records the intended verified member's successful
@@ -116,11 +118,11 @@ the API does not claim that browser confirmation or every peer has completed.
 
 No Matlao backchannel endpoint is implemented in this slice. Do not register one
 that returns a placeholder success. Receipt reconciliation is the current
-revocation mechanism; qualify its live behavior before launch. Organization
-management and acting as an organization are explicitly disabled. The current
-AccessLobby peer contract provides read-only /v1/my-organizations; organization
-creation belongs to its first-party portal. Enabling organizational publishing
-needs a live membership selector and local account-role enforcement.
+revocation mechanism; qualify its live behavior before launch. Acting for an
+organization is off unless MATLAO_ORGANIZATIONS=true. AccessLobby's read-only
+/v1/my-organizations says which organizations a person shares (M-149: memberships
+v0.3, where they choose one, with v0.1 as the fallback); Matlao rechecks it live
+and enforces roles itself. Organization creation stays in AccessLobby's portal.
 
 ## Source and verification
 

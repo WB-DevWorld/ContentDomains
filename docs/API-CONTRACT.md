@@ -394,7 +394,10 @@ GET /me/deletion returns {deletion:{requestedAt,dueAt}|null}. POST /me/deletion 
 {confirm:"DELETE"} needs a recent password (403 reauth_required otherwise) and
 schedules deletion 30 days ahead, personal accounts only; repeating keeps the date.
 DELETE /me/deletion cancels (409 when nothing is scheduled).
-GET /account/links returns {signInSecurityUrl|null} from ACCESSLOBBY_ACCOUNT_URL.
+GET /account/links returns {signInSecurityUrl|null,verifyEmailUrl|null}, both from
+ACCESSLOBBY_ACCOUNT_URL (M-149: other AccessLobby pages use its origin).
+GET /auth/me adds twoStepUrl (AccessLobby's two-step page) only when AccessLobby's
+signed amr claim says a password was all this sign-in used, and that setting is set.
 GET /me/blocks returns {items:[{id,displayName,blockedAt}]}, the accounts the
 signed-in member blocked, newest first, so they can unblock them.
 GET /me/reports returns the member's own report receipts:
@@ -600,9 +603,12 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   row is kept for deleted posts, the name becomes free, and it leaves every page.
   Owner deletions of posts, files and collections are audited.
 - GET /auth/callback that cannot finish redirects (303) to
-  /signin-problem/?reason=not_admitted|unavailable|expired instead of returning
-  JSON (M-041). Only those fixed codes are used; nothing from the provider is
-  reflected. Other errors still return the JSON error envelope.
+  /signin-problem/?reason=<code>[&ref=<id>] instead of returning JSON (M-041, M-149).
+  Codes: unverified, suspended, signup_closed, no_access, session_ended, refused
+  (any refusal Matlao does not recognise; never shown as a decision about access),
+  unavailable and expired. ref is AccessLobby's request ID, kept only when it is
+  1-80 letters, digits, hyphens or underscores. Nothing else from the provider is
+  reflected. The page reads old not_admitted links as refused. Other errors still return the JSON error envelope.
 - GET /admin/settings/keys (admin role) -> {storageReady,workerCanRead,workerReportedAt,
   keys:[{provider,label,usedFor,saved:{last4,updatedAt,updatedBy}|null,serverHasKey,
   inEffect:"matlao"|"server"|"none"|null,unreadable}],autoArticles:{saved,server,inEffect,source}}
@@ -696,15 +702,22 @@ Staff capability is an operator-assigned identity grant, independent of plan.
 - Organisation accounts (M-028), off unless the server sets
   MATLAO_ORGANIZATIONS=true and AccessLobby allowlists Matlao for
   GET /v1/my-organizations. GET /auth/organizations -> {enabled,activeAccountId,
-  organizations:[{id,name,role,accountId,type,canOpen}]} from a live AccessLobby
-  call (503 when it is unavailable). POST /auth/organizations/open with
+  choice:{state,url}|null,organizations:[{id,name,role,accountId,type,suspended,
+  canOpen}]} from a live AccessLobby call (503 when it is unavailable). M-149: Matlao
+  asks for accesslobby.memberships.v0.3, where the person chooses one organisation to
+  share; state is not_chosen, chosen, none or ended and url is where they change it.
+  An AccessLobby that answers 400 unsupported_memberships_contract is asked for v0.1
+  instead (choice null, every organisation listed) and asked for v0.3 again after ten
+  minutes. A suspended organisation is listed and nobody can act for it. POST /auth/organizations/open with
   {organizationId} rechecks the membership live, creates the Matlao organisation
   account the first time (owner or administrator only) and switches this session
   into it; roles map owner->owner, administrator->editor, member->viewer. While
   acting for an organisation, every write and fresh read rechecks the membership
   with AccessLobby (other reads reuse a check for up to 30 seconds) and fails
-  closed with 503 when AccessLobby is unavailable; an ended membership returns
-  the session to the person's own account with 403. PUT /auth/organization-type
+  closed with 503 when AccessLobby is unavailable; an organisation AccessLobby no
+  longer shares returns the session to the person's own account with 403, and the
+  message says why (a different one was chosen, none, not chosen yet, no longer
+  available, or suspended). PUT /auth/organization-type
   with {type?,businessCategory?} (owner only; at least one) sets one of
   AccessLobby's ten shared kinds (ADR 023): business, sole_proprietor,
   nonprofit, educational_institution, association, cooperative,

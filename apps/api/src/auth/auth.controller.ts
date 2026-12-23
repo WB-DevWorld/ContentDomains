@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Logger, Controller, Delete, ForbiddenException, Get, HttpException, Param, Post, Put, Query, Req, Res, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { AuthService, CountryClosed, InviteNeeded, PasswordCheckNeeded, QuietReturnDeclined } from './auth.service.js';
+import { AuthService, CountryClosed, InviteNeeded, PasswordCheckNeeded, QuietReturnDeclined, SignInRefused, type SignInRefusal } from './auth.service.js';
 
 @Controller('auth')
 export class AuthController {
@@ -60,7 +60,7 @@ export class AuthController {
         return;
       }
       // A person who reaches this from AccessLobby gets an explained page, not raw JSON.
-      // Only a fixed reason code goes in the URL; nothing from the provider is reflected.
+      // Only a fixed reason code and, for support, AccessLobby's checked request ID go in the URL.
       const reason = signInProblem(error);
       if (!reason) throw error;
       // A fixed code only: no address, name, state or provider message.
@@ -73,7 +73,8 @@ export class AuthController {
         res.redirect(303, abandoned.location);
         return;
       }
-      res.redirect(303, '/signin-problem/?reason=' + reason);
+      const reference = error instanceof SignInRefused ? error.reference : undefined;
+      res.redirect(303, '/signin-problem/?reason=' + reason + (reference ? '&ref=' + reference : ''));
       return;
     }
     res.setHeader('Set-Cookie', completed.cookies);
@@ -144,8 +145,9 @@ export class AuthController {
   }
 }
 
-export function signInProblem(error: unknown): 'not_admitted' | 'unavailable' | 'expired' | null {
-  if (error instanceof ForbiddenException) return 'not_admitted';
+export function signInProblem(error: unknown): SignInRefusal | 'unavailable' | 'expired' | null {
+  if (error instanceof SignInRefused) return error.reason;
+  if (error instanceof ForbiddenException) return 'refused';
   if (error instanceof ServiceUnavailableException) return 'unavailable';
   if (error instanceof BadRequestException) return 'expired';
   return null;

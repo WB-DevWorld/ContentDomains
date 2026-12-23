@@ -13,8 +13,9 @@ import {
   safeReturnTo, seal, sessionCookieName, signedOutCookieName, SIGNED_OUT_SECONDS, unseal,
 } from './auth.crypto.js';
 import {
-  AccessLobbyClient, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type VerifiedLogin,
+  AccessLobbyClient, passwordOnly, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type SharedOrganizations, type VerifiedLogin,
 } from './accesslobby.client.js';
+import { accessLobbyPage } from '../account-links.js';
 import { dutiesOf } from './staff-duties.js';
 import { deviceName } from './device-name.js';
 import { clearSourceCookie, parseSourceCookie, recordSignupSource } from './signup-source.js';
@@ -59,6 +60,26 @@ export class PasswordCheckNeeded extends Error {
 /** A quiet return (prompt=none) that AccessLobby could not complete without showing a page (M-051). */
 /** A new person tried to join while Matlao is invite-only, without a usable code (M-066). */
 export class InviteNeeded extends Error {}
+/** Why a sign-in was refused, as a fixed Matlao code, with AccessLobby's request ID for support. */
+export type SignInRefusal = 'suspended' | 'signup_closed' | 'no_access' | 'session_ended' | 'unverified' | 'refused';
+export class SignInRefused extends ForbiddenException {
+  constructor(message: string, readonly reason: SignInRefusal, readonly reference?: string) { super(message); }
+}
+// A code missing here is an unexpected failure, never a decision about the person's access.
+const REFUSALS: Record<string, SignInRefusal> = {
+  identity_suspended: 'suspended', application_signup_closed: 'signup_closed', application_entry_denied: 'no_access',
+  application_unavailable: 'no_access', invalid_peer_session: 'no_access', session_ended: 'session_ended', missing_session: 'session_ended',
+};
+/** Why a session stopped acting for an organisation the person no longer shares with Matlao. */
+function notShared(shared: SharedOrganizations, suspended: boolean): string {
+  const back = ' You are back on your own account.';
+  if (suspended) return 'This organisation is suspended in AccessLobby, so nobody can act for it now.' + back;
+  if (shared.choice === 'not_chosen') return 'Choose in AccessLobby which organisation to share with Matlao.' + back;
+  if (shared.choice === 'none') return 'You chose not to share an organisation with Matlao.' + back;
+  if (shared.choice === 'chosen') return 'You chose to share a different organisation with Matlao.' + back;
+  if (shared.choice === 'ended') return 'The organisation you shared with Matlao is no longer available to you.' + back;
+  return 'Matlao can no longer see this organisation in your AccessLobby account.' + back;
+}
 /** M-129: Admin › Countries does not take new profiles from the visitor's country yet. */
 export class CountryClosed extends Error {}
 
@@ -132,7 +153,7 @@ export class AuthService {
   }
 
   private convertProviderError(error: unknown): never {
-    if (error instanceof ProviderRejected) throw new ForbiddenException('AccessLobby did not admit this sign-in');
+    if (error instanceof ProviderRejected) throw new SignInRefused('AccessLobby did not admit this sign-in', REFUSALS[error.code ?? ''] ?? 'refused', error.reference);
     if (error instanceof ProviderUnavailable) throw new ServiceUnavailableException('AccessLobby is temporarily unavailable');
     throw error;
   }
@@ -303,7 +324,7 @@ export class AuthService {
         } else {
           // A new Matlao member needs a confirmed email address; existing members do not
           // lose access while a changed address waits for confirmation.
-          if (!login!.emailVerified) throw new ForbiddenException('Confirm your email address in AccessLobby, then sign in again.');
+          if (!login!.emailVerified) throw new SignInRefused('Confirm your email address in AccessLobby, then sign in again.', 'unverified');
           // M-066: while Matlao is invite-only, a new person needs an unused invite code.
           // M-129: the visitor's country may have its own rule (open, invite or closed).
           const country = networkCountry(req);
@@ -672,33 +693,36 @@ export class AuthService {
   }
 
   /**
-   * Live membership check for an organisation context (accesslobby.memberships.v0.1).
+   * Live membership check for an organisation context.
    * Writes and fresh reads always ask AccessLobby; other reads reuse a check for up
-   * to 30 seconds. Unavailable fails closed. An ended membership returns the session
-   * to the person's own account; a changed role updates the local membership.
+   * to 30 seconds. Unavailable fails closed. An organisation that ended, is suspended or is
+   * no longer shared with Matlao returns the session to the person's own account; a changed role updates the local membership.
    */
   private async checkOrganization(session: SessionRow, config: AuthConfig, client: AccessLobbyClient, live: boolean) {
     const key = session.id + ':' + session.active_account_id;
     const cached = organizationChecks.get(key);
     if (!live && cached && Date.now() - cached.at < 30000 && cached.role === session.role) return;
-    let memberships: OrganizationMembership[];
-    try { memberships = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
+    let shared: SharedOrganizations;
+    try { shared = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
     catch (error) {
       organizationChecks.delete(key);
       if (error instanceof ProviderRejected) throw new ServiceUnavailableException('AccessLobby did not confirm your organisation membership. Sign in again to act for this organisation.');
       throw new ServiceUnavailableException('Your organisation membership could not be checked. Try again shortly.');
     }
-    const membership = memberships.find(item => item.id === session.organization_id);
+    const listed = shared.organizations.find(item => item.id === session.organization_id);
+    const membership = listed?.suspended ? undefined : listed;
     if (!membership) {
+      // Not chosen yet, or suspended for now: nothing ended, so the person keeps their team seat.
+      const paused = Boolean(listed) || shared.choice === 'not_chosen';
       organizationChecks.delete(key);
       await this.db.transaction(async tx => {
         await tx.query('UPDATE auth_sessions SET active_account_id=$2 WHERE id=$1 AND active_account_id=$3', [session.id, session.home_account_id, session.active_account_id]);
-        await tx.query('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [session.identity_id, session.active_account_id]);
+        if (!paused) await tx.query('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [session.identity_id, session.active_account_id]);
         await tx.query('DELETE FROM push_subscriptions WHERE identity_id=$1 AND account_id=$2', [session.identity_id, session.active_account_id]);
         await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
-          [randomUUID(), session.identity_id, session.active_account_id, 'organization.membership_ended', session.active_account_id, '{}']);
+          [randomUUID(), session.identity_id, session.active_account_id, paused ? 'organization.membership_paused' : 'organization.membership_ended', session.active_account_id, JSON.stringify({ choice: shared.choice })]);
       });
-      throw new ForbiddenException('You are no longer a member of this organisation in AccessLobby. You are back on your own account.');
+      throw new ForbiddenException(notShared(shared, Boolean(listed)));
     }
     const role = ORGANIZATION_ROLES[membership.role];
     if (role !== session.role) {
@@ -710,16 +734,17 @@ export class AuthService {
 
   /** The person's AccessLobby organisations, with the Matlao account for each if one exists. */
   async organizations(req: AuthRequest) {
-    if (!organizationsEnabled()) return { enabled: false, organizations: [] };
+    if (!organizationsEnabled()) return { enabled: false, choice: null, organizations: [] };
     const { session, config, client } = await this.authenticate(req, false, true);
-    let memberships: OrganizationMembership[];
-    try { memberships = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
+    let shared: SharedOrganizations;
+    try { shared = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
     catch (error) { this.convertProviderError(error); }
-    const linked = memberships!.length ? await this.db.query<{ id: string; organization_id: string; display_name: string; organization_type: string | null; organization_business_category: string | null }>(
-      'SELECT id,accesslobby_organization_id AS organization_id,display_name,organization_type,organization_business_category FROM accounts WHERE accesslobby_organization_id=ANY($1::uuid[])', [memberships!.map(item => item.id)]) : { rows: [] };
+    const memberships = shared!.organizations;
+    const linked = memberships.length ? await this.db.query<{ id: string; organization_id: string; display_name: string; organization_type: string | null; organization_business_category: string | null }>(
+      'SELECT id,accesslobby_organization_id AS organization_id,display_name,organization_type,organization_business_category FROM accounts WHERE accesslobby_organization_id=ANY($1::uuid[])', [memberships.map(item => item.id)]) : { rows: [] };
     // Keep organisation names as AccessLobby has them; written only when one changed.
     const renamed = linked.rows.flatMap(row => {
-      const name = memberships!.find(item => item.id === row.organization_id)?.name;
+      const name = memberships.find(item => item.id === row.organization_id)?.name;
       return name && name !== row.display_name ? [{ id: row.id, name }] : [];
     });
     if (renamed.length) {
@@ -732,11 +757,13 @@ export class AuthService {
     return {
       enabled: true,
       activeAccountId: session.active_account_id,
-      organizations: memberships!.map(item => {
+      // Null while AccessLobby has no such choice: every organisation is listed.
+      choice: shared!.choicePath ? { state: shared!.choice, url: accessLobbyPage(shared!.choicePath) } : null,
+      organizations: memberships.map(item => {
         const account = linked.rows.find(row => row.organization_id === item.id);
         return { id: item.id, name: item.name, role: item.role, accountId: account?.id ?? null,
           type: account ? organizationTypeView(account.organization_type, account.organization_business_category) : null,
-          canOpen: Boolean(account) || item.role !== 'member' };
+          suspended: item.suspended, canOpen: !item.suspended && (Boolean(account) || item.role !== 'member') };
       }),
     };
   }
@@ -752,11 +779,12 @@ export class AuthService {
     const body = value && typeof value === 'object' ? value as Record<string, unknown> : {};
     const organizationId = typeof body.organizationId === 'string' ? body.organizationId.toLowerCase() : '';
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(organizationId)) throw new BadRequestException('Choose an organisation.');
-    let memberships: OrganizationMembership[];
-    try { memberships = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
+    let shared: SharedOrganizations;
+    try { shared = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
     catch (error) { this.convertProviderError(error); }
-    const membership = memberships!.find(item => item.id === organizationId);
-    if (!membership) throw new ForbiddenException('AccessLobby does not list you as a member of this organisation.');
+    const membership = shared!.organizations.find(item => item.id === organizationId);
+    if (!membership) throw new ForbiddenException('AccessLobby does not share this organisation with Matlao.');
+    if (membership.suspended) throw new ForbiddenException('This organisation is suspended in AccessLobby, so nobody can act for it now.');
     const role = ORGANIZATION_ROLES[membership.role];
     return this.db.transaction(async tx => {
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['organization\n' + organizationId]);
@@ -879,6 +907,7 @@ export class AuthService {
   async me(req: AuthRequest) {
     const { session, token, config } = await this.authenticate(req, false);
     const managed = (session as SessionRow & { managed?: boolean }).managed === true;
+    const twoStepUrl = accessLobbyPage('/two-step');
     const roles = (await this.db.query<{ role: string }>('SELECT role FROM staff_roles WHERE identity_id=$1', [session.identity_id])).rows.map(row => row.role);
     return {
       expiresAt: new Date(effectiveExpiry(session)).toISOString(),
@@ -886,6 +915,8 @@ export class AuthService {
         ...(session.kind === 'organization' ? { role: session.role, organizationType: organizationTypeView(session.organization_type, session.organization_business_category) } : {}) },
       user: { id: session.identity_id, displayName: session.user_display_name },
       csrfToken: accountCsrfToken(token, config.encryptionKey, session.active_account_id, session.home_account_id),
+      // AccessLobby said a password was all this sign-in used: the page may suggest two-step sign-in.
+      ...(twoStepUrl && passwordOnly(unseal(session.id_token_ciphertext, config.encryptionKey, 'id-token')) ? { twoStepUrl } : {}),
       capabilities: {
         publishing: ['owner', 'editor'].includes(session.role),
         media: ['B2_ENDPOINT', 'B2_REGION', 'B2_BUCKET', 'B2_ACCESS_KEY_ID', 'B2_SECRET_ACCESS_KEY'].every(key => Boolean(process.env[key])),

@@ -3,7 +3,13 @@ import type { AuthConfig } from './auth.config.js';
 import { pkceChallenge } from './auth.crypto.js';
 
 export class ProviderUnavailable extends Error {}
-export class ProviderRejected extends Error {}
+/** `code` is AccessLobby's own error code when it gave one; `reference` its request ID, for support. */
+export class ProviderRejected extends Error {
+  constructor(message: string, readonly code?: string, readonly reference?: string) { super(message); }
+}
+const rejected = (message: string, data: any): ProviderRejected => new ProviderRejected(message,
+  typeof data?.error === 'string' && /^[a-z_]{1,64}$/.test(data.error) ? data.error : undefined,
+  typeof data?.requestId === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(data.requestId) ? data.requestId : undefined);
 interface Discovery {
   issuer: string;
   authorization_endpoint: string;
@@ -41,7 +47,18 @@ export interface PersonAndReceipt {
   checkAfterSeconds: number;
   offlineGraceSeconds: number;
 }
-export interface OrganizationMembership { id: string; name: string; role: 'owner' | 'administrator' | 'member' }
+export interface OrganizationMembership { id: string; name: string; role: 'owner' | 'administrator' | 'member'; suspended: boolean }
+/** What the person chose to share with Matlao; `all` is an AccessLobby without that choice. */
+export type OrganizationChoice = 'all' | 'not_chosen' | 'chosen' | 'none' | 'ended';
+export interface SharedOrganizations { choice: OrganizationChoice; choicePath: string | null; organizations: OrganizationMembership[] }
+/** True only when the sign-in used a password and nothing else. The token was verified when it was
+ * stored. An AccessLobby that does not say how the person signed in gives false. */
+export function passwordOnly(idToken: string): boolean {
+  try {
+    const { amr } = JSON.parse(Buffer.from(idToken.split('.')[1] ?? '', 'base64url').toString('utf8'));
+    return Array.isArray(amr) && amr.length === 1 && amr[0] === 'pwd';
+  } catch { return false; }
+}
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const integer = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x > 0;
 const text = (x: unknown, max = 1024): x is string => typeof x === 'string' && x.length > 0 && x.length <= max;
@@ -51,6 +68,8 @@ const exactAudience = (aud: unknown, expected: string): boolean =>
 export class AccessLobbyClient {
   private cached?: { document: Discovery; at: number };
   private keys?: ReturnType<typeof createRemoteJWKSet>;
+  /** Asked again every 10 minutes, so an AccessLobby update needs no Matlao change. */
+  private choiceUnsupportedUntil = 0;
   constructor(readonly config: AuthConfig) {}
 
   private async request(url: string, init: RequestInit = {}): Promise<{ response: Response; data: any }> {
@@ -248,7 +267,7 @@ export class AccessLobbyClient {
     const me = await this.request(this.config.apiUrl + '/v1/me', {
       headers: { ...headers, 'x-accesslobby-session-receipt': '1' },
     });
-    if (me.response.status === 401 || me.response.status === 403) throw new ProviderRejected('Identity or client admission denied');
+    if (me.response.status === 401 || me.response.status === 403) throw rejected('Identity or client admission denied', me.data);
     if (!me.response.ok) throw new ProviderUnavailable('Identity resolution unavailable');
     const receipt = me.data.peerSession;
     const now = Math.floor(Date.now() / 1000);
@@ -260,7 +279,7 @@ export class AccessLobbyClient {
         !integer(receipt.offlineGraceSeconds) || receipt.offlineGraceSeconds < receipt.checkAfterSeconds ||
         receipt.offlineGraceSeconds > 90) throw new ProviderUnavailable('Identity session contract unavailable');
     const admission = await this.request(this.config.apiUrl + '/v1/application-entry', { headers });
-    if (admission.response.status === 401 || admission.response.status === 403) throw new ProviderRejected('Application entry denied');
+    if (admission.response.status === 401 || admission.response.status === 403) throw rejected('Application entry denied', admission.data);
     if (!admission.response.ok) throw new ProviderUnavailable('Application admission unavailable');
     if (admission.data.contract !== 'accesslobby.app-entry.v0.1' || admission.data.clientId !== this.config.clientId ||
         admission.data.admitted !== true || !text(admission.data.applicationId, 36) || !uuid.test(admission.data.applicationId)) {
@@ -274,24 +293,43 @@ export class AccessLobbyClient {
   }
 
   /**
-   * AccessLobby's read-only membership projection (accesslobby.memberships.v0.1).
-   * It is for choosing a context only; callers recheck it before acting as an
-   * organisation and fail closed when it is unavailable.
+   * AccessLobby's read-only membership projection. It is for choosing a context only; callers
+   * recheck it before acting as an organisation and fail closed when it is unavailable.
+   * accesslobby.memberships.v0.3 holds the one organisation the person chose to share. An
+   * AccessLobby that does not know v0.3 yet refuses it by name; only then is v0.1 asked for.
    */
-  async myOrganizations(accessToken: string, personId: string): Promise<OrganizationMembership[]> {
-    const result = await this.request(this.config.apiUrl + '/v1/my-organizations', { headers: { accept: 'application/json', authorization: 'Bearer ' + accessToken } });
-    if (result.response.status === 401 || result.response.status === 403) throw new ProviderRejected('Organization memberships denied');
+  async myOrganizations(accessToken: string, personId: string): Promise<SharedOrganizations> {
+    const url = this.config.apiUrl + '/v1/my-organizations';
+    const headers = { accept: 'application/json', authorization: 'Bearer ' + accessToken };
+    let contract = Date.now() < this.choiceUnsupportedUntil ? 'accesslobby.memberships.v0.1' : 'accesslobby.memberships.v0.3';
+    let result = await this.request(url, { headers: contract === 'accesslobby.memberships.v0.1' ? headers : { ...headers, 'x-accesslobby-memberships-contract': contract } });
+    if (contract === 'accesslobby.memberships.v0.3' && result.response.status === 400 && result.data.error === 'unsupported_memberships_contract') {
+      this.choiceUnsupportedUntil = Date.now() + 600000;
+      contract = 'accesslobby.memberships.v0.1';
+      result = await this.request(url, { headers });
+    }
+    if (result.response.status === 401 || result.response.status === 403) throw rejected('Organization memberships denied', result.data);
     if (!result.response.ok) throw new ProviderUnavailable('Organization memberships unavailable');
     const data = result.data;
-    if (data.contract !== 'accesslobby.memberships.v0.1' || data.person?.id !== personId || !Array.isArray(data.organizations) || data.organizations.length > 200) {
+    if (data.contract !== contract || data.person?.id !== personId || !Array.isArray(data.organizations) || data.organizations.length > 200) {
       throw new ProviderUnavailable('Organization membership contract unavailable');
     }
-    return data.organizations.map((item: any) => {
-      if (!text(item?.id, 36) || !uuid.test(item.id) || !text(item?.name, 200) || !['owner', 'administrator', 'member'].includes(item?.role)) {
+    const chooses = contract === 'accesslobby.memberships.v0.3';
+    const choice: OrganizationChoice = chooses ? data.choice?.state : 'all';
+    const path = chooses ? data.choice?.path : null;
+    if (chooses && (!['not_chosen', 'chosen', 'none', 'ended'].includes(choice) || !text(path, 300) || !/^\/[A-Za-z0-9._~/-]+$/.test(path) || path.startsWith('//') ||
+        data.organizations.length !== (choice === 'chosen' ? 1 : 0))) {
+      throw new ProviderUnavailable('Organization membership contract unavailable');
+    }
+    const organizations = data.organizations.map((item: any) => {
+      if (!text(item?.id, 36) || !uuid.test(item.id) || !text(item?.name, 200) || !['owner', 'administrator', 'member'].includes(item?.role) ||
+          (chooses && !text(item.organizationStatus, 40))) {
         throw new ProviderUnavailable('Organization membership contract unavailable');
       }
-      return { id: item.id.toLowerCase(), name: item.name.trim().slice(0, 120), role: item.role };
+      // Any status but active gives no authority.
+      return { id: item.id.toLowerCase(), name: item.name.trim().slice(0, 120), role: item.role, suspended: chooses && item.organizationStatus !== 'active' };
     });
+    return { choice, choicePath: path, organizations };
   }
 
   async checkReceipt(receipt: string, maximumExpiry: number): Promise<{ active: boolean; expiresAt: number; checkAfterSeconds: number }> {

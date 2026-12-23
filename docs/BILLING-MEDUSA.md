@@ -52,6 +52,8 @@ A missing or wrong setting keeps plan checkout closed, logs `medusa_plans_refuse
 
 **To switch off:** untick *Let members buy plans* on Admin › Plans. It works at once, and payments already started still finish. Keep the address and the secret until they have.
 
+**Shop first, plans later.** The shop needs `MATLAO_BILLING_MODE=live` on production, and that same setting serves plans. To keep plans closed until their own yes, leave `PAYSTACK_SECRET_KEY` and the `WOOCOMMERCE_*` settings empty, leave `MATLAO_BILLING_PROVIDER` unset and keep *Let members buy plans* unticked. The first two also keep wallet top-ups, bookings and Data & Intelligence payments closed.
+
 ## Accept on staging, with Paystack's test card
 
 Pass needs every line:
