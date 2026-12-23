@@ -17,6 +17,7 @@ import "./connected.css";
 import "./admin.css";
 import { AdminFrame, isAdminPath } from "./AdminNav";
 import { canSeeAdmin } from "./admin-sections";
+import { menuGroups, sheetGroups, type MenuGroup, type MenuViewer } from "./menu-groups";
 import { CuratedSessionBanner } from "./Curated";
 import { setDataSaver, useDataSaver } from "./data-saver";
 import { OrganizationSessionBanner } from "./Organizations";
@@ -56,19 +57,17 @@ function NavItem({ item, active }: { item: Destination; active: boolean }) {
   </Link>;
 }
 
-const moreLinks = [
-  { href: "/people/", label: "People", icon: "makers" },
-  { href: "/collections/", label: "Collections", icon: "collection" },
-  { href: "/domains/", label: "Fields of inspiration", icon: "grid" },
-  { href: "/library/", label: "Media library", icon: "studio" },
-  { href: "/listings/", label: "Your products and services", icon: "bag" },
-  { href: "/account/", label: "Account and settings", icon: "filter" },
-  { href: "/help/", label: "Help and contact", icon: "info" },
-] as const;
+/** One group of the menu, drawn the same way in the account menu and the phone's More sheet. */
+function MenuSections({ groups, pathname, prefix }: { groups: MenuGroup[]; pathname: string; prefix: string }) {
+  return <>{groups.map(group => <div className="mn-group" key={group.id} role="group" aria-labelledby={prefix + group.id}>
+    <span className="mn-group-title" id={prefix + group.id}>{group.title}</span>
+    <div className="mn-group-links">{group.links.map(link => <Link key={link.href} href={link.href} aria-current={pathname.replace(/\/?$/, "/") === link.href ? "page" : undefined}><Icon name={link.icon} size={19} />{link.label}</Link>)}</div>
+  </div>)}</>;
+}
 
 /** Phone navigation (M-093): the main destinations scroll sideways under a More button that stays put
  *  and opens every other destination in place above the bar. */
-function BottomBar({ items, isActive, pathname }: { items: Destination[]; isActive: (item: Destination) => boolean; pathname: string }) {
+function BottomBar({ items, isActive, pathname, viewer }: { items: Destination[]; isActive: (item: Destination) => boolean; pathname: string; viewer: MenuViewer }) {
   const [open, setOpen] = useState(false);
   const bar = useRef<HTMLElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -89,8 +88,11 @@ function BottomBar({ items, isActive, pathname }: { items: Destination[]; isActi
       <span className="mn-nav-glyph"><Icon name={open ? "x" : "menu"} size={23} /></span><span>More</span>
     </button>
     {open && <div id="ct-bottom-sheet" className="ct-bottom-sheet">
-      <strong>More in Matlao</strong>
-      <div>{moreLinks.map(link => <Link key={link.href} href={link.href} aria-current={pathname.startsWith(link.href) ? "page" : undefined}><Icon name={link.icon as IconName} size={20} />{link.label}</Link>)}</div>
+      <MenuSections groups={sheetGroups(viewer, items.map(item => item.href))} pathname={pathname} prefix="ct-more-" />
+      <div className="mn-group"><div className="mn-group-links">
+        {viewer && <Link href="/account/" aria-current={pathname.startsWith("/account") ? "page" : undefined}><Icon name="filter" size={19} />Account and settings</Link>}
+        <Link href="/help/" aria-current={pathname.startsWith("/help") ? "page" : undefined}><Icon name="info" size={19} />Help and contact</Link>
+      </div></div>
     </div>}
   </nav>;
 }
@@ -189,6 +191,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     try { const issue = await signOut(scope, session.csrfToken); clearShopLocal(); clearProgress(); if (issue) { setSignOutIssue(issue); refresh(); } }
     catch (error) { setSignOutIssue(errorText(error)); setSigningOut(false); }
   }
+  const viewer = session ? { plan: session.account.plan, managed: session.account.managed === true } : null;
   const kind = session?.account.kind.toLowerCase() === "organization" ? "Organization" : "Personal";
   const account = recovering
     ? <button type="button" className="mn-continue" onClick={() => reauthenticate()} aria-label="Continue session"><span className="mn-avatar"><Icon name="user" size={21} /></span><span className="mn-actor-label">Continue session</span></button>
@@ -202,26 +205,18 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
       <div className="mn-context-panel" onClick={event => { if ((event.target as Element).closest("a, button") && accountMenu.current) accountMenu.current.open = false; }}>
         <div className="mn-session"><strong>{session ? session.account.displayName : status === "loading" ? "Account" : "Guest"}</strong><small>{session ? kind + " · " + session.account.plan : status === "loading" ? "Opening your account…" : "Browsing as a guest"}</small></div>
         {session ? null : status !== "loading" && <Suspense fallback={<GuestLinks here={pathname} />}><GuestRouteLinks pathname={pathname} /></Suspense>}
-        <Link href="/me/"><Icon name="user" size={19} />Profile</Link>
-        <Link href="/saved/"><Icon name="saved" size={19} />Saved posts</Link>
-        {session && <Link href="/account/"><Icon name="filter" size={19} />Account and settings</Link>}
-        {session && <InviteMenuItem />}
-        <Link href="/library/"><Icon name="collection" size={19} />Media library</Link>
-        <Link href="/shop/"><Icon name="bag" size={19} />Shop</Link>
-        {session && <Link href="/shop/orders/"><Icon name="activity" size={19} />Your orders</Link>}
-        {session && <Link href="/promote/"><Icon name="discover" size={19} />Promote a post</Link>}
-        {session && <Link href="/bookings/"><Icon name="activity" size={19} />Bookings</Link>}
-        {session && <Link href="/wallet/"><Icon name="bag" size={19} />Wallet</Link>}
-        {session && !session.account.managed && <Link href="/plans/"><Icon name="plus" size={19} />{session.account.plan === "Free" ? "Upgrade" : "Manage membership"}</Link>}
-        <Link href="/people/"><Icon name="makers" size={19} />People</Link>
-        <Link href="/domains/"><Icon name="grid" size={19} />Fields of inspiration</Link>
-        {canSeeAdmin(session) && <Link href="/admin/"><Icon name="info" size={19} />Admin</Link>}
+        {status !== "loading" && <MenuSections groups={menuGroups(viewer)} pathname={pathname} prefix="mn-menu-" />}
+        <div className="mn-group"><span className="mn-group-title" id="mn-menu-settings">{session ? "Settings and help" : "Help and this device"}</span>
+          {session && <Link href="/account/"><Icon name="filter" size={19} />Account and settings</Link>}
+          {session && <InviteMenuItem />}
+          {canSeeAdmin(session) && <Link href="/admin/"><Icon name="info" size={19} />Admin</Link>}
+          <Link href="/help/"><Icon name="info" size={19} />Help and contact</Link>
+        </div>
         <button type="button" role="switch" aria-checked={dataSaver} aria-describedby="mn-data-saver-hint" onClick={() => setDataSaver(!dataSaver)}>
           <Icon name="leaf" size={20} />Data saver<i aria-hidden="true" />
         </button>
         <small id="mn-data-saver-hint" className="mn-switch-hint">{dataSaver ? "On: photos load in a smaller size where one is ready, and videos wait until you press play." : "Off: turn on to load smaller photos and save mobile data."}</small>
         <InstallMenuItem />
-        <Link href="/help/"><Icon name="info" size={19} />Help and contact</Link>
         <nav className="mn-menu-policies" aria-label="Matlao policies"><Link href="/rules/">Community rules</Link><Link href="/terms/">Terms</Link><Link href="/privacy/">Privacy</Link></nav>
         {session && <div className="mn-sign-out" role="group" aria-label="Sign out">
           <button type="button" onClick={() => void leave("this_app")} disabled={signingOut}><Icon name="signout" size={19} />{signingOut ? "Signing out…" : "Sign out of Matlao"}</button>
@@ -256,7 +251,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     <InstallOffer />
     <PendingActionPrompt />
     <main className="mn-main" id="content" tabIndex={-1}><AdminFrame><PasswordCheckNotice /><SignInExpiredNotice />{children}</AdminFrame></main>
-    <BottomBar items={mobileItems} isActive={isActive} pathname={pathname} />
+    <BottomBar items={mobileItems} isActive={isActive} pathname={pathname} viewer={viewer} />
   </div>;
 }
 

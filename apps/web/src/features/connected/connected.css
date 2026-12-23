@@ -503,7 +503,7 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .ct-recorder-audio { width: 100%; }
 
 /* Account › Settings */
-.ct-settings { margin-top: 28px; }
+.ct-settings { margin: 28px 0; }
 .ct-settings-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 13px; background: white; }
 .ct-settings-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; }
 .ct-settings-list li + li { border-top: 1px solid var(--line); }
@@ -730,16 +730,13 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
   .ct-bottom-more.current { color: var(--plum); font-weight: 790; }
   .ct-bottom-sheet {
     position: absolute; z-index: 3; left: 8px; right: 8px; bottom: calc(100% + 8px);
-    max-height: min(70vh, 460px); overflow-y: auto; padding: 14px 8px 8px;
+    max-height: min(76dvh, 620px); overflow-y: auto; padding: 8px;
     background: #fff; border: 1px solid var(--line); border-radius: 18px;
     box-shadow: 0 18px 40px rgba(32, 35, 34, 0.18);
   }
-  .ct-bottom-sheet strong { display: block; padding: 0 10px 8px; font-size: 0.8rem; color: var(--muted); font-weight: 650; letter-spacing: 0.02em; }
-  .ct-bottom-sheet > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
   .ct-bottom-sheet a { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 10px; border-radius: 12px; color: inherit; font-weight: 620; font-size: 0.9rem; text-decoration: none; }
   .ct-bottom-sheet a:hover, .ct-bottom-sheet a[aria-current="page"] { background: #f4eff2; color: var(--plum); }
 }
-@media (max-width: 340px) { .ct-bottom-sheet > div { grid-template-columns: minmax(0, 1fr); } }
 /* Saved: the Explore link reads as a button (owner, 13 Dec). */
 .ct-saved .ct-saved-explore { gap: 7px; min-height: 42px; padding: 0 16px; border: 1px solid #dedfdd; border-radius: 999px; background: #fff; color: var(--plum); font-weight: 680; white-space: nowrap; }
 .ct-saved .ct-saved-explore:hover { background: #f4eff2; border-color: #d9c9d3; }
@@ -1023,3 +1020,30 @@ img[data-media-failed] { visibility: hidden; }
 .ct-legal-contact { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; margin: 0 0 20px; padding: 16px 18px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-accent-soft); }
 .ct-legal-contact p { margin: 4px 0 0; color: var(--color-text-secondary); }
 .ct-legal-contact > div { flex: 1 1 240px; }
+
+/* Menu groups (M-154): the account menu and the phone's More sheet are drawn from one list. */
+.mn-group + .mn-group { margin-top: var(--space-1); padding-top: var(--space-2); border-top: 1px solid var(--color-border); }
+.mn-group-title { display: block; padding: var(--space-1) 13px; font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--color-text-secondary); }
+.mn-group-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mn-context-panel { width: min(400px, 94vw); }
+.mn-context-panel .mn-group-links a { align-items: center; line-height: 1.25; }
+.mn-context-panel .mn-group-links a[aria-current="page"] { background: var(--color-bg-accent-soft); color: var(--color-accent); }
+.ct-bottom-sheet .mn-group-title { padding-inline: 10px; }
+@media (max-width: 340px) { .mn-group-links { grid-template-columns: minmax(0, 1fr); } }
+
+/* Account settings in named groups; long explanations open on request (M-154). */
+.ct-settings-group { margin-top: var(--space-6); }
+.ct-settings-group > h3 { margin: 0 0 var(--space-2); font: var(--weight-semibold) 1rem/1.35 var(--sans); }
+.ct-more-detail > summary { display: inline-flex; align-items: center; min-height: var(--target-min); cursor: pointer; font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--color-accent); }
+/* A product or service and what you can do with it share one card. */
+.ct-own-offering { border: 1px solid var(--line); border-radius: 11px; background: var(--color-bg-surface); }
+.ct-own-offering > .ct-offering-card { border: 0; background: none; padding-bottom: var(--space-3); }
+.ct-own-offering > :not(.ct-offering-card) { margin: 0; padding: var(--space-2) 22px; }
+.ct-own-offering > :last-child { padding-bottom: var(--space-4); }
+/* A hidden heading inside a wide table must not widen the page on a phone. */
+.ct-admin-table-wrap { position: relative; }
+/* The narrowest phones: a long name wraps instead of pushing the page sideways. */
+@media (max-width: 340px) {
+  .ct-share-chips li { flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; }
+  .ct-library-tools form { flex-wrap: wrap; }
+}

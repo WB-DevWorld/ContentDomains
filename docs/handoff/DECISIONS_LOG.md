@@ -1685,3 +1685,15 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - Deleting an account does not cancel a MoMo order whose proof was already sent, because money may have moved.
 - Not in this change: warning that same-day delivery has closed for the day (Medusa's description gives the time), and who checks MoMo payments, which the owner still has to name.
 - **Product photos from cetechbpa.com are allowed** (and its staging site, and WordPress's picture service for those two only), because the ERPNext team's launch products use them. Only pictures: no script or data from there.
+
+## M-154 · 23 December 2026 · Every page follows the ease-of-use lessons from Promote
+
+**Authority:** the owner asked on 23 December 2026 that what was learned from the Promote redesign (M-148) be applied to all of Matlao, signed in and out, for every account, plan and role, with judgement and as a lasting standard. The choices below are the agent's and open to change.
+
+- **Ten checks join the permanent standard** ([quality README](../quality/README.md#easy-to-use-ten-checks-for-every-page-m-154)) and the quality gate points to them.
+- **Both menus come from one list,** `menu-groups.ts`, in four groups: You, Create and sell, Plan and money, Discover. A new account page is added there once. Visitors see only pages that work without an account. The header stays Feed, Explore, Shop and Rankings, and the phone bar keeps its fixed More (M-093).
+- **The install card stays off task pages** (account, activity, library, wallet, bookings and similar). It still shows on every visit to browsing pages until installed or hidden for 7 days, as the owner decided (M-053, M-060).
+- **Activity shows updates first,** with notification choices folded below them.
+- **Settings are in four named groups.** Inviting friends stays first on the account page (M-090).
+- **Fields that are not open are short cards on phones.** All 20 fields, their details and their shortlist button remain, and page titles keep their v10 wording.
+- **Left alone on purpose:** shop, membership, wallet, sign-in, organisations, own profile and policy pages, which other work is changing before the 26 December launch.

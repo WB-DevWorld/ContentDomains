@@ -45,7 +45,7 @@ function LibraryContent() {
     return () => clearInterval(timer);
   }, [pending, library.reload, status]);
   function clear() { setKind("all"); setUse("all"); setSort("newest"); setDraft(""); setQ(""); }
-  return <div className="ct-page"><header className="ct-heading"><div><span className="ct-eyebrow">Your creative collection</span><h1>A home for your media.</h1><p>Keep photos, videos and narration together, ready for your next post.</p></div><Link className="ct-button ct-button-soft" href="/studio/">Create a post</Link></header>
+  return <div className="ct-page"><header className="ct-heading"><div><span className="ct-eyebrow">Media library</span><h1>A home for your media.</h1><p>Keep photos, videos and narration together, ready for your next post.</p></div><Link className="ct-button ct-button-soft" href="/studio/">Create a post</Link></header>
     <StorageMeter revision={library.items.length} />
     <UploadPanel onUploaded={library.reload} onPending={library.reload} />
     <div className="ct-section-heading"><h2>Your files</h2><button type="button" className="ct-text-button" disabled={library.loading} onClick={library.reload}>Refresh</button></div>

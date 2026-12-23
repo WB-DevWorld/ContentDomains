@@ -174,7 +174,7 @@ export function ConnectedExplore() {
       <nav aria-label="Discover more">
         <Link href="/people/" aria-label="Find people">People</Link>
         <Link href="/collections/" aria-label="Browse collections">Collections</Link>
-        <Link href="/domains/" aria-label="Fields of inspiration"><span className="ct-ex-full-domain">Fields of inspiration</span><span className="ct-ex-short-domain">Domains</span></Link>
+        <Link href="/domains/" aria-label="Fields of inspiration"><span className="ct-ex-full-domain">Fields of inspiration</span><span className="ct-ex-short-domain">Fields</span></Link>
         <Link className="ct-ex-rankings" href="/rankings/">Rankings</Link>
       </nav>
     </header>
