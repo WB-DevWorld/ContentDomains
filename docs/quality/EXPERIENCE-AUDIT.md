@@ -131,6 +131,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-091 | Shop, bag | Journey | Delivery was one flat price with no explanation, and nobody outside nine Accra areas could order for delivery. | S2 | Fixed in source 23 Dec (M-151): Medusa's choices with descriptions and prices, and a bus station option for any town. |
 | EA-092 | Shop, payment | Trust | The only way to pay was Paystack's page. | S3 | Fixed in source 23 Dec (M-151): Pay with MoMo on your phone, with time left, saved form and "being checked" until the shop confirms. |
 | EA-093 | Shop, bag | Journey | Same-day delivery can still be chosen after the shop's closing time for the day; only its description says so. | S3 | Open: needs Medusa to say when an option is closed. |
+| EA-130 | Shop, all pages | Performance | About once a minute a visitor waited 15 to 17 seconds for the shop, because the page waited for the slowest connected store. | S1 | Fixed in source 23 Dec (M-117 addendum): the last list shows at once and a slow store is left out after 4 seconds, with a note. |
 | EA-095 | Shop, bag | Journey | After changing a quantity in a bag with several products, checkout refused every time with "Your bag changed". | S1 | Fixed in source 23 Dec (M-151): the bag and checkout read the items in the same order. A test fails without the fix. |
 | EA-094 | Profile, services | Trust | A person suspended in AccessLobby kept their public posts and profile here, and a deactivated account's products and booking link still opened. | S2 | Fixed in source 23 Dec (M-149): hidden as "Account unavailable" until AccessLobby admits them again. |
 | EA-096 | Install card | Responsive | The card covered about an eighth of the phone screen on working pages such as Account, Activity, Library, Wallet and Bookings. | S3 | Fixed in source 23 Dec (M-154): it stays off task pages. It still shows on every visit on browsing pages, as the owner decided (M-053). |
@@ -149,7 +150,6 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-109 | Shop, bag | Journey | After "Continue to payment" a second page asked the member to press pay again. | S2 | Fixed in source 23 Dec: Paystack opens directly when the total is the one agreed. |
 | EA-110 | Shop, bag | Responsiveness | On a computer the left half stood empty beside a long narrow column, and the install card covered the form. | S3 | Fixed in source 23 Dec: two real columns from 761 px, the total stays in view, the install card waits. |
 | EA-111 | Shop, bag | Journey | Refreshing the page in the middle of checkout loses a newly typed address (one from an earlier order comes back). | S3 | Open: keep it on the device until the order is placed, cleared on sign-out. |
-| EA-112 | Shop, all pages | Performance | About once a minute a visitor waited 15 to 17 seconds for the shop, because the page waited for the slowest connected store. | S1 | Fixed in source 23 Dec (M-117 addendum): the last list shows at once and a slow store is left out after 4 seconds, with a note. |
 
 ## Design decisions recorded here
 
