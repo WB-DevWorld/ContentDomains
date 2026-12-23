@@ -258,7 +258,7 @@
   .ct-portfolio-bio,
   .ct-portfolio-place,
   .ct-profile-editor,
-  .ct-portfolio-head .mn-me-links,
+  .ct-profile-action,
   .ct-portfolio-head .ct-invite-nudge { grid-column: 1 / -1; margin-top: 0; }
   .ct-portfolio-top h1 { font-size: 1.36rem; }
   .ct-portfolio-top .ma-follow { min-height: 37px; font-size: 0.84rem; padding: 5px 13px; }

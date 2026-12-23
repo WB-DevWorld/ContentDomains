@@ -1804,6 +1804,14 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 
 The comment box, the products and services on a post and on a profile, and the Data & Intelligence plans now offer "New to Matlao? Create an account" under their sign-in button. It appears once per area, not on every card, because the terms go with it (`GuestCreate` in `guest-prompt.tsx`), and only to a visitor, not to a member whose session ended. Agent's choice, open to change. No migration and no new request. On a post shared by link only, these links and Reply, Report and the "•••" menu now keep the link key, so the post opens again after signing in.
 
+### M-154 addendum · 23 December 2026 · Wallet, own profile and membership
+
+**Authority:** the same owner request. These are the agent's choices and open to change.
+
+- **The membership page never opens on a downgrade.** It opens on a change the member already scheduled, on their own plan from the first renewal reminder until it is paid, and otherwise on the next plan up. While a payment is open, after paying, and on the way back from the payment page, it stays on the plan and period that payment is for. While staff check a payment, the page names it beside the pay buttons and asks the member not to pay for it again. They may still choose, as M-150 says. Payment steps, amounts and the M-150 double-payment guards are unchanged.
+- **The wallet shows its rules once an amount is chosen.** All rules, the acceptance and the button then appear together. Nothing can be paid without them (M-100).
+- **Your own profile leads with your work.** v10's links to your other pages stay, below it, with the same names as the menu. The invite box keeps its place under the heading (M-090).
+
 ### M-153 addendum · 23 December 2026 · Taking part in posts shared by link
 
 A member who opened a post with its link can now comment, like and report there, as M-037 meant ("anyone with the link"); the link is checked on every request. Save is not offered to them, because Saved keeps no link and could not open the post again. Agent's choice, open to change. No migration.

@@ -489,3 +489,10 @@
   font-size: var(--text-xs);
   color: var(--color-text-secondary);
 }
+/* On the narrowest phones the shop's own bar holds five links on Compare without running off the screen. */
+@media (max-width: 340px) {
+  .ms-shop .shp-bar { gap: 0; }
+  .ms-shop .shp-bar a { padding-inline: var(--space-1); }
+  .ms-shop .shp-bar a:first-child { margin-left: calc(-1 * var(--space-1)); }
+  .ms-shop .shp-bar .shp-bar-bag { padding-inline: var(--space-2); }
+}

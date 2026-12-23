@@ -402,6 +402,8 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .mb-rows div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: .87rem; }
 .mb-rows dd { margin: 0; font-weight: 650; }
 .mb-fine { display: block; color: var(--muted); font-size: .8rem; margin-top: 8px; }
+.mb-checking { margin-top: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control, 8px); background: var(--soft-plum); }
+.mb-checking a { text-decoration: underline; }
 .mb-notice { color: var(--plum); font-weight: 620; }
 .mb-history { list-style: none; margin: 0; padding: 0; }
 .mb-history li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: .85rem; }
@@ -704,7 +706,13 @@ body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
 .ct-offering-duration legend { padding: 0; margin-bottom: 6px; font-weight: 650; font-size: 0.9rem; }
 .ct-offering-duration label { display: grid; gap: 4px; font-size: 0.8rem; color: var(--muted); }
 .ct-offering-duration input { width: 76px; min-height: 44px; padding: 0 10px; border: 1px solid var(--color-border-field, #958490); border-radius: 10px; font: inherit; }
-@media (max-width: 640px) { .ct-me-links { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 340px) { .ct-me-links { grid-template-columns: minmax(0, 1fr); } }
+/* Your work comes first; the links to your other pages follow it (M-154). */
+/* A fieldset is as wide as its photos unless told otherwise, which pushed the editor off a phone. */
+.ct-profile-editor, .ct-profile-editor fieldset { min-width: 0; }
+.ct-me-pages { margin-top: 32px; padding-top: 22px; border-top: 1px solid var(--line); }
+.ct-me-pages h2 { margin: 0; font-size: 1.23rem; letter-spacing: -0.035em; }
+.ct-me-pages .ct-me-links { margin: 8px 0 0; padding: 0; border: 0; }
 
 /* Explore: style chips are hidden until classification exists, so the results line keeps the space v10's chip row gave it. */
 .ct-explore .ct-ex-toolbar + .ct-ex-results { margin-top: 11px; }
@@ -785,8 +793,12 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 /* ••• menus (staging audit, 13 Dec): profile actions and staff moderation on comments open in place. */
 .ct-more-button { min-width: 40px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--muted, #626669); font: 700 1rem/1 var(--sans); letter-spacing: 0.08em; cursor: pointer; }
 .ct-more-button:hover, .ct-more-button[aria-expanded="true"] { background: #f4eff2; color: var(--plum); }
-.ct-profile-menu { position: relative; display: grid; justify-items: start; gap: 8px; margin: 4px 0 6px; }
-.ct-profile-menu-list { position: absolute; z-index: 6; top: 40px; left: 0; display: grid; width: max-content; min-width: 200px; max-width: min(280px, 80vw); padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 12px 30px rgba(32, 35, 34, 0.12); }
+.ct-profile-menu { position: relative; }
+.ct-profile-action { min-width: 0; margin-top: var(--space-3); }
+.ct-portfolio-actions .ac-sub { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 36px; }
+.ct-profile-offerings .ct-section-heading > a { flex: none; }
+.ct-portfolio-actions { display: flex; align-items: center; gap: var(--space-2); }
+.ct-profile-menu-list { position: absolute; z-index: 6; top: 40px; right: 0; display: grid; width: max-content; min-width: 200px; max-width: min(280px, 80vw); padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--color-bg-surface); box-shadow: var(--shadow-overlay); }
 .ct-profile-menu-list button { min-height: 42px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; text-align: left; font: 620 0.92rem/1.2 var(--sans); color: inherit; cursor: pointer; }
 .ct-profile-menu-list button:hover { background: #f4eff2; color: var(--plum); }
 .ma-note-actions { flex-wrap: wrap; }
@@ -916,14 +928,14 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
   display: flex;
   gap: var(--space-3);
   margin: var(--space-4) 0;
-  padding: var(--space-4) var(--space-10) var(--space-4) var(--space-4);
+  padding: var(--space-4);
   border-radius: var(--radius-lg);
   background: var(--color-bg-accent-soft);
   border: 1px solid var(--info-line);
 }
 .ct-invite-nudge .ct-invite-badge { width: 38px; height: 38px; }
 .ct-invite-nudge-body { display: grid; gap: var(--space-2); min-width: 0; }
-.ct-invite-nudge-body strong { font-size: 1.02rem; }
+.ct-invite-nudge-body strong { padding-right: var(--space-8); font-size: 1.02rem; }
 .ct-invite-nudge-body p { margin: 0; color: var(--color-text-secondary); }
 .ct-invite-nudge-body > .ct-text-link { justify-self: start; }
 .ct-invite-dismiss {
@@ -973,6 +985,7 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 .wl-presets { display: flex; flex-wrap: wrap; gap: 8px; }
 .wl-rules ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 .wl-accept { display: flex; gap: 10px; align-items: flex-start; font-size: .92rem; }
+.wl-accept a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; }
 .wl-accept input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
 .wl-pending { border-top: 1px solid var(--line, #e5e5e5); padding-top: 12px; margin-top: 12px; }
 .wl-history { list-style: none; margin: 0; padding: 0; display: grid; }

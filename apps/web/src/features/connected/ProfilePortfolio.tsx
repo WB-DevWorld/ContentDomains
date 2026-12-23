@@ -3,7 +3,7 @@ import Link from "next/link";
 import Icon from "@/components/Icon";
 import { GuestActions } from "./guest-prompt";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import type { MediaItem, Post, ProfileCover, PublicProfile } from "./contracts";
 import { collectionPath, postPath, profilePath } from "./mode";
@@ -169,6 +169,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
   const [editing, setEditing] = useState(false);
   // After Block the API stops serving this profile, so the page shows a blocked state at once.
   const [blockedNow, setBlockedNow] = useState<{ id: string; name: string } | null>(null);
+  const [chosen, setChosen] = useState<ProfileChoice | null>(null);
   const [more, setMore] = useState<PublicProfile["collections"]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [moreBusy, setMoreBusy] = useState(false);
@@ -221,9 +222,11 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
             <h1>{profile.account.displayName}</h1>{profile.account.curated && <CuratedBadge />}{profile.account.organizationType && <OrganizationTypeBadge type={profile.account.organizationType} />}{profile.editable?.hiddenByMatlao && <p className="ct-info">Matlao hid your profile photo and bio from other people. You still see them here.</p>}
             {profile.account.handle && <p className="ct-handle">@{profile.account.handle}</p>}
           </div>
-          {own ? <button type="button" className="ct-button" onClick={() => setEditing((open) => !open)} aria-expanded={editing}>{editing ? "Close editor" : "Edit profile"}</button> : <FollowControl accountId={profile.account.id} name={profile.account.displayName} following={profile.followedByViewer} />}
+          {own ? <button type="button" className="ct-button" onClick={() => setEditing((open) => !open)} aria-expanded={editing}>{editing ? "Close editor" : "Edit profile"}</button> : <div className="ct-portfolio-actions"><FollowControl accountId={profile.account.id} name={profile.account.displayName} following={profile.followedByViewer} />
+          {!own && <ProfileMenu id={profile.account.id} name={profile.account.displayName} onChoose={setChosen} />}</div>}
         </div>
-        {!own && <ProfileMenu id={profile.account.id} name={profile.account.displayName} onBlocked={() => setBlockedNow({ id: profile.account.id, name: profile.account.displayName })} />}
+        {!own && chosen && <ProfileAction action={chosen} id={profile.account.id} name={profile.account.displayName} onBlocked={() => setBlockedNow({ id: profile.account.id, name: profile.account.displayName })} />}
+        {own && editing && profile.editable && <ProfileEditor profile={profile} onSaved={() => { setEditing(false); result.reload(); }} />}
         <p className="ct-portfolio-counts">
           <span><strong>{profile.followerCount}</strong> {profile.followerCount === 1 ? "follower" : "followers"}</span>
           <span><strong>{profile.followingCount}</strong> following</span>
@@ -242,24 +245,12 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
           {!own && <Link className="ct-products-pill" href="#products"><Icon name="bag" size={16} /> Products and services</Link>}
           {own && <Link href="/account/">Account settings</Link>}
         </div>
-        {own && <nav className="mn-me-links ct-me-links" aria-label="Your account">
-          <Link href="/account/#invite"><Icon name="gift" size={19} /> Invite friends</Link>
-          <Link href="/people/"><Icon name="makers" size={19} /> Find accounts to follow</Link>
-          <Link href="/listings/"><Icon name="bag" size={19} /> Your products and services</Link>
-          <Link href="/activity/"><Icon name="activity" size={19} /> Activity and enquiries</Link>
-          <Link href="/library/"><Icon name="collection" size={19} /> Your library</Link>
-          <Link href="/saved/"><Icon name="saved" size={19} /> Saved posts</Link>
-          {session && !session.account.managed && <Link href="/plans/"><Icon name="user" size={19} /> {session.account.plan === "Free" ? "Upgrade" : "Manage membership"}</Link>}
-          {session && <Link href="/promote/"><Icon name="discover" size={19} /> Promote a post</Link>}
-          <Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>
-        </nav>}
         {own && <InviteNudge place="profile" />}
-        {own && editing && profile.editable && <ProfileEditor profile={profile} onSaved={() => { setEditing(false); result.reload(); }} />}
       </div>
     </header>
     <section className="ct-collections-block" aria-label="Profile collections">
       <h2>Collections</h2>
-      {!collections.length && <p>{own ? "Choose a collection when you add your first post." : "No published collections yet."}</p>}
+      {!collections.length && (own ? <><p>Choose a collection when you add your first post.</p><Link className="ct-button" href="/studio/">Create a post</Link></> : <p>No published collections yet.</p>)}
       {collections.length > 0 && <div className="ct-albums">
         {collections.map((collection) => <Link key={collection.id} className="ct-album" href={collectionPath(collection.id)}>
           <AlbumCover name={collection.name} covers={collection.covers} lowData={lowData} />
@@ -277,13 +268,24 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
     </section>
     <ProfileOfferings accountId={profile.account.id} name={profile.account.displayName} own={own} />
     <SellerReviews sellerId={profile.account.id} />
+    {own && <section className="ct-me-pages" aria-labelledby="ct-me-pages"><h2 id="ct-me-pages">Your pages</h2><nav className="mn-me-links ct-me-links" aria-labelledby="ct-me-pages">
+      <Link href="/account/#invite"><Icon name="gift" size={19} /> Invite friends</Link>
+      <Link href="/people/"><Icon name="makers" size={19} /> People</Link>
+      <Link href="/listings/"><Icon name="bag" size={19} /> Your products and services</Link>
+      <Link href="/activity/"><Icon name="activity" size={19} /> Activity</Link>
+      <Link href="/library/"><Icon name="collection" size={19} /> Media library</Link>
+      <Link href="/saved/"><Icon name="saved" size={19} /> Saved posts</Link>
+      {session && !session.account.managed && <Link href="/plans/"><Icon name="user" size={19} /> {session.account.plan === "Free" ? "Upgrade" : "Manage membership"}</Link>}
+      {session && <Link href="/promote/"><Icon name="discover" size={19} /> Promote a post</Link>}
+      <Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>
+    </nav></section>}
   </div>;
 }
 
 export function ConnectedProfile() {
   const id = useSearchParams().get("id");
   if (!id) return <div className="ct-page"><p>Open a profile from a post.</p></div>;
-  return <div className="ct-page"><PortfolioView accountId={id} /></div>;
+  return <div className="ct-page"><PortfolioView key={id} accountId={id} /></div>;
 }
 
 function OwnerWelcome() {
@@ -323,25 +325,34 @@ function BlockedProfile({ id, name, onUnblocked }: { id: string; name: string; o
   </section>;
 }
 
-/** v10's ••• on someone else's profile: Report, Block and, for staff, Moderate open in place under it. */
-function ProfileMenu({ id, name, onBlocked }: { id: string; name: string; onBlocked: () => void }) {
+type ProfileChoice = "report" | "block" | "moderate";
+
+/** v10's ••• on someone else's profile, beside Follow. What it opens appears in place, under the name. */
+function ProfileMenu({ id, name, onChoose }: { id: string; name: string; onChoose: (choice: ProfileChoice | null) => void }) {
   const { session, status } = useSession();
   const menuId = useId();
   const [menu, setMenu] = useState(false);
-  const [chosen, setChosen] = useState<"" | "report" | "block" | "moderate">("");
   const staff = session?.capabilities.editorialReview === true;
   if (!session) return status === "loading" ? null : <ReportMember kind="profile" id={id} label="•••" title={"Report " + name + "’s profile"} />;
-  function choose(value: "report" | "block" | "moderate") { setChosen(value); setMenu(false); }
+  function choose(value: ProfileChoice) { onChoose(value); setMenu(false); }
   return <div className="ct-profile-menu">
-    <button type="button" className="ct-more-button" aria-label={"More for " + name} aria-expanded={menu} aria-controls={menuId} onClick={() => { setMenu(value => !value); setChosen(""); }}>•••</button>
+    <button type="button" className="ct-more-button" aria-label={"More for " + name} aria-expanded={menu} aria-controls={menuId} onClick={() => { setMenu(value => !value); onChoose(null); }}>•••</button>
     {menu && <div id={menuId} className="ct-profile-menu-list" role="group" aria-label={"Actions for " + name} onKeyDown={event => { if (event.key === "Escape") setMenu(false); }}>
       <button type="button" onClick={() => choose("report")}>Report this profile</button>
       <button type="button" onClick={() => choose("block")}>Block {name}</button>
       {staff && <button type="button" onClick={() => choose("moderate")}>Moderate</button>}
     </div>}
-    {chosen === "report" && <ReportMember startOpen kind="profile" id={id} label="Report this profile" title={"Report " + name + "’s profile"} />}
-    {chosen === "block" && <BlockAccount startOpen accountId={id} name={name} onChanged={blocked => { if (blocked) onBlocked(); }} />}
-    {chosen === "moderate" && <ModerationPanel startOpen kind="profile" id={id} />}
+  </div>;
+}
+
+function ProfileAction({ action, id, name, onBlocked }: { action: ProfileChoice; id: string; name: string; onBlocked: () => void }) {
+  const panel = useRef<HTMLDivElement>(null);
+  // Report puts the cursor in its first field; the others start at the panel, so the keyboard follows.
+  useEffect(() => { if (action !== "report") panel.current?.focus(); }, [action]);
+  return <div className="ct-profile-action" ref={panel} tabIndex={-1}>
+    {action === "report" && <ReportMember startOpen kind="profile" id={id} label="Report this profile" title={"Report " + name + "’s profile"} />}
+    {action === "block" && <BlockAccount startOpen accountId={id} name={name} onChanged={blocked => { if (blocked) onBlocked(); }} />}
+    {action === "moderate" && <ModerationPanel startOpen kind="profile" id={id} />}
   </div>;
 }
 

@@ -25,6 +25,14 @@ export function budgetMinor(input: string): number | null {
   return Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
 }
 
+/** An amount as people type it: "GHS 1,000", "1,000.50" and "50." are fine. Null when it isn't one. */
+export function typedMinor(input: string, currency: string): number | null {
+  let text = input.trim();
+  if (text.toUpperCase().startsWith(currency.toUpperCase())) text = text.slice(currency.length).trim();
+  if (/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(text)) text = text.replaceAll(",", "");
+  return budgetMinor(text.replace(/\.$/, ""));
+}
+
 /** The conservative guarantee the server promises: every impression may reach its highest outcome. */
 export function guaranteedImpressions(minor: number, baseMicros: number, maxMultiple: number): number {
   return Math.floor((minor * MICROS_PER_MINOR) / (baseMicros * maxMultiple));

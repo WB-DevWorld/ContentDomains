@@ -308,7 +308,7 @@ export function EnquiryButton({ offering, postId, returnTo }: { offering: Offeri
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  if (session?.account.id === offering.accountId) return <span className="ct-field-note">Your offering</span>;
+  if (session?.account.id === offering.accountId) return <span className="ct-field-note">Yours</span>;
   if (!session) return <a className="ac-button" href={signInPath(returnTo ?? (postId ? postPath(postId) + "#services" : "/"))}>Sign in to enquire</a>;
   if (session.account.managed) return <span className="ct-field-note">Curated accounts don’t send enquiries.</span>;
   if (!session.capabilities.enquiries) return <span className="ct-field-note">Enquiries are temporarily unavailable.</span>;
