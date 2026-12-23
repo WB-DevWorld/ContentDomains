@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { clearDrafts } from "./shop-momo";
 
 export type SignOutScope = "this_app" | "all_connected_apps";
 type SignOutResult = { signedOut?: boolean; sharedSignOut?: string; redirectTo?: string };
@@ -19,6 +20,7 @@ export function accessLobbySignOut(value: unknown): string | null {
  */
 export async function signOut(scope: SignOutScope, csrfToken: string): Promise<string> {
   const result = await api<SignOutResult>("/api/auth/logout", { method: "POST", csrfToken, body: { scope } });
+  clearDrafts();
   const next = scope === "all_connected_apps" ? accessLobbySignOut(result?.redirectTo) : null;
   if (next) { location.assign(next); return ""; }
   if (scope === "all_connected_apps") {

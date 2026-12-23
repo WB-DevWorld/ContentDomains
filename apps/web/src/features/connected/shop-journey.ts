@@ -14,12 +14,10 @@ export function deliverySentence(products: PromiseProduct[], settings: PromiseSe
   if (!here.length || !settings.deliveryCountries.length) return "";
   if (settings.deliveryAreas && !settings.deliveryAreas.length && here.every(pricedBeforePayment)) return "";
   const where = settings.deliveryCountries.map(code => settings.countries[code] ?? code).join(", ");
-  // The product page's answer does not list the areas. Unknown is not "everywhere" (M-143).
-  if (!settings.deliveryAreas && here.every(pricedBeforePayment)) return `Delivery to selected areas in ${where}. Your bag lists them and shows the delivery price before you pay.`;
-  const areas = settings.deliveryAreas?.length ? `${settings.deliveryAreas.length} ${settings.deliveryAreas.length === 1 ? "area" : "areas"} in ${where}` : where;
-  if (here.every(pricedBeforePayment)) return `Delivery to ${areas}. You see the delivery price before you pay.`;
-  if (here.some(pricedBeforePayment)) return `Delivery to ${areas}. Your bag shows how delivery is priced.`;
-  return `Delivery to ${areas}. You pay for the goods, then approve a delivery price.`;
+  // M-151: a connected store may offer a courier, a bus station or both, by basket, so the bag says which.
+  if (here.every(pricedBeforePayment)) return `Delivery in ${where}. Your bag shows the choices and their prices before you pay.`;
+  if (here.some(pricedBeforePayment)) return `Delivery in ${where}. Your bag shows how delivery is priced.`;
+  return `Delivery to ${where}. You pay for the goods, then approve a delivery price.`;
 }
 
 /** Tags members use for looks, by the word in a product's title or category that points to them. */
@@ -65,6 +63,13 @@ const NEW_DAYS = 21;
 export function isNew(createdAt: string | null | undefined, now: number): boolean {
   const at = createdAt ? Date.parse(createdAt) : NaN;
   return Number.isFinite(at) && now - at >= 0 && now - at < NEW_DAYS * 86_400_000;
+}
+
+/** What to say once waiting orders were asked about: an order that closed is never called paid. */
+export function checkedMessage(stages: string[]): string {
+  const moved = stages.filter(stage => stage !== "awaiting-payment");
+  if (!moved.length) return "";
+  return moved.every(stage => stage === "cancelled") ? "An order closed without a confirmed payment. See why below." : moved.some(stage => stage === "needs-review") ? "The shop is checking a payment. See the order below." : "Payment confirmed. Your order is placed.";
 }
 
 type Tracked = { stage: string; method: "pickup" | "delivery"; backend?: "woocommerce" | "medusa"; readyAt?: string | null; deliveredAt?: string | null };

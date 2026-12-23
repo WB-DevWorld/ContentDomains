@@ -1668,3 +1668,20 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Agent choices, open to change:** Paystack only, with no manual MoMo for plans, as on Medusa's side; with this provider, card top-ups of the wallet are closed unless WooCommerce is still connected, because Paystack's one webhook address is Medusa's; closed invoices are checked for late payments until 30 days after they were made.
 - **Known limit:** Medusa's answer does not say whether it used Paystack's test or live key, so `MATLAO_BILLING_MODE` must be set to match by hand.
 - **Migration 0118** allows the provider `medusa` and adds the payment reference, the Medusa order and the last check to `billing_invoices`.
+
+## M-151 · 23 December 2026 · The shop's delivery choices and manual MoMo
+
+**Authority:** the owner passed on the Medusa and Delivery Engine teams' note on 23 December 2026, with both items wanted before 26 December. Prices, wording and time limits are Medusa's. The other choices below are the agent's and open to change.
+
+- **Medusa decides the choices.** The bag shows the names, descriptions and prices Medusa gives for exactly that bag: same day, next day, bus station and pickup. They are read again after every bag change. If a price moves or a choice goes away before the order is placed, checkout stops, keeps the bag and shows the new price.
+- **The old flat delivery option is hidden as soon as Medusa offers a named one**, and used when it is the only one, so either side can be released first.
+- **The bus station option takes any town.** It asks for the town, the Accra station and a phone number. The delivery areas in Admin > Shop still limit same-day and next-day delivery.
+- **Pay with MoMo on your phone appears only when Medusa offers it.** The order has its own page, `/shop/pay/?order=`, with the account, the amount, the time left and the form. Both the transaction ID and a screenshot are required. Medusa's own message is shown for every status, so its checking hours are not written in Matlao.
+- **Sending proof is not payment.** Matlao marks a MoMo order paid only when Medusa reports the full amount captured after staff check it. Until then the bag, orders, notices and Admin say it is being checked, and it cannot be dispatched. The database refuses a paid MoMo order without that check, because the previous release, after a rollback, would take a placed order for a paid one.
+- **One unpaid MoMo order at a time** for each account, because each one holds stock.
+- **Proof is kept only in Medusa.** Matlao passes it on and stores only when it was sent. What the member typed is kept on their device until it is sent, so it is still there after signing in again.
+- **The tick box above the order button is gone for the connected shop.** The button names the exact total Medusa charges, which is the same agreement with one step less. If the total differs when the order is made, nothing is placed.
+- **The pickup desk becomes CETECH Ghana, School Junction, Ashaley Botwe**, only where the first example text was never changed.
+- Deleting an account does not cancel a MoMo order whose proof was already sent, because money may have moved.
+- Not in this change: warning that same-day delivery has closed for the day (Medusa's description gives the time), and who checks MoMo payments, which the owner still has to name.
+- **Product photos from cetechbpa.com are allowed** (and its staging site, and WordPress's picture service for those two only), because the ERPNext team's launch products use them. Only pictures: no script or data from there.

@@ -44,7 +44,7 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   officialCountries: ['GH'],
   deliveryCountries: ['GH'],
   pickupEnabled: true,
-  pickupDesk: 'Osu pickup desk',
+  pickupDesk: 'CETECH Ghana, School Junction, Ashaley Botwe',
   externalEnabled: true,
   externalCountries: ['GH'],
   externalCategories: ['Wigs'],
