@@ -1196,7 +1196,7 @@ or a link key and answer only what a signed-out guest may already see.
 
 Only while `MATLAO_SIGNUP_MODE=invite`. Existing members sign in as before.
 
-- `GET /api/auth/signup?invite=CODE` and `GET /api/auth/login?invite=CODE` carry a code into the sign-in. A new person whose code is missing, unknown, used or withdrawn is sent to `/join/?needed=1`; no identity or account is created. The code is spent in the same transaction that creates the account.
+- `GET /api/auth/signup?invite=CODE` and `GET /api/auth/login?invite=CODE` carry a code into the sign-in. A new person whose code is missing, unknown, used or withdrawn is sent to `/join/?needed=1` (from a closed country, `/join/?closed=1`), with `next=<returnTo>` unless that is the feed, so a code entered there leads back to the page (M-153); no identity or account is created. The code is spent in the same transaction that creates the account.
 - `GET /api/signup-mode` (public) → `{ inviteOnly, closed }`, for the visitor's own country when the trusted network gives one (M-129).
 - M-129 addendum: `GET /api/plans` and `GET /api/billing/me` add `shownCurrency`, `rate` (cedis for one unit) and `shownPrices` (per plan and interval); `plans[].prices` stay the GHS charged. `POST /api/billing/quote` adds `shownAmount`, `shownCurrency`. Invoices add `shownAmount`, `shownCurrency` (null for GHS). Admin `PUT /api/admin/billing/plans` takes optional `localPrices: { CUR: { Basic…Ultra: { monthly, quarterly, annual } } }`; `PUT /api/admin/countries` takes `rates: { CUR: cedis }`.
 - `GET /api/countries` (public, cached an hour) → `{ countries: [{ code, name }], currencies }` (M-129).

@@ -4,8 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import Icon from "@/components/Icon";
 import { api, errorText } from "./api";
-import { SignupConsent } from "./legal-links";
-import { signInPath, signupPath } from "./mode";
+import { GuestActions } from "./guest-prompt";
 import PromoteFlow from "./PromoteFlow";
 import { isLive, isUnpaid, promoteHref, shortMoney } from "./promote-plan";
 import { PayingNotice, PostPicture, creditEnds, usePostPictures, type Mine, type PostOptions, type WalletBrief } from "./promote-shared";
@@ -44,8 +43,7 @@ function PromoteIntro() {
       <li><strong>Choose who sees it</strong><span>Everyone in the country, or people looking at one area.</span></li>
       <li><strong>Set a budget</strong><span>You pay once, and never more than you choose.</span></li>
     </ol>
-    <div className="ct-actions"><a className="ct-button" href={signInPath(here)}>Sign in to start</a><a className="ct-button ct-button-soft" href={signupPath(here)}>Create an account</a></div>
-    <SignupConsent />
+    <GuestActions to={here} signInLabel="Sign in to start" />
     <p><Link className="ct-text-link" href="/promote/how-it-works/">How it works</Link></p>
   </div>;
 }

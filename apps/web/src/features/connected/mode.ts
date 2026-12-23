@@ -2,7 +2,7 @@ export function safeReturnTo(value: string | null | undefined): string {
   if (!value || !value.startsWith("/") || value.startsWith("//") || /[\\\r\n]/.test(value)) return "/";
   try {
     const url = new URL(value, "https://matlao.invalid");
-    if (url.origin !== "https://matlao.invalid" || /^\/(?:api\/auth|account)(?:\/|$)/.test(url.pathname)) return "/";
+    if (url.origin !== "https://matlao.invalid" || /^\/(?:\/|(?:api\/auth|account)(?:\/|$))/.test(url.pathname)) return "/"; // "/..//x" only turns into "//x" here
     return url.pathname + url.search + url.hash;
   } catch {
     return "/";
@@ -42,14 +42,26 @@ export function routeReturnTo(pathname: string, search = "", hash = "") {
   return safeReturnTo(path + query + fragment);
 }
 
+/**
+ * Where the header's Sign in and Create an account lead back to. Pages about signing in are no
+ * use once signed in, so they give the page the person first came from, or the feed.
+ */
+export function headerReturn(here: string) {
+  const url = new URL(here.startsWith("/") && !here.startsWith("//") ? here : "/", "https://matlao.invalid");
+  if (/^\/account(?:\/|$)/.test(url.pathname)) return profileSignInReturn(url.searchParams.get("next"), url.searchParams.has("next"));
+  if (/^\/(?:join|signin-problem|auth-complete)(?:\/|$)/.test(url.pathname)) return safeReturnTo(url.searchParams.get("next"));
+  return safeReturnTo(here);
+}
+
 /** Profile sign-in returns to /me/ when the page did not ask for another destination. */
 export function profileSignInReturn(next: string | null | undefined, supplied: boolean) {
   if (!supplied) return safeReturnTo("/me/");
   return safeReturnTo(next);
 }
 
-export function postPath(id: string) {
-  return "/post/?id=" + encodeURIComponent(id);
+/** `key` opens a post shared by link only; keep it wherever a visitor returns to the post. */
+export function postPath(id: string, key?: string) {
+  return "/post/?id=" + encodeURIComponent(id) + (key ? "&key=" + encodeURIComponent(key) : "");
 }
 
 export function profilePath(id: string) {

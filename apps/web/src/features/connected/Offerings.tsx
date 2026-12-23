@@ -7,6 +7,7 @@ import { ModerationPanel } from "./Moderation";
 import { ReportPost } from "./Discussion";
 import type { Attachment, MediaItem, Offering, Page, Place, Post, Thread } from "./contracts";
 import { postPath, profilePath, safeMediaUrl, signInPath } from "./mode";
+import { GuestCreate } from "./guest-prompt";
 import { useResource } from "./resource";
 import { postAttachmentsPath } from "./page-paths";
 import { AccountRequired, useSession } from "./session";
@@ -167,7 +168,8 @@ function areaKey(place: Place) { return place.id || place.name; }
  * creator's own offering pinned first, then other providers who attached a similar service.
  */
 export function PostOfferings({ post, linkKey, onCount }: { post: Post; linkKey?: string; onCount?: (count: number) => void }) {
-  const { session } = useSession();
+  const { session, status } = useSession();
+  const here = postPath(post.id, linkKey) + "#services";
   const selectId = useId();
   const [areaId, setAreaId] = useState("");
   const attachments = useResource<Page<Attachment>>(postAttachmentsPath(post.id, linkKey), session?.account.id ?? "guest");
@@ -203,16 +205,17 @@ export function PostOfferings({ post, linkKey, onCount }: { post: Post; linkKey?
             {outside && <small>Outside your selected area · {desired!.name}</small>}
           </span>
         </a>
-        <div id="original-service"><PostOfferCard offering={own.offering} postId={post.id} original /></div>
+        <div id="original-service"><PostOfferCard offering={own.offering} postId={post.id} original returnTo={here} /></div>
       </>}
       {matches.length > 0 ? <div className="ld-alternative-offers">
         <h3>{desired ? "Other providers in " + desired.name : "Other providers"}</h3>
         <p className="ld-alternative-intro">These providers offer a similar service. Ask to see their own work. The post stays credited to {post.author.displayName}.</p>
-        <ul className="ld-offerlist">{matches.map(item => <li key={item.id}><PostOfferCard offering={item.offering} postId={post.id} attachmentId={item.id} /></li>)}</ul>
+        <ul className="ld-offerlist">{matches.map(item => <li key={item.id}><PostOfferCard offering={item.offering} postId={post.id} attachmentId={item.id} returnTo={here} /></li>)}</ul>
       </div> : <div className="ld-empty" role="status">
         {desired ? <>No other providers on this post list {desired.name} as a service area. <button className="ld-link-button" type="button" onClick={() => setAreaId("")}>Show all service areas</button></>
           : own ? "No other providers have attached a service to this post yet." : "No products or services are attached to this post yet. Nothing here is required to enjoy the post."}
       </div>}
+      {status === "guest" && (own || matches.length > 0) && <GuestCreate to={here} />}
     </>}
   </section></BookingOptions>;
 }
@@ -239,7 +242,7 @@ export function PostOfferCard({ offering, postId, attachmentId, original, return
     <div className="ld-offer-actions">
       <BookButton offering={offering} />
       <EnquiryButton offering={offering} postId={postId} returnTo={returnTo} />
-      {attachmentId && postId && <ReportPost postId={postId} attachmentId={attachmentId} label={"Report " + offering.name} />}
+      {attachmentId && postId && <ReportPost postId={postId} attachmentId={attachmentId} label={"Report " + offering.name} returnTo={returnTo} />}
     </div>
     <OfferingReviews offeringId={offering.id} sellerId={offering.accountId} />
     <ModerationPanel kind="offering" id={offering.id} />
@@ -329,7 +332,8 @@ export function EnquiryButton({ offering, postId, returnTo }: { offering: Offeri
  * see another member's active offerings and enquire; the owner sees theirs with a link to manage them.
  */
 export function ProfileOfferings({ accountId, name, own }: { accountId: string; name: string; own: boolean }) {
-  const { session } = useSession();
+  const { session, status } = useSession();
+  const here = "/profile/?id=" + encodeURIComponent(accountId) + "#products";
   const list = useResource<Page<Offering>>("/api/offerings?accountId=" + encodeURIComponent(accountId), session?.account.id ?? "guest");
   const items = (list.data?.items ?? []).filter(item => item.status === "active");
   if (!own && list.data && !items.length) return null;
@@ -337,7 +341,8 @@ export function ProfileOfferings({ accountId, name, own }: { accountId: string; 
     <div className="ct-section-heading"><h2 id="profile-offerings-heading">{own ? "Your products and services" : "Products and services"}</h2>{own && <Link className="ct-text-link" href="/listings/">Manage</Link>}</div>
     {list.loading && !list.data ? <Loading text="Opening products and services…" /> : list.error ? <Problem message={list.error} retry={list.reload} />
       : !items.length ? <p className="ct-muted">Add a product or service, then attach it to a post. <Link className="ct-text-link" href="/listings/">Add one</Link></p>
-      : <BookingOptions offerings={items}><ul className="ld-offerlist ct-profile-offerlist">{items.map(item => <li key={item.id}><PostOfferCard offering={item} hideOwner returnTo={"/profile/?id=" + encodeURIComponent(accountId) + "#products"} /></li>)}</ul></BookingOptions>}
+      : <BookingOptions offerings={items}><ul className="ld-offerlist ct-profile-offerlist">{items.map(item => <li key={item.id}><PostOfferCard offering={item} hideOwner returnTo={here} /></li>)}</ul></BookingOptions>}
     {!own && items.length > 0 && <p className="ld-alternative-intro">Enquiries go to {name}. Their reply arrives in Activity.</p>}
+    {!own && items.length > 0 && status === "guest" && <GuestCreate to={here} />}
   </section>;
 }

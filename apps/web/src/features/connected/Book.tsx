@@ -6,7 +6,7 @@ import { api, errorText } from "./api";
 import type { Offering } from "./contracts";
 import { useResource } from "./resource";
 import { useSession } from "./session";
-import { signInPath } from "./mode";
+import { GuestActions } from "./guest-prompt";
 import { Loading, Problem } from "./Shell";
 import { bookingFeeText, bookingMoney, bookingOptionsPath, bookingPercent, type BookingOptionsView } from "./bookings-shared";
 import "./v10-promote.css";
@@ -72,7 +72,7 @@ function BookForm({ choice, rules, linkKey, back }: { choice: Choice; rules: str
   const fee = mode === "home" ? choice.homeFeeMinor : choice.salonFeeMinor;
   const feeBps = mode === "home" ? choice.homeFeeBps : choice.salonFeeBps;
   const here = typeof window === "undefined" ? "/book/" : window.location.pathname + window.location.search;
-  if (!session) return <section className="mb-card"><p>{feeLine(choice)}</p><a className="ct-button" href={signInPath(here)}>Sign in to book</a></section>;
+  if (!session) return <section className="mb-card"><p>{feeLine(choice)}</p><GuestActions to={here} signInLabel="Sign in to book" /></section>;
 
   async function submit(event: FormEvent) {
     event.preventDefault();

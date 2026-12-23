@@ -1,10 +1,11 @@
 "use client";
 import { Activity, Suspense, createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { api, ApiError, errorText } from "./api";
 import { parseSession, type Session } from "./contracts";
-import { passwordCheckPath, quietReturnPath, routeReturnTo, signInPath, signupPath } from "./mode";
+import { passwordCheckPath, quietReturnPath, routeReturnTo, signInPath } from "./mode";
 import { useRouteReturn } from "./route-return";
-import { SignupConsent } from "./legal-links";
+import { GuestActions, guestPrompt } from "./guest-prompt";
 import {
   accountRecoveryView, createSessionMonitor, initialSessionState, isReauthenticationMessage,
   sameSessionOwner, SESSION_TICK_MS, sessionTickDue, sessionWakeDue, sessionExpiry, sessionOwnerKey, sessionRequestEpoch, type SessionState,
@@ -224,7 +225,8 @@ export const useSession = () => useContext(Context);
 
 function GuestPromptLinks() {
   const to = useRouteReturn();
-  return <div className="ct-empty"><span className="ct-eyebrow">Your Matlao</span><h1>Make room for your ideas.</h1><p>Sign in to share posts, keep your media and follow up on enquiries.</p><div className="ct-actions"><a className="ct-button" href={signInPath(to)}>Sign in</a><a className="ct-button ct-button-soft" href={signupPath(to)}>Create an account</a></div><SignupConsent /></div>;
+  const { title, text, staff } = guestPrompt(usePathname() || "/");
+  return <div className="ct-empty"><h1>{title}</h1><p>{text}</p><GuestActions to={to} create={!staff} /></div>;
 }
 
 function GuestPrompt() {

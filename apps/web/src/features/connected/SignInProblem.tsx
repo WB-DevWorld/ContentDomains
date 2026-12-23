@@ -71,7 +71,7 @@ export default function SignInProblem() {
       <Link className="ct-button ct-button-soft" href="/">Browse as a guest</Link>
     </div>
     {/* For a remembered AccessLobby sign-in that belongs to someone else on this device. */}
-    <p><a className="ct-text-link" href={passwordCheckPath("/")}>Sign in with your password instead</a></p>
-    <Link className="ct-text-link" href="/help/">Get help</Link>
+    {key !== "session_ended" && <p><a className="ct-text-link ct-tap-link" href={passwordCheckPath("/")}>Sign in with a different account</a></p>}
+    <Link className="ct-text-link ct-tap-link" href="/help/">Get help</Link>
   </section>;
 }

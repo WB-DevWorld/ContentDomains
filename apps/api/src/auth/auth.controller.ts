@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Logger, Controller, Delete, ForbiddenException, Get, HttpException, Param, Post, Put, Query, Req, Res, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { safeReturnTo } from './auth.crypto.js';
 import { AuthService, CountryClosed, InviteNeeded, PasswordCheckNeeded, QuietReturnDeclined, SignInRefused, type SignInRefusal } from './auth.service.js';
 
 @Controller('auth')
@@ -28,7 +29,7 @@ export class AuthController {
     // /join/ first instead of making them create an AccessLobby account only to be turned away.
     if (typeof invite !== 'string' || !invite.trim()) {
       const { rule } = await this.auth.signupRuleFor(req);
-      if (rule !== 'open') { res.redirect(303, rule === 'closed' ? '/join/?closed=1' : '/join/'); return; }
+      if (rule !== 'open') { res.redirect(303, joinPage(rule === 'closed' ? 'closed' : null, safeReturnTo(returnTo))); return; }
     }
     const started = await this.auth.start(req, returnTo, true, false, false, invite);
     res.setHeader('Set-Cookie', started.setCookie);
@@ -46,12 +47,12 @@ export class AuthController {
       }
       if (error instanceof InviteNeeded) {
         // Invite-only (M-066): explain, and offer the waitlist. Nothing was created.
-        res.redirect(303, '/join/?needed=1');
+        res.redirect(303, joinPage('needed', error.returnTo));
         return;
       }
       if (error instanceof CountryClosed) {
         // M-129: Matlao does not take new profiles from this country yet. Nothing was created.
-        res.redirect(303, '/join/?closed=1');
+        res.redirect(303, joinPage('closed', error.returnTo));
         return;
       }
       if (error instanceof QuietReturnDeclined) {
@@ -143,6 +144,14 @@ export class AuthController {
     res.setHeader('Set-Cookie', ended.setCookie);
     return ended.result;
   }
+}
+
+/** /join/ with why the person is there and the page they came from, so a code takes them back to it (M-153). */
+export function joinPage(why: 'closed' | 'needed' | null, returnTo: string): string {
+  const query = new URLSearchParams();
+  if (why) query.set(why, '1');
+  if (returnTo !== '/' && !/^\/join(?:\/|\?|#|$)/.test(returnTo)) query.set('next', returnTo);
+  return '/join/' + (query.size ? '?' + query.toString() : '');
 }
 
 export function signInProblem(error: unknown): SignInRefusal | 'unavailable' | 'expired' | null {
