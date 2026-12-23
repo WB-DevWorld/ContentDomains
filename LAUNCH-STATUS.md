@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 11:01 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 11:03 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 10:56
 **Overall: not ready yet.** Plan payments are merged. Delivery choices and manual MoMo are built and not merged. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -35,8 +35,8 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | What | State |
 |---|---|
 | PR 263: delivery choices, manual MoMo, product picture addresses for the CETECH shop site (M-151, migration 0119) | The approved commit `dcd77d0` no longer merges cleanly, because PR 265 changed the same notes. A new commit, review and owner approval are needed. Tried only against a stand-in Medusa |
-| Returns, terms and privacy pages (M-152) | The owner approved the drafts for use on 23 Dec. Returns: 14 days for a change of mind, hair only if unopened, and wrong, faulty or late items covered even when opened. Being built, not merged |
-| PR 262: hide a person suspended in AccessLobby (M-149, migration 0117); draft terms and privacy notice name Medusa and Paystack | Built. Not needed for the launch. Its final review follows once PR 263 is merged |
+| PR 254: returns, hair returns, delivery, Buyer Protection, shop terms, terms of service and privacy pages | The owner approved the drafts for use on 23 Dec. Returns: 14 days for a change of mind, hair only if unopened, and wrong, faulty or late items covered even when opened. Being built, not merged |
+| PR 262: hide a person suspended in AccessLobby (M-149, migration 0117) | Built. Not needed for the launch. Its final review follows once PR 263 is merged |
 
 **No other merges to `main`** until PR 263 is in.
 
@@ -63,6 +63,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Medusa | Staging proven to run the `staging` branch, with the seed. The owner has these steps |
 | Medusa | The MoMo fix for payments captured with Medusa's own button. Until then, staff use only Confirm on the MoMo page |
 | Medusa | Keep the flat GHS 30 option until PR 263 is on staging. **New rule once PR 263 is merged:** as soon as Medusa offers any option coded `cb-delivery-…`, Matlao stops selling the flat one. Every named option needs a price, and its code may use only letters and hyphens |
+| Medusa, Delivery Engine | Add the approved refund deadlines to the staff guide: returns checked within 5 working days; refunds, including MoMo sent by hand, sent within 2 working days of approval; sold-out orders refunded within 7 days; disputes decided in 10 working days |
 | Medusa | For plans on staging: the shared secret and addresses, and the plan products |
 | ERPNext, PIM, Bridge | Launch products, prices and stock in production Medusa |
 | AccessLobby | Confirm that used renewal tokens are refused before we turn on longer sign-ins |
@@ -79,7 +80,6 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 ## Not part of the launch
 
 - PR 266 (small billing fix: staff keep seeing their own note when a payment they closed is paid later): in review, needs the owner, waits for PR 263.
-- PR 254 (shop policy drafts): needs the owner and a lawyer.
 - PRs 243 and 244 (library updates): after the launch. PR 244 fixes no known security problem, and would run our tests on PostgreSQL 19 while the servers run 17.
 
 ## Risks
@@ -94,6 +94,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 11:03.** PR 254 (policy and legal pages) is now part of the launch and in progress. It brings refund deadlines the Medusa staff guide needs.
 - **23 Dec, 11:01.** The owner approved the returns, terms and privacy drafts for use, so the launch no longer waits for a lawyer. PR 263 has a new commit, `28b55e6`, with checks running.
 - **23 Dec, 11:00.** The owner approved the returns draft as the launch-day refund rule. The lawyer's check is still open. PR 266 added to the list.
 - **23 Dec, 10:56.** PR 263 needs a new commit, review and owner approval, because PR 265 (notes for plan payments) changed the same lines. Merges to main are paused until it is in.
