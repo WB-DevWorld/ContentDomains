@@ -66,7 +66,7 @@ We review reports and may hide or remove content, return a post to draft, or lim
 
 ## 9. Ending your account
 
-- You can delete your account at any time in **Account and settings**, under **Your data**. You then have 30 days to change your mind. After that your Matlao content is removed.
+- You can delete your account at any time in **Account and settings**, under **Your data**. You then have 30 days to change your mind. After that your content and profile are removed from Matlao. Section 12 of the [privacy notice](privacy-notice.md) lists what we still hold.
 - Deleting your Matlao account does not delete your AccessLobby account.
 - We may suspend or close an account that seriously or repeatedly breaks these terms, or when the law requires it. Where we can, we will tell you why and how to appeal.
 

@@ -79,7 +79,7 @@ An order is **late** when it has not arrived by its delivery time (see section 2
 | 3 days late or more, and you keep it | You keep it, and we refund the delivery fee. |
 | Late, and you no longer want it | Refuse it at the door, or tell us within 14 days. We collect it free and refund everything, including delivery. |
 | It arrives after we already refunded you | Tell us. Choose to buy it at the price you paid, or hand it to the courier we send. You pay nothing to return it. |
-| We confirmed a date in writing for an event, and missed it | Full refund including delivery, even if it arrives the next day. Return it free and unused, even if you opened the pack. |
+| We confirmed a date in writing for an event, and missed it | Full refund including delivery, even if it arrives the next day. Return it free and unused, even if you opened the hair pack. |
 
 **A late order is never a reason to refuse your refund.** The item must still be unused if you send it back because it was late. An opened hair pack is fine in this case.
 
