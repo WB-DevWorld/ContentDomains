@@ -113,6 +113,10 @@ services:
       MATLAO_BILLING_PROVIDER: ${MATLAO_BILLING_PROVIDER:-}
       PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
       PAYSTACK_PUBLIC_KEY: ${PAYSTACK_PUBLIC_KEY:-}
+      # Plan payments through CETECH's Medusa (M-150, docs/BILLING-MEDUSA.md), when the provider is
+      # medusa. The secret is shared with Medusa and stays on the server. Needs no Paystack key here.
+      MATLAO_PLANS_MEDUSA_URL: ${MATLAO_PLANS_MEDUSA_URL:-}
+      MATLAO_PLANS_SECRET: ${MATLAO_PLANS_SECRET:-}
       # Read by the code but not passed before 14 Dec 2026, so setting them in the env file did nothing.
       # Connected shops (M-117), JSON list; the worker needs it too for the Medusa pass.
       MATLAO_SHOP_STORES: ${MATLAO_SHOP_STORES:-}
@@ -190,6 +194,10 @@ services:
       MATLAO_BILLING_PROVIDER: ${MATLAO_BILLING_PROVIDER:-}
       PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
       PAYSTACK_PUBLIC_KEY: ${PAYSTACK_PUBLIC_KEY:-}
+      # Plan payments through CETECH's Medusa (M-150, docs/BILLING-MEDUSA.md), when the provider is
+      # medusa. The secret is shared with Medusa and stays on the server. Needs no Paystack key here.
+      MATLAO_PLANS_MEDUSA_URL: ${MATLAO_PLANS_MEDUSA_URL:-}
+      MATLAO_PLANS_SECRET: ${MATLAO_PLANS_SECRET:-}
       # Read by the code but not passed before 14 Dec 2026, so setting them in the env file did nothing.
       # Connected shops (M-117), JSON list; the worker needs it too for the Medusa pass.
       MATLAO_SHOP_STORES: ${MATLAO_SHOP_STORES:-}

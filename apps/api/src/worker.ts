@@ -5,6 +5,7 @@ import { BillingService } from './billing/billing.service.js';
 import { articlesWritten } from './billing/monthly-use.js';
 import { allowance, loadSettings } from './billing/plan-settings.js';
 import { paystackStartupProblem } from './billing/paystack.js';
+import { medusaPlansStartupProblem } from './billing/medusa-plans.js';
 import { IntelligenceService } from './intelligence/intelligence.service.js';
 import { ShopService } from './shop/shop.service.js';
 import { ShopSaves } from './shop/saves.js';
@@ -660,6 +661,8 @@ async function runWorker() {
   const billing=new BillingService(db);
   const paystackProblem=paystackStartupProblem();
   if(paystackProblem) process.stderr.write(JSON.stringify({time:new Date().toISOString(),level:'error',event:'paystack_refused',reason:paystackProblem})+'\n');
+  const medusaPlans=medusaPlansStartupProblem();
+  if(medusaPlans) process.stderr.write(JSON.stringify({time:new Date().toISOString(),level:'error',event:'medusa_plans_refused',reason:medusaPlans})+'\n');
   const shop=new ShopService(db,billing);
   const shopSaves=new ShopSaves(db,shop);
   const promotions=new PromotionService(db,billing,null);

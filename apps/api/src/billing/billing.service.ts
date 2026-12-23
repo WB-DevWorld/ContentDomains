@@ -14,14 +14,16 @@ import { loadWalletSettings, walletDebit } from '../wallet/wallet-ledger.js';
 import { memberPricing, shownAmount, visitorPricing, type Pricing } from './pricing.js';
 import { DAY, changeOutcome, effectivePlan, paidThrough, type Quote, type Term } from './terms.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, WooUnavailable, billingMode, metaValue, verifyWebhook, wooConfig, type Fetcher, type WooOrder } from './woocommerce.js';
-import { PaystackClient, PaystackUnavailable, billingProvider, isPaystackReference, paystackConfig, paystackKeyProblem, verifyPaystackSignature, type PaystackTransaction } from './paystack.js';
+import { MEDUSA_RETURN_PATH, MEDUSA_WEBHOOK_PATH, MedusaPlansClient, MedusaPlansUnavailable, medusaPlansConfig, medusaPlansProblem, verifyMedusaSignature, type PlanPayment } from './medusa-plans.js';
+import { logEvent } from '../observability.js';
+import { PaystackClient, PaystackUnavailable, billingProvider, isPaystackCheckoutUrl, isPaystackReference, paystackConfig, paystackKeyProblem, verifyPaystackSignature, type PaystackTransaction } from './paystack.js';
 
 // Plans and billing (M-052). Matlao is the only subscription scheduler. Each payment is
 // collected by the configured provider (MATLAO_BILLING_PROVIDER, M-119): WooCommerce as
 // one order, through whatever gateways it offers, including manual MoMo, where staff
 // confirm the transfer in WooCommerce and the order webhook activates the plan here; or
 // Paystack as one hosted-checkout transaction (card or Mobile Money), verified with
-// Paystack before anything changes. accounts.plan stays the one field every rule reads.
+// Paystack before anything changes; or CETECH's Medusa as one order, read back from it (M-150). accounts.plan stays the one field every rule reads.
 
 type SubscriptionRow = {
   account_id: string; plan: Exclude<Plan, 'Free'>; billing_interval: Interval; anchor_at: Date | string; anniversary_day: number;
@@ -35,7 +37,9 @@ type InvoiceRow = {
   payment_method: string | null; created_at: Date | string; paid_at: Date | string | null; note: string | null; simulated?: boolean;
   shown_currency?: string | null; shown_amount?: string | number | null;
   /** Migration 0072 (M-119); absent before it, meaning WooCommerce. */
-  provider?: 'woocommerce' | 'paystack' | 'simulated' | 'wallet';
+  provider?: 'woocommerce' | 'paystack' | 'simulated' | 'wallet' | 'medusa';
+  /** Migration 0118 (M-150). */
+  payment_reference?: string | null; medusa_order_id?: string | null; medusa_display_id?: string | number | null;
 };
 type PaystackRow = {
   reference: string; purpose: string; target_id: string; account_id: string; amount_minor: string | number; currency: string; mode: 'test' | 'live';
@@ -50,6 +54,10 @@ export const PAYSTACK_WEBHOOK_PATH = '/api/billing/paystack/webhook';
 const iso = (value: Date | string | number | null) => (value === null ? null : new Date(value).toISOString());
 const ms = (value: Date | string) => new Date(value).getTime();
 const earlyDays = (billing: BillingSettings) => Math.max(0, ...billing.reminderDays.map((d) => -d));
+/** Medusa's answers for an invoice nobody has paid; the worker closes them after 14 days. */
+const MEDUSA_UNPAID = new Set(['awaiting_payment', 'not_found']);
+/** How resolveInvoice marks an invoice a person has dealt with. */
+const RESOLVED = 'Resolved: ';
 const REPLACED = 'A newer choice replaced this one. Check Membership for the current payment.';
 
 export function termOf(row: SubscriptionRow): Term {
@@ -102,9 +110,16 @@ export class BillingService {
     return config ? new PaystackClient(config, this.fetcher) : null;
   }
 
+  /** Medusa for plan payments, when its settings are complete (M-150). Used for checking whatever the provider. */
+  private medusa(): MedusaPlansClient | null {
+    const config = medusaPlansConfig(this.env);
+    return config ? new MedusaPlansClient(config, this.fetcher) : null;
+  }
+
   /** Whether the provider that takes new plan payments is connected. */
   private providerConnected(): boolean {
-    return billingProvider(this.env) === 'paystack' ? this.paystack() !== null : wooConfig(this.env) !== null;
+    const provider = billingProvider(this.env);
+    return provider === 'medusa' ? this.medusa() !== null : provider === 'paystack' ? this.paystack() !== null : wooConfig(this.env) !== null;
   }
 
   /** Why member checkout is closed, or null when it is open. */
@@ -202,6 +217,8 @@ export class BillingService {
       periodStart: iso(row.period_start), periodEnd: iso(row.period_end), status: row.status,
       paymentUrl: row.status === 'awaiting_payment' ? row.payment_url : null, paymentMethod: row.payment_method,
       createdAt: iso(row.created_at), paidAt: iso(row.paid_at), simulated: row.simulated === true,
+      // M-150: the money has arrived and the order is being finished, so there is nothing left to pay.
+      confirming: row.status === 'awaiting_payment' && row.provider === 'medusa' && !row.payment_url,
     };
   }
 
@@ -242,6 +259,7 @@ export class BillingService {
     const wallet = viaWallet ? (await loadWalletSettings(this.db)).settings : null;
     if (wallet && !(wallet.enabled && wallet.payPlans)) throw new ServiceUnavailableException('Paying for plans from the wallet is paused by an admin.');
     if (wallet && wallet.currency !== settings.plans.currency) throw new ConflictException('The wallet and plan prices use different currencies.');
+    if (plan !== 'Free') await this.settleMedusaFirst('account_id', account.accountId);
     const prepared = await this.db.transaction(async (client) => {
       const owner = await this.isOwner(client, account);
       const acc = await client.query<{ managed: boolean; display_name: string }>('SELECT managed,coalesce(billing_name,display_name) AS display_name FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
@@ -250,6 +268,9 @@ export class BillingService {
       if (!owner) throw new ForbiddenException('Only the account owner can change its plan.');
       if (plan !== 'Free' && await this.deletionPending(client, account.accountId)) throw new ConflictException('This account is being deleted. Cancel the deletion request before choosing a plan.');
       const found = await client.query<SubscriptionRow>('SELECT * FROM account_subscriptions WHERE account_id=$1 FOR UPDATE', [account.accountId]);
+      // Checked again under the account lock: a payment whose money has arrived is never replaced, and the plan it buys is not changed under it (M-150).
+      const arrived = await client.query(`SELECT 1 FROM billing_invoices WHERE account_id=$1 AND ${CONFIRMING_SQL}`, [account.accountId]);
+      if (arrived.rows[0]) throw new ConflictException(CONFIRMING);
       const row = found.rows[0] && found.rows[0].status !== 'ended' ? found.rows[0] : null;
       const term = row ? termOf(row) : null;
       const current = await client.query<{ plan: Plan }>('SELECT plan FROM accounts WHERE id=$1', [account.accountId]);
@@ -304,6 +325,10 @@ export class BillingService {
       for (const old of stale) if (old.woo_order_id) await this.woo()?.cancelOrder(Number(old.woo_order_id)).catch(() => undefined);
       return this.startPaystack(account, invoice, settings.plans.currency);
     }
+    if (billingProvider(this.env) === 'medusa') {
+      for (const old of stale) if (old.woo_order_id) await this.woo()?.cancelOrder(Number(old.woo_order_id)).catch(() => undefined);
+      return this.startMedusa(account, invoice, settings.plans.currency);
+    }
     const woo = this.woo();
     if (!woo) throw new ServiceUnavailableException('The payment service is not connected yet.');
     for (const old of stale) if (old.woo_order_id) await woo.cancelOrder(Number(old.woo_order_id)).catch(() => undefined);
@@ -350,7 +375,8 @@ export class BillingService {
 
   async cancelInvoice(account: ActingAccount, idValue: unknown) {
     const id = uuid(idValue);
-    const found = await this.db.query<InvoiceRow>("UPDATE billing_invoices SET status='void',note='Cancelled by the member.',updated_at=now() WHERE id=$1 AND account_id=$2 AND status IN ('open','awaiting_payment') RETURNING *", [id, account.accountId]);
+    await this.settleMedusaFirst('id', id, account.accountId);
+    const found = await this.db.query<InvoiceRow>(`UPDATE billing_invoices SET status='void',note='Cancelled by the member.',updated_at=now() WHERE id=$1 AND account_id=$2 AND status IN ('open','awaiting_payment') AND NOT (${CONFIRMING_SQL}) RETURNING *`, [id, account.accountId]);
     const row = found.rows[0];
     if (!row) throw new ConflictException('This invoice can no longer be cancelled.');
     if (row.woo_order_id) await this.woo()?.cancelOrder(Number(row.woo_order_id)).catch(() => undefined);
@@ -406,7 +432,7 @@ export class BillingService {
   /** Where the member lands after Paystack's page: Membership, with a plain outcome. */
   returnUrl(outcome: string) {
     const origin = (() => { try { return new URL(this.env.APP_ORIGIN ?? '').origin; } catch { return ''; } })();
-    const state = outcome === 'paid' || outcome === 'already_handled' ? 'paid' : outcome === 'needs_review' ? 'review' : outcome === 'unknown' ? 'unknown' : 'pending';
+    const state = outcome === 'paid' || outcome === 'already_handled' ? 'paid' : outcome === 'needs_review' ? 'review' : outcome === 'unknown' ? 'unknown' : outcome === 'confirming' ? 'confirming' : 'pending';
     return `${origin}/plans/?payment=${state}`;
   }
 
@@ -529,6 +555,182 @@ export class BillingService {
     return 'needs_review';
   }
 
+  // ---------- Medusa (M-150) ----------
+
+  /** Asks Medusa to take a new invoice's exact amount and returns Paystack's page for it. */
+  private async startMedusa(account: ActingAccount, invoice: { id: string; quote: Quote; name: string; email: string | null }, currency: string) {
+    const medusa = this.medusa();
+    const closeInvoice = (note: string) => this.db.query("UPDATE billing_invoices SET status='void',note=$2,updated_at=now() WHERE id=$1 AND status='open'", [invoice.id, note]);
+    if (!medusa) { await closeInvoice('The payment service is not connected.'); throw new ServiceUnavailableException('The payment service is not connected yet.'); }
+    const amountMinor = Math.round(Number(invoice.quote.amount) * 100);
+    if (amountMinor <= 0) {
+      await closeInvoice('Nothing to pay online.');
+      throw new ConflictException('This change has nothing to pay online. Ask Matlao staff to apply it, or choose it when your period renews.');
+    }
+    if (!invoice.email) {
+      await closeInvoice('No email address for the payment receipt.');
+      throw new BadRequestException('Paying by card or Mobile Money needs an email address on your sign-in account for the receipt. Add one, then try again.');
+    }
+    // Recorded before the call: if the answer is lost, a payment made anyway is still found.
+    await this.db.query("UPDATE billing_invoices SET provider='medusa' WHERE id=$1", [invoice.id]);
+    const ask = { invoiceId: invoice.id, plan: invoice.quote.plan, interval: invoice.quote.interval, kind: invoice.quote.kind, amountMinor, currency, email: invoice.email, name: invoice.name };
+    let started: PlanPayment;
+    try {
+      // Asking twice for one invoice is safe: Medusa answers with the payment it already has.
+      started = await medusa.start(ask).catch((error) => { if (error instanceof MedusaPlansUnavailable) return medusa.start(ask); throw error; });
+      if (started.status !== 'awaiting_payment' || started.amountMinor !== amountMinor || started.currency !== currency || !isPaystackReference(started.reference)) throw new Error('Medusa answered with another payment.');
+      if (!isPaystackCheckoutUrl(started.paymentUrl)) throw new Error('Medusa sent an unexpected checkout address.');
+    } catch (error) {
+      // The member never saw a payment page, so nothing can have been charged.
+      logEvent({ level: 'error', event: 'medusa_plan_payment_not_started', invoice: invoice.id, reason: (error as Error).message });
+      await closeInvoice('The payment service could not start the payment.');
+      throw new ServiceUnavailableException('The payment service did not answer. Nothing was charged. Please try again shortly.');
+    }
+    // Kept even when a second tap has replaced this choice, so its payment can still be recognised.
+    await this.db.query('UPDATE billing_invoices SET payment_reference=$2,payment_url=$3,updated_at=now() WHERE id=$1', [invoice.id, started.reference, started.paymentUrl]);
+    const moved = await this.db.query("UPDATE billing_invoices SET status='awaiting_payment',updated_at=now() WHERE id=$1 AND status='open' RETURNING id", [invoice.id]);
+    if (!moved.rows[0]) throw new ConflictException(REPLACED);
+    await audit(this.db, account.identityId, account.accountId, 'billing.invoice_created', { invoice: invoice.id, plan: invoice.quote.plan, interval: invoice.quote.interval, amount: invoice.quote.amount, provider: 'medusa', reference: started.reference, mode: medusa.mode });
+    return { action: 'pay' as const, invoice: invoice.id, amount: invoice.quote.amount, currency, paymentUrl: started.paymentUrl };
+  }
+
+  /**
+   * Before a waiting payment is cancelled or replaced, asks whether it was just paid. A member
+   * who pays and then presses a button on an old page is told so, and never pays twice.
+   */
+  private async settleMedusaFirst(by: 'id' | 'account_id', value: string, accountId = value) {
+    const found = await this.db.query<InvoiceRow>(`SELECT * FROM billing_invoices WHERE ${by}=$1 AND account_id=$2 AND provider='medusa' AND status='awaiting_payment'`, [value, accountId]);
+    if (!found.rows[0]) return;
+    const outcome = await this.reconcileMedusa(found.rows[0]);
+    // What the invoice says now decides, so an outage never forgets money already known to have arrived.
+    const now = (await this.db.query<{ status: string; confirming: boolean }>(`SELECT status,(${CONFIRMING_SQL}) AS confirming FROM billing_invoices WHERE id=$1`, [found.rows[0].id])).rows[0];
+    if (now?.confirming) throw new ConflictException(CONFIRMING);
+    if (now?.status === 'paid') throw new ConflictException(`Your earlier payment has arrived, so ${found.rows[0].plan} is active. Refresh this page before choosing again.`);
+    if (now?.status === 'needs_review') throw new ConflictException('Your earlier payment is being checked by Matlao staff. Please do not pay for it again.');
+    // Not knowing is not the same as unpaid: replacing it now could charge the member twice.
+    if (outcome === 'unavailable' || outcome === 'not_connected') throw new ServiceUnavailableException('We cannot check your earlier payment right now, so nothing was changed. If you have paid, please do not pay again. Try again in a few minutes.');
+  }
+
+  /** Reads a payment back from Medusa and applies it once, only when the exact amount was paid. */
+  private async reconcileMedusa(invoice: InvoiceRow): Promise<string> {
+    const outcome = await this.readMedusa(invoice);
+    // Since when a waiting payment has had no final answer; the worker hands it to staff after a day.
+    if (outcome === 'unavailable' || outcome === 'not_connected' || outcome === 'confirming') {
+      await this.db.query("UPDATE billing_invoices SET provider_unsettled_since=now() WHERE id=$1 AND status='awaiting_payment' AND provider_unsettled_since IS NULL", [invoice.id]);
+    } else {
+      await this.db.query("UPDATE billing_invoices SET provider_unsettled_since=NULL WHERE id=$1 AND status='awaiting_payment' AND payment_url IS NOT NULL AND provider_unsettled_since IS NOT NULL", [invoice.id]);
+    }
+    return outcome;
+  }
+
+  /** A waiting payment with no final answer for a day needs a person, and must not lock its member out. */
+  private async flagUnsettledMedusa(invoiceId: string) {
+    const flagged = await this.db.query(
+      `UPDATE billing_invoices SET status='needs_review',updated_at=now(),paid_at=CASE WHEN payment_url IS NULL THEN coalesce(paid_at,now()) ELSE paid_at END,
+         note=CASE WHEN payment_url IS NULL THEN 'Paystack has the money, but Medusa has not finished the order for a day. Check it in Medusa and Paystack.'
+           ELSE 'Medusa has not been able to say for a day whether this was paid. Check it in Paystack before resolving.' END
+       WHERE id=$1 AND status='awaiting_payment' AND provider_unsettled_since < now() - interval '24 hours' RETURNING id`, [invoiceId]);
+    return Boolean(flagged.rows[0]);
+  }
+
+  private async readMedusa(invoice: InvoiceRow): Promise<string> {
+    const medusa = this.medusa();
+    if (!medusa) return 'not_connected';
+    let payment: PlanPayment | null;
+    try { payment = await medusa.check(invoice.id); } catch (error) {
+      if (error instanceof MedusaPlansUnavailable) return 'unavailable';
+      throw error;
+    }
+    if (!payment) return 'not_found';
+    if (payment.order) await this.db.query('UPDATE billing_invoices SET medusa_order_id=$2,medusa_display_id=$3 WHERE id=$1 AND medusa_order_id IS DISTINCT FROM $2', [invoice.id, payment.order.id, payment.order.displayId]);
+    const expectedMinor = Math.round(Number(invoice.amount) * 100);
+    const refunded = `${payment.currency} ${(payment.refundedMinor / 100).toFixed(2)}`;
+    // Money a person has already dealt with stays dealt with. A payment resolved as unpaid (no paid_at) can still be paid later.
+    const current = (await this.db.query<InvoiceRow>('SELECT status,note,paid_at FROM billing_invoices WHERE id=$1', [invoice.id])).rows[0];
+    if (!current || current.status === 'needs_review' || (current.status === 'void' && current.paid_at && current.note?.startsWith(RESOLVED))) return 'already_handled';
+    switch (payment.status) {
+      case 'awaiting_payment': return payment.status;
+      case 'confirming':
+        // Paystack has the money: take the payment link away so nobody pays again.
+        await this.db.query("UPDATE billing_invoices SET payment_url=NULL WHERE id=$1 AND status='awaiting_payment'", [invoice.id]);
+        return payment.status;
+      case 'refused': return this.flagPaid(invoice.id, 'Paystack charged another amount or currency than the invoice. Medusa made no order. Refund it in Paystack.');
+      case 'refunded': case 'cancelled':
+        // Never applied and the money is back: only an applied plan needs a person.
+        if (current.status === 'void') return payment.status;
+        return this.flagPaid(invoice.id, payment.status === 'cancelled' ? 'The Medusa order was cancelled. Review the plan.' : `Refunded in Medusa (${refunded}). Review the plan.`);
+      case 'partially_refunded': return this.flagPaid(invoice.id, `Partly refunded in Medusa (${refunded}). Review the plan.`);
+      case 'paid':
+        if (payment.amountMinor !== expectedMinor || payment.capturedMinor !== expectedMinor || payment.currency !== invoice.currency) {
+          return this.flagPaid(invoice.id, `Medusa took ${payment.currency} ${(payment.capturedMinor / 100).toFixed(2)}, which does not match the invoice. Refund or settle it in Medusa.`);
+        }
+        return this.applyPayment(invoice.id, { id: 0, status: 'processing', currency: payment.currency, total: (payment.capturedMinor / 100).toFixed(2), payment_method_title: 'Paystack' });
+    }
+  }
+
+  /** Paystack's return after a Medusa payment. The reference only finds the invoice; Medusa says whether it is paid. */
+  async medusaReturn(referenceValue: unknown): Promise<string> {
+    if (!isPaystackReference(referenceValue)) return 'unknown';
+    const invoice = (await this.db.query<InvoiceRow>("SELECT * FROM billing_invoices WHERE payment_reference=$1 AND provider='medusa'", [referenceValue])).rows[0];
+    if (!invoice) return 'unknown';
+    const outcome = invoice.status === 'awaiting_payment' || invoice.status === 'void' ? await this.reconcileMedusa(invoice).catch(() => 'unavailable') : invoice.status;
+    // What the member is told is what the invoice says now, not what this one check did.
+    const now = (await this.db.query<{ status: string }>('SELECT status FROM billing_invoices WHERE id=$1', [invoice.id])).rows[0]?.status;
+    return now === 'paid' || now === 'needs_review' ? now : outcome === 'already_handled' ? 'unknown' : outcome;
+  }
+
+  /**
+   * Medusa's signed messages (plan.paid, plan.refunded, plan.cancelled). A message only names an
+   * invoice; the payment is read back before anything changes. Repeats are recorded once.
+   */
+  async medusaWebhook(raw: Buffer | undefined, headers: Record<string, string | string[] | undefined>) {
+    const config = medusaPlansConfig(this.env);
+    if (!config) throw new ServiceUnavailableException('Billing is not connected.');
+    const header = (name: string) => { const v = headers[name]; return Array.isArray(v) ? v[0] : v; };
+    const body = raw ?? Buffer.alloc(0);
+    if (!verifyMedusaSignature(body, header('x-medusa-timestamp'), header('x-medusa-signature'), config.secret, this.now())) throw new ForbiddenException('Signature check failed.');
+    let parsed: { id?: unknown; topic?: unknown; invoice_id?: unknown } | null = null;
+    try { parsed = JSON.parse(body.toString('utf8')); } catch { parsed = null; }
+    const topic = typeof parsed?.topic === 'string' ? parsed.topic.slice(0, 100) : null;
+    const delivery = typeof parsed?.id === 'string' && parsed.id ? parsed.id.slice(0, 100) : createHash('sha256').update(body).digest('hex');
+    const seen = await this.db.query<{ id: string }>(
+      `INSERT INTO billing_events(id,source,delivery_id,topic,outcome) VALUES($1,'medusa',$2,$3,'received')
+       ON CONFLICT (source,delivery_id) DO UPDATE SET outcome='received',received_at=now()
+       WHERE billing_events.outcome IN ('received','awaiting_payment','not_found') RETURNING id`, [randomUUID(), delivery, topic]);
+    if (!seen.rows[0]) return { received: true, duplicate: true };
+    const eventId = seen.rows[0].id;
+    const invoiceId = typeof parsed?.invoice_id === 'string' && UUID.test(parsed.invoice_id) ? parsed.invoice_id.toLowerCase() : null;
+    const invoice = invoiceId ? (await this.db.query<InvoiceRow>("SELECT * FROM billing_invoices WHERE id=$1 AND provider='medusa'", [invoiceId])).rows[0] : undefined;
+    let outcome = 'not_matlao';
+    if (invoice) {
+      outcome = await this.reconcileMedusa(invoice).catch(() => 'unavailable');
+      // Not settled yet: ask Medusa to send it again rather than leave it to the worker.
+      if (outcome === 'unavailable' || outcome === 'confirming') return this.retryLater(eventId);
+    }
+    await this.db.query('UPDATE billing_events SET outcome=$2,invoice_id=$3 WHERE id=$1', [eventId, outcome, invoice?.id ?? null]);
+    return { received: true };
+  }
+
+  /**
+   * A lost message must not lose money. Closed invoices made in the last 30 days are checked for a late
+   * payment, and paid ones for a refund while the period they bought still runs.
+   */
+  private async recheckMedusa() {
+    const due = await this.db.query<InvoiceRow>(
+      `SELECT * FROM billing_invoices WHERE provider='medusa' AND (provider_checked_at IS NULL OR provider_checked_at < now() - interval '6 hours')
+         AND updated_at < now() - interval '10 minutes'
+         AND ((status='void' AND created_at > now() - interval '30 days' AND (paid_at IS NULL OR coalesce(note,'') NOT LIKE $1)) OR (status='paid' AND period_end > now()))
+       ORDER BY provider_checked_at NULLS FIRST LIMIT 20`, [`${RESOLVED}%`]);
+    let failures = 0;
+    for (const invoice of due.rows) {
+      const outcome = await this.reconcileMedusa(invoice).catch(() => 'error');
+      failures = outcome === 'unavailable' ? failures + 1 : 0;
+      // Marked as checked whatever the answer, so one payment that always fails cannot hold up the rest.
+      await this.db.query('UPDATE billing_invoices SET provider_checked_at=now() WHERE id=$1', [invoice.id]);
+      if (failures >= MEDUSA_GIVE_UP) return;
+    }
+  }
+
   // ---------- WooCommerce ----------
 
   /** Order webhooks. The body only says which order changed; the order is read back before anything changes. */
@@ -578,6 +780,7 @@ export class BillingService {
   /** Reads the order from WooCommerce and applies a verified payment once. */
   async reconcileInvoice(invoice: InvoiceRow): Promise<string> {
     if (invoice.provider === 'paystack') return this.reconcilePaystack(invoice);
+    if (invoice.provider === 'medusa') return this.reconcileMedusa(invoice);
     const woo = this.woo();
     if (!woo || !invoice.woo_order_id) return 'not_connected';
     let order: WooOrder;
@@ -674,23 +877,30 @@ export class BillingService {
       const outcome = await this.advance(row, settings.billing, now, deletions.open.has(row.account_id));
       for (const key of Object.keys(outcome) as (keyof typeof outcome)[]) result[key] += outcome[key];
     }
-    // Waiting payments of every connected provider: WooCommerce orders and Paystack transactions (M-119).
-    const providers = [...(this.woo() ? ['woocommerce'] : []), ...(this.paystack() ? ['paystack'] : [])];
-    if (providers.length) {
-      const waiting = await this.db.query<InvoiceRow>("SELECT * FROM billing_invoices WHERE status='awaiting_payment' AND provider = ANY($1::text[]) AND updated_at < now() - interval '2 minutes' ORDER BY updated_at LIMIT 20", [providers]);
-      for (const invoice of waiting.rows) {
-        const outcome = await this.reconcileInvoice(invoice).catch(() => 'error');
-        const unpaid = invoice.provider === 'paystack' ? PAYSTACK_WAITING.has(outcome) : ['pending', 'on-hold'].includes(outcome);
-        if (outcome === 'paid') result.reconciled++;
-        else if (unpaid && now - ms(invoice.created_at) > 14 * DAY) {
-          // Two weeks without payment: close it so a stale order cannot buy the wrong period.
-          // A Paystack page cannot be cancelled; if it is paid later, the void invoice goes to staff review.
-          await this.db.query("UPDATE billing_invoices SET status='void',note='Not paid within 14 days.',updated_at=now() WHERE id=$1 AND status='awaiting_payment'", [invoice.id]);
-          if (invoice.woo_order_id) await this.woo()?.cancelOrder(Number(invoice.woo_order_id)).catch(() => undefined);
-          result.voided++;
-        } else await this.db.query('UPDATE billing_invoices SET updated_at=now() WHERE id=$1', [invoice.id]);
+    // Waiting payments: WooCommerce orders and Paystack transactions (M-119) while connected, and Medusa payments (M-150)
+    // always, so one that can no longer be checked still reaches staff.
+    const providers = [...(this.woo() ? ['woocommerce'] : []), ...(this.paystack() ? ['paystack'] : []), 'medusa'];
+    const waiting = await this.db.query<InvoiceRow>("SELECT * FROM billing_invoices WHERE status='awaiting_payment' AND provider = ANY($1::text[]) AND updated_at < now() - interval '2 minutes' ORDER BY updated_at LIMIT 20", [providers]);
+    let medusaFailures = 0;
+    for (const invoice of waiting.rows) {
+      // Medusa is down: leave the rest for the next cycle rather than wait for each one.
+      if (invoice.provider === 'medusa' && medusaFailures >= MEDUSA_GIVE_UP) continue;
+      const outcome = await this.reconcileInvoice(invoice).catch(() => 'error');
+      if (invoice.provider === 'medusa') {
+        medusaFailures = outcome === 'unavailable' ? medusaFailures + 1 : 0;
+        if (await this.flagUnsettledMedusa(invoice.id)) continue;
       }
+      const unpaid = invoice.provider === 'medusa' ? MEDUSA_UNPAID.has(outcome) : invoice.provider === 'paystack' ? PAYSTACK_WAITING.has(outcome) : ['pending', 'on-hold'].includes(outcome);
+      if (outcome === 'paid') result.reconciled++;
+      else if (unpaid && now - ms(invoice.created_at) > 14 * DAY) {
+        // Two weeks without payment: close it so a stale order cannot buy the wrong period.
+        // A Paystack page cannot be cancelled, Matlao's own or Medusa's; if it is paid later, the void invoice goes to staff review.
+        await this.db.query(`UPDATE billing_invoices SET status='void',note='Not paid within 14 days.',updated_at=now() WHERE id=$1 AND status='awaiting_payment' AND NOT (${CONFIRMING_SQL})`, [invoice.id]);
+        if (invoice.woo_order_id) await this.woo()?.cancelOrder(Number(invoice.woo_order_id)).catch(() => undefined);
+        result.voided++;
+      } else await this.db.query('UPDATE billing_invoices SET updated_at=now() WHERE id=$1', [invoice.id]);
     }
+    if (this.medusa()) await this.recheckMedusa();
     return result;
   }
 
@@ -825,6 +1035,11 @@ export class BillingService {
           ready: this.paystack() !== null, problem: this.env.PAYSTACK_SECRET_KEY?.trim() || billingProvider(this.env) === 'paystack' ? paystackKeyProblem(this.env) : null,
           webhookPath: PAYSTACK_WEBHOOK_PATH, callbackPath: PAYSTACK_CALLBACK_PATH,
         },
+        // M-150: whether Medusa can take plan payments, never its address or the shared secret.
+        medusa: {
+          ready: this.medusa() !== null, problem: this.env.MATLAO_PLANS_SECRET?.trim() || billingProvider(this.env) === 'medusa' ? medusaPlansProblem(this.env) : null,
+          webhookPath: MEDUSA_WEBHOOK_PATH, returnPath: MEDUSA_RETURN_PATH,
+        },
       },
       subscriptions: subs.rows.map((row) => ({
         accountId: row.account_id, displayName: row.display_name, handle: row.handle, plan: row.plan, accountPlan: row.account_plan,
@@ -832,7 +1047,8 @@ export class BillingService {
         scheduledPlan: row.scheduled_plan, cleanupDueAt: iso(row.cleanup_due_at),
       })),
       invoices: invoices.rows.map((row) => ({ ...this.invoiceView(row), accountId: row.account_id, displayName: row.display_name, wooOrderId: row.woo_order_id === null ? null : Number(row.woo_order_id), note: row.note,
-        provider: row.provider ?? 'woocommerce', paystackReference: row.paystack_reference })),
+        provider: row.provider ?? 'woocommerce', paystackReference: row.paystack_reference ?? row.payment_reference ?? null,
+        medusaOrder: row.medusa_display_id == null ? null : Number(row.medusa_display_id) })),
     };
   }
 
@@ -880,8 +1096,8 @@ export class BillingService {
     const id = uuid(idValue);
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '';
-    if (!note) throw new BadRequestException('Say what was done, for example refunded in WooCommerce or Paystack, or plan given by hand.');
-    const found = await this.db.query("UPDATE billing_invoices SET status='void',note=$2,updated_at=now() WHERE id=$1 AND status='needs_review' RETURNING account_id", [id, `Resolved: ${note}`]);
+    if (!note) throw new BadRequestException('Say what was done, for example refunded in Medusa, WooCommerce or Paystack, or plan given by hand.');
+    const found = await this.db.query("UPDATE billing_invoices SET status='void',note=$2,updated_at=now() WHERE id=$1 AND status='needs_review' RETURNING account_id", [id, `${RESOLVED}${note}`]);
     if (!found.rows[0]) throw new ConflictException('Only invoices that need review can be resolved here.');
     await audit(this.db, account.identityId, (found.rows[0] as { account_id: string }).account_id, 'admin.invoice_resolved', { invoice: id, note });
     return { resolved: true };
@@ -896,6 +1112,11 @@ export class BillingService {
 }
 
 const WALLET_METHOD = 'Matlao wallet';
+/** A Medusa payment whose money has arrived but whose order is not finished (M-150). */
+const CONFIRMING_SQL = "(status='awaiting_payment' AND provider='medusa' AND payment_url IS NULL) IS TRUE";
+const CONFIRMING = 'Your payment has arrived and is being confirmed. Do not pay again. This usually takes a few minutes.';
+/** Failures in a row after which a worker cycle stops asking Medusa. */
+const MEDUSA_GIVE_UP = 3;
 
 function choice(value: unknown): { plan: Plan; interval: Interval } {
   const body = (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<string, unknown>;
@@ -911,8 +1132,9 @@ function validDate(value: unknown): string | null {
   return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
 
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 function uuid(value: unknown): string {
-  if (typeof value !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value)) throw new BadRequestException('Invoice must be a valid identifier.');
+  if (typeof value !== 'string' || !UUID.test(value)) throw new BadRequestException('Invoice must be a valid identifier.');
   return value.toLowerCase();
 }
 

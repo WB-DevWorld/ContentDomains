@@ -59,6 +59,9 @@ test('production refusals name the variable and never print its value', () => {
     [{ MATLAO_BILLING_MODE: 'simulate' }, /simulate is refused/],
     [{ MATLAO_BILLING_MODE: 'live', MATLAO_BILLING_PROVIDER: 'paystack', PAYSTACK_SECRET_KEY: 'sk_test_abc123' }, /test keys are refused/],
     [{ MATLAO_BILLING_MODE: 'live', MATLAO_BILLING_PROVIDER: 'paystack', PAYSTACK_SECRET_KEY: 'sk_live_abc', PAYSTACK_PUBLIC_KEY: 'pk_test_abc' }, /test keys are refused/],
+    [{ MATLAO_BILLING_PROVIDER: 'medusa' }, /MATLAO_PLANS_MEDUSA_URL is missing/],
+    [{ MATLAO_BILLING_PROVIDER: 'medusa', MATLAO_PLANS_MEDUSA_URL: 'https://medusastaging.example.test', MATLAO_PLANS_SECRET: 's'.repeat(40) }, /MATLAO_PLANS_MEDUSA_URL points at staging/],
+    [{ MATLAO_BILLING_PROVIDER: 'medusa', MATLAO_PLANS_MEDUSA_URL: 'https://medusa.example.test', MATLAO_PLANS_SECRET: 'too-short-secret' }, /MATLAO_PLANS_SECRET must be at least 32/],
     [{ APP_ORIGIN: 'https://staging.matlao.com' }, /APP_ORIGIN must be https:\/\/matlao.com/],
     [{ ACCESSLOBBY_ISSUER: 'https://staging-id.example.test' }, /ACCESSLOBBY_ISSUER points at staging/],
     [{ WOOCOMMERCE_URL: 'https://staging-headless.matlao.com' }, /WOOCOMMERCE_URL points at staging/],
@@ -84,6 +87,8 @@ test('production refusals name the variable and never print its value', () => {
 
 test('paystack live with live keys passes; open sign-up needs the explicit flag', () => {
   assert.equal(checkEnv({ ...validEnv(), MATLAO_BILLING_MODE: 'live', MATLAO_BILLING_PROVIDER: 'paystack', PAYSTACK_SECRET_KEY: 'sk_live_abc', PAYSTACK_PUBLIC_KEY: 'pk_live_abc' }).code, 0);
+  // M-150: plan payments through Medusa need no Paystack key here.
+  assert.equal(checkEnv({ ...validEnv(), MATLAO_BILLING_MODE: 'live', MATLAO_BILLING_PROVIDER: 'medusa', MATLAO_PLANS_MEDUSA_URL: 'https://medusa.example.test', MATLAO_PLANS_SECRET: 's'.repeat(40) }).code, 0);
   assert.equal(checkEnv({ ...validEnv(), MATLAO_SIGNUP_MODE: 'open' }, '--allow-open-signup').code, 0);
 });
 
