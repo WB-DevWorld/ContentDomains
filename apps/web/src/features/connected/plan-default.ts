@@ -23,3 +23,14 @@ export function openingTerm<P extends string, I extends string>(term: Term<P, I>
   if (!open || now >= new Date(term.paidThrough).getTime() - early) return { plan: term.plan, interval: term.interval };
   return null;
 }
+
+/**
+ * A payment comes before all of that. While one is open, or the member has just come back from the
+ * payment page, the page stays on what that payment is for: beside "Payment received" there must
+ * never be a button that buys a different plan.
+ */
+export function paymentChoice<P extends string, I extends string>(invoices: readonly { plan: P; interval: I; status: string }[], returned: boolean): { plan: P; interval: I } | null {
+  // The server lists the newest first.
+  const invoice = invoices.find(entry => entry.status === "awaiting_payment") ?? (returned ? invoices[0] : undefined);
+  return invoice ? { plan: invoice.plan, interval: invoice.interval } : null;
+}

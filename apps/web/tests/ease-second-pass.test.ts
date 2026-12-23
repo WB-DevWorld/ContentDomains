@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { nextPlanUp, openingTerm } from "../src/features/connected/plan-default.ts";
+import { nextPlanUp, openingTerm, paymentChoice } from "../src/features/connected/plan-default.ts";
 import { typedMinor } from "../src/features/connected/promotion-rules.ts";
 
 const read = (file: string) => readFileSync(new URL("../src/features/connected/" + file, import.meta.url), "utf8");
@@ -29,6 +29,15 @@ test("a member who came to renew, or already chose a change, opens on that", () 
   assert.deepEqual(openingTerm(term({ ...basic, status: "grace" }), days, now), { plan: "Basic", interval: "annual" });
   assert.deepEqual(openingTerm(term({ scheduledPlan: "Free" }), days, now), { plan: "Free", interval: "monthly" });
   assert.deepEqual(openingTerm(term({ scheduledPlan: "Free", status: "grace" }), days, now), pro);
+});
+
+test("an open payment, or coming back from the payment page, keeps the page on that payment's plan", () => {
+  const paid = { plan: "Pro", interval: "annual", status: "paid" }, open = { plan: "Max", interval: "monthly", status: "awaiting_payment" };
+  assert.deepEqual(paymentChoice([paid], true), { plan: "Pro", interval: "annual" });
+  assert.equal(paymentChoice([paid], false), null, "an old payment does not hold the page");
+  assert.deepEqual(paymentChoice([paid, open], false), { plan: "Max", interval: "monthly" });
+  assert.equal(paymentChoice([], true), null);
+  assert.match(read("Membership.tsx"), /setReturned\(true\)/);
 });
 
 test("paying keeps the page on the plan that was paid for, so a second tap cannot buy the next one", () => {

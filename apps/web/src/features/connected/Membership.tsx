@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { nextPlanUp, openingTerm } from "./plan-default";
+import { nextPlanUp, openingTerm, paymentChoice } from "./plan-default";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
@@ -73,7 +73,8 @@ function MembershipContent() {
   const { session, refresh } = useSession();
   const view = useResource<View>(session ? "/api/billing/me" : null, viewerScope(session));
   const pilot = usePilotOffer();
-  const [interval, setInterval] = useState<Interval>("monthly");
+  const [chosenInterval, setChosenInterval] = useState<Interval | null>(null);
+  const [returned, setReturned] = useState(false);
   const [audience, setAudience] = useState<Audience>(session?.account.kind === "organization" ? "businesses" : "creators");
   const [selection, setSelection] = useState<PlanName | "">("");
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -90,18 +91,19 @@ function MembershipContent() {
   const wallet = useResource<{ currency: string; balanceMinor: number; payPlans: boolean; canSpend: boolean }>(session ? "/api/wallet" : null, viewerScope(session));
   const waiting = data?.invoices.find(invoice => invoice.status === "awaiting_payment") ?? null;
 
-  useEffect(() => { if (data?.term) setInterval(openingTerm(data.term, data.reminderDays, Date.now())?.interval ?? data.term.interval); }, [data?.term, data?.reminderDays]);
   // Back from Paystack (M-119): the server has already checked the payment; say what it found.
   useEffect(() => {
     const state = new URLSearchParams(window.location.search).get("payment");
     if (!state) return;
+    setReturned(true);
     setNotice(state === "paid" ? "Payment received. Your plan is active." : state === "review" ? "Payment received, but it needs a check by Matlao staff before your plan changes. We will let you know." : state === "confirming" ? CONFIRMING : "We have not had confirmation of this payment yet. This page updates once it is confirmed.");
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
   // Owner, 21 Dec 2026: a Free member sees only the plans they can upgrade to; a paid member
   // also sees Free, so they can step down. Both the choices and the comparison table follow this.
   const choices = data ? data.plans.filter(entry => entry.plan !== "Free" || data.plan !== "Free") : [];
-  const opening = openingTerm(data?.term, data?.reminderDays ?? [], Date.now());
+  const opening = paymentChoice(data?.invoices ?? [], returned) ?? openingTerm(data?.term, data?.reminderDays ?? [], Date.now());
+  const interval: Interval = chosenInterval ?? opening?.interval ?? data?.term?.interval ?? "monthly";
   const plan = choices.find(entry => entry.plan === selection)?.plan
     ?? choices.find(entry => entry.plan === opening?.plan)?.plan
     ?? (data ? nextPlanUp(PLAN_ORDER, choices.map(entry => entry.plan), data.plan) : undefined);
@@ -135,8 +137,8 @@ function MembershipContent() {
 
   async function choose() {
     if (!session || busy || !plan) return;
-    // Stay on this plan afterwards: the button must never turn into an offer to buy another one.
-    setSelection(plan);
+    // Stay on this choice afterwards: the button must never turn into an offer to buy another one.
+    setSelection(plan); setChosenInterval(interval);
     setBusy(true); setIssue(""); setNotice("");
     try {
       if (quote?.action === "pay" && !data?.checkout.simulated) await billing.save();
@@ -154,8 +156,8 @@ function MembershipContent() {
   }
   async function payFromWallet() {
     if (!session || busy || !plan) return;
-    // Stay on this plan afterwards: the button must never turn into an offer to buy another one.
-    setSelection(plan);
+    // Stay on this choice afterwards: the button must never turn into an offer to buy another one.
+    setSelection(plan); setChosenInterval(interval);
     setBusy(true); setIssue(""); setNotice("");
     try {
       const result = await api<{ message?: string }>("/api/billing/choose", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval, payWith: "wallet" } });
@@ -227,7 +229,7 @@ function MembershipContent() {
     <section className="mb-card" aria-labelledby="mb-choose">
       <h2 id="mb-choose">Choose a plan</h2>
       <div className="mb-intervals" role="group" aria-label="Billing interval">
-        {intervals.map(value => <button key={value} type="button" aria-pressed={interval === value} onClick={() => setInterval(value)}>{INTERVAL_LABEL[value]}</button>)}
+        {intervals.map(value => <button key={value} type="button" aria-pressed={interval === value} onClick={() => setChosenInterval(value)}>{INTERVAL_LABEL[value]}</button>)}
       </div>
       <div className="mb-plans" role="radiogroup" aria-label="Plans">
         {choices.map(item => <button key={item.plan} type="button" role="radio" aria-checked={item.plan === plan} className="mb-plan" onClick={() => setSelection(item.plan)}>
