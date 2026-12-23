@@ -53,7 +53,7 @@ test("a member never reads a note meant for staff, and a paid order says so", ()
   assert.doesNotMatch(afterPayment({ stage: "needs-review", note: "Medusa shows GHS 0.00 taken" }), /Medusa/);
   assert.doesNotMatch(afterPayment({ stage: "cancelled", note: "The commerce service could not create the order (cart x)." }), /cart/);
   assert.match(afterPayment({ stage: "pickup", goodsPaidAt: "2026-12-23T10:00:00Z" }), /nothing more to pay/);
-  assert.equal(afterPayment({ stage: "cancelled", note: "The shop cancelled this order.", orderNumber: "1001" }), "The shop cancelled this order.");
+  assert.equal(afterPayment({ stage: "cancelled", note: "The shop cancelled this order.", momoExpiresAt: "2026-12-23T10:00:00Z" }), "The shop cancelled this order.");
 });
 
 test("the form is kept in this tab until it is sent, and a broken store never breaks the page", () => {

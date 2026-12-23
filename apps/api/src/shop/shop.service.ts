@@ -9,7 +9,7 @@ import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-s
 import { FlairocCatalog, stampProducts } from '../commerce/flairoc.js';
 import type { CommerceEvents } from '../commerce/commerce-events.js';
 import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaOrderState, medusaStoreKey, medusaVariantId, productFromMedusa, type ShippingOption } from './medusa.js';
-import { DELIVERY_OPTION, deliveryKind, deliveryOptions, type DeliveryOption } from './delivery-options.js';
+import { DELIVERY_OPTION, deliveryKind, deliveryOptions, hasNamedDelivery, type DeliveryOption } from './delivery-options.js';
 import { MOMO_PROVIDER, momoView, parseMomoProof, type MedusaMomo, type MomoView } from './momo.js';
 import { StoreBilling } from './store-billing.js';
 import { parseDeliveryContact, parsePickupPhone, parseStationContact } from './delivery-contact.js';
@@ -348,7 +348,7 @@ export class ShopService {
   private readonly quotes = new Map<string, { at: number; answer: Promise<{ shipping: ShippingOption[]; momo: boolean; goods: number | null }> }>();
   private readonly momoEmails = new Map<string, string>();
   /** M-151: when the worker first saw a MoMo order confirmed without its money, or unknown to Medusa. */
-  private readonly momoDoubts = new Map<string, number>();
+  private readonly momoDoubts = new Map<string, { of: 'unknown' | 'unfunded'; at: number }>();
   // M-073/M-074: the FLAIROC source and commerce events, shared with the commerce module.
   private readonly flairoc: FlairocCatalog;
   private readonly events: CommerceEvents | null;
@@ -780,7 +780,7 @@ export class ShopService {
       if (momo && !(await medusa.paymentProviders(region.id)).includes(MOMO_PROVIDER)) return await chooseAgain('Medusa does not offer manual MoMo.', 'MoMo on your phone is not offered right now. Nothing was charged and your items are back in your bag: pay with Paystack instead.');
       const offered = await medusa.shippingOptions(cart.id);
       // The flat price is never sold beside the named choices that replace it, nor to a page opened before them.
-      const replaced = method === 'delivery' && offered.some((o) => o.code.startsWith(`${company}-delivery-`));
+      const replaced = method === 'delivery' && hasNamedDelivery(offered, company);
       const option = choice === 'delivery' && replaced ? undefined : offered.find((o) => o.code === `${company}-${choice}`);
       if (!option) {
         if (chosen || replaced) return await chooseAgain(`${store.label} no longer offers ${choice} for ${company}.`, 'The delivery choices changed. Nothing was charged and your items are back in your bag: reload the page and choose again.');
@@ -931,7 +931,7 @@ export class ShopService {
       }
     } catch (error) {
       // On an order a day old, "no such payment" that lasts will not mend itself: staff look, and the member can order again.
-      if (open && settle && error instanceof MedusaError && error.status === 404 && Date.now() - new Date(row.created_at).getTime() > 24 * 3_600_000 && this.doubted(row.id)) {
+      if (open && settle && error instanceof MedusaError && error.status === 404 && Date.now() - new Date(row.created_at).getTime() > 24 * 3_600_000 && this.doubted(row.id, 'unknown')) {
         this.momoDoubts.delete(row.id);
         return { outcome: await this.review(row.id, 'Medusa has no MoMo payment for this order. Check it there before anything is sent.', 'awaiting-payment') as 'needs_review', momo: null };
       }
@@ -951,7 +951,7 @@ export class ShopService {
       await this.closeMomo(row, note.slice(0, 600), { key: `shop:momo-rejected:${row.id}`, title: 'Your order was cancelled', body: note.slice(0, 600) }, false);
       return { outcome: 'waiting', momo };
     }
-    const unfunded = read.status === 'confirmed' && !captured && settle && this.doubted(row.id);
+    const unfunded = read.status === 'confirmed' && !captured && settle && this.doubted(row.id, 'unfunded');
     if (settle && (read.status !== 'confirmed' || captured)) this.momoDoubts.delete(row.id);
     if (state && (captured > 0 || unfunded)) {
       this.momoDoubts.delete(row.id);
@@ -969,10 +969,11 @@ export class ShopService {
   }
 
   /** True once the worker has kept seeing the same doubtful answer for some minutes. A restart starts the wait again. */
-  private doubted(id: string): boolean {
-    const since = this.momoDoubts.get(id) ?? Date.now();
-    this.momoDoubts.set(id, since);
-    return Date.now() - since >= DOUBT_MS;
+  private doubted(id: string, of: 'unknown' | 'unfunded'): boolean {
+    const seen = this.momoDoubts.get(id);
+    if (seen?.of === of) return Date.now() - seen.at >= DOUBT_MS;
+    this.momoDoubts.set(id, { of, at: Date.now() });
+    return false;
   }
 
   /** Worker step: money staff took in Medusa for a MoMo order Matlao had already closed goes to staff, never lost. */

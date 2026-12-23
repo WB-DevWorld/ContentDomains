@@ -95,7 +95,7 @@ function MomoPage() {
       {momo?.status === "submitted" && <p>You can close this page. We’ll send you a notification as soon as the shop has checked it.</p>}
       {momo?.status !== "awaiting_payment" && <p className="shp-momo-next">
         <Link className="ms-primary" href="/shop/orders/">See your orders</Link>
-        {(momo?.status === "expired" || (!momo && order.stage === "cancelled" && !order.orderNumber)) && <Link className="shp-quiet" href="/shop/bag/">Open your bag</Link>}
+        {(momo?.status === "expired" || (!momo && order.stage === "cancelled" && !order.momoExpiresAt)) && <Link className="shp-quiet" href="/shop/bag/">Open your bag</Link>}
         <Link className="shp-quiet" href="/help/contact/">Contact us</Link>
       </p>}
     </section>}

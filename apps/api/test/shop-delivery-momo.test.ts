@@ -26,7 +26,7 @@ const W = `variant_${'C'.padEnd(26, '0')}`; const OTHER = `med-cetech-${W}`;
 const second = { ...product, id: `prod_${'D'.padEnd(26, '0')}`, title: 'Satin scarf', variants: [{ ...product.variants[0], id: W }] };
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 
-let carts = 0; let named = true; let flat = true; let momoOn = true; let soldOut = false; let orderDown = false; let dayPrice = 80; let quoteCarts = 0; let unit = 1000; let lowerEmails = false;
+let carts = 0; let named = true; let flat = true; let momoOn = true; let soldOut = false; let orderDown = false; let dayPrice = 80; let quoteCarts = 0; let unit = 1000; let lowerEmails = false; let odd = false;
 const basket = new Map<string, any>(); const orders = new Map<string, any>(); const momos = new Map<string, any>(); const sent: any[] = [];
 const goodsOf = (cart: any) => cart.items.reduce((sum: number, i: any) => sum + i.quantity * unit, 0);
 const fees = (goods: number) => [
@@ -36,6 +36,7 @@ const fees = (goods: number) => [
     { id: 'cb-delivery-next-day', name: 'Next-day delivery in Greater Accra from Consolidated Businesses', amount: goods >= 10000 ? 0 : 50, type: { code: 'cb-delivery-next-day', description: 'Order by 5:00 pm.' } },
     { id: 'cb-delivery-same-day', name: 'Same-day delivery in Greater Accra from Consolidated Businesses', amount: goods >= 10000 ? 0 : dayPrice, type: { code: 'cb-delivery-same-day', description: 'Order before 3:00 pm.' } },
   ] : []),
+  ...(odd ? [{ id: 'cb-delivery-24h', name: 'Within 24 hours', amount: 60, type: { code: 'cb-delivery-24h' } }, { id: 'cb-delivery-drone', name: 'By drone', type: { code: 'cb-delivery-drone' } } as any] : []),
   { id: 'cb-pickup', name: 'Pick up at the Consolidated Businesses store', amount: 0, type: { code: 'cb-pickup', description: 'Free.' } },
   { id: 'other-delivery-same-day', name: 'Same-day delivery from Other', amount: 5, type: { code: 'other-delivery-same-day' } },
 ];
@@ -102,7 +103,7 @@ const proof = { transactionId: ' 1234 5678 90 ', screenshot: PNG };
 /** The worker sees the confirmation twice, minutes apart, with no money either time. */
 async function confirmedForMinutes(id: string) {
   await shop.completeMedusa(id, true); assert.equal((await row(id)).stage, 'awaiting-payment', 'the money may be a moment behind');
-  shop.momoDoubts.set(id, Date.now() - 5 * 60_000); await shop.completeMedusa(id, true);
+  shop.momoDoubts.set(id, { of: 'unfunded', at: 0 }); await shop.completeMedusa(id, true);
 }
 const old = (id: string) => sql.query("UPDATE shop_orders SET updated_at=now()-interval '5 minutes',created_at=now()-interval '30 hours' WHERE id=$1", [id]);
 
@@ -112,7 +113,7 @@ before(async () => {
   for (const name of [...all, '0119_shop_delivery_options_momo.sql']) await pg.exec(await readFile(new URL(name, dir), 'utf8'));
   await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
 });
-beforeEach(async () => { shop = make(); named = true; flat = true; momoOn = true; soldOut = false; orderDown = false; dayPrice = 80; unit = 1000; lowerEmails = false; await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'"); });
+beforeEach(async () => { shop = make(); named = true; flat = true; momoOn = true; soldOut = false; orderDown = false; dayPrice = 80; unit = 1000; lowerEmails = false; odd = false; await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'"); });
 
 test('the migration moves the pickup desk only where it was still the first example', async () => {
   const desk = async () => (await sql.query("SELECT value->>'pickupDesk' AS d FROM commercial_settings WHERE key='shop'")).rows[0].d;
@@ -171,6 +172,12 @@ test('a choice Medusa no longer has, or that does not match the method, is refus
   // An older page, or a request for the flat price, once the named choices are there: switched off or not.
   named = true; const { deliveryOption: _, ...before } = same;
   for (const on of [true, false]) { flat = on; await assert.rejects(shop.checkout(who, before), /reload the page/); await assert.rejects(shop.checkout(who, { ...same, deliveryOption: 'delivery' }), /reload the page/); }
+});
+
+test('a named choice that cannot be sold does not close the plain one', async () => {
+  odd = true; named = false; const who = await buyer();
+  assert.deepEqual((await shop.checkoutOptions(who, 'cetech')).options.map((o: any) => o.code), ['delivery', 'pickup']);
+  assert.equal((await shop.checkout(who, { ...same, deliveryOption: 'delivery', deliveryPrice: 30 })).quote, 30);
 });
 
 test('the bus station choice takes any town and an Accra station; other deliveries keep the listed areas', async () => {
@@ -343,7 +350,7 @@ test('a confirmation read before its money waits, and a slow read never pulls ba
   await shop.momo(who, id); await shop.act(who, id, { action: 'check-payment' }); assert.equal((await row(id)).stage, 'awaiting-payment');
   const stale = await row(id); capture(o, 1080); await shop.momo(who, id); assert.equal((await row(id)).stage, 'ready-to-dispatch');
   o.payment_collections = [{ captured_amount: 0, refunded_amount: 0 }];
-  shop.momoDoubts.set(id, 0); await shop.syncMomo(stale, null, true); assert.equal((await row(id)).stage, 'ready-to-dispatch');
+  shop.momoDoubts.set(id, { of: 'unfunded', at: 0 }); await shop.syncMomo(stale, null, true); assert.equal((await row(id)).stage, 'ready-to-dispatch');
 });
 
 test('the total on the button is the total of the order', async () => {
@@ -388,5 +395,6 @@ test('a payment Medusa has no record of goes to staff after a day instead of wai
   const { id, medusaId } = await momoOrder(); momos.delete(medusaId);
   await shop.completeMedusa(id, true); assert.equal((await row(id)).stage, 'awaiting-payment');
   await old(id); await shop.completeMedusa(id, true); assert.equal((await row(id)).stage, 'awaiting-payment', 'one such answer may be a restart');
-  shop.momoDoubts.set(id, Date.now() - 5 * 60_000); await shop.completeMedusa(id, true); assert.equal((await row(id)).stage, 'needs-review');
+  shop.momoDoubts.set(id, { of: 'unfunded', at: 0 }); await shop.completeMedusa(id, true); assert.equal((await row(id)).stage, 'awaiting-payment', 'another doubt has its own wait');
+  shop.momoDoubts.set(id, { of: 'unknown', at: 0 }); await shop.completeMedusa(id, true); assert.equal((await row(id)).stage, 'needs-review');
 });

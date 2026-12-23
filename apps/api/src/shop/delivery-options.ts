@@ -15,15 +15,23 @@ export function deliveryKind(code: string): DeliveryKind {
   return code === 'delivery-same-day' ? 'same-day' : code === 'delivery-next-day' ? 'next-day' : code === 'delivery-station' ? 'station' : 'delivery';
 }
 
+/** The seller's own choices that can be sold: a code Matlao knows how to name, and a price. */
+function ownChoices(options: ShippingOption[], company: string) {
+  return options.filter((o) => o.code.startsWith(`${company}-`) && Number.isFinite(o.amount) && o.amount >= 0)
+    .map((o) => ({ option: o, code: o.code.slice(company.length + 1) })).filter((o) => DELIVERY_OPTION.test(o.code));
+}
+/** Whether named choices replace the plain "delivery" one. The bag and checkout must both ask here. */
+export function hasNamedDelivery(options: ShippingOption[], company: string): boolean {
+  return ownChoices(options, company).some((o) => o.code.startsWith('delivery-'));
+}
+
 /**
  * The seller's choices, in the order members read them. The plain "delivery" choice is left out
  * as soon as the seller has a named one, so the old flat price is never offered beside them.
  */
 export function deliveryOptions(options: ShippingOption[], company: string, allow: { delivery: boolean; station: boolean; pickup: boolean }, pickupDesk: string): DeliveryOption[] {
-  const own = options.filter((o) => o.code.startsWith(`${company}-`) && Number.isFinite(o.amount) && o.amount >= 0)
-    .map((o) => ({ option: o, code: o.code.slice(company.length + 1) })).filter((o) => DELIVERY_OPTION.test(o.code));
-  const named = own.some((o) => o.code.startsWith('delivery-'));
-  return own.filter((o) => !(named && o.code === 'delivery')).map(({ option, code }): DeliveryOption => {
+  const named = hasNamedDelivery(options, company);
+  return ownChoices(options, company).filter((o) => !(named && o.code === 'delivery')).map(({ option, code }): DeliveryOption => {
     const kind = deliveryKind(code);
     return {
       code, kind, method: kind === 'pickup' ? 'pickup' : 'delivery',
