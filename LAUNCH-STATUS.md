@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 12:07 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 12:08 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 11:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -87,7 +87,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Risks
 
-0. **Staging releases can stop by chance.** Staging moved to `04f5fc9` at about 12:05 after being stuck since 11:13, but it can stick again. Our release script stops by chance after its backup, now that there are many backups. Fixed in PR 270, which waits for the owner. The shared staging server's disk was also 99% full at 11:45 (867 MB free at 11:57), which concerns every team that uses it: please don't build large images there until space is freed. Our automatic staging releases are still switched on. The same fault stopped last night's staging backup before its restore check; the backup file itself was made.
+0. **Staging releases can stop by chance.** Staging moved to `04f5fc9` at about 12:05 after being stuck since 11:13, but it can stick again. Our release script stops by chance after its backup, now that there are many backups. Fixed in PR 270, which waits for the owner. **Urgent for every team on the shared staging server:** 453 MB of disk was free at 12:07, and one of our releases uses about 414 MB. Please don't build or pull images there until space is freed. Our automatic releases are still switched on; pausing them waits for the owner. The same fault stopped last night's staging backup before its restore check; the backup file itself was made. The backup made at 12:00 today passed its test restore.
 1. **Time.** Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
 2. **Products.** Without a stock count and approved products there is nothing to sell.
 3. **Real Medusa.** Delivery choices and MoMo have met a real Medusa only on a local machine. Plans have only met stand-ins. Every test so far used a pretend Paystack.
@@ -99,6 +99,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 12:08.** **The shared staging server has only 453 MB of disk left.** Please don't build or pull images there. The release of `04f5fc9` passed its backup restore, migrations 0117 and 0119 and the role check, and its containers are healthy.
 - **23 Dec, 12:07.** **Staging now runs `04f5fc9`**: delivery choices, MoMo, picture addresses, the suspension change and the policy pages are there. The pages open signed out; checkout still needs a signed-in test. PR 270 is still needed, because the release fault comes and goes.
 - **23 Dec, 11:58.** Read the other repositories: the Delivery Engine team tested our shop code with a real local Medusa, 29 of 29 checks passed. PR 268 is merged as `8c6e902`. Staging still runs `2617dd5`; the fix (PR 270) waits for the owner. The slow shop list comes from FLAIROC's server, not Medusa.
 - **23 Dec, 11:52.** Found why staging stopped: a fault in our release script (PR 270, reviewed, waits for the owner). No migration failed. The shared staging server's disk is 99% full.
