@@ -29,7 +29,7 @@ If Medusa's message is lost, the worker still finds it: closed invoices are aske
 
 **Renewals** are paid by the member after the usual reminders. Each is a new invoice and a new order. No card is charged automatically.
 
-**Refunds** are made in Medusa Admin, on the order whose number Admin › Plans shows. Once staff have resolved a payment, later refunds of the same order are not reported again, so finish the refund before resolving. A `refused` payment has no Medusa order, so refund it in Paystack.
+**Refunds** are made in Medusa Admin, on the order whose number Admin › Plans shows. Once staff have resolved a payment that had arrived, later refunds of the same order are not reported again, so finish the refund before resolving. A `refused` payment has no Medusa order, so refund it in Paystack.
 
 ## Settings (API and worker)
 

@@ -268,6 +268,9 @@ export class BillingService {
       if (!owner) throw new ForbiddenException('Only the account owner can change its plan.');
       if (plan !== 'Free' && await this.deletionPending(client, account.accountId)) throw new ConflictException('This account is being deleted. Cancel the deletion request before choosing a plan.');
       const found = await client.query<SubscriptionRow>('SELECT * FROM account_subscriptions WHERE account_id=$1 FOR UPDATE', [account.accountId]);
+      // Checked again under the account lock: a payment whose money has arrived is never replaced, and the plan it buys is not changed under it (M-150).
+      const arrived = await client.query(`SELECT 1 FROM billing_invoices WHERE account_id=$1 AND ${CONFIRMING_SQL}`, [account.accountId]);
+      if (arrived.rows[0]) throw new ConflictException(CONFIRMING);
       const row = found.rows[0] && found.rows[0].status !== 'ended' ? found.rows[0] : null;
       const term = row ? termOf(row) : null;
       const current = await client.query<{ plan: Plan }>('SELECT plan FROM accounts WHERE id=$1', [account.accountId]);
@@ -284,9 +287,6 @@ export class BillingService {
       const closed = viaWallet ? null : this.checkoutClosed(settings);
       if (closed) throw new ServiceUnavailableException(closed);
       await enforceWriteLimit(client, account, 'checkout');
-      // Checked again under the account lock: a payment whose money has arrived is never replaced (M-150).
-      const arrived = await client.query(`SELECT 1 FROM billing_invoices WHERE account_id=$1 AND ${CONFIRMING_SQL}`, [account.accountId]);
-      if (arrived.rows[0]) throw new ConflictException(CONFIRMING);
       // A new choice replaces an unpaid one. Its WooCommerce order is cancelled below.
       const stale = await client.query<{ id: string; woo_order_id: string | null }>(
         "UPDATE billing_invoices SET status='void',note='Replaced by a newer choice.',updated_at=now() WHERE account_id=$1 AND status IN ('open','awaiting_payment') RETURNING id,woo_order_id", [account.accountId]);
@@ -645,9 +645,9 @@ export class BillingService {
     if (payment.order) await this.db.query('UPDATE billing_invoices SET medusa_order_id=$2,medusa_display_id=$3 WHERE id=$1 AND medusa_order_id IS DISTINCT FROM $2', [invoice.id, payment.order.id, payment.order.displayId]);
     const expectedMinor = Math.round(Number(invoice.amount) * 100);
     const refunded = `${payment.currency} ${(payment.refundedMinor / 100).toFixed(2)}`;
-    // What a person has already dealt with stays dealt with.
-    const current = (await this.db.query<InvoiceRow>('SELECT status,note FROM billing_invoices WHERE id=$1', [invoice.id])).rows[0];
-    if (!current || current.status === 'needs_review' || (current.status === 'void' && current.note?.startsWith(RESOLVED))) return 'already_handled';
+    // Money a person has already dealt with stays dealt with. A payment resolved as unpaid (no paid_at) can still be paid later.
+    const current = (await this.db.query<InvoiceRow>('SELECT status,note,paid_at FROM billing_invoices WHERE id=$1', [invoice.id])).rows[0];
+    if (!current || current.status === 'needs_review' || (current.status === 'void' && current.paid_at && current.note?.startsWith(RESOLVED))) return 'already_handled';
     switch (payment.status) {
       case 'awaiting_payment': return payment.status;
       case 'confirming':
@@ -719,7 +719,7 @@ export class BillingService {
     const due = await this.db.query<InvoiceRow>(
       `SELECT * FROM billing_invoices WHERE provider='medusa' AND (provider_checked_at IS NULL OR provider_checked_at < now() - interval '6 hours')
          AND updated_at < now() - interval '10 minutes'
-         AND ((status='void' AND created_at > now() - interval '30 days' AND coalesce(note,'') NOT LIKE $1) OR (status='paid' AND period_end > now()))
+         AND ((status='void' AND created_at > now() - interval '30 days' AND (paid_at IS NULL OR coalesce(note,'') NOT LIKE $1)) OR (status='paid' AND period_end > now()))
        ORDER BY provider_checked_at NULLS FIRST LIMIT 20`, [`${RESOLVED}%`]);
     let failures = 0;
     for (const invoice of due.rows) {

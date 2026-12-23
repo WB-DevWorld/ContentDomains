@@ -179,6 +179,7 @@ test('paid but not finished: no plan yet, no second payment, and Medusa is asked
   assert.equal(billing.returnUrl(await billing.medusaReturn(payments.get(chosen.invoice).reference)), 'https://staging.example.test/plans/?payment=confirming');
   await assert.rejects(billing.choose(kofi, { plan: 'Plus', interval: 'monthly' }), /Do not pay again/);
   await assert.rejects(billing.cancelInvoice(kofi, chosen.invoice), /Do not pay again/);
+  await assert.rejects(billing.choose(kofi, { plan: 'Free' }), /Do not pay again/);
   // Even two weeks later the worker never closes an invoice whose money has arrived.
   await sql.query("UPDATE billing_invoices SET created_at=now()-interval '20 days',updated_at=now()-interval '10 minutes' WHERE id=$1", [chosen.invoice]);
   await billing.runCycle();
@@ -344,6 +345,16 @@ test('no final answer for a day goes to staff, and the member can choose again',
   await billing.runCycle();
   assert.deepEqual([(await row(chosen.invoice)).status, (await row(chosen.invoice)).paid_at], ['needs_review', null]);
   assert.match((await row(chosen.invoice)).note, /not been able to say/);
+  // Staff find no payment and close it; if the old page is then paid, it comes back to them, once.
+  await billing.resolveInvoice(admin, chosen.invoice, { note: 'Not paid in Paystack.' });
+  broken.delete(chosen.invoice);
+  pay(chosen.invoice);
+  await age(chosen.invoice, '20 minutes');
+  await billing.runCycle();
+  assert.match((await row(chosen.invoice)).note, /Paid after it was replaced or cancelled/);
+  await billing.resolveInvoice(admin, chosen.invoice, { note: 'Refunded in Medusa.' });
+  await message(chosen.invoice);
+  assert.deepEqual([(await row(chosen.invoice)).status, await planOf(yaa)], ['void', 'Free']);
   const next: any = await billing.choose(yaa, { plan: 'Plus', interval: 'monthly' });
   set(next.invoice, { status: 'confirming', payment_url: null });
   await age(next.invoice, '10 minutes');
