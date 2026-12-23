@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 17:01 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 17:08 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 16:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -35,7 +35,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | The bag, delivery and payment as three short steps (PR 267, `d95e905`, web only) | Merged 13:31. On staging since 13:46; checked signed out only |
 | Staging release script fix (PR 270, `c2a14a4`) | Merged 13:38 on the owner's yes, installed on the staging server 13:39 |
 | Faster shop list (PR 272, `c49f4a0`) | Merged 16:46 on the owner's yes. On staging since about 16:57 |
-| Clearer sign-in and join links (PR 269, `0e87f6a`, M-153) | Merged 16:47 on the owner's yes. Not on staging yet |
+| Clearer sign-in and join links (PR 269, `0e87f6a`, M-153) | Merged 16:47 on the owner's yes. On staging |
 | Easier wallet, own profile and membership pages (PR 271, `517dcdc`, M-154, web only) | Merged 16:57. Not on staging yet |
 | Release rehearsal: production's recorded version up to `main` with PRs 262 and 263 included (68 to 98 migrations), a repeat run and the role check | Test database (PostgreSQL 16) with made-up data, 23 Dec. Not on the production server |
 
@@ -43,7 +43,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | What | State |
 |---|---|
-| Release commit for matlao.com | Likely `517dcdc`. Being tested with a dry run on the production server, on the owner's yes |
+| Release commit for matlao.com: `517dcdc` | Dry run on the production server passed at 17:07: no refusals, no setting named. It checks that settings are valid in form, not that outside services work, and it runs no migrations. Waits for the owner's typed approval |
 
 **Cut-off for the matlao.com release: Thu 24 Dec, 10:00.** After that only launch fixes are merged until the shop is open.
 
@@ -51,7 +51,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 1. Test delivery choices and MoMo on staging with the real Medusa, signed in.
 2. Test plans on staging, once Medusa's plan set-up has run there.
-3. Dry run on the production server for the final commit (approved, under way).
+3. Repeat the dry run only if the release commit changes from `517dcdc`.
 4. Release matlao.com with the shop closed (planned Thu 24 Dec), with the owner's typed approval. Checked 23 Dec: production has one store, Medusa, and no products in the older catalogue.
 5. Check on matlao.com that joining asks for an invite code before AccessLobby's form (today it does not), then turn on longer sign-ins with AccessLobby, step by step.
 6. One practice order on production, then open the shop on the owner's go.
@@ -61,7 +61,8 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 - A first practice order on staging, signed in (the six launch products show there since about 17:00), and a check of the new sign-in.
 - Which 5 to 20 products to sell, and pickup hours and contact.
 - Who checks returns, sends refunds and answers disputes within the promised times.
-- Later: the production release and the live payment settings.
+- The typed approval of the production release of `517dcdc`, after a sign-in check on staging.
+- Later: the live payment settings.
 
 ## What we need from other teams
 
@@ -93,7 +94,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 1. **Time.** Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
 2. **Products.** Without a stock count and approved products there is nothing to sell.
 3. **Real Medusa.** Delivery choices and MoMo have met a real Medusa only on a local machine. Plans have only met stand-ins. Every test so far used a pretend Paystack.
-4. **Production.** Looked at on the server, read-only, 23 Dec 16:45 on the owner's yes: healthy, enough disk space, last night's backup passed its test restore and was copied off the server. It runs `84a21e7` with 68 migrations, exactly where our release rehearsal started. Payments, plans and the shop are off, joining is by invitation, and the older shop catalogue is empty. Its release and backup scripts still have the fault PR 270 fixes, which should not matter for tomorrow; the fix is being installed on the owner's yes. There are no posts there yet.
+4. **Production.** Looked at on the server, read-only, 23 Dec 16:45 on the owner's yes: healthy, enough disk space, last night's backup passed its test restore and was copied off the server. It runs `84a21e7` with 68 migrations, exactly where our release rehearsal started. Payments, plans and the shop are off, joining is by invitation, and the older shop catalogue is empty. Its release and backup scripts still have the fault PR 270 fixes, so the fixed ones were installed at 16:52 on the owner's yes; the 18:16 backup is their first real use. There are no posts there yet.
 5. **Slow shop: fixed on staging.** The shop list takes about half a second there since PR 272 (measured 16:58, three tries); it took about 15 seconds before.
 6. **Sign-in length.** Until step 5 is done, people on matlao.com are signed out after about 15 minutes.
 7. **Legal pages.** The owner approved them for use. No lawyer's review has been reported, and Ghana's 14-day return right may not allow the unopened-hair rule.
@@ -101,6 +102,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 17:08.** The dry run of `517dcdc` on the production server passed, and the fixed scripts are installed there. matlao.com is unchanged. The release waits for the owner's typed approval.
 - **23 Dec, 17:01.** The six launch products now show in our shop on staging, with prices, stock and picture addresses from Medusa. The first practice order can start; it needs someone signed in. The shop list answers in 0.3 to 0.8 seconds.
 - **23 Dec, 16:58.** The shop list on staging now takes about half a second instead of about 15 (PR 272). PR 273 (taking part in link-only posts) is open and reviewed; it has no migration and does not block the release.
 - **23 Dec, 16:58.** PR 271 (easier wallet, profile and membership pages) is merged as `517dcdc`. The owner approved installing the fixed scripts on production and dry-running the release there; both are under way. matlao.com itself is unchanged.
