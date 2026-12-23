@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 11:13 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 11:17 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 11:14
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested with the real Medusa. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -26,7 +26,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | What | Where it was checked |
 |---|---|
 | AccessLobby's sign-in changes (PR 260, `7f0bdd2`) | Merged, on staging. Checked there signed out only |
-| Plan payments through Medusa, switched off (PR 261, `0702192`) | Merged, on staging (health check shows this commit). Tested with a pretend Paystack only |
+| Plan payments through Medusa, switched off (PR 261, `0702192`; small fix PR 266, `364f9e7`) | Merged; PR 261 is on staging. Our staging has the shared secret and Medusa's address. Tested with a pretend Paystack only |
 | Email library update, which clears 20 known security advisories (PR 245, `52b57c5`) | Merged 10:52. Mail delivered to a local test server. On staging (health check shows this commit). No real mail sent |
 | Delivery choices, manual MoMo and product picture addresses (PR 263, `e29f904`, migration 0119) | Merged 11:07 on the owner's yes. **Not on staging yet.** Tried only against a stand-in Medusa |
 | Release rehearsal: production's recorded version up to `main` with PRs 262 and 263 included (68 to 98 migrations), a repeat run and the role check | Test database (PostgreSQL 16) with made-up data, 23 Dec. Not on the production server |
@@ -64,7 +64,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Medusa | Its MoMo fix (`e66780f`, merged) running on staging and production. Until then, staff use only Confirm on the MoMo page |
 | Medusa | Keep the flat GHS 30 option until we confirm here that PR 263 is on staging. **New rule since PR 263:** as soon as Medusa offers any option coded `cb-delivery-…`, Matlao stops selling the flat one. Every named option needs a price, and its code may use only letters and hyphens |
 | Medusa, Delivery Engine | Add the approved refund deadlines to the staff guide: returns checked within 5 working days; refunds, including MoMo sent by hand, sent within 2 working days of approval; sold-out orders refunded within 7 days; disputes decided in 10 working days |
-| Medusa | For plans on staging: the shared secret and addresses, and the plan products |
+| Medusa | For plans on staging: the plan company, the plan products and the three `MATLAO_PLANS_*` settings, which the owner sets in Dokploy. Its plan address still answered 503 at 11:11 |
 | ERPNext, PIM, Bridge | Launch products, prices and stock in production Medusa |
 | AccessLobby | Confirm that used renewal tokens are refused before we turn on longer sign-ins |
 
@@ -79,7 +79,6 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Not part of the launch
 
-- PR 266 (small billing fix: staff keep seeing their own note when a payment they closed is paid later): in review, needs the owner.
 - PRs 243 and 244 (library updates): after the launch. PR 244 fixes no known security problem, and would run our tests on PostgreSQL 19 while the servers run 17.
 
 ## Risks
@@ -94,6 +93,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 11:17.** PR 266 (small billing fix) is merged as `364f9e7`. Matlao's staging is ready for the plan test; it waits for the plan set-up on staging Medusa. PR 262 has all checks green and waits for the owner.
 - **23 Dec, 11:13.** Read the other repositories: Medusa merged its MoMo fix; ERPNext's production update still waits for the owner's Deploy; staging Medusa is not switched over yet, so the staging test can't start. PR 262 passed its final review and waits for the owner.
 - **23 Dec, 11:12.** PR 263 (delivery choices, manual MoMo, product pictures) is merged as `e29f904`; keep the flat GHS 30 option until we confirm staging. Staging now runs `52b57c5`. Release cut-off set: Thu 24 Dec, 10:00.
 - **23 Dec, 11:03.** PR 254 (policy and legal pages) is now part of the launch and in progress. It brings refund deadlines the Medusa staff guide needs.
