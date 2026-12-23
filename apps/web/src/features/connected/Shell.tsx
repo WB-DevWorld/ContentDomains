@@ -20,6 +20,7 @@ import { canSeeAdmin } from "./admin-sections";
 import { CuratedSessionBanner } from "./Curated";
 import { setDataSaver, useDataSaver } from "./data-saver";
 import { OrganizationSessionBanner } from "./Organizations";
+import { TwoStepReminder } from "./TwoStepReminder";
 import InstallOffer, { InstallMenuItem } from "./InstallOffer";
 import { SignupConsent } from "./legal-links";
 import { InviteHeaderButton, InviteMenuItem } from "./InviteFriends";
@@ -251,6 +252,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     </div></header>
     <CuratedSessionBanner />
     <OrganizationSessionBanner />
+    {(pathname === "/" || pathname.startsWith("/account")) && <TwoStepReminder />}
     <InstallOffer />
     <PendingActionPrompt />
     <main className="mn-main" id="content" tabIndex={-1}><AdminFrame><PasswordCheckNotice /><SignInExpiredNotice />{children}</AdminFrame></main>

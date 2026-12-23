@@ -14,9 +14,15 @@ export function accountSecurityUrl(value = process.env.ACCESSLOBBY_ACCOUNT_URL):
   } catch { return null; }
 }
 
+/** A page of the AccessLobby website, which is where the account page above lives. */
+export function accessLobbyPage(path: string, value = process.env.ACCESSLOBBY_ACCOUNT_URL): string | null {
+  const account = accountSecurityUrl(value);
+  return account ? new URL(path, new URL(account).origin).href : null;
+}
+
 @Controller('account')
 export class AccountLinksController {
-  @Get('links') links() { return { signInSecurityUrl: accountSecurityUrl() }; }
+  @Get('links') links() { return { signInSecurityUrl: accountSecurityUrl(), verifyEmailUrl: accessLobbyPage('/verify-email') }; }
 }
 
 @Module({ controllers: [AccountLinksController] })
